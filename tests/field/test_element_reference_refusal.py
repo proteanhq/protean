@@ -3,8 +3,11 @@
 An aggregate and an entity hold a child entity and no aggregate. A command,
 an event, a value object, a projection, a query and a process manager hold
 neither. A class named directly raises when Python creates the element. A
-quoted name raises once it resolves, when Python creates the element or at
-``Domain.init()``.
+quoted name in a field's own type raises once it resolves, when Python creates
+the element or at ``Domain.init()``. A quoted name beside a ``ValueObject(...)``
+field raises when Python creates the element and the name resolves. When the
+name resolves only at ``Domain.init()``, it raises if the class is registered.
+A process manager also raises there for a class that is not registered.
 """
 
 import sys
@@ -1257,6 +1260,30 @@ class TestBindingsOfAQuotedNameBesideAValueObjectField:
         test_domain.init(traverse=False)
 
         assert shipped(thing=Address(street="Main")).thing.street == "Main"
+
+    def test_process_manager_refuses_a_later_class_that_is_not_registered(
+        self, test_domain, monkeypatch
+    ):
+        module = ModuleType("fulfillment_with_a_later_class")
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+        fulfillment = type(
+            "Fulfillment",
+            (BaseProcessManager,),
+            {
+                "__module__": module.__name__,
+                "__annotations__": {"thing": "Renamed | None"},
+                "thing": ValueObject(Address),
+            },
+        )
+        module.Renamed = Item
+        test_domain.register(fulfillment, stream_categories=["fulfillment"])
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Field `thing` of `Fulfillment` names the entity `Item`" in str(
+            exc.value
+        )
 
     @pytest.mark.parametrize("name", ["Thing", "Warning"])
     def test_another_binding_wins_over_a_registered_entity(self, test_domain, name):
