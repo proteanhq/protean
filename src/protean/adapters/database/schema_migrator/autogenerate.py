@@ -750,7 +750,8 @@ def _rebuild_indexes_after_copy(
     before the migration is dropped and created again from the model when it
     is a named raw index or a declared index with an expression, such as a DESC
     column. A partial index whose condition reads a column that the op turns into
-    decimal text is rebuilt in the same way. A new index with an expression is
+    decimal text is rebuilt in the same way, also when the text type is the
+    column's ``with_variant`` type for SQLite. A new index with an expression is
     created after the copy too. After
     each op that copies a table in the downgrade, each index the database holds
     before the migration is dropped and created again from the statement SQLite
@@ -1230,10 +1231,12 @@ _DECIMAL_TEXT_FUNCTION = "protean_decimal_text"
 
 
 def write_converted_decimals_exactly(connection: Connection, impl: DefaultImpl) -> None:
-    """Make a migration on ``impl`` turn a stored number into the text it loads as.
+    """Make a migration on ``impl`` write the text that Protean loads a stored number as.
 
-    ``impl`` is the Alembic implementation that runs the migration on
-    ``connection``. Has no effect on any database but SQLite.
+    This covers each number column that the migration changes to decimal text,
+    also through a ``with_variant`` type for SQLite. ``impl`` is the Alembic
+    implementation that runs the migration on ``connection``. Has no effect on
+    any database but SQLite.
     """
     if connection.dialect.name != "sqlite":
         return
