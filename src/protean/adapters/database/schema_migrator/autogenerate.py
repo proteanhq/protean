@@ -28,6 +28,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.engine import Dialect
 from sqlalchemy.exc import SAWarning
 from sqlalchemy.sql import ClauseElement
 from sqlalchemy.sql.schema import ColumnCollectionConstraint
@@ -93,19 +94,20 @@ def _differs_in_decimal_collation(
     """
     # Alembic compares no collations, so it finds a ``str`` column that became
     # a SQLite ``Decimal`` column unchanged.
-    # The implementation of a type is its variant for the database, if it has one.
-    if _sorts_decimals(inspected_type.dialect_impl(context.dialect)) != _sorts_decimals(
-        metadata_type.dialect_impl(context.dialect)
+    if _sorts_decimals(inspected_type, context.dialect) != _sorts_decimals(
+        metadata_type, context.dialect
     ):
         return True
     return None
 
 
-def _sorts_decimals(type_: TypeEngine[Any] | None) -> bool:
+def _sorts_decimals(type_: TypeEngine[Any], dialect: Dialect) -> bool:
+    # The implementation of a type is its variant for the database, if it has one.
+    implementation = type_.dialect_impl(dialect)
     # SQLite finds a collation by its name in any case.
-    return isinstance(type_, _DecimalText) or (
-        isinstance(type_, String)
-        and (type_.collation or "").lower() == DECIMAL_COLLATION
+    return isinstance(implementation, _DecimalText) or (
+        isinstance(implementation, String)
+        and (implementation.collation or "").lower() == DECIMAL_COLLATION
     )
 
 
@@ -808,19 +810,23 @@ def _index_rebuild(
     assert table is not None
     present = _index_names(connection, op.table_name, op.schema)
     rebuilt: list[Any] = []
-    for name, create in _lossy_indexes(table, _columns_made_decimal_text(op)):
+    for name, create in _lossy_indexes(
+        table, _columns_made_decimal_text(op, connection.dialect)
+    ):
         if name in present:
             # The copy keeps an index it can reflect, in its reflected form.
             rebuilt += [_drop_if_exists(connection, owned, name, op.schema), create]
     return rebuilt
 
 
-def _columns_made_decimal_text(op: ops.ModifyTableOps) -> set[str]:
+def _columns_made_decimal_text(op: ops.ModifyTableOps, dialect: Dialect) -> set[str]:
     """Return the columns whose type ``op`` changes to the type of a SQLite ``Decimal``."""
     return {
         child.column_name
         for child in op.ops
-        if isinstance(child, ops.AlterColumnOp) and _sorts_decimals(child.modify_type)
+        if isinstance(child, ops.AlterColumnOp)
+        and child.modify_type is not None
+        and _sorts_decimals(child.modify_type, dialect)
     }
 
 
@@ -1243,7 +1249,9 @@ def write_converted_decimals_exactly(connection: Connection, impl: DefaultImpl) 
     def cast_for_batch_migrate(
         existing: Column[Any], existing_transfer: dict[str, Any], new_type: Any
     ) -> None:
-        if _sorts_decimals(new_type) and not isinstance(existing.type, String):
+        if _sorts_decimals(new_type, connection.dialect) and not isinstance(
+            existing.type, String
+        ):
             existing_transfer["expr"] = getattr(func, _DECIMAL_TEXT_FUNCTION)(
                 existing_transfer["expr"]
             )

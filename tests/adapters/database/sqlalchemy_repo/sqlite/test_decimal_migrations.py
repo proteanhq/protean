@@ -35,6 +35,7 @@ INVOICE_WITH_DECIMAL_TOTAL = MODELS / "invoice_with_decimal_total.py"
 INVOICE_WITH_TAX = MODELS / "invoice_with_tax.py"
 INVOICE_WITH_VARIANT_TOTAL_COLUMN = MODELS / "invoice_with_variant_total_column.py"
 INVOICE_WITH_UPPER_CASE_COLLATION = MODELS / "invoice_with_upper_case_collation.py"
+INVOICE_WITH_INDEXED_VARIANT_TOTAL = MODELS / "invoice_with_indexed_variant_total.py"
 
 LONG = Decimal("123456789012345.1234")
 INDEXES = {"ix_invoice_total", "ix_invoice_discount", "ix_invoice_total_desc"}
@@ -309,6 +310,36 @@ def test_a_custom_model_with_the_collation_gets_one_migration(project, url, mode
     assert _decimal_columns(table_sql(url)) == {"total"}
     assert_no_change(project)
     assert_check_is_clean(project)
+
+
+def test_the_conversion_of_a_variant_column_is_exact_and_rebuilds_its_index(
+    project, url
+):
+    execute(
+        url,
+        """
+        CREATE TABLE invoice (
+            total NUMERIC(10, 2) NOT NULL,
+            id VARCHAR(36) NOT NULL,
+            _version INTEGER,
+            PRIMARY KEY (id)
+        )
+        """,
+        "CREATE INDEX ix_invoice_total ON invoice (total) WHERE total > 5.5",
+        "INSERT INTO invoice VALUES (123456789012345.125, '1', 0)",
+        "INSERT INTO invoice VALUES (4134311520.8435, '2', 0)",
+    )
+    project.copy_model(INVOICE_WITH_INDEXED_VARIANT_TOTAL)
+    project.run_ok("init")
+    before = stored(project, "total")
+
+    migrate(project, INVOICE_WITH_INDEXED_VARIANT_TOTAL, "exact decimals")
+
+    assert _decimal_columns(table_sql(url)) == {"total"}
+    assert before == [Decimal("4134311520.8435"), Decimal("123456789012345.12")]
+    assert stored(project, "total") == before
+    assert index_sql(url, "ix_invoice_total").endswith("WHERE total > '5.5'")
+    assert_no_change(project)
 
 
 @pytest.mark.parametrize(
