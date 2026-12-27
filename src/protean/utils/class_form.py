@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, get_args
 
 from pydantic import BaseModel, ConfigDict
 from pydantic._internal._decorators import (
+    DecoratorInfos,
     ModelValidatorDecoratorInfo,
     PydanticDescriptorProxy,
 )
@@ -906,10 +907,14 @@ def _without_shadow_warnings(names: set[str]) -> Iterator[None]:
         yield
 
 
-def _check_pydantic_hooks(cls: type[BaseModel]) -> None:
-    """Refuse or deprecate the Pydantic validators and settings of *cls*.
+def _check_pydantic_hooks(
+    cls: type[BaseModel], copied_from: DecoratorInfos | None
+) -> None:
+    """Refuse or deprecate the model validators, field validators and settings of *cls*.
 
-    A class the framework builds is not checked.
+    *copied_from* holds the validators of the ``BaseModel`` class that the
+    decorator form copied into *cls*. A class the framework builds is not
+    checked, and neither is a ``@root_validator``.
 
     Raises:
         IncorrectUsageError: For a ``@model_validator``, or for a
@@ -924,7 +929,7 @@ def _check_pydantic_hooks(cls: type[BaseModel]) -> None:
 
     _refuse_model_validators(cls, cls.__pydantic_decorators__.model_validators)
     _refuse_weakened_settings(cls, protean_config)
-    _warn_validators_and_settings(cls, element_classes[1:], protean_config)
+    _warn_validators_and_settings(cls, copied_from, element_classes[1:], protean_config)
 
 
 def refuse_plain_class_model_validators(cls: type) -> None:
@@ -982,16 +987,22 @@ def _refuse_weakened_settings(cls: type[BaseModel], protean_config: ConfigDict) 
 
 def _warn_validators_and_settings(
     cls: type[BaseModel],
+    copied_from: DecoratorInfos | None,
     element_bases: list[type[BaseModel]],
     protean_config: ConfigDict,
 ) -> None:
     """Warn once when *cls* brings in a field validator or has a setting that differs."""
-    inherited = {name for base in element_bases for name in _field_validators(base)}
-    validators = [
+    inherited = {
         name
-        for name in _field_validators(cls)
-        if name in vars(cls) or name not in inherited
-    ]
+        for base in element_bases
+        for name in _field_validators(base.__pydantic_decorators__)
+    }
+    names = _field_validators(cls.__pydantic_decorators__)
+    if copied_from is not None:
+        # The copy keeps the compiled schema of a ``BaseModel`` class, so its
+        # validators run, but Pydantic no longer lists them on the copy.
+        names = [*dict.fromkeys([*names, *_field_validators(copied_from)])]
+    validators = [name for name in names if name in vars(cls) or name not in inherited]
     missing = object()
     settings = [
         name
@@ -1011,8 +1022,7 @@ def _warn_validators_and_settings(
         )
 
 
-def _field_validators(cls: type[BaseModel]) -> list[str]:
-    decorators = cls.__pydantic_decorators__
+def _field_validators(decorators: DecoratorInfos) -> list[str]:
     # Pydantic records ``@validator`` in ``validators`` only.
     return [*decorators.field_validators, *decorators.validators]
 
@@ -1069,7 +1079,7 @@ class _ElementModelMetaclass(ModelMetaclass):
                 **kwargs,
             )
         # A class this refuses must neither register nor become a folder candidate.
-        _check_pydantic_hooks(cls)
+        _check_pydantic_hooks(cls, namespace.get("__pydantic_decorators__"))
         register_class_statement(cls)
         return cls
 

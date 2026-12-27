@@ -48,14 +48,14 @@ event, projection or process manager raises `NotSupportedError`.
 ## Pydantic validators and settings
 
 An aggregate, entity, value object, command, event, query, projection or process
-manager is a Pydantic model. Protean checks the Pydantic validators and the
-`model_config` of the class when Python creates it, inherited ones included:
+manager is a Pydantic model. When Python creates the class, Protean checks it for
+these forms:
 
 | On the class | Result | Replacement |
 | --- | --- | --- |
 | `@model_validator`, in any mode | `IncorrectUsageError` | An `@invariant` on an aggregate, an entity or a value object, or a factory method that reshapes the input |
 | `model_config` with a value of `extra`, `validate_assignment` or `validate_default` that differs from the one the Protean base class sets | `IncorrectUsageError` | None. Remove the setting |
-| `@field_validator` or `@validator` | `RemovedInProtean021Warning` | [`field(validators=[...])`](../fields/arguments.md#validators), or a factory method that normalizes the value |
+| `@field_validator` or `@validator`, declared on the class or taken from a mixin | `RemovedInProtean021Warning` | [`field(validators=[...])`](../fields/arguments.md#validators), or a factory method that normalizes the value |
 | `model_config` with any other setting that differs from the base class | `RemovedInProtean021Warning` | `field(validators=[...])`, or a factory method that normalizes the value |
 
 Every base class sets `extra="forbid"` and `validate_default=True`. The bases of
@@ -66,6 +66,15 @@ gives the warning.
 A subclass of a class with a `@field_validator` or `@validator` gives no second
 warning. A subclass of a class with a deprecated setting warns again. From
 0.21.0, the deprecated forms raise.
+
+A domain decorator or `register()` moves a class that has no Protean base onto
+one, and drops the bases the class had. The result then depends on the class:
+
+- **A plain Python class:** a `@field_validator`, `@validator` or `model_config`
+  on one of its bases has no effect and gives no warning. A `@model_validator`
+  on one of its bases raises.
+- **A Pydantic `BaseModel` subclass:** the table applies to the validators and
+  settings it declares and to those it inherits.
 
 ## `from_dict`
 

@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import warnings
+from pathlib import Path
 
 import pytest
 from pydantic import (
@@ -45,6 +46,10 @@ KINDS = [
     Projection,
     ProcessManager,
 ]
+# It runs in a child interpreter, because this process has already imported many of
+# the modules, and a class warns only when it is created.
+IMPORT_EVERY_MODULE = Path(__file__).with_name("import_every_module.py")
+
 # The kinds whose base sets ``validate_assignment=True``.
 ASSIGNABLE_KINDS = [Aggregate, Entity, Projection, ProcessManager]
 every_kind = pytest.mark.parametrize("kind", KINDS, ids=lambda kind: kind.__name__)
@@ -424,6 +429,53 @@ class TestDecoratorForms:
 
         assert "`lower_name` on `Account`" in str(_only(record).message)
 
+    def test_a_pydantic_model_that_declares_a_validator_warns_once(self, shop):
+        class Account(BaseModel):
+            name: str
+
+            @field_validator("name", mode="before")
+            @classmethod
+            def lower_name(cls, value):
+                return _lower(value)
+
+        with pytest.warns(RemovedInProtean021Warning) as record:
+            element = shop.value_object(Account)
+
+        assert "`lower_name` on `Account`" in str(_only(record).message)
+        assert element(name="XYZ").name == "xyz"
+
+    def test_a_pydantic_model_that_inherits_a_validator_warns_once(self, shop):
+        class Account(LowersName):
+            name: str
+
+        with pytest.warns(RemovedInProtean021Warning) as record:
+            element = shop.value_object(Account)
+
+        assert "`lower_name` on `Account`" in str(_only(record).message)
+        assert element(name="XYZ").name == "xyz"
+
+    def test_a_pydantic_model_with_a_weaker_setting_from_a_base_raises(self, shop):
+        class Open(BaseModel):
+            model_config = ConfigDict(extra="allow")
+
+        class Account(Open):
+            name: str
+
+        with pytest.raises(IncorrectUsageError, match="`extra='allow'`"):
+            shop.value_object(Account)
+
+    def test_a_validator_on_a_plain_base_has_no_effect(self, shop, no_warning):
+        class PlainBase(PlainLowersName):
+            model_config = ConfigDict(extra="allow", str_to_lower=True)
+
+        class Account(PlainBase):
+            name: str
+
+        element = shop.value_object(Account)
+
+        assert element(name="XYZ").name == "XYZ"
+        assert element.model_config["extra"] == "forbid"
+
     def test_a_plain_class_with_a_model_validator_raises(self, shop):
         with pytest.raises(IncorrectUsageError, match="`Account`.*`check_all`"):
 
@@ -515,40 +567,9 @@ class TestClassesTheFrameworkBuilds:
         assert Listing[Summary].model_config["str_to_lower"] is True
 
 
-# Run in a child interpreter, because this process has already imported many of
-# the modules, and a class warns only when it is created.
-_IMPORT_EVERY_MODULE = """
-import importlib, json, pkgutil, warnings
-
-failed = []
-with warnings.catch_warnings(record=True) as record:
-    warnings.simplefilter("always")
-    import protean
-    for module in pkgutil.walk_packages(protean.__path__, "protean.", onerror=failed.append):
-        if module.name.endswith("__main__"):
-            continue
-        try:
-            importlib.import_module(module.name)
-        except ImportError:
-            failed.append(module.name)
-    messages = [str(w.message) for w in record if "Use of the" in str(w.message)]
-
-from protean.utils.class_form import _ElementModelMetaclass
-
-def subclasses(cls):
-    for sub in type.__subclasses__(cls):
-        yield sub
-        yield from subclasses(sub)
-
-from pydantic import BaseModel
-created = {c for c in subclasses(BaseModel) if isinstance(c, _ElementModelMetaclass)}
-print(json.dumps({"created": len(created), "messages": messages, "failed": failed}))
-"""
-
-
 def test_every_class_under_src_protean_is_created_with_no_warning():
     result = subprocess.run(
-        [sys.executable, "-c", _IMPORT_EVERY_MODULE],
+        [sys.executable, str(IMPORT_EVERY_MODULE)],
         capture_output=True,
         text=True,
         check=True,

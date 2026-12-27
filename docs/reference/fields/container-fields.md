@@ -183,8 +183,8 @@ ValidationError: {'roles': ['item 0: Input should be a valid string', 'item 1: I
 Unless the model sets `strict=True` in its `model_config`, an item with
 `choices` reads the same text as an item without them. The rule covers a list
 item, a set item and a dict value. The field compares the parsed value with each
-choice and holds the choice that is equal. A `model_config` setting on a domain
-class is
+choice and holds the choice that is equal. On a domain class, `strict=True`
+is
 [deprecated](../migration/v0-19.md#pydantic-field-validators-and-other-model_config-settings-are-deprecated).
 
 ```python
