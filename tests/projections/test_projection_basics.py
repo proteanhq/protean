@@ -477,7 +477,7 @@ class TestProjectionFromDict:
             Card.from_dict(
                 {
                     "card_id": "1",
-                    "name": "a",
+                    "name": 1,
                     "_x": 1,
                     "home": {"city": "offline"},
                     "work": 42,
@@ -486,6 +486,7 @@ class TestProjectionFromDict:
 
         assert exc.value.messages == {
             "_x": [UNDERSCORE_KEY_MESSAGE],
+            "name": ["Input should be a valid string"],
             "work": ["Value is not a valid type for this field."],
         }
 

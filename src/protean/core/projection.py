@@ -414,12 +414,14 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
                 key that starts with an underscore or names an ``init=False``
                 field. Rebuild mode refuses every underscore key
                 and an absent value that it does not generate. One error
-                holds the failures of the whole tree. When code of the outer
-                class, such as a validator, raises anything other than
-                ``ValidationError`` on the incomplete values, the error leaves
-                out the field checks of that class. Among the values passed to
-                the constructor, it still names each ``ValueObject`` value whose
-                check raises ``ValidationError``.
+                holds the failures of the whole tree. After a refused key or a
+                failed nested build, the error also names each ``ValueObject``
+                value passed to the constructor whose check raises
+                ``ValidationError``. When code of the outer class, such as a
+                validator, raises anything other than ``ValidationError`` on the
+                incomplete values, the error leaves out the field checks of that
+                class. A ``ValueObject`` field is the exception: when its check
+                raises such an exception, the error leaves out only that field.
         """
         return build_from_dict(cls, data, rebuild=rebuild)
 

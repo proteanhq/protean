@@ -101,12 +101,14 @@ def build_from_dict[T](
             constructor raises. One error holds the failures of the whole tree.
             After a refused key, a refused stored value, an absent value or a
             failed nested build, the outer class runs its field checks and no
-            ``post`` invariant. When code of the class, such as a validator, then
-            raises anything other than ``ValidationError``, the error leaves
-            those field checks out. Among the values passed to the constructor,
-            it still names each ``HasOne`` or ``HasMany`` value of the wrong
-            type, and each ``ValueObject`` value of a projection whose check
-            raises ``ValidationError``.
+            ``post`` invariant. Among the values passed to the constructor, the
+            error then also names each ``HasOne`` or ``HasMany`` value of the
+            wrong type, and each ``ValueObject`` value of a projection whose
+            check raises ``ValidationError``. When code of the class, such as a
+            validator, raises anything other than ``ValidationError``, the error
+            leaves the field checks out. A ``ValueObject`` field of a projection
+            is the exception: when its check raises such an exception, the error
+            leaves out only that field.
     """
     _ensure_from_dict_input(cls, data)
     assert isinstance(data, dict)  # for the type checker, after the check above
