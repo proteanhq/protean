@@ -46,8 +46,8 @@ protean schema generate --domain=my_app.domain --output=build
 Either `--domain` or `--ir` is required; they are mutually exclusive.
 
 **Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (unions with
-`null` for [fields that accept `None`](#optional-fields), and the default of each
-field that has a static one;
+`null` for fields that accept `None`, and the defaults in the [Avro types and defaults
+table](#optional-fields);
 the `date` logical type for a `date` field, a plain `string` for a `datetime`
 field and for a `String` identity field, the `uuid` logical type for a
 `uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that
@@ -492,8 +492,16 @@ Avro writes these types and defaults:
 
 Avro requires the default of a union to match its first type, so the default sets
 the order. An Avro reader cannot fill a field that has no default when the data lacks
-it. A callable default is not static. A default that the Avro type of a single value
-cannot hold is left out, such as `Decimal("1.25")` for a `Decimal` with `scale=1`.
+it. A callable default is not static. Neither is the generated value of an `auto()` or
+`timestamp()` field.
+
+A static default that the field's Avro type cannot hold counts as no static default.
+`Decimal("1.25")` for a `Decimal` with `scale=1` is one example. The default of a list,
+set, `Dict` or value object counts only when the Avro type of each value inside it can
+hold that value. So `Dict(default={"a": 1})` counts as no static default, because a
+`Dict` with no value type is a map of strings. Inside a value object, the value of a
+field that accepts `None` must match the first type of that field's union.
+
 The Avro schema holds a `date` default as the number of days since 1970-01-01, and a
 `datetime` default as the ISO 8601 string in UTC that `to_dict()` writes.
 

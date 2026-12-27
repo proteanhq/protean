@@ -4,6 +4,7 @@ import io
 import json
 import re
 import uuid
+from decimal import Decimal
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -1720,15 +1721,44 @@ class TestNullBranchOfABuiltDomain:
         assert read == value
 
 
+MONEY = {
+    "element_type": "VALUE_OBJECT",
+    "name": "Money",
+    "fqn": "app.Money",
+    "fields": {
+        "amount": _f("Decimal", precision=10, scale=2),
+        "currency": _f("String", nullable=True, default="USD"),
+        "note": _f("String", nullable=True),
+        "on": _f("Date"),
+    },
+}
+FEE = {"amount": "1.50", "currency": "EUR", "note": None, "on": "2020-01-01"}
+AVRO_FEE = {"amount": "\x00\x96", "currency": "EUR", "note": None, "on": 18262}
+
+
+def _list_of(content_type: str, *items: Any) -> dict[str, Any]:
+    return _f("List", content_type=content_type, default=list(items))
+
+
+def _dict_of(content_type: str, **items: Any) -> dict[str, Any]:
+    return _f("Dict", content_type=content_type, default=items)
+
+
+def _money(default: Any, kind: str = "value_object") -> dict[str, Any]:
+    return {"kind": kind, "target": "app.Money", "default": default}
+
+
 class TestAvroDefault:
     """The type and the default of each kind of field, from a v0.5.0 element."""
 
     @staticmethod
     def _entry(spec: dict[str, Any]) -> dict[str, Any]:
-        (entry,) = generate_avro_schema(_elem("E", {"f": spec}))["fields"]
+        index = {"app.Money": MONEY}
+        element = _elem("E", {"f": spec})
+        (entry,) = generate_avro_schema(element, all_elements=index)["fields"]
         del entry["name"]
         # The compatibility check reads this function, so it must match the schema.
-        assert has_emittable_default(spec) is ("default" in entry)
+        assert has_emittable_default(spec, index) is ("default" in entry)
         return entry
 
     @pytest.mark.parametrize(
@@ -1740,6 +1770,18 @@ class TestAvroDefault:
             (_f("Float", default="1.5"), "double", 1.5),
             (_f("Decimal", default="1.5"), "string", "1.5"),
             (_f("DateTime", default=0), "string", "1970-01-01T00:00:00+00:00"),
+            (
+                _f("DateTime", default="1969-12-31T23:59:59.9995Z"),
+                "string",
+                "1969-12-31T23:59:59.999500+00:00",
+            ),
+            (
+                _f("DateTime", default="1970-01-01T00:00:00+00:00:01"),
+                "string",
+                "1969-12-31T23:59:59+00:00",
+            ),
+            (_f("Integer", default=-(2**63)), "long", -(2**63)),
+            (_f("String", default=5), "string", "5"),
         ],
     )
     def test_a_static_default_is_written(self, spec, avro_type, default):
@@ -1754,9 +1796,11 @@ class TestAvroDefault:
             _f("String"),
             _f("String", default=None),
             _f("String", default="<callable>"),
-            _f("String", default=5),
+            _f("String", default=5.5),
+            _f("String", default=True),
             _f("Decimal", precision=5, scale=1, default="1.25"),
             _f("Integer", default=2**63),
+            _f("Integer", default=-(2**63) - 1),
             _f("Float", default=float("inf")),
             _f("Date", default="soon"),
             _f("DateTime", default="soon"),
@@ -1765,9 +1809,11 @@ class TestAvroDefault:
             "absent",
             "none",
             "callable",
-            "number-for-a-string",
+            "float-for-a-string",
+            "boolean-for-a-string",
             "decimal-that-does-not-fit",
             "integer-over-64-bits",
+            "integer-under-64-bits",
             "infinity",
             "date-that-does-not-parse",
             "datetime-that-does-not-parse",
@@ -1778,6 +1824,120 @@ class TestAvroDefault:
 
         assert "default" not in refuses
         assert accepts == {"type": ["null", refuses["type"]], "default": None}
+
+    @pytest.mark.parametrize(
+        ("spec", "default"),
+        [
+            (_list_of("Date", "2020-01-01"), [18262]),
+            (_list_of("Integer", 1, 2), [1, 2]),
+            (_list_of("Decimal", "1.5"), ["1.5"]),
+            (_list_of("String"), []),
+            (_f("Set", content_type="String", default=["a"]), ["a"]),
+            (
+                _dict_of("DateTime", a="1970-01-01T00:00:01Z"),
+                {"a": "1970-01-01T00:00:01+00:00"},
+            ),
+            (_money(FEE), AVRO_FEE),
+            (_money([FEE], "value_object_list"), [AVRO_FEE]),
+            (_money([FEE], "value_object_set"), [AVRO_FEE]),
+            (_money({"a": FEE}, "value_object_dict"), {"a": AVRO_FEE}),
+        ],
+    )
+    def test_a_nested_default_takes_the_inner_avro_types(self, spec, default):
+        refuses, accepts = self._entry(spec), self._entry({**spec, "nullable": True})
+
+        assert refuses["default"] == accepts["default"] == default
+        assert accepts["type"] == [refuses["type"], "null"]
+
+    @pytest.mark.parametrize(
+        "spec",
+        [
+            _list_of("Date", "2020-01-01", "soon"),
+            _list_of("String", 1),
+            _list_of("Decimal", None),
+            _f("List", content_type="String", default="ab"),
+            _f("Dict", default={"a": 1}),
+            _f("Dict", default=["a"]),
+            _f("Dict", content_type="String", default={1: "a"}),
+            _money("1.50"),
+            _money({**FEE, "amount": "1.505"}),
+            _money({**FEE, "note": "late"}),
+            _money({**FEE, "currency": None}),
+            _money({**FEE, "on": None}),
+            _money([FEE, {}], "value_object_list"),
+            _money(FEE, "value_object_list"),
+            _money([FEE], "value_object_dict"),
+            {**_money(FEE), "target": "app.Unknown"},
+        ],
+        ids=[
+            "one-item-that-does-not-parse",
+            "number-in-a-list-of-strings",
+            "none-in-a-list",
+            "text-for-a-list",
+            "number-in-an-untyped-dict",
+            "list-for-a-dict",
+            "number-for-a-key",
+            "text-for-a-value-object",
+            "inner-decimal-that-does-not-fit",
+            "text-in-a-null-first-union",
+            "none-in-a-null-last-union",
+            "none-in-a-field-that-refuses-it",
+            "one-value-object-with-no-values",
+            "value-object-for-a-list",
+            "list-for-a-dict-of-value-objects",
+            "value-object-that-the-index-lacks",
+        ],
+    )
+    def test_a_nested_default_the_type_cannot_hold_is_left_out(self, spec):
+        refuses, accepts = self._entry(spec), self._entry({**spec, "nullable": True})
+
+        assert "default" not in refuses
+        assert accepts == {"type": ["null", refuses["type"]], "default": None}
+
+    @pytest.mark.parametrize(
+        "spec",
+        [
+            _list_of("Date", "2020-01-01"),
+            _f("Dict", default={"a": "x"}),
+            _money({**FEE, "amount": "0.65"}),
+        ],
+    )
+    def test_a_reader_can_write_back_a_nested_default(self, spec):
+        fastavro = pytest.importorskip("fastavro")
+        element = _elem("E", {"f": spec})
+        schema = generate_avro_schema(element, all_elements={"app.Money": MONEY})
+        writer = fastavro.parse_schema({**schema, "fields": []})
+        reader = fastavro.parse_schema(schema)
+        empty, written = io.BytesIO(), io.BytesIO()
+        fastavro.schemaless_writer(empty, writer, {})
+        empty.seek(0)
+
+        read = fastavro.schemaless_reader(empty, writer, reader)
+        fastavro.schemaless_writer(written, reader, read)
+        written.seek(0)
+
+        expected = {
+            "List": [datetime.date(2020, 1, 1)],
+            "Dict": {"a": "x"},
+            "Money": {
+                "amount": Decimal("0.65"),
+                "currency": "EUR",
+                "note": None,
+                "on": datetime.date(2020, 1, 1),
+            },
+        }[spec.get("type", "Money")]
+        assert fastavro.schemaless_reader(written, reader) == {"f": expected}
+
+    def test_an_identifier_default_is_the_text_the_domain_writes(self, test_domain):
+        class Ticket(Aggregate):
+            batch = Identifier(default=5)
+
+        test_domain.register(Ticket)
+        test_domain.init(traverse=False)
+        schema = generate_avro_schemas(test_domain.to_ir())[fqn(Ticket)]
+        batch = next(f for f in schema["fields"] if f["name"] == "batch")
+
+        assert batch["default"] == Ticket().to_dict()["batch"] == "5"
 
     def test_a_required_nullable_field_gets_no_default(self):
         spec = _f("String", required=True, nullable=True, default="a")
@@ -1870,6 +2030,15 @@ class TestNullBranchFromAnOlderIR:
                 "owner": True,
                 "size": True,
             }
+
+    def test_a_recorded_false_stays(self):
+        ir = _older_ir("0.4.0")
+        fields = ir["clusters"]["app.Order"]["aggregate"]["fields"]
+        fields["note"]["nullable"] = False
+
+        assert generate_schemas(ir)["app.Order"]["properties"]["note"] == {
+            "type": "string"
+        }
 
     @pytest.mark.parametrize("fmt", ["json", "avro", "protobuf"])
     def test_a_v0_5_0_ir_with_no_nullable_key_gives_none(self, tmp_path, fmt):

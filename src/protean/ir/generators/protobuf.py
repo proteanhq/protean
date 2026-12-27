@@ -257,8 +257,8 @@ def generate_proto_schema(
 
     A ``nullable`` field, and a ``reference`` field, takes the proto3
     ``optional`` label, which gives it explicit presence. The element is read as
-    IR v0.5.0, so a field with no ``nullable`` key refuses ``None``. List, set,
-    has-many and value-object-list fields take ``repeated`` in its place, and a
+    IR v0.5.0, so a field with no ``nullable`` key refuses ``None`` unless it is a
+    ``reference``. List, set, has-many and value-object-list fields take ``repeated`` in its place, and a
     map field takes no label. Date and DateTime fields map to
     ``.google.protobuf.Timestamp``. The leading dot stops a package with a
     ``google`` part from shadowing it. The field numbers come from

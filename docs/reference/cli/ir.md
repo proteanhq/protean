@@ -205,10 +205,11 @@ generate --format avro` emits:
 | `NONE` | Neither |
 
 Adding or removing a field that has a default in its Avro schema is `FULL`. Adding a
-field that has none is not `BACKWARD`, and removing one is not `FORWARD`. A required
-field with no default, a `HasMany` field, and a field with a `default_factory` or a
-callable default that refuses `None` have none. The [Avro types and
-defaults](schema.md#optional-fields) table lists each case. A type change is `NONE`. A
+field that has none is not `BACKWARD`, and removing one is not `FORWARD`. These fields
+have none when they refuse `None`: a required field with no default, a `HasMany`
+field, an `auto()` or `timestamp()` field, and a field with a `default_factory` or a
+callable default. The [Avro types and defaults](schema.md#optional-fields) table lists
+each case. A type change is `NONE`. A
 declared rename with no other change to the field is `BACKWARD` (the emitted schema
 carries Avro `aliases`), or `FULL` when the old field had a default in its Avro
 schema. A declared rename of a field that also stops accepting `None` is `FORWARD`
@@ -237,6 +238,11 @@ neither required nor an identifier a `null` branch and the default `null`. So an
 unchanged `count: int = 0` or `HasMany` field, which has no `null` branch from 0.19,
 gives `FORWARD` and is listed in `avro_type_changes`.
 
+When only the right IR is older than v0.5.0, `protean schema generate --ir` gives a
+`null` branch to each field of that IR that is not required, is not an identifier and
+is not a `HasMany` field. So an unchanged `count: int = 0` gives `BACKWARD` and is
+listed in `avro_type_changes`.
+
 One rule is **Protean-specific**: an upcaster that covers the version bump
 makes an otherwise-incompatible change `BACKWARD`, because Protean rewrites old
 payloads to the new shape at read time. A plain schema registry has no
@@ -250,7 +256,8 @@ case). In `--format json`, the `compatibility` block also carries
 per-subject), the full classified report, and `avro_type_changes`. When the left IR
 is older than schema v0.5.0 and the right IR is not, `avro_type_changes` lists each
 field whose Avro type or `null` branch changed in a way the classified report does
-not list. For any other pair of IRs, it is empty.
+not list. When only the right IR is older, it lists each field whose `null` branch
+changed. For any other pair of IRs, it is empty.
 The verdict covers the classified schema changes and `avro_type_changes`; it is
 informational. The exit code is still governed by
 `[compatibility] strictness` and the breaking-change classification.

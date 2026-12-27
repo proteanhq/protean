@@ -154,9 +154,11 @@ def _make_projection_group(
     }
 
 
-def _run(left: dict, right: dict) -> CompatibilityReport:
-    diff = diff_ir(left, right)
-    return classify_changes(diff, left, right)
+def _run(
+    left: dict, right: dict, current_version: str | None = None
+) -> CompatibilityReport:
+    diff = diff_ir(left, right, current_version=current_version)
+    return classify_changes(diff, left, right, current_version=current_version)
 
 
 class TestCompatibilityReportDataclass:
@@ -4014,6 +4016,78 @@ class TestAvroSafetyOfAFieldThatIsNotRequired:
     def test_a_field_removed_from_an_older_left_ir(self, spec):
         """The schema that 0.18 wrote gives every optional field the default ``null``."""
         assert self._removed(spec, "0.4.0").forward_safe is True
+
+    @pytest.mark.parametrize(
+        ("spec", "verdict"), [(TAGS, "BACKWARD"), (_fld(default="x"), "FULL")]
+    )
+    def test_an_expected_removal(self, spec, verdict):
+        deprecated = {**spec, "deprecated": {"since": "0.1", "removal": "0.2"}}
+        report = _run(
+            _with_event({**KEPT, "f": deprecated}, ir_version="0.5.0"),
+            _with_event(KEPT, ir_version="0.5.0"),
+            current_version="0.3",
+        )
+        (change,) = report.safe_changes
+        assert change.change_type == "field_removed"
+        assert report.avro_verdict == verdict
+
+    @pytest.mark.parametrize(("amount", "readable"), [("1.50", True), ("1.505", False)])
+    def test_a_value_object_default(self, amount, readable):
+        """The default counts only when the value object's own Avro types can hold it."""
+        money = {
+            "element_type": "VALUE_OBJECT",
+            "name": "Money",
+            "fqn": "app.Money",
+            "fields": {"amount": _fld("Decimal", precision=10, scale=2)},
+        }
+        fee = {"kind": "value_object", "target": "app.Money"}
+        fields = {**KEPT, "fee": {**fee, "default": {"amount": amount}}}
+        value_objects = {"app.Money": money}
+        old = _with_event(KEPT, ir_version="0.5.0", value_objects=value_objects)
+        new = _with_event(fields, ir_version="0.5.0", value_objects=value_objects)
+
+        assert _run(old, new).avro_verdict == ("FULL" if readable else "FORWARD")
+        assert _run(new, old).avro_verdict == ("FULL" if readable else "BACKWARD")
+
+    @pytest.mark.parametrize(
+        ("spec", "verdict", "types"),
+        [
+            (
+                _fld("Integer", default=0),
+                "BACKWARD",
+                """from 'long' to '["null", "long"]'""",
+            ),
+            (
+                _fld(required=True, nullable=True),
+                "FORWARD",
+                """from '["null", "string"]' to 'string'""",
+            ),
+        ],
+    )
+    def test_an_unchanged_field_against_an_older_right_ir(self, spec, verdict, types):
+        older = {key: value for key, value in spec.items() if key != "nullable"}
+        report = _run(
+            _with_event({**KEPT, "f": spec}, ir_version="0.5.0"),
+            _with_event({**KEPT, "f": older}, ir_version="0.4.0"),
+        )
+        assert (report.breaking_changes, report.safe_changes) == ([], [])
+        (change,) = report.avro_type_changes
+        assert types in change.message
+        assert report.avro_verdict == verdict
+
+    def test_a_declared_rename_in_an_older_right_ir(self):
+        report = _run(
+            _with_event({"f": _fld("Integer", default=0)}, ir_version="0.5.0"),
+            _with_event(
+                {"g": _fld("Integer", default=0, renamed_from=["f"])},
+                ir_version="0.4.0",
+            ),
+        )
+        assert report.breaking_changes == []
+        (change,) = report.avro_type_changes
+        assert change.field_name == "g"
+        # An old reader fills ``f`` from its default ``0``.
+        assert report.avro_verdict == "FULL"
 
     def test_two_older_irs(self):
         old = _with_event(KEPT, ir_version="0.4.0")

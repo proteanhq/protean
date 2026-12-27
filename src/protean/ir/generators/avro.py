@@ -78,6 +78,9 @@ def _scalar_avro_type(field: Mapping[str, Any]) -> Any:
     return _TYPE_MAP.get(ir_type, "string")
 
 
+# An index from FQN to IR element.
+ElementIndex = Mapping[str, dict[str, Any]]
+
 _NO_DEFAULT = object()
 
 
@@ -159,28 +162,91 @@ def _scalar_avro_default(ir_type: str, default: Any) -> Any:
     return value
 
 
-def _static_default(field: Mapping[str, Any], avro_type: Any) -> Any:
-    """Return an IR field's default encoded for ``avro_type``, or ``_NO_DEFAULT``.
+def _single_value_default(field: Mapping[str, Any], value: Any) -> Any:
+    """Encode the default of a scalar or auto field, or of one item of a collection."""
+    if value is None:
+        return _NO_DEFAULT
+    ir_type = field.get("type", "")
+    if ir_type == "Decimal":
+        return _decimal_avro_default(value, _scalar_avro_type(field))
+    return _scalar_avro_default(ir_type, value)
+
+
+def _record_default(target_fqn: str, value: Any, all_elements: ElementIndex) -> Any:
+    """Encode a value object's IR form for its Avro record.
+
+    Returns ``_NO_DEFAULT`` when the index has no such element, or when the Avro
+    type of one of its fields cannot hold that field's value.
+    """
+    target = all_elements.get(target_fqn)
+    if target is None or not isinstance(value, Mapping):
+        return _NO_DEFAULT
+    record: dict[str, Any] = {}
+    for name, field in target.get("fields", {}).items():
+        full_type, _ = _type_and_default(field, "value", all_elements)
+        member = value.get(name)
+        # A default inside a union must match its first branch.
+        if full_type[0] != "null":
+            member = _encode_default(field, member, all_elements)
+        elif member is not None:
+            member = _NO_DEFAULT
+        if member is _NO_DEFAULT:
+            return _NO_DEFAULT
+        record[name] = member
+    return record
+
+
+def _encode_default(
+    field: Mapping[str, Any], value: Any, all_elements: ElementIndex
+) -> Any:
+    """Encode ``value`` for the Avro type of an IR field, without the ``null`` branch.
+
+    Returns ``_NO_DEFAULT`` when that type cannot hold the value.
+    """
+    kind, ir_type = field.get("kind", "standard"), field.get("type", "")
+
+    def encode_item(item: Any) -> Any:
+        if "target" in field:
+            return _record_default(field["target"], item, all_elements)
+        return _single_value_default({"type": field.get("content_type", "")}, item)
+
+    if kind in ("value_object", "has_one"):
+        return encode_item(value)
+    if kind == "value_object_dict" or ir_type == "Dict":
+        if not isinstance(value, Mapping) or not all(isinstance(k, str) for k in value):
+            return _NO_DEFAULT
+        encoded = {key: encode_item(item) for key, item in value.items()}
+        return _NO_DEFAULT if _NO_DEFAULT in encoded.values() else encoded
+    if (
+        kind in ("value_object_list", "value_object_set", "has_many")
+        or ir_type in _COLLECTION_TYPES
+    ):
+        if not isinstance(value, list):
+            return _NO_DEFAULT
+        items = [encode_item(item) for item in value]
+        return _NO_DEFAULT if _NO_DEFAULT in items else items
+    return _single_value_default(field, value)
+
+
+def _static_default(field: Mapping[str, Any], all_elements: ElementIndex) -> Any:
+    """Return an IR field's default encoded for its Avro type, or ``_NO_DEFAULT``.
 
     A ``None`` default and a callable default count as none.
     """
     default = field.get("default")
     if default is None or default == "<callable>":
         return _NO_DEFAULT
-    ir_type = field.get("type", "")
-    if ir_type == "Decimal":
-        return _decimal_avro_default(default, avro_type)
-    if (
-        field.get("kind", "standard") not in ("standard", "auto")
-        or ir_type in _COLLECTION_TYPES
-    ):
-        return default
-    return _scalar_avro_default(ir_type, default)
+    if field.get("type") == "String" and type(default) is int:
+        # An ``Identifier`` field reads a number as its text.
+        default = str(default)
+    return _encode_default(field, default, all_elements)
 
 
-def _type_and_default(field: Mapping[str, Any], avro_type: Any) -> tuple[Any, Any]:
+def _type_and_default(
+    field: Mapping[str, Any], avro_type: Any, all_elements: ElementIndex
+) -> tuple[Any, Any]:
     """Return a field's Avro type with any ``null`` branch, and its default or ``_NO_DEFAULT``."""
-    default = _static_default(field, avro_type)
+    default = _static_default(field, all_elements)
     if not has_null_branch(field):
         return avro_type, default
     if field.get("required") or field.get("identifier"):
@@ -191,17 +257,23 @@ def _type_and_default(field: Mapping[str, Any], avro_type: Any) -> tuple[Any, An
     return [avro_type, "null"], default
 
 
-def has_emittable_default(field: Mapping[str, Any]) -> bool:
+def has_emittable_default(
+    field: Mapping[str, Any], all_elements: ElementIndex | None = None
+) -> bool:
     """Return whether the Avro schema writes a default for ``field``, ``null`` included.
 
     A field that accepts ``None`` gets one unless it is required. A field that
     refuses ``None`` gets one when its IR default is static and its Avro type can
     hold the value.
 
+    ``all_elements`` is the index that ``generate_avro_schema`` takes. A value
+    object default counts only when the index holds the value object.
+
     The compatibility classifier calls this function. Its verdict then matches the
     schema this module generates.
     """
-    return _type_and_default(field, _scalar_avro_type(field))[1] is not _NO_DEFAULT
+    _, default = _type_and_default(field, "value", all_elements or {})
+    return default is not _NO_DEFAULT
 
 
 ImportPath = Callable[[str], str | None]
@@ -305,7 +377,7 @@ def _build_avro_fields(
     result: list[dict[str, Any]] = []
     for fname, fspec in sorted(fields.items()):
         avro_type = _field_to_avro_type(fspec, all_elements, defined, import_path)
-        full_type, default = _type_and_default(fspec, avro_type)
+        full_type, default = _type_and_default(fspec, avro_type, all_elements)
         entry: dict[str, Any] = {"name": fname, "type": full_type}
         if default is not _NO_DEFAULT:
             entry["default"] = default

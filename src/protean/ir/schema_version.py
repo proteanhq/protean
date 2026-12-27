@@ -60,11 +60,17 @@ def is_optional(field: Mapping[str, Any]) -> bool:
 def with_nullable(field: Mapping[str, Any]) -> dict[str, Any]:
     """Return a copy of an older IR's field, with ``nullable`` set when it is optional.
 
+    A ``nullable`` that the field already has stays as it is.
+
     Examples::
 
         >>> with_nullable({"type": "String"})
         {'type': 'String', 'nullable': True}
         >>> with_nullable({"type": "String", "required": True})
         {'type': 'String', 'required': True}
+        >>> with_nullable({"type": "String", "nullable": False})
+        {'type': 'String', 'nullable': False}
     """
-    return {**field, "nullable": True} if is_optional(field) else dict(field)
+    if "nullable" in field or not is_optional(field):
+        return dict(field)
+    return {**field, "nullable": True}

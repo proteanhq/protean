@@ -198,8 +198,8 @@ shape, the check reports no `None` change for it. So a `Decimal` field whose
 
 The Avro verdict is `BACKWARD` for `field_made_nullable` and `FORWARD` for
 `field_made_non_nullable`. When `renamed_from` also renames the field, the verdict
-for `field_made_non_nullable` is `NONE` if the old field was required and had no
-default in its Avro schema.
+for `field_made_non_nullable` is `NONE` if the old field had no default in its Avro
+schema.
 
 ### Field checks, validators and invariants
 
@@ -331,8 +331,8 @@ applies these rules:
   an unchanged <code>note: str &#124; None</code> reports a safe
   `field_made_nullable`.
 - Protean 0.18 recorded no default for a field with a `default_factory`. So an
-  unchanged field of that kind that refuses `None` reports a breaking
-  `field_made_non_nullable`. Regenerate the baseline to clear the entry.
+  unchanged field of that kind can report a breaking `field_made_non_nullable`, as
+  `tags: list[str] = field(default_factory=list)` does. Regenerate the baseline to clear the entry.
 - The older IR does not show whether these accept `None`: a field with a default,
   a list of value objects that it does not mark as `required`, and the items of
   every collection. The check reports no `None` change for them.
@@ -374,8 +374,9 @@ applies these rules:
 When only the right IR is older than v0.5.0, the check compares no stored names,
 no table names, no `None` changes and no validators. It compares each type as
 recorded, so an unchanged field that the older IR records as `Auto`, `Text`,
-`Status` or `Identifier` reports a breaking `field_type_changed`. Pass the older
-IR as the left one.
+`Status` or `Identifier` reports a breaking `field_type_changed`. The Avro verdict
+still counts each field whose `null` branch differs between the two generated schemas.
+Pass the older IR as the left one.
 
 ### Decimal precision and scale
 

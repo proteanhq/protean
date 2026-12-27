@@ -25,7 +25,10 @@ from protean.ir.field_checks import FieldCheck, compare_field_checks
 from protean.ir.generators.avro import _field_to_avro_type, has_emittable_default
 from protean.ir.generators.base import has_null_branch
 from protean.ir.generators.protobuf import field_numbers
-from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
+from protean.ir.generators.schema import (
+    _build_schema_elements,
+    iter_data_elements,
+)
 from protean.ir.schema_version import (
     is_optional,
     parse_version_tuple,
@@ -119,22 +122,6 @@ class _VersionRules:
         if right.get("max_length") == length and self._held_generated_uuid_text(left):
             read["max_length"] = length
         return read
-
-    def left_absence_is_readable(self, field: Mapping[str, Any]) -> bool:
-        """Return whether a reader on the left Avro schema can decode data that lacks *field*.
-
-        Pass the field as the left IR records it. ``left_field`` can give it the
-        right field's ``nullable``, which hides the default that the left schema has.
-        """
-        if self.left_records_stored_form:
-            return has_emittable_default(field)
-        return _older_absence_is_readable(field)
-
-    def right_absence_is_readable(self, field: Mapping[str, Any]) -> bool:
-        """Return whether a reader on the right Avro schema can decode data that lacks *field*."""
-        if not self.right_records_stored_form:
-            field = with_nullable(field)
-        return has_emittable_default(field)
 
     def left_cluster(self, left: dict[str, Any]) -> dict[str, Any]:
         """Return the cluster *left* with its fact event's copy of the identifier read as an identifier.
@@ -1546,7 +1533,9 @@ def classify_changes(
         ``safe_changes``. A downgraded change carries ``mitigated_by``. When
         *left_ir* is older than schema v0.5.0 and *right_ir* is not,
         ``avro_type_changes`` holds each field whose Avro type or ``null``
-        branch changed in a way that the other two lists do not report.
+        branch changed in a way that the other two lists do not report. When
+        only *right_ir* is older, it holds each field whose ``null`` branch
+        changed.
 
     Raises:
         ConfigurationError: A ``deprecated`` block in either IR is malformed,
@@ -1576,7 +1565,8 @@ def classify_changes(
     # at all. They also depend on what moved.
     _classify_replay_hazards(report, left_ir, right_ir)
     _classify_field_number_changes(report, left_ir, right_ir)
-    _rate_avro_types_of_older_ir(report, left_ir, right_ir, comparison.rules)
+    _rate_avro_types_of_older_ir(report, comparison)
+    _rate_null_branches_against_older_ir(report, comparison)
 
     _apply_upcaster_mitigation(report, left_ir, right_ir)
 
@@ -1936,10 +1926,7 @@ def _classify_field_number_changes(
 
 
 def _rate_avro_types_of_older_ir(
-    report: CompatibilityReport,
-    left_ir: dict[str, Any],
-    right_ir: dict[str, Any],
-    rules: _VersionRules,
+    report: CompatibilityReport, comparison: _Comparison
 ) -> None:
     """Rate each kept field by the Avro types in the older and the newer schema.
 
@@ -1950,6 +1937,7 @@ def _rate_avro_types_of_older_ir(
     ``avro_type_changes`` when its Avro type differs, or when its ``null`` branch
     differs and the report has no nullability change for it.
     """
+    rules = comparison.rules
     if rules.left_records_stored_form or not rules.right_records_stored_form:
         return
     reported = {
@@ -1962,32 +1950,76 @@ def _rate_avro_types_of_older_ir(
         for change in [*report.breaking_changes, *report.safe_changes]
         if change.change_type in {"field_made_nullable", "field_made_non_nullable"}
     }
-    left_elements = dict(iter_data_elements(_build_flat_elements(left_ir)))
-    for fqn, right in iter_data_elements(_build_flat_elements(right_ir)):
-        left_fields = left_elements.get(fqn, {}).get("fields", {})
-        for old_name, new_name in _kept_fields(left_fields, right["fields"]).items():
-            old, new = left_fields[old_name], right["fields"][new_name]
-            change = reported.get((fqn, old_name))
-            if change is None:
-                if not _has_unrated_avro_change(
-                    old, new, nullability_rated=(fqn, old_name) in nullability_rated
-                ):
-                    continue
-                change = CompatibilityChange(
-                    severity="safe",
-                    element_fqn=fqn,
-                    change_type="field_type_changed",
-                    message=(
-                        f"Field '{new_name}' Avro type changed from "
-                        f"{_avro_change_text(old, new)} in "
-                        f"{right['element_type']} '{fqn}'"
-                    ),
-                    field_name=new_name,
-                )
-                report.avro_type_changes.append(change)
-            change.backward_safe, change.forward_safe = _older_field_avro_safety(
-                old, new, renamed=old_name != new_name
+    for fqn, element_type, pair in _kept_field_pairs(comparison):
+        old, new = pair.old, pair.new
+        change = reported.get((fqn, pair.old_name))
+        if change is None:
+            if not _has_unrated_avro_change(
+                old, new, nullability_rated=(fqn, pair.old_name) in nullability_rated
+            ):
+                continue
+            change = _avro_type_change(
+                fqn, element_type, pair, _avro_change_text(old, new)
             )
+            report.avro_type_changes.append(change)
+        change.backward_safe, change.forward_safe = _older_field_avro_safety(old, new)
+        if pair.old_name != pair.new_name:
+            # An old reader finds no field of the old name, so it needs a default.
+            change.forward_safe = comparison.left_absence_is_readable(old)
+
+
+def _rate_null_branches_against_older_ir(
+    report: CompatibilityReport, comparison: _Comparison
+) -> None:
+    """List each kept field whose ``null`` branch differs from an older right IR's.
+
+    The schema generators read an optional field of an older IR as one that accepts
+    ``None``, and the comparison reports no ``None`` change against such an IR.
+    """
+    rules = comparison.rules
+    if rules.right_records_stored_form or not rules.left_records_stored_form:
+        return
+    for fqn, element_type, pair in _kept_field_pairs(comparison):
+        old_null, new_null = has_null_branch(pair.old), has_null_branch(pair.new)
+        if old_null == new_null:
+            continue
+        old_type, new_type = _avro_type(pair.old), _avro_type(pair.new)
+        text = _avro_types_text((old_type, old_null), (new_type, new_null))
+        change = _avro_type_change(fqn, element_type, pair, text)
+        # Any other difference in the type has its own entry.
+        change.backward_safe, change.forward_safe = new_null, old_null
+        if pair.old_name != pair.new_name:
+            change.forward_safe = comparison.left_absence_is_readable(pair.old)
+        report.avro_type_changes.append(change)
+
+
+def _kept_field_pairs(
+    comparison: _Comparison,
+) -> Iterator[tuple[str, str, _FieldPair]]:
+    """Yield the element's FQN and type, and the pair, for each field on both sides."""
+    for fqn, right in iter_data_elements(comparison.right_elements):
+        new_fields = right["fields"]
+        old_fields = comparison.left_elements.get(fqn, {}).get("fields", {})
+        for old_name, new_name in _kept_fields(old_fields, new_fields).items():
+            old, new = old_fields[old_name], new_fields[new_name]
+            pair = _FieldPair(old_name, new_name, old, new)
+            yield fqn, right["element_type"], pair
+
+
+def _avro_type_change(
+    fqn: str, element_type: str, pair: _FieldPair, types: str
+) -> CompatibilityChange:
+    """Return the entry that lists a kept field in ``avro_type_changes``."""
+    return CompatibilityChange(
+        severity="safe",
+        element_fqn=fqn,
+        change_type="field_type_changed",
+        message=(
+            f"Field '{pair.new_name}' Avro type changed from {types} in "
+            f"{element_type} '{fqn}'"
+        ),
+        field_name=pair.new_name,
+    )
 
 
 def _has_unrated_avro_change(
@@ -2009,15 +2041,12 @@ def _older_has_null_branch(field: Mapping[str, Any]) -> bool:
 
 
 def _older_field_avro_safety(
-    old: dict[str, Any], new: dict[str, Any], *, renamed: bool
+    old: dict[str, Any], new: dict[str, Any]
 ) -> tuple[bool, bool]:
     """Return ``(backward_safe, forward_safe)`` for a field of an older IR and its newer form."""
     same_type = _older_avro_type(old) == _avro_type(new)
     old_null, new_null = _older_has_null_branch(old), has_null_branch(new)
     backward = same_type and (new_null or not old_null)
-    if renamed:
-        # An old reader finds no field of the old name, so it needs a default.
-        return backward, _older_absence_is_readable(old)
     return backward, same_type and (old_null or not new_null)
 
 
@@ -2063,9 +2092,18 @@ def _older_avro_type(field: dict[str, Any]) -> Any:
 
 
 def _avro_change_text(old: dict[str, Any], new: dict[str, Any]) -> str:
-    """Word a changed Avro type, with the ``null`` branch when only one side has it."""
-    old_type, new_type = _older_avro_type(old), _avro_type(new)
-    old_null, new_null = _older_has_null_branch(old), has_null_branch(new)
+    return _avro_types_text(
+        (_older_avro_type(old), _older_has_null_branch(old)),
+        (_avro_type(new), has_null_branch(new)),
+    )
+
+
+def _avro_types_text(old: tuple[Any, bool], new: tuple[Any, bool]) -> str:
+    """Word a changed Avro type, with the ``null`` branch when only one side has it.
+
+    Each side is the type without that branch, and whether the schema has it.
+    """
+    (old_type, old_null), (new_type, new_null) = old, new
     if old_null and not new_null:
         old_type = ["null", old_type]
     elif new_null and not old_null:
@@ -2077,14 +2115,6 @@ def _avro_type_text(avro_type: Any) -> str:
     if isinstance(avro_type, dict | list):
         return f"'{json.dumps(avro_type)}'"
     return f"'{avro_type}'"
-
-
-def _older_absence_is_readable(field: Mapping[str, Any]) -> bool:
-    """Return whether a reader on the schema that Protean 0.18 wrote can decode data without *field*.
-
-    That schema gives every optional field the default ``null``.
-    """
-    return not _is_avro_required(field) or has_emittable_default(field)
 
 
 def _is_avro_required(field: Mapping[str, Any]) -> bool:
@@ -2304,6 +2334,9 @@ class _Comparison:
     right_models: dict[str, dict[str, Any]]
     left_value_objects: dict[str, Any]
     right_value_objects: dict[str, Any]
+    # The elements as the schema generators read them.
+    left_elements: dict[str, dict[str, Any]]
+    right_elements: dict[str, dict[str, Any]]
 
     @classmethod
     def of(
@@ -2324,7 +2357,28 @@ class _Comparison:
             right_models=_models_by_element(right_ir),
             left_value_objects=_value_objects_by_fqn(left_ir),
             right_value_objects=_value_objects_by_fqn(right_ir),
+            left_elements=_build_schema_elements(left_ir),
+            right_elements=_build_schema_elements(right_ir),
         )
+
+    def left_absence_is_readable(self, field: Mapping[str, Any]) -> bool:
+        """Return whether a reader on the left Avro schema can decode data that lacks *field*.
+
+        Pass the field as the left IR records it. ``_VersionRules.left_field`` can
+        give it the right field's ``nullable``, which hides the default that the
+        left schema has.
+        """
+        # The schema that Protean 0.18 wrote gives every optional field the
+        # default ``null``.
+        if not self.rules.left_records_stored_form and not _is_avro_required(field):
+            return True
+        return has_emittable_default(field, self.left_elements)
+
+    def right_absence_is_readable(self, field: Mapping[str, Any]) -> bool:
+        """Return whether a reader on the right Avro schema can decode data that lacks *field*."""
+        if not self.rules.right_records_stored_form:
+            field = with_nullable(field)
+        return has_emittable_default(field, self.right_elements)
 
     def stored_names(
         self, fqn: str, left: dict[str, Any], right: dict[str, Any]
@@ -2522,7 +2576,7 @@ def _classify_element(
         comparison,
     )
     if stored is not None:
-        _classify_stored_names(stored, subject, report, comparison.rules)
+        _classify_stored_names(stored, subject, report, comparison)
         for attribute in stored.attribute_changes:
             change = _attribute_change(attribute, stored, subject, comparison)
             if change is not None:
@@ -2575,7 +2629,7 @@ def _classify_field_changes(
         _record_change(
             report,
             _field_addition_change(
-                field_name, field_dict, fqn, element_type, comparison.rules
+                field_name, field_dict, fqn, element_type, comparison
             ),
         )
 
@@ -2625,7 +2679,7 @@ def _classify_renamed_fields(
                 new_field,
                 subject,
                 report,
-                comparison.rules,
+                comparison,
             )
         else:
             _classify_field_rename(
@@ -2636,9 +2690,7 @@ def _classify_renamed_fields(
                 subject.fqn,
                 subject.element_type,
                 report,
-                forward_safe=comparison.rules.left_absence_is_readable(
-                    removed[old_name]
-                ),
+                forward_safe=comparison.left_absence_is_readable(removed[old_name]),
             )
         pair = _FieldPair(old_name, new_name, old_field, new_field)
         _classify_field_checks(pair, subject, report, comparison)
@@ -2785,14 +2837,14 @@ def _classify_stored_rename(
     new_field: dict[str, Any],
     subject: _Subject,
     report: CompatibilityReport,
-    rules: _VersionRules,
+    comparison: _Comparison,
 ) -> None:
     """Record the rename of a saved field, and beside it a change of the field's shape.
 
     ``_classify_stored_names`` records each stored name the rename changes.
     """
     if rename.kept:
-        report.safe_changes.append(_kept_rename_change(rename, subject, rules))
+        report.safe_changes.append(_kept_rename_change(rename, subject, comparison))
     shape = _field_shape_change(
         rename.old_name, old_field, new_field, subject.fqn, subject.element_type
     )
@@ -2801,7 +2853,7 @@ def _classify_stored_rename(
 
 
 def _kept_rename_change(
-    rename: StoredRename, subject: _Subject, rules: _VersionRules
+    rename: StoredRename, subject: _Subject, comparison: _Comparison
 ) -> CompatibilityChange:
     """Return the safe entry of a rename that keeps the stored name."""
     return CompatibilityChange(
@@ -2812,18 +2864,18 @@ def _kept_rename_change(
             f"Field '{rename.old_name}' renamed to '{rename.new_name}' in "
             f"{subject.element_type} '{subject.fqn}' (its stored name is unchanged)"
         ),
-        backward_safe=_rename_backward_safe(rename, rules),
-        forward_safe=rules.left_absence_is_readable(rename.old_field),
+        backward_safe=_rename_backward_safe(rename, comparison),
+        forward_safe=comparison.left_absence_is_readable(rename.old_field),
     )
 
 
-def _rename_backward_safe(rename: StoredRename, rules: _VersionRules) -> bool:
+def _rename_backward_safe(rename: StoredRename, comparison: _Comparison) -> bool:
     """Return whether an Avro reader on the new schema can decode old data.
 
     The emitted schema holds an alias only for a declared rename. A new reader
     fills any other new name from its default.
     """
-    return rename.declared or rules.right_absence_is_readable(rename.new_field)
+    return rename.declared or comparison.right_absence_is_readable(rename.new_field)
 
 
 def _rename_that_moved(
@@ -2838,11 +2890,11 @@ def _classify_stored_names(
     stored: StoredNameDiff,
     subject: _Subject,
     report: CompatibilityReport,
-    rules: _VersionRules,
+    comparison: _Comparison,
 ) -> None:
     """Record each changed stored name, and each value object attribute that keeps its own."""
     for rename in stored.attribute_renames:
-        report.safe_changes.append(_kept_rename_change(rename, subject, rules))
+        report.safe_changes.append(_kept_rename_change(rename, subject, comparison))
     for change in stored.changes:
         message = f"{change.detail} in {subject.element_type} '{subject.fqn}'"
         if change.model is not None:
@@ -2857,9 +2909,13 @@ def _classify_stored_names(
                 change_type="stored_name_changed",
                 message=message,
                 field_name=change.field_name,
-                backward_safe=_rename_backward_safe(moved, rules) if moved else None,
+                backward_safe=_rename_backward_safe(moved, comparison)
+                if moved
+                else None,
                 forward_safe=(
-                    rules.left_absence_is_readable(moved.old_field) if moved else None
+                    comparison.left_absence_is_readable(moved.old_field)
+                    if moved
+                    else None
                 ),
             )
         )
@@ -2877,9 +2933,7 @@ def _attribute_change(
     new = None if attribute.new is None else dict(attribute.new)
     if new is not None:
         if old is None:
-            return _field_addition_change(
-                path, new, fqn, element_type, comparison.rules
-            )
+            return _field_addition_change(path, new, fqn, element_type, comparison)
         change = _field_shape_change(path, old, new, fqn, element_type)
         if change is None or attribute.taken_over_by is None:
             return change
@@ -2892,9 +2946,9 @@ def _attribute_change(
     # The rename has no ``field_renamed`` entry, so the removal carries its Avro safety.
     return replace(
         removal,
-        backward_safe=_rename_backward_safe(moved, comparison.rules),
+        backward_safe=_rename_backward_safe(moved, comparison),
         forward_safe=removal.forward_safe
-        and comparison.rules.left_absence_is_readable(moved.old_field),
+        and comparison.left_absence_is_readable(moved.old_field),
     )
 
 
@@ -2966,7 +3020,7 @@ def _field_addition_change(
     field_dict: dict[str, Any],
     fqn: str,
     element_type: str,
-    rules: _VersionRules,
+    comparison: _Comparison,
 ) -> CompatibilityChange:
     """Rate an added field: breaking when required with no default, else safe."""
     if _is_breaking_addition(field_dict):
@@ -2982,7 +3036,7 @@ def _field_addition_change(
         )
     # When the Avro schema gives the field no default, a new reader has no value
     # for old data that lacks the field.
-    backward_safe = rules.right_absence_is_readable(field_dict)
+    backward_safe = comparison.right_absence_is_readable(field_dict)
     if field_dict.get("required", False):
         return CompatibilityChange(
             severity="safe",
@@ -3016,7 +3070,7 @@ def _field_removal_change(
     # event-sourced events.
     deprecated: Any = old_field.get("deprecated")
     classification = _classify_removal(deprecated, comparison.current_version)
-    forward_safe = comparison.rules.left_absence_is_readable(old_field)
+    forward_safe = comparison.left_absence_is_readable(old_field)
     if classification == "expected_removal":
         return CompatibilityChange(
             severity="safe",

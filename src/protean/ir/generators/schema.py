@@ -372,10 +372,9 @@ def _build_flat_elements(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def _build_schema_elements(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Return the index of ``_build_flat_elements``, with every field in the v0.5.0 form.
+    """Return the index of ``_build_flat_elements``, with ``nullable`` on an older IR's optional fields.
 
-    In an IR older than v0.5.0, each optional field gets ``nullable``. ``ir``
-    comes from ``resolve_shared_types`` and is not changed.
+    An IR older than v0.5.0 does not record the key. ``ir`` comes from ``resolve_shared_types`` and is not changed.
     """
     flat = _build_flat_elements(ir)
     if records_stored_form(ir):
@@ -423,12 +422,13 @@ def generate_element_schema(
 
     The schema of a ``nullable`` field, and of a ``reference`` field, is wrapped
     in ``anyOf`` with ``{"type": "null"}``. The element is read as IR v0.5.0, so
-    a field with no ``nullable`` key refuses ``None``. The ``items`` schema of a
-    list or set whose item type is a union with ``None`` gets the same wrapper,
-    and so does the ``additionalProperties`` schema of a ``Dict`` of value
-    objects whose value type is a union with ``None``. An array has no ``items``
-    when Protean has no JSON Schema for its item type. A referenced
-    value object or entity goes in ``$defs`` under its fully qualified name
+    a field with no ``nullable`` key refuses ``None`` unless it is a
+    ``reference``. The ``items`` schema of a list or set whose item type is a
+    union with ``None`` gets the same wrapper, and so does the
+    ``additionalProperties`` schema of a ``Dict`` of value objects whose value
+    type is a union with ``None``. An array has no ``items`` when Protean has no
+    JSON Schema for its item type. A referenced value object or entity goes in
+    ``$defs`` under its fully qualified name
     (FQN). The field that refers to it holds a ``$ref`` to that entry. Every
     dict key in the output is sorted.
 
