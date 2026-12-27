@@ -207,11 +207,12 @@ generate --format avro` emits:
 Adding an optional field (or a required field whose Avro schema has a default) is
 `FULL`; adding a required field whose Avro schema has no default is not
 `BACKWARD`, and removing one is not `FORWARD`; a type change is `NONE`. A declared
-rename is `BACKWARD` (the emitted schema carries Avro `aliases`), or `FULL` when
-the old field was optional or had a default in its Avro schema. A declared rename
-of a field that also stops accepting `None` is `FORWARD`. Visibility flips, moved Protobuf field
-numbers (`field_number_changed`), field checks, validators and invariants do not
-change Avro bytes, so the verdict ignores them. A public-to-internal flip, a
+rename with no other change to the field is `BACKWARD` (the emitted schema carries
+Avro `aliases`), or `FULL` when the old field was optional or had a default in its
+Avro schema. A declared rename of an optional field that also stops accepting
+`None` is `FORWARD`. Visibility flips, moved Protobuf field numbers
+(`field_number_changed`), field checks, validators and invariants do not change
+Avro bytes, so the verdict ignores them. A public-to-internal flip, a
 moved field number, a stricter field check or an added invariant can still be
 breaking. The [compatibility reference](../compatibility/index.md) lists the
 elements each rule covers and the changes an upcaster makes safe. So the verdict

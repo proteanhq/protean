@@ -1477,8 +1477,9 @@ class CompatibilityReport:
 
     breaking_changes: list[CompatibilityChange] = field(default_factory=list)
     safe_changes: list[CompatibilityChange] = field(default_factory=list)
-    # Unchanged fields whose generated Avro type differs from the one an older
-    # Protean wrote. They count only toward the Avro verdicts.
+    # Fields whose Avro type or ``null`` branch differs from the one an older
+    # Protean wrote, when neither list above reports the difference. They count
+    # only toward the Avro verdicts.
     avro_type_changes: list[CompatibilityChange] = field(default_factory=list)
 
     @property
@@ -1560,9 +1561,10 @@ def classify_changes(
 
     Returns:
         A report with every classified change in ``breaking_changes`` or
-        ``safe_changes``. A downgraded change carries ``mitigated_by``. An
-        unchanged field whose generated Avro type differs from the older one is
-        in ``avro_type_changes`` only.
+        ``safe_changes``. A downgraded change carries ``mitigated_by``. When
+        *left_ir* is older than schema v0.5.0 and *right_ir* is not,
+        ``avro_type_changes`` holds each field whose Avro type or ``null``
+        branch changed in a way that the other two lists do not report.
 
     Raises:
         ConfigurationError: A ``deprecated`` block in either IR is malformed,
