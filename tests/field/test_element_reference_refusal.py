@@ -4,10 +4,12 @@ An aggregate and an entity hold a child entity and no aggregate. A command,
 an event, a value object, a projection, a query and a process manager hold
 neither. A class named directly raises when Python creates the element. A
 quoted name in a field's own type raises once it resolves, when Python creates
-the element or at ``Domain.init()``. A quoted name beside a ``ValueObject(...)``
-field raises when Python creates the element and the name resolves. When the
-name resolves only at ``Domain.init()``, it raises if the class is registered.
-A process manager also raises there for a class that is not registered.
+the element or at ``Domain.init()``. A quoted annotation beside a
+``ValueObject(...)`` field is checked when Python creates the element, if the
+whole annotation resolves there. When any part does not resolve,
+``Domain.init()`` checks the annotation, and refuses only a class that is
+registered. On a process manager, ``Domain.init()`` also refuses a class that
+is not registered.
 """
 
 import sys
