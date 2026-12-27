@@ -8,6 +8,7 @@ import sqlite3
 import textwrap
 import types
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -21,8 +22,10 @@ from protean import (
     EventHandler,
     Projection,
     Projector,
+    ValueObject,
     on,
 )
+from protean._deprecation import RemovedInProtean021Warning
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.core.entity import invariant
 from protean.domain import Domain
@@ -683,6 +686,100 @@ class TestRowsNameTheErrorProteanRaises:
 
         assert self._built(Invoice, subtotal=100.0).total is None
         assert "usually `None`" in _row("defaults-removed")
+
+
+@pytest.mark.filterwarnings(
+    f"error::{RemovedInProtean021Warning.__module__}.{RemovedInProtean021Warning.__name__}"
+)
+class TestPydanticHookReplacements:
+    MODEL_VALIDATOR = "a-model_validator-on-a-domain-class-raises"
+    WEAKER_SETTING = "a-model_config-that-weakens-proteans-checks-raises"
+    DEPRECATED = (
+        "pydantic-field-validators-and-other-model_config-settings-are-deprecated"
+    )
+
+    @pytest.fixture
+    def domain(self):
+        domain = _domain()
+        with domain.domain_context():
+            yield domain
+        domain.close()
+
+    @staticmethod
+    def _fix(anchor: str) -> str:
+        return _cells(_row(anchor))[2]
+
+    def test_a_field_validator_checks_one_value(self, domain):
+        def refuse_blank(value):
+            if not value.strip():
+                raise ValueError("is blank")
+
+        class Customer(Aggregate, domain=domain):
+            name: str = field(validators=[refuse_blank])
+
+        domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Customer(name=" ")
+        assert exc.value.messages == {"name": ["is blank"]}
+        assert "`field(validators=[...])`" in self._fix(self.DEPRECATED)
+
+    @pytest.mark.parametrize("kind", [Aggregate, ValueObject])
+    def test_an_invariant_states_a_rule_across_fields(self, domain, kind):
+        class Period(kind, domain=domain):
+            first: int
+            last: int
+
+            @invariant.post
+            def first_is_not_after_last(self):
+                if self.first > self.last:
+                    raise ValidationError({"last": ["is before first"]})
+
+        domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Period(first=2, last=1)
+        assert exc.value.messages == {"last": ["is before first"]}
+        for anchor in (self.MODEL_VALIDATOR, self.DEPRECATED):
+            assert "`@invariant`" in self._fix(anchor)
+
+    def test_a_factory_method_reshapes_and_normalizes_input(self, domain):
+        class Customer(Aggregate, domain=domain):
+            email: str
+
+            @classmethod
+            def register(cls, data):
+                return cls(email=data["mail"].lower())
+
+        domain.init(traverse=False)
+
+        assert Customer.register({"mail": "ANN@X.ORG"}).email == "ann@x.org"
+        for anchor in (self.MODEL_VALIDATOR, self.DEPRECATED):
+            assert "factory method" in self._fix(anchor)
+
+    def test_a_dict_field_holds_free_form_data(self, domain):
+        class Customer(Aggregate, domain=domain):
+            details: dict[str, Any] = field(default_factory=dict)
+
+        domain.init(traverse=False)
+
+        assert Customer(details={"tier": "gold"}).details == {"tier": "gold"}
+        assert "`dict[str, Any]` field" in self._fix(self.WEAKER_SETTING)
+
+    def test_a_class_without_the_weaker_setting_checks_the_value(self, domain):
+        class Customer(Aggregate, domain=domain):
+            age: int = field(default_factory=lambda: "unknown")
+
+        domain.init(traverse=False)
+
+        with pytest.raises(ValidationError):
+            Customer()
+        customer = Customer(age=1)
+        with pytest.raises(ValidationError):
+            customer.age = "unknown"
+        fix = self._fix(self.WEAKER_SETTING)
+        assert "correct each `default_factory`" in fix
+        assert "correct each assignment" in fix
 
 
 def _table_column(heading: str, column: int) -> list[str]:

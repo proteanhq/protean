@@ -8,6 +8,7 @@ import pytest
 from pydantic import field_validator
 
 from protean import Aggregate, Event, ValueObject, invariant
+from protean._deprecation import RemovedInProtean021Warning
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.core.value_object import value_object_from_entity
@@ -332,19 +333,21 @@ class NamedContactAdded(Event, part_of="NamedContact"):
     contact_id: Identifier(required=True)
 
 
-class Contact(Aggregate, event_sourced=True):
-    contact_id: Identifier(identifier=True)
-    phones: list[Phone] = field(default_factory=list)
+with pytest.warns(RemovedInProtean021Warning):
 
-    @field_validator("phones", mode="before")
-    @classmethod
-    def drop_empty_phones(cls, value: list) -> list:
-        return [phone for phone in value if phone]
+    class Contact(Aggregate, event_sourced=True):
+        contact_id: Identifier(identifier=True)
+        phones: list[Phone] = field(default_factory=list)
 
-    @apply
-    def added(self, event: ContactAdded):
-        self.contact_id = event.contact_id
-        self.phones = [Phone(digits="12345")]
+        @field_validator("phones", mode="before")
+        @classmethod
+        def drop_empty_phones(cls, value: list) -> list:
+            return [phone for phone in value if phone]
+
+        @apply
+        def added(self, event: ContactAdded):
+            self.contact_id = event.contact_id
+            self.phones = [Phone(digits="12345")]
 
 
 class NamedContact(Aggregate, event_sourced=True):

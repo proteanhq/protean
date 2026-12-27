@@ -568,10 +568,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 def _restore_on_failure(projection: BaseProjection) -> Iterator[None]:
     """Put back the field values and the changed mark when the block raises, then re-raise.
 
-    Pydantic writes the new value before it runs a
-    ``model_validator(mode="after")``, so a refused value stays on the
-    projection. An in-place change the validator made to another field's list,
-    dict or set stays, because the values are not copied.
+    A Pydantic validator can change another field before it refuses the value. An
+    in-place change it made to that field's list, dict or set stays, because the
+    values are not copied.
     """
     values = dict(projection.__dict__)
     fields_set = set(projection.__pydantic_fields_set__)

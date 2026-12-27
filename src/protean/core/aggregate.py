@@ -63,7 +63,12 @@ from protean.utils import (
     fqn,
     inflection,
 )
-from protean.utils.class_form import COPIED_FROM, FRAMEWORK_BUILT, check_held
+from protean.utils.class_form import (
+    COPIED_FROM,
+    FRAMEWORK_BUILT,
+    check_held,
+    fields_by_validator,
+)
 from protean.utils.container import SCHEMA_NAME_MOVED, DerivedDefault
 from protean.utils.eventing import DomainMeta, MessageEnvelope, MessageHeaders, Metadata
 from protean.utils.globals import current_domain
@@ -116,15 +121,9 @@ def _refuse_pydantic_hooks_on_identity(
             names the identifier or ``"*"``, or the ``model_config`` of *cls*
             differs from the one ``BaseAggregate`` sets.
     """
-    decorators = cls.__pydantic_decorators__
-    # Pydantic records ``@validator`` in ``validators`` only.
-    targets = [
-        *((name, d.info.fields) for name, d in decorators.field_validators.items()),
-        *((name, d.info.fields) for name, d in decorators.validators.items()),
-    ]
     causes = [
         f"its Pydantic validator `{name}` applies to `{id_field_name}`"
-        for name, names in targets
+        for name, names in fields_by_validator(cls).items()
         if id_field_name in names or "*" in names
     ]
     if cls.model_config != BaseAggregate.model_config:
@@ -136,8 +135,7 @@ def _refuse_pydantic_hooks_on_identity(
         f"`{cls.__name__}._create_new()` cannot set the identity, because "
         f"{' and '.join(causes)}. "
         f"`_create_new()` does not run Pydantic validators or `model_config` on "
-        f"the identity. Remove every validator and setting named here. A "
-        f'validator can stay if it names only other fields and not `"*"`. To '
+        f"the identity. Remove every validator and setting named here. To "
         f"check the identity, declare the identifier with "
         f"`field(validators=[...])`, or with "
         f"`auto(identifier=True, validators=[...])` if Protean generates it. To "
@@ -804,8 +802,7 @@ class BaseAggregate(BaseEntity):
                 ``@validator`` names the identifier or ``"*"``, or the class
                 has a ``model_config`` that differs from the one Protean sets.
                 This method runs neither on the identity. It does not raise
-                for ``@model_validator`` or ``@root_validator``, and it does
-                not run them.
+                for a ``@root_validator``, and it does not run one.
             ValidationError: The identity fails the identifier field's
                 validation, or it runs past 36 characters on an identifier
                 that Protean sizes to 36.

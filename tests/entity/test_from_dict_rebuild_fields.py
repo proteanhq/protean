@@ -19,6 +19,7 @@ from protean import (
     Query,
     ValueObject,
 )
+from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import (
@@ -131,12 +132,14 @@ class Album(Aggregate):
     cover: Stamp | None = None
 
 
-class StrictAlbum(Aggregate):
-    model_config = ConfigDict(strict=True)
+with pytest.warns(RemovedInProtean021Warning):
 
-    listed: list[Stamp] = field(default_factory=list)
-    grouped: set[Stamp] = field(default_factory=set)
-    named: dict[str, Stamp] = field(default_factory=dict)
+    class StrictAlbum(Aggregate):
+        model_config = ConfigDict(strict=True)
+
+        listed: list[Stamp] = field(default_factory=list)
+        grouped: set[Stamp] = field(default_factory=set)
+        named: dict[str, Stamp] = field(default_factory=dict)
 
 
 class Letter(ValueObject):
@@ -193,29 +196,33 @@ class Booking(Aggregate):
     customer = Reference(Customer, referenced_as="_customer_ref")
 
 
-class Collected(Aggregate):
-    """A class whose validator changes the list it gets."""
+with pytest.warns(RemovedInProtean021Warning):
 
-    size: int = 1
-    tags: list[str] = field(default_factory=list)
+    class Collected(Aggregate):
+        """A class whose validator changes the list it gets."""
 
-    @field_validator("tags", mode="before")
-    @classmethod
-    def add_a_tag(cls, value: list) -> list:
-        value.append("added")
-        return value
+        size: int = 1
+        tags: list[str] = field(default_factory=list)
+
+        @field_validator("tags", mode="before")
+        @classmethod
+        def add_a_tag(cls, value: list) -> list:
+            value.append("added")
+            return value
 
 
-class Dated(Aggregate):
-    """A class whose validator reads an attribute that ``None`` does not have."""
+with pytest.warns(RemovedInProtean021Warning):
 
-    size: int = field(default=1, max_value=5)
-    made_at: datetime.datetime = timestamp(on="create")
+    class Dated(Aggregate):
+        """A class whose validator reads an attribute that ``None`` does not have."""
 
-    @field_validator("made_at", mode="before")
-    @classmethod
-    def drop_microseconds(cls, value: datetime.datetime) -> datetime.datetime:
-        return value.replace(microsecond=0)
+        size: int = field(default=1, max_value=5)
+        made_at: datetime.datetime = timestamp(on="create")
+
+        @field_validator("made_at", mode="before")
+        @classmethod
+        def drop_microseconds(cls, value: datetime.datetime) -> datetime.datetime:
+            return value.replace(microsecond=0)
 
 
 class OwnTag(ValueObject):

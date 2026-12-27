@@ -199,8 +199,10 @@ class Route(Aggregate):
 `Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])`
 holds `Decimal("2.00")`, `Decimal("1.50")` and `date(2025, 1, 1)`. Text that
 does not parse, and text of a value outside the choices, raises
-`ValidationError` keyed on the field. For a strict model, see
-[`choices`](./arguments.md#choices).
+`ValidationError` keyed on the field. On a domain
+class, `strict=True` is
+[deprecated](../migration/v0-19.md#pydantic-field-validators-and-other-model_config-settings-are-deprecated).
+For a model that sets it, see [`choices`](./arguments.md#choices).
 
 A `List()` of [`Status`](./simple-fields.md#status) items refuses the text of an
 Enum value that is no `str`. `List(content_type=Status(Priority))`, where

@@ -11,10 +11,11 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from pydantic import model_validator
+from pydantic import field_validator
 
 import protean.fields
 from protean import Aggregate, Entity, Event
+from protean._deprecation import RemovedInProtean021Warning
 from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
 from protean.core.value_object import BaseValueObject
@@ -24,9 +25,7 @@ from protean.fields import (
     HasOne,
     Identifier,
     List,
-    Reference,
     String,
-    ValueObject,
     field,
 )
 
@@ -63,42 +62,21 @@ class Validated(Aggregate):
     colours: set[Colour] = field(default_factory=set)
 
 
-class ModelValidated(Aggregate):
-    marks: set[str] = field(default_factory=set)
+with pytest.warns(RemovedInProtean021Warning):
 
-    @model_validator(mode="after")
-    def refuses_x(self):
-        _refuse_x(self.marks)
-        return self
+    class Meddled(Aggregate):
+        """Its validator changes another field before it refuses a value."""
 
+        marks: set[str] = field(default_factory=set)
+        note: str = field(default="old")
 
-class Owner(Aggregate):
-    name: String()
-
-
-class Badge(BaseValueObject):
-    code: String()
-
-
-class Meddled(Aggregate):
-    """Its validator assigns the other fields before it refuses a value."""
-
-    marks: set[str] = field(default_factory=set)
-    note: String(default="old")
-    badge = ValueObject(Badge)
-    owner = Reference(Owner)
-
-    @model_validator(mode="after")
-    def refuses_after_assigning(self):
-        # The assignments below run this validator again, and "new" stops it.
-        if self.note != "new":
-            for mark, error in (("x", ValueError), ("broken", RuntimeError)):
-                if mark in self.marks:
-                    self.note = "new"
-                    self.badge = Badge(code="new")
-                    self.owner = Owner(id="new")
-                    raise error(f"{mark} is not allowed")
-        return self
+        @field_validator("note")
+        @classmethod
+        def refuses_after_a_change(cls, value, info):
+            if value == "bad":
+                info.data["marks"].add("t")
+                raise ValueError("bad is not allowed")
+            return value
 
 
 class Measured(Aggregate):
@@ -221,9 +199,6 @@ def register(test_domain):
         RowsSent,
         Tray,
         Validated,
-        ModelValidated,
-        Owner,
-        Badge,
         Meddled,
         Measured,
         Tally,
@@ -653,52 +628,18 @@ class TestFailedChange:
 
         assert validated.colours == {Colour.RED, Colour.BLUE}
 
-    def test_a_model_validator_refuses_the_change(self):
-        validated = _loaded(ModelValidated, marks={"a"})
-        marks = validated.marks
+    def test_a_refused_assignment_leaves_the_aggregate_unchanged(self):
+        meddled = _loaded(Meddled, marks={"a"})
 
-        with pytest.raises(ValidationError):
-            validated.marks.add("x")
-        with pytest.raises(ValidationError):
-            validated.marks = {"x"}
+        with pytest.raises(ValidationError) as exc:
+            meddled.note = "bad"
 
-        assert validated.marks is marks
-        assert validated.marks == {"a"}
-        assert validated.state_.is_changed is False
-
-        marks.add("b")
-
-        assert validated.marks == {"a", "b"}
-        assert validated.state_.is_changed is True
-
-    @pytest.mark.parametrize(
-        "change",
-        [
-            pytest.param(lambda m, mark: m.marks.add(mark), id="add"),
-            pytest.param(lambda m, mark: setattr(m, "marks", {mark}), id="assign"),
-        ],
-    )
-    @pytest.mark.parametrize(
-        ("mark", "error"), [("x", ValidationError), ("broken", RuntimeError)]
-    )
-    def test_a_model_validator_that_assigns_other_fields_leaves_them(
-        self, change, mark, error
-    ):
-        owner = Owner(name="Ann")
-        meddled = _loaded(Meddled, marks={"a"}, owner=owner)
-
-        with pytest.raises(error):
-            change(meddled, mark)
-
-        assert meddled.marks == {"a"}
+        assert exc.value.messages == {"note": ["bad is not allowed"]}
         assert meddled.note == "old"
-        assert meddled.badge is None
-        assert meddled.owner_id == owner.id
-        assert meddled.owner is owner
         assert meddled.state_.is_changed is False
 
     def test_a_refused_first_assignment_leaves_the_field_unset(self):
-        validated = _loaded(ModelValidated)
+        validated = _loaded(Validated)
         before = set(validated.model_fields_set)
         assert "marks" not in before
 
@@ -706,16 +647,6 @@ class TestFailedChange:
             validated.marks = {"x"}
 
         assert validated.model_fields_set == before
-
-    def test_a_model_validator_refuses_the_change_in_an_atomic_block(self):
-        validated = _loaded(ModelValidated, marks={"a"})
-
-        with atomic_change(validated):
-            with pytest.raises(ValidationError):
-                validated.marks.add("x")
-            validated.marks.add("b")
-
-        assert validated.marks == {"a", "b"}
 
     def test_post_invariant_refuses_the_change(self):
         guarded = _loaded(Guarded, marks={"a"})

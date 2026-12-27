@@ -7,9 +7,11 @@ from enum import Enum
 from typing import Any
 
 import pytest
-from pydantic import model_validator
+from pydantic import field_validator
+from pydantic_core import core_schema
 
 from protean import Domain, Projection
+from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import ValidationError
 from protean.fields import Identifier, field
 from tests.shared import provider_adapter
@@ -53,33 +55,38 @@ class ValidatedView(Projection):
     colours: list[Colour] = field(default_factory=list)
 
 
-class ModelValidatedView(Projection):
+with pytest.warns(RemovedInProtean021Warning):
+
+    class MeddledView(Projection):
+        """Its validator changes another field before it refuses a value."""
+
+        person_id = Identifier(identifier=True)
+        tags: list[str] = field(default_factory=list)
+        name: str = field(default="old")
+
+        @field_validator("name")
+        @classmethod
+        def refuses_after_a_change(cls, value, info):
+            if value == "bad":
+                info.data["tags"].append("t")
+                raise ValueError("bad is not allowed")
+            return value
+
+
+class LateRefusalView(Projection):
+    """Its schema refuses a value after Pydantic wrote it."""
+
     person_id = Identifier(identifier=True)
-    tags: list[str] = field(default_factory=list)
+    name: str = field(default="old")
 
-    @model_validator(mode="after")
-    def refuses_x(self):
-        if "x" in self.tags:
-            raise ValueError("x is not allowed")
-        return self
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source, handler):
+        def refuse_bad(view):
+            if view.name == "bad":
+                raise ValueError("bad is not allowed")
+            return view
 
-
-class MeddledView(Projection):
-    """Its validator assigns another field before it refuses a value."""
-
-    person_id = Identifier(identifier=True)
-    marks: set[str] = field(default_factory=set)
-    note: str = field(default="old")
-
-    @model_validator(mode="after")
-    def refuses_after_assigning(self):
-        # The assignment below runs this validator again, and "new" stops it.
-        if self.note != "new":
-            for mark, error in (("x", ValueError), ("broken", RuntimeError)):
-                if mark in self.marks:
-                    self.note = "new"
-                    raise error(f"{mark} is not allowed")
-        return self
+        return core_schema.no_info_after_validator_function(refuse_bad, handler(source))
 
 
 @pytest.fixture(
@@ -115,8 +122,8 @@ def registered(test_domain):
         CappedView,
         FrozenView,
         ValidatedView,
-        ModelValidatedView,
         MeddledView,
+        LateRefusalView,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -283,37 +290,28 @@ class TestChecks:
         assert view.colours == [Colour.RED]
         assert view.state_.is_changed is False
 
-    def test_a_model_validator_refuses_the_change(self):
-        view = _loaded(ModelValidatedView, tags=["a"])
-        tags = view.tags
+    def test_a_refused_assignment_leaves_the_projection_unchanged(self, test_domain):
+        repository = test_domain.repository_for(MeddledView)
+        repository.add(MeddledView(person_id="1"))
+        view = repository.get("1")
 
-        with pytest.raises(ValidationError):
-            view.tags.append("x")
-        with pytest.raises(ValidationError):
-            view.tags = ["x"]
+        with pytest.raises(ValidationError) as exc:
+            view.name = "bad"
 
-        assert view.tags is tags
-        assert view.tags == ["a"]
+        assert exc.value.messages == {"name": ["bad is not allowed"]}
+        assert view.name == "old"
         assert view.state_.is_changed is False
+        repository.add(view)
+        assert repository.get("1").tags == []
 
-        tags.append("b")
-
-        assert view.tags == ["a", "b"]
-        assert view.state_.is_changed is True
-
-    @pytest.mark.parametrize(
-        ("mark", "error"), [("x", ValidationError), ("broken", RuntimeError)]
-    )
-    def test_a_model_validator_that_assigns_another_field_leaves_it(self, mark, error):
-        view = _loaded(MeddledView)
+    def test_a_value_refused_after_the_write_does_not_stay(self):
+        view = _loaded(LateRefusalView)
         before = set(view.model_fields_set)
-        assert before == {"person_id"}
 
-        with pytest.raises(error):
-            view.marks = {mark}
+        with pytest.raises(ValidationError):
+            view.name = "bad"
 
-        assert view.marks == set()
-        assert view.note == "old"
+        assert view.name == "old"
         assert view.model_fields_set == before
         assert view.state_.is_changed is False
 

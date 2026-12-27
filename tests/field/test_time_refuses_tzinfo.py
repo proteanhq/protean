@@ -23,6 +23,7 @@ from protean import (
     ValueObject,
     value_object_from_entity,
 )
+from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Date, Dict, List, String, field
 from tests.field.future_time_slot import FutureSlot
@@ -125,12 +126,14 @@ class Shop(Aggregate, fact_events=True):
     closes: time = field(choices=[time(17), time(18)])
 
 
-class StrictShapes(Aggregate):
-    model_config = ConfigDict(strict=True)
+with pytest.warns(RemovedInProtean021Warning):
 
-    items: list[time] = field(default_factory=list)
-    uniques: set[time] = field(default_factory=set)
-    named: dict[str, time] = field(default_factory=dict)
+    class StrictShapes(Aggregate):
+        model_config = ConfigDict(strict=True)
+
+        items: list[time] = field(default_factory=list)
+        uniques: set[time] = field(default_factory=set)
+        named: dict[str, time] = field(default_factory=dict)
 
 
 class Variants(Aggregate):

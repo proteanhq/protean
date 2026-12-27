@@ -9,6 +9,7 @@ import pytest
 from pydantic import ConfigDict
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
+from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
@@ -689,13 +690,17 @@ class TestChoicesOnAStrictModel:
     def test_text_raises_with_and_without_choices(
         self, test_domain, annotation, choice, text
     ):
-        class Plain(Aggregate):
-            model_config = ConfigDict(strict=True)
-            value: annotation
+        with pytest.warns(RemovedInProtean021Warning):
 
-        class Limited(Aggregate):
-            model_config = ConfigDict(strict=True)
-            value: annotation = field(choices=[choice])
+            class Plain(Aggregate):
+                model_config = ConfigDict(strict=True)
+                value: annotation
+
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Limited(Aggregate):
+                model_config = ConfigDict(strict=True)
+                value: annotation = field(choices=[choice])
 
         test_domain.register(Plain)
         test_domain.register(Limited)
@@ -719,9 +724,11 @@ class TestChoicesOnAStrictModel:
     def test_a_repository_loads_a_uuid_and_an_enum_choice(
         self, test_domain, annotation, choice
     ):
-        class Limited(Aggregate):
-            model_config = ConfigDict(strict=True)
-            value: annotation = field(choices=[choice])
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Limited(Aggregate):
+                model_config = ConfigDict(strict=True)
+                value: annotation = field(choices=[choice])
 
         test_domain.register(Limited)
         test_domain.init(traverse=False)
@@ -889,17 +896,21 @@ class TestDatetimeItemsOnAStrictModel:
     def test_choices_read_text_that_isoformat_does_not_write(
         self, text, reads_without_choices
     ):
-        class Plain(ValueObject):
-            model_config = ConfigDict(strict=True)
-            starts: set[datetime.datetime] = field(default_factory=set)
-            by_name: dict[str, datetime.datetime] = field(default_factory=dict)
-            optional: list[datetime.datetime | None] = field(default_factory=list)
+        with pytest.warns(RemovedInProtean021Warning):
 
-        class Limited(ValueObject):
-            model_config = ConfigDict(strict=True)
-            starts: set[StartsAt] = field(default_factory=set)
-            by_name: dict[str, StartsAt] = field(default_factory=dict)
-            optional: list[StartsAtOrNone] = field(default_factory=list)
+            class Plain(ValueObject):
+                model_config = ConfigDict(strict=True)
+                starts: set[datetime.datetime] = field(default_factory=set)
+                by_name: dict[str, datetime.datetime] = field(default_factory=dict)
+                optional: list[datetime.datetime | None] = field(default_factory=list)
+
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Limited(ValueObject):
+                model_config = ConfigDict(strict=True)
+                starts: set[StartsAt] = field(default_factory=set)
+                by_name: dict[str, StartsAt] = field(default_factory=dict)
+                optional: list[StartsAtOrNone] = field(default_factory=list)
 
         midnight = datetime.datetime(2025, 1, 1, tzinfo=datetime.UTC)
 
@@ -1123,7 +1134,10 @@ class TestItemsOfAListFieldFunctionWithChoices:
         self, factory, choice, text
     ):
         for content_type in (factory(), factory(choices=[choice])):
-            calendar_cls = _calendar(content_type, model_config=ConfigDict(strict=True))
+            with pytest.warns(RemovedInProtean021Warning):
+                calendar_cls = _calendar(
+                    content_type, model_config=ConfigDict(strict=True)
+                )
 
             assert calendar_cls(items=[choice]).items == [choice]
             for refused in ([text], (choice,)):

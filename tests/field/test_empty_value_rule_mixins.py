@@ -6,6 +6,7 @@ import pytest
 from pydantic import BaseModel, StringConstraints, field_validator
 
 from protean import Aggregate, Entity, Projection, Query, ValueObject
+from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import List, String, field
 from protean.ir.builder import IRBuilder
@@ -504,11 +505,13 @@ class TestAMixinDefaultThatIsNotAPlainValidValue:
                 pass
 
     def test_a_before_validator_can_make_the_empty_default_legal(self, register):
-        class Nicked(EmptyNickMixin, Aggregate):
-            @field_validator("nick", mode="before")
-            @classmethod
-            def fill(cls, value):
-                return value or "z"
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Nicked(EmptyNickMixin, Aggregate):
+                @field_validator("nick", mode="before")
+                @classmethod
+                def fill(cls, value):
+                    return value or "z"
 
         assert register(Nicked)().nick == "z"
 

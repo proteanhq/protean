@@ -4,7 +4,6 @@ from enum import Enum
 from uuid import uuid4
 
 import pytest
-from pydantic import model_validator
 
 from protean import (
     Aggregate,
@@ -175,7 +174,6 @@ class Size(ValueObject):
 
 
 class Crate(Aggregate):
-    weight: Integer(default=1)
     fill_to: Integer()
     size = ValueObjectField(Size, required=True)
     jars = HasMany("Jar")
@@ -184,12 +182,6 @@ class Crate(Aggregate):
         super().model_post_init(context)
         if self.fill_to is not None:
             self.jars[0].volume = self.fill_to
-
-    @model_validator(mode="after")
-    def weight_must_fit(self):
-        if self.weight > 5:
-            raise ValueError("Too heavy")
-        return self
 
 
 class Jar(Entity, part_of=Crate):
@@ -813,11 +805,6 @@ REFUSED_CRATES = [
         {"size": {"width": 1}, "fill_to": 0},
         {"volume": ["Must be positive"]},
         id="model_post_init",
-    ),
-    pytest.param(
-        {"size": {"width": 1}, "weight": 9},
-        {"_entity": ["Too heavy"]},
-        id="after validator",
     ),
     pytest.param({}, {"size": ["is required"]}, id="missing value object"),
 ]

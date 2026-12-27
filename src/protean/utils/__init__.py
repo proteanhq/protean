@@ -1037,6 +1037,13 @@ def _derive_element_class[T](
     if not issubclass(element_cls, base_cls):
         # The rebuilt class drops the user's bases, so scan them first.
         _reject_invariants(element_cls, getattr(base_cls, "element_type", ""))
+        if issubclass(base_cls, BaseModel):
+            # ``class_form`` imports this module, so this import breaks the cycle.
+            from protean.utils.class_form import (  # noqa: PLC0415
+                refuse_plain_class_model_validators,
+            )
+
+            refuse_plain_class_model_validators(element_cls)
         element_cls = _rebuild_on_base(element_cls, base_cls, opts)
     else:
         _set_meta_on_subclass(element_cls, base_cls, opts)

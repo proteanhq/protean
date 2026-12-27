@@ -485,6 +485,26 @@ DEPRECATIONS: dict[str, Deprecation] = {
                 "loaded is the only detector."
             ),
         ),
+        Deprecation(
+            slug="pydantic_validators_and_config",
+            name=(
+                "Pydantic `@field_validator`, `@validator` and `model_config` "
+                "overrides on a domain class"
+            ),
+            since="0.19.0",
+            removal="0.21.0",
+            detection="runtime",
+            alternative=(
+                "Check one value with `field(validators=[...])`. State a rule "
+                "across fields as an `@invariant` on an aggregate, an entity or "
+                "a value object. Normalize a value in a factory method."
+            ),
+            reason=(
+                "`protean check` holds no rule for Pydantic validators or "
+                "settings; the RemovedInProtean021Warning raised when the class "
+                "is created is the only detector."
+            ),
+        ),
     )
 }
 

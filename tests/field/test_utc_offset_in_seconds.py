@@ -7,6 +7,7 @@ import pytest
 from pydantic import ConfigDict
 
 from protean import Aggregate, ValueObject, value_object_from_entity
+from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import ValidationError
 from protean.fields import DateTime, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
@@ -56,11 +57,13 @@ class FactVenue(Aggregate, fact_events=True):
     opened_at: datetime = timestamp(on="create")
 
 
-class StrictVenue(Aggregate):
-    model_config = ConfigDict(strict=True)
+with pytest.warns(RemovedInProtean021Warning):
 
-    seen: set[datetime] = field(default_factory=set)
-    maybe_seen: set[datetime | None] | None = None
+    class StrictVenue(Aggregate):
+        model_config = ConfigDict(strict=True)
+
+        seen: set[datetime] = field(default_factory=set)
+        maybe_seen: set[datetime | None] | None = None
 
 
 @pytest.fixture(autouse=True)

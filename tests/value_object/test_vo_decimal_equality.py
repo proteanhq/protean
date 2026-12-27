@@ -6,7 +6,6 @@ import pytest
 from pydantic import (
     PlainSerializer,
     PlainValidator,
-    model_validator,
 )
 
 from protean import ValueObject
@@ -389,14 +388,6 @@ def test_to_dict_keeps_the_given_scale():
     assert str(price.amount) == "9.9900"
 
 
-class _Validated(ValueObject):
-    amount: Decimal()
-
-    @model_validator(mode="after")
-    def _check(self):
-        return self
-
-
 class _SharedInner(ValueObject):
     first = ValueObjectField(Inner)
     second = ValueObjectField(Inner)
@@ -407,17 +398,12 @@ class _Linked(ValueObject):
     next: "_Linked | None" = None
 
 
-# Class shapes that change where Pydantic puts the field schemas: a model
-# validator wraps them, a reused nested value object moves into shared
-# definitions, and a self-reference resolves only after the class exists.
+# Class shapes that change where Pydantic puts the field schemas: a reused
+# nested value object moves into shared definitions, and a self-reference
+# resolves only after the class exists.
 @pytest.mark.parametrize(
     "first, second, value_hashed",
     [
-        (
-            _Validated(amount=D("1.0")),
-            _Validated(amount=D(1)),
-            {"amount"},
-        ),
         (
             _SharedInner(first=Inner(amount=D("1.0")), second=Inner(amount=D(2))),
             _SharedInner(first=Inner(amount=D(1)), second=Inner(amount=D("2.0"))),
@@ -429,7 +415,7 @@ class _Linked(ValueObject):
             {"amount", "next"},
         ),
     ],
-    ids=["model-validator", "shared-definitions", "self-reference"],
+    ids=["shared-definitions", "self-reference"],
 )
 def test_class_shape_does_not_change_field_hashing(first, second, value_hashed):
     assert type(first)._value_hashed_fields() == value_hashed

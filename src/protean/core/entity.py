@@ -1358,7 +1358,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             before = self.__dict__.get(name)
 
             try:
-                with _undo_on_failure(_validation_snapshots(self, snapshots)):
+                with _undo_on_failure(snapshots):
                     super().__setattr__(name, value)
             except PydanticValidationError as e:
                 raise validation_error_from_pydantic(e, type(self)) from e
@@ -2156,12 +2156,7 @@ def _attach_association_methods(entity: BaseEntity) -> None:
 
 def _write_copy_update(copied: BaseEntity, update: Mapping[str, Any]) -> None:
     """Write ``update`` into ``copied`` without validation, as Pydantic's ``model_copy`` does."""
-    allows_extra = copied.model_config.get("extra") == "allow"
-    for name, value in update.items():
-        if allows_extra and name not in type(copied).model_fields:
-            cast(dict[str, Any], copied.__pydantic_extra__)[name] = value
-        else:
-            copied.__dict__[name] = value  # pyright: ignore[reportIndexIssue]
+    copied.__dict__.update(update)
     copied.__pydantic_fields_set__.update(update)
 
 
@@ -2395,22 +2390,6 @@ def _as_identity(entity: BaseEntity, name: str, value: Any) -> Any:
         return identity_value(id_field_obj, value)
     except ValidationError:
         return value
-
-
-def _validation_snapshots(
-    entity: BaseEntity, snapshots: list[_EntitySnapshot]
-) -> list[_EntitySnapshot]:
-    """Return the snapshots that undo a field write that Pydantic refuses.
-
-    ``snapshots`` is empty while the invariants are off, as in event replay and
-    in an ``atomic_change`` block.
-    """
-    # Pydantic writes the new value before it runs a
-    # ``model_validator(mode="after")``. Its other checks run before the write,
-    # so a class with no model validator needs no snapshot.
-    if snapshots or not type(entity).__pydantic_decorators__.model_validators:
-        return snapshots
-    return [_snapshot_entity(entity, copy_containers=False)]
 
 
 def _precheck_model_field(

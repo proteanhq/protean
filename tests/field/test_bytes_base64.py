@@ -6,6 +6,7 @@ import pytest
 from pydantic import ConfigDict
 
 from protean import Aggregate, value_object_from_entity
+from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import ValidationError
 from protean.fields import field
 from tests.field.bytes_future_blob import FutureBlob
@@ -34,11 +35,13 @@ class FactBlob(Aggregate, fact_events=True):
     chunks: list[bytes] = field(default_factory=list)
 
 
-class StrictBlob(Aggregate):
-    model_config = ConfigDict(strict=True)
+with pytest.warns(RemovedInProtean021Warning):
 
-    unique_chunks: set[bytes] = field(default_factory=set)
-    chunks: list[bytes] = field(default_factory=list)
+    class StrictBlob(Aggregate):
+        model_config = ConfigDict(strict=True)
+
+        unique_chunks: set[bytes] = field(default_factory=set)
+        chunks: list[bytes] = field(default_factory=list)
 
 
 @pytest.fixture(autouse=True)

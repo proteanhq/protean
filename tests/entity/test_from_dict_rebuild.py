@@ -6,7 +6,7 @@ import inspect
 from datetime import UTC, timedelta
 
 import pytest
-from pydantic import PlainValidator, field_validator, model_validator
+from pydantic import PlainValidator, field_validator
 
 from protean import (
     Aggregate,
@@ -23,6 +23,7 @@ from protean import (
     apply,
     invariant,
 )
+from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
 from protean.fields import (
@@ -271,25 +272,19 @@ class Ledger(Aggregate, event_sourced=True, fact_events=True):
 class Tag(ValueObject):
     text: str = field(max_length=3)
 
-    @model_validator(mode="before")
-    @classmethod
-    def read_the_old_key(cls, values: dict) -> dict:
-        values = dict(values)
-        if "old" in values:
-            values["text"] = values.pop("old")
-        return values
 
+with pytest.warns(RemovedInProtean021Warning):
 
-class Tagged(Aggregate):
-    """A class whose validator iterates the field it checks."""
+    class Tagged(Aggregate):
+        """A class whose validator iterates the field it checks."""
 
-    size: int = 1
-    tags: list[Tag] = field(default_factory=list)
+        size: int = 1
+        tags: list[Tag] = field(default_factory=list)
 
-    @field_validator("tags", mode="before")
-    @classmethod
-    def drop_empty_tags(cls, value: list) -> list:
-        return [tag for tag in value if tag]
+        @field_validator("tags", mode="before")
+        @classmethod
+        def drop_empty_tags(cls, value: list) -> list:
+            return [tag for tag in value if tag]
 
 
 class Named(Aggregate):
@@ -1025,11 +1020,6 @@ class TestFailuresInTheClassesOwnCode:
 
         assert named.tag == Tag(text="ok")
         assert named._version == 2
-
-    def test_a_value_object_maps_an_old_key_in_its_own_validator(self):
-        tagged = Tagged.from_dict({"id": "t-1", "tags": [{"old": "ok"}]}, rebuild=True)
-
-        assert tagged.tags == [Tag(text="ok")]
 
 
 class TestClassesWithTheirOwnFromDict:

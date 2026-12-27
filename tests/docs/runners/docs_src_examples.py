@@ -16,7 +16,9 @@ script runs all examples before reporting, so one run names every broken
 file. Before each example, it rewrites the report with that example under
 "running". A child that dies mid-run then still names its file. It writes the
 report to the file the spec names, so the framework's own logging on stdout
-and stderr cannot corrupt it.
+and stderr cannot corrupt it. An example that declares an element with a Pydantic
+validator or setting fails, because the script turns that deprecation warning into
+an error.
 """
 
 import importlib
@@ -26,6 +28,7 @@ import os
 import pathlib
 import signal
 import sys
+import warnings
 
 
 class ExampleTimeout(BaseException):
@@ -142,6 +145,10 @@ def main(spec_path):
         raise ExampleTimeout(f"did not finish within {timeout} seconds")
 
     signal.signal(signal.SIGALRM, on_alarm)
+
+    warnings.filterwarnings(
+        "error", message=r"Use of the (Pydantic validator|`model_config` setting) "
+    )
 
     workspace = pathlib.Path(spec["workdir"]) / "examples"
     report = pathlib.Path(spec["report"])

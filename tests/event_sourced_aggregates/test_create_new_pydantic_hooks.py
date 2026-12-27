@@ -3,10 +3,11 @@
 from uuid import UUID
 
 import pytest
-from pydantic import ConfigDict, field_validator, model_validator, validator
+from pydantic import BaseModel, ConfigDict, field_validator, validator
 from pydantic.warnings import PydanticDeprecatedSince20
 
 from protean import Aggregate, Event
+from protean._deprecation import RemovedInProtean021Warning
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Identifier, String, auto, field
@@ -22,26 +23,30 @@ class TicketOpened(Event, part_of="Ticket"):
     name: String()
 
 
-class Ticket(Aggregate):
-    ref: Identifier(identifier=True)
-    name: String()
+with pytest.warns(RemovedInProtean021Warning):
 
-    @field_validator("ref")
-    @classmethod
-    def refuse_x(cls, value):
-        refuse_leading_x(value)
-        return value
+    class Ticket(Aggregate):
+        ref: Identifier(identifier=True)
+        name: String()
 
-    @apply
-    def opened(self, event: TicketOpened) -> None:
-        self.ref = event.ref
-        self.name = event.name
+        @field_validator("ref")
+        @classmethod
+        def refuse_x(cls, value):
+            refuse_leading_x(value)
+            return value
+
+        @apply
+        def opened(self, event: TicketOpened) -> None:
+            self.ref = event.ref
+            self.name = event.name
 
 
-class LowerCased(Aggregate):
-    ref: String(identifier=True, max_length=50)
+with pytest.warns(RemovedInProtean021Warning):
 
-    model_config = ConfigDict(str_to_lower=True)
+    class LowerCased(Aggregate):
+        ref: String(identifier=True, max_length=50)
+
+        model_config = ConfigDict(str_to_lower=True)
 
 
 def register(test_domain, *classes):
@@ -86,21 +91,45 @@ class TestValidatorOnTheIdentifier:
             UrgentTicket._create_new(ref="xyz")
 
     def test_raises_for_a_validator_on_every_field(self, test_domain):
-        class Parcel(Aggregate):
-            ref: Identifier(identifier=True)
+        with pytest.warns(RemovedInProtean021Warning):
 
-            @field_validator("*")
-            @classmethod
-            def check_all(cls, value):
-                return value
+            class Parcel(Aggregate):
+                ref: Identifier(identifier=True)
+
+                @field_validator("*")
+                @classmethod
+                def check_all(cls, value):
+                    return value
 
         register(test_domain, Parcel)
 
         with pytest.raises(IncorrectUsageError, match="`check_all` applies to `ref`"):
             Parcel._create_new(ref="abc")
 
+    @pytest.mark.parametrize("target", ["id", "*"])
+    def test_raises_for_a_validator_of_a_decorated_pydantic_model(
+        self, test_domain, target
+    ):
+        class Parcel(BaseModel):
+            name: str
+
+            @field_validator(target, check_fields=False)
+            @classmethod
+            def check_id(cls, value):
+                return value
+
+        with pytest.warns(RemovedInProtean021Warning):
+            element = test_domain.aggregate(Parcel, event_sourced=True)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(IncorrectUsageError, match="`check_id` applies to `id`"):
+            element._create_new(id="abc")
+
     def test_raises_for_a_pydantic_v1_style_validator(self, test_domain):
-        with pytest.warns(PydanticDeprecatedSince20, match="@validator"):
+        with (
+            pytest.warns(RemovedInProtean021Warning),
+            pytest.warns(PydanticDeprecatedSince20, match="@validator"),
+        ):
 
             class Parcel(Aggregate):
                 ref: Identifier(identifier=True)
@@ -117,14 +146,16 @@ class TestValidatorOnTheIdentifier:
     def test_raises_for_a_before_validator_that_names_the_identifier_second(
         self, test_domain
     ):
-        class Parcel(Aggregate):
-            ref: Identifier(identifier=True)
-            name: String()
+        with pytest.warns(RemovedInProtean021Warning):
 
-            @field_validator("name", "ref", mode="before")
-            @classmethod
-            def lower(cls, value):
-                return value.lower()
+            class Parcel(Aggregate):
+                ref: Identifier(identifier=True)
+                name: String()
+
+                @field_validator("name", "ref", mode="before")
+                @classmethod
+                def lower(cls, value):
+                    return value.lower()
 
         register(test_domain, Parcel)
 
@@ -138,13 +169,17 @@ class TestValidatorOnTheIdentifier:
             calls.append("called")
             return "abc"
 
-        class Parcel(Aggregate):
-            ref: str = field(identifier=True, max_length=50, default_factory=next_ref)
+        with pytest.warns(RemovedInProtean021Warning):
 
-            @field_validator("ref")
-            @classmethod
-            def check_ref(cls, value):
-                return value
+            class Parcel(Aggregate):
+                ref: str = field(
+                    identifier=True, max_length=50, default_factory=next_ref
+                )
+
+                @field_validator("ref")
+                @classmethod
+                def check_ref(cls, value):
+                    return value
 
         register(test_domain, Parcel)
         calls.clear()
@@ -154,20 +189,22 @@ class TestValidatorOnTheIdentifier:
         assert calls == []
 
     def test_names_every_cause(self, test_domain):
-        class Parcel(Aggregate):
-            ref: Identifier(identifier=True)
+        with pytest.warns(RemovedInProtean021Warning):
 
-            model_config = ConfigDict(str_to_lower=True)
+            class Parcel(Aggregate):
+                ref: Identifier(identifier=True)
 
-            @field_validator("ref")
-            @classmethod
-            def check_ref(cls, value):
-                return value
+                model_config = ConfigDict(str_to_lower=True)
 
-            @field_validator("*")
-            @classmethod
-            def check_all(cls, value):
-                return value
+                @field_validator("ref")
+                @classmethod
+                def check_ref(cls, value):
+                    return value
+
+                @field_validator("*")
+                @classmethod
+                def check_all(cls, value):
+                    return value
 
         register(test_domain, Parcel)
 
@@ -179,13 +216,15 @@ class TestValidatorOnTheIdentifier:
         assert "its `model_config` differs" in message
 
     def test_raises_for_a_validator_on_the_added_id(self, test_domain):
-        class Parcel(Aggregate):
-            name: String()
+        with pytest.warns(RemovedInProtean021Warning):
 
-            @field_validator("id", check_fields=False)
-            @classmethod
-            def check_id(cls, value):
-                return value
+            class Parcel(Aggregate):
+                name: String()
+
+                @field_validator("id", check_fields=False)
+                @classmethod
+                def check_id(cls, value):
+                    return value
 
         register(test_domain, Parcel)
 
@@ -204,13 +243,15 @@ class TestModelConfig:
         assert "`LowerCased._create_new()`" in str(exc.value)
 
     @pytest.mark.parametrize(
-        "config", [ConfigDict(strict=True), ConfigDict(extra="allow")]
+        "config", [ConfigDict(strict=True), ConfigDict(title="Parcel")]
     )
     def test_raises_for_any_setting_that_differs(self, test_domain, config):
-        class Parcel(Aggregate):
-            ref: Identifier(identifier=True)
+        with pytest.warns(RemovedInProtean021Warning):
 
-            model_config = config
+            class Parcel(Aggregate):
+                ref: Identifier(identifier=True)
+
+                model_config = config
 
         register(test_domain, Parcel)
 
@@ -218,8 +259,10 @@ class TestModelConfig:
             Parcel._create_new(ref="abc")
 
     def test_raises_for_an_inherited_config(self, test_domain):
-        class Label(LowerCased):
-            pass
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Label(LowerCased):
+                pass
 
         register(test_domain, Label)
 
@@ -232,29 +275,33 @@ class TestModelConfig:
 
 class TestClassesThatStillCreate:
     def test_a_validator_on_another_field_and_an_equal_config(self, test_domain):
-        class Parcel(Aggregate):
-            ref: Identifier(identifier=True)
-            name: String()
+        with pytest.warns(RemovedInProtean021Warning):
 
-            # Protean sets the same value.
-            model_config = ConfigDict(extra="forbid")
+            class Parcel(Aggregate):
+                ref: Identifier(identifier=True)
+                name: String()
 
-            @field_validator("name")
-            @classmethod
-            def check_name(cls, value):
-                return value
+                # Protean sets the same value.
+                model_config = ConfigDict(extra="forbid")
+
+                @field_validator("name")
+                @classmethod
+                def check_name(cls, value):
+                    return value
 
         register(test_domain, Parcel)
 
         assert Parcel._create_new(ref="xyz").ref == "xyz"
 
     def test_an_override_that_moves_the_validator_to_another_field(self, test_domain):
-        class NamedTicket(Ticket):
-            @field_validator("name")
-            @classmethod
-            def refuse_x(cls, value):
-                refuse_leading_x(value)
-                return value
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class NamedTicket(Ticket):
+                @field_validator("name")
+                @classmethod
+                def refuse_x(cls, value):
+                    refuse_leading_x(value)
+                    return value
 
         register(test_domain, NamedTicket)
 
@@ -308,28 +355,16 @@ class TestOtherPathsWithAHook:
 
         assert LowerCased(ref="ABC").ref == "abc"
 
-    def test_create_new_does_not_run_a_model_validator(self, test_domain):
-        class Parcel(Aggregate):
-            ref: Identifier(identifier=True)
-
-            @model_validator(mode="before")
-            @classmethod
-            def rewrite_ref(cls, values):
-                return {**values, "ref": "rewritten"}
-
-        register(test_domain, Parcel)
-
-        assert Parcel(ref="abc").ref == "rewritten"
-        assert Parcel._create_new(ref="abc").ref == "abc"
-
     def test_from_events_rebuilds_an_aggregate_with_a_config(self, test_domain):
         class LabelPrinted(Event, part_of="Label"):
             ref: String(required=True, max_length=50)
 
-        class Label(LowerCased):
-            @apply
-            def printed(self, event: LabelPrinted) -> None:
-                self.ref = event.ref
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Label(LowerCased):
+                @apply
+                def printed(self, event: LabelPrinted) -> None:
+                    self.ref = event.ref
 
         test_domain.register(LabelPrinted)
         register(test_domain, Label)
