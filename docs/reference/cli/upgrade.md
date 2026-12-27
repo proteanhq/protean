@@ -497,12 +497,13 @@ name, as in `book_code`.
 The parent's field adds the link and the parent object to the child. The pass
 therefore deletes the child's `Reference` to its parent. It also deletes a
 child field that has the link's name and holds one plain value. Such a field is an
-old scalar, `Auto` or `Identifier` call, a `Custom` call over one type, or an
-annotation of one type, such as `str | None`. The type is from outside the project and
-is no built-in container, such as `list` or `set`. When another field has that name,
-the command leaves the parent's field. Examples are a `Status`, `List` or `Dict` call,
-a `ClassVar`, and an annotation or a `Custom` call that names a built-in container or a
-class of the project.
+old scalar, `Auto` or `Identifier` call, a `Custom` call over `str`, `int` or
+`uuid.UUID`, or an annotation of one type, such as `str | None`. The type in the
+annotation is from outside the project and is no built-in container, such as `list` or
+`set`. When another field has that name, the command leaves the parent's field.
+Examples are a `Status`, `List` or `Dict` call, a `ClassVar`, a `Custom` call over any
+other type, and an annotation that names a built-in container or a class of the
+project.
 
 Each deleted line gives an `OLD_FIELD_FUNCTION` finding whose fix says to delete the
 line. The fix also names each option that the line set, such as `unique` or

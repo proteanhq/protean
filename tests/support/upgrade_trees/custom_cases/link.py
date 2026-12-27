@@ -1,5 +1,9 @@
 # ruff: noqa: F401
+from uuid import UUID as ID
+
+import tokens
 from pydantic import PlainValidator
+from tokens import ExternalToken
 
 from protean import Domain
 from protean.fields import Custom, HasMany, Reference, String

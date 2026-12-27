@@ -67,6 +67,8 @@ _KINDS = {
     "int": "Integer",
     "str": "Text",
 }
+# The identity type that each type an identifier can hold stands for.
+_IDENTITY_TYPES = {"int": "integer", "str": "string", "uuid.UUID": "uuid"}
 _NUMBER_KINDS = {"Decimal", "Float", "Integer"}
 # The kinds whose type takes each of these options.
 _FITTING_KINDS = {
@@ -108,7 +110,7 @@ class CustomType:
     @property
     def identifies(self) -> bool:
         """Return whether an identifier can hold the type."""
-        return self.path in {"int", "str", "uuid.UUID"}
+        return self.path in _IDENTITY_TYPES
 
     def takes(self, option: str) -> bool:
         """Return whether the kind of the type allows ``option``.
@@ -391,6 +393,15 @@ def return_annotation_to_add(
         if path not in {None, *_BARE_COLLECTIONS} or text in _JSON_FORMS:
             return f"the return annotation `{text}`"
     return "a return annotation that names the stored type, such as `str` or `dict[str, Any]`"
+
+
+def named_identity(
+    module: ModuleContext, expression: ast.expr | None, cls: ast.ClassDef
+) -> str | None:
+    """Return the ``identity_type`` setting whose type ``expression`` names in ``cls``, or ``None``."""
+    if expression is None or not dotted(expression):
+        return None
+    return _IDENTITY_TYPES.get(_outside_path(module, expression, cls) or "")
 
 
 def _outside_path(

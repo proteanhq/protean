@@ -333,17 +333,22 @@ def _enum_in_source(source: SourceFile, name: str) -> ast.ClassDef | None:
 
 
 def enum_members(cls: ast.ClassDef) -> dict[str, object]:
-    """Return the literal value of each name that an Enum body assigns as ``NAME = value``.
+    """Return the literal value of each name that an Enum body assigns, as in ``NAME = value`` or ``NAME: int = value``.
 
     A computed value gives a marker that equals no literal. Other forms of
     assignment, such as ``A = B = 1``, are left out.
     """
     members: dict[str, object] = {}
     for statement in cls.body:
-        if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
+        if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
             continue
-        target = statement.targets[0]
-        if not isinstance(target, ast.Name):
+        targets = _binding_targets(statement)
+        target = targets[0]
+        if (
+            len(targets) != 1
+            or not isinstance(target, ast.Name)
+            or statement.value is None
+        ):
             continue
         try:
             members[target.id] = ast.literal_eval(statement.value)

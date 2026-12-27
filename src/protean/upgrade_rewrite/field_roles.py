@@ -7,10 +7,10 @@ from dataclasses import dataclass, field
 
 from protean.upgrade_rewrite import findings as codes
 from protean.upgrade_rewrite.classes import IdentifierField, is_false
+from protean.upgrade_rewrite.custom_fields import named_identity
 from protean.upgrade_rewrite.elements import Elements
 from protean.upgrade_rewrite.field_defaults import DefaultSorter
 from protean.upgrade_rewrite.identity import IdentitySettings
-from protean.upgrade_rewrite.scope import dotted
 
 # Kinds whose identifier Protean generates.
 _GENERATING = {"Aggregate", "Entity", "ProcessManager", "Projection"}
@@ -311,7 +311,7 @@ def linked_identity(
     if kind == "Integer":
         return "integer", False
     if kind in {"auto", "field", "Custom"}:
-        annotated = _annotated_identity(_stated_type(identifier))
+        annotated = _stated_identity(identifier)
         if annotated is None:
             return None
         return annotated, kind == "auto" or annotated != "integer"
@@ -339,16 +339,16 @@ def _generated_type(
     return stated if isinstance(stated, str) and stated in _TYPE_NAMES else None
 
 
-def _stated_type(identifier: IdentifierField) -> ast.expr | None:
-    """Return the type that a ``Custom`` call names, or the annotation of another declaration."""
-    if identifier.kind == "Custom":
-        return identifier.arguments.get("python_type")
-    return identifier.annotation
-
-
-def _annotated_identity(annotation: ast.expr | None) -> str | None:
-    name = dotted(annotation)[-1:] if annotation is not None else []
-    return {"str": "string", "int": "integer", "UUID": "uuid"}.get("".join(name))
+def _stated_identity(identifier: IdentifierField) -> str | None:
+    """Return the identity type that a ``Custom`` call or an annotation names."""
+    holder = identifier.holder
+    assert holder is not None
+    stated = (
+        identifier.arguments.get("python_type")
+        if identifier.kind == "Custom"
+        else identifier.annotation
+    )
+    return named_identity(holder.module, stated, holder.cls)
 
 
 def _dropped_default(site: FieldSite, event_sourced: bool) -> list[str]:

@@ -690,6 +690,7 @@ class TestLeftUnchanged:
             ("frozenset", "`x: set[T]`"),
             ("Mixed", "`Mixed` has other values"),
             ("Pairs", "`Pairs` has other values"),
+            ("Annotated", "`Annotated` has other values"),
             ("Color, validators=[parse_color]", "`parse_color` in `validators`"),
             ("Color, validators=[*VALIDATORS]", "with `*`"),
             ("Color, validators=VALIDATORS", "`validators` is not a list"),
@@ -932,6 +933,14 @@ class TestReferences:
                 "code = Custom(UUID, identifier=True)",
                 "customer_code: uuid.UUID | None = None",
             ),
+            (
+                "code = Custom(ID, identifier=True)",
+                "customer_code: uuid.UUID | None = None",
+            ),
+            (
+                "code: ID = field(identifier=True)",
+                "customer_code: uuid.UUID | None = None",
+            ),
         ],
     )
     def test_one_run_rewrites_a_reference_to_the_class(
@@ -946,6 +955,18 @@ class TestReferences:
         assert again.exit_code == 0
         assert result.path.read_text() == result.after
 
+    def test_a_type_that_only_has_the_name_of_an_identity_type_is_not_one(
+        self, tmp_path
+    ):
+        result = _case(
+            tmp_path,
+            "reference.py",
+            identifier="code: tokens.UUID = field(identifier=True)",
+        )
+
+        assert "identifier type of `Customer`" in result.reason("customer = ")
+        assert result.has("customer = Reference(Customer)")
+
 
 class TestLinksOfAChild:
     @pytest.mark.parametrize(
@@ -953,6 +974,7 @@ class TestLinksOfAChild:
         [
             ("order_id: str = Custom(str)", ""),
             ("order_id = Custom(str, unique=True)", " The rewrite drops `unique`,"),
+            ("order_id = Custom(ID)", ""),
         ],
     )
     def test_a_plain_type_is_deleted_as_the_link(self, tmp_path, statement, lost):
@@ -969,8 +991,10 @@ class TestLinksOfAChild:
         assert ("The rewrite drops" in fixes[0]) == bool(lost)
         assert lost in fixes[0]
 
-    @pytest.mark.parametrize("type_", ["Color", "list", "list[str]"])
-    def test_a_project_class_or_a_container_is_no_link(self, tmp_path, type_):
+    @pytest.mark.parametrize(
+        "type_", ["Color", "list", "list[str]", "ExternalToken", "tokens.UUID", "float"]
+    )
+    def test_a_type_that_no_identifier_takes_is_no_link(self, tmp_path, type_):
         result = _case(tmp_path, "link.py", link=f"order_id = Custom({type_})")
 
         assert "declares a field of that name" in result.reason("order_id")

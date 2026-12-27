@@ -85,6 +85,11 @@ class Mixed(Enum):
     TWO = 2
 
 
+class Annotated(Enum):
+    ONE: str = "one"
+    TWO: int = 2
+
+
 class Pairs(Enum):
     ONE = (1, 2)
 

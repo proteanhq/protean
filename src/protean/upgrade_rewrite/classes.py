@@ -48,6 +48,8 @@ class IdentifierField:
     kind: str | None = None
     arguments: dict[str, ast.expr] = field(default_factory=dict)
     annotation: ast.expr | None = None
+    # The class of the declaration, with the module whose imports the type reads.
+    holder: ClassRef | None = None
 
 
 IMPLICIT_ID = IdentifierField("id", "id")
@@ -279,7 +281,7 @@ class ProjectClasses:
         """
         found: dict[str, IdentifierField | bool | None] = {}
         for statement, names in class_bindings(ref.cls):
-            identifier = self._identifier_of(ref.module, statement)
+            identifier = self._identifier_of(ref, statement)
             conditional = statement not in ref.cls.body
             for name in names:
                 before = found.get(name, False)
@@ -295,10 +297,10 @@ class ProjectClasses:
         return [*settled] or [*unsettled]
 
     def _identifier_of(
-        self, module: ModuleContext, statement: ast.stmt
+        self, ref: ClassRef, statement: ast.stmt
     ) -> IdentifierField | bool | None:
         """Return the identifier ``statement`` declares, ``False`` for none and ``None`` when unsettled."""
-        value = self.fields.statement(module, statement)
+        value = self.fields.statement(ref.module, statement)
         if not isinstance(value, FieldValue):
             return False if value is Other.NO_FIELD else None
         arguments = bound_arguments(value.kind, value.call)
@@ -316,7 +318,16 @@ class ProjectClasses:
         annotation = (
             statement.annotation if isinstance(statement, ast.AnnAssign) else None
         )
-        return IdentifierField(name, stored or name, value.kind, arguments, annotation)
+        # The call can sit in another module, and a ``Custom`` call names the type.
+        module = value.module if value.kind == "Custom" else ref.module
+        return IdentifierField(
+            name,
+            stored or name,
+            value.kind,
+            arguments,
+            annotation,
+            ClassRef(module, ref.cls),
+        )
 
 
 def is_false(expression: ast.expr) -> bool:
