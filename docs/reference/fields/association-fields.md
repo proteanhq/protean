@@ -219,6 +219,15 @@ raises `IncorrectUsageError`. The checks raise `ValidationError` under the field
 when a child is in a second field of the parent. Moving a child from one field to
 another keeps its row and updates its link on save.
 
+### Children given as dicts
+
+A child entity field, a `HasOne` field and a `HasMany` field take entity
+objects. A dict raises `ValidationError` under the field, on construction, on
+assignment and on `append`, `extend`, `+=` and `add_<field>()`. Build one child
+with `OrderItem.from_dict(...)`. Build the parent and its children from one
+nested dict with [`from_dict`](../domain-elements/object-model.md#from_dict) on
+the parent.
+
 ### Link to the parent
 
 Protean adds a `Reference` to the child named after the parent, such as

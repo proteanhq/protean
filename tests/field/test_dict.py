@@ -461,9 +461,9 @@ class TestJsonContentIsAccepted:
 
 
 class TestFieldsOutsideTheRule:
-    def test_typed_dict_still_builds_value_objects(self):
-        shelf = Shelf(
-            dimensions={"width": Dimension(unit="cm"), "height": {"unit": "mm"}}
+    def test_from_dict_builds_each_value_object_of_a_typed_dict(self):
+        shelf = Shelf.from_dict(
+            {"dimensions": {"width": Dimension(unit="cm"), "height": {"unit": "mm"}}}
         )
 
         assert shelf.dimensions == {

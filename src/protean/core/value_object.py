@@ -32,7 +32,7 @@ from protean.fields.basic import ValueObjectList
 from protean.fields.conversion import Conversion
 from protean.fields.embedded import ValueObject as ValueObjectDescriptor
 from protean.fields.embedded import ValueObject as ValueObjectField
-from protean.fields.embedded import _ValueObjectFromDict
+from protean.fields.embedded import _DescriptorRefusesDict
 from protean.fields.legal_types import (
     check_annotations_beside,
     refuse_association_field,
@@ -291,14 +291,14 @@ def _vo_descriptor_annotation(descriptor: ValueObjectDescriptor) -> Any:
 
 
 def _vo_annotation(vo_cls: type | str, required: bool) -> Any:
-    build = _ValueObjectFromDict()
+    refuses_dict = _DescriptorRefusesDict()
     if required:
-        return Annotated[cast(Any, vo_cls), build]
+        return Annotated[cast(Any, vo_cls), refuses_dict]
     pf = PydanticField(default=None)
     # A class name becomes a forward reference, which the domain resolves at
     # ``init()``. ``"Geo" | None`` raises ``TypeError``.
     vo_type = ForwardRef(vo_cls) if isinstance(vo_cls, str) else vo_cls
-    return Annotated[vo_type | None, build, pf]
+    return Annotated[vo_type | None, refuses_dict, pf]
 
 
 class ReadOnlyFields(BaseModel):
@@ -568,8 +568,8 @@ class BaseValueObject(
             refuse_init_false(type(self), kwargs)
             fill_time_roles(type(self), kwargs)
         try:
-            # ``replace()`` rebuilds this instance only. A value object built
-            # here from one of its values is new input, also one of this class.
+            # ``replace()`` rebuilds this instance only. A value object that a
+            # default factory or a validator builds here is new input.
             with rebuilding(active=is_rebuilding()):
                 super().__init__(**kwargs)
         except PydanticValidationError as e:
@@ -690,8 +690,8 @@ class BaseValueObject(
         sets the field to ``None``. Only omitted fields keep their values. A key
         in ``kwargs`` that is not a declared field raises
         ``IncorrectUsageError``. A key that is an ``init=False`` field raises
-        ``TypeError``, and so does a value that sets an ``init=False`` field of
-        an embedded value object. An omitted ``init=False`` field keeps its
+        ``TypeError``. A dict given for a value object field raises
+        ``ValidationError``. An omitted ``init=False`` field keeps its
         value.
         """
         fields = getattr(self, _FIELDS, {})
@@ -708,8 +708,8 @@ class BaseValueObject(
         for fname in fields:
             new_data[fname] = kwargs.get(fname, getattr(self, fname))
 
-        # A dict in ``kwargs`` is new input, so the constructor builds it in
-        # create mode.
+        # ``from_dict`` would build a dict in ``kwargs``. As a new key it reaches
+        # the constructor, which refuses it.
         return build_from_dict(
             type(self), new_data, rebuild=True, new_keys=frozenset(kwargs)
         )
@@ -846,7 +846,7 @@ def _project_association(
     )
 
     if isinstance(value, HasOne):
-        annotations[key] = Annotated[child_vo_cls | None, _ValueObjectFromDict()]
+        annotations[key] = Annotated[child_vo_cls | None, _DescriptorRefusesDict()]
         namespace[key] = None
         return vo_descriptor
 
@@ -875,11 +875,11 @@ def _project_value_object_field(
     still a name string that the domain has not resolved to a class.
     """
     vo_cls = cast(Any, _resolved_target(entity_cls, key, value, value.value_object_cls))
-    build = _ValueObjectFromDict()
+    refuses_dict = _DescriptorRefusesDict()
     if getattr(value, "required", False):
-        annotations[key] = Annotated[vo_cls, build]
+        annotations[key] = Annotated[vo_cls, refuses_dict]
     else:
-        annotations[key] = Annotated[vo_cls | None, build]
+        annotations[key] = Annotated[vo_cls | None, refuses_dict]
         namespace[key] = None
 
 

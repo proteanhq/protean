@@ -19,7 +19,7 @@ from protean.utils.reflection import (
     id_field,
 )
 
-from .base import Field, FieldBase, flatten_field_messages
+from .base import Field, FieldBase, dict_refusal_message
 from .mixins import FieldCacheMixin, FieldDescriptorMixin
 from .tempdata import HasManyChanges, HasOneChanges, child_key
 
@@ -660,7 +660,7 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
 class HasOne(Association):
     """A field that holds at most one child entity of an aggregate.
 
-    The field builds an instance of the target entity from an assigned dict.
+    The field takes an object of the target entity and refuses a dict.
     Assigning ``None`` removes the child. The child's link field takes the parent's
     identity.
 
@@ -691,19 +691,8 @@ class HasOne(Association):
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
-        if isinstance(value, dict):
-            assert self.field_name is not None
-            try:
-                value = self._target_cls(**value)
-            except ValidationError as err:
-                raise ValidationError(
-                    flatten_field_messages(self.field_name, err.messages),
-                    codes=err.codes,
-                    location=err.location,
-                ) from err
-
-        if value is not None and not isinstance(value, self._target_cls):
-            raise _wrong_type_error(self.field_name, self._target_cls)
+        if value is not None:
+            _check_item_types(self, [value])
 
         super().__set__(instance, value)
 
@@ -925,8 +914,8 @@ class HasMany(Association):
 
     Assigning a list, as in ``order.items = [item1, item2]``, replaces the
     children. It adds each new child, removes each child missing from the list
-    and leaves a child that is in both alone. The field builds an instance of the
-    target entity from each dict item. Assigning the field the list it holds
+    and leaves a child that is in both alone. Each item is an object of the target
+    entity, and the field refuses a dict. Assigning the field the list it holds
     changes nothing.
 
     Args:
@@ -956,15 +945,8 @@ class HasMany(Association):
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:
-        value = value if isinstance(value, list) else [value]
-
-        values = []
-        for item in value:
-            if isinstance(item, dict):
-                values.append(self._target_cls(**item))
-            else:
-                values.append(item)
-
+        # A copy, because the caller can pass the list this call changes.
+        values = list(value) if isinstance(value, list) else [value]
         _check_item_types(self, values)
 
         # A new parent has no stored children, so the read below needs no query.
@@ -1201,6 +1183,11 @@ def _wrong_type_error(field_name: "str | None", cls: type) -> ValidationError:
 
 def _check_item_types(field: Association, items: list[Any]) -> None:
     for item in items:
+        if isinstance(item, dict):
+            assert field.field_name is not None
+            raise ValidationError(
+                {field.field_name: [dict_refusal_message(field._target_cls, item)]}
+            )
         if not isinstance(item, field._target_cls):
             raise _wrong_type_error(field.field_name, field._target_cls)
 

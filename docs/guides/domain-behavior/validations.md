@@ -163,13 +163,17 @@ error lists every failing simple, `ValueObject`, `ValueObjectList` and
 so the error holds that one field. An update through the repository's DAO
 assigns each value in turn and reports every failing field, with its codes.
 
-A value object passed as a dict is built before the aggregate's own validators
-run. When one of the value object's own fields fails, the key joins the outer
-field's name and the inner field's name with a dot. A failing `city` on a value
-object passed to `address` gives `{'address.city': [...]}`. A dict passed to a
-`HasOne` association follows the same rule. The error keeps the codes that the nested
-object raised. When the nested object is the only failure, the error also keeps
-its location.
+`from_dict` builds each nested dict before the aggregate's own validators run.
+When a field of the nested object fails, the form of the outer field sets the
+key. For an outer field named `address` and a failing `city`:
+
+| Outer field | Error key |
+|---|---|
+| `ValueObject(Address)`, a `HasOne` association or a field annotated with a child entity | `address.city` |
+| A field annotated with a value object, such as `address: Address` | `city` |
+| A list, a set or a dict of value objects, or a `HasMany` association | `city` |
+
+The error keeps the codes that the nested object raised.
 
 For more details on the `validators` field option and the `error_messages`
 option for customizing error text, see the

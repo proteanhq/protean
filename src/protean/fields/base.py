@@ -7,7 +7,7 @@ from typing import Any, ClassVar, override
 
 from protean import exceptions
 from protean.fields.mixins import FieldDescriptorMixin
-from protean.utils import _normalize_deprecated
+from protean.utils import _normalize_deprecated, _with_article
 
 MISSING_ERROR_MESSAGE = (
     "ValidationError raised by `{class_name}`, but error key `{key}` does "
@@ -325,6 +325,33 @@ class _FieldValidatorError(ValueError):
         self.messages = messages
         self.codes = codes
         self.location = location
+
+
+def dict_refusal_message(cls: Any, value: Mapping[Any, Any]) -> str:
+    """Return the message for a dict or other mapping given where an object of ``cls`` is expected."""
+    # ``from_dict`` takes only a dict.
+    given, argument = (
+        ("a dict", "...") if isinstance(value, dict) else ("a mapping", "dict(...)")
+    )
+    if _has_no_instances(cls):
+        return (
+            f"Expected a value object and got {given}. "
+            f"Build it with from_dict({argument}) of its own class."
+        )
+    name = cls.__name__
+    return (
+        f"Expected {_with_article(name)} object and got {given}. "
+        f"Build it with {name}.from_dict({argument})."
+    )
+
+
+def _has_no_instances(cls: Any) -> bool:
+    """Return whether ``cls`` is an abstract value object or the base class of them all."""
+    from protean.core.value_object import BaseValueObject  # noqa: PLC0415
+
+    return cls is BaseValueObject or (
+        issubclass(cls, BaseValueObject) and cls.meta_.abstract
+    )
 
 
 def flatten_field_messages(field_name: str, messages: Any) -> dict[str, list[str]]:

@@ -82,8 +82,8 @@ A query names an inner field by its path, `<field>__<inner field>`:
 --8<-- "guides/consume-state/projections/001/domain.py:shadow-field-query"
 ```
 
-The projection takes a value object or a dict of its fields. A keyword with a
-column name, such as `shipping_address_city="Pune"`, raises a `ValidationError`
+The constructor takes the value object, and `from_dict` takes a dict of its
+fields. A keyword with a column name, such as `shipping_address_city="Pune"`, raises a `ValidationError`
 that says to pass `shipping_address=Address(...)` instead. A `ValueObject` field
 declared with `required=True` must be given when the projection is built.
 Leaving it out raises `ValidationError` with `{'<field>': ['is required']}`.

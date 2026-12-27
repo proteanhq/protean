@@ -38,7 +38,6 @@ from protean.fields.spec import (
     adopt_mixin_declarations,
     fill_time_roles,
     is_rebuilding,
-    rebuilding,
     refuse_init_false,
     resolve_fieldspecs,
     time_role_fields,
@@ -64,7 +63,7 @@ from protean.utils.eventing import (
     MessageHeaders,
     Metadata,
 )
-from protean.utils.from_dict import build_from_dict
+from protean.utils.from_dict import build_from_dict, build_stored_value
 from protean.utils.globals import _domain_now, current_domain
 from protean.utils.mixins import HandlerMixin
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
@@ -676,14 +675,13 @@ class BaseProcessManager(
         # ``BaseModel.__setattr__`` skips the frozen and transition checks,
         # because the rebuild restores a state the process manager already
         # reached. It also keeps a subclass's own ``__setattr__`` out of the rebuild.
-        # An embedded value object built from a stored dict takes its
-        # ``init=False`` fields, so the assignments run inside ``rebuilding()``.
-        with rebuilding():
-            for fname, value in list(pm_dict.items()):
-                if value is None:
-                    continue
-                with contextlib.suppress(ValidationError):
-                    BaseModel.__setattr__(pm, fname, value)
+        # A value object field takes no dict, so ``build_stored_value`` builds each
+        # stored one first.
+        for fname, value in list(pm_dict.items()):
+            if value is None:
+                continue
+            with contextlib.suppress(ValidationError):
+                BaseModel.__setattr__(pm, fname, build_stored_value(cls, fname, value))
 
         pm._initialized = True
         return pm

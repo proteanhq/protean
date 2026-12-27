@@ -5,7 +5,7 @@ import hashlib
 import inspect
 import json
 import logging
-from collections.abc import Callable, Container, Mapping
+from collections.abc import Container, Mapping
 from datetime import UTC, datetime
 from enum import Enum
 from typing import (
@@ -33,7 +33,7 @@ from protean.exceptions import (
 )
 from protean.fields.base import FieldBase
 from protean.fields.embedded import ValueObject as ValueObjectField
-from protean.fields.embedded import _ValueObjectFromDict
+from protean.fields.embedded import _DescriptorRefusesDict
 from protean.fields.legal_types import (
     check_annotations_beside,
     refuse_association_field,
@@ -54,7 +54,7 @@ from protean.fields.spec import (
 from protean.utils import DomainObjects, _reject_invariants
 from protean.utils.class_form import ElementModelMetaclass, check_held
 from protean.utils.container import Element, OptionsMixin
-from protean.utils.from_dict import build_from_dict
+from protean.utils.from_dict import build_from_dict, rebuild_input
 from protean.utils.globals import _domain_now, current_domain
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME, fields
 
@@ -331,7 +331,7 @@ def _assemble_message_metadata(
         existing_stream = incoming.headers.stream
 
     if existing_stream:
-        headers = MessageHeaders(**{**headers.to_dict(), "stream": existing_stream})
+        headers = headers.replace(stream=existing_stream)
 
     metadata_kwargs: dict[str, Any] = {"headers": headers, "domain": domain_meta}
     if existing_envelope is not None:
@@ -373,11 +373,11 @@ def _annotate_value_object_fields(
             continue
         refuse_field_call_on_descriptor(name, value, namespace.get(name))
         vo_cls = cast(Any, value.value_object_cls)
-        build = _ValueObjectFromDict()
+        refuses_dict = _DescriptorRefusesDict()
         if value.required:
-            own_annots[name] = Annotated[vo_cls, build]
+            own_annots[name] = Annotated[vo_cls, refuses_dict]
         else:
-            own_annots[name] = Annotated[vo_cls | None, build]
+            own_annots[name] = Annotated[vo_cls | None, refuses_dict]
             defaults_to_set[name] = None
     return defaults_to_set
 
@@ -651,6 +651,14 @@ class BaseMessageType(
         with rebuilding():
             return cls(**values)
 
+    def _live_values(self) -> dict[str, Any]:
+        """Return the values that build an equal message.
+
+        The new message shares no value of a field that has a converter with this
+        one.
+        """
+        return rebuild_input(self)
+
     @override
     def __setattr__(self, name: str, value: Any) -> None:
         if not getattr(self, "_initialized", False):
@@ -839,12 +847,15 @@ class Message(Element, BaseModel, OptionsMixin):
 
     @classmethod
     def _normalize_version(cls, metadata_dict: dict[str, Any]) -> None:
-        """Convert a legacy string version such as ``"v1"`` to an integer, in place."""
+        """Convert a legacy string version such as ``"v1"`` to an integer.
+
+        *metadata_dict* gets a new ``domain`` mapping, and the old one stays as it is.
+        """
         domain = metadata_dict.get("domain")
-        if domain and isinstance(domain, dict):
+        if domain and isinstance(domain, Mapping):
             v = domain.get("version")
             if isinstance(v, str):
-                domain["version"] = int(v.lstrip("vV"))
+                metadata_dict["domain"] = {**domain, "version": int(v.lstrip("vV"))}
 
     @classmethod
     def _build_envelope(
@@ -973,7 +984,9 @@ class Message(Element, BaseModel, OptionsMixin):
                 does not match.
         """
         try:
-            metadata_dict = message["metadata"]
+            # The steps below change the metadata, and the caller can pass a
+            # read-only mapping.
+            metadata_dict = dict(message["metadata"])
 
             cls._migrate_legacy_metadata(metadata_dict)
             cls._normalize_version(metadata_dict)
@@ -984,7 +997,7 @@ class Message(Element, BaseModel, OptionsMixin):
 
             msg = Message(
                 data=message["data"],
-                metadata=metadata_dict,
+                metadata=build_from_dict(Metadata, metadata_dict, rebuild=True),
             )
 
             assert msg.metadata is not None
@@ -1186,14 +1199,40 @@ class Message(Element, BaseModel, OptionsMixin):
 
             data, metadata = self._drop_fields_when_lenient(element_cls, data)
 
-            element_factory = cast(
-                "Callable[..., BaseEvent | BaseCommand]", element_cls
+            return cast(
+                "BaseEvent | BaseCommand",
+                build_from_dict(
+                    element_cls,
+                    self._stored_values(element_cls, data, metadata),
+                    rebuild=True,
+                ),
             )
-            return element_factory(_metadata=metadata, _rebuild=True, **data)
 
         # The caller gets every failure as a ``DeserializationError`` with context.
         except Exception as e:
             raise self._deserialization_error(e) from e
+
+    @staticmethod
+    def _stored_values(
+        element_cls: type, data: dict[str, Any], metadata: "Metadata"
+    ) -> dict[str, Any]:
+        """Return the values that *element_cls* rebuilds from: *data* and *metadata*.
+
+        Raises:
+            InvalidDataError: *data* holds a ``_metadata`` key.
+        """
+        if "_metadata" in data:
+            raise InvalidDataError(
+                {"_metadata": ["A stored payload cannot hold the message metadata"]}
+            )
+        values = {**data, "_metadata": metadata}
+        # ``build_from_dict`` refuses both version keys. The constructors of an
+        # event and a command ignore ``_version``, and only the constructor of an
+        # event takes ``_expected_version``, so a load drops the same keys.
+        values.pop("_version", None)
+        if _message_kind(element_cls) == DomainObjects.EVENT:
+            values.pop("_expected_version", None)
+        return values
 
     def _resolve_element_class(
         self, type_string: str | None
@@ -1304,9 +1343,7 @@ class Message(Element, BaseModel, OptionsMixin):
                 type=message_object.__class__.__type__,
                 time=None,
             )
-            metadata_dict = message_object._metadata.to_dict()
-            metadata_dict["headers"] = headers
-            return Metadata(**metadata_dict)
+            return cast(Metadata, message_object._metadata.replace(headers=headers))
         return cast(Metadata, message_object._metadata)
 
     @classmethod
@@ -1316,16 +1353,13 @@ class Message(Element, BaseModel, OptionsMixin):
         envelope: MessageEnvelope,
         expected_version: int | None,
     ) -> Metadata:
-        metadata_dict = metadata.to_dict()
-        metadata_dict["envelope"] = envelope
+        domain_meta = metadata.domain
+        if expected_version is not None and domain_meta is not None:
+            domain_meta = domain_meta.replace(expected_version=expected_version)
+
         # A message rebuilt from the store carries the positions of its
         # earlier write. The store assigns new ones on this write.
-        metadata_dict["event_store"] = None
-
-        if expected_version is not None and metadata_dict.get("domain"):
-            metadata_dict["domain"]["expected_version"] = expected_version
-
-        return Metadata(**metadata_dict)
+        return metadata.replace(envelope=envelope, event_store=None, domain=domain_meta)
 
     @classmethod
     def from_domain_object(

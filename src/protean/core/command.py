@@ -120,8 +120,8 @@ class BaseCommand(BaseMessageType):
         # command drops it.
         kwargs.pop("_version", None)
 
-        # A message rebuilt from the store builds its embedded value objects
-        # from stored values too, ``init=False`` fields included.
+        # During a rebuild, a field validator that builds a value object from
+        # stored values may pass its ``init=False`` fields.
         with rebuilding() if rebuild else contextlib.nullcontext():
             try:
                 super().__init__(**kwargs)

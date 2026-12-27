@@ -47,12 +47,13 @@ def test_that_a_dict_of_value_objects_can_be_assigned_during_initialization():
     assert customer.addresses["work"] == Address(street="321 Side St", city="Anytown")
 
 
-def test_that_raw_dict_values_are_reconstructed_into_value_objects():
-    # An adapter returns raw dicts like these on load.
-    customer = Customer(
-        name="Jane",
-        email="jane@doe.com",
-        addresses={"home": {"street": "1 A St", "city": "Town"}},
+def test_that_from_dict_builds_each_value_of_a_dict_of_value_objects():
+    customer = Customer.from_dict(
+        {
+            "name": "Jane",
+            "email": "jane@doe.com",
+            "addresses": {"home": {"street": "1 A St", "city": "Town"}},
+        }
     )
 
     assert isinstance(customer.addresses["home"], Address)

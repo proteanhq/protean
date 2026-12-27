@@ -205,7 +205,7 @@ def _draft_order(example):
         order_id="o1",
         customer_id="c1",
         total=example.Money(amount=42.9, currency="USD"),
-        items=[{"product_id": "p1", "quantity": 2}],
+        items=[example.OrderItem(product_id="p1", quantity=2)],
     )
     return order
 

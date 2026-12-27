@@ -247,14 +247,14 @@ class TestBareAnnotation:
         assert "shipping_address_city" not in fields(OrderItem)
         assert not hasattr(item, "shipping_address_city")
 
-    def test_a_dict_builds_the_value_object(self, test_domain):
+    def test_from_dict_builds_the_value_object(self, test_domain):
         class Order(Aggregate):
             shipping_address: Address | None = None
 
         test_domain.register(Order)
         test_domain.init(traverse=False)
 
-        order = Order(shipping_address={"city": "Pune"})
+        order = Order.from_dict({"shipping_address": {"city": "Pune"}})
 
         assert order.shipping_address == Address(city="Pune")
 
@@ -361,7 +361,9 @@ class TestCollections:
         test_domain.register(Order)
         test_domain.init(traverse=False)
 
-        order = Order(addresses=[{"city": "Pune"}], tags={"a": Tag(label="x")})
+        order = Order.from_dict(
+            {"addresses": [{"city": "Pune"}], "tags": {"a": Tag(label="x")}}
+        )
 
         assert Order().addresses == []
         assert order.addresses == [Address(city="Pune")]
@@ -379,8 +381,8 @@ class TestCollections:
         test_domain.register(OrderPlaced)
         test_domain.init(traverse=False)
 
-        event = OrderPlaced(
-            addresses=[Address(city="Pune")], tags={"a": {"label": "x"}}
+        event = OrderPlaced.from_dict(
+            {"addresses": [Address(city="Pune")], "tags": {"a": {"label": "x"}}}
         )
 
         assert OrderPlaced().tags == {}
@@ -398,7 +400,7 @@ class TestCollections:
         test_domain.register(Destination)
         test_domain.init(traverse=False)
 
-        order = Order(stops=[{"city": "Pune"}])
+        order = Order.from_dict({"stops": [{"city": "Pune"}]})
 
         assert order.stops == [Destination(city="Pune")]
         assert order.to_dict()["stops"] == [{"city": "Pune"}]
@@ -445,7 +447,7 @@ class TestQuotedNames:
         ].cls
         assert fields(element)["shipping_address"]._python_type == destination | None
         value = element.model_validate(
-            {"shipping_address": {"city": "Pune"}}
+            {"shipping_address": destination(city="Pune")}
         ).shipping_address
         assert value == destination(city="Pune")
 
@@ -526,7 +528,7 @@ class TestQuotedNames:
         order_cls = _aggregate(test_domain, "Destination | None")
         test_domain.init(traverse=False)
 
-        order = order_cls(shipping_address={"city": "Pune"})
+        order = order_cls.from_dict({"shipping_address": {"city": "Pune"}})
 
         assert order.shipping_address.city == "Pune"
 
@@ -589,9 +591,9 @@ class TestQuotedNames:
         test_domain.init(traverse=False)
 
         assert fields(Order)["shipping_address"].description == "Where to ship"
-        assert Order(shipping_address={"city": "Pune"}).shipping_address == Destination(
-            city="Pune"
-        )
+        assert Order.from_dict(
+            {"shipping_address": {"city": "Pune"}}
+        ).shipping_address == Destination(city="Pune")
 
     def test_value_object_field_call_with_a_later_name_builds_its_spec(
         self, test_domain
@@ -609,15 +611,15 @@ class TestQuotedNames:
         test_domain.init(traverse=False)
 
         assert fields(Parcel)["destination"].description == "Where to ship"
-        assert Parcel(destination={"city": "Pune"}).destination == Destination(
-            city="Pune"
-        )
+        assert Parcel.from_dict(
+            {"destination": {"city": "Pune"}}
+        ).destination == Destination(city="Pune")
 
     def test_deferred_fields_discover_unregistered_value_objects(self, test_domain):
         test_domain.register(DeferredParcel)
         test_domain.init(traverse=False)
 
-        parcel = DeferredParcel(destination={"geo": {"lat": "18.5"}})
+        parcel = DeferredParcel.from_dict({"destination": {"geo": {"lat": "18.5"}}})
 
         assert fields(DeferredParcel)["destination"].description == "Where to ship"
         assert parcel.destination == DeferredDestination(geo=DeferredGeo(lat="18.5"))
@@ -680,7 +682,7 @@ class TestQuotedNames:
         test_domain.register(vo_cross_module_geo.Geo)
         test_domain.init(traverse=False)
 
-        site = vo_annotation_elements.Site(geo={"lat": "18.5"})
+        site = vo_annotation_elements.Site.from_dict({"geo": {"lat": "18.5"}})
 
         assert site.geo == vo_cross_module_geo.Geo(lat="18.5")
 
@@ -730,7 +732,7 @@ class TestModuleLevelFutureAnnotations:
         test_domain.register(vo_annotation_elements.Address)
         test_domain.init(traverse=False)
 
-        order = order_cls(shipping_address={"city": "Pune"})
+        order = order_cls.from_dict({"shipping_address": {"city": "Pune"}})
 
         assert fields(order_cls)["shipping_address"].description == "Ship here"
         assert order.shipping_address == vo_annotation_elements.Address(city="Pune")
@@ -742,7 +744,7 @@ class TestModuleLevelFutureAnnotations:
         test_domain.register(consignment_cls)
         test_domain.init(traverse=False)
 
-        consignment = consignment_cls(address={"geo": {"lat": "18.5"}})
+        consignment = consignment_cls.from_dict({"address": {"geo": {"lat": "18.5"}}})
         assert consignment.address == address_cls(geo=geo_cls(lat="18.5"))
         assert fields(address_cls)["geo"].description == "Where to deliver"
 
@@ -1060,7 +1062,9 @@ class TestMoreFieldOptions:
         test_domain.register(Order)
         test_domain.init(traverse=False)
 
-        assert Order(tags=[{"label": "x"}, {"label": "x"}]).tags == {Tag(label="x")}
+        assert Order.from_dict({"tags": [{"label": "x"}, {"label": "x"}]}).tags == {
+            Tag(label="x")
+        }
 
     def test_a_bare_annotation_is_required(self, test_domain):
         class Order(Aggregate):
@@ -1083,7 +1087,7 @@ class TestLookup:
         test_domain.register(Spot)
         test_domain.init(traverse=False)
 
-        parcel = vo_annotation_elements.Parcel(spot={"code": "x"})
+        parcel = vo_annotation_elements.Parcel.from_dict({"spot": {"code": "x"}})
 
         assert parcel.spot == Spot(code="x")
 
@@ -1100,7 +1104,7 @@ class TestLookup:
         test_domain.register(Stop)
         test_domain.init(traverse=False)
 
-        order = Order(stops={"west": {"city": "Pune"}})
+        order = Order.from_dict({"stops": {"west": {"city": "Pune"}}})
         assert order.stops == {"west": Stop(city="Pune")}
 
     def test_a_name_that_is_not_a_type_raises_at_init(self, test_domain):
@@ -1154,7 +1158,9 @@ class TestLookup:
         test_domain.register(Place)
         test_domain.init(traverse=False)
 
-        lodging = vo_annotation_elements.Lodging(address={"city": "Pune"})
+        lodging = vo_annotation_elements.Lodging.from_dict(
+            {"address": {"city": "Pune"}}
+        )
         assert lodging.address == vo_annotation_elements.Place(city="Pune")
 
     def test_illegal_bare_annotation_raises_at_init_naming_the_owner(self, test_domain):

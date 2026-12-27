@@ -15,12 +15,12 @@ class Customer(Aggregate):
     addresses = ValueObjectList(content_type=ValueObjectField(Address))
 
 
-def test_empty_dict_on_value_object_field_is_cast_to_a_value_object(test_domain):
+def test_from_dict_builds_a_value_object_from_an_empty_dict(test_domain):
     test_domain.register(Customer)
     test_domain.register(Address)
     test_domain.init(traverse=False)
 
-    customer = Customer(address={})
+    customer = Customer.from_dict({"address": {}})
 
     assert customer.address == Address(street=None)
 

@@ -256,9 +256,10 @@ def library_domain(test_domain):
 
 
 class TestHasOneSetContract:
-    def test_dict_is_turned_into_the_target_entity(self, blog_domain):
-        blog = Blog(title="My Blog")
-        blog.meta = {"description": "About blog"}
+    def test_from_dict_builds_the_target_entity(self, blog_domain):
+        blog = Blog.from_dict(
+            {"title": "My Blog", "meta": {"description": "About blog"}}
+        )
 
         assert isinstance(blog.meta, BlogMeta)
         assert blog.meta.description == "About blog"

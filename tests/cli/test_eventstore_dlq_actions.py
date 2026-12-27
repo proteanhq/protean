@@ -177,7 +177,7 @@ def _stamp(
     if deadline is not None:
         headers["deadline"] = deadline
     metadata_dict["headers"] = headers
-    message.metadata = Metadata(**metadata_dict)
+    message.metadata = Metadata.from_dict(metadata_dict)
     return message
 
 
@@ -1089,7 +1089,7 @@ class TestReadFailingEvent:
         stored = _write_event_to_store(test_domain, _create_message())
         metadata = stored.metadata.to_dict()
         metadata["event_store"] = None
-        unpositioned = Message(data=stored.data, metadata=Metadata(**metadata))
+        unpositioned = Message(data=stored.data, metadata=Metadata.from_dict(metadata))
         record = SimpleNamespace(
             data={"stream_name": stored.metadata.headers.stream, "stream_position": 0}
         )

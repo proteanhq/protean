@@ -47,16 +47,18 @@ def test_outer_vo_initialization():
     assert contact.address.street == "123 Main Street"
 
 
-def test_vo_initialization_with_nested_dict():
-    contact = Contact(
-        email="john.doe@example.com",
-        phone_number="123-456-7890",
-        address={
-            "street": "123 Main Street",
-            "city": "Anytown",
-            "state": "CA",
-            "zip_code": "12345",
-        },
+def test_from_dict_builds_the_nested_value_object():
+    contact = Contact.from_dict(
+        {
+            "email": "john.doe@example.com",
+            "phone_number": "123-456-7890",
+            "address": {
+                "street": "123 Main Street",
+                "city": "Anytown",
+                "state": "CA",
+                "zip_code": "12345",
+            },
+        }
     )
 
     assert contact is not None

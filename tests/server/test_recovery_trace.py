@@ -184,7 +184,7 @@ def _create_message(
         metadata_dict["headers"] = {"stream": stream_name}
     if idempotency_key is not None:
         metadata_dict["headers"]["idempotency_key"] = idempotency_key
-    message.metadata = Metadata(**metadata_dict)
+    message.metadata = Metadata.from_dict(metadata_dict)
     return message
 
 

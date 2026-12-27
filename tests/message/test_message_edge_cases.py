@@ -378,7 +378,7 @@ class TestMessageFromDomainObjectEdgeCases:
             ),
         }
         # object.__setattr__() bypasses the command's immutability check.
-        object.__setattr__(cmd, "_metadata", Metadata(**metadata_dict))
+        object.__setattr__(cmd, "_metadata", Metadata.from_dict(metadata_dict))
 
         result = Message._determine_expected_version(cmd)
         assert result is None
@@ -406,7 +406,7 @@ class TestMessageFromDomainObjectEdgeCases:
         fact_event = UserFactEvent(
             id=str(uuid4()), email="test@example.com", name="Test User"
         )
-        object.__setattr__(fact_event, "_metadata", Metadata(**metadata_dict))
+        object.__setattr__(fact_event, "_metadata", Metadata.from_dict(metadata_dict))
 
         result = Message._determine_expected_version(fact_event)
         assert result is None

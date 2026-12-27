@@ -105,7 +105,7 @@ def _make_message(global_position: int = 1, stream_position: int = 0) -> Message
         metadata_dict["headers"]["stream"] = stream_name
     else:
         metadata_dict["headers"] = {"stream": stream_name}
-    message.metadata = Metadata(**metadata_dict)
+    message.metadata = Metadata.from_dict(metadata_dict)
     return message
 
 
@@ -370,7 +370,7 @@ class TestReplayCommandDispatcher:
         metadata_dict["event_store"] = EventStoreMeta(position=0, global_position=1)
         metadata_dict["domain"]["asynchronous"] = True
         metadata_dict["headers"]["stream"] = cmd_stream
-        message.metadata = Metadata(**metadata_dict)
+        message.metadata = Metadata.from_dict(metadata_dict)
         test_domain.event_store._adapter.write_message(
             cmd_stream,
             message.metadata.headers.type,
@@ -459,7 +459,7 @@ def _exhausted_command(
     metadata_dict["domain"]["asynchronous"] = True
     metadata_dict["headers"]["stream"] = cmd_stream
     metadata_dict["headers"]["deadline"] = deadline
-    message.metadata = Metadata(**metadata_dict)
+    message.metadata = Metadata.from_dict(metadata_dict)
     test_domain.event_store._adapter.write_message(
         cmd_stream,
         message.metadata.headers.type,

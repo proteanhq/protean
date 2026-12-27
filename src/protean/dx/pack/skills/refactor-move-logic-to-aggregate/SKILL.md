@@ -148,7 +148,7 @@ class Order(Aggregate):
     def place(self, items: list[dict]) -> None:
         """Place the order with the given items."""
         for item_data in items:
-            self.add_items(LineItem(**item_data))
+            self.add_items(LineItem.from_dict(item_data))
         self.total = self._calculate_total()
         self.status = "PLACED"
         self.raise_(OrderPlaced(order_id=self.id, total=self.total.amount))
@@ -187,6 +187,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> None:
         order = Order(customer_id=command.customer_id)
+        # Each item is a plain dict. `place()` builds the `LineItem` from it.
         order.place(items=command.items)
         domain.repository_for(Order).add(order)
 ```
@@ -229,7 +230,7 @@ with domain.domain_context():
     order = Order(customer_id="CUST-001")
     order.place(
         items=[
-            {"product_id": "P-1", "quantity": 2, "unit_price": Money(amount=D("10.00"))}
+            {"product_id": "P-1", "quantity": 2, "unit_price": {"amount": "10.00"}}
         ]
     )
     assert order.total.amount == D("20.00")

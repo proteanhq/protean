@@ -43,7 +43,6 @@ class DepartmentVO(ValueObject):
 
 class UniversityCreated(Event, part_of="University"):
     id: Identifier(identifier=True)
-    _version: Integer()
     name: String(max_length=50)
     departments: List(content_type=ValueObjectField(DepartmentVO))
 
@@ -58,7 +57,9 @@ class University(Aggregate, event_sourced=True):
     departments = HasMany(Department)
 
     def raise_event(self):
-        self.raise_(UniversityCreated(**self.to_dict()))
+        payload = self.to_dict()
+        del payload["_version"]
+        self.raise_(UniversityCreated.from_dict(payload))
 
     def change_name(self, name):
         self.raise_(NameChanged(id=self.id, name=name))

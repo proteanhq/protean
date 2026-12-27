@@ -655,7 +655,7 @@ class TestCodeOfTheClass:
 
 class TestFromValueObject:
     def test_a_child_without_an_identifier_and_time_gets_both(self):
-        source = value_object_from_entity(Car)(wheels=[{"size": 3}])
+        source = value_object_from_entity(Car).from_dict({"wheels": [{"size": 3}]})
         assert source.wheels[0].id is None
 
         car = Car.from_value_object(source)
@@ -664,7 +664,9 @@ class TestFromValueObject:
         assert (car.wheels[0].size, car.wheels[0].fitted_at) == (3, T1)
 
     def test_a_child_of_an_event_sourced_aggregate_gets_no_time(self):
-        source = value_object_from_entity(Ledger)(name="L", entries=[{"amount": 3}])
+        source = value_object_from_entity(Ledger).from_dict(
+            {"name": "L", "entries": [{"amount": 3}]}
+        )
 
         ledger = Ledger.from_value_object(source)
 
@@ -672,8 +674,8 @@ class TestFromValueObject:
         assert ledger.entries[0].to_dict()["entered_at"] is None
 
     def test_a_time_held_for_a_child_of_an_event_sourced_aggregate_is_dropped(self):
-        source = value_object_from_entity(Ledger)(
-            name="L", opened_at=T2, entries=[{"amount": 3, "entered_at": T2}]
+        source = value_object_from_entity(Ledger).from_dict(
+            {"name": "L", "opened_at": T2, "entries": [{"amount": 3, "entered_at": T2}]}
         )
         assert source.entries[0].entered_at == T2
 
@@ -683,14 +685,16 @@ class TestFromValueObject:
         assert data["entries"][0]["entered_at"] is None
 
     def test_a_time_held_for_a_child_is_kept_outside_event_sourcing(self):
-        source = value_object_from_entity(Car)(wheels=[{"size": 3, "fitted_at": T2}])
+        source = value_object_from_entity(Car).from_dict(
+            {"wheels": [{"size": 3, "fitted_at": T2}]}
+        )
 
         car = Car.from_value_object(source)
 
         assert car.wheels[0].fitted_at == T2
 
     def test_a_child_identifier_with_no_default_is_required(self):
-        source = value_object_from_entity(Shelf)(boxes=[{"size": 3}])
+        source = value_object_from_entity(Shelf).from_dict({"boxes": [{"size": 3}]})
         assert source.boxes[0].code is None
 
         with pytest.raises(ValidationError) as exc:

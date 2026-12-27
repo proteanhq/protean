@@ -88,7 +88,9 @@ def test_outbox_row_has_no_trace_fields_when_the_event_has_no_domain_metadata(
     object.__setattr__(
         event,
         "_metadata",
-        event._metadata.__class__(**{**event._metadata.to_dict(), "domain": None}),
+        event._metadata.__class__.from_dict(
+            {**event._metadata.to_dict(), "domain": None}
+        ),
     )
     settings = _OutboxSettings(
         priority=0,

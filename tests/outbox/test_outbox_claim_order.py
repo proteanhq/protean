@@ -213,7 +213,8 @@ class TestClaimInCommitOrder:
         for n in (3, 1, 4, 2):
             values = _row(f"tie-{n}", BASE_TIME, 0).to_dict()
             values["id"] = ids[n - 1]
-            rows.append(Outbox(**values))
+            del values["_version"]
+            rows.append(Outbox.from_dict(values))
         _insert(outbox_repo, rows)
 
         listed = _labels(outbox_repo.find_unprocessed())

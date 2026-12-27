@@ -186,6 +186,11 @@ class ResolvedField:
         item: type | None = _item_type(self._stored_type)
         return item
 
+    @property
+    def has_converter(self) -> bool:
+        """Whether the field, or each item of it, declares a converter."""
+        return self._conversion is not None or self._item_conversion is not None
+
     def _serialized(self, value: Any) -> Any:
         """Return ``value`` with each instance of a class that has a serializer replaced by its output.
 

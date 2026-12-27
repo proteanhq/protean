@@ -196,24 +196,32 @@ Build a nested value object and pass it in:
 --8<-- "guides/domain-definition/value-objects/002/domain.py:nested"
 ```
 
-The aggregate takes a value object or a dict of its fields, and has no
-attribute for a column name. A keyword or an
+The aggregate takes a value object, and has no attribute for a column name. A keyword or an
 assignment such as `address_city="Springfield"` raises a `ValidationError` that
 says to pass `address=Address(...)` instead. A repository filter names the
 attribute by its path, as in `filter(address__city="Springfield")`.
 
-## Dict-Based Initialization
+## Build a value object from a dictionary
 
-Value objects can be initialized from dictionaries, which is especially
-useful when receiving data from APIs or external sources:
+`from_dict` builds an object from a dictionary, such as the body of an API
+request. It builds each nested dictionary as the value object its field
+declares:
 
 ```python
 --8<-- "guides/domain-definition/value-objects/003/domain.py:dict"
 ```
 
-Dict-based initialization also works for nested value objects: Protean
-automatically converts any dict that matches the value object's
-field structure.
+The constructor refuses a dictionary where it expects a value object:
+
+```python
+# fragment
+Account(balance={"currency": "USD", "amount": D("100.00")}, name="Checking")
+# ValidationError: {'balance': ['Expected a Balance object and got a dict. Build it with Balance.from_dict(...).']}
+```
+
+An assignment raises the same error. See
+[`from_dict`](../../reference/domain-elements/object-model.md#from_dict) for the
+keys it takes and the errors it raises.
 
 ## Invariants
 

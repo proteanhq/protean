@@ -110,7 +110,7 @@ def _message(
     metadata_dict["headers"]["stream"] = f"test-{user_id}"
     if idempotency_key is not None:
         metadata_dict["headers"]["idempotency_key"] = idempotency_key
-    message.metadata = Metadata(**metadata_dict)
+    message.metadata = Metadata.from_dict(metadata_dict)
     return message
 
 

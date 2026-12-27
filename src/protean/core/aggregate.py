@@ -44,7 +44,7 @@ from protean.exceptions import (
 )
 from protean.fields import HasMany, HasOne, Reference, ValueObject
 from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import _ValueObjectFromDict
+from protean.fields.embedded import _DescriptorRefusesDict
 from protean.fields.resolved import (
     ResolvedField,
     generated_identity_overflow,
@@ -570,7 +570,7 @@ class BaseAggregate(BaseEntity):
         metadata = _run_event_enrichers(event, self, metadata)
 
         event_with_metadata = event.__class__._rebuild_from_values(
-            **event.payload,
+            **event._live_values(),
             _expected_version=self._event_position,
             _metadata=metadata,
         )
@@ -940,7 +940,7 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
             # events are built after resolution, so it holds the class.
             assert not isinstance(value.value_object_cls, str)
             vo_cls = value.value_object_cls
-            annotations[key] = Annotated[vo_cls | None, _ValueObjectFromDict()]
+            annotations[key] = Annotated[vo_cls | None, _DescriptorRefusesDict()]
             namespace[key] = None
             association_descriptors[key] = value
 
@@ -1003,7 +1003,7 @@ def _fact_event_association(
     assert not isinstance(vo_cls, str)
 
     if isinstance(value, HasOne):
-        annotations[key] = Annotated[vo_cls | None, _ValueObjectFromDict()]
+        annotations[key] = Annotated[vo_cls | None, _DescriptorRefusesDict()]
         namespace[key] = None
         return vo_descriptor
 

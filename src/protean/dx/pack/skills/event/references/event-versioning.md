@@ -271,7 +271,7 @@ def test_v2_event_carries_its_version():
 def test_v1_payload_upcasts_to_v2():
     v1_data = {"order_id": "ORD-001", "customer_id": "CUST-123"}
     data = UpcastOrderPlacedV1ToV2().upcast(v1_data)
-    event = OrderPlaced(**data)
+    event = OrderPlaced.from_dict(data)
     assert event.total.amount == D("0.00")
 
 

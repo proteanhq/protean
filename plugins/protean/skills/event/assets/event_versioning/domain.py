@@ -183,7 +183,7 @@ if __name__ == "__main__":
         }
         v2_payload = UpcastOrderPlacedV1ToV2().upcast(dict(v1_payload))
         v3_payload = UpcastOrderPlacedV2ToV3().upcast(v2_payload)
-        old_order = OrderPlaced(**v3_payload)
+        old_order = OrderPlaced.from_dict(v3_payload)
 
         print("\nOrderPlaced v1 payload upcast to v3:")
         print(f"  Total (defaulted): {old_order.total.amount}")
@@ -197,7 +197,7 @@ if __name__ == "__main__":
                 "changed_at": datetime.now(UTC).isoformat(),
             }
         )
-        price = PriceChanged(**old_price)
+        price = PriceChanged.from_dict(old_price)
 
         print("\nPriceChanged v1 payload upcast to v2:")
         print(f"  New price: {price.new_price.amount} {price.new_price.currency}")

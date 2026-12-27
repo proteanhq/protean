@@ -106,8 +106,8 @@ so each of these methods includes it.
 
 ### Value object columns
 
-A value object field takes a value object or a dict of its fields. The
-element has no attribute for a column name:
+A value object field takes a value object. The element has no attribute for a
+column name:
 
 ```python
 # fragment
@@ -168,10 +168,12 @@ Customer instance → {billing_address_street: "123 Main", ...} → INSERT INTO 
 ### Model-to-entity conversion
 
 When it loads an entity, the database model reads each value object's fields
-from its columns. It passes them to the entity as a dict:
+from its columns. It passes them as a dict to `build_from_dict`, the function
+that the inherited `from_dict` calls. A `from_dict` that the entity class
+defines does not run on a load:
 
 ```
-SELECT * FROM customers → {billing_address_street: "123 Main", ...} → Customer(billing_address={"street": "123 Main", ...})
+SELECT * FROM customers → {billing_address_street: "123 Main", ...} → build_from_dict(Customer, {"billing_address": {"street": "123 Main", ...}}, rebuild=True)
 ```
 
 When every column is empty, a `ValueObject` field loads as `None`. An

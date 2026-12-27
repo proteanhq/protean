@@ -795,10 +795,10 @@ def _tamper(domain, element, identifier, **values):
 
 
 class TestReplace:
-    def test_a_dict_for_an_embedded_value_object_gets_the_clock_time(self):
+    def test_a_new_embedded_value_object_gets_the_clock_time(self):
         branch = Branch(name="A", visit=Visit(label="first", seen_at=T2))
 
-        copied = branch.replace(visit={"label": "second"})
+        copied = branch.replace(visit=Visit(label="second"))
 
         assert copied.visit.label == "second"
         assert copied.visit.seen_at == T1
@@ -809,13 +809,16 @@ class TestReplace:
 
         assert branch.replace(name="B").visit.seen_at == T1
 
-    def test_one_error_holds_a_nested_and_an_outer_failure(self):
+    def test_one_error_holds_a_refused_dict_and_an_outer_failure(self):
         branch = Branch(name="A", visit=Visit(label="first"))
 
         with pytest.raises(ValidationError) as exc:
-            branch.replace(name="TOO-LONG", visit={"label": None})
+            branch.replace(name="TOO-LONG", visit={"label": "second"})
 
-        assert set(exc.value.messages) == {"name", "visit.label"}
+        assert set(exc.value.messages) == {"name", "visit"}
+        assert exc.value.messages["visit"] == [
+            "Expected a Visit object and got a dict. Build it with Visit.from_dict(...)."
+        ]
 
 
 class TestLiveMessages:

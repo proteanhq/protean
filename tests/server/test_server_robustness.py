@@ -476,8 +476,8 @@ async def test_subscription_with_messages_of_varying_flags(robust_test_domain):
         type=sync_event._metadata.headers.type,
         stream="test_stream-1",
     )
-    new_metadata = Metadata(
-        **(sync_event._metadata.to_dict() | {"headers": new_headers})
+    new_metadata = Metadata.from_dict(
+        sync_event._metadata.to_dict() | {"headers": new_headers}
     )
     new_sync_event = EmailSent(
         id=sync_event.id, email=sync_event.email, _metadata=new_metadata
@@ -495,11 +495,9 @@ async def test_subscription_with_messages_of_varying_flags(robust_test_domain):
         type=async_event._metadata.headers.type,
         stream="test_stream-2",
     )
-    new_metadata = Metadata(
-        **(
-            async_event._metadata.to_dict()
-            | {"domain": new_domain_meta, "headers": new_headers}
-        )
+    new_metadata = Metadata.from_dict(
+        async_event._metadata.to_dict()
+        | {"domain": new_domain_meta, "headers": new_headers}
     )
     new_async_event = EmailSent(
         id=async_event.id, email=async_event.email, _metadata=new_metadata
@@ -537,12 +535,12 @@ async def test_subscription_exception_handling_with_position_updates(
 
     metadata_dict = message.metadata.to_dict()
     metadata_dict["event_store"] = EventStoreMeta(position=1, global_position=42)
-    message.metadata = Metadata(**metadata_dict)
+    message.metadata = Metadata.from_dict(metadata_dict)
 
     old_domain_meta = message.metadata.domain
     new_domain_meta = DomainMeta(**(old_domain_meta.to_dict() | {"asynchronous": True}))
-    message.metadata = Metadata(
-        **(message.metadata.to_dict() | {"domain": new_domain_meta})
+    message.metadata = Metadata.from_dict(
+        message.metadata.to_dict() | {"domain": new_domain_meta}
     )
 
     await subscription.process_batch([message])

@@ -439,7 +439,7 @@ class CommandProcessor:
                 )
 
             command_with_metadata = command.__class__._rebuild_from_values(
-                **command.payload,
+                **command._live_values(),
                 _metadata=metadata,
             )
 

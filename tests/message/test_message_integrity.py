@@ -117,7 +117,7 @@ class TestMessageIntegrity:
         metadata_dict["envelope"] = MessageEnvelope(
             specversion="1.0", checksum="some_different_checksum"
         )
-        message.metadata = Metadata(**metadata_dict)
+        message.metadata = Metadata.from_dict(metadata_dict)
 
         checksum_with = MessageEnvelope.compute_checksum(message.data)
 

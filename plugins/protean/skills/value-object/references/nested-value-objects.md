@@ -85,7 +85,24 @@ except ValidationError as exc:
 
 An aggregate or entity also rejects a flattened keyword for a value object field it holds directly, such as `shipping_address_city` on a `Customer` that holds a `shipping_address`: Protean raises `ValidationError`. Build nested value objects as objects at every level.
 
-A `ValueObject` field also takes a plain dict of the inner value object's fields, at any depth: `coordinates={"latitude": 40.7128, "longitude": -74.0060}`. Protean builds the value object from the dict and validates it the same way, so a dict with a wrong or missing key raises `ValidationError`.
+### Build From a Nested Dict
+
+A plain dict in a `ValueObject` field raises `ValidationError`, on construction and on assignment. When the data arrives as a nested dict, such as an API request body, call `from_dict` on the outer class. `from_dict` builds the value object of each nested dict, at any depth:
+
+```python
+address = Address.from_dict(
+    {
+        "street": "456 Market Street",
+        "city": "San Francisco",
+        "state": "CA",
+        "postal_code": "94102",
+        "country": "USA",
+        "coordinates": {"latitude": 37.7749, "longitude": -122.4194},
+    }
+)
+```
+
+A dict that has an unknown key or lacks a required key raises `ValidationError`.
 
 ### Deep Nesting
 

@@ -165,13 +165,17 @@ class TestViaInAssociationField:
         book.comments = []
         assert len(book.comments) == 0
 
-    def test_has_many_with_via_parameter_dictionary_assignment(self, test_domain):
-        book = Book(title="Pride and Prejudice", isbn="9780141439518")
-
-        book.comments = [
-            {"content": "Witty dialogue"},
-            {"content": "Character development"},
-        ]
+    def test_has_many_with_via_parameter_built_by_from_dict(self, test_domain):
+        book = Book.from_dict(
+            {
+                "title": "Pride and Prejudice",
+                "isbn": "9780141439518",
+                "comments": [
+                    {"content": "Witty dialogue"},
+                    {"content": "Character development"},
+                ],
+            }
+        )
 
         assert len(book.comments) == 2
         assert all(isinstance(c, Comment) for c in book.comments)
@@ -387,14 +391,18 @@ class Chef(Entity, part_of=Restaurant):
     restaurant_license: String()
 
 
-def test_has_one_with_via_parameter_dictionary_assignment(test_domain):
+def test_has_one_with_via_parameter_built_by_from_dict(test_domain):
     test_domain.register(Restaurant)
     test_domain.register(Chef)
     test_domain.init(traverse=False)
 
-    restaurant = Restaurant(name="Fine Dining", license_number="FD123456")
-
-    restaurant.chef = {"name": "Gordon Ramsay", "specialty": "Modern European"}
+    restaurant = Restaurant.from_dict(
+        {
+            "name": "Fine Dining",
+            "license_number": "FD123456",
+            "chef": {"name": "Gordon Ramsay", "specialty": "Modern European"},
+        }
+    )
 
     assert isinstance(restaurant.chef, Chef)
     assert restaurant.chef.name == "Gordon Ramsay"

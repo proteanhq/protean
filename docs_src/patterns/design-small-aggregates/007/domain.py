@@ -59,10 +59,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder):
         order_repo = current_domain.repository_for(Order)
-        order = Order(
-            order_id=command.order_id,
-            items=command.items,
-        )
+        order = Order.from_dict({"order_id": command.order_id, "items": command.items})
         order.place()  # Raises OrderPlaced event
         order_repo.add(order)
 

@@ -255,7 +255,7 @@ class TestCreateOnEveryElement:
 
         assert OrderView(order_id="1").seen_at == T1
 
-    def test_a_rebuilt_event_leaves_an_embedded_value_object_unset(
+    def test_a_rebuilt_event_requires_the_time_of_an_embedded_value_object(
         self, test_domain, clock
     ):
         class Stamp(ValueObject):
@@ -268,9 +268,10 @@ class TestCreateOnEveryElement:
         _register(test_domain, Stamp)
         _register(test_domain, OrderStamped, part_of=_Owner)
 
-        event = OrderStamped._rebuild_from_values(stamp={"label": "a"})
+        with pytest.raises(ValidationError) as exc:
+            OrderStamped.from_dict({"stamp": {"label": "a"}}, rebuild=True)
 
-        assert event.stamp.made_at is None
+        assert exc.value.messages == {"made_at": ["is required"]}
 
     def test_an_event_with_init_false_is_filled_and_refuses_the_keyword(
         self, test_domain, clock

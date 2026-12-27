@@ -235,17 +235,27 @@ Relationships in Protean are bidirectional, allowing navigation in both directio
 --8<-- "guides/domain-definition/relationships/002/domain.py:navigation"
 ```
 
-## Dictionary Assignment
+## Build a child entity from a dictionary
 
-You can assign a plain dictionary where an entity or value object is
-expected. Protean will automatically convert it:
+A `HasOne` or `HasMany` field takes entity objects, and a value object field
+takes a value object. Build one from a plain dictionary with `from_dict`:
 
 ```python
 # fragment
 --8<-- "guides/domain-definition/relationships/006/domain.py:dict"
 ```
 
-This also works during aggregate initialization for nested structures.
+An assigned dictionary raises `ValidationError`:
+
+```python
+# fragment
+post.stats = {"likes": 10, "dislikes": 1}
+# ValidationError: {'stats': ['Expected a Statistic object and got a dict. Build it with Statistic.from_dict(...).']}
+```
+
+To build an aggregate and its children from one nested dictionary, call
+[`from_dict`](../../reference/domain-elements/object-model.md#from_dict) on the
+aggregate.
 
 ## Association Constraints
 

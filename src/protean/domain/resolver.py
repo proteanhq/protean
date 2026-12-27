@@ -41,7 +41,7 @@ from protean.exceptions import (
 )
 from protean.fields.child import names_child_entity, replace_with_child_field
 from protean.fields.embedded import ValueObject as ValueObjectField
-from protean.fields.embedded import _ValueObjectFromDict
+from protean.fields.embedded import _DescriptorRefusesDict
 from protean.fields.legal_types import check_annotation, check_element_reference
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
@@ -866,7 +866,7 @@ def _check_resolved_references(cls: Any) -> None:
     for fname, finfo in cls.model_fields.items():
         # A ``ValueObject(...)`` descriptor writes this marker, and domain
         # validation refuses its target when it is not a value object.
-        if any(isinstance(item, _ValueObjectFromDict) for item in finfo.metadata):
+        if any(isinstance(item, _DescriptorRefusesDict) for item in finfo.metadata):
             continue
         if not holds_forward_reference(finfo.annotation):
             check_element_reference(

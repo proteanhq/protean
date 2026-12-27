@@ -4,9 +4,11 @@ from decimal import Decimal as D
 import pytest
 
 from protean.exceptions import IncorrectUsageError, ValidationError
-from tests.docs.support import load_example
+from tests.docs.support import DOCS, load_example
 
 pytestmark = pytest.mark.no_test_domain
+
+VALUE_OBJECTS_PAGE = DOCS / "guides/domain-definition/value-objects.md"
 
 
 def test_email_accepts_a_valid_address_and_compares_by_value():
@@ -146,7 +148,7 @@ def test_store_rejects_a_flattened_name(name):
     assert exc.value.messages == {name: ["Pass address=Address(...) instead"]}
 
 
-def test_account_converts_a_balance_dict_into_a_value_object():
+def test_from_dict_converts_a_balance_dict_into_a_value_object():
     example = load_example("guides/domain-definition/value-objects/003/domain.py")
 
     assert isinstance(example.account.balance, example.Balance)
@@ -155,14 +157,28 @@ def test_account_converts_a_balance_dict_into_a_value_object():
     )
 
 
-def test_account_rejects_a_balance_dict_with_a_negative_amount():
+def test_from_dict_rejects_a_balance_dict_with_a_negative_amount():
     example = load_example("guides/domain-definition/value-objects/003/domain.py")
 
     with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
-        example.Account(balance={"currency": "USD", "amount": D(-1)}, name="X")
+        example.Account.from_dict(
+            {"balance": {"currency": "USD", "amount": D(-1)}, "name": "X"}
+        )
 
     assert "balance.amount" in exc.value.messages
     assert "amount" not in exc.value.messages
+
+
+def test_account_refuses_a_balance_dict_with_the_error_the_page_shows():
+    example = load_example("guides/domain-definition/value-objects/003/domain.py")
+
+    with example.domain.domain_context(), pytest.raises(ValidationError) as exc:
+        example.Account(
+            balance={"currency": "USD", "amount": D("100.00")}, name="Checking"
+        )
+
+    [message] = exc.value.messages["balance"]
+    assert f"{{'balance': ['{message}']}}" in VALUE_OBJECTS_PAGE.read_text()
 
 
 def test_duration_between_derives_total_seconds_from_start_and_end():
@@ -270,9 +286,11 @@ def test_place_order_handler_rebuilds_entities_from_the_command_items():
     example = load_example("guides/domain-definition/value-objects/009/domain.py")
 
     with example.domain.domain_context():
-        command = example.PlaceOrder(
-            customer_id="c-1",
-            items=[{"product_name": "Pen", "quantity": 2, "unit_price": "1.50"}],
+        command = example.PlaceOrder.from_dict(
+            {
+                "customer_id": "c-1",
+                "items": [{"product_name": "Pen", "quantity": 2, "unit_price": "1.50"}],
+            }
         )
         order = example.PlaceOrderHandler().handle_place_order(command)
 

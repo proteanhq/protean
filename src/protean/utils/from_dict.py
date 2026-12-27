@@ -3,7 +3,7 @@
 import inspect
 import types
 import typing
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from collections.abc import Set as AbstractSet
 from enum import Enum
 from typing import Any, NamedTuple, Protocol, TypeGuard, cast
@@ -14,8 +14,13 @@ from protean.exceptions import ValidationError
 from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.base import flatten_field_messages, merge_field_messages
 from protean.fields.basic import ValueObjectList
-from protean.fields.embedded import ValueObject, _ValueObjectFromDict
-from protean.fields.resolved import ResolvedField, _sole_member
+from protean.fields.embedded import ValueObject, _DescriptorRefusesDict
+from protean.fields.resolved import (
+    ResolvedField,
+    _item_type,
+    _sole_member,
+    holds_json_items,
+)
 from protean.fields.spec import (
     _UNSET,
     FieldSpec,
@@ -57,13 +62,12 @@ class _Nested(NamedTuple):
 
     target: type
     shape: _Shape
-    # The constructor keys a nested error under the field name, as in
-    # ``addr.city``, for a value object descriptor and a ``HasOne`` field.
-    # A ``ValueObjectList`` item's error keeps the item's own key, though an
-    # aggregate's or entity's constructor keys it under the field name.
+    # Whether a nested error gets the field name as its prefix, as in ``addr.city``.
     prefixed: bool
-    # The constructor takes any mapping, and not only a dict, for one object.
+    # Whether a mapping that is not a dict builds the object too.
     any_mapping: bool = False
+    # How each item holds the objects, when the items are collections themselves.
+    inner: "_Nested | None" = None
 
 
 def build_from_dict[T](
@@ -82,11 +86,11 @@ def build_from_dict[T](
     identity and fills no time field from the clock.
 
     ``new_keys`` names the keys whose values are new input inside a rebuild of a
-    value object. The constructor builds a dict in them in create mode.
+    value object. They reach the constructor as given, and it refuses a dict
+    where a value object is expected.
 
     Raises:
-        TypeError: ``data`` is not a dict, or a value under ``new_keys`` sets an
-            ``init=False`` field.
+        TypeError: ``data`` is not a dict.
         ValidationError: A key is refused, a nested object fails to build, a
             value that rebuild mode does not generate is absent, or the
             constructor raises. One error holds the failures of the whole tree.
@@ -426,7 +430,9 @@ def _nested_dicts(nested: _Nested, value: Any) -> Iterator[dict[str, Any]]:
     elif nested.shape is _Shape.MAPPING:
         items = value.values() if isinstance(value, dict) else ()
     for item in items:
-        if isinstance(item, dict):
+        if nested.inner is not None:
+            yield from _nested_dicts(nested.inner, item)
+        elif isinstance(item, dict):
             yield item
 
 
@@ -464,6 +470,76 @@ def _build_nested_values(
     return failed
 
 
+def build_stored_value(cls: type, name: str, value: Any) -> Any:
+    """Return the stored ``value`` of field ``name`` with each value object dict in it built in rebuild mode.
+
+    ``value`` comes back unchanged when one of its dicts does not build.
+    """
+    nested = _nested_target(cls, name)
+    if nested is None:
+        return value
+    failures: list[ValidationError] = []
+    built = _build_value(nested, value, failures, True)
+    return value if failures else built
+
+
+def rebuild_input(element: Any) -> dict[str, Any]:
+    """Return the field values of ``element``, in the form that builds an equal element.
+
+    A field that has a converter gives the JSON form of its value, so the new
+    element converts it to an object of its own. A value object that holds such a
+    field, directly or in a nested value object, comes back rebuilt. Any other
+    value is the one ``element`` holds.
+    """
+    cls = type(element)
+    declared = getattr(cls, _FIELDS, {})
+    return {
+        name: _field_input(declared.get(name), getattr(element, name))
+        for name in cls.model_fields
+    }
+
+
+def _field_input(field: Any, value: Any) -> Any:
+    if not (isinstance(field, ResolvedField) and field.has_converter):
+        return _unshared(value)
+    form = field.as_dict(value)
+    # A strict model refuses a list for a set field. JSON dicts and lists are
+    # unhashable, so they stay in the list.
+    if (
+        isinstance(value, AbstractSet)
+        and field._conversion is None
+        and not holds_json_items(field)
+    ):
+        return set(form)
+    return form
+
+
+def _unshared(value: Any) -> Any:
+    """Return ``value`` with each value object in it rebuilt when it holds a converter field.
+
+    ``value`` itself comes back when it holds no such value object.
+    """
+    if getattr(type(value), "element_type", None) == DomainObjects.VALUE_OBJECT:
+        values = rebuild_input(value)
+        if all(item is getattr(value, name) for name, item in values.items()):
+            return value
+        return build_from_dict(type(value), values, rebuild=True)
+    if isinstance(value, Mapping):
+        entries = {key: _unshared(item) for key, item in value.items()}
+        return value if _same_items(entries.values(), value.values()) else entries
+    if isinstance(value, (list, tuple, AbstractSet)):
+        items = [_unshared(item) for item in value]
+        if _same_items(items, value):
+            return value
+        # A strict model refuses a list for a set field.
+        return set(items) if isinstance(value, AbstractSet) else items
+    return value
+
+
+def _same_items(items: Iterable[Any], others: Iterable[Any]) -> bool:
+    return all(item is other for item, other in zip(items, others, strict=True))
+
+
 def _build_value(
     nested: _Nested, value: Any, failures: list[ValidationError], rebuild: bool
 ) -> Any:
@@ -494,6 +570,8 @@ def _build_value(
 def _build_item(
     nested: _Nested, value: Any, failures: list[ValidationError], rebuild: bool
 ) -> Any:
+    if nested.inner is not None:
+        return _build_value(nested.inner, value, failures, rebuild)
     if not isinstance(value, dict):
         if not (nested.any_mapping and isinstance(value, Mapping)):
             return value
@@ -549,16 +627,23 @@ def _annotated_target(field: ResolvedField) -> _Nested | None:
         # A ``ValueObject(...)`` descriptor that the class turned into an
         # annotation keys its errors under the field name, as the descriptor does.
         metadata = getattr(field._field_info, "metadata", [])
-        prefixed = any(isinstance(item, _ValueObjectFromDict) for item in metadata)
+        prefixed = any(isinstance(item, _DescriptorRefusesDict) for item in metadata)
         return _Nested(python_type, _Shape.SINGLE, prefixed, not prefixed)
+    return _collection_target(python_type)
+
+
+def _collection_target(python_type: Any) -> _Nested | None:
+    """Return the value object class a collection holds, at any depth, and how it holds it."""
     origin = typing.get_origin(python_type)
-    item = _sole_member(field.content_type)
+    if origin not in (list, set, dict):
+        return None
     # A set field takes a list, as the constructor does.
-    if origin in (list, set) and _is_value_object(item):
-        return _Nested(item, _Shape.LIST, False, True)
-    if origin is dict and _is_value_object(item):
-        return _Nested(item, _Shape.MAPPING, False, True)
-    return None
+    shape = _Shape.MAPPING if origin is dict else _Shape.LIST
+    item = _sole_member(_item_type(python_type))
+    if _is_value_object(item):
+        return _Nested(item, shape, False, True)
+    inner = _collection_target(item)
+    return None if inner is None else _Nested(inner.target, shape, False, True, inner)
 
 
 def _is_value_object(python_type: Any) -> TypeGuard[type]:

@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
-from protean.utils.eventing import Message, Metadata
+from protean.utils.eventing import Message
 from protean.utils.globals import g
 from protean.utils.telemetry import describe_exception
 
@@ -174,9 +174,8 @@ def _message_for(event: Any) -> Message:
 
     # An external event belongs to another domain's aggregate, and
     # ``from_domain_object`` refuses an event with no ``part_of``. The event's
-    # own metadata carries the ids that the handler's messages need. The copy
-    # keeps a handler's change to the message off the event itself.
-    return Message(data=event.payload, metadata=Metadata(**event._metadata.to_dict()))
+    # own metadata carries the ids that the handler's messages need.
+    return Message(data=event.payload, metadata=event._metadata)
 
 
 @contextmanager

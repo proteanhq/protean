@@ -33,7 +33,7 @@ def test_a_value_object_list_validates_each_item():
 
     with activated(example.domain):
         with pytest.raises(ValidationError, match="sku"):
-            example.Order(items=[{"quantity": 2}])
+            example.Order.from_dict({"items": [{"quantity": 2}]})
 
 
 def test_a_value_object_takes_only_its_own_fields():

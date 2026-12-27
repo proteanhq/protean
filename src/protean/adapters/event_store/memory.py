@@ -16,6 +16,7 @@ from protean.port.event_store import (
     RawMessage,
 )
 from protean.utils.eventing import Metadata
+from protean.utils.from_dict import build_from_dict
 from protean.utils.globals import _domain_now
 
 if TYPE_CHECKING:
@@ -232,7 +233,9 @@ def _normalized_metadata(
     # key, each with its default when the writer left it out.
     if metadata is None:
         return None
-    result: dict[str, Any] = Metadata.model_validate(dict(metadata)).to_dict()
+    result: dict[str, Any] = build_from_dict(
+        Metadata, dict(metadata), rebuild=True
+    ).to_dict()
     return result
 
 

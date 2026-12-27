@@ -136,11 +136,13 @@ def test_value_object_from_entity_validates_place_order_items():
     )
 
     with example.domain.domain_context():
-        command = example.PlaceOrder(
-            customer_id="c1", items=[{"product_id": "p1", "quantity": 2}]
+        command = example.PlaceOrder.from_dict(
+            {"customer_id": "c1", "items": [{"product_id": "p1", "quantity": 2}]}
         )
         with pytest.raises(ValidationError) as exc:
-            example.PlaceOrder(customer_id="c1", items=[{"quantity": 2}])
+            example.PlaceOrder.from_dict(
+                {"customer_id": "c1", "items": [{"quantity": 2}]}
+            )
 
     assert len(command.items) == 1
     assert command.items[0].product_id == "p1"

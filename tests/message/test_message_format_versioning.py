@@ -252,7 +252,7 @@ class TestMessageFormatVersioning:
 
         metadata_dict = message.metadata.to_dict()
         metadata_dict["envelope"] = MessageEnvelope(specversion="3.14", checksum="")
-        message.metadata = Metadata(**metadata_dict)
+        message.metadata = Metadata.from_dict(metadata_dict)
         assert message.metadata.envelope.specversion == "3.14"
 
     def test_multiple_messages_same_format_version(self):
