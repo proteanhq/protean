@@ -804,8 +804,7 @@ class BaseAggregate(BaseEntity):
                 ``@validator`` names the identifier or ``"*"``, or the class
                 has a ``model_config`` that differs from the one Protean sets.
                 This method runs neither on the identity. It does not raise
-                for ``@model_validator`` or ``@root_validator``, and it does
-                not run them.
+                for a ``@root_validator``, and it does not run one.
             ValidationError: The identity fails the identifier field's
                 validation, or it runs past 36 characters on an identifier
                 that Protean sizes to 36.
