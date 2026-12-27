@@ -134,9 +134,10 @@ def main(
     #      on the loaded domain, with ``--log-level`` and ``--log-format`` as
     #      overrides. The rest of ``[logging]`` still applies. ``--log-config``
     #      skips that call.
-    #   4. For other commands, a flag puts handlers on the root logger, so
-    #      ``Domain.init()`` skips its own logging setup. Without a flag,
-    #      ``Domain.init()`` sets up logging.
+    #   4. For other commands, ``Domain.init()`` sets up logging only when the
+    #      root logger has no handlers. ``--log-level`` and ``--log-format`` put
+    #      handlers there. So does a ``configure_logging()`` call that a command
+    #      makes before it loads the domain.
     ctx.ensure_object(dict)
 
     if log_config is not None:

@@ -391,6 +391,22 @@ class TestDomainOutputStaysOffStdout:
         assert captured.out == ""
         assert "ATEXIT" in captured.err
 
+    @pytest.mark.parametrize("tool", [tools.check, tools.validate, tools.introspect])
+    def test_an_info_line_logged_at_import_goes_to_stderr(
+        self, tool, tmp_path, monkeypatch, capfd
+    ):
+        # The ``test`` environment resolves to WARNING, which would hide the line.
+        monkeypatch.setenv("PROTEAN_ENV", "development")
+        monkeypatch.delenv("PROTEAN_LOG_LEVEL", raising=False)
+        module = tmp_path / "mcp_info_2859.py"
+        shutil.copyfile(DOMAINS / "logging_domain.py", module)
+
+        assert tool(f"{module}:domain")
+
+        captured = capfd.readouterr()
+        assert captured.out == ""
+        assert "STDLIB_INFO_2859" in captured.err
+
 
 def _aggregate_names(ir: dict) -> set[str]:
     names = {cluster["aggregate"]["name"] for cluster in ir["clusters"].values()}
