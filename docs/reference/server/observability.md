@@ -189,8 +189,7 @@ The sidebar links to these pages:
 
 The DLQ tab has a filter and buttons to inspect, replay, or purge entries. These
 are the same operations available through the [`protean dlq`](../cli/data/dlq.md)
-CLI commands and the `/api/dlq/*` REST endpoints documented below. The tab and
-the endpoints read the `default` broker only.
+CLI commands and the `/api/dlq/*` REST endpoints documented below.
 
 #### SSE stream: `GET /stream`
 
@@ -521,8 +520,17 @@ curl http://localhost:9000/api/subscriptions
 
 #### DLQ Messages: `GET /api/dlq`
 
-List the dead letter queue messages on the `default` broker, across
-subscriptions. Returns messages sorted by failure time (newest first).
+List the dead letter queue messages across subscriptions. Returns messages
+sorted by failure time (newest first).
+
+Every `/api/dlq` endpoint reads and writes each DLQ stream on the broker that
+holds it. A subscriber's DLQ stream is on the broker its `broker=` option names.
+Every other DLQ stream is on the `default` broker.
+
+An endpoint leaves out a DLQ stream on a broker without dead letter queue
+support. It logs a warning, `observatory.dlq_stream_skipped`, with the stream and
+the broker. When none of the selected streams is on a broker with support,
+`GET /api/dlq` returns status 501 and the other endpoints return 503.
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
@@ -531,7 +539,7 @@ subscriptions. Returns messages sorted by failure time (newest first).
 | `offset` | Number of entries to skip | `0` |
 
 ```bash
-# List the DLQ messages of every subscription on the default broker
+# List the DLQ messages of every subscription
 curl http://localhost:9000/api/dlq
 
 # Filter by subscription

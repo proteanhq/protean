@@ -9,6 +9,7 @@ import contextlib
 import json
 import logging
 import time
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, PropertyMock, patch
 
@@ -17,7 +18,7 @@ import redis
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from protean import Aggregate, Domain, Event, EventHandler, handle
+from protean import Aggregate, Domain, Event, EventHandler, Subscriber, handle
 from protean.adapters.broker.redis import DATA_FIELD
 from protean.fields import String
 from protean.server.observatory import (
@@ -1765,6 +1766,359 @@ class TestDLQPurgeEndpoint:
             )
         assert response.status_code == 500
         assert response.json()["error"] == "Failed to purge DLQ"
+
+
+class _OrderAuditDLQHandler(
+    EventHandler,
+    part_of=_DLQOrder,
+    stream_category="orders::order",
+):
+    @handle(_DLQOrderPlaced)
+    def on_placed(self, event: _DLQOrderPlaced) -> None:
+        pass
+
+
+class _PartnerFeed(Subscriber, stream="partner-feed", broker="external"):
+    def __call__(self, data: dict) -> None:
+        pass
+
+
+class _OrderMirror(Subscriber, stream="orders::order", broker="external"):
+    """Reads an external stream with the name of the order stream category."""
+
+    def __call__(self, data: dict) -> None:
+        pass
+
+
+_ORDER_DLQ = "orders::order:dlq"
+_PARTNER_DLQ = "partner-feed:dlq"
+
+_INLINE = {"provider": "inline"}
+# Redis Pub/Sub has no DLQ capability. The broker never connects, because the
+# endpoints call no method on a broker without the capability.
+_PUBSUB = {"provider": "redis_pubsub", "URI": "redis://127.0.0.1:1/0"}
+
+
+def _fail(broker, dlq_stream: str, minutes_ago: int = 0) -> str:
+    """Put an entry on ``dlq_stream`` and return its DLQ ID."""
+    failed_at = datetime.now(UTC) - timedelta(minutes=minutes_ago)
+    return broker.publish(
+        dlq_stream,
+        {
+            "name": "x",
+            "_dlq_metadata": {
+                "original_stream": dlq_stream.removesuffix(":dlq"),
+                "failed_at": failed_at.isoformat(),
+            },
+        },
+    )
+
+
+def _messages(broker, stream: str) -> list[dict]:
+    return [message for _, message in broker._adapter._messages.get(stream, [])]
+
+
+def _dlq_ids(response) -> list[str]:
+    assert response.status_code == 200
+    return [entry["dlq_id"] for entry in response.json()["entries"]]
+
+
+def _skip_warnings(caplog) -> list[tuple[str, str]]:
+    return [
+        (record.dlq_stream, record.broker)
+        for record in caplog.records
+        if record.message == "observatory.dlq_stream_skipped"
+        and record.levelno == logging.WARNING
+    ]
+
+
+@pytest.fixture
+def two_broker_domain():
+    """Build a domain with a ``default`` and an ``external`` broker."""
+    built: list[Domain] = []
+
+    def build(default: dict, external: dict, *extra_elements: type) -> Domain:
+        domain = Domain(name="TwoBrokers")
+        built.append(domain)
+        domain.config["brokers"] = {"default": default, "external": external}
+        for element in (
+            _DLQOrder,
+            _DLQOrderPlaced,
+            _OrderDLQHandler,
+            _PartnerFeed,
+            *extra_elements,
+        ):
+            domain.register(element)
+        domain.init(traverse=False)
+        return domain
+
+    yield build
+    for domain in built:
+        domain.close()
+
+
+@pytest.mark.no_test_domain
+class TestEachDLQStreamIsReachedOnItsBroker:
+    @pytest.fixture
+    def domain(self, two_broker_domain):
+        return two_broker_domain(_INLINE, _INLINE)
+
+    @pytest.fixture
+    def default(self, domain):
+        return domain.brokers["default"]
+
+    @pytest.fixture
+    def external(self, domain):
+        return domain.brokers["external"]
+
+    @pytest.fixture
+    def client(self, domain):
+        return _dlq_client(domain)
+
+    def test_list_shows_an_entry_on_a_named_broker(self, client, external):
+        dlq_id = _fail(external, _PARTNER_DLQ)
+
+        response = client.get("/api/dlq")
+
+        assert _dlq_ids(response) == [dlq_id]
+        assert response.json()["total_count"] == 1
+        assert response.json()["entries"][0]["dlq_stream"] == _PARTNER_DLQ
+
+    @pytest.mark.parametrize(
+        ("order_age", "partner_age"), [(5, 1), (1, 5)], ids=["partner", "order"]
+    )
+    def test_list_merges_both_brokers_newest_first(
+        self, client, default, external, order_age, partner_age
+    ):
+        ids_by_age = {
+            order_age: _fail(default, _ORDER_DLQ, minutes_ago=order_age),
+            partner_age: _fail(external, _PARTNER_DLQ, minutes_ago=partner_age),
+        }
+
+        response = client.get("/api/dlq")
+
+        assert _dlq_ids(response) == [ids_by_age[1], ids_by_age[5]]
+        assert response.json()["total_count"] == 2
+
+    def test_offset_and_limit_apply_to_the_merged_list(self, client, default, external):
+        _fail(default, _ORDER_DLQ, minutes_ago=4)
+        second = _fail(external, _PARTNER_DLQ, minutes_ago=2)
+        third = _fail(default, _ORDER_DLQ, minutes_ago=3)
+        _fail(external, _PARTNER_DLQ, minutes_ago=1)
+
+        response = client.get("/api/dlq?offset=1&limit=2")
+
+        assert _dlq_ids(response) == [second, third]
+        assert response.json()["total_count"] == 4
+
+    def test_list_filters_by_a_subscription_on_a_named_broker(
+        self, client, default, external
+    ):
+        _fail(default, _ORDER_DLQ)
+        dlq_id = _fail(external, _PARTNER_DLQ)
+
+        response = client.get("/api/dlq?subscription=partner-feed")
+
+        assert _dlq_ids(response) == [dlq_id]
+        assert response.json()["total_count"] == 1
+
+    def test_list_leaves_out_a_same_named_stream_on_another_broker(
+        self, client, default
+    ):
+        _fail(default, _PARTNER_DLQ)
+
+        assert _dlq_ids(client.get("/api/dlq")) == []
+
+    def test_inspect_finds_an_entry_on_a_named_broker(self, client, external):
+        dlq_id = _fail(external, _PARTNER_DLQ)
+
+        response = client.get(f"/api/dlq/{dlq_id}")
+
+        assert response.status_code == 200
+        assert response.json()["dlq_id"] == dlq_id
+        assert response.json()["dlq_stream"] == _PARTNER_DLQ
+        assert response.json()["payload"] == {"name": "x"}
+
+    def test_replay_publishes_to_the_named_broker(self, client, default, external):
+        dlq_id = _fail(external, _PARTNER_DLQ)
+
+        response = client.post(f"/api/dlq/{dlq_id}/replay")
+
+        assert response.status_code == 200
+        assert response.json()["target_stream"] == "partner-feed"
+        assert _messages(external, _PARTNER_DLQ) == []
+        assert _messages(external, "partner-feed") == [{"name": "x"}]
+        assert _messages(default, _PARTNER_DLQ) == []
+        assert _messages(default, "partner-feed") == []
+
+    def test_replay_all_acts_on_the_named_broker(self, client, default, external):
+        _fail(default, _ORDER_DLQ)
+        _fail(external, _PARTNER_DLQ)
+
+        response = client.post("/api/dlq/replay-all?subscription=partner-feed")
+
+        assert response.status_code == 200
+        assert response.json()["replayed"] == 1
+        assert _messages(external, _PARTNER_DLQ) == []
+        assert _messages(external, "partner-feed") == [{"name": "x"}]
+        assert _messages(default, "partner-feed") == []
+        assert len(_messages(default, _ORDER_DLQ)) == 1
+
+    def test_purge_acts_on_the_named_broker(self, client, default, external):
+        _fail(default, _ORDER_DLQ)
+        _fail(external, _PARTNER_DLQ)
+
+        response = client.delete("/api/dlq?subscription=partner-feed")
+
+        assert response.status_code == 200
+        assert response.json()["purged"] == 1
+        assert _messages(external, _PARTNER_DLQ) == []
+        assert _messages(external, "partner-feed") == []
+        assert len(_messages(default, _ORDER_DLQ)) == 1
+
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [("POST", "/api/dlq/replay-all"), ("DELETE", "/api/dlq")],
+        ids=["replay_all", "purge"],
+    )
+    def test_an_empty_subscription_changes_no_stream(
+        self, client, default, external, method, path
+    ):
+        _fail(default, _ORDER_DLQ)
+        _fail(external, _PARTNER_DLQ)
+
+        response = client.request(method, path, params={"subscription": ""})
+
+        assert response.status_code == 404
+        assert len(_messages(default, _ORDER_DLQ)) == 1
+        assert len(_messages(external, _PARTNER_DLQ)) == 1
+
+    def test_list_with_an_empty_subscription_lists_every_stream(
+        self, client, default, external
+    ):
+        order_id = _fail(default, _ORDER_DLQ, minutes_ago=2)
+        partner_id = _fail(external, _PARTNER_DLQ, minutes_ago=1)
+
+        response = client.get("/api/dlq", params={"subscription": ""})
+
+        assert _dlq_ids(response) == [partner_id, order_id]
+
+    def test_no_stream_is_reported_as_skipped(self, client, external, caplog):
+        dlq_id = _fail(external, _PARTNER_DLQ)
+
+        assert _dlq_ids(client.get("/api/dlq")) == [dlq_id]
+        assert _skip_warnings(caplog) == []
+
+
+@pytest.mark.no_test_domain
+class TestDLQStreamsSharedBySubscriptions:
+    def test_list_shows_an_entry_once_when_two_handlers_share_the_stream(
+        self, two_broker_domain
+    ):
+        domain = two_broker_domain(_INLINE, _INLINE, _OrderAuditDLQHandler)
+        dlq_id = _fail(domain.brokers["default"], _ORDER_DLQ)
+
+        response = _dlq_client(domain).get("/api/dlq?subscription=orders::order")
+
+        assert _dlq_ids(response) == [dlq_id]
+        assert response.json()["total_count"] == 1
+
+    @pytest.fixture
+    def mirrored(self, two_broker_domain):
+        """Return a domain where both brokers hold a DLQ stream of the same name."""
+        domain = two_broker_domain(_INLINE, _INLINE, _OrderMirror)
+        _fail(domain.brokers["default"], _ORDER_DLQ, minutes_ago=2)
+        _fail(domain.brokers["external"], _ORDER_DLQ, minutes_ago=1)
+        return domain
+
+    def test_list_reads_a_shared_stream_name_on_both_brokers(self, mirrored):
+        response = _dlq_client(mirrored).get("/api/dlq?subscription=orders::order")
+
+        external_entry, default_entry = (
+            mirrored.brokers[name].dlq_list([_ORDER_DLQ])[0].dlq_id
+            for name in ("external", "default")
+        )
+        assert _dlq_ids(response) == [external_entry, default_entry]
+
+    def test_replay_all_replays_a_shared_stream_name_on_both_brokers(self, mirrored):
+        response = _dlq_client(mirrored).post(
+            "/api/dlq/replay-all?subscription=orders::order"
+        )
+
+        assert response.json()["replayed"] == 2
+        for name in ("default", "external"):
+            assert _messages(mirrored.brokers[name], _ORDER_DLQ) == []
+            assert _messages(mirrored.brokers[name], "orders::order") == [{"name": "x"}]
+
+    def test_purge_empties_a_shared_stream_name_on_both_brokers(self, mirrored):
+        response = _dlq_client(mirrored).delete("/api/dlq?subscription=orders::order")
+
+        assert response.json()["purged"] == 2
+        for name in ("default", "external"):
+            assert _messages(mirrored.brokers[name], _ORDER_DLQ) == []
+
+
+@pytest.mark.no_test_domain
+class TestDLQStreamsOnABrokerWithoutDLQSupport:
+    def test_list_skips_the_stream_and_logs_one_warning(
+        self, two_broker_domain, caplog
+    ):
+        domain = two_broker_domain(_INLINE, _PUBSUB)
+        dlq_id = _fail(domain.brokers["default"], _ORDER_DLQ)
+
+        response = _dlq_client(domain).get("/api/dlq")
+
+        assert _dlq_ids(response) == [dlq_id]
+        assert _skip_warnings(caplog) == [(_PARTNER_DLQ, "external")]
+
+    def test_a_default_broker_without_support_does_not_hide_a_named_broker(
+        self, two_broker_domain, caplog
+    ):
+        domain = two_broker_domain(_PUBSUB, _INLINE)
+        dlq_id = _fail(domain.brokers["external"], _PARTNER_DLQ)
+
+        response = _dlq_client(domain).get("/api/dlq")
+
+        assert _dlq_ids(response) == [dlq_id]
+        assert _skip_warnings(caplog) == [(_ORDER_DLQ, "default")]
+
+    @pytest.mark.parametrize(
+        ("default", "external", "subscription"),
+        [
+            pytest.param(_INLINE, _PUBSUB, "partner-feed", id="named_broker"),
+            pytest.param(_PUBSUB, _INLINE, "unknown", id="unknown_subscription"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("method", "path", "status", "error"),
+        [
+            ("GET", "/api/dlq", 501, "Broker does not support DLQ"),
+            ("POST", "/api/dlq/replay-all", 503, "DLQ not available"),
+            ("DELETE", "/api/dlq", 503, "DLQ not available"),
+        ],
+        ids=["list", "replay_all", "purge"],
+    )
+    def test_no_selected_stream_has_support(
+        self,
+        two_broker_domain,
+        caplog,
+        default,
+        external,
+        subscription,
+        method,
+        path,
+        status,
+        error,
+    ):
+        domain = two_broker_domain(default, external)
+
+        response = _dlq_client(domain).request(
+            method, path, params={"subscription": subscription}
+        )
+
+        assert response.status_code == status
+        assert response.json() == {"error": error}
+        assert _skip_warnings(caplog) == []
 
 
 class TestWorkersEndpointGrouping:

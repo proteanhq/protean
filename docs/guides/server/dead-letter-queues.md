@@ -297,8 +297,9 @@ Every `protean dlq` operation has an equivalent in the
 - Replay a single message or all messages for a subscription.
 - Purge messages for a subscription.
 
-The tab and the REST endpoints read the `default` broker only. For a subscriber
-that names another broker, use `protean dlq`.
+The tab and the REST endpoints read each DLQ stream from the same broker as
+`protean dlq`. For a subscriber, that is the broker its `broker=` option names.
+For every other handler, it is the `default` broker.
 
 The tab auto-refreshes every 5 seconds, so a long-running incident
 shows up in near-real-time without re-running `dlq list`.
