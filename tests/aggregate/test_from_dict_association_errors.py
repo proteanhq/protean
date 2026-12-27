@@ -1,4 +1,4 @@
-"""``from_dict`` reports association type errors with the other errors of its input."""
+"""``from_dict`` reports association type errors with a refused key or a failed nested build."""
 
 import pytest
 

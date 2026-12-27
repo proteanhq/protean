@@ -963,8 +963,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 nested value object invariant of the whole tree. When code of the
                 outer class, such as a validator, raises anything other than
                 ``ValidationError`` on the incomplete values, the error leaves out
-                the field checks of that class. It keeps the type errors of
-                ``HasOne`` and ``HasMany`` fields. The invariants
+                the field checks of that class. Among the values passed to the
+                constructor, it still names each ``HasOne`` or ``HasMany`` value
+                of the wrong type. The invariants
                 of an aggregate and its entities run only when all of those pass. The
                 ``min_length``, ``max_length`` and ``validators`` rules of the
                 aggregate's child entity fields run with them, and the error

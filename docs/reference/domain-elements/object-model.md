@@ -170,9 +170,10 @@ rebuild mode, it does not call a `from_dict` that the nested class overrides.
 class into one `ValidationError`. After a failed nested build, `from_dict` passes
 the remaining values to the outer class. When code of the outer class, such as a
 validator, raises anything other than `ValidationError` on them, the error leaves
-out the field checks of the outer class. The error keeps the type errors of
-`HasOne` and `HasMany` fields and, on a projection, the errors of
-`ValueObject(...)` fields. A failure in a `ValueObject(...)` field,
+out the field checks of the outer class. Among the remaining values, the error
+still names each `HasOne` or `HasMany` value of the wrong type. On a projection,
+it still names each `ValueObject(...)` value whose check raises
+`ValidationError`. A failure in a `ValueObject(...)` field,
 a `HasOne` field or a field annotated with a child entity joins the outer
 field's name and the inner key with a dot. A
 failure in any other nested object keeps the inner key alone:

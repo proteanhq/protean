@@ -1214,11 +1214,13 @@ def _check_item_types(field: Association, items: list[Any]) -> None:
 
 
 def check_assigned_type(field: Association, value: Any) -> None:
-    """Check the type of ``value`` as an assignment to ``field`` does, and link nothing.
+    """Check that ``value`` holds built objects of the class ``field`` names, and link nothing.
+
+    ``HasOne`` also accepts ``None``, and ``HasMany`` a list of objects.
 
     Raises:
         ValidationError: ``value``, or an item of a ``HasMany`` list, is not an
-            object of the class ``field`` names.
+            object of that class. A dict is refused too.
     """
     if isinstance(field, HasMany):
         items = value if isinstance(value, list) else [value]

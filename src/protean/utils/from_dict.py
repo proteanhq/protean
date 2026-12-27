@@ -103,9 +103,10 @@ def build_from_dict[T](
             failed nested build, the outer class runs its field checks and no
             ``post`` invariant. When code of the class, such as a validator, then
             raises anything other than ``ValidationError``, the error leaves
-            those field checks out. It keeps the type errors of ``HasOne`` and
-            ``HasMany`` fields and the errors of a projection's ``ValueObject``
-            fields.
+            those field checks out. Among the values passed to the constructor,
+            it still names each ``HasOne`` or ``HasMany`` value of the wrong
+            type, and each ``ValueObject`` value of a projection whose check
+            raises ``ValidationError``.
     """
     _ensure_from_dict_input(cls, data)
     assert isinstance(data, dict)  # for the type checker, after the check above
@@ -181,9 +182,10 @@ def _check_unassigned_values(
 
 
 def _check_unassigned_value(cls: type, field: object, value: Any) -> None:
-    """Raise the error that assigning ``value`` to ``field`` of ``cls`` raises, if any.
+    """Raise ``ValidationError`` when ``value`` has the wrong type for an association of ``cls``.
 
-    A field whose class is still a name is not checked.
+    On a projection, raise what the check of a ``ValueObject`` field raises.
+    A field whose class is still a name is not checked, nor is any other field.
     """
     # Every other element kind checks its value object fields with its other fields.
     element_type = getattr(cls, "element_type", None)
