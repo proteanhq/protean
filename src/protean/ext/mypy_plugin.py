@@ -540,9 +540,9 @@ def _inject_base_class(
 
     _replace_bases(info, base_info)
 
-    _maybe_inject_auto_id(ctx, info, decorator_name)
+    _maybe_inject_auto_id(ctx, info, decorator_name, rebuilt=True)
 
-    _synthesize_init(ctx, decorator_name)
+    _synthesize_init(ctx, decorator_name, rebuilt=True)
 
     _synthesize_has_many_methods(ctx)
 
@@ -584,13 +584,14 @@ def _is_subclass(info: TypeInfo, base_info: TypeInfo) -> bool:
 
 
 def _maybe_inject_auto_id(
-    ctx: ClassDefContext, info: TypeInfo, decorator_name: str
+    ctx: ClassDefContext, info: TypeInfo, decorator_name: str, *, rebuilt: bool = False
 ) -> None:
     """Declare ``id`` on an aggregate, entity or projection that declares neither ``id`` nor an identifier.
 
     ``_prepare_pydantic_namespace()`` adds the field at runtime. A decorator
     call that passes ``auto_add_id_field=False``, or a projection decorator
-    call that passes ``abstract=True``, gets no ``id``.
+    call that passes ``abstract=True``, gets no ``id``. ``rebuilt`` is described
+    in ``_body_declares_identifier``.
     """
     if decorator_name not in _AUTO_ID_DECORATORS:
         return
@@ -600,7 +601,7 @@ def _maybe_inject_auto_id(
     if (
         "id" in info.names
         or _body_declares(ctx, "id")
-        or _body_declares_identifier(ctx)
+        or _body_declares_identifier(ctx, rebuilt=rebuilt)
         or _decorator_skips_auto_id(ctx)
         or any(
             "id" in entry.names
@@ -637,40 +638,63 @@ def _body_declares(ctx: ClassDefContext, name: str) -> bool:
     )
 
 
-def _body_declares_identifier(ctx: ClassDefContext) -> bool:
+def _body_declares_identifier(ctx: ClassDefContext, *, rebuilt: bool = False) -> bool:
     """Check whether the class body declares a field with the literal ``identifier=True``.
 
     The call can be assigned (``pid = Identifier(identifier=True)``) or written
     as the annotation (``pid: Identifier(identifier=True)``). An annotation call
     counts only when the module's source file can be read and shows it.
+
+    ``rebuilt`` says that a decorator builds the element from a class with no
+    Protean base. At runtime such an element drops a name that starts with an
+    underscore and gets ``id``. A class that extends a Protean base gets no
+    ``id`` beside that name.
     """
-    return any(
-        isinstance(stmt, AssignmentStmt)
-        and isinstance(stmt.rvalue, CallExpr)
-        and _get_call_kwarg_bool(stmt.rvalue, "identifier", default=False)
+    statements = [
+        stmt
         for stmt in ctx.cls.defs.body
-    ) or _body_annotates_identifier(ctx)
+        if isinstance(stmt, AssignmentStmt)
+        and not (rebuilt and _assigns_only_underscored_names(stmt))
+    ]
+    return any(
+        isinstance(stmt.rvalue, CallExpr)
+        and _get_call_kwarg_bool(stmt.rvalue, "identifier", default=False)
+        for stmt in statements
+    ) or _annotates_identifier(ctx, statements)
 
 
-def _body_annotates_identifier(ctx: ClassDefContext) -> bool:
-    """Check whether an annotation-only field in the class body passes ``identifier=True``."""
+def _assigns_only_underscored_names(stmt: AssignmentStmt) -> bool:
+    return all(
+        isinstance(lvalue, NameExpr) and lvalue.name.startswith("_")
+        for lvalue in stmt.lvalues
+    )
+
+
+def _annotates_identifier(
+    ctx: ClassDefContext, statements: list[AssignmentStmt]
+) -> bool:
+    """Check whether an annotation-only field in *statements* passes ``identifier=True``."""
     # mypy's parser drops the keyword arguments of a call in an annotation, so
     # only the source file still holds them.
     annotated = {
         (stmt.line, stmt.lvalues[0].name)
-        for stmt in ctx.cls.defs.body
-        if isinstance(stmt, AssignmentStmt)
-        and isinstance(stmt.lvalues[0], NameExpr)
-        and _is_keyword_call_annotation(stmt)
+        for stmt in statements
+        if isinstance(stmt.lvalues[0], NameExpr) and _is_keyword_call_annotation(stmt)
     }
     if not annotated:
         return False
     module = ctx.api.modules.get(ctx.cls.info.module_name)
     if module is None:
         return False
+    path = Path(module.path)
     try:
-        identifiers = _annotated_identifiers(Path(module.path).read_bytes())
-    except (OSError, SyntaxError, ValueError):
+        # A named pipe would block the read, because mypy already emptied it.
+        if not path.is_file():
+            return False
+        identifiers = _annotated_identifiers(path.read_bytes())
+    except (OSError, SyntaxError, RecursionError, MemoryError):
+        # ``ast.parse`` raises the last two on nesting too deep for its parser,
+        # which mypy's own parser can accept.
         return False
     return not annotated.isdisjoint(identifiers)
 
@@ -692,7 +716,8 @@ def _is_keyword_call_annotation(stmt: AssignmentStmt) -> bool:
 def _annotated_identifiers(source: bytes) -> frozenset[tuple[int, str]]:
     """Return ``(line, name)`` for each name annotated with a call that passes ``identifier=True``.
 
-    Raises ``SyntaxError`` or ``ValueError`` when *source* does not parse.
+    Raises ``SyntaxError`` when *source* does not parse, and ``RecursionError``
+    or ``MemoryError`` when its nesting is too deep for Python's parser.
     """
     with warnings.catch_warnings():
         # Python warns about the user's own code here, such as an invalid escape.
@@ -702,6 +727,8 @@ def _annotated_identifiers(source: bytes) -> frozenset[tuple[int, str]]:
         (node.lineno, node.target.id)
         for node in ast.walk(tree)
         if isinstance(node, ast.AnnAssign)
+        # Python stores no annotation for a target in parentheses.
+        and node.simple
         and isinstance(node.target, ast.Name)
         and isinstance(node.annotation, ast.Call)
         and _passes_identifier_true(node.annotation)
@@ -861,13 +888,18 @@ def _extract_field_factory_from_annotation(stmt: object) -> str | None:
 
 
 def _synthesize_init(
-    ctx: ClassDefContext, decorator_name: str, *, add_id: bool = True
+    ctx: ClassDefContext,
+    decorator_name: str,
+    *,
+    add_id: bool = True,
+    rebuilt: bool = False,
 ) -> None:
     """Add an ``__init__`` built from the field declarations of the class.
 
     An aggregate, entity or projection gets no ``id`` keyword unless it declares
     one when ``add_id`` is false, when it marks another field as its identifier,
-    or when its decorator call skips the automatic ``id``.
+    or when its decorator call skips the automatic ``id``. ``rebuilt`` is
+    described in ``_body_declares_identifier``.
 
     Mypy does not support ``@dataclass_transform()`` on instance methods, so a class
     registered with a decorator such as ``@domain.aggregate`` gets no ``__init__``
@@ -910,7 +942,7 @@ def _synthesize_init(
     if (
         add_id
         and decorator_name in _AUTO_ID_DECORATORS
-        and not _body_declares_identifier(ctx)
+        and not _body_declares_identifier(ctx, rebuilt=rebuilt)
         and not _decorator_skips_auto_id(ctx)
     ):
         has_id = "id" in excluded or any(f[0] == "id" for f in fields)

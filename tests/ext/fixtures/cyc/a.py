@@ -1,4 +1,4 @@
-"""Fixture: mypy defers ``A``, because this module and ``cyc.b`` import each other."""
+"""Fixture: mypy defers ``A`` when it checks ``cyc.b`` first, because the two modules import each other."""
 
 from cyc.b import field
 

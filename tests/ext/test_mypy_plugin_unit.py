@@ -1,5 +1,6 @@
 """These tests call the plugin's helper functions directly to reach edge cases that a full mypy run rarely triggers."""
 
+import os
 import warnings
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -7,6 +8,7 @@ from unittest.mock import MagicMock
 import pytest
 from mypy.nodes import SymbolTable
 
+from protean.ext import mypy_plugin
 from protean.ext.mypy_plugin import (
     _REEXPORT_MAP,
     DECORATOR_BASE_CLASS_MAP,
@@ -1295,6 +1297,40 @@ class TestBodyAnnotatesIdentifier:
     def test_source_that_differs_is_no_identifier(self, tmp_path, on_disk):
         path = self._written(tmp_path, on_disk)
         assert self._declares(self._IDENTIFIER, path) is False
+
+    @pytest.mark.parametrize("error", [RecursionError, MemoryError])
+    def test_source_nested_too_deep_for_python_is_no_identifier(
+        self, tmp_path, monkeypatch, error
+    ):
+        def too_deep(source: bytes) -> frozenset[tuple[int, str]]:
+            raise error
+
+        path = self._written(tmp_path, self._IDENTIFIER)
+        assert self._declares(self._IDENTIFIER, path) is True
+        monkeypatch.setattr(mypy_plugin, "_annotated_identifiers", too_deep)
+        assert self._declares(self._IDENTIFIER, path) is False
+
+    @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs named pipes")
+    def test_named_pipe_is_not_read(self, tmp_path, monkeypatch):
+        class UnreadablePath(type(tmp_path)):
+            def read_bytes(self) -> bytes:
+                raise AssertionError(f"{self} was read")
+
+        path = tmp_path / "shop.py"
+        os.mkfifo(path)
+        monkeypatch.setattr(mypy_plugin, "Path", UnreadablePath)
+        assert self._declares(self._IDENTIFIER, path) is False
+
+    def test_parenthesised_target_is_no_identifier(self, tmp_path):
+        source = self._IDENTIFIER.replace("pid", "(pid)")
+        assert self._declares(source, self._written(tmp_path, source)) is False
+
+    def test_annotated_attribute_elsewhere_is_ignored(self, tmp_path):
+        source = self._IDENTIFIER + (
+            "    def rename(self, key):\n"
+            "        self.key: Identifier(identifier=True) = key\n"
+        )
+        assert self._declares(source, self._written(tmp_path, source)) is True
 
     @pytest.mark.parametrize(
         ("arguments", "expected"),

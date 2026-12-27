@@ -136,8 +136,11 @@ without the plugin. The plugin adds these members:
   [field form](#declaring-fields-for-mypy-strict). It also adds `.id` when it
   does not detect the declared identifier, as
   [Known Limitations](#known-limitations) describes. The
-  [class keywords](#class-keywords) `abstract=True` and
-  `auto_add_id_field=False` turn it off. The
+  [class keyword](#class-keywords) `abstract=True` turns it off on all three
+  kinds. `auto_add_id_field=False` turns it off on an aggregate or an entity.
+  When the plugin detects an identifier with another name, such as `pid`, mypy
+  gives `.id` the type `Any` and reports no error on `order.id`. That read
+  raises `AttributeError` at runtime. The
   [identity types table](../domain-elements/identity.md#identity-types)
   shows the value it holds at runtime.
 - a keyword `__init__`
@@ -261,18 +264,24 @@ Protean's own repository ships this configuration in its
   methods for mypy only. IDE engines that do not run the plugin, such as
   Pylance, may not show them in suggestions.
 
-- **Identifiers the plugin does not detect**: The plugin checks only the
-  class's own body, and only for a field call with the literal
-  `identifier=True`. mypy then accepts `id` on these elements, although they
-  have no `id` at runtime:
+- **Identifiers the plugin does not detect**: The plugin reads only the
+  top-level statements of the class's own body. It detects only a field call
+  with the literal `identifier=True`. When the plugin misses an identifier,
+  mypy accepts `id` on the element. At runtime, the element has no `id` unless
+  that is the identifier's name. The plugin misses these identifiers:
 
-    - a class that inherits its identifier from a parent element
-    - a class that passes a name or an expression, such as
-      `identifier=IS_KEY`
+    - an identifier inherited from a parent element
+    - an identifier declared inside an `if` statement in the class body
+    - an identifier marked with a name or an expression that is true at
+      runtime, such as `identifier=IS_KEY`
 
 - **Annotation-only identifiers are read from the file on disk**: mypy's parser
   drops the keyword arguments of a call in an annotation. The plugin therefore
   reads `pid: Identifier(identifier=True)` from the module's file. `mypy -c`
   checks text that has no file, so the element still gets `id`. With
   `--shadow-file`, the plugin reads the original file and ignores the shadow
-  file's text.
+  file's text. The plugin parses the file with the Python version that runs
+  mypy. When that version cannot parse the file, each element with an
+  annotation-only identifier in the file still gets `id`. This happens when
+  `--python-version` names a newer version and the file uses that version's
+  syntax.

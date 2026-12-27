@@ -707,12 +707,14 @@ class TestAnnotationOnlyIdentifier:
         for form in ("Dec", "Sub")
         for factory in ("Identifier", "Auto")
         for element in ("Aggregate", "Entity", "Projection")
-    ]
+    ] + ["SubLocalAggregate", "SubUnderscored", "DecSubUnderscored"]
     _NO_IDENTIFIER_CLASSES = [
         "DecPlain",
         "DecNotIdentifier",
         "SubPlain",
         "SubNotIdentifier",
+        "DecUnderscored",
+        "DecUnderscoredAssigned",
     ]
 
     @pytest.mark.parametrize("name", _CLASSES)
@@ -772,13 +774,21 @@ class TestDaemonRecheck:
             'did you mean "name"?  [call-arg]'
         )
 
+    @pytest.mark.parametrize(
+        "after",
+        [
+            "daemon_identifier_after.py",
+            # The keyword makes the plugin read the file again after the edit.
+            "daemon_identifier_false.py",
+        ],
+    )
     def test_id_returns_when_an_annotation_only_field_stops_being_the_identifier(
-        self, tmp_path: Path
+        self, tmp_path: Path, after: str
     ) -> None:
         first, second = _run_dmypy_before_and_after(
             tmp_path / "shop.py",
             (FIXTURES_DIR / "daemon_identifier_before.py").read_text(),
-            (FIXTURES_DIR / "daemon_identifier_after.py").read_text(),
+            (FIXTURES_DIR / after).read_text(),
         )
 
         assert _extract_revealed_types(first.stdout.splitlines()) == ["Any"], (
@@ -903,7 +913,10 @@ class TestInitFalseFieldsInImportCycle:
 
 
 class TestAnnotationOnlyIdentifierInImportCycle:
-    """mypy runs the plugin twice on a class it defers, and both runs find the identifier."""
+    """The plugin finds the identifier in either file order.
+
+    With ``b.py`` first, mypy defers the class and runs the plugin on it twice.
+    """
 
     @pytest.mark.parametrize("b_first", [True, False])
     def test_id_keyword_is_reported(self, tmp_path: Path, b_first: bool) -> None:

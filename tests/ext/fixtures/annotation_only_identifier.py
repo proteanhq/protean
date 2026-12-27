@@ -136,3 +136,46 @@ class SubNotIdentifier(Aggregate):
 
 
 reveal_type(SubNotIdentifier(id="x").id)  # SubNotIdentifier id
+
+
+def build() -> None:
+    class SubLocalAggregate(Aggregate):
+        pid: Identifier(identifier=True)
+
+    reveal_type(SubLocalAggregate(pid="1").id)  # SubLocalAggregate id
+    SubLocalAggregate(pid="1", id="x")  # SubLocalAggregate call
+
+
+# The decorator drops an underscored name at runtime and adds ``id``.
+@domain.aggregate
+class DecUnderscored:
+    _pid: Identifier(identifier=True)
+
+
+reveal_type(DecUnderscored(id="x").id)  # DecUnderscored id
+
+
+@domain.aggregate
+class DecUnderscoredAssigned:
+    _pid = Identifier(identifier=True)
+
+
+reveal_type(DecUnderscoredAssigned(id="x").id)  # DecUnderscoredAssigned id
+
+
+# A class that extends a base gets no ``id`` at runtime beside such a name.
+class SubUnderscored(Aggregate):
+    _pid: Identifier(identifier=True)
+
+
+reveal_type(SubUnderscored().id)  # SubUnderscored id
+SubUnderscored(id="x")  # SubUnderscored call
+
+
+@domain.aggregate
+class DecSubUnderscored(Aggregate):
+    _pid: Identifier(identifier=True)
+
+
+reveal_type(DecSubUnderscored().id)  # DecSubUnderscored id
+DecSubUnderscored(id="x")  # DecSubUnderscored call
