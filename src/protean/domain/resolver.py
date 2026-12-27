@@ -12,6 +12,7 @@ from typing import (
     TYPE_CHECKING,
     Annotated,
     Any,
+    ClassVar,
     ForwardRef,
     Literal,
     Union,
@@ -42,9 +43,15 @@ from protean.exceptions import (
 from protean.fields.child import names_child_entity, replace_with_child_field
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.embedded import _DescriptorRefusesDict
-from protean.fields.legal_types import check_annotation, check_element_reference
+from protean.fields.legal_types import (
+    check_annotation,
+    check_element_reference,
+    named_elements,
+)
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
+    _UNRESOLVED,
+    _NamespaceReader,
     add_naive_time_checks,
     annotations_beside,
     associated_field_message,
@@ -791,19 +798,15 @@ class _NameLookup:
         """
         parent = _parent_namespace(cls)
         if name in parent:
-            return self._is_associated_class(parent[name])
+            return parent[name] in self.associated_classes
         if name in self.shared or name in self.unique:
             return False
         module = _module_namespace(cls)
         if name in module:
-            return self._is_associated_class(module[name])
+            return module[name] in self.associated_classes
         if hasattr(builtins, name) or name in self.other:
             return False
         return name in self.associated
-
-    def _is_associated_class(self, value: Any) -> bool:
-        # A name can be bound to an unhashable value, such as a module's dict.
-        return isinstance(value, type) and value in self.associated_classes
 
     def knows(self, cls: Any, name: str) -> bool:
         """Return whether ``name`` resolves to exactly one object for ``cls``."""
@@ -825,6 +828,23 @@ class _NameLookup:
             **self.unique,
             **_parent_namespace(cls),
         }
+
+    def namespace_beside(self, cls: Any) -> dict[str, Any]:
+        """Return the names that an annotation beside a field function of ``cls`` can use.
+
+        The class body wins, then the names ``namespace`` returns. A registered
+        entity or aggregate takes a name that has no other binding.
+        """
+        associated = {
+            name: found
+            for name, found in self.associated.items()
+            if name not in self.shared and not hasattr(builtins, name)
+        }
+        # A field's value is its declaration, so ``Buyer: "Buyer | None"`` reads
+        # the class ``Buyer``.
+        fields = getattr(cls, _FIELDS, {})
+        body = {name: value for name, value in vars(cls).items() if name not in fields}
+        return {**associated, **self.namespace(cls), **body}
 
 
 def _checked_associated_annotation(
@@ -853,7 +873,13 @@ def _check_associated_names(cls: Any, lookup: _NameLookup) -> None:
     Raises:
         IncorrectUsageError: As ``check_element_reference`` raises.
     """
-    _check_each_name(cls, _named_annotations(cls), lookup)
+    namespace = {**lookup.associated_by_name, **lookup.namespace(cls)}
+    for fname, raw in _named_annotations(cls).items():
+        for name in _names_in(raw):
+            if lookup.is_associated(cls, name):
+                check_element_reference(
+                    cls.__name__, cls.element_type, fname, namespace.get(name)
+                )
 
 
 def _check_annotations_beside(cls: Any, lookup: _NameLookup) -> None:
@@ -867,28 +893,36 @@ def _check_annotations_beside(cls: Any, lookup: _NameLookup) -> None:
         IncorrectUsageError: As ``check_element_reference`` raises.
     """
     for owner in cls.__mro__:
-        if beside := annotations_beside(owner):
-            _check_each_name(owner, beside, lookup)
+        if not (beside := annotations_beside(owner)):
+            continue
+        reader = _NamespaceReader(lookup.namespace_beside(owner))
+        for fname, raw in beside.items():
+            for found in _elements_beside(raw, reader, set()):
+                if found in lookup.associated_classes:
+                    check_element_reference(
+                        owner.__name__, owner.element_type, fname, found
+                    )
 
 
-def _check_each_name(
-    cls: Any, annotations: Mapping[str, Any], lookup: _NameLookup
-) -> None:
-    """Raise when a name in ``annotations`` resolves to a registered entity or aggregate that ``cls`` cannot hold.
+def _elements_beside(
+    annotation: Any, reader: _NamespaceReader, seen: set[str]
+) -> list[type]:
+    """Return each entity or aggregate class that ``annotation`` names, with its quoted parts evaluated by ``reader``.
 
-    A name that several registered entities or aggregates share raises when
-    ``cls`` can hold none of them.
-
-    Raises:
-        IncorrectUsageError: As ``check_element_reference`` raises.
+    When a quoted part does not evaluate as a whole, each reference in it is
+    evaluated alone, so ``"Item | Unknown"`` still names ``Item``. ``seen``
+    collects the quoted parts already read.
     """
-    namespace = {**lookup.associated, **lookup.namespace(cls)}
-    for fname, raw in annotations.items():
-        for name in _names_in(raw):
-            if lookup.is_associated(cls, name):
-                check_element_reference(
-                    cls.__name__, cls.element_type, fname, namespace.get(name)
-                )
+    found = named_elements(annotation)
+    for text in _quoted_texts(annotation):
+        if text in seen:
+            continue
+        seen.add(text)
+        value = reader.evaluate(text)
+        parts = _references_in(text) if value is _UNRESOLVED else [value]
+        for part in parts:
+            found.extend(_elements_beside(part, reader, seen))
+    return found
 
 
 def _check_resolved_references(cls: Any) -> None:
@@ -966,25 +1000,53 @@ def _names_in(annotation: Any) -> list[str]:
     The names inside one string come back sorted. The names of separate
     union or generic arguments keep the order of the arguments. A quoted
     generic argument is another type expression; a ``Literal`` value and
-    ``Annotated`` metadata are not. A string that is not an expression holds
-    no name.
+    ``Annotated`` metadata are not.
     """
-    if isinstance(annotation, (str, ForwardRef)):
-        text = annotation if isinstance(annotation, str) else annotation.__forward_arg__
+    names: list[str] = []
+    for text in _quoted_texts(annotation):
+        # Pydantic refuses a string that is not an expression when it
+        # creates the class, so the text always parses.
+        tree = ast.parse(text, mode="eval")
         collector = _TypeNameCollector()
-        collector.visit_text(text)
-        return sorted(collector.names)
+        collector.visit(tree)
+        names.extend(sorted(collector.names))
+    return names
+
+
+def _quoted_texts(annotation: Any) -> list[str]:
+    """Return the text of each forward reference in ``annotation``, in the order written.
+
+    A ``Literal`` value, ``Annotated`` metadata and the content of a
+    ``ClassVar`` are left out.
+    """
+    if isinstance(annotation, str):
+        return [annotation]
+    if isinstance(annotation, ForwardRef):
+        return [annotation.__forward_arg__]
     args: list[Any] | tuple[Any, ...]
     if isinstance(annotation, list):
         args = annotation
     else:
         origin = get_origin(annotation)
-        if origin is Literal:
+        if origin is Literal or origin is ClassVar:
             return []
         args = get_args(annotation)
         if origin is Annotated:
             args = args[:1]
-    return [name for arg in args for name in _names_in(arg)]
+    return [text for arg in args for text in _quoted_texts(arg)]
+
+
+def _references_in(text: str) -> list[str]:
+    """Return each reference in the type expression ``text``, sorted, or none when ``text`` does not parse."""
+    collector = _ReferenceCollector()
+    try:
+        # ``eval`` accepts leading spaces, and ``ast.parse`` refuses them.
+        collector.visit(ast.parse(text.strip(), mode="eval"))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        # ``ValueError`` covers a lone surrogate, and the last two a deeply
+        # nested expression.
+        return []
+    return sorted(collector.names)
 
 
 class _TypeNameCollector(ast.NodeVisitor):
@@ -993,23 +1055,20 @@ class _TypeNameCollector(ast.NodeVisitor):
     def __init__(self) -> None:
         self.names: set[str] = set()
 
-    def visit_text(self, text: str) -> None:
-        try:
-            # ``eval`` accepts leading spaces, and ``ast.parse`` refuses them.
-            tree = ast.parse(text.strip(), mode="eval")
-        except SyntaxError:
-            # A string that is not an expression names no class.
-            return
-        self.visit(tree)
-
     @override
     def visit_Name(self, node: ast.Name) -> None:
         self.names.add(node.id)
 
     @override
     def visit_Constant(self, node: ast.Constant) -> None:
-        if isinstance(node.value, str):
-            self.visit_text(node.value)
+        if not isinstance(node.value, str):
+            return
+        try:
+            tree = ast.parse(node.value, mode="eval")
+        except SyntaxError:
+            # The evaluator reports a string that is not a type expression.
+            return
+        self.visit(tree)
 
     @override
     def visit_Call(self, node: ast.Call) -> None:
@@ -1036,6 +1095,19 @@ class _TypeNameCollector(ast.NodeVisitor):
                 self.visit(node.slice)
             return
         self.visit(node.slice)
+
+
+class _ReferenceCollector(_TypeNameCollector):
+    """Collect references in type positions: a name, a whole dotted name or a nested string."""
+
+    @override
+    def visit_Attribute(self, node: ast.Attribute) -> None:
+        self.names.add(ast.unparse(node))
+
+    @override
+    def visit_Constant(self, node: ast.Constant) -> None:
+        if isinstance(node.value, str):
+            self.names.add(node.value)
 
 
 def _refresh_fields(cls: Any) -> None:

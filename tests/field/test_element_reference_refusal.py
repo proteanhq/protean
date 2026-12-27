@@ -7,7 +7,10 @@ quoted name raises once it resolves, when Python creates the element or at
 ``Domain.init()``.
 """
 
+import sys
 from collections.abc import Callable
+from enum import Enum
+from types import ModuleType
 from typing import ClassVar, NewType, Optional
 
 import pytest
@@ -933,6 +936,11 @@ class TestQuotedNamesBesideAValueObjectField:
             Optional["Buyer"],  # noqa: F821 - the name under test
             list["Buyer"],  # noqa: F821 - the name under test
             "Buyer | Unknown | None",
+            "Address | Buyer | Unknown | None",
+            "'Buyer' | None",
+            "LaterNames",
+            "LaterNames | Unknown",
+            Optional["LaterNames"],
         ],
         ids=[
             "optional",
@@ -941,6 +949,11 @@ class TestQuotedNamesBesideAValueObjectField:
             "typing-optional",
             "list",
             "beside-an-unknown-name",
+            "after-a-value-object",
+            "quoted-union-member",
+            "alias-of-a-quoted-name",
+            "alias-beside-an-unknown-name",
+            "quoted-alias",
         ],
     )
     @pytest.mark.parametrize("kind", [*DATA_BASES, "aggregate", "entity"])
@@ -1013,6 +1026,14 @@ class TestQuotedNamesBesideAValueObjectField:
             Optional["5"],
             "UNHASHABLE | None",
             "ClassVar[Buyer | None]",
+            " ClassVar[Buyer | None]",
+            "Constant[Buyer | None]",
+            "Constant['Buyer']",
+            "Buyer.Kind | None",
+            "Buyer.Kind | Unknown",
+            "Buyer.Missing | None",
+            Optional["RaisingOr()"],
+            "\ud800",
         ],
         ids=[
             "value-object",
@@ -1021,6 +1042,14 @@ class TestQuotedNamesBesideAValueObjectField:
             "a-number",
             "unhashable-value",
             "class-variable",
+            "class-variable-after-a-space",
+            "class-variable-alias",
+            "class-variable-alias-of-a-quoted-name",
+            "class-nested-in-an-aggregate",
+            "nested-class-beside-an-unknown-name",
+            "missing-nested-class",
+            "operator-that-raises",
+            "lone-surrogate",
         ],
     )
     @pytest.mark.parametrize("kind", [*DATA_BASES, "aggregate", "entity"])
@@ -1032,6 +1061,9 @@ class TestQuotedNamesBesideAValueObjectField:
 
         @test_domain.aggregate
         class Buyer(BaseAggregate):
+            class Kind(Enum):
+                RETAIL = "retail"
+
             name: str | None = None
 
         test_domain.init(traverse=False)
@@ -1127,8 +1159,141 @@ class TestQuotedNamesBesideAValueObjectField:
         assert isinstance(declared_fields(Basket)["item"], ValueObject)
 
 
+class TestBindingsOfAQuotedNameBesideAValueObjectField:
+    def test_value_object_nested_in_the_aggregate(self, test_domain):
+        @test_domain.aggregate
+        class Shop(BaseAggregate):
+            @test_domain.value_object
+            class Place(BaseValueObject):
+                street: str | None = None
+
+            place: "Shop.Place | None" = ValueObject(Place)
+
+        test_domain.init(traverse=False)
+
+        shop = Shop(place=Shop.Place(street="Main"))
+        assert shop.place.street == "Main"
+
+    def test_entity_nested_in_a_later_aggregate(self, test_domain):
+        @test_domain.event(part_of=Order)
+        class Shipped(BaseEvent):
+            thing: "Shop.Thing | Unknown | None" = ValueObject(Address)  # noqa: F821 - the name under test
+
+        @test_domain.aggregate
+        class Shop(BaseAggregate):
+            class Thing(BaseEntity):
+                label: str | None = None
+
+        test_domain.register(Order)
+        test_domain.register(Shop.Thing, part_of=Shop)
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Field `thing` of `Shipped` names the entity `Thing`" in str(exc.value)
+
+    def test_class_body_binding_at_class_creation(self):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Shipped(BaseEvent):
+                Local = Item
+                thing: "Local | None" = ValueObject(Address)
+
+        assert "Field `thing` of `Shipped` names the entity `Item`" in str(exc.value)
+
+    def test_class_body_binding_at_init(self, test_domain):
+        @test_domain.event(part_of=Order)
+        class Shipped(BaseEvent):
+            Buyer = Address
+            thing: "Buyer | Unknown | None" = ValueObject(Address)  # noqa: F821 - the name under test
+
+        test_domain.register(Order)
+        test_domain.register(_buyer(BaseAggregate, "retail"))
+        test_domain.init(traverse=False)
+
+        assert Shipped(thing=Address(street="Main")).thing.street == "Main"
+
+    def test_field_with_the_name_of_the_class(self, test_domain):
+        @test_domain.event(part_of=Order)
+        class Shipped(BaseEvent):
+            Buyer: "Buyer | None" = ValueObject(Address)
+
+        test_domain.register(Order)
+        test_domain.register(_buyer(BaseAggregate, "retail"))
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Field `Buyer` of `Shipped` names the aggregate `Buyer`" in str(
+            exc.value
+        )
+
+    @pytest.fixture
+    def shipped(self, test_domain, monkeypatch):
+        """Return an event that names ``Renamed``, which its module binds to the entity ``Item`` after the event."""
+        module = ModuleType("shop_with_a_later_class")
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+        event = type(
+            "Shipped",
+            (BaseEvent,),
+            {
+                "__module__": module.__name__,
+                "__annotations__": {"thing": "Renamed | None"},
+                "thing": ValueObject(Address),
+            },
+        )
+        module.Renamed = Item
+        test_domain.register(Order)
+        test_domain.register(event, part_of=Order)
+        return event
+
+    def test_module_binding_made_after_the_class(self, test_domain, shipped):
+        test_domain.register(Item, part_of=Order)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Field `thing` of `Shipped` names the entity `Item`" in str(exc.value)
+
+    def test_later_class_that_is_not_registered_passes(self, test_domain, shipped):
+        test_domain.init(traverse=False)
+
+        assert shipped(thing=Address(street="Main")).thing.street == "Main"
+
+    @pytest.mark.parametrize("name", ["Thing", "Warning"])
+    def test_another_binding_wins_over_a_registered_entity(self, test_domain, name):
+        """``Thing`` is a registered value object too, and ``Warning`` is a builtin."""
+        holder = _declare_any("command", f"{name} | Unknown | None")
+        _register(test_domain, "command", holder)
+        test_domain.register(
+            type(name, (BaseEntity,), {"__module__": "retail", "label": String()}),
+            part_of=Order,
+        )
+        if name == "Thing":
+            test_domain.register(
+                type(
+                    name,
+                    (BaseValueObject,),
+                    {"__module__": "wholesale", "label": String()},
+                )
+            )
+
+        test_domain.init(traverse=False)
+
+        held = holder(id="1", item=Address(street="Main"))
+        assert held.item == Address(street="Main")
+
+
 # A module value that has no hash.
 UNHASHABLE: dict = {}
+
+# An alias of a name that no class in this module has.
+LaterNames = Optional["Buyer"]  # noqa: F821 - the name under test
+
+Constant = ClassVar
+
+
+class RaisingOr:
+    def __or__(self, other):
+        raise ValueError("no union")
 
 
 def _declare_any(kind: str, annotation) -> type:

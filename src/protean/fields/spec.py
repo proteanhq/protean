@@ -4002,7 +4002,7 @@ def _resolve_strings(
     Return ``_UNRESOLVED`` when a reference does not evaluate, or when it sits
     in a form other than a union, ``Annotated[...]`` or a generic such as
     ``list[...]`` or ``typing.List[...]``, or when Python refuses the evaluated
-    arguments with a ``TypeError``, as for ``Optional["5"]``.
+    arguments, as for ``Optional["5"]``.
     """
     if not _holds_string(annotation):
         return annotation
@@ -4020,8 +4020,7 @@ def _resolve_strings(
         return _UNRESOLVED
     try:
         return _with_arguments(annotation, args)
-    except TypeError:
-        # A string can evaluate to a value that is no type, such as ``5``.
+    except Exception:  # noqa: BLE001 - a string can evaluate to a value that is no type, and its ``__or__`` can raise any error
         return _UNRESOLVED
 
 
@@ -4698,8 +4697,8 @@ def check_annotations_beside(
     entry in ``annotations`` has no annotation to check. An annotation that this
     check cannot resolve in full, such as one that names a class declared
     later, stays on ``cls`` for ``Domain.init()``, and ``annotations_beside``
-    returns it. A ``ClassVar`` annotation passes and is not kept. Call this
-    once for each class, before the annotations leave it.
+    returns it. An annotation written as ``ClassVar[...]`` passes and is not
+    kept. Call this once for each class, before the annotations leave it.
 
     Raises:
         IncorrectUsageError: As ``check_element_reference`` raises.
@@ -4712,12 +4711,16 @@ def check_annotations_beside(
         name: annotation
         for name, annotation in beside.items()
         if _holds_string(_check_element_reference(cls, cls, name, annotation, reader))
-        and not _is_class_variable(
-            _UNRESOLVED if isinstance(annotation, str) else annotation, annotation
-        )
+        and not _is_written_class_variable(annotation)
     }
     if unresolved:
         setattr(cls, _ANNOTATIONS_BESIDE, unresolved)
+
+
+def _is_written_class_variable(annotation: Any) -> bool:
+    if isinstance(annotation, str):
+        return _is_class_variable(_UNRESOLVED, annotation.strip())
+    return _is_class_variable(annotation, annotation)
 
 
 def annotations_beside(cls: type) -> Mapping[str, Any]:

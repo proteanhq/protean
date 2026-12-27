@@ -260,9 +260,7 @@ def check_element_reference(owner: str, kind: Any, name: str, annotation: Any) -
         IncorrectUsageError: The annotation names a refused class. The
             message names the class, the field and the form to write.
     """
-    if _is_class_variable(annotation):
-        return
-    for found in _element_classes(annotation, ()):
+    for found in named_elements(annotation):
         subject = f"names the {_kind_word(found)} `{found.__name__}`"
         is_aggregate = getattr(found, "element_type", None) == DomainObjects.AGGREGATE
         if is_aggregate and (
@@ -273,6 +271,11 @@ def check_element_reference(owner: str, kind: Any, name: str, annotation: Any) -
             )
         if kind in _DATA_KINDS:
             raise IncorrectUsageError(_value_object_message(owner, kind, name, subject))
+
+
+def named_elements(annotation: Any) -> list[type]:
+    """Return each entity or aggregate class that ``annotation`` names, in the order written, or none for a ``ClassVar``."""
+    return [] if _is_class_variable(annotation) else _element_classes(annotation, ())
 
 
 def refuse_association_field(owner: str, kind: Any, name: str, value: Any) -> None:
