@@ -217,11 +217,18 @@ unique constraint and the table would hold two unique constraints with the same
 name. The error names their columns, and the command writes no file.
 
 The migration misses a unique constraint change on SQL Server. Alembic cannot
-read unique constraints from that database, so the migration writes no change
-when a field gains or loses `unique=True`. On PostgreSQL, a constraint name must
-differ from the name of every table and index in the schema. The upgrade fails
-when the generated name is already taken, such as by table `order` with a unique
-`line_sku` beside table `order_line` with a unique `sku`.
+read unique constraints from that database, so the migration writes no unique
+constraint change when a field gains or loses `unique=True`. For a value object
+field, it adds or drops the `<field>_digest` column without its `UNIQUE`
+constraint. After it adds the column,
+[add the constraint by hand](../../migration/v0-19.md#fill-the-digest-column).
+SQL Server refuses to drop a column that a constraint uses, so drop the
+constraint by hand before an upgrade that drops the column.
+
+On PostgreSQL, a constraint name must differ from the name of every table and
+index in the schema. The upgrade fails when the generated name is already taken,
+such as by table `order` with a unique `line_sku` beside table `order_line` with
+a unique `sku`.
 
 An index declared with `Index.from_sql` for the provider's database goes into
 the migration that creates its table. A named one added to an existing table
