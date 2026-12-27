@@ -173,9 +173,10 @@ Key points for ES aggregates:
   value passed to the constructor satisfies it. Carry that value on the event. A
   second `raise_()` call after the first one returns cannot complete the state.
 - The first event's `@apply` handler runs once when the values of the aggregate equal
-  (`==`) those of a blank one. An identifier that `_create_new()` set does not count.
-  The handler runs twice when a value differs, or when the constructor received an
-  identifier. `raise_()` then applies the event to a blank aggregate first. An error in that first run propagates as it is, and the
+  (`==`) those of a blank one. An identifier that Protean generated or that
+  `_create_new()` set does not count. The handler runs twice when a value differs, or
+  when the constructor received an identifier. `raise_()` then applies the event to a
+  blank aggregate first. An error in that first run propagates as it is, and the
   aggregate's own fields stay unchanged.
 - The identifier reads as `None` in the first event's `@apply` handler until the
   handler assigns it, as it does on a load. Read the identifier from the event.

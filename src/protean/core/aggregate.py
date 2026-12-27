@@ -551,9 +551,9 @@ class BaseAggregate(BaseEntity):
         or the constructor received an identifier, the handler runs twice, first
         on a blank aggregate. An error in that first run leaves this aggregate's
         fields unchanged. Otherwise the handler runs once. An identifier that
-        ``_create_new()`` set does not count as a difference. The identifier reads
-        as ``None`` in the first event's handler until the handler assigns it, as
-        on a load.
+        Protean generated or that ``_create_new()`` set does not count as a
+        difference. The identifier reads as ``None`` in the first event's handler
+        until the handler assigns it, as on a load.
 
         Raises:
             ConfigurationError: The event belongs to another aggregate.
