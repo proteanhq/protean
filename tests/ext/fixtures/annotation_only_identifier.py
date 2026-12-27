@@ -1,7 +1,7 @@
 """Fixture: an annotation-only identifier stops the added ``id``, as an assigned one does."""
 
-from protean import Aggregate, Domain, Entity, Projection
-from protean.fields import Auto, Identifier, String
+from protean import Aggregate, Domain, Entity, Projection, fields
+from protean.fields import Auto, Identifier, Integer, String
 
 domain = Domain(name="AnnotationOnlyIdentifier")
 
@@ -179,3 +179,53 @@ class DecSubUnderscored(Aggregate):
 
 reveal_type(DecSubUnderscored().id)  # DecSubUnderscored id
 DecSubUnderscored(id="x")  # DecSubUnderscored call
+
+
+# In a class that extends a base, the assigned field replaces the annotation's.
+class SubConflict(Aggregate):
+    pid: Identifier(identifier=True) = Identifier(identifier=False)
+
+
+reveal_type(SubConflict(pid="1", id="x").id)  # SubConflict id
+
+
+@domain.aggregate
+class DecSubConflict(Aggregate):
+    pid: Identifier(identifier=True) = Identifier(identifier=False)
+
+
+reveal_type(DecSubConflict(pid="1").id)  # DecSubConflict id
+
+
+class SubModuleConflict(Aggregate):
+    pid: fields.Identifier(identifier=True) = fields.Identifier(identifier=False)
+
+
+reveal_type(SubModuleConflict(id="x").id)  # SubModuleConflict id
+
+
+class SubAssignedIdentifier(Aggregate):
+    pid: Identifier(identifier=False) = Identifier(identifier=True)
+
+
+reveal_type(SubAssignedIdentifier(pid="1").id)  # SubAssignedIdentifier id
+SubAssignedIdentifier(pid="1", id="x")  # SubAssignedIdentifier call
+
+
+# A plain default leaves the annotation as the declaration.
+class SubPlainDefault(Aggregate):
+    pid: Integer(identifier=True) = 5
+
+
+reveal_type(SubPlainDefault(pid=1).id)  # SubPlainDefault id
+SubPlainDefault(pid=1, id="x")  # SubPlainDefault call
+
+
+# A decorator that supplies the base adds no ``id`` when either one is an identifier.
+@domain.aggregate
+class DecConflict:
+    pid: Identifier(identifier=True) = Identifier(identifier=False)
+
+
+reveal_type(DecConflict(pid="1").id)  # DecConflict id
+DecConflict(pid="1", id="x")  # DecConflict call

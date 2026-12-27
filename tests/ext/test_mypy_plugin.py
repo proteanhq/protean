@@ -718,7 +718,14 @@ class TestAnnotationOnlyIdentifier:
         for form in ("Dec", "Sub")
         for factory in ("Identifier", "Auto")
         for element in ("Aggregate", "Entity", "Projection")
-    ] + ["SubLocalAggregate", "SubUnderscored", "DecSubUnderscored"]
+    ] + [
+        "SubLocalAggregate",
+        "SubUnderscored",
+        "DecSubUnderscored",
+        "SubAssignedIdentifier",
+        "SubPlainDefault",
+        "DecConflict",
+    ]
     _NO_IDENTIFIER_CLASSES = [
         "DecPlain",
         "DecNotIdentifier",
@@ -726,6 +733,9 @@ class TestAnnotationOnlyIdentifier:
         "SubNotIdentifier",
         "DecUnderscored",
         "DecUnderscoredAssigned",
+        "SubConflict",
+        "DecSubConflict",
+        "SubModuleConflict",
     ]
 
     @pytest.mark.parametrize("name", _CLASSES)

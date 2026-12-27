@@ -651,6 +651,10 @@ def _body_declares_identifier(ctx: ClassDefContext, *, rebuilt: bool = False) ->
     Protean base. At runtime such an element drops a name that starts with an
     underscore and gets ``id``. A class that extends a Protean base gets no
     ``id`` beside that name.
+
+    When a class that extends a Protean base assigns a field to a name, that
+    field replaces the one its annotation declares. A rebuilt element gets no
+    ``id`` when either one is an identifier.
     """
     statements = [
         stmt
@@ -662,7 +666,23 @@ def _body_declares_identifier(ctx: ClassDefContext, *, rebuilt: bool = False) ->
         isinstance(stmt.rvalue, CallExpr)
         and _get_call_kwarg_bool(stmt.rvalue, "identifier", default=False)
         for stmt in statements
-    ) or _annotates_identifier(ctx, statements)
+    ) or _annotates_identifier(
+        ctx, statements, replaced=set() if rebuilt else _assigned_field_names(ctx)
+    )
+
+
+def _assigned_field_names(ctx: ClassDefContext) -> set[str]:
+    """Return the names the class body assigns a call to a Protean field factory."""
+    return {
+        lvalue.name
+        for stmt in ctx.cls.defs.body
+        if isinstance(stmt, AssignmentStmt)
+        and isinstance(stmt.rvalue, CallExpr)
+        and isinstance(stmt.rvalue.callee, (NameExpr, MemberExpr))
+        and stmt.rvalue.callee.name in _SHORT_NAME_TO_CANONICAL
+        for lvalue in stmt.lvalues
+        if isinstance(lvalue, NameExpr)
+    }
 
 
 def _assigns_only_underscored_names(stmt: AssignmentStmt) -> bool:
@@ -673,15 +693,20 @@ def _assigns_only_underscored_names(stmt: AssignmentStmt) -> bool:
 
 
 def _annotates_identifier(
-    ctx: ClassDefContext, statements: list[AssignmentStmt]
+    ctx: ClassDefContext, statements: list[AssignmentStmt], *, replaced: set[str]
 ) -> bool:
-    """Check whether an annotation-only field in *statements* passes ``identifier=True``."""
+    """Check whether an annotation in *statements* passes ``identifier=True``.
+
+    The annotation of a name in *replaced* does not count.
+    """
     # mypy's parser drops the keyword arguments of a call in an annotation, so
     # only the source file still holds them.
     annotated = {
         (stmt.line, stmt.lvalues[0].name)
         for stmt in statements
-        if isinstance(stmt.lvalues[0], NameExpr) and _is_keyword_call_annotation(stmt)
+        if isinstance(stmt.lvalues[0], NameExpr)
+        and stmt.lvalues[0].name not in replaced
+        and _is_keyword_call_annotation(stmt)
     }
     if not annotated:
         return False
