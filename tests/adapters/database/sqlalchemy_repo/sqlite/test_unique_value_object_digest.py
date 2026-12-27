@@ -1,14 +1,18 @@
 """SQLite stores a unique digest for each unique value object field."""
 
-from typing import Any
+from datetime import date
+from decimal import Decimal
+from typing import Annotated, Any
 
 import pytest
 import sqlalchemy as sa
+from pydantic import AfterValidator, BaseModel, PlainSerializer
 
 from protean import Aggregate, DatabaseModel, ValueObject
 from protean.exceptions import IncorrectUsageError
 from protean.fields import Custom, String, field
 from protean.fields import ValueObject as ValueObjectField
+from tests.shared import provider_adapter
 
 from ..unique_value_object_cases import (
     Phone,
@@ -101,6 +105,70 @@ def test_a_unique_value_object_with_no_json_form_is_refused_at_init(test_domain)
 
     assert "`SealedLetter.envelope` is a unique value object" in str(exc.value)
     assert "its field `seal.mark` holds `Wax`" in str(exc.value)
+
+
+@pytest.mark.sqlite
+@pytest.mark.parametrize(
+    "custom_type",
+    [
+        list[Wax],
+        dict[str, Wax],
+        Wax | None,
+        Annotated[Wax, AfterValidator(lambda wax: wax)],
+    ],
+    ids=["list", "dict", "optional", "validated"],
+)
+def test_a_class_with_no_json_form_is_refused_inside_another_type(
+    test_domain, custom_type
+):
+    class Stamp(ValueObject):
+        marks = Custom(custom_type)
+
+    class Parchment(Aggregate):
+        stamp = ValueObjectField(Stamp, unique=True)
+
+    test_domain.register(Stamp)
+    test_domain.register(Parchment)
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        test_domain.init(traverse=False)
+
+    assert "its field `marks` holds `Wax`" in str(exc.value)
+
+
+class Postage(BaseModel):
+    paid_on: date
+    price: Decimal
+
+
+@pytest.mark.sqlite
+@pytest.mark.parametrize(
+    "custom_type",
+    [
+        Any,
+        list[date],
+        Postage,
+        Annotated[Wax, PlainSerializer(lambda wax: "wax", return_type=str)],
+    ],
+    ids=["any", "dates", "pydantic", "serializer"],
+)
+def test_a_type_with_a_json_form_is_accepted_at_init(test_domain, custom_type):
+    class Stamp(ValueObject):
+        mark = Custom(custom_type)
+
+    class Parchment(Aggregate):
+        stamp = ValueObjectField(Stamp, unique=True)
+
+    test_domain.register(Stamp)
+    test_domain.register(Parchment)
+
+    test_domain.init(traverse=False)
+
+    test_domain.repository_for(Parchment)._dao
+    provider = provider_adapter(test_domain, "default")
+    provider._metadata.create_all(provider._engine)
+    columns = sa.inspect(provider._engine).get_columns("parchment")
+    assert "stamp_digest" in {column["name"] for column in columns}
 
 
 @pytest.mark.sqlite

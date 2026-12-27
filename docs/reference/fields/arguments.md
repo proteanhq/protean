@@ -238,8 +238,8 @@ entity or a projection, the field raises `ValidationError` when you assign or lo
 a value that holds NaN or infinity. A SQL database keeps a digest of the value in
 a `UNIQUE` column named `<field>_digest`. `domain.init()` raises
 `IncorrectUsageError` there when the value object holds a
-[`Custom`](custom-fields.md#custom) type with no JSON form, such as a class of
-your own with no `to_dict()`.
+[`Custom`](custom-fields.md#custom) class with no `to_dict()`, `model_dump()` or
+serializer.
 
 An event-sourced aggregate and its entities cannot declare `unique=True` on a
 field other than the identifier. The event store keeps one stream per

@@ -540,7 +540,7 @@ class Databases(collections.abc.MutableMapping[str, Database]):
             ConfigurationError: An element on a SQLAlchemy provider would get
                 an identity its column cannot hold.
             IncorrectUsageError: A unique value object field on a SQLAlchemy
-                provider holds a ``Custom`` type with no JSON form.
+                provider holds a ``Custom`` class with no JSON form.
         """
         try:
             # SQLAlchemy is an optional extra. Without it, no SQL provider exists.

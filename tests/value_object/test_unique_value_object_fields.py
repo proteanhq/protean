@@ -1,10 +1,12 @@
 """A unique value object field compares values by one text and refuses NaN and infinity."""
 
 import hashlib
+from datetime import date
 from decimal import Decimal as D
 from typing import Any
 
 import pytest
+from pydantic import BaseModel
 
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -384,6 +386,16 @@ def test_a_type_that_writes_a_decimal_is_compared_by_its_digits():
             return self.amount
 
     assert unique_text(Money("1.50")) == unique_text(Money("1.5")) == '"1.5"'
+
+
+def test_the_unique_text_of_a_pydantic_model_holds_only_json_values():
+    class Fee(BaseModel):
+        paid_on: date
+        price: D
+
+    fee = Fee(paid_on=date(2026, 1, 2), price=D("1.50"))
+
+    assert unique_text(fee) == '{"paid_on":"2026-01-02","price":"1.5"}'
 
 
 def test_an_overridden_to_dict_does_not_decide(test_domain):

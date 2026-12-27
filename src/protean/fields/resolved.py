@@ -295,7 +295,9 @@ def json_form(value: Any) -> Any:
         # The ``to_dict()`` of a ``Custom`` type can return a ``Decimal``.
         return json_form(form) if UNIQUE_FORM.get() and form is not value else form
     if hasattr(value, "model_dump"):
-        return value.model_dump()
+        # The dump keeps a ``Decimal`` or a ``date`` as an object.
+        dump = value.model_dump()
+        return json_form(dump) if UNIQUE_FORM.get() else dump
     if isinstance(value, (list, tuple)):
         return [json_form(item) for item in value]
     if isinstance(value, (set, frozenset)):

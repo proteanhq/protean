@@ -24,7 +24,8 @@ def unique_form(value: Any) -> Any:
 
     It is ``json_form(value)``, with each ``Decimal`` in plain digits, without
     an exponent or trailing zeros. A value object gives every field, also when
-    its class overrides ``to_dict()``.
+    its class overrides ``to_dict()``. A Pydantic model gives the JSON form of
+    its ``model_dump()``.
 
     Raises:
         NonFiniteNumberError: ``value`` holds a ``Decimal`` that is NaN or

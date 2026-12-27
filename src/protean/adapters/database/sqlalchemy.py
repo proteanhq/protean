@@ -28,6 +28,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, ClassVar, override
 
 import sqlalchemy.dialects.postgresql as psql
+from pydantic import PlainSerializer, WrapSerializer
 from sqlalchemy import (
     DDL,
     Column,
@@ -835,11 +836,16 @@ _JSON_FORM_TYPES = (
     decimal.Decimal,
     Enum,
     uuid.UUID,
+    types.NoneType,
 )
 
 
 def _refuse_undigested_types(element_cls: type) -> None:
-    """Refuse a unique value object that holds a ``Custom`` type with no JSON form.
+    """Refuse a unique value object that holds a ``Custom`` class with no JSON form.
+
+    Such a class has neither ``to_dict()`` nor ``model_dump()``, and its field
+    has no serializer. The check also reads the items of a list, tuple, set or
+    dict.
 
     Raises:
         IncorrectUsageError: The error names the field and the type.
@@ -861,14 +867,14 @@ def _refuse_undigested_types(element_cls: type) -> None:
 def _type_with_no_json_form(
     value_object_cls: type | None, seen: set[type]
 ) -> tuple[str, type] | None:
-    """Return the path and the type of the first ``Custom`` field of ``value_object_cls`` with no JSON form."""
+    """Return the path and the type of the first ``Custom`` class in ``value_object_cls`` with no JSON form."""
     if value_object_cls is None or value_object_cls in seen:
         return None
     seen.add(value_object_cls)
     for name, field_obj in declared_fields(value_object_cls).items():
         if isinstance(field_obj, ResolvedField) and field_obj.field_kind == "custom":
-            python_type = _union_column_arm(field_obj._python_type)
-            if _has_no_json_form(python_type):
+            python_type = _class_with_no_json_form(field_obj._python_type)
+            if python_type is not None:
                 return name, python_type
         nested = _type_with_no_json_form(embedded_value_object_cls(field_obj), seen)
         if nested is not None:
@@ -876,12 +882,24 @@ def _type_with_no_json_form(
     return None
 
 
-def _has_no_json_form(python_type: typing.Any) -> bool:
-    return isinstance(python_type, type) and not (
-        issubclass(python_type, _JSON_FORM_TYPES)
-        or hasattr(python_type, "to_dict")
-        or hasattr(python_type, "model_dump")
-    )
+def _class_with_no_json_form(annotation: typing.Any) -> type | None:
+    """Return the first class in ``annotation`` with no JSON form, or ``None``."""
+    origin = typing.get_origin(annotation)
+    args = typing.get_args(annotation)
+    if origin is typing.Annotated:
+        if any(isinstance(m, (PlainSerializer, WrapSerializer)) for m in args[1:]):
+            return None
+        return _class_with_no_json_form(args[0])
+    if origin in (list, tuple, set, frozenset, dict, types.UnionType, typing.Union):
+        return next(filter(None, map(_class_with_no_json_form, args)), None)
+    # ``Any`` and ``object`` say nothing about the class of the value.
+    if not isinstance(annotation, type) or annotation in (typing.Any, object):
+        return None
+    if issubclass(annotation, _JSON_FORM_TYPES):
+        return None
+    if hasattr(annotation, "to_dict") or hasattr(annotation, "model_dump"):
+        return None
+    return annotation
 
 
 def _default(value: typing.Any) -> typing.Any:
