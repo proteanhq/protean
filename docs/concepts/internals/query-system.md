@@ -383,8 +383,10 @@ cross-adapter conformance suites exercise them under `tests/conformance/database
 whose array field shares an element with the given values. SQLAlchemy maps them
 to native array operators (`= ANY(...)` and `&&`), so they need a backend with
 array columns such as PostgreSQL. Elasticsearch renders both as a `terms`
-query, because its fields are natively multivalued. On a list or set of
-`Decimal`, it combines a `terms` query on the `.keyword` sub-field with one on
+query, because its fields are natively multivalued. On a list or set field that
+Protean maps to `text`, such as `list[str]`, the query compares each value with
+single lowercase words, so it misses an item such as `"Urgent"`. On a list or
+set of `Decimal`, it combines a `terms` query on the `.keyword` sub-field with one on
 the field itself, for an index that has no such sub-field. When a custom model
 declares the field as analyzed text, such as `Text`, it queries the `.keyword`
 sub-field only. The in-memory store compares elements by equality without
@@ -423,8 +425,11 @@ On any other list or set that declares its item type, such as `list[str]`,
 every item in the given list. The query layer also accepts a tuple or an `F`
 column reference. It raises `IncorrectUsageError` for any other value, and for
 a list, tuple or set on a `str` field. PostgreSQL runs `contains` as `@>`.
-Elasticsearch runs one `term` query per item on the `.keyword` sub-field of a
-string item. For a `Decimal` item, it runs the combined query that `any` uses.
+Elasticsearch runs one query per item. For a `Decimal` item, it runs the
+combined query that `any` uses. For any other item, the query reads the
+`.keyword` sub-field when Protean maps the field as `text`, or when a custom
+model written as a plain class defines the field as `Text`. Otherwise the query
+reads the field itself.
 The in-memory store compares items by equality. Every SQL database
 except PostgreSQL stores a list or set as JSON text. On these databases the
 SQLAlchemy lookups raise `NotImplementedError` for `contains`, `any` and

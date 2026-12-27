@@ -126,9 +126,9 @@ aggregate. Each Protean field type is mapped to an appropriate
 | `Date` | `date` | |
 | annotated `datetime.time` | `keyword` | Holds the ISO 8601 text, such as `09:30:00` |
 | annotated `datetime.timedelta` | `long` | Holds the whole number of microseconds |
-| `Dict` | *(dynamic)* | Uses ES dynamic mapping |
-| `List` | *(dynamic)* | Uses ES dynamic mapping |
-| annotated `set[T]` | *(dynamic)* | Holds the set as a list |
+| `List`, annotated `list[T]` or `set[T]`, with `str`, `uuid.UUID`, `str`-valued Enum or `str` choice items | `text` with a `wildcard` sub-field named `keyword` | `contains` reads the sub-field and matches an item of any length. The document holds a set as a list |
+| Any other `List`, `list[T]` or `set[T]` | *(dynamic)* | Uses ES dynamic mapping. The document holds a set as a list |
+| `Dict` or annotated `dict` | *(dynamic)* | Uses ES dynamic mapping |
 | `ValueObjectList` | `nested` | Nested objects |
 
 A string field with a `max_length` of 8191 or less maps to `keyword`. It
@@ -144,6 +144,24 @@ reads the sub-field, except `isnull`. An `order_by` on the field sorts by the
 sub-field, in code point order, as `keyword` does. Identifier fields always map to `keyword`. A string field with `choices`,
 such as `Text(choices=...)` or a `Status` over an Enum with `str` values, also
 maps to `keyword`.
+
+On a list or set field that maps to `text`, `contains` reads the `wildcard`
+sub-field and compares whole items. `exact` and `in`
+[raise an error](#limitations). Every other lookup, and `order_by`, reads the
+`text` field. Elasticsearch splits each item of a `text` field into lowercase
+words:
+
+- `any` and `overlap` compare each given value with single words. They miss an
+  item such as `"Urgent"`, `"in-progress"` or `"2026-01-01"`, and every
+  `uuid.UUID` item. Use `contains` to match these items.
+- `gt`, `gte`, `lt` and `lte` compare the given value with single words. On the
+  item `"2026-03-03"`, `gt="2026-02-01"` does not match and `lt="2026-02-01"`
+  does.
+- `order_by` raises `DatabaseError`.
+
+To compare whole items in these lookups and in `order_by`, map the field to
+`Keyword()` in a [custom model](#custom-elasticsearch-model). A save then raises
+`DatabaseError` for an item over 32766 bytes.
 
 A `list`, `set` or `dict` of `Decimal` holds the same text for each value. A
 saved `Decimal("1.10")` loads as `Decimal("1.1")`. The two are equal. An untyped
@@ -167,9 +185,9 @@ a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
   and compares about 16 significant digits.
 - `startswith` and the other text lookups read the stored text, so
   `startswith=Decimal("1.0")` finds every text that starts with `1`.
-- By default, Elasticsearch gives the items of a list or set a `.keyword`
-  sub-field that leaves out a text longer than 256 characters. `any`, `overlap`
-  and `contains` do not find such an item. To find it, map the list or set to
+- By default, Elasticsearch gives the items of a list or set of `Decimal` a
+  `.keyword` sub-field that leaves out a text longer than 256 characters. `any`,
+  `overlap` and `contains` do not find such an item. To find it, map the field to
   `Keyword()` in a [custom model](#custom-elasticsearch-model).
 - An index that first stored the list or set as JSON numbers maps its items to
   `float`. `any`, `overlap` and `contains` compare about 7 significant digits
@@ -198,6 +216,11 @@ so that filters find them.
     rows and raise no error. A `filter` that sorts on the field drops the
     sort. `delete_top` with the field as its sort key raises
     `DatabaseError`.
+
+    An existing index does not get the `wildcard` sub-field of a list or set
+    field either. Until you recreate the index and reindex the data, `contains`
+    can miss an item, and a save can fail. See
+    [the 0.19 migration guide](../../migration/v0-19.md#contains-on-a-list-field-takes-a-list).
 
     For an index with a `timedelta` or set field that Protean 0.18 created, see the
     [0.19 migration guide](../../migration/v0-19.md#time-timedelta-and-set-fields-get-columns-of-their-own-type).
@@ -255,8 +278,8 @@ The index is named `articles`, from the database model's `schema_name` option.
   `IncorrectUsageError` for a single item and `NotImplementedError` for any
   other value, `None` included. Elasticsearch indexes the items of an array and
   keeps neither their order nor their duplicates. On a field that holds single
-  values of a declared type, such as `list[str]`, use `any` or `overlap` to
-  match items.
+  values of a declared type, such as `list[str]`, use `contains` to match
+  items.
 - **No Raw Queries**: The `raw()` method is not supported. Use the
   Elasticsearch DSL directly if you need advanced query features.
 - **Requires Running Service**: Elasticsearch must be installed and running.

@@ -93,7 +93,7 @@ def test_a_whole_collection_lookup_raises(dao, name, lookup, value, negated):
     assert str(raised.value).startswith(
         f"Lookup `{lookup}` on `{name}` is not supported"
     )
-    assert f"`{name}__any` or `{name}__overlap`" in str(raised.value)
+    assert f"`{name}__contains` to match items" in str(raised.value)
     assert f"`{name}__isnull`" in str(raised.value)
     assert ("Declare its item type" in str(raised.value)) == (name == "history")
 

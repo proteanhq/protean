@@ -72,7 +72,7 @@ def test_a_single_item_raises(query, criteria, lookup, name):
 
     message = str(raised.value)
     assert f"`{lookup}` on `{name}` compares the whole collection" in message
-    assert f"use `{name}__any`" in message
+    assert f"use `{name}__contains` with a one-item list" in message
 
 
 @pytest.mark.parametrize("criteria", [{"history": 1}, {"history__in": [1]}])
@@ -80,8 +80,9 @@ def test_a_single_item_on_a_free_form_list_asks_for_an_item_type(query, criteria
     with pytest.raises(IncorrectUsageError) as raised:
         query.filter(**criteria).all()
 
-    assert "declare the item type, such as `list[str]`, and use `history__any`" in str(
-        raised.value
+    assert (
+        "declare the item type, such as `list[str]`, and use `history__contains` "
+        "with a one-item list" in str(raised.value)
     )
 
 
