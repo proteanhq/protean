@@ -1,8 +1,9 @@
-"""Mermaid and naming helpers that the IR documentation generators share."""
+"""Helpers that the IR documentation and schema generators share."""
 
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from typing import Any
 
 # Characters with syntactic meaning in Mermaid node and edge labels.
@@ -97,6 +98,26 @@ def module_path(fqn: str) -> str:
     if "." not in fqn:
         return ""
     return fqn.rsplit(".", 1)[0]
+
+
+def has_null_branch(field: Mapping[str, Any]) -> bool:
+    """Return whether the generated schemas of an IR field accept ``None``.
+
+    They do when the field is ``nullable``, or when it is neither ``required``
+    nor an ``identifier``.
+
+    Examples::
+
+        >>> has_null_branch({"type": "String", "required": True})
+        False
+        >>> has_null_branch({"type": "String", "required": True, "nullable": True})
+        True
+        >>> has_null_branch({"type": "String"})
+        True
+    """
+    return bool(
+        field.get("nullable") or not (field.get("required") or field.get("identifier"))
+    )
 
 
 def field_type_label(field: dict[str, Any]) -> str:

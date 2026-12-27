@@ -46,7 +46,7 @@ protean schema generate --domain=my_app.domain --output=build
 Either `--domain` or `--ir` is required; they are mutually exclusive.
 
 **Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (null-first
-unions for optionals, so optional fields default to `null`;
+unions for [fields that accept `None`](#optional-fields), so optional fields default to `null`;
 `date`/`timestamp-millis` logical types, `String` identity fields as a plain
 `string`, the `uuid` logical type for a `uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that sets a
 positive `precision` no smaller than its `scale`; a `Dict` of scalar values is a
@@ -463,6 +463,24 @@ Optional fields use the `anyOf` pattern with `null`:
   }
 }
 ```
+
+An optional field is left out of the schema's `required` list. In Avro, its type
+is `["null", <type>]` with the default `null`. In Protobuf, it takes the
+`optional` label.
+
+A field declared by an annotation alone, such as `maybe: str | None`, is
+required and accepts `None`. Its schemas follow both rules:
+
+- **JSON Schema**: the field stays in `required`, and its property uses the same
+  `anyOf` pattern with `null`.
+- **Avro**: the type is `["null", <type>]` with no default, so a reader cannot
+  fill the field when the data lacks it.
+- **Protobuf**: the field takes the `optional` label, so a reader can tell `None`
+  from an empty string or a zero.
+
+In Protobuf, a list or set field takes `repeated` and a `Dict` field is a `map`,
+and proto3 allows `optional` on neither. So `None` and an empty collection encode
+the same.
 
 #### Decimal fields
 

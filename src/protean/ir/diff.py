@@ -23,6 +23,7 @@ from protean.fields.resolved import GENERATED_UUID_TEXT_LENGTH
 from protean.ir.constants import IDENTITY_IR_TYPES
 from protean.ir.field_checks import FieldCheck, compare_field_checks
 from protean.ir.generators.avro import _field_to_avro_type, has_emittable_default
+from protean.ir.generators.base import has_null_branch
 from protean.ir.generators.protobuf import field_numbers
 from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
 from protean.ir.shared_types import resolve_shared_types
@@ -2006,12 +2007,13 @@ def _older_field_avro_safety(
 ) -> tuple[bool, bool]:
     """Return ``(backward_safe, forward_safe)`` for a field of an older IR and its newer form."""
     same_type = _older_avro_type(old) == _avro_type(new)
-    old_required, new_required = _is_avro_required(old), _is_avro_required(new)
-    backward = same_type and (old_required or not new_required)
+    # Protean 0.18 wrote the ``null`` branch only for a field that is not required.
+    old_null, new_null = not _is_avro_required(old), has_null_branch(new)
+    backward = same_type and (new_null or not old_null)
     if renamed:
         # An old reader finds no field of the old name, so it needs a default.
         return backward, _absence_is_readable(old)
-    return backward, same_type and (new_required or not old_required)
+    return backward, same_type and (old_null or not new_null)
 
 
 def _kept_fields(left: dict[str, Any], right: dict[str, Any]) -> dict[str, str]:
@@ -2025,7 +2027,7 @@ def _avro_type(field: dict[str, Any]) -> Any:
     """Return the Avro type that decides whether a reader can decode the field.
 
     A reader ignores every logical type but ``decimal`` when it matches two types.
-    The type leaves out the ``null`` branch of an optional field.
+    The type leaves out the ``null`` branch.
     """
     return _without_logical_type(_field_to_avro_type(field, {}, set()))
 
@@ -2057,7 +2059,10 @@ def _avro_type_text(avro_type: Any) -> str:
 
 
 def _is_avro_required(field: Mapping[str, Any]) -> bool:
-    """Return whether the Avro type of *field* has no ``null`` branch."""
+    """Return whether the Avro schema treats *field* as required.
+
+    Avro data can lack a required field only when the schema gives it a default.
+    """
     return bool(field.get("required") or field.get("identifier"))
 
 
