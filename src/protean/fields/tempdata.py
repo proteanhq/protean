@@ -88,13 +88,17 @@ def _merge_has_many(older: HasManyChanges, newer: HasManyChanges) -> HasManyChan
     A child that ``older`` added and ``newer`` removed leaves ``added``, unless
     ``newer`` added it again. It leaves ``removed`` unless it is persisted,
     such as a stored child moved from another field.
+    A stored child that ``older`` removed and ``newer`` added back is in neither
+    ``added`` nor ``removed``, and is marked changed.
     """
     older_added, newer_added = _by_key(older.added), _by_key(newer.added)
     newer_removed = _by_key(newer.removed)
 
     merged = HasManyChanges()
     merged.added = {**older_added, **newer_added}
-    merged.removed = {**_by_key(older.removed), **newer_removed}
+    # The child ``older`` removed is the stored one. ``newer`` can remove only an
+    # object that replaced it.
+    merged.removed = {**newer_removed, **_by_key(older.removed)}
     # An added or removed child is written from ``added`` or ``removed``, so
     # an update of it would write the row twice or update a deleted row.
     merged.updated = {
@@ -110,6 +114,13 @@ def _merge_has_many(older: HasManyChanges, newer: HasManyChanges) -> HasManyChan
             del merged.added[key]
         if not merged.removed[key].state_.is_persisted:
             del merged.removed[key]
+    for key in merged.removed.keys() & newer_added.keys():
+        child = newer_added[key]
+        if child.state_.is_persisted:
+            del merged.removed[key]
+            del merged.added[key]
+            # An edit made while the child was destroyed left no changed flag.
+            child.state_.mark_changed()
     return merged
 
 

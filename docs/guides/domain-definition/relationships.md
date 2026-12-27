@@ -305,6 +305,12 @@ entity set to `None` or replaced. The save deletes each row after the rows enclo
 An entity removed from one field of its parent and added to another field
 keeps its row and the entities enclosed in it.
 
+A stored entity removed from a `HasMany` field and added back to the same field
+before the save also keeps its row and the entities enclosed in it. This holds
+for the removed object and for another loaded copy of it. A new object with the
+same identity replaces the stored entity. The save then deletes the entities
+enclosed in the stored entity.
+
 ## Loading Behavior
 
 Entity associations within an aggregate are loaded **eagerly**. When you

@@ -170,7 +170,8 @@ class TestHasManyRemoveEdgeCases:
 
         blog.remove_posts(post)
         blog.add_posts(post)
-        assert post.id in blog._temp_cache["posts"].added
+        assert blog._temp_cache["posts"].added == {}
+        assert blog._temp_cache["posts"].removed == {}
 
         blog.remove_posts(post)
 

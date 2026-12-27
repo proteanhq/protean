@@ -992,9 +992,12 @@ class HasMany(Association):
 
         The parent's ``_temp_cache`` records an entity whose identity is not yet
         linked as added. It records a linked entity that is persisted and changed as
-        updated. The repository reads this record to decide what to persist. Each
-        child's link field takes the parent's identity. An empty list removes every
-        current child. The aggregate checks its invariants before and after the
+        updated. The repository reads this record to decide what to persist. Adding a
+        stored entity back cancels its unsaved removal, so the entity keeps its row
+        and the entities enclosed in it. A new entity with the identity of a removed
+        one replaces it. When one call gives an identity twice, the last entity
+        decides. Each child's link field takes the parent's identity. An empty list
+        removes every current child. The aggregate checks its invariants before and after the
         change. A shallow copy of an entity that has joined an aggregate checks its
         own invariants at the same two points. Any other parent that has never
         joined an aggregate checks only the rules of its child fields, after the
@@ -1029,10 +1032,19 @@ class HasMany(Association):
 
         cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
         cache.rekey()
+        last = {child_key(item): item for item in items}
+        kept = {
+            key
+            for key, item in last.items()
+            if key not in current_keys and _cancels_removal(cache, item)
+        }
         for item in items:
             key = child_key(item)
             if key not in current_keys:
-                _record_added(self, instance, cache, item)
+                if key in kept:
+                    _link_added(self, instance, item)
+                else:
+                    _record_added(self, instance, cache, item)
                 list.append(data, item)
             elif (
                 key in current_keys
@@ -1311,9 +1323,11 @@ def _replace_children(
 def _cancels_removal(cache: HasManyChanges, child: Any) -> bool:
     """Forget the pending delete of a stored ``child``, and return whether there was one."""
     # The save would delete the rows under the child too, and write back only the
-    # child.
+    # child. The row of a destroyed child is gone, so the pending delete is of
+    # another object with its identity.
     return (
         child.state_.is_persisted
+        and not child.state_.is_destroyed
         and cache.removed.pop(child_key(child), None) is not None
     )
 
