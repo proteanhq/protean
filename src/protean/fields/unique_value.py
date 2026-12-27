@@ -1,14 +1,15 @@
-"""The text and the digest that decide whether two values of a unique field are equal."""
+"""The text and the digest that decide whether two unique value objects are equal."""
 
 import hashlib
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from typing import Any
 
 from protean.exceptions import ValidationError
 from protean.fields.base import _FieldValidatorError
 from protean.fields.canonical_json import canonical_json
 from protean.fields.resolved import PLAIN_DECIMALS, json_form
+from protean.utils.reflection import _FIELDS
 
 DIGEST_LENGTH = 64
 
@@ -69,9 +70,8 @@ def refuse_non_finite(field_name: str, value: Any) -> None:
     Raises:
         ValidationError: Keyed by ``field_name``.
     """
-    # Only a store that computes a digest needs a value that JSON can write.
-    with refusing_non_finite(field_name), suppress(TypeError):
-        unique_text(value)
+    with refusing_non_finite(field_name):
+        _check_finite(value)
 
 
 def finite_value(value: Any) -> Any:
@@ -81,8 +81,27 @@ def finite_value(value: Any) -> Any:
         ValueError: ``value`` holds NaN or infinity.
     """
     try:
-        with suppress(TypeError):
-            unique_text(value)
+        _check_finite(value)
     except ValueError as exc:
         raise _FieldValidatorError(_NON_FINITE, []) from exc
     return value
+
+
+def _check_finite(value: Any) -> None:
+    """Raise ``ValueError`` when ``value`` holds NaN or infinity at any depth."""
+    try:
+        unique_text(value)
+    except TypeError:
+        # The text stops at the first object that JSON cannot write, such as a
+        # ``Custom`` type with no ``to_dict()``. Each part is checked alone.
+        for part in _parts(value):
+            _check_finite(part)
+
+
+def _parts(value: Any) -> list[Any]:
+    """Return the values that ``value`` holds directly, or an empty list for a single value."""
+    if isinstance(value, dict):
+        return list(value.values())
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return list(value)
+    return [getattr(value, name) for name in getattr(value, _FIELDS, {})]

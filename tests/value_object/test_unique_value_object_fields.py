@@ -367,6 +367,47 @@ def test_a_custom_type_with_no_json_form_is_compared_by_equality(test_domain):
     assert len(repo.query.all()) == 2
 
 
+@pytest.mark.parametrize("number", NON_FINITE)
+def test_a_number_beside_a_type_with_no_json_form_is_checked(test_domain, number):
+    class Stamp(ValueObject):
+        mark = Custom(Opaque)
+        x: float
+        reading: Reading | None = None
+
+    class Parcel(Aggregate):
+        stamp = ValueObjectField(Stamp, unique=True)
+        seal: Stamp | None = field(default=None, unique=True)
+
+    for element_cls in (Reading, Stamp, Parcel):
+        test_domain.register(element_cls)
+    test_domain.init(traverse=False)
+
+    finite = Stamp(mark=Opaque("a"), x=1.0, reading=Reading(x=1.0))
+    parcel = Parcel(stamp=finite, seal=finite)
+    assert parcel.stamp == parcel.seal == finite
+
+    for refused in (
+        Stamp(mark=Opaque("a"), x=number),
+        Stamp(mark=Opaque("a"), x=1.0, reading=Reading(x=number)),
+    ):
+        for field_name in ("stamp", "seal"):
+            with pytest.raises(ValidationError) as exc:
+                setattr(parcel, field_name, refused)
+            assert list(exc.value.messages) == [field_name]
+
+    repo = test_domain.repository_for(Parcel)
+    with pytest.raises(ValidationError) as exc:
+        repo._dao.update_all(
+            Q(id="none"),
+            {
+                "stamp__mark": Opaque("a"),
+                "stamp__x": number,
+                "stamp__reading": None,
+            },
+        )
+    assert list(exc.value.messages) == ["stamp"]
+
+
 class TestDigestColumnClash:
     def test_a_declared_field_raises(self, test_domain):
         class Listing(Aggregate):
