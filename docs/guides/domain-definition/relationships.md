@@ -332,8 +332,9 @@ it again, together with the entities it holds.
 A `HasOne` field follows the same rule. A new object that carries the stored
 entity's identity replaces the stored entity, also when you set the field to
 `None` first. The save deletes the stored entity and the entities enclosed in it,
-and then stores the new object with the entities you gave it. Assigning the stored
-object back before the save keeps its row and the entities enclosed in it.
+and then stores the new object with the entities you gave it. To keep an entity
+enclosed in the stored entity, pass it when you build the new object. Assigning the
+stored object back before the save keeps its row and the entities enclosed in it.
 
 ## Loading Behavior
 

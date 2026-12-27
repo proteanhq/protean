@@ -274,6 +274,51 @@ class TestHasOneUpdateStateTracking:
 
         _assert_stored(order, text="n2", tags=["t2"], stamp="s2", seals=["w1"])
 
+    @pytest.mark.parametrize("give_tag", ["add", "assign"])
+    @pytest.mark.parametrize("after_none", [False, True])
+    def test_unchanged_loaded_entities_given_to_the_replacement_are_stored(
+        self, order, give_tag, after_none
+    ):
+        note = order.note = Note(id=order.note.id, text="n2")
+        tag, stamp = note.tags[0], note.stamp
+        if give_tag == "add":
+            note.add_tags(tag)
+        else:
+            note.tags = [tag]
+        if after_none:
+            note.stamp = None
+        note.stamp = stamp
+        _save(order)
+
+        _assert_stored(order, text="n2", tags=["t1"], stamp="s1", seals=["w1"])
+
+        # The rows exist, so a later edit updates them.
+        note.tags[0].name, note.stamp.name = "t2", "s2"
+        _save(order)
+        _assert_stored(order, text="n2", tags=["t2"], stamp="s2", seals=["w1"])
+
+    def test_loaded_copies_given_to_the_replacement_are_stored(self, order):
+        copy = _load(order).note
+        order.note = Note(id=order.note.id, text="n2")
+        order.note.add_tags(list(copy.tags))
+        order.note.stamp = copy.stamp
+        _save(order)
+
+        _assert_stored(order, text="n2", tags=["t1"], stamp="s1", seals=["w1"])
+
+    def test_given_entities_are_stored_by_a_retry_after_rollback(self, order):
+        with pytest.raises(RuntimeError, match="roll back"):
+            with UnitOfWork():
+                note = order.note = Note(id=order.note.id, text="n2")
+                note.tags = list(note.tags)
+                note.stamp = note.stamp
+                _save(order)
+                raise RuntimeError("roll back")
+        _assert_stored(order, text="n1", tags=["t1"], stamp="s1", seals=["w1"])
+
+        _save(order)
+        _assert_stored(order, text="n2", tags=["t1"], stamp="s1", seals=["w1"])
+
     @pytest.mark.parametrize("from_copy", [False, True])
     def test_entities_carried_from_the_stored_child_stay_stored(self, order, from_copy):
         source = _load(order).note if from_copy else order.note
