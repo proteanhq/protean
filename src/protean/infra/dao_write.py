@@ -755,9 +755,8 @@ def _comparable(value: Any) -> Any:
     try:
         return unique_text(value)
     except (TypeError, ValueError):
-        # A ``Custom`` type with no ``to_dict()`` has no JSON form, and an
-        # ``int`` can have too many digits for text. The memory adapter stores
-        # both as they are.
+        # A ``Custom`` type can have no JSON form, and an ``int`` can have too
+        # many digits for text. The memory adapter stores both as they are.
         return unique_form(value)
 
 
@@ -881,32 +880,58 @@ def _text_key(key: Any) -> Any:
 
 
 def _numbers_from_text(annotation: Any, value: Any) -> Any:
-    """Return ``value`` with text such as ``"NaN"`` as a number wherever ``annotation`` names ``float`` or ``Decimal``."""
+    """Return ``value`` with number text, such as ``"NaN"``, as a ``float`` or a ``Decimal``.
+
+    ``annotation`` names the one number type, alone or with ``None``. The items
+    of a list, set, tuple or dict and the fields of a value object follow the
+    same rule. Text under any other annotation, such as ``Decimal | float``,
+    stays as it is.
+    """
+    annotation = _sole_type(annotation)
     if annotation in (float, Decimal):
         return _number_from_text(annotation, value)
-    if isinstance(value, dict) and hasattr(annotation, _FIELDS):
-        inner = getattr(annotation, _FIELDS)
-        return {
-            name: _numbers_from_text(_stored_annotation(inner.get(name)), item)
-            for name, item in value.items()
-        }
+    if isinstance(value, dict):
+        return _numbers_in_dict(annotation, value)
+    if isinstance(value, list):
+        return _numbers_in_list(annotation, value)
+    return value
+
+
+def _sole_type(annotation: Any) -> Any:
+    """Return ``X`` for ``Annotated[X, ...]`` and ``X | None``, else ``annotation``."""
     origin, args = get_origin(annotation), get_args(annotation)
-    if not args:
-        return value
     if origin is Annotated:
-        return _numbers_from_text(args[0], value)
+        return _sole_type(args[0])
     if origin in (Union, UnionType):
         members = [member for member in args if member is not NoneType]
         # A union such as ``Decimal | str`` can hold the text itself.
-        return _numbers_from_text(members[0], value) if len(members) == 1 else value
-    if isinstance(value, dict) and origin is dict:
+        if len(members) == 1:
+            return _sole_type(members[0])
+    return annotation
+
+
+def _numbers_in_dict(annotation: Any, value: dict[Any, Any]) -> dict[Any, Any]:
+    fields = getattr(annotation, _FIELDS, None)
+    if fields is not None:
+        return {
+            name: _numbers_from_text(_stored_annotation(fields.get(name)), item)
+            for name, item in value.items()
+        }
+    args = get_args(annotation)
+    if get_origin(annotation) is dict and args:
         return {key: _numbers_from_text(args[1], item) for key, item in value.items()}
-    if isinstance(value, list) and origin in (list, set, frozenset, tuple):
-        fixed = origin is tuple and args[-1] is not Ellipsis
-        item_types = args if fixed else args[:1] * len(value)
-        if len(item_types) == len(value):
-            return list(map(_numbers_from_text, item_types, value))
     return value
+
+
+def _numbers_in_list(annotation: Any, value: list[Any]) -> list[Any]:
+    origin, args = get_origin(annotation), get_args(annotation)
+    if not args or origin not in (list, set, frozenset, tuple):
+        return value
+    fixed = origin is tuple and args[-1] is not Ellipsis
+    item_types = args if fixed else args[:1] * len(value)
+    if len(item_types) != len(value):
+        return value
+    return list(map(_numbers_from_text, item_types, value))
 
 
 def _stored_annotation(field_obj: Any) -> Any:

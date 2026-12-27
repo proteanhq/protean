@@ -21,9 +21,9 @@ from protean.fields import (
     field,
 )
 from protean.fields import ValueObject as ValueObjectField
-from protean.fields.canonical_json import canonical_json
+from protean.fields.canonical_json import NonFiniteNumberError, canonical_json
 from protean.fields.resolved import json_form
-from protean.fields.unique_value import unique_digest, unique_text
+from protean.fields.unique_value import unique_digest, unique_form, unique_text
 from protean.utils.query import Q
 
 
@@ -182,6 +182,15 @@ class TestText:
     def test_a_decimal_that_is_not_finite_raises(self, value):
         with pytest.raises(ValueError):
             unique_text(D(value))
+
+    @pytest.mark.parametrize("number", NON_FINITE)
+    def test_a_set_with_a_float_that_is_not_finite_has_no_form(self, number):
+        with pytest.raises(NonFiniteNumberError):
+            unique_form([{number}])
+
+    def test_a_set_with_an_object_outside_json_has_no_form(self):
+        with pytest.raises(TypeError):
+            unique_form({object()})
 
     def test_the_json_form_of_a_decimal_is_unchanged(self):
         unique_text(D("10.50"))
@@ -509,6 +518,7 @@ class Sample(ValueObject):
     grid = Custom(list[list[D]] | None, default=None)
     pair = Custom(tuple[D, str] | None, default=None)
     loose = Custom(typing.Dict, default=None)  # noqa: UP006
+    either = Custom(D | str | None, default=None)
     plain: list[D] = field(default_factory=list)
     price: Price | None = None
 
@@ -525,6 +535,7 @@ SAMPLE_COLUMNS = {
     "sample__grid": [["1.5"]],
     "sample__pair": ["1.5", "NaN"],
     "sample__loose": {"a": "NaN"},
+    "sample__either": "NaN",
     "sample__plain": ["1.5"],
     "sample__price": {"amount": "1.5", "currency": "NaN"},
 }
@@ -566,6 +577,10 @@ def test_a_bulk_write_refuses_a_decimal_stored_as_text(test_domain, operation, c
 @pytest.mark.parametrize("label", ["a", "too long"])
 def test_a_bulk_write_accepts_the_text_nan_in_a_text_column(test_domain, label):
     assert bulk_write_sample(test_domain, "update_all", sample__label=label) == 0
+
+
+def test_a_bulk_write_accepts_a_tuple_of_the_wrong_length(test_domain):
+    assert bulk_write_sample(test_domain, "update_all", sample__pair=["1.5"]) == 0
 
 
 @pytest.mark.parametrize("number", NON_FINITE)

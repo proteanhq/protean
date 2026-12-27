@@ -29,7 +29,8 @@ def unique_form(value: Any) -> Any:
 
     Raises:
         NonFiniteNumberError: ``value`` holds a ``Decimal`` that is NaN or
-            infinite.
+            infinite, or a set that holds such a ``float`` at any depth.
+        TypeError: A set in ``value`` holds an object outside JSON.
     """
     token = UNIQUE_FORM.set(True)
     try:

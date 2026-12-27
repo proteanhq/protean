@@ -139,9 +139,16 @@ def test_a_class_with_no_json_form_is_refused_inside_another_type(
 
 
 @pytest.mark.sqlite
-def test_a_class_with_no_json_form_is_refused_in_a_list_of_value_objects(test_domain):
+@pytest.mark.parametrize(
+    "annotation",
+    [list[Seal], list[Seal] | None, dict[str, Seal]],
+    ids=["list", "optional-list", "dict"],
+)
+def test_a_class_with_no_json_form_is_refused_in_a_collection_of_value_objects(
+    test_domain, annotation
+):
     class Bundle(ValueObject):
-        seals: list[Seal]
+        seals: annotation
 
     class Parchment(Aggregate):
         bundle: Bundle = field(unique=True)

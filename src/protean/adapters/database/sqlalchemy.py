@@ -840,11 +840,12 @@ _JSON_FORM_TYPES = (
 
 
 def _refuse_undigested_types(element_cls: type) -> None:
-    """Refuse a unique value object that holds a ``Custom`` class with no JSON form.
+    """Refuse ``element_cls`` when a unique value object field holds a ``Custom`` class with no JSON form.
 
     Such a class is outside ``_JSON_FORM_TYPES`` and has neither ``to_dict()``
-    nor ``model_dump()``. The check also reads the items of a list, tuple, set
-    or dict, and the fields of each value object inside the value object.
+    nor ``model_dump()``. The check finds the class alone, in a union, or as an
+    item type of a list, tuple, set or dict. It reads the fields of a nested
+    value object, and of the value objects that a list or dict field holds.
 
     Raises:
         IncorrectUsageError: The error names the field and the type.
@@ -871,11 +872,8 @@ def _type_with_no_json_form(
         return None
     seen.add(value_object_cls)
     for name, field_obj in declared_fields(value_object_cls).items():
-        annotation = embedded_value_object_cls(field_obj) or getattr(
-            field_obj, "_python_type", None
-        )
         custom = getattr(field_obj, "field_kind", None) == "custom"
-        for python_type in _classes_in(annotation):
+        for python_type in _field_classes(field_obj):
             if issubclass(python_type, BaseValueObject):
                 nested = _type_with_no_json_form(python_type, seen)
                 if nested is not None:
@@ -883,6 +881,13 @@ def _type_with_no_json_form(
             elif custom and not _has_json_form(python_type):
                 return name, python_type
     return None
+
+
+def _field_classes(field_obj: typing.Any) -> Iterator[type]:
+    """Yield the value object class that ``field_obj`` embeds, or each class its annotation names."""
+    return _classes_in(
+        embedded_value_object_cls(field_obj) or getattr(field_obj, "_python_type", None)
+    )
 
 
 def _classes_in(annotation: typing.Any) -> Iterator[type]:
