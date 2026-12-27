@@ -46,7 +46,8 @@ protean schema generate --domain=my_app.domain --output=build
 Either `--domain` or `--ir` is required; they are mutually exclusive.
 
 **Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (null-first
-unions for [fields that accept `None`](#optional-fields), so optional fields default to `null`;
+unions for [optional fields and for required fields that accept `None`](#optional-fields),
+where only the optional fields default to `null`;
 `date`/`timestamp-millis` logical types, `String` identity fields as a plain
 `string`, the `uuid` logical type for a `uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that sets a
 positive `precision` no smaller than its `scale`; a `Dict` of scalar values is a
