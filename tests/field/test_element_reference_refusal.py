@@ -16,7 +16,7 @@ import sys
 from collections.abc import Callable
 from enum import Enum
 from types import ModuleType
-from typing import ClassVar, NewType, Optional
+from typing import Annotated, ClassVar, Literal, NewType, Optional
 
 import pytest
 
@@ -1034,6 +1034,10 @@ class TestQuotedNamesBesideAValueObjectField:
             " ClassVar[Buyer | None]",
             "Constant[Buyer | None]",
             "Constant['Buyer']",
+            "Constant[Buyer | Unknown]",
+            "'ClassVar[Buyer | Unknown]'",
+            "Choice['Buyer'] | Unknown",
+            "Noted[Address, 'Buyer'] | Unknown",
             "Buyer.Kind | None",
             "Buyer.Kind | Unknown",
             "Buyer.Missing | None",
@@ -1050,6 +1054,10 @@ class TestQuotedNamesBesideAValueObjectField:
             "class-variable-after-a-space",
             "class-variable-alias",
             "class-variable-alias-of-a-quoted-name",
+            "class-variable-alias-beside-an-unknown-name",
+            "quoted-class-variable-beside-an-unknown-name",
+            "literal-alias-beside-an-unknown-name",
+            "annotated-alias-beside-an-unknown-name",
             "class-nested-in-an-aggregate",
             "nested-class-beside-an-unknown-name",
             "missing-nested-class",
@@ -1318,6 +1326,8 @@ UNHASHABLE: dict = {}
 LaterNames = Optional["Buyer"]  # noqa: F821 - the name under test
 
 Constant = ClassVar
+Choice = Literal
+Noted = Annotated
 
 
 class RaisingOr:

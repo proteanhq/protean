@@ -919,7 +919,7 @@ def _elements_beside(
             continue
         seen.add(text)
         value = reader.evaluate(text)
-        parts = _references_in(text) if value is _UNRESOLVED else [value]
+        parts = _references_in(text, reader) if value is _UNRESOLVED else [value]
         for part in parts:
             found.extend(_elements_beside(part, reader, seen))
     return found
@@ -1036,9 +1036,13 @@ def _quoted_texts(annotation: Any) -> list[str]:
     return [text for arg in args for text in _quoted_texts(arg)]
 
 
-def _references_in(text: str) -> list[str]:
-    """Return each reference in the type expression ``text``, sorted, or none when ``text`` does not parse."""
-    collector = _ReferenceCollector()
+def _references_in(text: str, reader: _NamespaceReader) -> list[str]:
+    """Return each reference in the type expression ``text``, sorted, or none when ``text`` does not parse.
+
+    ``reader`` evaluates each generic, so an alias of ``ClassVar``, ``Literal``
+    or ``Annotated`` reads as the form it names.
+    """
+    collector = _ReferenceCollector(reader)
     try:
         # ``eval`` accepts leading spaces, and ``ast.parse`` refuses them.
         collector.visit(ast.parse(text.strip(), mode="eval"))
@@ -1098,7 +1102,14 @@ class _TypeNameCollector(ast.NodeVisitor):
 
 
 class _ReferenceCollector(_TypeNameCollector):
-    """Collect references in type positions: a name, a whole dotted name or a nested string."""
+    """Collect references in type positions: a name, a whole dotted name or a nested string.
+
+    The content of a ``ClassVar`` is left out.
+    """
+
+    def __init__(self, reader: _NamespaceReader) -> None:
+        super().__init__()
+        self._reader = reader
 
     @override
     def visit_Attribute(self, node: ast.Attribute) -> None:
@@ -1108,6 +1119,17 @@ class _ReferenceCollector(_TypeNameCollector):
     def visit_Constant(self, node: ast.Constant) -> None:
         if isinstance(node.value, str):
             self.names.add(node.value)
+
+    @override
+    def visit_Subscript(self, node: ast.Subscript) -> None:
+        form = self._reader.evaluate(ast.unparse(node.value))
+        if form is ClassVar or form is Literal:
+            return
+        if form is Annotated and isinstance(node.slice, ast.Tuple):
+            for written in node.slice.elts[:1]:
+                self.visit(written)
+            return
+        super().visit_Subscript(node)
 
 
 def _refresh_fields(cls: Any) -> None:
