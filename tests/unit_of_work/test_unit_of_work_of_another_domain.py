@@ -355,6 +355,22 @@ class TestARepositoryOfAnotherDomain:
                 with pytest.raises(TransactionError, match="'DomainB'.*'DomainA'"):
                     b.owner_cls(id="b1", name="b1")
 
+    @pytest.mark.parametrize("has_passport", [True, False])
+    def test_an_aggregate_given_its_child_entities_reads_no_children(
+        self, pair, has_passport
+    ):
+        a, b = pair
+
+        with a.domain.domain_context(), UnitOfWork():
+            with b.domain.domain_context():
+                passport = b.passport_cls(number="p1") if has_passport else None
+                owner = b.owner_cls(
+                    id="b1", pets=[b.pet_cls(name="rex")], passport=passport
+                )
+
+                assert [pet.name for pet in owner.pets] == ["rex"]
+                assert owner.passport is passport
+
     @pytest.mark.parametrize("operation", ["add", "get", "event_sourced_add"])
     def test_raises_under_the_first_domains_context(self, pair, operation):
         a, b = pair
