@@ -6,6 +6,8 @@ Conventions:
   module.
 - An optional field becomes a ``["null", <type>]`` union with ``"default": null``.
   Null comes first because Avro requires a union default to match the first branch.
+- A required field that accepts ``None`` becomes the same union with no default,
+  so data that lacks the field does not decode.
 - A ``String`` identity field maps to a plain ``string`` with no logical type,
   because an identifier can hold any string. Only a ``UUID`` field gets the
   ``uuid`` logical type.
@@ -22,7 +24,7 @@ from collections.abc import Callable, Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from protean.ir.generators.base import module_path, short_name
+from protean.ir.generators.base import has_null_branch, module_path, short_name
 from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
 from protean.ir.shared_types import resolve_shared_types
 
@@ -54,7 +56,7 @@ def _avro_name(element: dict[str, Any], fqn: str) -> str:
 
 
 def _scalar_avro_type(field: Mapping[str, Any]) -> Any:
-    """Return the Avro type of a scalar or auto IR field, without the optional union."""
+    """Return the Avro type of a scalar or auto IR field, without the ``null`` branch."""
     ir_type = field.get("type", "")
     # Avro's ``decimal`` logical type requires a positive precision no smaller
     # than the scale, so any other Decimal stays a string.
@@ -121,6 +123,9 @@ def _decimal_avro_default(default: Any, avro_type: Any) -> Any:
 
 def _required_field_default(field: Mapping[str, Any], avro_type: Any) -> Any:
     """Return the Avro default for a required IR field, or ``_NO_DEFAULT``."""
+    # A null default would let a reader fill a required field that the data lacks.
+    if field.get("nullable"):
+        return _NO_DEFAULT
     if "default" not in field or field["default"] == "<callable>":
         return _NO_DEFAULT
     if field.get("type") == "Decimal":
@@ -130,6 +135,9 @@ def _required_field_default(field: Mapping[str, Any], avro_type: Any) -> Any:
 
 def has_emittable_default(field: Mapping[str, Any]) -> bool:
     """Return whether the Avro schema gives a required ``field`` a default.
+
+    A ``nullable`` field gets none. A callable default is left out, and so is a
+    Decimal default that the field's Avro type cannot hold.
 
     The compatibility classifier calls this function. Its verdict then matches the
     schema this module generates.
@@ -146,7 +154,7 @@ def _field_to_avro_type(
     defined: set[str],
     import_path: ImportPath | None = None,
 ) -> Any:
-    """Return the Avro type of an IR field, without the optional union.
+    """Return the Avro type of an IR field, without the ``null`` branch.
 
     ``defined`` holds the record names this schema has already emitted. A repeated
     value object or entity reference is emitted by name, because Avro rejects a
@@ -238,19 +246,18 @@ def _build_avro_fields(
     result: list[dict[str, Any]] = []
     for fname, fspec in sorted(fields.items()):
         avro_type = _field_to_avro_type(fspec, all_elements, defined, import_path)
-        entry: dict[str, Any] = {"name": fname}
+        entry: dict[str, Any] = {
+            "name": fname,
+            "type": ["null", avro_type] if has_null_branch(fspec) else avro_type,
+        }
 
-        is_required = fspec.get("required") or fspec.get("identifier")
-
-        if is_required:
-            entry["type"] = avro_type
+        if fspec.get("required") or fspec.get("identifier"):
             default = _required_field_default(fspec, avro_type)
             if default is not _NO_DEFAULT:
                 entry["default"] = default
         else:
             # A null-first union can only default to null, so a non-null IR default
             # is dropped.
-            entry["type"] = ["null", avro_type]
             entry["default"] = None
 
         if fspec.get("description"):

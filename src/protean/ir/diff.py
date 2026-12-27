@@ -23,6 +23,7 @@ from protean.fields.resolved import GENERATED_UUID_TEXT_LENGTH
 from protean.ir.constants import IDENTITY_IR_TYPES
 from protean.ir.field_checks import FieldCheck, compare_field_checks
 from protean.ir.generators.avro import _field_to_avro_type, has_emittable_default
+from protean.ir.generators.base import has_null_branch
 from protean.ir.generators.protobuf import field_numbers
 from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
 from protean.ir.shared_types import resolve_shared_types
@@ -1351,9 +1352,8 @@ class CompatibilityChange:
     # ``backward_safe`` and ``forward_safe`` override the Avro safety that
     # ``_AVRO_CHANGE_SAFETY`` gives the change type. ``None`` means the table
     # default applies. An entry whose safety depends on the field sets them. An
-    # added required field sets ``backward_safe=False`` when Avro cannot emit the
-    # field's default. Avro cannot emit a callable default, or a Decimal default
-    # that the field's Avro decimal type cannot hold.
+    # added required field with a default sets ``backward_safe=False`` when
+    # ``has_emittable_default`` returns False for it.
     backward_safe: bool | None = None
     forward_safe: bool | None = None
     # The field the entry is about. Only the change types about one field set
@@ -1477,8 +1477,9 @@ class CompatibilityReport:
 
     breaking_changes: list[CompatibilityChange] = field(default_factory=list)
     safe_changes: list[CompatibilityChange] = field(default_factory=list)
-    # Unchanged fields whose generated Avro type differs from the one an older
-    # Protean wrote. They count only toward the Avro verdicts.
+    # Fields whose Avro type or ``null`` branch differs from the one an older
+    # Protean wrote, when neither list above reports the difference. They count
+    # only toward the Avro verdicts.
     avro_type_changes: list[CompatibilityChange] = field(default_factory=list)
 
     @property
@@ -1560,9 +1561,10 @@ def classify_changes(
 
     Returns:
         A report with every classified change in ``breaking_changes`` or
-        ``safe_changes``. A downgraded change carries ``mitigated_by``. An
-        unchanged field whose generated Avro type differs from the older one is
-        in ``avro_type_changes`` only.
+        ``safe_changes``. A downgraded change carries ``mitigated_by``. When
+        *left_ir* is older than schema v0.5.0 and *right_ir* is not,
+        ``avro_type_changes`` holds each field whose Avro type or ``null``
+        branch changed in a way that the other two lists do not report.
 
     Raises:
         ConfigurationError: A ``deprecated`` block in either IR is malformed,
@@ -1962,8 +1964,9 @@ def _rate_avro_types_of_older_ir(
     ``_VersionRules`` reads an older field in the form the newer IR records, so
     the report can miss a changed Avro type, or hold a type change for a field
     whose Avro type stays the same. A reported ``field_type_changed`` gets its
-    Avro safety from the two schemas. Any other field with another Avro type
-    goes in ``avro_type_changes``.
+    Avro safety from the two schemas. Any other field goes in
+    ``avro_type_changes`` when its Avro type differs, or when its ``null`` branch
+    differs and the report has no nullability change for it.
     """
     if rules.left_records_stored_form or not rules.right_records_stored_form:
         return
@@ -1972,6 +1975,11 @@ def _rate_avro_types_of_older_ir(
         for change in report.breaking_changes
         if change.change_type == "field_type_changed"
     }
+    nullability_rated = {
+        (change.element_fqn, change.field_name)
+        for change in [*report.breaking_changes, *report.safe_changes]
+        if change.change_type in {"field_made_nullable", "field_made_non_nullable"}
+    }
     left_elements = dict(iter_data_elements(_build_flat_elements(left_ir)))
     for fqn, right in iter_data_elements(_build_flat_elements(right_ir)):
         left_fields = left_elements.get(fqn, {}).get("fields", {})
@@ -1979,9 +1987,9 @@ def _rate_avro_types_of_older_ir(
             old, new = left_fields[old_name], right["fields"][new_name]
             change = reported.get((fqn, old_name))
             if change is None:
-                old_type, new_type = _older_avro_type(old), _avro_type(new)
-                # The report already rates a changed precision or scale.
-                if old_type == new_type or old.get("type") == "Decimal":
+                if not _has_unrated_avro_change(
+                    old, new, nullability_rated=(fqn, old_name) in nullability_rated
+                ):
                     continue
                 change = CompatibilityChange(
                     severity="safe",
@@ -1989,8 +1997,7 @@ def _rate_avro_types_of_older_ir(
                     change_type="field_type_changed",
                     message=(
                         f"Field '{new_name}' Avro type changed from "
-                        f"{_avro_type_text(old_type)} to "
-                        f"{_avro_type_text(new_type)} in "
+                        f"{_avro_change_text(old, new)} in "
                         f"{right['element_type']} '{fqn}'"
                     ),
                     field_name=new_name,
@@ -2001,17 +2008,35 @@ def _rate_avro_types_of_older_ir(
             )
 
 
+def _has_unrated_avro_change(
+    old: dict[str, Any], new: dict[str, Any], *, nullability_rated: bool
+) -> bool:
+    """Return whether the older and the newer Avro schema type a field differently.
+
+    A difference that the report already rates does not count.
+    """
+    if not nullability_rated and _older_has_null_branch(old) != has_null_branch(new):
+        return True
+    # The report already rates a changed precision or scale.
+    return old.get("type") != "Decimal" and _older_avro_type(old) != _avro_type(new)
+
+
+def _older_has_null_branch(field: Mapping[str, Any]) -> bool:
+    """Return whether the schema that Protean 0.18 wrote gives *field* a ``null`` branch."""
+    return not _is_avro_required(field)
+
+
 def _older_field_avro_safety(
     old: dict[str, Any], new: dict[str, Any], *, renamed: bool
 ) -> tuple[bool, bool]:
     """Return ``(backward_safe, forward_safe)`` for a field of an older IR and its newer form."""
     same_type = _older_avro_type(old) == _avro_type(new)
-    old_required, new_required = _is_avro_required(old), _is_avro_required(new)
-    backward = same_type and (old_required or not new_required)
+    old_null, new_null = _older_has_null_branch(old), has_null_branch(new)
+    backward = same_type and (new_null or not old_null)
     if renamed:
         # An old reader finds no field of the old name, so it needs a default.
         return backward, _absence_is_readable(old)
-    return backward, same_type and (new_required or not old_required)
+    return backward, same_type and (old_null or not new_null)
 
 
 def _kept_fields(left: dict[str, Any], right: dict[str, Any]) -> dict[str, str]:
@@ -2025,7 +2050,7 @@ def _avro_type(field: dict[str, Any]) -> Any:
     """Return the Avro type that decides whether a reader can decode the field.
 
     A reader ignores every logical type but ``decimal`` when it matches two types.
-    The type leaves out the ``null`` branch of an optional field.
+    The type leaves out the ``null`` branch.
     """
     return _without_logical_type(_field_to_avro_type(field, {}, set()))
 
@@ -2050,14 +2075,28 @@ def _older_avro_type(field: dict[str, Any]) -> Any:
     return _avro_type(field)
 
 
+def _avro_change_text(old: dict[str, Any], new: dict[str, Any]) -> str:
+    """Word a changed Avro type, with the ``null`` branch when only one side has it."""
+    old_type, new_type = _older_avro_type(old), _avro_type(new)
+    old_null, new_null = _older_has_null_branch(old), has_null_branch(new)
+    if old_null and not new_null:
+        old_type = ["null", old_type]
+    elif new_null and not old_null:
+        new_type = ["null", new_type]
+    return f"{_avro_type_text(old_type)} to {_avro_type_text(new_type)}"
+
+
 def _avro_type_text(avro_type: Any) -> str:
-    if isinstance(avro_type, dict):
+    if isinstance(avro_type, dict | list):
         return f"'{json.dumps(avro_type)}'"
     return f"'{avro_type}'"
 
 
 def _is_avro_required(field: Mapping[str, Any]) -> bool:
-    """Return whether the Avro type of *field* has no ``null`` branch."""
+    """Return whether the Avro schema treats *field* as required.
+
+    Avro data can lack a required field only when the schema gives it a default.
+    """
     return bool(field.get("required") or field.get("identifier"))
 
 
@@ -2519,11 +2558,7 @@ def _detect_field_renames(
 
 
 def _has_static_default(field: Mapping[str, Any]) -> bool:
-    """Return whether *field* carries a default Avro can emit as a schema default.
-
-    A callable default (the ``<callable>`` IR sentinel) is not emittable, and
-    neither is a Decimal default the field's Avro decimal type cannot hold.
-    """
+    """Return whether the Avro schema gives a required *field* a default."""
     return has_emittable_default(field)
 
 
@@ -2538,9 +2573,8 @@ def _removal_forward_safe(old_field: Mapping[str, Any]) -> bool:
 def _absence_is_readable(field: Mapping[str, Any]) -> bool:
     """Return whether an Avro reader can decode data that lacks *field*.
 
-    The field must be optional or carry a static default. Avro encodes
-    identifier fields as required (see ``generators/avro.py``). The function
-    counts them as required too.
+    The field must be optional, or have a default in its Avro schema. An
+    identifier counts as required, as it does in that schema.
     """
     return not _is_avro_required(field) or _has_static_default(field)
 
@@ -2621,6 +2655,9 @@ def _classify_renamed_fields(
                 subject.fqn,
                 subject.element_type,
                 report,
+                # ``old_field`` can hold the new field's ``nullable``, which hides
+                # the default that the old schema wrote.
+                forward_safe=_removal_forward_safe(removed[old_name]),
             )
         pair = _FieldPair(old_name, new_name, old_field, new_field)
         _classify_field_checks(pair, subject, report, comparison)
@@ -2887,8 +2924,13 @@ def _classify_field_rename(
     fqn: str,
     element_type: str,
     report: CompatibilityReport,
+    *,
+    forward_safe: bool,
 ) -> None:
-    """Record a declared rename as breaking when its shape changed, else as safe."""
+    """Record a declared rename as breaking when its shape changed, else as safe.
+
+    *forward_safe* states whether an old Avro reader can fill the absent old name.
+    """
     change = _field_change_kind(old_field, new_field)
     detail = _rename_change_detail(change, old_field, new_field)
     if detail is not None:
@@ -2902,6 +2944,9 @@ def _classify_field_rename(
                     f"in {element_type} '{fqn}'"
                 ),
                 field_name=old_name,
+                # ``_AVRO_CHANGE_SAFETY`` rates the change of shape alone. An old
+                # reader also has to fill the absent old name.
+                forward_safe=None if forward_safe else False,
             )
         )
         return
@@ -2915,9 +2960,7 @@ def _classify_field_rename(
                 f"Field '{old_name}' renamed to '{new_name}' in {element_type} '{fqn}'"
             ),
             # The rename is backward-safe through the emitted Avro ``aliases``.
-            # It is forward-safe only when the old field was optional or
-            # defaulted. An old reader can then fill the absent old name.
-            forward_safe=_removal_forward_safe(old_field),
+            forward_safe=forward_safe,
         )
     )
     if change == "decimal_widened":
@@ -2952,9 +2995,8 @@ def _field_addition_change(
                 f"Required field '{field_name}' added to {element_type} "
                 f"'{fqn}' with a default value"
             ),
-            # A default Avro cannot emit (a callable, or a Decimal the Avro
-            # decimal type cannot hold) leaves a new reader no value for old
-            # data missing the field, so the change is not backward-safe.
+            # When the Avro schema gives the field no default, a new reader has
+            # no value for old data that lacks the field.
             backward_safe=_has_static_default(field_dict),
         )
     return CompatibilityChange(

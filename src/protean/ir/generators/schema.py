@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 from urllib.parse import quote
 
+from protean.ir.generators.base import has_null_branch
 from protean.ir.shared_types import resolve_shared_types
 
 # A Decimal value travels in a JSON payload as str(Decimal), which switches
@@ -263,20 +264,19 @@ def _build_properties(
     required: list[str] = []
 
     for fname, fspec in sorted(fields.items()):
-        is_required = fspec.get("required") or fspec.get("identifier")
-        if is_required:
+        if fspec.get("required") or fspec.get("identifier"):
             required.append(fname)
-        properties[fname] = _property_schema(fspec, bool(is_required), ref_path)
+        properties[fname] = _property_schema(fspec, ref_path)
 
     return properties, sorted(required)
 
 
 def _property_schema(
-    fspec: dict[str, Any], is_required: bool, ref_path: RefPath | None = None
+    fspec: dict[str, Any], ref_path: RefPath | None = None
 ) -> dict[str, Any]:
     """Return one field's property schema, with its description and default."""
     prop_schema = _field_to_schema(fspec, ref_path)
-    if not is_required:
+    if has_null_branch(fspec):
         prop_schema = _wrap_optional(prop_schema)
 
     if fspec.get("description"):
@@ -393,10 +393,11 @@ def generate_element_schema(
 ) -> dict[str, Any]:
     """Return the JSON Schema (Draft 2020-12) of one IR element, with ``x-protean-*`` extensions.
 
-    The schema of an optional field is wrapped in ``anyOf`` with
-    ``{"type": "null"}``. A referenced value object or entity goes in
-    ``$defs`` under its fully qualified name (FQN). The field that refers to
-    it holds a ``$ref`` to that entry. Every dict key in the output is sorted.
+    The schema of an optional field, and of a required field that accepts
+    ``None``, is wrapped in ``anyOf`` with ``{"type": "null"}``. A referenced
+    value object or entity goes in ``$defs`` under its fully qualified name
+    (FQN). The field that refers to it holds a ``$ref`` to that entry. Every
+    dict key in the output is sorted.
 
     Args:
         element: The IR of an aggregate, entity, value object, command, event

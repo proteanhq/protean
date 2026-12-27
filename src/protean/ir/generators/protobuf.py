@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from protean._deprecation import warn_from_registry
-from protean.ir.generators.base import module_path, short_name
+from protean.ir.generators.base import has_null_branch, module_path, short_name
 from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
 from protean.ir.shared_types import resolve_shared_types
 
@@ -98,18 +98,17 @@ def _message_body(
     for fname, fspec in sorted(fields.items()):
         number = numbers[fname]
         proto_type, repeated = _field_proto_type(fspec, resolve, referenced)
-        is_required = fspec.get("required") or fspec.get("identifier")
 
-        # A map field cannot carry a label. A repeated field never takes
-        # ``optional``, because an empty list already models absence.
+        # A map field cannot carry a label, and proto3 rejects ``optional`` on a
+        # repeated field.
         if proto_type.startswith("map<"):
             label = ""
         elif repeated:
             label = "repeated "
-        elif is_required:
-            label = ""
-        else:
+        elif has_null_branch(fspec):
             label = "optional "
+        else:
+            label = ""
 
         lines.append(f"  {label}{proto_type} {fname} = {number};")
     lines.append("}")
@@ -256,9 +255,10 @@ def generate_proto_schema(
     defines a hidden entry message for each map field of the main message. A
     nested target with the same name as one of those gets trailing underscores.
 
-    An optional field takes the proto3 ``optional`` label, which gives it
-    explicit presence. List, has-many and value-object-list fields take
-    ``repeated``. Date and DateTime fields map to
+    An optional field, and a required field that accepts ``None``, takes the
+    proto3 ``optional`` label, which gives it explicit presence. List, set,
+    has-many and value-object-list fields take ``repeated`` in its place, and a
+    map field takes no label. Date and DateTime fields map to
     ``.google.protobuf.Timestamp``. The leading dot stops a package with a
     ``google`` part from shadowing it. The field numbers come from
     :func:`field_numbers`. The output is deterministic and sorted.

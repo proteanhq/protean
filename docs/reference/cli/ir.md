@@ -204,14 +204,16 @@ generate --format avro` emits:
 | `FULL` | Both `BACKWARD` and `FORWARD` |
 | `NONE` | Neither |
 
-Adding an optional field (or a required field with a static default) is `FULL`;
-adding a required field without a default is not `BACKWARD`; removing a required
-field is not `FORWARD`; a type change is `NONE`. A declared rename is `BACKWARD`
-(the emitted schema carries Avro `aliases`), or `FULL` when the old field was
-optional or carried a static default. A declared rename of a field that also
-stops accepting `None` is `FORWARD`. Visibility flips, moved Protobuf field
-numbers (`field_number_changed`), field checks, validators and invariants do not
-change Avro bytes, so the verdict ignores them. A public-to-internal flip, a
+Adding an optional field (or a required field whose Avro schema has a default) is
+`FULL`; adding a required field whose Avro schema has no default is not
+`BACKWARD`, and removing one is not `FORWARD`; a type change is `NONE`. A declared
+rename with no other change to the field is `BACKWARD` (the emitted schema carries
+Avro `aliases`), or `FULL` when the old field was optional or had a default in its
+Avro schema. A declared rename of a field that also stops accepting `None` is
+`FORWARD` when the old field was optional, and `NONE` when it was required.
+Visibility flips, moved Protobuf field numbers
+(`field_number_changed`), field checks, validators and invariants do not change
+Avro bytes, so the verdict ignores them. A public-to-internal flip, a
 moved field number, a stricter field check or an added invariant can still be
 breaking. The [compatibility reference](../compatibility/index.md) lists the
 elements each rule covers and the changes an upcaster makes safe. So the verdict
@@ -238,8 +240,10 @@ not what a registry alone would conclude.
 The top-level verdict is the domain-wide intersection (the conservative worst
 case). In `--format json`, the `compatibility` block also carries
 `avro_verdicts` (a per-element breakdown, since Avro compatibility is
-per-subject), the full classified report, and `avro_type_changes` (each field
-whose Avro type changed with no `field_type_changed` in the classified report).
+per-subject), the full classified report, and `avro_type_changes`. When the left IR
+is older than schema v0.5.0 and the right IR is not, `avro_type_changes` lists each
+field whose Avro type or `null` branch changed in a way the classified report does
+not list. For any other pair of IRs, it is empty.
 The verdict covers the classified schema changes and `avro_type_changes`; it is
 informational. The exit code is still governed by
 `[compatibility] strictness` and the breaking-change classification.
