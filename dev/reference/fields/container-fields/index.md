@@ -350,13 +350,13 @@ Canonical JSON text has no spelling for NaN or infinity. A `set[float]` field ac
 
 A database stores the set as a list, in the column a `list[T]` field takes:
 
-| Database         | Column                                                                                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PostgreSQL       | `ARRAY` of the item type, or `JSON` when the item's [serializer](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#collections) returns a `dict` or a `list` |
-| SQLite and MySQL | `JSON`                                                                                                                                                                    |
-| MariaDB          | `LONGTEXT` holding JSON                                                                                                                                                   |
-| SQL Server       | `NVARCHAR` holding JSON                                                                                                                                                   |
-| Elasticsearch    | the dynamic mapping                                                                                                                                                       |
+| Database         | Column                                                                                                                                                                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PostgreSQL       | `ARRAY` of the item type, or `JSON` when the item's [serializer](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#collections) returns a `dict` or a `list`                                                                                                |
+| SQLite and MySQL | `JSON`                                                                                                                                                                                                                                                                   |
+| MariaDB          | `LONGTEXT` holding JSON                                                                                                                                                                                                                                                  |
+| SQL Server       | `NVARCHAR` holding JSON                                                                                                                                                                                                                                                  |
+| Elasticsearch    | `text` with a `wildcard` sub-field named `keyword` for `str`, `uuid.UUID`, `str`-valued Enum or `str` choice items, or the dynamic mapping for other items. See [Field Mapping](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping) |
 
 The stored list holds the items in sorted order, whatever order the set was built in. Items that do not compare with each other are sorted by their `repr`. A `-0.0` item is stored as `0.0`, because the two are equal. The field loads the list back as a `set`.
 

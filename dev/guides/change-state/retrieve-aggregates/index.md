@@ -247,7 +247,7 @@ SQLite, MySQL, MariaDB and SQL Server store a list, a set or a `Dict` as JSON. O
 - **SQLite, MariaDB and SQL Server**: These databases compare the JSON text. A dict does not match a stored dict with the same keys in another order, in a `Dict` field or inside a list. `[1, 2]` does not match a `list[float]` field that holds `[1.0, 2.0]`.
 - **SQLite, MySQL, MariaDB and SQL Server**: `Decimal("10.5")` does not match a stored `Decimal("10.50")`. Inside a dict, a `datetime` does not match the same instant stored with another UTC offset.
 
-`exact` and `in` on a list or set field raise `IncorrectUsageError` for a single item, such as `tags="a"` or `tags__in=["a", "b"]`. To match one item on the memory, PostgreSQL and Elasticsearch adapters, use `tags__any="a"`. The field must hold single values of a declared type, such as `list[str]`. `exact` also takes `None` or an `F` column reference on the databases that can compare them.
+`exact` and `in` on a list or set field raise `IncorrectUsageError` for a single item, such as `tags="a"` or `tags__in=["a", "b"]`. To match one item on the memory, PostgreSQL and Elasticsearch adapters, use `tags__contains=["a"]`. The field must hold single values of a declared type, such as `list[str]`. `exact` also takes `None` or an `F` column reference on the databases that can compare them.
 
 Two databases refuse some of these filters with `NotImplementedError`:
 
@@ -256,7 +256,9 @@ Two databases refuse some of these filters with `NotImplementedError`:
 
 On a list with no item type, such as `List()` or `list[Any]`, `any`, `overlap` and `contains` raise `NotImplementedError` on every adapter. They also raise it on a list or set whose [serializer](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#collections) returns a `dict` or a `list` for each item. On any other list that declares its item type, such as `list[str]`, the memory, PostgreSQL and Elasticsearch adapters compare the items. SQLite, MySQL, MariaDB and SQL Server store a list or set as JSON text. On these databases, `contains`, `any` and `overlap` on a list or set field raise `NotImplementedError`.
 
-`tags__contains=["a", "b"]` matches a row whose `tags` holds both `"a"` and `"b"`. On every adapter, `contains` on a list or set field raises `IncorrectUsageError` for an empty list, a list that holds a list or `None`, and a value that is not a list, a tuple or an `F` column reference, such as `tags__contains="a"`. To match one item, pass a one-item list or use `tags__any="a"`.
+`tags__contains=["a", "b"]` matches a row whose `tags` holds both `"a"` and `"b"`. On every adapter, `contains` on a list or set field raises `IncorrectUsageError` for an empty list, a list that holds a list or `None`, and a value that is not a list, a tuple or an `F` column reference, such as `tags__contains="a"`. To match one item, pass a one-item list.
+
+On Elasticsearch, a list or set of strings maps to `text` by default. On that mapping, `any` and `overlap` compare each given value with single lowercase words. They miss an item such as `"Urgent"` or `"2026-01-01"`, and `contains` matches it. The [Elasticsearch adapter page](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#field-mapping) lists the item types this applies to.
 
 ```
 In [1]: repository.query.filter(name__contains="Doe").all().total

@@ -6582,19 +6582,19 @@ aggregate. Each Protean field type is mapped to an appropriate
 <td>Holds the whole number of microseconds</td>
 </tr>
 <tr>
-<td><code>Dict</code></td>
-<td><em>(dynamic)</em></td>
-<td>Uses ES dynamic mapping</td>
+<td><code>List</code>, annotated <code>list[T]</code> or <code>set[T]</code>, with <code>str</code>, <code>uuid.UUID</code>, <code>str</code>-valued Enum or <code>str</code> choice items</td>
+<td><code>text</code> with a <code>wildcard</code> sub-field named <code>keyword</code></td>
+<td><code>contains</code> reads the sub-field and matches an item of any length. The document holds a set as a list</td>
 </tr>
 <tr>
-<td><code>List</code></td>
+<td>Any other <code>List</code>, <code>list[T]</code> or <code>set[T]</code></td>
 <td><em>(dynamic)</em></td>
-<td>Uses ES dynamic mapping</td>
+<td>Uses ES dynamic mapping. The document holds a set as a list</td>
 </tr>
 <tr>
-<td>annotated <code>set[T]</code></td>
+<td><code>Dict</code> or annotated <code>dict</code></td>
 <td><em>(dynamic)</em></td>
-<td>Holds the set as a list</td>
+<td>Uses ES dynamic mapping</td>
 </tr>
 <tr>
 <td><code>ValueObjectList</code></td>
@@ -6615,6 +6615,23 @@ reads the sub-field, except <code>isnull</code>. An <code>order_by</code> on the
 sub-field, in code point order, as <code>keyword</code> does. Identifier fields always map to <code>keyword</code>. A string field with <code>choices</code>,
 such as <code>Text(choices=...)</code> or a <code>Status</code> over an Enum with <code>str</code> values, also
 maps to <code>keyword</code>.</p>
+<p>On a list or set field that maps to <code>text</code>, <code>contains</code> reads the <code>wildcard</code>
+sub-field and compares whole items. <code>exact</code> and <code>in</code>
+<a href="#limitations">raise an error</a>. Every other lookup, and <code>order_by</code>, reads the
+<code>text</code> field. Elasticsearch splits each item of a <code>text</code> field into lowercase
+words:</p>
+<ul>
+<li><code>any</code> and <code>overlap</code> compare each given value with single words. They miss an
+  item such as <code>"Urgent"</code>, <code>"in-progress"</code> or <code>"2026-01-01"</code>, and every
+  <code>uuid.UUID</code> item. Use <code>contains</code> to match these items.</li>
+<li><code>gt</code>, <code>gte</code>, <code>lt</code> and <code>lte</code> compare the given value with single words. On the
+  item <code>"2026-03-03"</code>, <code>gt="2026-02-01"</code> does not match and <code>lt="2026-02-01"</code>
+  does.</li>
+<li><code>order_by</code> raises <code>DatabaseError</code>.</li>
+</ul>
+<p>To compare whole items in these lookups and in <code>order_by</code>, map the field to
+<code>Keyword()</code> in a <a href="#custom-elasticsearch-model">custom model</a>. A save then raises
+<code>DatabaseError</code> for an item over 32766 bytes.</p>
 <p>A <code>list</code>, <code>set</code> or <code>dict</code> of <code>Decimal</code> holds the same text for each value. A
 saved <code>Decimal("1.10")</code> loads as <code>Decimal("1.1")</code>. The two are equal. An untyped
 <code>List()</code> loads the text <code>"1.1"</code> as a <code>str</code>. When you load an aggregate, a field
@@ -6635,9 +6652,9 @@ a JSON object. A <code>Decimal</code> in that object keeps the text of <code>str
   and compares about 16 significant digits.</li>
 <li><code>startswith</code> and the other text lookups read the stored text, so
   <code>startswith=Decimal("1.0")</code> finds every text that starts with <code>1</code>.</li>
-<li>By default, Elasticsearch gives the items of a list or set a <code>.keyword</code>
-  sub-field that leaves out a text longer than 256 characters. <code>any</code>, <code>overlap</code>
-  and <code>contains</code> do not find such an item. To find it, map the list or set to
+<li>By default, Elasticsearch gives the items of a list or set of <code>Decimal</code> a
+  <code>.keyword</code> sub-field that leaves out a text longer than 256 characters. <code>any</code>,
+  <code>overlap</code> and <code>contains</code> do not find such an item. To find it, map the field to
   <code>Keyword()</code> in a <a href="#custom-elasticsearch-model">custom model</a>.</li>
 <li>An index that first stored the list or set as JSON numbers maps its items to
   <code>float</code>. <code>any</code>, <code>overlap</code> and <code>contains</code> compare about 7 significant digits
@@ -6665,6 +6682,10 @@ index, then reindex the data, to get the <code>text</code> mapping.</p>
 rows and raise no error. A <code>filter</code> that sorts on the field drops the
 sort. <code>delete_top</code> with the field as its sort key raises
 <code>DatabaseError</code>.</p>
+<p>An existing index does not get the <code>wildcard</code> sub-field of a list or set
+field either. Until you recreate the index and reindex the data, <code>contains</code>
+can miss an item, and a save can fail. See
+<a href="../../../migration/v0-19/#contains-on-a-list-field-takes-a-list">the 0.19 migration guide</a>.</p>
 <p>For an index with a <code>timedelta</code> or set field that Protean 0.18 created, see the
 <a href="../../../migration/v0-19/#time-timedelta-and-set-fields-get-columns-of-their-own-type">0.19 migration guide</a>.</p>
 </div>
@@ -6746,8 +6767,8 @@ it has no such sub-field.</p>
   <code>IncorrectUsageError</code> for a single item and <code>NotImplementedError</code> for any
   other value, <code>None</code> included. Elasticsearch indexes the items of an array and
   keeps neither their order nor their duplicates. On a field that holds single
-  values of a declared type, such as <code>list[str]</code>, use <code>any</code> or <code>overlap</code> to
-  match items.</li>
+  values of a declared type, such as <code>list[str]</code>, use <code>contains</code> to match
+  items.</li>
 <li><strong>No Raw Queries</strong>: The <code>raw()</code> method is not supported. Use the
   Elasticsearch DSL directly if you need advanced query features.</li>
 <li><strong>Requires Running Service</strong>: Elasticsearch must be installed and running.

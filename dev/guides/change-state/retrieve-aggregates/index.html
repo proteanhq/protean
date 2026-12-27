@@ -5852,10 +5852,10 @@ calls equal:</p>
 </ul>
 <p><code>exact</code> and <code>in</code> on a list or set field raise <code>IncorrectUsageError</code> for a
 single item, such as <code>tags="a"</code> or <code>tags__in=["a", "b"]</code>. To match one item on
-the memory, PostgreSQL and Elasticsearch adapters, use <code>tags__any="a"</code>. The
-field must hold single values of a declared type, such as <code>list[str]</code>. <code>exact</code>
-also takes <code>None</code> or an <code>F</code> column reference on the databases that can compare
-them.</p>
+the memory, PostgreSQL and Elasticsearch adapters, use
+<code>tags__contains=["a"]</code>. The field must hold single values of a declared type,
+such as <code>list[str]</code>. <code>exact</code> also takes <code>None</code> or an <code>F</code> column reference on
+the databases that can compare them.</p>
 <p>Two databases refuse some of these filters with <code>NotImplementedError</code>:</p>
 <ul>
 <li><strong>Elasticsearch</strong>: It refuses <code>exact</code> and <code>in</code> on every list or set field, for
@@ -5879,8 +5879,13 @@ store a list or set as JSON text. On these databases, <code>contains</code>, <co
 <code>"b"</code>. On every adapter, <code>contains</code> on a list or set field raises
 <code>IncorrectUsageError</code> for an empty list, a list that holds a list or <code>None</code>,
 and a value that is not a list, a tuple or an <code>F</code> column reference, such as
-<code>tags__contains="a"</code>. To match one item, pass a one-item list or use
-<code>tags__any="a"</code>.</p>
+<code>tags__contains="a"</code>. To match one item, pass a one-item list.</p>
+<p>On Elasticsearch, a list or set of strings maps to <code>text</code> by default. On that
+mapping, <code>any</code> and <code>overlap</code> compare each given value with single lowercase
+words. They miss an item such as <code>"Urgent"</code> or <code>"2026-01-01"</code>, and <code>contains</code>
+matches it. The
+<a href="../../../reference/adapters/database/elasticsearch/#field-mapping">Elasticsearch adapter page</a>
+lists the item types this applies to.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>repository.query.filter<span class="o">(</span><span class="nv">name__contains</span><span class="o">=</span><span class="s2">"Doe"</span><span class="o">)</span>.all<span class="o">()</span>.total
 Out<span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="m">5</span>
 

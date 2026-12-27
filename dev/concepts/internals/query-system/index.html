@@ -4305,8 +4305,10 @@ cross-adapter conformance suites exercise them under <code>tests/conformance/dat
 whose array field shares an element with the given values. SQLAlchemy maps them
 to native array operators (<code>= ANY(...)</code> and <code>&amp;&amp;</code>), so they need a backend with
 array columns such as PostgreSQL. Elasticsearch renders both as a <code>terms</code>
-query, because its fields are natively multivalued. On a list or set of
-<code>Decimal</code>, it combines a <code>terms</code> query on the <code>.keyword</code> sub-field with one on
+query, because its fields are natively multivalued. On a list or set field that
+Protean maps to <code>text</code>, such as <code>list[str]</code>, the query compares each value with
+single lowercase words, so it misses an item such as <code>"Urgent"</code>. On a list or
+set of <code>Decimal</code>, it combines a <code>terms</code> query on the <code>.keyword</code> sub-field with one on
 the field itself, for an index that has no such sub-field. When a custom model
 declares the field as analyzed text, such as <code>Text</code>, it queries the <code>.keyword</code>
 sub-field only. The in-memory store compares elements by equality without
@@ -4341,8 +4343,11 @@ column.</p>
 every item in the given list. The query layer also accepts a tuple or an <code>F</code>
 column reference. It raises <code>IncorrectUsageError</code> for any other value, and for
 a list, tuple or set on a <code>str</code> field. PostgreSQL runs <code>contains</code> as <code>@&gt;</code>.
-Elasticsearch runs one <code>term</code> query per item on the <code>.keyword</code> sub-field of a
-string item. For a <code>Decimal</code> item, it runs the combined query that <code>any</code> uses.
+Elasticsearch runs one query per item. For a <code>Decimal</code> item, it runs the
+combined query that <code>any</code> uses. For any other item, the query reads the
+<code>.keyword</code> sub-field when Protean maps the field as <code>text</code>, or when a custom
+model written as a plain class defines the field as <code>Text</code>. Otherwise the query
+reads the field itself.
 The in-memory store compares items by equality. Every SQL database
 except PostgreSQL stores a list or set as JSON text. On these databases the
 SQLAlchemy lookups raise <code>NotImplementedError</code> for <code>contains</code>, <code>any</code> and

@@ -4377,7 +4377,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#elasticsearch" class="md-nav__link">
+  <a href="#reindex-an-elasticsearch-index" class="md-nav__link">
     <span class="md-ellipsis">
       
         Elasticsearch
@@ -8150,7 +8150,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#elasticsearch" class="md-nav__link">
+  <a href="#reindex-an-elasticsearch-index" class="md-nav__link">
     <span class="md-ellipsis">
       
         Elasticsearch
@@ -12343,7 +12343,7 @@ Elasticsearch, which keeps <code>keyword</code>:</p>
 <td><code>set[T]</code></td>
 <td>Elasticsearch</td>
 <td><code>keyword</code></td>
-<td>dynamic</td>
+<td><code>text</code> with a <code>wildcard</code> sub-field named <code>keyword</code> for <code>str</code>, <code>uuid.UUID</code>, <code>str</code>-valued Enum or <code>str</code> choice items, and dynamic for other items</td>
 <td>None, every save failed</td>
 </tr>
 </tbody>
@@ -12553,7 +12553,7 @@ changes. Edit the migration before you run <code>protean db upgrade</code>:</p>
   <code>timedelta</code> columns from this migration and from each later one. The calls
   replace <code>09:30:00</code> with the number 9, and the row then fails to load.</li>
 </ul>
-<h4 id="elasticsearch">Elasticsearch</h4>
+<h4 id="reindex-an-elasticsearch-index">Elasticsearch</h4>
 <p>Elasticsearch cannot change a field's type in place. In these commands, the
 index is <code>slot</code> and the server is <code>localhost:9200</code>.</p>
 <ol>
@@ -12754,6 +12754,12 @@ on a list or set field now raise <code>NotImplementedError</code>. On SQLite, <c
 <code>overlap</code> raised <code>AttributeError</code> before.</p>
 <p><code>contains</code> on a string field keeps its substring match on every adapter. A
 list, tuple or set value on a string field now raises <code>IncorrectUsageError</code>.</p>
+<p>On Elasticsearch, a list or set field now maps to <code>text</code> with a <code>wildcard</code>
+sub-field named <code>keyword</code> when its items are <code>str</code>, <code>uuid.UUID</code>, members of an
+Enum whose values are all <code>str</code>, or <code>str</code> choices. Elasticsearch used to choose
+the mapping of such a list field from the first item it stored. Protean 0.18
+mapped a set field to <code>keyword</code>. <code>contains</code> reads the sub-field and matches an
+item of any length.</p>
 <h3 id="who-is-affected_13">Who is affected</h3>
 <ul>
 <li><strong>A filter that passes one item to <code>contains</code> on a list or set field</strong>: The
@@ -12763,19 +12769,58 @@ list, tuple or set value on a string field now raises <code>IncorrectUsageError<
 <li><strong>A filter with <code>contains</code>, <code>any</code> or <code>overlap</code> on a list or set field on
   SQLite, MySQL, MariaDB or SQL Server</strong>: The filter raises
   <code>NotImplementedError</code>.</li>
+<li><strong>An existing Elasticsearch index with an item longer than 256 characters in
+  a list field that now maps to <code>text</code></strong>: The index keeps its dynamic mapping,
+  whose <code>keyword</code> sub-field holds no item longer than 256 characters. <code>contains</code>
+  misses such an item until you drop, recreate and reindex the index.</li>
+<li><strong>An existing Elasticsearch index whose first stored item in such a field was
+  date-shaped, such as <code>"2026-01-01"</code></strong>: The field keeps its <code>date</code> mapping
+  until you drop, recreate and reindex the index. Until then, <code>contains</code>
+  matches nothing, and a save of an item that is not a date raises
+  <code>DatabaseError</code>.</li>
+<li><strong>An existing Elasticsearch index that has no mapping for such a field</strong>: The
+  index has stored no item in the field, and Elasticsearch still chooses the
+  mapping from the first one. A date-shaped first item gives the field the
+  <code>date</code> mapping, with the results above. Drop, recreate and reindex the index
+  before you save an item.</li>
+<li><strong>An Elasticsearch index that 0.18 created, with such a set field</strong>: The field
+  keeps its <code>keyword</code> mapping, which has no sub-field. <code>contains</code> matches nothing
+  until you drop, recreate and reindex the index.</li>
+<li><strong>A filter with <code>any</code>, <code>overlap</code>, <code>gt</code>, <code>gte</code>, <code>lt</code> or <code>lte</code> on an
+  Elasticsearch field that had the <code>date</code> mapping</strong>: On the new index, these
+  lookups compare the given value with the single words of an item and raise no
+  error. <code>any=["2026-01-01"]</code> and <code>overlap=["2026-01-01"]</code> match nothing. With
+  <code>["2026-01-01"]</code> and <code>["2026-03-03"]</code> stored, <code>gt="2026-02-01"</code> used to match
+  the second and now matches neither. <code>lt="2026-02-01"</code> used to match the first
+  and now matches both.</li>
+<li><strong>An <code>order_by</code> on an Elasticsearch list or set field that now maps to
+  <code>text</code></strong>: On the new index, <code>order_by</code> raises <code>DatabaseError</code>, even when the
+  index holds no document. It used to sort a field with the <code>date</code> mapping. When
+  a list field had no stored item, the filter returned its rows unsorted.</li>
 </ul>
 <h3 id="how-to-migrate_1">How to migrate</h3>
-<p>Pass a one-item list to <code>contains</code>, or use <code>any</code> to match one item:</p>
+<p>To match one item, pass a one-item list to <code>contains</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Before</span>
 <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">tags__contains</span><span class="o">=</span><span class="s2">"urgent"</span><span class="p">)</span>
 
 <span class="c1"># After</span>
 <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">tags__contains</span><span class="o">=</span><span class="p">[</span><span class="s2">"urgent"</span><span class="p">])</span>
-<span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">tags__any</span><span class="o">=</span><span class="s2">"urgent"</span><span class="p">)</span>
 </code></pre></div>
 <p>To filter a list or set field by item, use the memory, PostgreSQL or
 Elasticsearch adapter.</p>
+<p>To give an existing Elasticsearch index the new mapping, follow the
+<a href="#reindex-an-elasticsearch-index">Elasticsearch reindex steps</a>. In step 3, check
+that the field has the type <code>text</code> and a <code>keyword</code> sub-field of the type
+<code>wildcard</code>.</p>
+<p>To match a date-shaped item on the new index, use
+<code>tags__contains=["2026-01-01"]</code> in place of <code>any</code>. In place of <code>overlap</code>, combine
+one <code>contains</code> filter per item with <code>Q</code> and <code>|</code>.</p>
+<p>To keep <code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code> or <code>order_by</code> on a field of ISO 8601 dates, map
+the field to <code>Keyword()</code> in a
+<a href="../../adapters/database/elasticsearch/#custom-elasticsearch-model">custom model</a>
+before you reindex. In step 3, check that the field has the type <code>keyword</code>. All
+of these lookups, and <code>any</code>, <code>overlap</code> and <code>contains</code>, then compare whole items.</p>
 <hr />
 <h2 id="exact-and-in-on-a-list-or-set-field-compare-the-whole-collection"><code>exact</code> and <code>in</code> on a list or set field compare the whole collection</h2>
 <p>On a list or set field, such as <code>tags: list[str]</code>, <code>exact</code> and <code>in</code> now compare
@@ -12835,20 +12880,25 @@ databases and on MySQL, <code>Decimal("10.5")</code> does not match a stored
   on PostgreSQL</strong>: The filter raises <code>NotImplementedError</code>.</li>
 </ul>
 <h3 id="how-to-migrate_2">How to migrate</h3>
-<p>On the memory, PostgreSQL and Elasticsearch adapters, use <code>any</code> to match one
-item and <code>overlap</code> to match at least one of several items. Both lookups need a
-field whose items are single values of a declared type, such as <code>list[str]</code>:</p>
+<p>On the memory, PostgreSQL and Elasticsearch adapters, pass a one-item list to
+<code>contains</code> to match one item. Use <code>overlap</code> to match at least one of several
+items. Both lookups need a field whose items are single values of a declared
+type, such as <code>list[str]</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Before</span>
 <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">tags</span><span class="o">=</span><span class="s2">"urgent"</span><span class="p">)</span>
 <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">tags__in</span><span class="o">=</span><span class="p">[</span><span class="s2">"urgent"</span><span class="p">,</span> <span class="s2">"overdue"</span><span class="p">])</span>
 
 <span class="c1"># After</span>
-<span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">tags__any</span><span class="o">=</span><span class="s2">"urgent"</span><span class="p">)</span>
+<span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">tags__contains</span><span class="o">=</span><span class="p">[</span><span class="s2">"urgent"</span><span class="p">])</span>
 <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">tags__overlap</span><span class="o">=</span><span class="p">[</span><span class="s2">"urgent"</span><span class="p">,</span> <span class="s2">"overdue"</span><span class="p">])</span>
 </code></pre></div>
-<p>SQLite, MySQL, MariaDB and SQL Server raise <code>NotImplementedError</code> for <code>any</code> and
-<code>overlap</code> on a list or set field. On these databases, load the aggregates and
+<p>On Elasticsearch, <code>overlap</code> can miss a text item, such as <code>"Urgent"</code> or
+<code>"in-progress"</code>. To match such items, combine one <code>contains</code> filter per item
+with <code>Q</code> and <code>|</code>. See
+<a href="../../adapters/database/elasticsearch/#field-mapping">Field Mapping</a>.</p>
+<p>SQLite, MySQL, MariaDB and SQL Server raise <code>NotImplementedError</code> for <code>contains</code>
+and <code>overlap</code> on a list or set field. On these databases, load the aggregates and
 compare the items in Python.</p>
 <p>On Elasticsearch, use <code>isnull</code> to match a missing value. To compare the whole
 collection, load the matching aggregates and compare the field in Python.</p>
