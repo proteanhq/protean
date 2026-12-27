@@ -1797,6 +1797,8 @@ _INLINE = {"provider": "inline"}
 # Redis Pub/Sub has no DLQ capability. The broker never connects, because the
 # endpoints call no method on a broker without the capability.
 _PUBSUB = {"provider": "redis_pubsub", "URI": "redis://127.0.0.1:1/0"}
+# Supports DLQs, and every call raises because nothing listens on the port.
+_UNREACHABLE = {"provider": "redis", "URI": "redis://127.0.0.1:1/0"}
 
 
 def _fail(broker, dlq_stream: str, minutes_ago: int = 0) -> str:
@@ -1829,6 +1831,16 @@ def _skip_warnings(caplog) -> list[tuple[str, str]]:
         for record in caplog.records
         if record.message == "observatory.dlq_stream_skipped"
         and record.levelno == logging.WARNING
+    ]
+
+
+def _failed_brokers(caplog) -> list[str]:
+    return [
+        record.broker
+        for record in caplog.records
+        if record.message == "observatory.dlq_broker_failed"
+        and record.levelno == logging.WARNING
+        and record.exc_info
     ]
 
 
@@ -2003,6 +2015,27 @@ class TestEachDLQStreamIsReachedOnItsBroker:
 
         assert _dlq_ids(response) == [partner_id, order_id]
 
+    def test_inspect_and_replay_act_on_the_first_match_in_discovery_order(
+        self, client, default, external
+    ):
+        shared_id = _fail(default, _ORDER_DLQ)
+        _fail(external, _PARTNER_DLQ)
+        partner_entries = external._adapter._messages[_PARTNER_DLQ]
+        partner_entries[0] = (shared_id, partner_entries[0][1])
+
+        inspected = client.get(f"/api/dlq/{shared_id}")
+        first = client.post(f"/api/dlq/{shared_id}/replay")
+
+        assert inspected.json()["dlq_stream"] == _ORDER_DLQ
+        assert first.json()["target_stream"] == "orders::order"
+        assert _messages(default, _ORDER_DLQ) == []
+        assert len(_messages(external, _PARTNER_DLQ)) == 1
+
+        second = client.post(f"/api/dlq/{shared_id}/replay")
+
+        assert second.json()["target_stream"] == "partner-feed"
+        assert _messages(external, _PARTNER_DLQ) == []
+
     def test_no_stream_is_reported_as_skipped(self, client, external, caplog):
         dlq_id = _fail(external, _PARTNER_DLQ)
 
@@ -2119,6 +2152,101 @@ class TestDLQStreamsOnABrokerWithoutDLQSupport:
         assert response.status_code == status
         assert response.json() == {"error": error}
         assert _skip_warnings(caplog) == []
+
+    @pytest.mark.parametrize(
+        ("method", "suffix"), [("GET", ""), ("POST", "/replay")], ids=["get", "replay"]
+    )
+    def test_an_entry_is_reached_by_id_beside_a_skipped_stream(
+        self, two_broker_domain, caplog, method, suffix
+    ):
+        domain = two_broker_domain(_INLINE, _PUBSUB)
+        dlq_id = _fail(domain.brokers["default"], _ORDER_DLQ)
+
+        response = _dlq_client(domain).request(method, f"/api/dlq/{dlq_id}{suffix}")
+
+        assert response.status_code == 200
+        assert _skip_warnings(caplog) == [(_PARTNER_DLQ, "external")]
+
+    @pytest.mark.parametrize(
+        ("method", "path", "count_field"),
+        [
+            ("POST", "/api/dlq/replay-all", "replayed"),
+            ("DELETE", "/api/dlq", "purged"),
+        ],
+        ids=["replay_all", "purge"],
+    )
+    def test_a_bulk_action_serves_the_streams_that_have_support(
+        self, two_broker_domain, caplog, method, path, count_field
+    ):
+        domain = two_broker_domain(_INLINE, _PUBSUB, _OrderMirror)
+        _fail(domain.brokers["default"], _ORDER_DLQ)
+
+        response = _dlq_client(domain).request(
+            method, path, params={"subscription": "orders::order"}
+        )
+
+        assert response.status_code == 200
+        assert response.json()[count_field] == 1
+        assert _messages(domain.brokers["default"], _ORDER_DLQ) == []
+        assert _skip_warnings(caplog) == [(_ORDER_DLQ, "external")]
+
+
+@pytest.mark.no_test_domain
+def test_dlq_list_is_empty_for_a_domain_without_handlers():
+    domain = Domain(name="NoHandlers")
+    domain.init(traverse=False)
+    try:
+        response = _dlq_client(domain).get("/api/dlq")
+
+        assert response.status_code == 200
+        assert response.json() == {"entries": [], "total_count": 0}
+    finally:
+        domain.close()
+
+
+@pytest.mark.no_test_domain
+class TestDLQListWithAnUnreachableBroker:
+    def test_a_failed_named_broker_does_not_hide_the_default_broker(
+        self, two_broker_domain, caplog
+    ):
+        domain = two_broker_domain(_INLINE, _UNREACHABLE)
+        dlq_id = _fail(domain.brokers["default"], _ORDER_DLQ)
+
+        response = _dlq_client(domain).get("/api/dlq")
+
+        assert _dlq_ids(response) == [dlq_id]
+        assert response.json()["total_count"] == 1
+        assert _failed_brokers(caplog) == ["external"]
+
+    def test_a_failed_default_broker_is_an_error(self, two_broker_domain, caplog):
+        domain = two_broker_domain(_UNREACHABLE, _INLINE)
+        _fail(domain.brokers["external"], _PARTNER_DLQ)
+
+        response = _dlq_client(domain).get("/api/dlq")
+
+        assert response.status_code == 500
+        assert response.json() == {"error": "Failed to list DLQ messages"}
+        assert _failed_brokers(caplog) == []
+
+    def test_the_only_selected_broker_failing_is_an_error(
+        self, two_broker_domain, caplog
+    ):
+        domain = two_broker_domain(_INLINE, _UNREACHABLE)
+
+        response = _dlq_client(domain).get("/api/dlq?subscription=partner-feed")
+
+        assert response.status_code == 500
+        assert response.json() == {"error": "Failed to list DLQ messages"}
+        assert _failed_brokers(caplog) == []
+
+    def test_no_broker_is_reported_as_failed_when_each_one_answers(
+        self, two_broker_domain, caplog
+    ):
+        domain = two_broker_domain(_INLINE, _INLINE)
+        dlq_id = _fail(domain.brokers["external"], _PARTNER_DLQ)
+
+        assert _dlq_ids(_dlq_client(domain).get("/api/dlq")) == [dlq_id]
+        assert _failed_brokers(caplog) == []
 
 
 class TestWorkersEndpointGrouping:

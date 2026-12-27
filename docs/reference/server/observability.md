@@ -523,15 +523,21 @@ curl http://localhost:9000/api/subscriptions
 List the dead letter queue messages across subscriptions. Returns messages
 sorted by failure time (newest first).
 
-Every `/api/dlq` endpoint reads and writes each DLQ stream on the broker that
-holds it. A subscriber's DLQ stream is on the broker its `broker=` option names.
-Every other DLQ stream is on the `default` broker.
+The `/api/dlq` endpoints cover the first domain passed to `Observatory`. They
+read and write each of its DLQ streams on the broker that holds the stream. A
+subscriber's DLQ stream is on the broker its `broker=` option names. Every other DLQ stream is on the `default` broker.
 
 When only some of the selected streams are on a broker with dead letter queue
 support, an endpoint serves those streams and leaves out the others. For each
 stream it leaves out, it logs a warning, `observatory.dlq_stream_skipped`, with
 the stream and the broker. When none of the selected streams is on a broker with
 support, `GET /api/dlq` returns status 501 and the other endpoints return 503.
+
+When a broker that a subscriber names fails, for example because it is
+unreachable, `GET /api/dlq` lists the entries of the other brokers. It logs a
+warning, `observatory.dlq_broker_failed`, with the broker and the error. It
+returns status 500 when the `default` broker fails, or when every broker it reads
+fails. The other endpoints return 500 when a broker they read fails.
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
@@ -555,15 +561,13 @@ curl "http://localhost:9000/api/dlq?subscription=order&limit=50"
       "original_id": "abc-123",
       "stream": "order",
       "consumer_group": "tests.order_handler.OrderEventHandler",
-      "payload": {"type": "OrderPlaced", "data": {"order_id": "123"}},
       "failure_reason": "ConnectionError: database unavailable",
       "failed_at": "2025-01-15T10:30:00Z",
       "retry_count": 3,
       "dlq_stream": "order:dlq"
     }
   ],
-  "total": 1,
-  "subscriptions": ["order", "payment"]
+  "total_count": 1
 }
 ```
 
@@ -584,7 +588,7 @@ curl -X POST http://localhost:9000/api/dlq/1705312200000-0/replay
 ```
 
 ```json
-{"status": "ok", "replayed": true, "dlq_id": "1705312200000-0"}
+{"status": "ok", "replayed": true, "target_stream": "order"}
 ```
 
 #### DLQ Replay All: `POST /api/dlq/replay-all`
@@ -597,7 +601,7 @@ curl -X POST "http://localhost:9000/api/dlq/replay-all?subscription=order"
 ```
 
 ```json
-{"status": "ok", "replayed_count": 5, "subscription": "order"}
+{"status": "ok", "replayed": 5, "target_stream": "order"}
 ```
 
 #### DLQ Purge: `DELETE /api/dlq`
@@ -610,7 +614,7 @@ curl -X DELETE "http://localhost:9000/api/dlq?subscription=order"
 ```
 
 ```json
-{"status": "ok", "purged_count": 5, "subscription": "order"}
+{"status": "ok", "purged": 5}
 ```
 
 #### Queue Depth: `GET /api/queue-depth`

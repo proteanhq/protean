@@ -1197,18 +1197,35 @@ def _dlq_entry_fields(entry: Any) -> dict[str, Any]:
 
 
 def _dlq_entries(sources: "list[tuple[str, Broker]]") -> list[DLQEntry]:
-    """Return the entries of every source stream, newest failure first."""
+    """Return the entries of every source stream, newest failure first.
+
+    Raises the broker's error when the default broker fails, or when every broker
+    fails. Otherwise leaves out the streams of a broker that fails, and logs a
+    warning for that broker.
+    """
     streams_by_broker: dict[Broker, list[str]] = {}
     for dlq_stream, broker in sources:
         streams_by_broker.setdefault(broker, []).append(dlq_stream)
 
-    return newest_failure_first(
-        [
-            entry
-            for broker, dlq_streams in streams_by_broker.items()
-            for entry in broker.dlq_list(dlq_streams, limit=10000)
-        ]
-    )
+    entries: list[DLQEntry] = []
+    errors: dict[str, Exception] = {}
+    for broker, dlq_streams in streams_by_broker.items():
+        try:
+            entries.extend(broker.dlq_list(dlq_streams, limit=10000))
+        except Exception as exc:  # A named broker's error must not hide the others.
+            if broker.name == "default":
+                raise
+            errors[broker.name] = exc
+
+    if errors and len(errors) == len(streams_by_broker):
+        raise next(iter(errors.values()))
+    for broker_name, error in errors.items():
+        logger.warning(
+            "observatory.dlq_broker_failed",
+            extra={"broker": broker_name},
+            exc_info=error,
+        )
+    return newest_failure_first(entries)
 
 
 def _dlq_list(
@@ -1253,7 +1270,7 @@ def _dlq_list(
 
 
 def _dlq_not_available() -> JSONResponse:
-    """Return the 503 response for a request that no DLQ-capable broker can serve."""
+    """Return the 503 response for a missing default broker or no DLQ support."""
     return JSONResponse(content={"error": "DLQ not available"}, status_code=503)
 
 
