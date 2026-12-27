@@ -56,7 +56,7 @@ def _avro_name(element: dict[str, Any], fqn: str) -> str:
 
 
 def _scalar_avro_type(field: Mapping[str, Any]) -> Any:
-    """Return the Avro type of a scalar or auto IR field, without the optional union."""
+    """Return the Avro type of a scalar or auto IR field, without the ``null`` branch."""
     ir_type = field.get("type", "")
     # Avro's ``decimal`` logical type requires a positive precision no smaller
     # than the scale, so any other Decimal stays a string.
@@ -123,8 +123,7 @@ def _decimal_avro_default(default: Any, avro_type: Any) -> Any:
 
 def _required_field_default(field: Mapping[str, Any], avro_type: Any) -> Any:
     """Return the Avro default for a required IR field, or ``_NO_DEFAULT``."""
-    # The default of a null-first union can only be null, and a null default
-    # would let a reader fill a required field that the data lacks.
+    # A null default would let a reader fill a required field that the data lacks.
     if field.get("nullable"):
         return _NO_DEFAULT
     if "default" not in field or field["default"] == "<callable>":
@@ -155,7 +154,7 @@ def _field_to_avro_type(
     defined: set[str],
     import_path: ImportPath | None = None,
 ) -> Any:
-    """Return the Avro type of an IR field, without the optional union.
+    """Return the Avro type of an IR field, without the ``null`` branch.
 
     ``defined`` holds the record names this schema has already emitted. A repeated
     value object or entity reference is emitted by name, because Avro rejects a

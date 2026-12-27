@@ -467,17 +467,17 @@ Optional fields use the `anyOf` pattern with `null`:
 
 An optional field is left out of the schema's `required` list. In Avro, its type
 is `["null", <type>]` with the default `null`. In Protobuf, it takes the
-`optional` label.
+`optional` label, unless it is a list, set or `Dict`.
 
-The schemas of a required field that accepts `None`, such as
-`maybe: str | None` with no default, follow both rules:
+A required field that accepts `None`, such as `maybe: str | None` with no
+default, has these schemas:
 
 - **JSON Schema**: the field stays in `required`, and its property uses the same
   `anyOf` pattern with `null`.
 - **Avro**: the type is `["null", <type>]` with no default, so a reader cannot
   fill the field when the data lacks it.
-- **Protobuf**: the field takes the `optional` label, so a reader can tell `None`
-  from an empty string or a zero.
+- **Protobuf**: the field takes the `optional` label, unless it is a list, set or
+  `Dict`. A reader can then tell `None` from an empty string or a zero.
 
 In Protobuf, a list or set field takes `repeated` and a `Dict` field is a `map`,
 and proto3 allows `optional` on neither. So `None` and an empty collection encode

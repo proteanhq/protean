@@ -239,7 +239,8 @@ The top-level verdict is the domain-wide intersection (the conservative worst
 case). In `--format json`, the `compatibility` block also carries
 `avro_verdicts` (a per-element breakdown, since Avro compatibility is
 per-subject), the full classified report, and `avro_type_changes` (each field
-whose Avro type changed with no `field_type_changed` in the classified report).
+whose Avro type or `null` branch changed in a way the classified report does not
+list).
 The verdict covers the classified schema changes and `avro_type_changes`; it is
 informational. The exit code is still governed by
 `[compatibility] strictness` and the breaking-change classification.
