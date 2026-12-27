@@ -364,10 +364,10 @@ applies these rules:
   `field_check_tightened`. This happens, for example, on an `Integer`, `Float`,
   `Boolean` or `DateTime` field. Regenerate the baseline to clear the entry.
 - An older schema gave every field that is neither required nor an identifier a `null`
-  branch and the default `null` in Avro. A newer schema gives a `null` branch only to a field that accepts
-  `None` and to a `Reference` field. So an unchanged field such as `count: int = 0`,
-  and an unchanged `HasMany` field, give the Avro verdict `FORWARD`. Neither is
-  breaking.
+  branch and the default `null` in Avro. A newer schema gives a `null` branch only to
+  a field that accepts `None` and to a `Reference` field. So an unchanged field such
+  as `count: int = 0`, and an unchanged `HasMany` field, give the Avro verdict
+  `FORWARD`. Neither is breaking.
 - The check compares no validators. It reports an added or removed invariant by
   its name, and does not report a changed one.
 

@@ -49,11 +49,17 @@ currency = String(default="USD")
 ```
 
 In Protean, a field with a default is **optional**: Protean uses the default
-when the field is absent. Under a schema registry's rules, adding such a field
-is **fully compatible**: a new-schema reader supplies the default for old data,
-and an old-schema reader ignores the added field. Protean writes the default
-`"USD"` in the generated JSON Schema and the generated Avro schema. The field
-refuses `None`, so its type in both schemas is a plain `string`.
+when the field is absent. Protean writes the default `"USD"` in the generated
+JSON Schema and the generated Avro schema. The field refuses `None`, so its type
+in both schemas is a plain `string`.
+
+Under a schema registry's rules, adding `currency` is **fully compatible**. A
+new-schema reader takes the default from the Avro schema for old data, and an
+old-schema reader ignores the added field. A field that refuses `None` and has a
+callable default or a `default_factory` gets no default in its Avro schema.
+Protean still decodes old events without that field, but `ir diff` does not rate
+adding it as `BACKWARD`. The CLI reference lists [which fields get an Avro
+default](../reference/cli/schema.md#optional-fields).
 
 !!! note "Schema compatibility vs. Protean's runtime"
     "An old reader ignores the added field" is a property of the *emitted
@@ -65,9 +71,10 @@ refuses `None`, so its type in both schemas is a plain `string`.
     A field you *added* is part of the current schema, so it decodes fine.
 
 !!! tip "Rule of thumb"
-    Adding an **optional** field, or a **field with a default**, keeps old
-    data readable. Adding a **required field with no default** breaks readers of
-    old data. They have no value to supply. Prefer a default. On an event, an
+    Adding a field that **accepts `None`** and is not required, or a field with
+    a **static default**, keeps old data readable. Adding a **required field with
+    no default** breaks readers of old data. They have no value to supply. Prefer
+    a static default. On an event, an
     added field that does not sort last by name moves the Protobuf numbers of
     the fields after it. `ir diff` reports that as breaking unless you bump
     `__version__` and register an upcaster (see
