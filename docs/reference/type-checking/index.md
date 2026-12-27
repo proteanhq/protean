@@ -129,13 +129,13 @@ keyword arguments counts only when it names a Protean field factory:
 
 An element class subclasses its base in the class statement, so mypy sees the
 base's methods and properties, such as `raise_()`, `to_dict()` and `state_`,
-without the plugin. The plugin adds what the base adds at runtime:
+without the plugin. The plugin adds these members:
 
-- `.id`: the identifier, typed `str`. An aggregate, an entity or a projection
-  gets it only when it declares no identifier field, in any
-  [field form](#declaring-fields-for-mypy-strict).
-  [Known Limitations](#known-limitations) lists the identifiers that the plugin
-  does not detect. The
+- `.id`: the identifier, typed `str`. The plugin adds it to an aggregate, an
+  entity or a projection that declares no identifier field, in any
+  [field form](#declaring-fields-for-mypy-strict). It also adds `.id` when it
+  does not detect the declared identifier, as
+  [Known Limitations](#known-limitations) describes. The
   [identity types table](../domain-elements/identity.md#identity-types)
   shows the value it holds at runtime.
 - a keyword `__init__`
@@ -264,7 +264,7 @@ Protean's own repository ships this configuration in its
   `identifier=True`. mypy then accepts `id` on these elements, although they
   have no `id` at runtime:
 
-    - a class that inherits its identifier from an abstract parent
+    - a class that inherits its identifier from a parent class or a mixin
     - a class that passes a name or an expression, such as
       `identifier=IS_KEY`
 
