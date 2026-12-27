@@ -368,7 +368,7 @@ class TestAnIdentifierOfAnotherTypeGetsItsOwnColumn:
         "table, column, column_type",
         [
             ("device", "serial", "CHAR(32)"),
-            ("priced", "price", "NUMERIC"),
+            ("priced", "price", "VARCHAR"),
             ("weighed", "weight", "FLOAT"),
         ],
     )

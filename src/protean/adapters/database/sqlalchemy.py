@@ -8,6 +8,7 @@ import hashlib
 import importlib
 import json
 import logging
+import operator
 import pathlib
 import re
 import threading
@@ -47,6 +48,7 @@ from sqlalchemy import (
     select,
     text,
     true,
+    type_coerce,
     update,
 )
 from sqlalchemy import (
@@ -408,6 +410,150 @@ class _StoredInterval(sa_types.Interval):
     @override
     def __repr__(self) -> str:
         return _wrapping_type_repr(self)
+
+
+# The collation that orders the text of a SQLite ``Decimal`` column by number.
+# Table definitions store this name, so a rename breaks existing databases.
+DECIMAL_COLLATION = "protean_decimal"
+
+
+def _decimal_sort_key(value: str) -> tuple[int, decimal.Decimal | str]:
+    """Return the sort key of a stored decimal, with any other text after the numbers."""
+    try:
+        number = decimal.Decimal(value)
+    except decimal.InvalidOperation:
+        return 1, value
+    # A comparison with a NaN raises, and an infinity is no stored number.
+    return (0, number) if number.is_finite() else (1, value)
+
+
+def _compare_decimal_text(left: str, right: str) -> int:
+    """Return -1, 0 or 1 as ``left`` sorts before, with or after ``right``."""
+    left_key, right_key = _decimal_sort_key(left), _decimal_sort_key(right)
+    if left_key == right_key:
+        return 0
+    # The first items decide between a number and a text, so the second items
+    # are compared only when both have one type.
+    return -1 if left_key < right_key else 1
+
+
+def _exact_decimal(value: typing.Any) -> decimal.Decimal:
+    """Return ``value`` as a ``Decimal``, a float by the shortest text that names it."""
+    # ``Decimal(0.1)`` holds the binary value of the float in full.
+    return decimal.Decimal(str(value) if isinstance(value, float) else value)
+
+
+def decimal_column_text(value: typing.Any) -> typing.Any:
+    """Return the text that a SQLite ``Decimal`` column holds for a stored number.
+
+    Returns a value that is no number unchanged.
+    """
+    return str(_exact_decimal(value)) if isinstance(value, (int, float)) else value
+
+
+_ARITHMETIC_OPERATORS = frozenset(
+    {
+        operator.add,
+        operator.sub,
+        operator.mul,
+        operator.truediv,
+        operator.floordiv,
+        operator.mod,
+        operator.neg,
+    }
+)
+
+
+class _DecimalText(TypeDecorator[decimal.Decimal]):
+    """A ``Decimal`` column stored as exact text that compares by number.
+
+    SQLite stores a number with a fraction as a float, which holds about 15
+    digits. The column uses the ``DECIMAL_COLLATION`` collation, so each
+    connection that sorts or compares it must register that collation.
+    A number loaded from an older ``NUMERIC`` column becomes a ``Decimal`` too.
+    Arithmetic on the column gives a ``Numeric``, which SQLite computes as a float.
+    Raises ``ValueError`` when a write holds a NaN or an infinity.
+    """
+
+    impl = sa_types.String
+    cache_ok = True
+
+    class Comparator(
+        TypeDecorator.Comparator[typing.Any], sa_types.String.Comparator[typing.Any]
+    ):
+        """The operators of the column, with ``+`` as addition."""
+
+        __slots__ = ()
+
+        @override
+        def operate(
+            self, op: typing.Any, *other: typing.Any, **kwargs: typing.Any
+        ) -> typing.Any:
+            # A string type reads ``+`` as concatenation, and compares the result
+            # of any other arithmetic as text.
+            if op in _ARITHMETIC_OPERATORS:
+                return op(type_coerce(self.expr, sa_types.Numeric()), *other)
+            return super().operate(op, *other, **kwargs)
+
+        @override
+        def reverse_operate(
+            self, op: typing.Any, other: typing.Any, **kwargs: typing.Any
+        ) -> typing.Any:
+            if op in _ARITHMETIC_OPERATORS:
+                return op(other, type_coerce(self.expr, sa_types.Numeric()))
+            return super().reverse_operate(op, other, **kwargs)
+
+    comparator_factory = Comparator
+
+    def __init__(self) -> None:
+        super().__init__(collation=DECIMAL_COLLATION)
+
+    @override
+    def coerce_compared_value(self, op: typing.Any, value: typing.Any) -> typing.Any:
+        # SQLAlchemy types an ``in`` list from its first value, so one type must
+        # bind a text and a number.
+        return _DecimalOperand()
+
+    @override
+    def process_bind_param(self, value: typing.Any, dialect: typing.Any) -> typing.Any:
+        if value is None:
+            return None
+        number = _exact_decimal(value)
+        if not number.is_finite():
+            # The field refuses to load such a value.
+            raise ValueError(f"A Decimal column holds only finite numbers, not {value}")
+        return str(number)
+
+    @override
+    def process_result_value(
+        self, value: typing.Any, dialect: typing.Any
+    ) -> typing.Any:
+        return None if value is None else _exact_decimal(value)
+
+
+class _DecimalOperand(_DecimalText):
+    """The value that a condition compares a ``_DecimalText`` column with.
+
+    A text binds as written. An infinity lies beyond every stored number, and a
+    NaN matches no row.
+    """
+
+    cache_ok = True
+
+    @override
+    def process_bind_param(self, value: typing.Any, dialect: typing.Any) -> typing.Any:
+        if isinstance(value, str):
+            # A lookup such as ``contains`` searches for the text. In a comparison,
+            # the collation of the column reads its number.
+            return value
+        number = None if value is None else _exact_decimal(value)
+        if number is None or number.is_nan():
+            return None
+        if number.is_infinite():
+            # A ``NUMERIC`` column reads this text as an infinity, and would sort
+            # the text ``Infinity`` after every number.
+            return f"{'-' if number.is_signed() else ''}9E+{decimal.MAX_EMAX}"
+        return str(number)
 
 
 class _IntegerIdentity(TypeDecorator[int]):
@@ -2263,6 +2409,30 @@ def _index_field_names(declared: typing.Any, names: QueryNames) -> set[str]:
     return referenced
 
 
+def _rendered_column_type(
+    name: QueryName, model_cls: typing.Any, dialect_name: str
+) -> sa_types.TypeEngine[typing.Any]:
+    """Return the type that ``render_index_ddl`` writes a ``where=`` value in.
+
+    ``model_cls`` is the registered database model, or ``None``.
+    """
+    field_obj: typing.Any = name.field
+    if isinstance(field_obj, _ShadowField):
+        field_obj = field_obj.field_obj
+    if (
+        dialect_name != "sqlite"
+        or _column_resolved_type(field_obj) is not decimal.Decimal
+    ):
+        return sa_types.String()
+    declared = None if model_cls is None else vars(model_cls).get(name.attribute)
+    if _declares_column_type(declared, name.attribute):
+        return typing.cast(
+            sa_types.TypeEngine[typing.Any], _declared_column(declared).type
+        )
+    # A SQLite ``Decimal`` column holds text, so its value needs quotes.
+    return _DecimalText()
+
+
 def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
     """Render an entity's index declarations to ``CREATE INDEX`` DDL strings.
 
@@ -2322,7 +2492,10 @@ def render_index_ddl(entity_cls: typing.Any, dialect_name: str) -> list[str]:
 
     metadata = MetaData()
     columns = [
-        Column(names.stored_name(field), sa_types.String())
+        Column(
+            names.stored_name(field),
+            _rendered_column_type(names.resolve(field), model_cls, dialect_name),
+        )
         for field in _index_field_names(declared, names)
     ]
     table = Table(table_name, metadata, *columns)
@@ -3024,6 +3197,12 @@ def _derived_column_type(
     ):
         sa_type_cls = _StoredInterval
         type_kwargs["impl"] = mssql.DATETIME2()  # type: ignore[no-untyped-call]
+    elif (
+        dialect_name == "sqlite"
+        and resolved_type is decimal.Decimal
+        and sa_type_cls is sa_types.Numeric
+    ):
+        sa_type_cls, type_kwargs = _DecimalText, {}
 
     return _with_utc_storage(
         sa_type_cls(*type_args, **type_kwargs),
@@ -4950,10 +5129,24 @@ class PostgresqlDatabase(SADatabase):
         return conn
 
 
+def _register_decimal_collation(
+    dbapi_connection: typing.Any, connection_record: typing.Any
+) -> None:
+    """Give a new SQLite connection the collation of ``Decimal`` columns."""
+    dbapi_connection.create_collation(DECIMAL_COLLATION, _compare_decimal_text)
+
+
 class SqliteDatabase(SADatabase):
     """Database adapter for SQLite, on the ``sqlite3`` driver."""
 
     database_type = "sqlite"
+
+    @override
+    def __init__(
+        self, name: str, domain: "Domain", config: Mapping[str, typing.Any]
+    ) -> None:
+        super().__init__(name, domain, config)
+        event.listen(self._engine, "connect", _register_decimal_collation)
 
     @property
     @override

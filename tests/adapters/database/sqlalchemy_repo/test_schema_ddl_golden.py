@@ -65,6 +65,7 @@ from tests.conformance.database import (
 )
 from tests.repository import elements as repository_elements
 from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
+from tests.support.ddl import unquoted_collations
 
 from . import test_choices_column_mapping, test_mysql_column_mapping
 from .mssql import elements as mssql_elements
@@ -552,7 +553,7 @@ def emitted_ddl(model_cls, dialect):
     model_cls.__table__.create(engine, checkfirst=False)
     version_col = getattr(model_cls, "__mapper_args__", {}).get("version_id_col")
     return {
-        "table": sorted_table_options(statements[0]),
+        "table": sorted_table_options(unquoted_collations(statements[0])),
         # Index creation follows the order of a set, so sort it.
         "indexes": sorted(statements[1:]),
         "version_id_col": None if version_col is None else version_col.name,

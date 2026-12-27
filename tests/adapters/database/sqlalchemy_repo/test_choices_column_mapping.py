@@ -32,6 +32,7 @@ from protean.fields import Status as StatusField
 from protean.utils.reflection import attributes
 from tests.adapters.database.sqlalchemy_repo.test_mssql_column_mapping import stub_dbapi
 from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
+from tests.support.ddl import unquoted_collations
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -257,9 +258,15 @@ class TestColumnDdl:
     def test_a_boolean_with_choices_is_a_boolean_column(self, dialect):
         assert compiled_type(Graded, dialect, "flag") == "BOOLEAN"
 
-    @on(["sqlite", "postgresql", "mysql"])
+    @on(["postgresql", "mysql"])
     def test_a_decimal_with_choices_keeps_precision_and_scale(self, dialect):
         assert compiled_type(Graded, dialect, "price") == "NUMERIC(5, 2)"
+
+    @on(["sqlite"])
+    def test_a_decimal_with_choices_is_exact_text_on_sqlite(self, dialect):
+        column_type = compiled_type(Graded, dialect, "price")
+
+        assert unquoted_collations(column_type) == "VARCHAR COLLATE protean_decimal"
 
     @on(["mysql", "mariadb"])
     def test_the_whole_create_table_has_no_text_for_a_sized_choice(self, dialect):
