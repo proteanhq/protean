@@ -42,7 +42,8 @@ enricher as well as the `@apply` handler and the invariant checks around it.
 Events the handler raised itself are removed too. When an invariant check or a
 first-event check fails, the field changes the handler made are undone too.
 When the handler raises its own error while it runs on the aggregate itself, its
-field changes stay in place.
+field changes stay in place. The identifier goes back to its earlier value when the
+first event's handler raises.
 
 ```python
 # fragment
