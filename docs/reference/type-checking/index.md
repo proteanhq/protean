@@ -266,7 +266,7 @@ Protean's own repository ships this configuration in its
   `identifier=True`. mypy then accepts `id` on these elements, although they
   have no `id` at runtime:
 
-    - a class that inherits its identifier from a parent class or a mixin
+    - a class that inherits its identifier from a parent element
     - a class that passes a name or an expression, such as
       `identifier=IS_KEY`
 
