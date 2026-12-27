@@ -624,3 +624,164 @@ class TestDefaultThatFailsItsOwnCheck:
             coupon_cls.from_events([issued(coupon_id="c-1")])
 
         assert set(exc.value.messages) == {"code"}
+
+
+@pytest.mark.parametrize("given", ["Home Page ", "Home & Page"])
+def test_a_default_of_a_string_is_sanitized_as_the_constructor_does(test_domain, given):
+    class PageAdded(Event, part_of="Page"):
+        page_id = Identifier(required=True)
+
+    class Page(Aggregate, event_sourced=True):
+        title = String(default=given, sanitize=True)
+        slug: str = "Home"
+
+        @field_validator("*")
+        @classmethod
+        def trim(cls, value):
+            return value.strip() if isinstance(value, str) else value
+
+        @field_validator("slug")
+        @classmethod
+        def lower(cls, value):
+            return value.lower()
+
+        @apply
+        def added(self, event: PageAdded) -> None:
+            self.id = event.page_id
+
+    _register(test_domain, Page, PageAdded)
+
+    page = Page.from_events([PageAdded(page_id="p-1")])
+    built = Page(id="p-1")
+
+    assert built.title != given
+    assert (page.title, page.slug) == (built.title, built.slug)
+
+
+def test_a_validator_that_raises_another_error_on_a_default_is_not_fatal(test_domain):
+    class CouponIssued(Event, part_of="Coupon"):
+        coupon_id = Identifier(required=True)
+
+    class Coupon(Aggregate, event_sourced=True):
+        code: str = "none"
+
+        @field_validator("code")
+        @classmethod
+        def is_a_code(cls, value):
+            if value == "none":
+                raise RuntimeError("validator failed")
+            return value
+
+        @apply
+        def issued(self, event: CouponIssued) -> None:
+            self.id = event.coupon_id
+            self.code = "C-1"
+
+    _register(test_domain, Coupon, CouponIssued)
+
+    assert Coupon.from_events([CouponIssued(coupon_id="c-1")]).code == "C-1"
+
+
+class Place(ValueObject):
+    city: str
+
+
+class PlaceAbroad(Place):
+    country: str
+
+
+class Trip(ValueObject):
+    start: Place
+
+
+class Step(Entity, part_of="Route"):
+    name: str
+
+
+class TimedStep(Step, part_of="Route"):
+    minutes: int = 5
+
+
+class RoutePlanned(Event, part_of="Route"):
+    route_id = Identifier(required=True)
+
+
+class Route(Aggregate, event_sourced=True):
+    origin: Place | None = None
+    target = ValueObjectField(Place)
+    trip: Trip | None = None
+    stops: list[Place] = field(default_factory=list)
+    named: dict[str, Place] = field(default_factory=dict)
+    steps = HasMany(Step)
+    last = HasOne(Step)
+
+    @apply
+    def planned(self, event: RoutePlanned) -> None:
+        self.id = event.route_id
+        abroad = PlaceAbroad(city="Pune", country="IN")
+        self.origin = abroad
+        self.target = PlaceAbroad(city="Pune", country="IN")
+        self.trip = Trip(start=abroad)
+        self.stops = [Place(city="Goa"), abroad]
+        self.named = {"home": abroad}
+        self.add_steps(Step(id="s-1", name="walk"))
+        self.add_steps(TimedStep(id="s-2", name="ride"))
+        self.last = TimedStep(id="s-3", name="rest")
+
+
+class TestObjectsOfASubclass:
+    """A field takes an instance of a subclass, so a rebuild accepts one too."""
+
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        _register(
+            test_domain,
+            Place,
+            PlaceAbroad,
+            Trip,
+            Route,
+            Step,
+            TimedStep,
+            RoutePlanned,
+        )
+
+    def test_they_keep_the_values_the_subclass_adds(self, test_domain):
+        route = Route._create_new(id="r-1")
+        route.raise_(RoutePlanned(route_id="r-1"))
+        repo = test_domain.repository_for(Route)
+        repo.add(route)
+
+        loaded = repo.get("r-1")
+
+        abroad = {"city": "Pune", "country": "IN"}
+        assert loaded.origin.to_dict() == loaded.target.to_dict() == abroad
+        assert loaded.trip.start.to_dict() == abroad
+        assert [type(stop) for stop in loaded.stops] == [Place, PlaceAbroad]
+        assert loaded.named["home"].country == "IN"
+        assert [type(step) for step in loaded.steps] == [Step, TimedStep]
+        assert loaded.last.minutes == 5
+
+    @pytest.mark.parametrize(
+        ("read", "key"),
+        [
+            (lambda route: (route.steps[1], "minutes"), "minutes"),
+            (lambda route: (route.last, "minutes"), "last.minutes"),
+            (lambda route: (route.target, "country"), "target.country"),
+        ],
+        ids=["child in a list", "single child", "value object"],
+    )
+    def test_a_value_that_the_subclass_refuses_raises(self, monkeypatch, read, key):
+        handler_key = next(iter(Route._projections))
+        [planned] = Route._projections[handler_key]
+
+        def break_value(route, event):
+            planned(route, event)
+            held, name = read(route)
+            held.__dict__[name] = ["many"]
+
+        monkeypatch.setitem(Route._projections, handler_key, {break_value})
+
+        with pytest.raises(ValidationError) as exc:
+            Route.from_events([RoutePlanned(route_id="r-1")])
+
+        assert set(exc.value.messages) == {key}

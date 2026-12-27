@@ -79,8 +79,8 @@ counts too, because a rebuild takes it from the event.
 
 `raise_()` then runs the [final check](#from_eventsevents) of a rebuild on the same
 state. A failed field check or `post` invariant raises, and the event is never saved.
-A new stream can therefore load after its first event. A second event cannot repair the
-state, even when one `atomic_change` block raises both events.
+A new stream can therefore load after its first event. A second `raise_()` call after
+the first one returns cannot repair the state, even inside one `atomic_change` block.
 
 Protean runs these checks on the state that the event gives a blank aggregate. An
 aggregate that already holds other values cannot show what a load would restore,
@@ -182,9 +182,10 @@ factory such as `datetime.date.today` returns another value on another day, so e
 load would give a different state. The creation event carries the value of such a
 field.
 
-A child entity that an `@apply` handler builds goes through its constructor. Each load
-then calls the child's factories and generates an identifier for a child that gets
-none. Carry those values on the event, and pass them to the child in the handler.
+A child entity or value object that an `@apply` handler builds goes through its
+constructor. Each load then calls the factories of that object and generates an
+identifier for a child that gets none. Carry those values on the event, and pass them
+to the object in the handler.
 
 `_create_for_reconstitution()` follows the same pattern as the
 `Entity.__deepcopy__` method.
@@ -247,9 +248,11 @@ The final check has two steps:
    `from_dict` and discards the copy. The build runs every field check and every
    `post` invariant, child entities included.
 
-The copy holds the values of `to_dict()` and the links. It holds no events and no
-private attributes. A child entity's invariant runs while the child's `_root` is
-`None`.
+The copy holds the values of `to_dict()` and the link of each `Reference`, except a
+child entity's optional link to its parent. It holds no events and no private
+attributes. A child entity's invariant runs while the child's `_root` is `None`. A
+field can hold an object of a subclass of its declared class. The check builds that
+object as its own class.
 
 The check runs once per rebuild. A state in the middle of the stream may break a
 rule, because a later event can repair it. No `pre` invariant runs, because a `pre`

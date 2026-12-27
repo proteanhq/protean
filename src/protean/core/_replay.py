@@ -2,18 +2,28 @@
 
 import warnings
 import weakref
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from typing import TYPE_CHECKING, Annotated, Any, cast
 
 from pydantic import BaseModel, create_model, field_validator
 from pydantic_core import PydanticUndefined
 
+from protean.exceptions import ValidationError
 from protean.fields import HasMany, HasOne, Reference
 from protean.fields.association import Association
+from protean.fields.basic import ValueObjectList
 from protean.fields.child import child_rules
 from protean.fields.resolved import ResolvedField, json_form
 from protean.fields.spec import FieldSpec, time_role_fields
-from protean.utils.from_dict import _accepts_none
+from protean.utils.from_dict import (
+    _accepts_none,
+    _merge_nested_error,
+    _Nested,
+    _nested_dicts,
+    _nested_target,
+    _Shape,
+    build_from_dict,
+)
 from protean.utils.reflection import (
     _ID_FIELD_NAME,
     association_fields,
@@ -78,8 +88,8 @@ def unstored_factory_fields(
 ) -> list[str]:
     """Return the fields absent from the data ``values`` that only a non-repeatable factory could fill.
 
-    A child's field is named by its path from ``entity_cls``, such as
-    ``items.placed_on``.
+    A field of a child or a value object is named by its path from
+    ``entity_cls``, such as ``items.placed_on``.
     """
     names = [
         name
@@ -88,15 +98,15 @@ def unstored_factory_fields(
         and name not in values
         and _repeatable_default(entity_cls, name) is PydanticUndefined
     ]
-    for name, descriptor in association_fields(entity_cls).items():
-        loaded = values.get(name)
-        child_cls = cast(Association, descriptor).to_cls
-        for child in loaded if isinstance(loaded, list) else [loaded]:
-            if isinstance(child, Mapping) and isinstance(child_cls, type):
-                names.extend(
-                    f"{name}.{path}"
-                    for path in unstored_factory_fields(child_cls, child)
-                )
+    for name, stored in values.items():
+        nested = _nested_target(entity_cls, name)
+        if nested is None:
+            continue
+        for item in _nested_dicts(nested, stored):
+            names.extend(
+                f"{name}.{path}"
+                for path in unstored_factory_fields(nested.target, item)
+            )
     return list(dict.fromkeys(names))
 
 
@@ -157,7 +167,8 @@ def holds_starting_state(aggregate: "BaseAggregate", blank: "BaseAggregate") -> 
             aggregate.__dict__.get(name), blank.__dict__.get(name)
         ):
             return False
-    return not any(_held_children(aggregate))
+    # A child class can define ``__len__`` or ``__bool__``, so a child can be falsy.
+    return next(_held_children(aggregate), None) is None
 
 
 def _stored_names(cls: type["BaseEntity"]) -> list[str]:
@@ -187,7 +198,10 @@ def _same_value(left: Any, right: Any) -> bool:
 def _held_children(entity: "BaseEntity") -> Iterator["BaseEntity"]:
     for descriptor in association_fields(entity).values():
         held = cast(Association, descriptor).get_cached_value(entity, None)
-        yield from held if isinstance(held, list) else [held] if held else []
+        if isinstance(held, list):
+            yield from held
+        elif held is not None:
+            yield held
 
 
 def fields_left_none(aggregate: "BaseAggregate") -> list[str]:
@@ -231,11 +245,82 @@ def rebuild_values(entity: "BaseEntity") -> dict[str, Any]:
 
     ``to_dict()`` leaves links out, and rebuild mode refuses an absent required
     one. A child's link to the parent that holds it is left out unless it is
-    required, because the parent sets it.
+    required, because the parent sets it. A child that a ``to_dict()`` override
+    leaves out or writes in another form is written with its own ``to_dict()``.
     """
     values = entity.to_dict()
     _add_links(entity, values, parent_link=None)
+    for name, declared in declared_fields(entity).items():
+        # The constructor gives an absent ``ValueObjectList`` ``None`` and turns a
+        # given ``None`` into the field's default.
+        if (
+            isinstance(declared, ValueObjectList)
+            and declared.default is not None
+            and values.get(name, ...) is None
+        ):
+            del values[name]
     return values
+
+
+def checked_values(entity: "BaseEntity") -> dict[str, Any]:
+    """Return ``rebuild_values()`` of ``entity`` with each object of a subclass built.
+
+    A field also takes an instance of a subclass of its class. The field's class
+    would refuse the values that the subclass adds.
+
+    Raises:
+        ValidationError: The values of an object of a subclass fail its checks.
+    """
+    return _build_subclass_values(entity, rebuild_values(entity))
+
+
+def _build_subclass_values(element: Any, values: dict[str, Any]) -> dict[str, Any]:
+    cls = type(element)
+    associations = association_fields(cls)
+    for name, written in values.items():
+        nested = _nested_target(cls, name)
+        if nested is None:
+            continue
+        held = (
+            cast(Association, associations[name]).get_cached_value(element, None)
+            if name in associations
+            else element.__dict__.get(name)
+        )
+        try:
+            values[name] = _build_subclass_items(nested, held, written)
+        except ValidationError as err:
+            errors: dict[str, list[str]] = {}
+            codes: list[str] = []
+            _merge_nested_error(errors, codes, name, err, nested.prefixed)
+            raise ValidationError(errors, codes=codes) from err
+    return values
+
+
+def _build_subclass_items(nested: _Nested, held: Any, written: Any) -> Any:
+    """Return ``written``, the stored form of ``held``, with each object of a subclass built."""
+    if nested.shape is _Shape.SINGLE:
+        return _build_subclass_item(nested, held, written)
+    if not isinstance(held, Collection) or len(held) != len(written):
+        return written
+    if isinstance(held, Mapping):
+        pairs = zip(held.values(), written.items(), strict=True)
+        return {
+            key: _build_subclass_item(nested, item, form) for item, (key, form) in pairs
+        }
+    return [
+        _build_subclass_item(nested, item, form)
+        for item, form in zip(held, written, strict=True)
+    ]
+
+
+def _build_subclass_item(nested: _Nested, held: Any, written: Any) -> Any:
+    if not (isinstance(held, nested.target) and isinstance(written, dict)):
+        return written
+    if type(held) is nested.target:
+        return _build_subclass_values(held, written)
+    # A ``ValueObject`` descriptor writes only the fields of its own class.
+    values = _build_subclass_values(held, {**cast(Any, held).to_dict(), **written})
+    return build_from_dict(type(held), values, rebuild=True)
 
 
 def _add_links(
@@ -246,8 +331,15 @@ def _add_links(
         descriptor = cast(Association, field_obj)
         link_to_entity = descriptor._linked_attribute(type(entity))
         held = descriptor.get_cached_value(entity, None)
-        for child, child_values in _written_children(held, values.get(name)):
-            _add_links(child, child_values, link_to_entity)
+        if isinstance(held, list):
+            children = _written_children(held, values.get(name))
+            if held:
+                values[name] = children
+            for child, child_values in zip(held, children, strict=True):
+                _add_links(child, child_values, link_to_entity)
+        elif held is not None:
+            [values[name]] = _written_children([held], [values.get(name)])
+            _add_links(held, values[name], link_to_entity)
 
 
 def _links(entity: "BaseEntity", parent_link: str | None) -> dict[str, Any]:
@@ -261,11 +353,12 @@ def _links(entity: "BaseEntity", parent_link: str | None) -> dict[str, Any]:
     }
 
 
-def _written_children(
-    held: Any, written: Any
-) -> Iterator[tuple["BaseEntity", dict[str, Any]]]:
-    """Yield each child in ``held`` with the dict ``to_dict()`` wrote for it."""
-    if isinstance(held, list):
-        yield from zip(held, written, strict=True)
-    elif held is not None:
-        yield held, written
+def _written_children(held: list["BaseEntity"], written: Any) -> list[dict[str, Any]]:
+    """Return ``written`` when it holds one dict for each child in ``held``, else the ``to_dict()`` of each."""
+    if (
+        isinstance(written, list)
+        and len(written) == len(held)
+        and all(isinstance(item, dict) for item in written)
+    ):
+        return written
+    return [child.to_dict() for child in held]

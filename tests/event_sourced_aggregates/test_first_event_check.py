@@ -1,5 +1,7 @@
 """``raise_()`` refuses a first event whose state a load would refuse."""
 
+from enum import Enum
+
 import pytest
 
 from protean import Aggregate, Entity, Event, ValueObject, invariant
@@ -7,9 +9,11 @@ from protean.core.aggregate import apply, atomic_change
 from protean.exceptions import InvalidOperationError, ValidationError
 from protean.fields import (
     HasMany,
+    HasOne,
     Identifier,
     Integer,
     Reference,
+    Status,
     String,
     ValueObjectList,
 )
@@ -196,9 +200,18 @@ class SlugNoted(Event, part_of="Ticket"):
     slug = String()
 
 
+class IdAssignedAndFailed(Event, part_of="Ticket"):
+    ticket_id = Identifier(required=True)
+
+
 class Ticket(Aggregate, event_sourced=True):
     slug = String()
     seen = String()
+
+    @apply
+    def renamed(self, event: IdAssignedAndFailed) -> None:
+        self.id = event.ticket_id
+        raise RuntimeError("handler failed")
 
     @apply
     def made(self, event: SlugMade) -> None:
@@ -217,7 +230,7 @@ class Ticket(Aggregate, event_sourced=True):
 class TestIdentifierInTheCreationHandler:
     @pytest.fixture(autouse=True)
     def register_ticket(self, test_domain):
-        for element in (Ticket, SlugMade, SlugNoted):
+        for element in (Ticket, SlugMade, SlugNoted, IdAssignedAndFailed):
             test_domain.register(element)
         test_domain.init(traverse=False)
 
@@ -262,6 +275,33 @@ class TestIdentifierInTheCreationHandler:
 
         assert ticket.id == "1"
         assert ticket._events == []
+
+    def test_an_error_after_another_identifier_restores_the_held_one(self):
+        ticket = Ticket._create_new(id="1")
+
+        with pytest.raises(RuntimeError, match="handler failed"):
+            ticket.raise_(IdAssignedAndFailed(ticket_id="2"))
+
+        assert ticket.id == "1"
+        ticket.raise_(SlugMade(ticket_id="1"))
+        assert len(ticket._events) == 2
+
+    @pytest.mark.parametrize("built_by", ["create_new", "constructor"])
+    def test_an_enricher_reads_the_identifier_before_the_assignment(
+        self, test_domain, built_by
+    ):
+        test_domain.register_event_enricher(
+            lambda event, ticket: {"ticket": ticket.id.upper()}
+        )
+        ticket = (
+            Ticket._create_new(id="t") if built_by == "create_new" else Ticket(id="t")
+        )
+
+        ticket.raise_(SlugMade(ticket_id="t"))
+
+        extensions = [event._metadata.extensions for event in ticket._events]
+        assert extensions == [{"ticket": "T"}, {"ticket": "T"}]
+        assert ticket.slug == "ord-None"
 
 
 class Address(ValueObject):
@@ -456,6 +496,8 @@ class Gift(Aggregate, event_sourced=True):
             raise ValidationError({"note": ["is needed"]})
         if self.note == "crash":
             raise RuntimeError("invariant failed")
+        if self.note == "interrupt":
+            raise KeyboardInterrupt
 
     @apply
     def ordered(self, event: GiftOrdered) -> None:
@@ -522,16 +564,33 @@ class TestStateThatALoadRefuses:
         assert len(_stored_events(test_domain)) == 1
         assert repo.get("g-1").to_dict() == gift.to_dict()
 
-    def test_an_error_from_an_invariant_undoes_the_event(self, built_by):
+    @pytest.mark.parametrize(
+        ("note", "error"), [("crash", RuntimeError), ("interrupt", KeyboardInterrupt)]
+    )
+    def test_an_error_from_an_invariant_undoes_the_event(self, built_by, note, error):
         gift = _gift(built_by)
         before = (gift.id, gift.note, gift.size)
 
-        with pytest.raises(RuntimeError, match="invariant failed"):
-            gift.raise_(GiftOrdered(gift_id="g-1", note="crash", size=2))
+        with pytest.raises(error):
+            gift.raise_(GiftOrdered(gift_id="g-1", note=note, size=2))
 
         assert (gift.id, gift.note, gift.size) == before
         assert (gift._events, gift._version) == ([], -1)
         assert gift._atomic_snapshots == []
+
+    def test_a_refusal_inside_a_change_leaves_the_checks_of_the_change_off(
+        self, built_by
+    ):
+        gift = _gift(built_by)
+
+        with atomic_change(gift):
+            with pytest.raises(ValidationError):
+                gift.raise_(GiftOrdered(gift_id="g-1", size=2))
+            assert gift._disable_invariant_checks is True
+            gift.raise_(GiftOrdered(gift_id="g-1", note="gift", size=2))
+
+        assert (gift.note, len(gift._events)) == ("gift", 1)
+        assert gift._disable_invariant_checks is False
 
     def test_a_second_event_in_one_change_does_not_repair_the_first(self, built_by):
         gift = _gift(built_by)
@@ -625,3 +684,230 @@ class TestEventsThatAreNotChecked:
         post.raise_(Posted(post_id=post.id))
 
         assert len(post._events) == 1
+
+    def test_an_event_that_another_aggregate_raises_during_a_replay(self, test_domain):
+        """The creation handler of a trip raises an event on a log, whose handler raises one on the trip."""
+        trips = []
+
+        class TripStarted(Event, part_of="Trip"):
+            trip_id = Identifier(required=True)
+
+        class TripLogged(Event, part_of="Trip"):
+            trip_id = Identifier(required=True)
+
+        class LogOpened(Event, part_of="Log"):
+            log_id = Identifier(required=True)
+
+        class Log(Aggregate, event_sourced=True):
+            @apply
+            def opened(self, event: LogOpened) -> None:
+                self.id = event.log_id
+                trips[-1].raise_(TripLogged(trip_id="t-1"))
+
+        class Trip(Aggregate, event_sourced=True):
+            owner = String(required=True)
+            logged: bool = False
+
+            @apply
+            def started(self, event: TripStarted) -> None:
+                trips.append(self)
+                Log._create_new(id="l-1").raise_(LogOpened(log_id="l-1"))
+                self.id = event.trip_id
+                self.owner = "Ann"
+
+            @apply
+            def log(self, event: TripLogged) -> None:
+                self.logged = True
+
+        for element in (Trip, Log, TripStarted, TripLogged, LogOpened):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+        trip = Trip._create_new(id="t-1")
+        trip.raise_(TripStarted(trip_id="t-1"))
+        repo = test_domain.repository_for(Trip)
+        repo.add(trip)
+
+        loaded = repo.get("t-1")
+
+        assert (loaded.id, loaded.owner, loaded.logged) == ("t-1", "Ann", True)
+
+
+def test_an_aggregate_without_an_identifier_takes_its_first_event(test_domain):
+    class Measured(Event, part_of="Reading"):
+        level: int
+
+    class Reading(Aggregate, event_sourced=True, auto_add_id_field=False):
+        level: int = 0
+
+        @apply
+        def measured(self, event: Measured) -> None:
+            self.level = event.level
+
+    test_domain.register(Reading)
+    test_domain.register(Measured)
+    test_domain.init(traverse=False)
+    reading = Reading(level=1)
+
+    reading.raise_(Measured(level=2))
+
+    assert (reading.level, len(reading._events)) == (2, 1)
+
+
+def test_a_falsy_child_does_not_hide_a_child_that_the_event_leaves_out(test_domain):
+    class BoxOpened(Event, part_of="Box"):
+        box_id = Identifier(required=True)
+
+    class Tray(Entity, part_of="Box"):
+        name = String()
+
+        def __len__(self):
+            return 0
+
+    class Box(Aggregate, event_sourced=True):
+        tray = HasOne(Tray)
+
+        @invariant.post
+        def tray_is_needed(self):
+            if self.tray is None:
+                raise ValidationError({"tray": ["is needed"]})
+
+        @apply
+        def opened(self, event: BoxOpened) -> None:
+            self.id = event.box_id
+
+    for element in (Box, Tray, BoxOpened):
+        test_domain.register(element)
+    test_domain.init(traverse=False)
+    # An identifier passed to the constructor would run the handler twice by itself.
+    box = Box(tray=Tray(name="top"))
+
+    with pytest.raises(ValidationError) as exc:
+        box.raise_(BoxOpened(box_id=box.id))
+
+    assert exc.value.messages == {"tray": ["is needed"]}
+
+
+@pytest.mark.parametrize(("status", "accepted"), [("PAID", True), ("SENT", False)])
+def test_a_creation_event_follows_the_transitions_from_the_default(
+    test_domain, status, accepted
+):
+    class State(Enum):
+        DRAFT = "DRAFT"
+        PAID = "PAID"
+        SENT = "SENT"
+
+    class BillMade(Event, part_of="Bill"):
+        bill_id = Identifier(required=True)
+        status = String(required=True)
+
+    class Bill(Aggregate, event_sourced=True):
+        status = Status(
+            State,
+            default="DRAFT",
+            transitions={State.DRAFT: [State.PAID], State.PAID: [State.SENT]},
+        )
+
+        @apply
+        def made(self, event: BillMade) -> None:
+            self.id = event.bill_id
+            self.status = event.status
+
+    test_domain.register(Bill)
+    test_domain.register(BillMade)
+    test_domain.init(traverse=False)
+    bill = Bill._create_new(id="b-1")
+    event = BillMade(bill_id="b-1", status=status)
+
+    if accepted:
+        bill.raise_(event)
+        assert bill.status == "PAID"
+    else:
+        with pytest.raises(ValidationError) as exc:
+            bill.raise_(event)
+        assert set(exc.value.messages) == {"status"}
+        assert (bill.status, bill._events) == ("DRAFT", [])
+
+
+class LoanMade(Event, part_of="Loan"):
+    loan_id = Identifier(required=True)
+
+
+class LinkCleared(Event, part_of="Loan"):
+    how = String(required=True)
+
+
+class Guarantor(Entity, part_of="Loan"):
+    bank = Reference(Carrier, required=True)
+
+
+class Loan(Aggregate, event_sourced=True):
+    bank = Reference(Carrier, required=True)
+    broker = Reference(Carrier)
+    guarantors = HasMany(Guarantor)
+
+    @apply
+    def made(self, event: LoanMade) -> None:
+        self.id = event.loan_id
+        self.bank_id = "b-1"
+        self.broker_id = "b-2"
+        self.add_guarantors(Guarantor(bank_id="b-1"))
+
+    @apply
+    def cleared(self, event: LinkCleared) -> None:
+        if event.how == "assign":
+            self.bank_id = None
+        elif event.how == "delete":
+            del self.bank_id
+        elif event.how == "delete the reference":
+            del self.bank
+        elif event.how == "assign on a child":
+            self.guarantors[0].bank_id = None
+        elif event.how == "move":
+            self.bank_id = "b-3"
+            self.broker_id = None
+            self.remove_guarantors(self.guarantors[0])
+
+
+class TestClearingALink:
+    @pytest.fixture
+    def loan(self, test_domain):
+        for element in (Carrier, Loan, Guarantor, LoanMade, LinkCleared):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+        loan = Loan._create_new(id="l-1")
+        loan.raise_(LoanMade(loan_id="l-1"))
+        return loan
+
+    @pytest.mark.parametrize(
+        "how", ["assign", "delete", "delete the reference", "assign on a child"]
+    )
+    def test_a_later_event_cannot_clear_a_required_link(self, loan, how):
+        with pytest.raises(ValidationError) as exc:
+            loan.raise_(LinkCleared(how=how))
+
+        assert exc.value.messages == {"bank": ["is required"]}
+        assert (loan.bank_id, loan.guarantors[0].bank_id) == ("b-1", "b-1")
+        assert len(loan._events) == 1
+
+    def test_a_later_event_can_change_it_and_clear_an_optional_one(
+        self, test_domain, loan
+    ):
+        loan.raise_(LinkCleared(how="move"))
+        repo = test_domain.repository_for(Loan)
+        repo.add(loan)
+
+        loaded = repo.get("l-1")
+
+        assert (loaded.bank_id, loaded.broker_id) == ("b-3", None)
+        assert loaded.guarantors == []
+
+    def test_a_stored_event_may_clear_a_link_that_a_later_one_sets(self, loan):
+        loaded = Loan.from_events(
+            [
+                LoanMade(loan_id="l-1"),
+                LinkCleared(how="assign"),
+                LinkCleared(how="move"),
+            ]
+        )
+
+        assert loaded.bank_id == "b-3"

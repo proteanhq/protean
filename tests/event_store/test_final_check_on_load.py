@@ -6,10 +6,18 @@ from uuid import UUID
 
 import pytest
 
-from protean import Aggregate, Entity, Event, invariant
+from protean import Aggregate, Entity, Event, ValueObject, invariant
 from protean.core.aggregate import apply
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Identifier, Reference, String, field
+from protean.fields import (
+    HasMany,
+    Identifier,
+    Reference,
+    String,
+    ValueObjectList,
+    field,
+)
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils import fqn
 from protean.utils.eventing import (
     DomainMeta,
@@ -42,6 +50,7 @@ class Account(Aggregate, event_sourced=True):
     owner = String(required=True)
     limit: int = 10
     retries: int = 3
+    missing: int | None = None
 
     @invariant.pre
     def count_pre(self):
@@ -50,6 +59,8 @@ class Account(Aggregate, event_sourced=True):
     @invariant.post
     def limit_is_at_least_five(self):
         calls.append("post")
+        if self.owner == "crash":
+            assert self.limit > self.missing
         if self.limit < 5:
             raise ValidationError({"limit": ["is below 5"]})
 
@@ -247,18 +258,10 @@ class TestAStreamThatLeavesARequiredFieldUnset:
         assert record.exc_info is None
 
     def test_a_bulk_run_skips_an_aggregate_whose_invariant_raises_another_error(
-        self, test_domain, caplog, monkeypatch
+        self, test_domain, caplog
     ):
-        _write(test_domain, Opened(account_id="a-2", owner="Bo"))
+        _write(test_domain, Opened(account_id="a-2", owner="crash"))
         _write(test_domain, Opened(account_id="a-3", owner="Cy"))
-        check = Account._check_replayed_state
-
-        def fail_for_bo(account):
-            if account.owner == "Bo":
-                raise TypeError("cannot compare None")
-            check(account)
-
-        monkeypatch.setattr(Account, "_check_replayed_state", fail_for_bo)
 
         with caplog.at_level(logging.WARNING):
             count = test_domain.create_snapshots(Account)
@@ -267,8 +270,28 @@ class TestAStreamThatLeavesARequiredFieldUnset:
         assert _snapshots(test_domain, "a-2") == []
         assert len(_snapshots(test_domain, "a-3")) == 1
         [record] = [r for r in caplog.records if "identifier a-2" in r.getMessage()]
-        assert "TypeError: cannot compare None" in record.getMessage()
+        assert "TypeError: '>' not supported" in record.getMessage()
         assert record.exc_info is not None
+
+    def test_a_bulk_run_skips_an_aggregate_whose_handler_assigns_a_refused_value(
+        self, test_domain, caplog, monkeypatch
+    ):
+        _write(test_domain, Opened(account_id="a-3", owner="Cy"))
+
+        def set_text(account, event):
+            account.limit = "many"
+
+        key = next(k for k in Account._projections if k.endswith("LimitSet"))
+        monkeypatch.setitem(Account._projections, key, {set_text})
+
+        with caplog.at_level(logging.WARNING):
+            count = test_domain.create_snapshots(Account)
+
+        assert count == 1
+        assert len(_snapshots(test_domain, "a-3")) == 1
+        [record] = [r for r in caplog.records if "identifier a-1" in r.getMessage()]
+        assert "fails its checks: {'limit': [" in record.getMessage()
+        assert record.exc_info is None
 
     def test_an_error_of_an_apply_handler_ends_a_bulk_run(
         self, test_domain, monkeypatch
@@ -322,49 +345,78 @@ class InvoiceLine(Entity, part_of="Invoice"):
     number: int = field(default_factory=_next_number)
 
 
+class Cover(Entity, part_of="Invoice"):
+    number: int = field(default_factory=_next_number)
+
+
+class Stamp(ValueObject):
+    number: int = field(default_factory=_next_number)
+    text: str = "paid"
+
+
 class Invoice(Aggregate, event_sourced=True):
     number: int = field(default_factory=_next_number)
+    notes: list[str] = field(default_factory=list)
     lines = HasMany(InvoiceLine)
+    cover: Cover | None = None
+    stamp = ValueObjectField(Stamp)
+    marks: list[Stamp] = field(default_factory=list)
 
     @apply
     def issued(self, event: Issued) -> None:
         self.id = event.invoice_id
         self.number = event.number
         self.add_lines(InvoiceLine(id="l-1", number=event.number))
+        self.cover = Cover(id="c-1", number=event.number)
+        self.stamp = Stamp(number=event.number)
+        self.marks = [Stamp(number=event.number)]
 
 
-@pytest.mark.parametrize("absent_from", ["aggregate", "child"])
-def test_a_snapshot_without_a_factory_field_is_discarded(
-    test_domain, caplog, absent_from
-):
-    """The factory would give another value on each load, and the events hold the real one."""
-    for element in (Invoice, InvoiceLine, Issued):
-        test_domain.register(element)
-    test_domain.init(traverse=False)
-    invoice = Invoice._create_new(id="i-1")
-    invoice.raise_(Issued(invoice_id="i-1", number=77))
-    test_domain.repository_for(Invoice).add(invoice)
-    test_domain.create_snapshot(Invoice, "i-1")
-    data = dict(_snapshots(test_domain, "i-1", Invoice)[0]["data"])
-    if absent_from == "aggregate":
-        del data["number"]
-    else:
-        data["lines"] = [
-            {k: v for k, v in line.items() if k != "number"} for line in data["lines"]
-        ]
-    test_domain.event_store._adapter.write_message(
-        f"{Invoice.meta_.stream_category}:snapshot-i-1", "SNAPSHOT", data
-    )
-    factory_calls.clear()
+class TestASnapshotWithoutAFactoryField:
+    @pytest.fixture(autouse=True)
+    def invoice(self, test_domain):
+        for element in (Invoice, InvoiceLine, Cover, Stamp, Issued):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+        invoice = Invoice._create_new(id="i-1")
+        invoice.raise_(Issued(invoice_id="i-1", number=77))
+        test_domain.repository_for(Invoice).add(invoice)
+        test_domain.create_snapshot(Invoice, "i-1")
 
-    with caplog.at_level(logging.WARNING, logger="protean.snapshot"):
-        loaded = test_domain.repository_for(Invoice).get("i-1")
+    @staticmethod
+    def _load_without(test_domain, caplog, holder, name):
+        """Drop the key ``name`` of ``holder`` from the snapshot, and load the aggregate."""
+        data = dict(_snapshots(test_domain, "i-1", Invoice)[0]["data"])
+        held = data if holder is None else data[holder]
+        for values in held if isinstance(held, list) else [held]:
+            del values[name]
+        test_domain.event_store._adapter.write_message(
+            f"{Invoice.meta_.stream_category}:snapshot-i-1", "SNAPSHOT", data
+        )
+        factory_calls.clear()
+        with caplog.at_level(logging.WARNING, logger="protean.snapshot"):
+            return test_domain.repository_for(Invoice).get("i-1")
 
-    assert (loaded.number, [line.number for line in loaded.lines]) == (77, [77])
-    assert factory_calls == []
-    [discard] = _discards(caplog)
-    path = "number" if absent_from == "aggregate" else "lines.number"
-    assert f"'{path}': ['has no value in the snapshot']" in discard.reason
+    @pytest.mark.parametrize("holder", [None, "lines", "cover", "stamp", "marks"])
+    def test_it_is_discarded(self, test_domain, caplog, holder):
+        """The factory would give another value on each load, and the events hold the real one."""
+        loaded = self._load_without(test_domain, caplog, holder, "number")
+
+        assert (loaded.number, loaded.cover.number, loaded.stamp.number) == (77, 77, 77)
+        assert [item.number for item in [*loaded.lines, *loaded.marks]] == [77, 77]
+        assert factory_calls == []
+        [discard] = _discards(caplog)
+        path = "number" if holder is None else f"{holder}.number"
+        assert f"'{path}': ['has no value in the snapshot']" in discard.reason
+
+    @pytest.mark.parametrize(("holder", "name"), [(None, "notes"), ("stamp", "text")])
+    def test_it_is_kept_when_a_rebuild_gives_the_same_value(
+        self, test_domain, caplog, holder, name
+    ):
+        loaded = self._load_without(test_domain, caplog, holder, name)
+
+        assert (loaded.notes, loaded.stamp.text) == ([], "paid")
+        assert _discards(caplog) == []
 
 
 class TeamJoined(Event, part_of="Player"):
@@ -503,3 +555,90 @@ class TestLinksInASnapshot:
 
         assert _discards(caplog) == []
         assert self._links(loaded) == ("t-1", None, ["t-1"])
+
+
+class ParcelSent(Event, part_of="Parcel"):
+    parcel_id = Identifier(required=True)
+
+
+class Stop(ValueObject):
+    city: str
+
+
+class Item(Entity, part_of="Parcel"):
+    name: str
+    parcel = Reference("Parcel", required=True)
+
+
+class Gift(Entity, part_of="Parcel"):
+    name: str
+
+
+class Parcel(Aggregate, event_sourced=True):
+    items = HasMany(Item)
+    first: Gift | None = None
+    stops = ValueObjectList(
+        content_type=ValueObjectField(Stop), default=[Stop(city="Pune")]
+    )
+
+    @invariant.post
+    def has_an_item(self):
+        if not self.items:
+            raise ValidationError({"items": ["are needed"]})
+
+    @apply
+    def sent(self, event: ParcelSent) -> None:
+        self.id = event.parcel_id
+        self.add_items(Item(id="i-1", name="Pen", parcel_id=event.parcel_id))
+        self.first = Gift(id="g-1", name="Ink")
+
+
+class TestValuesThatToDictWritesInAnotherForm:
+    @pytest.fixture(autouse=True)
+    def parcel(self, test_domain):
+        for element in (Parcel, Item, Gift, Stop, ParcelSent):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+    @staticmethod
+    def _load_twice(test_domain):
+        parcel = Parcel._create_new(id="p-1")
+        parcel.raise_(ParcelSent(parcel_id="p-1"))
+        repo = test_domain.repository_for(Parcel)
+        repo.add(parcel)
+        replayed = repo.get("p-1")
+        test_domain.create_snapshot(Parcel, "p-1")
+        return replayed, repo.get("p-1")
+
+    def test_a_child_with_a_required_link_to_its_parent_loads(
+        self, test_domain, caplog
+    ):
+        with caplog.at_level(logging.WARNING, logger="protean.snapshot"):
+            loads = self._load_twice(test_domain)
+
+        for parcel in loads:
+            assert [item.parcel_id for item in parcel.items] == ["p-1"]
+        assert _discards(caplog) == []
+
+    def test_an_unset_value_object_list_with_a_default_stays_unset(self, test_domain):
+        replayed, restored = self._load_twice(test_domain)
+
+        assert replayed.stops is None
+        assert restored.stops is None
+
+    @pytest.mark.parametrize("names_children", [True, False])
+    def test_an_override_without_the_children_loses_none(
+        self, test_domain, monkeypatch, names_children
+    ):
+        def to_dict(parcel):
+            values = super(Parcel, parcel).to_dict()
+            if names_children:
+                return {**values, "items": ["Pen"], "first": "Ink"}
+            del values["items"], values["first"]
+            return values
+
+        monkeypatch.setattr(Parcel, "to_dict", to_dict)
+
+        for parcel in self._load_twice(test_domain):
+            assert [item.name for item in parcel.items] == ["Pen"]
+            assert parcel.first.name == "Ink"

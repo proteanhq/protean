@@ -90,9 +90,10 @@ creation event whose `@apply` handler populates the remaining state:
 --8<-- "guides/domain-definition/aggregates/001/domain.py:aggregate"
 ```
 
-As a result, the creation event's `@apply` handler is the single source of
-truth for setting initial state. The same handler runs during both live
-creation and event replay. See the [Event Sourcing
+A blank aggregate holds each constant default and an empty collection for each
+`list`, `set` or `dict` factory. The creation event's `@apply` handler sets every
+other initial value. The same handler runs during both live creation and event
+replay. See the [Event Sourcing
 pathway](../pathways/event-sourcing.md) for a complete walkthrough.
 
 A `timestamp(on=...)` field on an event-sourced aggregate or its entities

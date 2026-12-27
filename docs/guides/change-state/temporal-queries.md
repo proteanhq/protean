@@ -106,6 +106,13 @@ A pruned stream is one that
 [`protean eventstore prune`](../../reference/cli/data/eventstore.md#protean-eventstore-prune)
 has trimmed, so positions are missing from it.
 
+## Past states that fail the checks
+
+A temporal query [checks the state](./snapshots.md#aggregates-that-fail-their-checks)
+after the last event it applies. The load raises `ValidationError` when that past state
+breaks a field check or a `post` invariant, even when the latest version passes. A
+rule that you added after the event was stored can refuse a past state in this way.
+
 ## Identity map bypass
 
 Temporal queries always bypass the Unit of Work's identity map. The identity
@@ -125,6 +132,7 @@ historical state is accurate:
 | `at_version` higher than latest version | `ObjectNotFoundError` (message includes the latest available version) |
 | `as_of` before the first event | `ObjectNotFoundError` |
 | A load that needs an event `protean eventstore prune` deleted | `ObjectNotFoundError` |
+| The past state fails a field check or a `post` invariant | `ValidationError` |
 | Both `at_version` and `as_of` provided | `IncorrectUsageError` |
 | `raise_()` on a temporal aggregate | `IncorrectUsageError` |
 

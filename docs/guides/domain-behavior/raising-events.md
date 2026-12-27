@@ -156,7 +156,8 @@ Key points for ES aggregates:
   recorded. `raise_()` leaves the pending events and the version as they were.
   It then re-raises the error. When an invariant check fails, the field changes
   the handler made are undone too. When the handler raises its own error while it
-  runs on this aggregate, its field changes stay. If the handler breaks a
+  runs on this aggregate, its field changes stay. The identifier is the exception: it
+  goes back to its earlier value when the first event's handler raises. If the handler breaks a
   post-invariant there and then raises, the invariant's `ValidationError` replaces
   the handler's error.
 - Factory methods use `_create_new()` to create a blank aggregate
@@ -170,7 +171,7 @@ Key points for ES aggregates:
 - The state the first event gives a blank aggregate must pass every field check and
   every post-invariant. `raise_()` refuses the event when a check fails, even when a
   value passed to the constructor satisfies it. Carry that value on the event. A
-  second event cannot complete the state.
+  second `raise_()` call after the first one returns cannot complete the state.
 - The first event's `@apply` handler runs once on an unchanged aggregate from
   `_create_new()`. It runs twice when the aggregate already holds other values, such
   as an identifier passed to its constructor. `raise_()` then applies the event to a

@@ -37,23 +37,38 @@ schema. Protean can then no longer construct the aggregate from that snapshot.
 A snapshot whose values break a field check or a `post` invariant is discarded
 in the same way, and so is a snapshot with no `_version`. Protean also discards a
 snapshot that has no key for a field with a `default_factory` other than `list`,
-`set` or `dict`, because the factory could give another value on each load.
+`set` or `dict`, because the factory could give another value on each load. The rule
+covers the fields of child entities and value objects too.
 
 Protean handles this on load. It reads the snapshot first. When the snapshot no
 longer constructs the aggregate, Protean discards the snapshot and rebuilds the
 aggregate from the event stream, the authoritative record. When no event sets a
 new required field, the load raises
-[`ValidationError`](#aggregates-that-fail-their-checks). On a pruned stream
-the early events are gone, so the load raises `ObjectNotFoundError` instead.
-Once the replayed
+[`ValidationError`](#aggregates-that-fail-their-checks). Once the replayed
 event count reaches the threshold, a fresh snapshot in the current schema
 replaces the stale one, so later loads are fast again.
 
-In two cases, Protean discards and logs a stale snapshot again on each load
-without writing a fresh one. The first is an `at_version` query whose requested
-version is at or above the snapshot version. The second is an aggregate holding
-fewer events than the threshold. Rebuild with `protean snapshot create` or
-`domain.create_snapshots(YourAggregate)` to stop the repeat. On a stream that
+On a pruned stream the early events are gone, so the load raises
+`ObjectNotFoundError` instead. When you add a field to an aggregate whose streams you
+prune, give it a constant default, or make it optional with no factory. Set its value
+from an event. The existing snapshots then still load.
+
+Protean discards and logs a stale snapshot again on each load in these cases:
+
+- **Query at a version:** An `at_version` query asks for a version at or above the
+  snapshot version.
+- **Short stream:** The aggregate holds fewer events than the threshold.
+- **Failed checks:** The aggregate
+  [fails its checks](#aggregates-that-fail-their-checks), so the load raises and
+  writes no snapshot.
+- **Object of a subclass:** A field holds an object of a subclass that adds a field to
+  the declared class. The declared class refuses the added field in the snapshot.
+
+`protean snapshot create` or `domain.create_snapshots(YourAggregate)` stops the repeat
+in the first two cases. An aggregate that fails its checks needs corrected events or
+code first. For an object of a subclass, declare the added field on the field's own
+class. A field declared with `ValueObject(...)` stores only the fields of its declared
+class, so a load from a snapshot gives an object of that class. On a stream that
 holds every position from 0, an `as_of` query never reads snapshots, so it neither
 uses nor discards them.
 
@@ -86,7 +101,8 @@ snapshot with `protean snapshot create`.
 Protean checks a rebuilt aggregate once, after the last event. The check covers
 every field and every `post` invariant, child entities included. A load of an
 aggregate that fails raises `ValidationError` and writes no snapshot.
-`create_snapshot()` does the same.
+`create_snapshot()` does the same. When an invariant raises another error, such as
+`TypeError`, both raise that error.
 
 A bulk run skips each aggregate that fails. It logs one warning with the aggregate
 name, the identifier and the error, and leaves the aggregate out of the count. It

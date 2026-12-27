@@ -6,7 +6,8 @@ import logging
 import typing
 import weakref
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from enum import Enum
 from types import TracebackType
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, cast, override
@@ -19,9 +20,9 @@ from pydantic import ValidationError as PydanticValidationError
 
 from protean._deprecation import warn_deprecated
 from protean.core._replay import (
+    checked_values,
     fields_left_none,
     holds_starting_state,
-    rebuild_values,
     starting_values,
 )
 from protean.core.entity import (
@@ -38,7 +39,6 @@ from protean.core.entity import (
     _stamp_mark,
     _undo_joins_on_failure,
     applying,
-    applying_aggregate,
 )
 from protean.core.event import BaseEvent
 from protean.core.index import refuse_unbounded_key_strings, reject_raw_indexes
@@ -301,10 +301,11 @@ def _run_event_enrichers(
         return metadata
 
     extensions = dict(metadata.extensions)
-    for enricher in current_domain._event_enrichers:
-        result = enricher(event, aggregate)
-        if result:
-            extensions.update(result)
+    with _held_identity_shown(aggregate):
+        for enricher in current_domain._event_enrichers:
+            result = enricher(event, aggregate)
+            if result:
+                extensions.update(result)
     if not extensions:
         return metadata
     return Metadata(
@@ -314,6 +315,30 @@ def _run_event_enrichers(
         event_store=metadata.event_store,
         extensions=extensions,
     )
+
+
+def _identity_of(aggregate: "BaseAggregate") -> Any:
+    """Return the identity of ``aggregate``, or ``None`` when its class declares no identifier."""
+    name = getattr(type(aggregate), _ID_FIELD_NAME, None)
+    return aggregate.__dict__.get(name) if name else None
+
+
+@contextmanager
+def _held_identity_shown(aggregate: "BaseAggregate") -> Iterator[None]:
+    """Show the held identity while the first event's handler has not assigned the identifier."""
+    name = getattr(type(aggregate), _ID_FIELD_NAME, None)
+    if (
+        name is None
+        or aggregate._held_identity is None
+        or _identity_of(aggregate) is not None
+    ):
+        yield
+        return
+    aggregate.__dict__[name] = aggregate._held_identity
+    try:
+        yield
+    finally:
+        aggregate.__dict__[name] = None
 
 
 class BaseAggregate(BaseEntity):
@@ -511,14 +536,16 @@ class BaseAggregate(BaseEntity):
         go back to their values from before the call and the error
         propagates. When an invariant check fails, ``atomic_change`` also
         undoes the field changes the handler made. When the handler raises
-        its own error while it runs on this aggregate, its field changes stay.
+        its own error while it runs on this aggregate, its field changes stay,
+        except a change of the identifier by the first event's handler.
 
         The first event on an event-sourced aggregate must set every field
         that refuses ``None`` and has no constant default and no ``list``,
         ``set`` or ``dict`` factory, the identifier included. A time field takes
         the event's time. The state the event gives a blank aggregate must also
         pass every field check and every ``post`` invariant, as on a load. A
-        later event cannot repair that state. A fact event is not checked.
+        second ``raise_()`` call after the first one returns cannot repair that
+        state. A fact event is not checked.
 
         When the aggregate already holds other values than a blank one, such as
         an identifier passed to its constructor, the handler runs twice, first on
@@ -591,13 +618,13 @@ class BaseAggregate(BaseEntity):
         applies = (
             self.meta_.is_event_sourced and not event.__class__.meta_.is_fact_event
         )
-        # A handler that raises another event during replay runs while the
-        # version is still -1, and that event is not the first of the stream.
+        # A handler can raise another event during replay, while the version is
+        # still -1. That event is not the first of the stream.
         is_first = (
             applies
             and self._version == -1
             and self._event_position == -1
-            and applying_aggregate.get() is not self
+            and not self._replaying
         )
 
         event_identity, sequence_id = _next_event_identity(self, event, stream)
@@ -633,6 +660,7 @@ class BaseAggregate(BaseEntity):
         if is_first:
             blank = type(self)._create_for_reconstitution()
             if not holds_starting_state(self, blank):
+                blank._held_identity = _identity_of(self)
                 blank._apply(event_with_metadata)
                 _refuse_unset_fields(blank, _UNSET_BY_FIRST_EVENT)
                 _run_rebuild_checks(blank)
@@ -1023,7 +1051,7 @@ def _refuse_unset_fields(
 def _run_rebuild_checks(aggregate: BaseAggregate) -> None:
     """Build a copy of ``aggregate`` in rebuild mode, which raises when a load of its state would."""
     # A class can define its own ``from_dict(cls, data)``.
-    build_from_dict(type(aggregate), rebuild_values(aggregate), rebuild=True)
+    build_from_dict(type(aggregate), checked_values(aggregate), rebuild=True)
 
 
 def element_to_fact_event(element_cls: type[Any]) -> Any:
@@ -1594,13 +1622,14 @@ class _first_event_change(atomic_change):
     def __enter__(self) -> None:
         super().__enter__()
         # The block's snapshots hold the identity, so an undo restores it.
-        name = self._id_field_name
-        self.aggregate._held_identity = self.aggregate.__dict__[name]
-        self.aggregate.__dict__[name] = None
+        self.aggregate._held_identity = _identity_of(self.aggregate)
+        if self._id_field_name is not None:
+            self.aggregate.__dict__[self._id_field_name] = None
 
     @property
-    def _id_field_name(self) -> str:
-        name: str = getattr(type(self.aggregate), _ID_FIELD_NAME)
+    def _id_field_name(self) -> str | None:
+        """The name of the identifier, or ``None`` when the class declares none."""
+        name: str | None = getattr(type(self.aggregate), _ID_FIELD_NAME, None)
         return name
 
     @override
@@ -1620,13 +1649,14 @@ class _first_event_change(atomic_change):
                 self.aggregate._disable_invariant_checks = self._checks_were_disabled
                 self._undo_changes()
                 raise
-        elif self.aggregate.__dict__.get(self._id_field_name) is None:
+        elif self._id_field_name is not None:
+            # The handler may have assigned another identifier before it raised.
             self.aggregate.__dict__[self._id_field_name] = held
         super().__exit__(exc_type, exc_val, exc_tb)
 
     def _check_first_state(self, held: Any) -> None:
         """Raise when a load would refuse the state, or the identity differs from ``held``."""
-        identity = self.aggregate.__dict__[self._id_field_name]
+        identity = _identity_of(self.aggregate)
         _refuse_unset_fields(
             self.aggregate,
             _UNSET_BY_FIRST_EVENT,

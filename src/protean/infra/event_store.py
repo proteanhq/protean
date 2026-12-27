@@ -123,7 +123,8 @@ def _log_snapshot_discarded(
     """Log a warning that a stored snapshot no longer fits the aggregate's schema.
 
     The load then replays every event of the aggregate. ``protean snapshot
-    create`` rebuilds the snapshot. On a pruned stream the load raises
+    create`` rebuilds the snapshot of an aggregate that passes its checks. On a
+    pruned stream the load raises
     ``ObjectNotFoundError`` and ``protean snapshot create`` keeps the snapshot.
     """
     log_snapshot_event(
@@ -143,8 +144,7 @@ def _log_failed_check(
     """
     refused = isinstance(error, ValidationError)
     logger.warning(
-        "Snapshot not rebuilt: `%s` object with identifier %s fails its checks "
-        "after the last event: %s",
+        "Snapshot not rebuilt: `%s` object with identifier %s fails its checks: %s",
         part_of.__name__,
         identifier,
         error if refused else f"{type(error).__name__}: {error}",
@@ -160,8 +160,8 @@ def _rebuild_snapshot(
     Raises:
         ValidationError: The data no longer validates, or it holds no value
             for ``_version`` or for a time field of the aggregate or of a child
-            entity, or it lacks the key of a field whose factory can give a
-            different value on each load.
+            entity, or it lacks the key of a field, also in a child entity or a
+            value object, whose factory can give a different value on each load.
     """
     # The check runs first, because an invariant that reads a missing time
     # during construction raises ``IncorrectUsageError``.
