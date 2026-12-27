@@ -64,6 +64,22 @@ wider event-evolution workflow.
 
 ---
 
+## Optional fields
+
+A generated schema accepts `null` for these fields:
+
+- A field that accepts `None`, such as `note: str | None = None`.
+- A `Reference` field, which holds `None` until its entity is attached.
+
+Every other field refuses `null`, as the domain does. A field with a default, such as
+`count: int = 0`, and a `HasMany` field are two examples.
+
+The CLI reference shows [how each format writes these
+fields](../../reference/cli/schema.md#optional-fields) and which default the Avro
+schema holds.
+
+---
+
 ## Inspecting a single schema
 
 Use `protean schema show` to print the JSON Schema for a specific element:

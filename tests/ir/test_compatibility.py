@@ -3163,7 +3163,8 @@ class TestVerdictMatchesFastavro:
 
     def test_add_optional_full_matches_fastavro(self):
         old = {"a": _fld("String", required=True)}
-        new = {"a": _fld("String", required=True), "note": _fld("String")}
+        note = _fld("String", nullable=True)
+        new = {"a": _fld("String", required=True), "note": note}
         assert _run(self._agg(old), self._agg(new)).avro_verdict == "FULL"
         # The first call checks backward resolution and the second forward.
         assert self._resolves(old, new, {"a": "x"}) is True
@@ -3938,3 +3939,128 @@ class TestChecksOfBuiltDomains:
             VALIDATOR_CHANGED,
             ("breaking", "invariant_added"),
         ]
+
+
+TAGS = {
+    "kind": "standard",
+    "type": "List",
+    "content_type": "String",
+    "default": "<callable>",
+}
+LINES = {"kind": "has_many", "target": "app.Line"}
+KEPT = {"a": _fld(required=True)}
+
+
+@pytest.mark.no_test_domain
+class TestAvroSafetyOfAFieldThatIsNotRequired:
+    """Data can lack a field only when the reader's Avro schema has a default for it."""
+
+    UNREADABLE = pytest.mark.parametrize(
+        "spec",
+        [TAGS, LINES, _fld(default="<callable>"), _fld()],
+        ids=["default-factory", "has-many", "callable-default", "no-default"],
+    )
+    READABLE = pytest.mark.parametrize(
+        "spec",
+        [
+            {**TAGS, "nullable": True},
+            _fld(nullable=True),
+            _fld(default="x"),
+            _fld("Integer", default=0),
+            {"kind": "reference", "target": "app.Customer"},
+        ],
+        ids=["nullable-list", "nullable", "static-default", "zero", "reference"],
+    )
+
+    @staticmethod
+    def _added(spec: dict, version: str = "0.5.0") -> CompatibilityChange:
+        report = _run(
+            _with_event(KEPT, ir_version="0.5.0"),
+            _with_event({**KEPT, "f": spec}, ir_version=version),
+        )
+        assert report.breaking_changes == []
+        (change,) = report.safe_changes
+        assert change.change_type == "optional_field_added"
+        return change
+
+    @staticmethod
+    def _removed(spec: dict, version: str = "0.5.0") -> CompatibilityChange:
+        report = _run(
+            _with_event({**KEPT, "f": spec}, ir_version=version),
+            _with_event(KEPT, ir_version="0.5.0"),
+        )
+        (change,) = report.breaking_changes
+        assert change.change_type == "field_removed"
+        return change
+
+    @UNREADABLE
+    def test_a_field_with_no_avro_default(self, spec):
+        assert self._added(spec).backward_safe is False
+        assert self._removed(spec).forward_safe is False
+
+    @READABLE
+    def test_a_field_with_an_avro_default(self, spec):
+        assert self._added(spec).backward_safe is True
+        assert self._removed(spec).forward_safe is True
+
+    @pytest.mark.parametrize(
+        ("spec", "backward_safe"), [(_fld(), True), (TAGS, True), (LINES, False)]
+    )
+    def test_a_field_added_in_an_older_right_ir(self, spec, backward_safe):
+        """The generator reads an optional field of an older IR as one that accepts ``None``."""
+        assert self._added(spec, "0.4.0").backward_safe is backward_safe
+
+    @pytest.mark.parametrize("spec", [_fld(), TAGS, LINES])
+    def test_a_field_removed_from_an_older_left_ir(self, spec):
+        """The schema that 0.18 wrote gives every optional field the default ``null``."""
+        assert self._removed(spec, "0.4.0").forward_safe is True
+
+    def test_two_older_irs(self):
+        old = _with_event(KEPT, ir_version="0.4.0")
+        new = _with_event({**KEPT, "f": _fld()}, ir_version="0.4.0")
+
+        assert _run(old, new).avro_verdict == "FULL"
+        assert _run(new, old).avro_verdict == "FULL"
+
+    @pytest.mark.parametrize(
+        ("version", "verdict"), [("0.5.0", "BACKWARD"), ("0.4.0", "FULL")]
+    )
+    def test_a_declared_rename(self, version, verdict):
+        report = _run(
+            _with_event({"f": TAGS}, ir_version=version),
+            _with_event({"g": {**TAGS, "renamed_from": ["f"]}}, ir_version="0.5.0"),
+        )
+        (change,) = report.safe_changes
+        assert change.change_type == "field_renamed"
+        # An unchanged null branch is no part of this test, so read the entry alone.
+        entry = CompatibilityReport(safe_changes=[change])
+        assert entry.avro_verdict == verdict
+
+    @pytest.mark.parametrize(
+        ("spec", "value", "readable"),
+        [
+            (TAGS, ["a"], False),
+            ({**TAGS, "nullable": True}, None, True),
+            (_fld(default="x"), "a", True),
+        ],
+    )
+    def test_the_safety_matches_fastavro(self, spec, value, readable):
+        resolves = TestVerdictMatchesFastavro()._resolves
+        fields = {**KEPT, "f": spec}
+
+        assert self._added(spec).backward_safe is readable
+        assert resolves(KEPT, fields, {"a": "k"}) is readable
+        assert self._removed(spec).forward_safe is readable
+        assert resolves(fields, KEPT, {"a": "k", "f": value}) is True
+
+    def test_an_unchanged_defaulted_field_against_an_older_ir(self):
+        """0.18 gave the field a ``null`` branch, and the newer schema gives it none."""
+        spec = _fld("Integer", default=0)
+        report = _run(
+            _with_event({"f": spec}, ir_version="0.4.0"),
+            _with_event({"f": spec}, ir_version="0.5.0"),
+        )
+        assert (report.breaking_changes, report.safe_changes) == ([], [])
+        (change,) = report.avro_type_changes
+        assert """from '["null", "long"]' to 'long'""" in change.message
+        assert report.avro_verdict == "FORWARD"

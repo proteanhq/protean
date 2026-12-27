@@ -1,3 +1,4 @@
+import io
 import json
 from datetime import date, datetime
 from decimal import Decimal as PyDecimal
@@ -7,7 +8,7 @@ from pathlib import Path
 import pytest
 from jsonschema import ValidationError, validate
 
-from protean import Aggregate, Domain
+from protean import Aggregate, Domain, Event
 from protean.fields.simple import (
     Boolean,
     Date,
@@ -18,6 +19,9 @@ from protean.fields.simple import (
 )
 from protean.ir import EXAMPLES_DIR, load_schema
 from protean.ir.builder import IRBuilder
+from protean.ir.generators.avro import generate_avro_schemas
+from protean.ir.generators.schema import generate_schemas
+from protean.utils import fqn
 
 from .elements import (
     build_cluster_test_domain,
@@ -158,3 +162,51 @@ class TestNumericChoicesValidation:
                 validate(instance=ir, schema=schema)
         finally:
             domain.close()
+
+
+class Counter(Aggregate):
+    count: int = 0
+
+
+class Counted(Event, part_of=Counter):
+    count: int = 0
+    named: str = "x"
+    odd: str | None = "a"
+
+
+class TestPayloadOfDefaultedFields:
+    @pytest.fixture
+    def ir(self, test_domain):
+        test_domain.register(Counter)
+        test_domain.register(Counted)
+        test_domain.init(traverse=False)
+        return test_domain.to_ir()
+
+    @staticmethod
+    def _payload() -> dict:
+        payload = Counted(count=1, named="y", odd=None).to_dict()
+        payload.pop("_metadata")
+        return payload
+
+    def test_the_json_schema_accepts_what_the_domain_writes(self, ir):
+        validate(instance=self._payload(), schema=generate_schemas(ir)[fqn(Counted)])
+
+    @pytest.mark.parametrize("name", ["count", "named"])
+    def test_the_json_schema_refuses_none_as_the_domain_does(self, ir, name):
+        payload = {**self._payload(), name: None}
+
+        with pytest.raises(ValidationError, match="None is not of type"):
+            validate(instance=payload, schema=generate_schemas(ir)[fqn(Counted)])
+
+    def test_the_payload_round_trips_through_avro(self, ir):
+        fastavro = pytest.importorskip("fastavro")
+        schema = fastavro.parse_schema(generate_avro_schemas(ir)[fqn(Counted)])
+        buffer = io.BytesIO()
+        fastavro.schemaless_writer(buffer, schema, self._payload())
+        buffer.seek(0)
+
+        assert fastavro.schemaless_reader(buffer, schema) == {
+            "count": 1,
+            "named": "y",
+            "odd": None,
+        }

@@ -14,7 +14,7 @@ from protean.ir.generators.avro import generate_avro_schema
 from protean.ir.generators.base import short_name
 from protean.ir.generators.protobuf import generate_proto_schema
 from protean.ir.generators.schema import (
-    _build_flat_elements,
+    _build_schema_elements,
     generate_element_schema,
     iter_data_elements,
 )
@@ -350,7 +350,7 @@ def _write_format(
     """
     ext, generate_one, serialize = _FORMATS[fmt]
 
-    flat = _build_flat_elements(ir)
+    flat = _build_schema_elements(ir)
     paths = {
         fqn: _relative_schema_path(fqn, element, ir, ext)
         for fqn, element in iter_data_elements(flat)

@@ -229,7 +229,7 @@ external Avro consumer:
 {
   "fields": [
     { "name": "amount", "type": "long" },
-    { "default": null, "name": "currency", "type": ["null", "string"] },
+    { "default": "USD", "name": "currency", "type": "string" },
     {
       "aliases": ["customer_name"],
       "name": "customer",
@@ -257,23 +257,21 @@ import "google/protobuf/timestamp.proto";
 
 message OrderPlaced {
   int64 amount = 1;
-  optional string currency = 2;
+  string currency = 2;
   string customer = 3;
   string order_id = 4;
   optional .google.protobuf.Timestamp placed_at = 5;
 }
 ```
 
-The JSON Schema carries the field default that Avro cannot express inline, `currency`
-defaults to `"USD"`:
+The JSON Schema carries the same default for `currency`, and the field's maximum
+length:
 
 ```json title="OrderPlaced.v3.json (excerpt)"
 "currency": {
-  "anyOf": [
-    { "maxLength": 255, "type": "string" },
-    { "type": "null" }
-  ],
-  "default": "USD"
+  "default": "USD",
+  "maxLength": 255,
+  "type": "string"
 }
 ```
 
@@ -297,7 +295,7 @@ Avro compatibility: BACKWARD
 ```
 
 The verdict here is `BACKWARD`. The Avro `aliases` entry resolves the renamed
-field, and the added fields are optional or defaulted. `FORWARD` breaks because
+field, and the Avro schema writes a default for each added field. `FORWARD` breaks because
 a consumer still on the old schema knows neither the `customer` name nor the
 `v3` type string. The CLI
 reference defines [each verdict](../reference/cli/ir.md#protean-ir-diff). See the

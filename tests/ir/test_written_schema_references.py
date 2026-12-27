@@ -284,7 +284,7 @@ class TestJsonFilesReferToFiles:
             "additionalProperties": {"$ref": "../value_objects/Address.v1.json"},
             "type": "object",
         }
-        assert props["lines"]["anyOf"][0] == {
+        assert props["lines"] == {
             "items": {"$ref": "../entities/Line.v1.json"},
             "type": "array",
         }
@@ -307,7 +307,7 @@ class TestJsonFilesReferToFiles:
         assert x["properties"]["home"]["anyOf"][0] == {
             "$ref": "../value_objects/Address.v1.json"
         }
-        assert y["properties"]["xs"]["anyOf"][0]["items"] == {"$ref": "X.v1.json"}
+        assert y["properties"]["xs"]["items"] == {"$ref": "X.v1.json"}
         assert "$defs" not in x
         assert "$defs" not in y
 
@@ -671,12 +671,10 @@ class TestALookupThatMissesATarget:
         )
 
         address = order["$defs"][ADDRESS]
-        assert address["properties"]["geo"]["anyOf"][0] == {
-            "$ref": "../value_objects/Geo.v1.json"
-        }
+        assert address["properties"]["geo"] == {"$ref": "../value_objects/Geo.v1.json"}
         assert GEO not in order["$defs"]
         # An empty string means "define it here", the same as None.
-        assert order["properties"]["total"]["anyOf"][0] == {"$ref": f"#/$defs/{MONEY}"}
+        assert order["properties"]["total"] == {"$ref": f"#/$defs/{MONEY}"}
         assert MONEY in order["$defs"]
 
     def test_avro_nests_the_missed_target(self):
@@ -753,10 +751,7 @@ def test_an_avro_reference_uses_the_name_the_target_file_declares(tmp_path):
     lines_type = {f["name"]: f["type"] for f in order["fields"]}["lines"]
 
     assert line_schema["name"] == "LineItem"
-    assert lines_type == [
-        "null",
-        {"type": "array", "items": "shop.ordering.LineItem"},
-    ]
+    assert lines_type == {"type": "array", "items": "shop.ordering.LineItem"}
     named: dict[str, Any] = {}
     fastavro.parse_schema(_load(schemas_dir, MONEY, "avsc"), named_schemas=named)
     fastavro.parse_schema(line_schema, named_schemas=named)

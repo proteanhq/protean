@@ -31,10 +31,10 @@ from protean.ir.builder import IRBuilder
 from protean.ir.diff import (
     _check_deprecations,
     _classify_removal,
-    _parse_version_tuple,
     classify_changes,
     diff_ir,
 )
+from protean.ir.schema_version import parse_version_tuple
 from protean.utils import _normalize_deprecated
 from protean.utils.mixins import handle, read
 
@@ -1166,15 +1166,15 @@ class TestParseVersionTuple:
         ],
     )
     def test_parses_version(self, version: str, expected: tuple) -> None:
-        assert _parse_version_tuple(version) == expected
+        assert parse_version_tuple(version) == expected
 
     def test_comparison_ordering(self) -> None:
-        assert _parse_version_tuple("0.17") < _parse_version_tuple("0.18")
-        assert _parse_version_tuple("0.18") == _parse_version_tuple("0.18")
-        assert _parse_version_tuple("0.19") > _parse_version_tuple("0.18")
+        assert parse_version_tuple("0.17") < parse_version_tuple("0.18")
+        assert parse_version_tuple("0.18") == parse_version_tuple("0.18")
+        assert parse_version_tuple("0.19") > parse_version_tuple("0.18")
 
     def test_comparison_three_segment_vs_two(self) -> None:
-        assert _parse_version_tuple("0.18") < _parse_version_tuple("0.18.1")
+        assert parse_version_tuple("0.18") < parse_version_tuple("0.18.1")
 
     def test_classify_removal_compares_non_numeric_versions_as_strings(self) -> None:
         before = _classify_removal(

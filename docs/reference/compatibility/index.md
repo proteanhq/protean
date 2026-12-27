@@ -15,7 +15,7 @@ Protean classifies changes to persisted domain elements using these rules:
 
 | Change | Classification |
 |--------|---------------|
-| Add optional field (or with default) | Safe, unless it moves an event's Protobuf field number (see the `field_number_changed` row) |
+| Add optional field (or with default) | Safe, unless it moves an event's Protobuf field number (see the `field_number_changed` row). The Avro verdict is not `BACKWARD` when the field's [Avro schema has no default](../cli/schema.md#optional-fields). |
 | Add a `timestamp()` or `auto()` field to a [saved element](#stored-names) | Safe (`optional_field_added`). A load raises `ValidationError` for each stored row with no value in the field, so [fill the column](../migration/v0-19.md#correct-the-stored-data) with a data migration. |
 | Add required field without default | **Breaking** |
 | Remove field from any persisted element | **Breaking** |
@@ -360,6 +360,11 @@ applies these rules:
   the two forms differ, an unchanged field reports a breaking
   `field_check_tightened`. This happens, for example, on an `Integer`, `Float`,
   `Boolean` or `DateTime` field. Regenerate the baseline to clear the entry.
+- An older schema gave every field that is not required a `null` branch and the default
+  `null` in Avro. A newer schema gives a `null` branch only to a field that accepts
+  `None` and to a `Reference` field. So an unchanged field such as `count: int = 0`,
+  and an unchanged `HasMany` field, give the Avro verdict `FORWARD`. Neither is
+  breaking.
 - The check compares no validators. It reports an added or removed invariant by
   its name, and does not report a changed one.
 

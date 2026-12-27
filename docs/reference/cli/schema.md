@@ -45,9 +45,9 @@ protean schema generate --domain=my_app.domain --output=build
 
 Either `--domain` or `--ir` is required; they are mutually exclusive.
 
-**Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (null-first
-unions for [optional fields and for required fields that accept `None`](#optional-fields),
-where only the optional fields default to `null`;
+**Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (unions with
+`null` for [fields that accept `None`](#optional-fields), and the default of each
+field that has a static one;
 the `date` logical type for a `date` field, a plain `string` for a `datetime`
 field and for a `String` identity field, the `uuid` logical type for a
 `uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that
@@ -453,7 +453,12 @@ any member. With a Confluent Schema Registry, list that one file once in the
 
 #### Optional fields
 
-Optional fields use the `anyOf` pattern with `null`:
+A field accepts `null` in the generated schemas when the IR marks it `nullable`, or
+when it is a `Reference` field. A `Reference` field holds `None` until its entity is
+attached. Every other field refuses `null`, including a field with a default such as
+`count: int = 0`, a `HasMany` field and a list with a `default_factory`.
+
+JSON Schema writes a field that accepts `None` with the `anyOf` pattern:
 
 ```json
 {
@@ -466,23 +471,35 @@ Optional fields use the `anyOf` pattern with `null`:
 }
 ```
 
-An optional field is left out of the schema's `required` list. In Avro, its type
-is `["null", <type>]` with the default `null`. In Protobuf, it takes the
-`optional` label, unless it is a list, set or `Dict`.
+The `required` list holds the required fields and the identifier. A required field
+that accepts `None`, such as `maybe: str | None` with no default, is in the list and
+uses the `anyOf` pattern.
 
-A required field that accepts `None`, such as `maybe: str | None` with no
-default, has these schemas:
+In Protobuf, a field that accepts `None` takes the `optional` label, unless it is a
+list, set or `Dict`. A reader can then tell `None` from an empty string or a zero.
+A list or set field takes `repeated` and a `Dict` field is a `map`, and proto3 allows
+`optional` on neither. So `None` and an empty collection encode the same.
 
-- **JSON Schema**: the field stays in `required`, and its property uses the same
-  `anyOf` pattern with `null`.
-- **Avro**: the type is `["null", <type>]` with no default, so a reader cannot
-  fill the field when the data lacks it.
-- **Protobuf**: the field takes the `optional` label, unless it is a list, set or
-  `Dict`. A reader can then tell `None` from an empty string or a zero.
+Avro writes these types and defaults:
 
-In Protobuf, a list or set field takes `repeated` and a `Dict` field is a `map`,
-and proto3 allows `optional` on neither. So `None` and an empty collection encode
-the same.
+| Field | Example | Avro type | Avro default |
+|-------|---------|-----------|--------------|
+| Refuses `None`, with a static default | `count: int = 0` | `<type>` | The field's default |
+| Refuses `None`, with no static default | `tags: list[str] = field(default_factory=list)` | `<type>` | None |
+| Accepts `None`, with a static default other than `None` | <code>odd: str &#124; None = "a"</code> | `[<type>, "null"]` | The field's default |
+| Accepts `None`, with no other static default | <code>note: str &#124; None = None</code> | `["null", <type>]` | `null` |
+| Required, and accepts `None` | <code>maybe: str &#124; None</code> | `["null", <type>]` | None |
+
+Avro requires the default of a union to match its first type, so the default sets
+the order. An Avro reader cannot fill a field that has no default when the data lacks
+it. A callable default is not static. A default that the Avro type of a single value
+cannot hold is left out, such as `Decimal("1.25")` for a `Decimal` with `scale=1`.
+The Avro schema holds a `date` default as the number of days since 1970-01-01, and a
+`datetime` default as the ISO 8601 string in UTC that `to_dict()` writes.
+
+An IR older than schema v0.5.0 does not record which fields accept `None`. From such
+an IR, `protean schema generate --ir` reads a field as one that accepts `None` when it
+is not required, is not an identifier and is not a `HasMany` field.
 
 When the item type of a list or set is a union with `None`, the JSON Schema under
 `items` has the `null` branch. This is the JSON Schema of a

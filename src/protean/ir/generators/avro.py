@@ -4,10 +4,11 @@ Conventions:
 
 - Each element becomes an Avro ``record`` whose ``namespace`` is the element's
   module.
-- An optional field becomes a ``["null", <type>]`` union with ``"default": null``.
-  Null comes first because Avro requires a union default to match the first branch.
-- A required field that accepts ``None`` becomes the same union with no default,
-  so data that lacks the field does not decode.
+- A field that accepts ``None`` becomes a union with ``null``. A required one is
+  ``["null", <type>]`` with no default, so data that lacks the field does not decode.
+  Any other takes its static default as ``[<type>, "null"]``, or ``null`` as
+  ``["null", <type>]``. Avro requires a union default to match the first branch.
+- A field that refuses ``None`` takes its static default, or no default.
 - A ``String`` identity field maps to a plain ``string`` with no logical type,
   because an identifier can hold any string. Only a ``UUID`` field gets the
   ``uuid`` logical type.
@@ -21,15 +22,15 @@ Conventions:
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import TypeAdapter
+from pydantic import Field, FiniteFloat, TypeAdapter
 
 from protean.fields.spec import _parse_utc_datetime
 from protean.ir.generators.base import has_null_branch, module_path, short_name
-from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
+from protean.ir.generators.schema import _build_schema_elements, iter_data_elements
 from protean.ir.shared_types import resolve_shared_types
 from protean.utils import _utc_datetime
 
@@ -86,8 +87,6 @@ def _decimal_avro_default(default: Any, avro_type: Any) -> Any:
     Returns ``_NO_DEFAULT`` when the Avro type cannot hold the value, because
     an Avro default must match the field's type.
     """
-    if default is None:
-        return _NO_DEFAULT
     if avro_type == "string":
         return str(default)
     try:
@@ -126,48 +125,83 @@ def _decimal_avro_default(default: Any, avro_type: Any) -> Any:
     return unscaled_int.to_bytes(length, "big", signed=True).decode("latin-1")
 
 
-_DATETIME_ADAPTER: TypeAdapter[datetime] = TypeAdapter(datetime)
+_COLLECTION_TYPES = ("List", "Set", "Dict")
+
+# The IR holds a default as the field declares it, such as ``"1"`` for an
+# ``Integer``. Each adapter reads it as the field does, and refuses a value that
+# the field's Avro type cannot hold.
+_DEFAULT_ADAPTERS: dict[str, TypeAdapter[Any]] = {
+    "Integer": TypeAdapter(Annotated[int, Field(ge=-(2**63), lt=2**63)]),
+    "Float": TypeAdapter(FiniteFloat),
+    "Boolean": TypeAdapter(bool),
+    "Date": TypeAdapter(date),
+    "DateTime": TypeAdapter(datetime),
+}
+_STRING_ADAPTER: TypeAdapter[Any] = TypeAdapter(str)
 
 
-def _datetime_avro_default(default: Any) -> Any:
-    """Return a DateTime field's IR default as the string ``to_dict()`` writes.
+def _scalar_avro_default(ir_type: str, default: Any) -> Any:
+    """Encode the IR default of a scalar field other than a Decimal for its Avro type.
 
-    Returns ``_NO_DEFAULT`` when the value does not convert to a UTC datetime.
+    A Date becomes days since the epoch, and a DateTime becomes the UTC string that
+    ``to_dict()`` writes. Returns ``_NO_DEFAULT`` when the value does not convert.
     """
-    # The IR holds the default as declared, such as a Unix timestamp or a naive
-    # datetime. The field reads each one as a UTC datetime.
     try:
-        value = _DATETIME_ADAPTER.validate_python(_parse_utc_datetime(default))
-        return _utc_datetime(value).isoformat()
+        if ir_type == "DateTime":
+            default = _parse_utc_datetime(default)
+        value = _DEFAULT_ADAPTERS.get(ir_type, _STRING_ADAPTER).validate_python(default)
+        if ir_type == "Date":
+            return (value - date(1970, 1, 1)).days
+        if ir_type == "DateTime":
+            return _utc_datetime(value).isoformat()
     except ValueError:
         return _NO_DEFAULT
+    return value
 
 
-def _required_field_default(field: Mapping[str, Any], avro_type: Any) -> Any:
-    """Return the Avro default for a required IR field, or ``_NO_DEFAULT``."""
-    # A null default would let a reader fill a required field that the data lacks.
-    if field.get("nullable"):
+def _static_default(field: Mapping[str, Any], avro_type: Any) -> Any:
+    """Return an IR field's default encoded for ``avro_type``, or ``_NO_DEFAULT``.
+
+    A ``None`` default and a callable default count as none.
+    """
+    default = field.get("default")
+    if default is None or default == "<callable>":
         return _NO_DEFAULT
-    if "default" not in field or field["default"] == "<callable>":
-        return _NO_DEFAULT
-    if field.get("type") == "Decimal":
-        return _decimal_avro_default(field["default"], avro_type)
-    if field.get("type") == "DateTime":
-        return _datetime_avro_default(field["default"])
-    return field["default"]
+    ir_type = field.get("type", "")
+    if ir_type == "Decimal":
+        return _decimal_avro_default(default, avro_type)
+    if (
+        field.get("kind", "standard") not in ("standard", "auto")
+        or ir_type in _COLLECTION_TYPES
+    ):
+        return default
+    return _scalar_avro_default(ir_type, default)
+
+
+def _type_and_default(field: Mapping[str, Any], avro_type: Any) -> tuple[Any, Any]:
+    """Return a field's Avro type with any ``null`` branch, and its default or ``_NO_DEFAULT``."""
+    default = _static_default(field, avro_type)
+    if not has_null_branch(field):
+        return avro_type, default
+    if field.get("required") or field.get("identifier"):
+        # A default would let a reader fill a required field that the data lacks.
+        return ["null", avro_type], _NO_DEFAULT
+    if default is _NO_DEFAULT:
+        return ["null", avro_type], None
+    return [avro_type, "null"], default
 
 
 def has_emittable_default(field: Mapping[str, Any]) -> bool:
-    """Return whether the Avro schema gives a required ``field`` a default.
+    """Return whether the Avro schema writes a default for ``field``, ``null`` included.
 
-    A ``nullable`` field gets none. A callable default is left out, and so is a
-    Decimal default that the field's Avro type cannot hold, or a DateTime default
-    that does not convert to a UTC datetime.
+    A field that accepts ``None`` gets one unless it is required. A field that
+    refuses ``None`` gets one when its IR default is static and its Avro type can
+    hold the value.
 
     The compatibility classifier calls this function. Its verdict then matches the
     schema this module generates.
     """
-    return _required_field_default(field, _scalar_avro_type(field)) is not _NO_DEFAULT
+    return _type_and_default(field, _scalar_avro_type(field))[1] is not _NO_DEFAULT
 
 
 ImportPath = Callable[[str], str | None]
@@ -211,7 +245,7 @@ def _field_to_avro_type(
             ),
         }
 
-    if field.get("type") in ("List", "Set", "Dict"):
+    if field.get("type") in _COLLECTION_TYPES:
         item_type = _TYPE_MAP.get(field.get("content_type", ""), "string")
         if field["type"] == "Dict":
             return {"type": "map", "values": item_type}
@@ -271,19 +305,10 @@ def _build_avro_fields(
     result: list[dict[str, Any]] = []
     for fname, fspec in sorted(fields.items()):
         avro_type = _field_to_avro_type(fspec, all_elements, defined, import_path)
-        entry: dict[str, Any] = {
-            "name": fname,
-            "type": ["null", avro_type] if has_null_branch(fspec) else avro_type,
-        }
-
-        if fspec.get("required") or fspec.get("identifier"):
-            default = _required_field_default(fspec, avro_type)
-            if default is not _NO_DEFAULT:
-                entry["default"] = default
-        else:
-            # A null-first union can only default to null, so a non-null IR default
-            # is dropped.
-            entry["default"] = None
+        full_type, default = _type_and_default(fspec, avro_type)
+        entry: dict[str, Any] = {"name": fname, "type": full_type}
+        if default is not _NO_DEFAULT:
+            entry["default"] = default
 
         if fspec.get("description"):
             entry["doc"] = fspec["description"]
@@ -310,7 +335,9 @@ def generate_avro_schema(
     Args:
         element: The IR element to emit as the schema's main record. Take it
             from an IR that ``resolve_shared_types`` returned, because a field
-            with a shared type can leave out its type.
+            with a shared type can leave out its type. The element is read as
+            IR v0.5.0, so a field with no ``nullable`` key refuses ``None``
+            unless it is a ``reference``.
         all_elements: An index from FQN to IR element, used to look up the
             fields of referenced value objects and entities. Take these from
             the same resolved IR.
@@ -343,7 +370,7 @@ def generate_avro_schema(
 
 def generate_avro_schemas(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Generate Avro schema dicts for every data-carrying element in the IR."""
-    flat = _build_flat_elements(resolve_shared_types(ir))
+    flat = _build_schema_elements(resolve_shared_types(ir))
     return {
         fqn: generate_avro_schema(element, all_elements=flat)
         for fqn, element in iter_data_elements(flat)

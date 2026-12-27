@@ -6,7 +6,8 @@ from urllib.parse import quote
 import jsonschema
 import pytest
 
-from protean import Aggregate, Domain
+from protean import Aggregate, Domain, Entity
+from protean.fields import HasMany, Reference, field
 from protean.fields.simple import Float, Integer
 from protean.ir.builder import IRBuilder
 from protean.ir.generators.schema import (
@@ -15,6 +16,7 @@ from protean.ir.generators.schema import (
     generate_element_schema,
     generate_schemas,
 )
+from protean.utils import fqn as fqn_of
 
 from .elements import (
     build_cluster_test_domain,
@@ -135,11 +137,8 @@ class TestStandardFieldMappings:
         assert inner["minimum"] == 0.0
 
     def test_boolean_field(self):
-        p = self.props["is_active"]
-        # A Boolean with a default is optional.
-        assert "anyOf" in p
-        inner = p["anyOf"][0]
-        assert inner["type"] == "boolean"
+        # A default alone does not make the field accept ``None``.
+        assert self.props["is_active"] == {"default": True, "type": "boolean"}
 
     def test_date_field(self):
         p = self.props["launch_date"]
@@ -174,17 +173,10 @@ class TestContainerFields:
         self.props = self.schema["properties"]
 
     def test_list_field_with_content_type(self):
-        p = self.props["tags"]
-        assert "anyOf" in p
-        inner = p["anyOf"][0]
-        assert inner["type"] == "array"
-        assert inner["items"] == {"type": "string"}
+        assert self.props["tags"] == {"items": {"type": "string"}, "type": "array"}
 
     def test_dict_field(self):
-        p = self.props["metadata_field"]
-        assert "anyOf" in p
-        inner = p["anyOf"][0]
-        assert inner["type"] == "object"
+        assert self.props["metadata_field"] == {"type": "object"}
 
 
 @pytest.mark.no_test_domain
@@ -215,13 +207,9 @@ class TestRefAndDefs:
 
     def test_has_many_ref(self):
         p = self.schema["properties"]["items"]
-        # has_many is optional, so its schema is an anyOf.
-        assert "anyOf" in p
-        array_schema = p["anyOf"][0]
-        assert array_schema["type"] == "array"
-        assert array_schema["items"]["$ref"] == _ref(
-            local_fqn(build_cluster_test_domain, "LineItem")
-        )
+        # A has_many field holds a list, never ``None``.
+        target = local_fqn(build_cluster_test_domain, "LineItem")
+        assert p == {"items": {"$ref": _ref(target)}, "type": "array"}
 
     def test_defs_shipping_address(self):
         defs = self.schema["$defs"]
@@ -354,11 +342,9 @@ class TestStatusFieldSchema:
 
     def test_status_enum(self):
         p = self.props["status"]
-        assert "anyOf" in p
-        inner = p["anyOf"][0]
-        assert "enum" in inner
-        assert "DRAFT" in inner["enum"]
-        assert "PLACED" in inner["enum"]
+        assert "anyOf" not in p
+        assert "DRAFT" in p["enum"]
+        assert "PLACED" in p["enum"]
 
     def test_status_default(self):
         p = self.props["status"]
@@ -694,3 +680,57 @@ class TestMinimalElementsAndFieldShapes:
         defs = _collect_defs(all_elements["app.A"]["fields"], all_elements)
         assert "app.B" in defs
         assert "app.A" in defs
+
+
+class Tally(Aggregate):
+    count: int = 0
+    named: str = "x"
+    odd: str | None = "a"
+    opt: str | None = None
+    tags: list[str] = field(default_factory=list)
+    marks = HasMany("TallyMark")
+
+
+class TallyMark(Entity, part_of=Tally):
+    label: str
+    tally = Reference(Tally)
+
+
+class TestNullBranch:
+    """Only a field that accepts ``None``, or a reference, gets a null branch."""
+
+    @pytest.fixture
+    def schemas(self, test_domain):
+        test_domain.register(Tally)
+        test_domain.register(TallyMark)
+        test_domain.init(traverse=False)
+        return generate_schemas(test_domain.to_ir())
+
+    @pytest.mark.parametrize(
+        ("name", "expected"),
+        [
+            ("count", {"default": 0, "type": "integer"}),
+            ("named", {"default": "x", "minLength": 1, "type": "string"}),
+            (
+                "odd",
+                {"anyOf": [{"type": "string"}, {"type": "null"}], "default": "a"},
+            ),
+            ("opt", {"anyOf": [{"type": "string"}, {"type": "null"}]}),
+            ("tags", {"items": {"type": "string"}, "type": "array"}),
+        ],
+    )
+    def test_a_field(self, schemas, name, expected):
+        assert schemas[fqn_of(Tally)]["properties"][name] == expected
+
+    def test_a_has_many_field_has_none(self, schemas):
+        assert schemas[fqn_of(Tally)]["properties"]["marks"] == {
+            "items": {"$ref": _ref(fqn_of(TallyMark))},
+            "type": "array",
+        }
+
+    def test_a_reference_keeps_its_own(self, schemas):
+        expected = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+
+        assert schemas[fqn_of(TallyMark)]["properties"]["tally"] == expected
+        nested = schemas[fqn_of(Tally)]["$defs"][fqn_of(TallyMark)]
+        assert nested["properties"]["tally"] == expected

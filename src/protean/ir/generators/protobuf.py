@@ -7,7 +7,7 @@ from typing import Any
 
 from protean._deprecation import warn_from_registry
 from protean.ir.generators.base import has_null_branch, module_path, short_name
-from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
+from protean.ir.generators.schema import _build_schema_elements, iter_data_elements
 from protean.ir.shared_types import resolve_shared_types
 
 _TIMESTAMP = ".google.protobuf.Timestamp"
@@ -255,8 +255,9 @@ def generate_proto_schema(
     defines a hidden entry message for each map field of the main message. A
     nested target with the same name as one of those gets trailing underscores.
 
-    An optional field, and a required field that accepts ``None``, takes the
-    proto3 ``optional`` label, which gives it explicit presence. List, set,
+    A ``nullable`` field, and a ``reference`` field, takes the proto3
+    ``optional`` label, which gives it explicit presence. The element is read as
+    IR v0.5.0, so a field with no ``nullable`` key refuses ``None``. List, set,
     has-many and value-object-list fields take ``repeated`` in its place, and a
     map field takes no label. Date and DateTime fields map to
     ``.google.protobuf.Timestamp``. The leading dot stops a package with a
@@ -428,7 +429,7 @@ def generate_proto_schemas(ir: dict[str, Any]) -> dict[str, str]:
             or as :func:`~protean.ir.shared_types.resolve_shared_types` raises.
     """
     warn_from_registry("generate_proto_schemas", "generate_proto_schemas()")
-    flat = _build_flat_elements(resolve_shared_types(ir))
+    flat = _build_schema_elements(resolve_shared_types(ir))
     return {
         fqn: _generate_proto_schema(element, all_elements=flat, import_path=None)
         for fqn, element in iter_data_elements(flat)

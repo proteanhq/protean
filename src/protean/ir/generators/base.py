@@ -103,8 +103,8 @@ def module_path(fqn: str) -> str:
 def has_null_branch(field: Mapping[str, Any]) -> bool:
     """Return whether the generated schemas of an IR field accept ``None``.
 
-    They do when the field is ``nullable``, or when it is neither ``required``
-    nor an ``identifier``.
+    They do when the field is ``nullable``, or a ``reference``, which holds
+    ``None`` until its entity is attached.
 
     Examples::
 
@@ -113,11 +113,11 @@ def has_null_branch(field: Mapping[str, Any]) -> bool:
         >>> has_null_branch({"type": "String", "required": True, "nullable": True})
         True
         >>> has_null_branch({"type": "String"})
+        False
+        >>> has_null_branch({"kind": "reference", "target": "app.Order"})
         True
     """
-    return bool(
-        field.get("nullable") or not (field.get("required") or field.get("identifier"))
-    )
+    return bool(field.get("nullable")) or field.get("kind") == "reference"
 
 
 def field_type_label(field: dict[str, Any]) -> str:

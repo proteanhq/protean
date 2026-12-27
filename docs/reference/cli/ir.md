@@ -204,13 +204,15 @@ generate --format avro` emits:
 | `FULL` | Both `BACKWARD` and `FORWARD` |
 | `NONE` | Neither |
 
-Adding an optional field (or a required field whose Avro schema has a default) is
-`FULL`; adding a required field whose Avro schema has no default is not
-`BACKWARD`, and removing one is not `FORWARD`; a type change is `NONE`. A declared
-rename with no other change to the field is `BACKWARD` (the emitted schema carries
-Avro `aliases`), or `FULL` when the old field was optional or had a default in its
-Avro schema. A declared rename of a field that also stops accepting `None` is
-`FORWARD` when the old field was optional, and `NONE` when it was required.
+Adding or removing a field that has a default in its Avro schema is `FULL`. Adding a
+field that has none is not `BACKWARD`, and removing one is not `FORWARD`. A required
+field with no default, a `HasMany` field, and a field with a `default_factory` or a
+callable default that refuses `None` have none. The [Avro types and
+defaults](schema.md#optional-fields) table lists each case. A type change is `NONE`. A
+declared rename with no other change to the field is `BACKWARD` (the emitted schema
+carries Avro `aliases`), or `FULL` when the old field had a default in its Avro
+schema. A declared rename of a field that also stops accepting `None` is `FORWARD`
+when the old field had a default in its Avro schema, and `NONE` when it had none.
 Visibility flips, moved Protobuf field numbers
 (`field_number_changed`), field checks, validators and invariants do not change
 Avro bytes, so the verdict ignores them. A public-to-internal flip, a
@@ -230,7 +232,10 @@ wrote its values as `string`. An unchanged `datetime` or `list[datetime]` field
 also gives `NONE`, because 0.18 wrote each `datetime` there as a `long`. An
 `Auto(identifier=True, increment=True)` field that becomes an `int` identifier
 is a breaking `field_type_changed` with the verdict `FULL`, because both schemas
-hold a `long`.
+hold a `long`. 0.18 also gave every field that is
+not required a `null` branch and the default `null`. So an unchanged `count: int = 0`
+or `HasMany` field, which has no `null` branch from 0.19, gives `FORWARD` and is listed
+in `avro_type_changes`.
 
 One rule is **Protean-specific**: an upcaster that covers the version bump
 makes an otherwise-incompatible change `BACKWARD`, because Protean rewrites old

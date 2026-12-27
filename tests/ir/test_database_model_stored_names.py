@@ -230,8 +230,8 @@ class TestRenamedFieldOfASavedElement:
 
     def test_a_declared_rename_that_changes_the_stored_name_is_breaking(self):
         report = _classify(
-            _order_ir({"name": _field()}),
-            _order_ir({"full_name": _field(renamed_from=["name"])}),
+            _order_ir({"name": _field(nullable=True)}),
+            _order_ir({"full_name": _field(nullable=True, renamed_from=["name"])}),
         )
         assert report.safe_changes == []
         (change,) = report.breaking_changes
@@ -252,7 +252,7 @@ class TestRenamedFieldOfASavedElement:
         self, required, verdict
     ):
         """A reader on the old schema has no value for a required old name."""
-        extra = {"required": True} if required else {}
+        extra = {"required": True} if required else {"nullable": True}
         report = _classify(
             _order_ir({"name": _field(**extra)}),
             _order_ir({"full_name": _field(renamed_from=["name"], **extra)}),
@@ -707,7 +707,26 @@ class TestRenamedFieldOfASavedElement:
         [(False, True, "NONE"), (True, True, "BACKWARD"), (False, False, "FULL")],
     )
     def test_the_avro_verdict_of_a_kept_stored_name(self, declared, required, verdict):
-        extra = {"required": True} if required else {}
+        extra = {"required": True} if required else {"nullable": True}
+        alias = {"renamed_from": ["name"]} if declared else {}
+        report = _classify(
+            _order_ir({"name": _field(**extra)}, models={MEMORY: _model()}),
+            _order_ir(
+                {"full_name": _field(**extra, **alias)},
+                models={MEMORY: _model(stored_names={"full_name": "name"})},
+            ),
+        )
+        assert _about(report.safe_changes) == [("field_renamed", None)]
+        assert report.avro_verdict == verdict
+
+    @pytest.mark.parametrize(
+        ("declared", "verdict"), [(False, "NONE"), (True, "BACKWARD")]
+    )
+    def test_a_kept_stored_name_of_a_field_with_no_avro_default(
+        self, declared, verdict
+    ):
+        """A field that refuses ``None`` and has a callable default gets no Avro default."""
+        extra = {"default": "<callable>"}
         alias = {"renamed_from": ["name"]} if declared else {}
         report = _classify(
             _order_ir({"name": _field(**extra)}, models={MEMORY: _model()}),
@@ -1422,14 +1441,19 @@ class TestAnotherValueObject:
     @pytest.mark.parametrize(
         ("holder", "alias", "verdict"),
         [
-            ({}, ["home"], "FULL"),
+            ({"nullable": True}, ["home"], "FULL"),
             ({"required": True}, ["home"], "BACKWARD"),
             ({"required": True}, [], "NONE"),
         ],
     )
     def test_a_rename_that_loses_an_attribute_is_not_safe(self, holder, alias, verdict):
         report = _classify(
-            self._ir("home", "app.A", {"city": _field(), "zip": _field()}, holder),
+            self._ir(
+                "home",
+                "app.A",
+                {"city": _field(), "zip": _field(nullable=True)},
+                holder,
+            ),
             self._ir(
                 "main",
                 "app.B",
