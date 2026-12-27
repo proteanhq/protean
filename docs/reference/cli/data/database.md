@@ -233,7 +233,9 @@ migration drops no index. Drop an index you remove from such a table by hand.
 The table copy on SQLite loses an expression index and the DESC order of an
 index column. The migration rebuilds these indexes after each copy. In the
 upgrade, it drops and creates again each named `Index.from_sql` index and each
-index with a `desc=` column. The upgrade cannot rebuild an unnamed
+index with a `desc=` column. It does the same for each partial index whose
+condition reads a `Decimal` column that the upgrade
+[converts to text](../../migration/v0-19.md#convert-the-column). The upgrade cannot rebuild an unnamed
 `Index.from_sql` index, so a table copy can lose it. Give each one on SQLite a
 `name=`. In the downgrade, it drops and creates again each index the table had
 before the migration, from the statement SQLite stored for it.

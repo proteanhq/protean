@@ -250,6 +250,19 @@ class TestFilter:
         ]
 
 
+def test_raw_sql_names_the_collation_to_compare_a_function_result(repository, engine):
+    for amount in ["9", "10.50", "500"]:
+        repository.add(Invoice(total=Decimal(amount)))
+
+    query = "SELECT total FROM invoice WHERE coalesce(total, '0') {} < '100'"
+    with engine.connect() as connection:
+        named = connection.execute(text(query.format("COLLATE protean_decimal")))
+        assert sorted(named.scalars()) == ["10.50", "9"]
+        unnamed = connection.execute(text(query.format("")))
+        # As text, "9" sorts after "100".
+        assert unnamed.scalars().all() == ["10.50"]
+
+
 class TestStoredValue:
     def test_the_column_holds_the_text_of_the_value(self, repository, engine):
         repository.add(Invoice(total=Decimal("10.50"), discount=Decimal("1E-11")))
