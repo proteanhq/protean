@@ -63,9 +63,10 @@ aggregates, entities, projections and process managers also set
 `validate_assignment=True`. On the other kinds, a `validate_assignment` setting
 gives the warning.
 
-A subclass of a class with a `@field_validator` or `@validator` gives no second
-warning. A subclass of a class with a deprecated setting warns again. From
-0.21.0, the deprecated forms raise.
+A subclass warns for a `@field_validator` or `@validator` that it declares,
+overrides or takes from a mixin. It gives no warning for one that it only
+inherits from another domain class. A subclass of a class with a deprecated
+setting warns again. From 0.21.0, the deprecated forms raise.
 
 A domain decorator or `register()` moves a class that has no Protean base onto
 one, and drops the bases the class had. The result then depends on the class:

@@ -187,6 +187,60 @@ class TestFieldValidator:
         assert "`check_name` on `LoanAccount`" in message
         assert "lower_name" not in message
 
+    def test_a_subclass_that_overrides_an_inherited_validator_warns(self):
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Account(LowersName, Aggregate):
+                name = String()
+
+        with pytest.warns(RemovedInProtean021Warning) as record:
+
+            class SavingsAccount(Account):
+                @field_validator("name")
+                @classmethod
+                def lower_name(cls, value):
+                    return value.casefold()
+
+        assert "`lower_name` on `SavingsAccount`" in str(_only(record).message)
+
+    @pytest.mark.parametrize("mixin", [LowersName, PlainLowersName])
+    def test_a_mixin_that_overrides_an_inherited_validator_warns(self, shop, mixin):
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Account(Aggregate):
+                name = String()
+
+                @field_validator("name")
+                @classmethod
+                def lower_name(cls, value):
+                    return value
+
+        with pytest.warns(RemovedInProtean021Warning) as record:
+
+            class SavingsAccount(mixin, Account):
+                pass
+
+        shop.register(SavingsAccount)
+        shop.init(traverse=False)
+        with shop.domain_context():
+            assert SavingsAccount(name="ADA").name == "ada"
+        assert "`lower_name` on `SavingsAccount`" in str(_only(record).message)
+
+    @pytest.mark.parametrize("mixin", [LowersName, PlainLowersName])
+    def test_a_mixin_that_a_domain_base_already_has_does_not_warn_again(self, mixin):
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Account(mixin, Aggregate):
+                name = String()
+
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+
+            class SavingsAccount(Account):
+                pass
+
+        assert record == []
+
     def test_the_validator_still_runs(self, shop):
         with pytest.warns(RemovedInProtean021Warning):
 

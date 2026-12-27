@@ -993,7 +993,7 @@ def _warn_validators_and_settings(
 ) -> None:
     """Warn once when *cls* brings in a field validator or has a setting that differs."""
     inherited = {
-        name
+        (name, _declaring_class(base, name))
         for base in element_bases
         for name in _field_validators(base.__pydantic_decorators__)
     }
@@ -1002,7 +1002,10 @@ def _warn_validators_and_settings(
         # The copy keeps the compiled schema of a ``BaseModel`` class, so its
         # validators run, but Pydantic no longer lists them on the copy.
         names = [*dict.fromkeys([*names, *_field_validators(copied_from)])]
-    validators = [name for name in names if name in vars(cls) or name not in inherited]
+    # A mixin can replace a base's validator under the same name.
+    validators = [
+        name for name in names if (name, _declaring_class(cls, name)) not in inherited
+    ]
     missing = object()
     settings = [
         name
@@ -1020,6 +1023,10 @@ def _warn_validators_and_settings(
             f"Use of {' and '.join(parts)} on `{cls.__name__}`",
             stacklevel=external_stacklevel(),
         )
+
+
+def _declaring_class(cls: type, name: str) -> type | None:
+    return next((held for held in cls.__mro__ if name in vars(held)), None)
 
 
 def _field_validators(decorators: DecoratorInfos) -> list[str]:
