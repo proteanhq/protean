@@ -2571,9 +2571,8 @@ def _removal_forward_safe(old_field: Mapping[str, Any]) -> bool:
 def _absence_is_readable(field: Mapping[str, Any]) -> bool:
     """Return whether an Avro reader can decode data that lacks *field*.
 
-    The field must be optional or carry a static default. Avro encodes
-    identifier fields as required (see ``generators/avro.py``). The function
-    counts them as required too.
+    The field must be optional, or have a default in its Avro schema. An
+    identifier counts as required, as it does in that schema.
     """
     return not _is_avro_required(field) or _has_static_default(field)
 
@@ -2654,8 +2653,8 @@ def _classify_renamed_fields(
                 subject.fqn,
                 subject.element_type,
                 report,
-                # ``left_field`` copies ``nullable`` from the new field, so the
-                # default that the old schema wrote shows only in the raw entry.
+                # ``old_field`` can hold the new field's ``nullable``, which hides
+                # the default that the old schema wrote.
                 forward_safe=_removal_forward_safe(removed[old_name]),
             )
         pair = _FieldPair(old_name, new_name, old_field, new_field)
@@ -2956,8 +2955,6 @@ def _classify_field_rename(
                 f"Field '{old_name}' renamed to '{new_name}' in {element_type} '{fqn}'"
             ),
             # The rename is backward-safe through the emitted Avro ``aliases``.
-            # It is forward-safe only when the old field was optional or
-            # defaulted.
             forward_safe=forward_safe,
         )
     )
