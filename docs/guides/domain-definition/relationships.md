@@ -329,12 +329,17 @@ you add the stored entity back.
 When a save has already deleted the entity, adding the removed object back stores
 it again, together with the entities it holds.
 
-A `HasOne` field follows the same rule. A new object that carries the stored
-entity's identity replaces the stored entity, also when you set the field to
-`None` first. The save deletes the stored entity and the entities enclosed in it,
-and then stores the new object with the entities you gave it. To keep an entity
-enclosed in the stored entity, pass it when you build the new object. Assigning the
-stored object back before the save keeps its row and the entities enclosed in it.
+A new object assigned to a `HasOne` field replaces the stored entity when it
+carries the same identity, also when you set the field to `None` first. The save
+deletes the stored entity and the entities enclosed in it, and then stores the new
+object with the entities you gave it. To keep an entity enclosed in the stored
+entity, pass it when you build the new object.
+
+Assigning the stored object back to a `HasOne` field before the save keeps its row
+and the entities enclosed in it. Assigning another loaded copy also keeps the row.
+The save does not compare the entities in that copy with the stored ones. An entity
+stored after the copy was loaded stays stored, and the save does not restore an
+entity deleted since then.
 
 ## Loading Behavior
 

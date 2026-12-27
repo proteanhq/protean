@@ -245,6 +245,27 @@ class TestHasOneUpdateStateTracking:
 
         _assert_stored(order, text="n1", tags=["t1"], stamp="s1", seals=["w1"])
 
+    @both_ways_to_assign
+    @pytest.mark.parametrize("edited", [False, True])
+    def test_outdated_copy_of_the_stored_child_leaves_the_enclosed_rows(
+        self, order, assign, edited
+    ):
+        copy = _load(order).note
+        assert [tag.name for tag in copy.tags] == ["t1"]
+        order.note.remove_tags(order.note.tags[0])
+        order.note.add_tags(Tag(name="t2"))
+        _save(order)
+
+        current = _load(order)
+        if edited:
+            copy.text = "n2"
+        assert copy.state_.is_changed is edited
+        assign(current, copy)
+        _save(current)
+
+        text = "n2" if edited else "n1"
+        _assert_stored(order, text=text, tags=["t2"], stamp="s1", seals=["w1"])
+
     @pytest.mark.parametrize("text", [None, "n3"])
     def test_a_saved_replacement_can_be_removed_or_replaced(self, order, text):
         note_id = order.note.id
