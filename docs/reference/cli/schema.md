@@ -49,9 +49,10 @@ Either `--domain` or `--ir` is required; they are mutually exclusive.
 unions for [optional fields and for required fields that accept `None`](#optional-fields),
 where only the optional fields default to `null`;
 the `date` logical type for a `date` field, a plain `string` for a `datetime`
-field and for a `String` identity field, the `uuid` logical type for a `uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that sets a
-positive `precision` no smaller than its `scale`; a `Dict` of scalar values is a
-map of the value's Avro type; a value object or entity is
+field and for a `String` identity field, the `uuid` logical type for a
+`uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that
+sets a positive `precision` no smaller than its `scale`; a `Dict` of scalar
+values is a map of the value's Avro type; a value object or entity is
 named by fullname, so a reader loads its file first, except inside a cycle of
 elements that refer to each other, where each file nests every record of the
 cycle). `--format protobuf` emits proto3

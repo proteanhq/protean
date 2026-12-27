@@ -835,15 +835,28 @@ class TestDiffWithAnOlderIR:
         assert not [*report.breaking_changes, *report.safe_changes]
         assert report.avro_verdict == verdict
 
-    def test_an_unchanged_list_of_dates_keeps_its_avro_type(self):
+    @pytest.mark.parametrize("content_type", ["Date", "String"])
+    def test_an_unchanged_list_of_another_type_keeps_its_avro_type(self, content_type):
         right = _ir("string", Customer)
         left = _as_0_18(right, Customer, {"id": ADDED_ID})
-        entry = {"content_type": "Date", "required": True, "type": "List"}
+        entry = {"content_type": content_type, "required": True, "type": "List"}
         _fields(left, Customer)["days"] = {**entry, "kind": "list"}
         _fields(right, Customer)["days"] = {**entry, "kind": "standard"}
 
         report = classify_changes(diff_ir(left, right), left, right)
 
+        assert report.avro_verdict == "FULL"
+
+    def test_an_unchanged_date_keeps_its_avro_type(self):
+        right = _ir("string", Customer)
+        left = _as_0_18(right, Customer, {"id": ADDED_ID})
+        entry = {"kind": "standard", "required": True, "type": "Date"}
+        _fields(left, Customer)["born_on"] = entry
+        _fields(right, Customer)["born_on"] = entry
+
+        report = classify_changes(diff_ir(left, right), left, right)
+
+        assert report.avro_type_changes == []
         assert report.avro_verdict == "FULL"
 
     def test_an_unchanged_datetime_changes_from_a_long_to_a_string(self):
@@ -861,10 +874,11 @@ class TestDiffWithAnOlderIR:
         assert "Avro type changed from 'long' to 'string'" in change.message
         assert report.avro_verdict == "NONE"
 
-    def test_an_unchanged_list_of_datetimes_changes_its_avro_items(self):
+    @pytest.mark.parametrize("presence", [{"required": True}, {"nullable": True}])
+    def test_an_unchanged_list_of_datetimes_changes_its_avro_items(self, presence):
         right = _ir("string", Customer)
         left = _as_0_18(right, Customer, {"id": ADDED_ID})
-        entry = {"content_type": "DateTime", "required": True, "type": "List"}
+        entry = {"content_type": "DateTime", "type": "List", **presence}
         _fields(left, Customer)["visits"] = {**entry, "kind": "list"}
         _fields(right, Customer)["visits"] = {**entry, "kind": "standard"}
 

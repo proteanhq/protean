@@ -13,9 +13,13 @@ from typer.testing import CliRunner
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
-from protean.fields import Float, HasMany, Identifier, Integer, String
+from protean.fields import DateTime, Float, HasMany, Identifier, Integer, String
 from protean.fields import ValueObject as ValueObjectField
-from protean.ir.generators.avro import generate_avro_schema, generate_avro_schemas
+from protean.ir.generators.avro import (
+    generate_avro_schema,
+    generate_avro_schemas,
+    has_emittable_default,
+)
 from protean.ir.generators.protobuf import generate_proto_schema, generate_proto_schemas
 from protean.ir.generators.schema_writer import (
     _relative_schema_path,
@@ -239,6 +243,52 @@ class TestAvroRoundTrip:
         fastavro.schemaless_writer(buffer, parsed, payload)
         buffer.seek(0)
         assert fastavro.schemaless_reader(buffer, parsed) == payload
+
+    @pytest.mark.parametrize(
+        ("default", "text"),
+        [
+            (1700000000, "2023-11-14T22:13:20+00:00"),
+            ("2020-01-01", "2020-01-01T00:00:00+00:00"),
+            (datetime.datetime(2020, 1, 1), "2020-01-01T00:00:00+00:00"),
+            (
+                datetime.datetime(
+                    2020, 1, 1, tzinfo=datetime.timezone(datetime.timedelta(hours=5))
+                ),
+                "2019-12-31T19:00:00+00:00",
+            ),
+        ],
+    )
+    def test_a_datetime_identifier_default_is_the_string_of_to_dict(
+        self, test_domain, default, text
+    ):
+        fastavro = pytest.importorskip("fastavro")
+
+        class Reading(Aggregate):
+            taken_at = DateTime(identifier=True, default=default)
+
+        test_domain.register(Reading)
+        test_domain.init(traverse=False)
+
+        schema = generate_avro_schemas(test_domain.to_ir())[fqn(Reading)]
+
+        assert schema["fields"] == [
+            {"name": "taken_at", "type": "string", "default": text}
+        ]
+        assert Reading().to_dict()["taken_at"] == text
+        fastavro.parse_schema(schema)
+
+    @pytest.mark.parametrize(
+        "default", ["soon", True, 10**30, None, "0001-01-01T00:00:00+05:00"]
+    )
+    def test_a_default_that_does_not_convert_to_a_utc_datetime_is_left_out(
+        self, default
+    ):
+        field = _f("DateTime", required=True, default=default)
+
+        schema = generate_avro_schema(_elem("E", {"at": field}))
+
+        assert schema["fields"] == [{"name": "at", "type": "string"}]
+        assert has_emittable_default(field) is False
 
 
 class TestProtobufMapping:
