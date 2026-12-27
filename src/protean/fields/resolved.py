@@ -1040,16 +1040,6 @@ def holds_one_uuid(field_obj: Any) -> bool:
     )
 
 
-def number_type(field_obj: Any) -> type[float] | type[decimal.Decimal] | None:
-    """Return ``float`` or ``Decimal`` when a data store holds ``field_obj`` as one, else ``None``."""
-    if not isinstance(field_obj, ResolvedField):
-        return None
-    stored = _without_optional(field_obj._stored_type)
-    if stored is float:
-        return float
-    return decimal.Decimal if stored is decimal.Decimal else None
-
-
 def _holds_uuid(field_obj: ResolvedField) -> bool:
     """Return whether the field holds a ``UUID``, alone, as a list item or as a dict value."""
     if _without_optional(field_obj._stored_type) is uuid.UUID:

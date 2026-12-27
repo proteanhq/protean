@@ -48,9 +48,10 @@ import logging
 import operator
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from decimal import Decimal
 from functools import reduce
-from types import NoneType
-from typing import TYPE_CHECKING, Any, cast, get_args
+from types import NoneType, UnionType
+from typing import TYPE_CHECKING, Annotated, Any, Union, cast, get_args, get_origin
 
 from protean.core.aggregate import (
     BaseAggregate,
@@ -73,11 +74,11 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields.embedded import embedded_value_object_cls, stored_columns
-from protean.fields.resolved import number_type
 from protean.fields.spec import time_role_fields
 from protean.fields.unique_value import (
     refuse_non_finite,
     refusing_non_finite,
+    serialized,
     unique_digest,
     unique_form,
     unique_text,
@@ -90,6 +91,7 @@ from protean.utils.from_dict import build_from_dict
 from protean.utils.globals import _domain_now, current_domain, current_uow
 from protean.utils.query import Q
 from protean.utils.reflection import (
+    _FIELDS,
     fields,
     id_field,
 )
@@ -789,7 +791,8 @@ def unique_digests(dao: DAO, values: Mapping[str, Any]) -> dict[str, str | None]
         IncorrectUsageError: The adapter stores digests, and ``values`` sets only
             some columns of a unique value object field.
         ValidationError: ``values`` sets every column of the field, and one holds
-            NaN or infinity. The error is keyed by the field's name.
+            NaN or infinity, alone or inside a list, a dict or a nested value
+            object. The error is keyed by the field's name.
     """
     digests: dict[str, str | None] = {}
     for field_name, field_obj in unique_value_object_fields(dao.entity_cls).items():
@@ -805,12 +808,23 @@ def unique_digests(dao: DAO, values: Mapping[str, Any]) -> dict[str, str | None]
         if not skips_unique_check(field_obj, given, given):
             loaded = _loaded_value(field_obj, dao.query._stored_form_values(given))
             refuse_non_finite(field_name, loaded)
+            # The stored form of a ``Custom`` column can hold a ``Decimal`` NaN
+            # as text.
+            refuse_non_finite(field_name, _assigned_values(field_obj, given))
             if _stores_digests(dao):
                 with refusing_non_finite(field_name):
                     digest = unique_digest(loaded)
         if _stores_digests(dao):
             digests[digest_column_name(field_name)] = digest
     return digests
+
+
+def _assigned_values(field_obj: Any, given: Mapping[str, Any]) -> list[Any]:
+    """Return the values of ``given``, each with the output of its field's serializer."""
+    return [
+        serialized(column.field_obj, given[f"{field_obj.field_name}__{inner}"])
+        for inner, column in stored_columns(field_obj).items()
+    ]
 
 
 def _refuse_partial_value(dao: DAO, field_name: str, missing: list[str]) -> None:
@@ -843,7 +857,9 @@ def _loaded_value(field_obj: Any, stored: Mapping[str, Any]) -> Any:
         # A bulk write stores a value that the field refuses, such as text over
         # ``max_length``.
         return {
-            inner: _number_from_text(column.field_obj, columns[inner])
+            inner: _numbers_from_text(
+                _stored_annotation(column.field_obj), columns[inner]
+            )
             for inner, column in stored_columns(field_obj).items()
         }
 
@@ -864,10 +880,44 @@ def _text_key(key: Any) -> Any:
     return next(iter(json.loads(json.dumps({key: None}))))
 
 
-def _number_from_text(inner_obj: Any, value: Any) -> Any:
-    """Return text such as ``"NaN"`` as the number a numeric column stores."""
-    number = number_type(inner_obj)
-    if number is None or not isinstance(value, str):
+def _numbers_from_text(annotation: Any, value: Any) -> Any:
+    """Return ``value`` with text such as ``"NaN"`` as a number wherever ``annotation`` names ``float`` or ``Decimal``."""
+    if annotation in (float, Decimal):
+        return _number_from_text(annotation, value)
+    if isinstance(value, dict) and hasattr(annotation, _FIELDS):
+        inner = getattr(annotation, _FIELDS)
+        return {
+            name: _numbers_from_text(_stored_annotation(inner.get(name)), item)
+            for name, item in value.items()
+        }
+    origin, args = get_origin(annotation), get_args(annotation)
+    if not args:
+        return value
+    if origin is Annotated:
+        return _numbers_from_text(args[0], value)
+    if origin in (Union, UnionType):
+        members = [member for member in args if member is not NoneType]
+        # A union such as ``Decimal | str`` can hold the text itself.
+        return _numbers_from_text(members[0], value) if len(members) == 1 else value
+    if isinstance(value, dict) and origin is dict:
+        return {key: _numbers_from_text(args[1], item) for key, item in value.items()}
+    if isinstance(value, list) and origin in (list, set, frozenset, tuple):
+        fixed = origin is tuple and args[-1] is not Ellipsis
+        item_types = args if fixed else args[:1] * len(value)
+        if len(item_types) == len(value):
+            return list(map(_numbers_from_text, item_types, value))
+    return value
+
+
+def _stored_annotation(field_obj: Any) -> Any:
+    """Return the value object class that ``field_obj`` embeds, or the type a data store holds it in."""
+    return embedded_value_object_cls(field_obj) or getattr(
+        field_obj, "_stored_type", None
+    )
+
+
+def _number_from_text(number: type[float | Decimal], value: Any) -> Any:
+    if not isinstance(value, str):
         return value
     try:
         return number(value)

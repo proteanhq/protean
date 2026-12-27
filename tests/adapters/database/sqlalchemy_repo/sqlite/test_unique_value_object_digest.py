@@ -115,8 +115,10 @@ def test_a_unique_value_object_with_no_json_form_is_refused_at_init(test_domain)
         dict[str, Wax],
         Wax | None,
         Annotated[Wax, AfterValidator(lambda wax: wax)],
+        Annotated[Wax, PlainSerializer(lambda wax: "wax", return_type=str)],
+        list[Annotated[Wax, PlainSerializer(lambda wax: "wax", return_type=str)]],
     ],
-    ids=["list", "dict", "optional", "validated"],
+    ids=["list", "dict", "optional", "validated", "serialized", "serialized-list"],
 )
 def test_a_class_with_no_json_form_is_refused_inside_another_type(
     test_domain, custom_type
@@ -136,6 +138,23 @@ def test_a_class_with_no_json_form_is_refused_inside_another_type(
     assert "its field `marks` holds `Wax`" in str(exc.value)
 
 
+@pytest.mark.sqlite
+def test_a_class_with_no_json_form_is_refused_in_a_list_of_value_objects(test_domain):
+    class Bundle(ValueObject):
+        seals: list[Seal]
+
+    class Parchment(Aggregate):
+        bundle: Bundle = field(unique=True)
+
+    for element_cls in (Seal, Bundle, Parchment):
+        test_domain.register(element_cls)
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        test_domain.init(traverse=False)
+
+    assert "its field `seals.mark` holds `Wax`" in str(exc.value)
+
+
 class Postage(BaseModel):
     paid_on: date
     price: Decimal
@@ -148,9 +167,8 @@ class Postage(BaseModel):
         Any,
         list[date],
         Postage,
-        Annotated[Wax, PlainSerializer(lambda wax: "wax", return_type=str)],
     ],
-    ids=["any", "dates", "pydantic", "serializer"],
+    ids=["any", "dates", "pydantic"],
 )
 def test_a_type_with_a_json_form_is_accepted_at_init(test_domain, custom_type):
     class Stamp(ValueObject):

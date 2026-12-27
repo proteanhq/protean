@@ -1,6 +1,7 @@
 """A unique value object field compares values by one text and refuses NaN and infinity."""
 
 import hashlib
+import typing
 from datetime import date
 from decimal import Decimal as D
 from typing import Any
@@ -498,6 +499,73 @@ def test_a_bulk_write_refuses_nan_in_a_nested_dict(test_domain, operation):
         getattr(repo._dao, operation)(*args)
 
     assert list(exc.value.messages) == ["probe"]
+
+
+class Sample(ValueObject):
+    label: String(max_length=5)
+    amounts = Custom(list[D] | None, default=None)
+    rates = Custom(dict[str, D] | None, default=None)
+    anything = Custom(Any, default=None)
+    grid = Custom(list[list[D]] | None, default=None)
+    pair = Custom(tuple[D, str] | None, default=None)
+    loose = Custom(typing.Dict, default=None)  # noqa: UP006
+    plain: list[D] = field(default_factory=list)
+    price: Price | None = None
+
+
+class Trial(Aggregate):
+    sample: Sample = field(unique=True)
+
+
+SAMPLE_COLUMNS = {
+    "sample__label": "a",
+    "sample__amounts": [D("1.5")],
+    "sample__rates": {"a": D("1.5")},
+    "sample__anything": "NaN",
+    "sample__grid": [["1.5"]],
+    "sample__pair": ["1.5", "NaN"],
+    "sample__loose": {"a": "NaN"},
+    "sample__plain": ["1.5"],
+    "sample__price": {"amount": "1.5", "currency": "NaN"},
+}
+
+
+def bulk_write_sample(test_domain, operation, **columns):
+    for element_cls in (Price, Sample, Trial):
+        test_domain.register(element_cls)
+    test_domain.init(traverse=False)
+    args: list[Any] = [Q(id="none"), {**SAMPLE_COLUMNS, **columns}]
+    if operation == "claim":
+        args.append(1)
+    return getattr(test_domain.repository_for(Trial)._dao, operation)(*args)
+
+
+@pytest.mark.parametrize("operation", ["update_all", "claim"])
+@pytest.mark.parametrize(
+    "columns",
+    [
+        {"sample__amounts": [D("NaN")]},
+        {"sample__amounts": ["NaN"]},
+        {"sample__rates": {"a": D("Infinity")}},
+        {"sample__rates": {"a": "-Infinity"}},
+        {"sample__anything": D("NaN")},
+        {"sample__grid": [["1", "NaN"]]},
+        {"sample__pair": ["NaN", "a"]},
+        {"sample__plain": ["NaN"]},
+        {"sample__price": {"amount": "NaN", "currency": "USD"}},
+    ],
+    ids=str,
+)
+def test_a_bulk_write_refuses_a_decimal_stored_as_text(test_domain, operation, columns):
+    with pytest.raises(ValidationError) as exc:
+        bulk_write_sample(test_domain, operation, **columns)
+
+    assert list(exc.value.messages) == ["sample"]
+
+
+@pytest.mark.parametrize("label", ["a", "too long"])
+def test_a_bulk_write_accepts_the_text_nan_in_a_text_column(test_domain, label):
+    assert bulk_write_sample(test_domain, "update_all", sample__label=label) == 0
 
 
 @pytest.mark.parametrize("number", NON_FINITE)

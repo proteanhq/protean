@@ -120,7 +120,7 @@ def _parts(value: Any) -> Iterable[Any]:
         return value
     if hasattr(value, _FIELDS):
         return [
-            _serialized(field_obj, getattr(value, name, None))
+            serialized(field_obj, getattr(value, name, None))
             for name, field_obj in getattr(value, _FIELDS).items()
         ]
     if hasattr(value, "to_dict") or hasattr(value, "model_dump"):
@@ -129,7 +129,7 @@ def _parts(value: Any) -> Iterable[Any]:
     return []
 
 
-def _serialized(field_obj: Any, value: Any) -> Any:
+def serialized(field_obj: Any, value: Any) -> Any:
     """Return ``value`` with the output of each serializer the field declares."""
     if isinstance(field_obj, ResolvedField):
         return field_obj._serialized(value)

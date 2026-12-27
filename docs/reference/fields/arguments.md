@@ -238,8 +238,9 @@ entity or a projection, the field raises `ValidationError` when you assign or lo
 a value that holds NaN or infinity. A SQL database keeps a digest of the value in
 a `UNIQUE` column named `<field>_digest`. `domain.init()` raises
 `IncorrectUsageError` there when the value object holds a
-[`Custom`](custom-fields.md#custom) class with no `to_dict()`, `model_dump()` or
-serializer.
+[`Custom`](custom-fields.md#custom) class that Protean cannot write as JSON.
+Such a class is outside the [JSON forms](simple-fields.md#json-forms) and has no
+`to_dict()` or `model_dump()`.
 
 An event-sourced aggregate and its entities cannot declare `unique=True` on a
 field other than the identifier. The event store keeps one stream per

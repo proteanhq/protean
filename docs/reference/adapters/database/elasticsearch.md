@@ -193,8 +193,9 @@ a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
   `float`. `any`, `overlap` and `contains` compare about 7 significant digits
   there, until you recreate the index.
 - `update_all()` raises `DatabaseError` for a `Decimal` that is `NaN` or infinite.
-  For a value object field with `unique=True`, it raises `ValidationError` for
-  such a value when it sets every column of the field.
+  For a value object field with `unique=True`, it raises `ValidationError` when it
+  sets every column of the field and one holds such a value, alone or inside a
+  list, a dict or a nested value object.
 - In a `Decimal` field, or a list, set or dict of `Decimal`, a save and
   `update_all()` raise `DatabaseError` for a value whose text is longer than
   32766 characters, such as `1E+40000`. A filter raises it for the same

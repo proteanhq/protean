@@ -695,7 +695,8 @@ class DAO:
             IncorrectUsageError: On a SQL database, ``values`` sets only some
                 columns of a unique value object field.
             ValidationError: ``values`` sets every column of a unique value
-                object field, and one holds NaN or infinity.
+                object field, and one holds NaN or infinity, alone or inside a
+                list, a dict or a nested value object.
         """
         with self._adapter.claim_lock():
             return self._update_all_unlocked(criteria, values)
@@ -793,8 +794,9 @@ class DAO:
             IncorrectUsageError: On a SQL database, ``claim_fields`` sets only
                 some columns of a unique value object field.
             ValidationError: ``claim_fields`` sets every column of a unique
-                value object field, and one holds NaN or infinity. The call
-                then reads no row.
+                value object field, and one holds NaN or infinity, alone or
+                inside a list, a dict or a nested value object. The call then
+                reads no row.
             ValidationError: A row's entity refuses ``claim_fields``, such as
                 a value object that misses a required attribute. That row is
                 unchanged. With the native claim no row is claimed. The

@@ -18,7 +18,7 @@ import typing
 import uuid
 import weakref
 from abc import abstractmethod
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import UTC
 from datetime import date as _date
 from datetime import datetime as _datetime
@@ -28,7 +28,6 @@ from enum import Enum
 from typing import TYPE_CHECKING, ClassVar, override
 
 import sqlalchemy.dialects.postgresql as psql
-from pydantic import PlainSerializer, WrapSerializer
 from sqlalchemy import (
     DDL,
     Column,
@@ -843,9 +842,9 @@ _JSON_FORM_TYPES = (
 def _refuse_undigested_types(element_cls: type) -> None:
     """Refuse a unique value object that holds a ``Custom`` class with no JSON form.
 
-    Such a class has neither ``to_dict()`` nor ``model_dump()``, and its field
-    has no serializer. The check also reads the items of a list, tuple, set or
-    dict.
+    Such a class is outside ``_JSON_FORM_TYPES`` and has neither ``to_dict()``
+    nor ``model_dump()``. The check also reads the items of a list, tuple, set
+    or dict, and the fields of each value object inside the value object.
 
     Raises:
         IncorrectUsageError: The error names the field and the type.
@@ -872,34 +871,41 @@ def _type_with_no_json_form(
         return None
     seen.add(value_object_cls)
     for name, field_obj in declared_fields(value_object_cls).items():
-        if isinstance(field_obj, ResolvedField) and field_obj.field_kind == "custom":
-            python_type = _class_with_no_json_form(field_obj._python_type)
-            if python_type is not None:
+        annotation = embedded_value_object_cls(field_obj) or getattr(
+            field_obj, "_python_type", None
+        )
+        custom = getattr(field_obj, "field_kind", None) == "custom"
+        for python_type in _classes_in(annotation):
+            if issubclass(python_type, BaseValueObject):
+                nested = _type_with_no_json_form(python_type, seen)
+                if nested is not None:
+                    return f"{name}.{nested[0]}", nested[1]
+            elif custom and not _has_json_form(python_type):
                 return name, python_type
-        nested = _type_with_no_json_form(embedded_value_object_cls(field_obj), seen)
-        if nested is not None:
-            return f"{name}.{nested[0]}", nested[1]
     return None
 
 
-def _class_with_no_json_form(annotation: typing.Any) -> type | None:
-    """Return the first class in ``annotation`` with no JSON form, or ``None``."""
+def _classes_in(annotation: typing.Any) -> Iterator[type]:
+    """Yield each class that ``annotation`` names, alone, in a union or as an item of a collection."""
     origin = typing.get_origin(annotation)
     args = typing.get_args(annotation)
     if origin is typing.Annotated:
-        if any(isinstance(m, (PlainSerializer, WrapSerializer)) for m in args[1:]):
-            return None
-        return _class_with_no_json_form(args[0])
-    if origin in (list, tuple, set, frozenset, dict, types.UnionType, typing.Union):
-        return next(filter(None, map(_class_with_no_json_form, args)), None)
+        # Protean never applies a Pydantic serializer to a ``Custom`` value.
+        yield from _classes_in(args[0])
+    elif origin in (list, tuple, set, frozenset, dict, types.UnionType, typing.Union):
+        for arg in args:
+            yield from _classes_in(arg)
     # ``Any`` and ``object`` say nothing about the class of the value.
-    if not isinstance(annotation, type) or annotation in (typing.Any, object):
-        return None
-    if issubclass(annotation, _JSON_FORM_TYPES):
-        return None
-    if hasattr(annotation, "to_dict") or hasattr(annotation, "model_dump"):
-        return None
-    return annotation
+    elif isinstance(annotation, type) and annotation not in (typing.Any, object):
+        yield annotation
+
+
+def _has_json_form(python_type: type) -> bool:
+    return (
+        issubclass(python_type, _JSON_FORM_TYPES)
+        or hasattr(python_type, "to_dict")
+        or hasattr(python_type, "model_dump")
+    )
 
 
 def _default(value: typing.Any) -> typing.Any:
