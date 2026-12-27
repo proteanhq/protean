@@ -136,6 +136,8 @@ without the plugin. The plugin adds these members:
   [field form](#declaring-fields-for-mypy-strict). It also adds `.id` when it
   does not detect the declared identifier, as
   [Known Limitations](#known-limitations) describes. The
+  [class keywords](#class-keywords) `abstract=True` and
+  `auto_add_id_field=False` turn it off. The
   [identity types table](../domain-elements/identity.md#identity-types)
   shows the value it holds at runtime.
 - a keyword `__init__`
