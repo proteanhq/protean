@@ -495,11 +495,12 @@ name, as in `book_code`.
 The parent's field adds the link and the parent object to the child. The pass
 therefore deletes the child's `Reference` to its parent. It also deletes a
 child field that has the link's name and holds one plain value. Such a field is an
-old scalar, `Auto` or `Identifier` call, a `Custom` call over a type from outside
-the project, or an annotation of one type, such as `str | None`. When another field has that name, the command leaves the parent's
-field. Examples are a `Status`, `List` or `Dict` call, a `ClassVar`, and an
-annotation that names a built-in container, such as `list` or `set`, or a class of
-the project.
+old scalar, `Auto` or `Identifier` call, a `Custom` call over one type, or an
+annotation of one type, such as `str | None`. The type is from outside the project and
+is no built-in container, such as `list` or `set`. When another field has that name,
+the command leaves the parent's field. Examples are a `Status`, `List` or `Dict` call,
+a `ClassVar`, and an annotation or a `Custom` call that names a built-in container or a
+class of the project.
 
 Each deleted line gives an `OLD_FIELD_FUNCTION` finding whose fix says to delete the
 line. The fix also names each option that the line set, such as `unique` or
@@ -672,7 +673,7 @@ The type in the first argument decides what else the pass reports:
 | An Enum class of the project | A field that holds the Enum member. The old field held the member too, except when a default written as the value, such as `default="draft"`, applied. That field held the value, and the new one holds the member. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
 | A value object of the project | An embedded value object. The finding `CUSTOM_VALUE_OBJECT_EMBEDDED` marks it, except on a command, an event or a query. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
 | Any other class of the project | A custom type, which needs a converter and a serializer. A missing one gives `CUSTOM_OPTION_MISSING`. The [next section](#custom-fields-left-unchanged) lists the classes whose call stays unchanged, such as an entity or a `TypedDict`. |
-| A class that the source does not show, or whose base class comes from another package | Treated as a custom type, even when it is an Enum or a value object. The finding says when to remove `converter=` and `serializer=`. |
+| A class that the source does not show, or whose base class comes from another package | Treated as a custom type, even when it is an Enum or a value object. The finding says when to remove `converter=` and `serializer=`. A name from `typing` or `pydantic` stays [unchanged](#custom-fields-left-unchanged). |
 | Another name for a type, such as `Count = int` | The same as the row above. |
 
 Protean 0.18 never stored the output of the `PlainSerializer`. It wrote a custom type
@@ -698,8 +699,11 @@ class raises `IncorrectUsageError` until you make the change:
 - `CONVERTER_ON_LEGAL_TYPE`: Remove `converter=` and `serializer=`, and check the
   value with `validators=[...]`.
 - `SERIALIZER_RETURN_UNANNOTATED`: Replace the lambda with a function that has a
-  return annotation. The finding names the annotation when the old call set a
-  `return_type=` that Protean can store.
+  return annotation. The finding names that annotation when the old `return_type=`
+  is a type in the first row of the table, a bare `dict` or `list`, or one of
+  `dict[str, Any]`, `list[Any]`, `list[dict[str, Any]]` and
+  `dict[str, Any] | list[Any]`. For any other `return_type=`, or none, it asks for an
+  annotation that names the stored type.
 
 No finding reports these errors, which the class raises when it loads:
 
@@ -710,15 +714,19 @@ No finding reports these errors, which the class raises when it loads:
   command [leaves one such case unchanged](#custom-fields-left-unchanged) and rewrites
   the others, such as an Enum with computed values or with a `__new__` method.
 - The converter or the serializer is an `async def` or a generator function.
+- The type comes from another package, and no field takes it, such as a `TypedDict`.
+  Declare a value object.
 
 No finding reports these errors either:
 
 - A named function from another module needs a second argument, as a Pydantic function
-  that takes `info` does. The call raises `TypeError`. When the field has a default,
-  Protean calls the converter as it creates the class, so the class raises the error.
-- A field has a default, and its converter reads a name that the module defines below
-  the class. Protean converts the default when it creates the class, so the module
-  raises `NameError`. Move the name above the class.
+  that takes `info` does. The call raises `TypeError`. When the field has a default
+  that is neither `None` nor an instance of the class, Protean calls the converter as
+  it creates the class, so the class raises the error.
+- A field has a default that is neither `None` nor an instance of the class, and its
+  converter reads a name that the module defines below the class. Protean converts
+  that default when it creates the class, so the module raises `NameError`. Move the
+  name above the class.
 
 ### Custom fields left unchanged
 
@@ -748,6 +756,9 @@ specific to `Custom`:
   without a converter. Declare a value object.
 - The first argument is a name from `typing`, such as `Any`, or a name that the same
   module assigns with `NewType(...)`. Write a type that a field takes.
+- The first argument is a name from `pydantic`, such as `HttpUrl`. No field takes one,
+  with or without a converter. Write a type that a field takes, such as `str`, and
+  check the value with `validators=[...]`.
 - The first argument is a project class whose only base is `Enum`, with no `__new__`
   method, and with literal values that are not all `str` or all `int`.
 - The first argument is not a name or a dotted name, such as `list[str]` or

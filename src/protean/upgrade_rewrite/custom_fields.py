@@ -232,7 +232,10 @@ def read_type(
         return f"Left unchanged: a bare `{path}` does not state the type of its items. Write `{name}: {_BARE_COLLECTIONS[path]}` by hand, with the item type in place of `T`, and pass the options of the call to `field(...)`."
     if path is not None:
         return CustomType(_KINDS.get(path, "Custom"), path)
-    if _from_typing(module, expression, cls):
+    package = _refused_package(module, expression, cls)
+    if package == "pydantic":
+        return f"Left unchanged: `{text}` comes from `pydantic`, and no field takes a Pydantic type, with or without a converter. Write `{name}` by hand with a type that a field takes, such as `str`, and check the value with `validators=[...]`."
+    if package is not None:
         return f"Left unchanged: `{text}` comes from `typing`, and the pass has no form for it. Write `{name}` by hand with a type that a field takes, such as `list[T]`, `dict[str, T]` or a value object."
     nested = declared[0] if len(declared) == 1 and len(parts) == 1 else None
     found = (
@@ -291,20 +294,25 @@ def _runtime_checkable(cls: ast.ClassDef) -> bool:
     )
 
 
-def _from_typing(
+def _refused_package(
     module: ModuleContext, expression: ast.expr, cls: ast.ClassDef
-) -> bool:
-    """Return whether ``expression`` names a member of ``typing``, or a module-level ``NewType``."""
+) -> str | None:
+    """Return the typing module or ``"pydantic"`` when ``expression`` names a member of it, or ``None``.
+
+    A module-level ``NewType`` counts as a member of ``typing``.
+    """
     root, *path = dotted(expression)
     scope = module.scope
     if scope.is_local(root, cls):
         origin = (scope.local_import(root, cls) or "").split(".")
     elif root in scope.module_names:
-        return not path and _is_new_type(module, root)
+        return "typing" if not path and _is_new_type(module, root) else None
     else:
         found, level = scope.module_of(root)
         origin = found if found is not None and not level else []
-    return len([*origin, *path]) > 1 and origin[0] in _TYPING_MODULES
+    if len([*origin, *path]) > 1 and origin[0] in {*_TYPING_MODULES, "pydantic"}:
+        return origin[0]
+    return None
 
 
 def _is_new_type(module: ModuleContext, name: str) -> bool:
@@ -384,7 +392,7 @@ def return_annotation_to_add(
 def _outside_path(
     module: ModuleContext, expression: ast.expr, cls: ast.ClassDef
 ) -> str | None:
-    """Return the path of the builtin or standard library type that ``expression`` names."""
+    """Return the path of the type of ``_BUILTIN_TYPES``, ``_BARE_COLLECTIONS`` or ``_STANDARD_TYPES`` that ``expression`` names, or ``None``."""
     parts = dotted(expression)
     scope = module.scope
     if scope.is_local(parts[0], cls):

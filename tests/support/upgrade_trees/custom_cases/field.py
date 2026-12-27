@@ -14,6 +14,7 @@ import pydantic
 from pydantic import (
     AfterValidator,
     BeforeValidator,
+    HttpUrl,
     PlainSerializer,
     PlainValidator,
     WrapSerializer,

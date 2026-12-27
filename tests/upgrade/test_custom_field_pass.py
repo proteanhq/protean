@@ -650,6 +650,9 @@ class TestLeftUnchanged:
             ("Drawable", "`Drawable` is a `Protocol`"),
             ("Sku", "`Sku` comes from `typing`"),
             ("typing.Any", "`typing.Any` comes from `typing`"),
+            ("HttpUrl", "`HttpUrl` comes from `pydantic`"),
+            (f"HttpUrl, {PARSE}, {DUMP}", "with or without a converter"),
+            ("pydantic.SecretStr", "`pydantic.SecretStr` comes from `pydantic`"),
             ("tuple", "`x: list[T]`"),
             ("frozenset", "`x: set[T]`"),
             ("Mixed", "`Mixed` has other values"),
@@ -931,9 +934,10 @@ class TestLinksOfAChild:
         assert ("The rewrite drops" in fixes[0]) == bool(lost)
         assert lost in fixes[0]
 
-    def test_a_project_class_is_no_link(self, tmp_path):
-        result = _case(tmp_path, "link.py", link="order_id = Custom(Color)")
+    @pytest.mark.parametrize("type_", ["Color", "list", "list[str]"])
+    def test_a_project_class_or_a_container_is_no_link(self, tmp_path, type_):
+        result = _case(tmp_path, "link.py", link=f"order_id = Custom({type_})")
 
         assert "declares a field of that name" in result.reason("order_id")
-        assert result.has("order_id = Custom(Color)")
+        assert result.has(f"order_id = Custom({type_})")
         assert result.has('items = HasMany("Item")')
