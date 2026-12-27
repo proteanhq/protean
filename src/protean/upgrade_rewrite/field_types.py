@@ -8,9 +8,11 @@ from pathlib import Path
 
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.imports import ImportChanges
+from protean.upgrade_rewrite.scope import Scope
 from protean.upgrade_rewrite.source import SourceFile
 
 _UNKNOWN_MEMBER = object()
+_STANDARD_ENUMS = {"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"}
 _FUNCTION_SCOPES = (
     ast.FunctionDef,
     ast.AsyncFunctionDef,
@@ -242,7 +244,7 @@ class EnumResolver:
                     for statement in self.module.source.tree.body
                     if isinstance(statement, ast.ClassDef)
                     and statement.name == expression.id
-                    and is_enum(self.module.source, statement)
+                    and is_enum(self.module.scope, statement)
                 ),
                 None,
             )
@@ -288,7 +290,7 @@ class EnumResolver:
         key = (file, name)
         if source is None or key in seen or not self._bound_once(source, name):
             return None
-        cls = _enum_in_source(source, name)
+        cls = _enum_in_module(Scope(source, self.module.project), name)
         if cls is not None:
             return source, cls
         origin = self._reexported(source, name)
@@ -318,15 +320,15 @@ class EnumResolver:
         return None
 
 
-def _enum_in_source(source: SourceFile, name: str) -> ast.ClassDef | None:
-    """Return the readable Enum declaration called ``name`` in ``source``."""
+def _enum_in_module(scope: Scope, name: str) -> ast.ClassDef | None:
+    """Return the readable Enum declaration called ``name`` in the module of ``scope``."""
     return next(
         (
             statement
-            for statement in source.tree.body
+            for statement in scope.source.tree.body
             if isinstance(statement, ast.ClassDef)
             and statement.name == name
-            and is_enum(source, statement)
+            and is_enum(scope, statement)
         ),
         None,
     )
@@ -357,13 +359,13 @@ def enum_members(cls: ast.ClassDef) -> dict[str, object]:
     return members
 
 
-def mixes_values(source: SourceFile, cls: ast.ClassDef) -> bool:
+def mixes_values(scope: Scope, cls: ast.ClassDef) -> bool:
     """Return whether the source shows that the values of an Enum are not all ``str`` or all ``int``.
 
     A mixin, a base Enum or a ``__new__`` can change the values, so only a plain
     ``Enum`` counts.
     """
-    if _base_names(source, cls) != ["Enum"] or class_binds(cls, "__new__"):
+    if _enum_bases(scope, cls) != ["Enum"] or class_binds(cls, "__new__"):
         return False
     kinds = {
         type(value)
@@ -373,26 +375,33 @@ def mixes_values(source: SourceFile, cls: ast.ClassDef) -> bool:
     return bool(kinds) and kinds not in ({str}, {int})
 
 
-def is_enum(source: SourceFile, cls: ast.ClassDef) -> bool:
-    """Return whether a direct base of ``cls`` has the name of a standard Enum class."""
-    standard = {"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"}
-    return not standard.isdisjoint(_base_names(source, cls))
+def is_enum(scope: Scope, cls: ast.ClassDef) -> bool:
+    """Return whether an import shows that a direct base of ``cls`` is a standard Enum class."""
+    return any(_enum_bases(scope, cls))
 
 
-def _base_names(source: SourceFile, cls: ast.ClassDef) -> list[str]:
-    """Return the last part of each base name, with an alias from ``enum`` under its own name."""
-    aliases = {
-        alias.asname: alias.name
-        for statement in ast.walk(source.tree)
-        if isinstance(statement, ast.ImportFrom) and statement.module == "enum"
-        for alias in statement.names
-        if alias.asname
-    }
-    parts = [_dotted(base) for base in cls.bases]
-    return [
-        aliases.get(each[0], each[0]) if len(each) == 1 else ".".join(each[-1:])
-        for each in parts
-    ]
+def _enum_bases(scope: Scope, cls: ast.ClassDef) -> list[str | None]:
+    """Return the name in ``enum`` of each base of ``cls``, with ``None`` for any other base."""
+    return [_enum_base(scope, base, cls) for base in cls.bases]
+
+
+def _enum_base(scope: Scope, base: ast.expr, cls: ast.ClassDef) -> str | None:
+    path = scope.import_path(base, cls)
+    if path is None and isinstance(base, ast.Name) and _enum_star(scope, base.id, cls):
+        path = f"enum.{base.id}"
+    module, _, name = (path or "").rpartition(".")
+    return name if module == "enum" and name in _STANDARD_ENUMS else None
+
+
+def _enum_star(scope: Scope, name: str, cls: ast.ClassDef) -> bool:
+    """Return whether ``from enum import *`` can be what binds ``name`` at ``cls``."""
+    return (
+        not scope.is_local(name, cls)
+        and not scope.bindings(name, cls)
+        and any(
+            module == "enum" and not level for module, level, _ in scope.star_imports
+        )
+    )
 
 
 def _dotted(node: ast.AST) -> list[str]:

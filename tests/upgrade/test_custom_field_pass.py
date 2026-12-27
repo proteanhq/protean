@@ -519,6 +519,66 @@ class TestTypesThatNeedNoFunction:
         assert result.has("x0: Tone | None = None")
         assert done.returncode == 0, done.stderr
 
+    @pytest.mark.parametrize(
+        ("setup", "base"),
+        [
+            ("from enum import Enum as Base\nBase = object", "Base"),
+            ("from enum import Enum\nEnum = object", "Enum"),
+            ("import enum\nenum = object()", "enum.Enum"),
+            ("import vendor", "vendor.Enum"),
+            ("from vendor import Enum", "Enum"),
+            ("from .vendor import Enum", "Enum"),
+            ("def later():\n    from enum import Enum as Base", "Base"),
+            ("from enum import EnumMeta", "EnumMeta"),
+        ],
+    )
+    def test_a_base_that_only_has_the_name_of_an_enum_is_a_custom_type(
+        self, tmp_path, setup, base
+    ):
+        result = _case(
+            tmp_path,
+            "aliases.py",
+            module=f"{setup}\nclass Point({base}):\n    ONE = 'one'",
+            field="x = Custom(Point)",
+        )
+
+        assert result.listed("x").keys() == {"CUSTOM_OPTION_MISSING"}
+
+    @pytest.mark.parametrize(
+        ("setup", "base"),
+        [
+            ("import enum as en", "en.Enum"),
+            ("from enum import *", "Enum"),
+            ("from enum import Enum\nfrom enum import Enum", "Enum"),
+        ],
+    )
+    def test_a_base_that_an_import_of_enum_binds_is_an_enum(
+        self, tmp_path, setup, base
+    ):
+        result = _case(
+            tmp_path,
+            "aliases.py",
+            module=f"{setup}\nclass Point({base}):\n    ONE = 'one'",
+            field="x = Custom(Point, default='one')",
+        )
+
+        assert result.has("x: Point = Point.ONE")
+        assert result.listed("x") == {}
+
+    def test_a_nested_enum_reads_the_names_of_its_class_first(self, tmp_path):
+        result = _field(
+            tmp_path,
+            "Enum = object\nclass Local(Enum):\n    WARM = 'warm'\nx = Custom(Local)",
+        )
+
+        assert result.listed("x").keys() == {"CUSTOM_OPTION_MISSING"}
+
+    def test_an_enum_of_a_function_reads_the_imports_of_the_function(self, tmp_path):
+        result = _case(tmp_path, "local_enum.py")
+
+        assert result.listed("x") == {}
+        assert result.listed("y").keys() == {"CUSTOM_OPTION_MISSING"}
+
     @pytest.mark.parametrize("name", ["colors.palette.Color", "unbound.palette.Color"])
     def test_a_dotted_type_with_no_absolute_module_is_a_custom_type(
         self, tmp_path, name

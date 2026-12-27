@@ -169,8 +169,9 @@ A named default counts only when one unconditional module-level statement binds
 the name and no other module-level, class-body or `global` statement binds it.
 A named mutable display also needs every read of the name to be a `default=`.
 An Enum name and a named `indexes` value follow the same binding rule, and the
-class body must not bind the Enum name. A named `indexes` list or set also needs
-every read of the name to be an `indexes` value.
+class body must not bind the Enum name. A class counts as an Enum when its module
+imports the base class from `enum` itself, and binds that name to nothing else. A named
+`indexes` list or set also needs every read of the name to be an `indexes` value.
 A default that the source cannot sort stays unchanged, and the fix names both
 `default=` and `default_factory=`.
 

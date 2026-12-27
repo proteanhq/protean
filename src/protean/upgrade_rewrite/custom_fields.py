@@ -264,8 +264,8 @@ def _project_type(
     if kind == "Aggregate":
         return f"Left unchanged: `{found.name}` is an aggregate, and an annotation cannot name one. Hold its identifier in a plain field, or make `{found.name}` an entity of this aggregate."
     family = [found, *classes.ancestors(found)]
-    if any(is_enum(each.module.source, each.cls) for each in family):
-        if mixes_values(found.module.source, found.cls):
+    if any(is_enum(each.module.scope, each.cls) for each in family):
+        if mixes_values(found.module.scope, found.cls):
             return f"Left unchanged: a field takes an Enum whose values are all `str` or all `int`, and `{text}` has other values. Change the values, then run the command again."
         return CustomType(enum=EnumInfo(text, enum_members(found.cls)))
     if any(_has_typing_base(each, "TypedDict") for each in family):

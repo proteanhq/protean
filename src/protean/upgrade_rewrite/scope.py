@@ -286,6 +286,31 @@ class Scope:
         body = home.body if isinstance(home.body, list) else []  # type: ignore[attr-defined]
         return [s for s in _statements(body) if name in _own_bindings(s)]
 
+    def import_path(self, expression: ast.expr, at: ast.AST) -> str | None:
+        """Return the dotted path that ``expression`` reaches through an absolute import, as read at ``at``.
+
+        ``None`` means that no such import binds the first name, or that another
+        binding of the name leaves its value open.
+        """
+        parts = dotted(expression)
+        if not parts or self._class_around_binds(parts[0], at):
+            return None
+        root = parts[0]
+        paths = {_imported_paths(s).get(root) for s in self.bindings(root, at)}
+        if len(paths) == 1:
+            path = paths.pop()
+            return ".".join([path, *parts[1:]]) if path else None
+        return None
+
+    def _class_around_binds(self, name: str, at: ast.AST) -> bool:
+        """Return whether the class body that holds ``at`` binds ``name``."""
+        current = self.source.parents.get(at)
+        while current is not None and not isinstance(current, _SCOPES):
+            current = self.source.parents.get(current)
+        return isinstance(current, ast.ClassDef) and any(
+            name in names for _statement, names in class_bindings(current)
+        )
+
     def late_names(self, expr: ast.expr, cls: ast.ClassDef, at: ast.AST) -> list[str]:
         """Return the names in ``expr`` at ``at`` that the class statement ``cls`` cannot read.
 
