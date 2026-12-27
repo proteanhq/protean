@@ -7,8 +7,11 @@ from enum import Enum
 from typing import Any
 
 import pytest
+from pydantic import field_validator
+from pydantic_core import core_schema
 
 from protean import Domain, Projection
+from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import ValidationError
 from protean.fields import Identifier, field
 from tests.shared import provider_adapter
@@ -52,6 +55,40 @@ class ValidatedView(Projection):
     colours: list[Colour] = field(default_factory=list)
 
 
+with pytest.warns(RemovedInProtean021Warning):
+
+    class MeddledView(Projection):
+        """Its validator changes another field before it refuses a value."""
+
+        person_id = Identifier(identifier=True)
+        tags: list[str] = field(default_factory=list)
+        name: str = field(default="old")
+
+        @field_validator("name")
+        @classmethod
+        def refuses_after_a_change(cls, value, info):
+            if value == "bad":
+                info.data["tags"].append("t")
+                raise ValueError("bad is not allowed")
+            return value
+
+
+class LateRefusalView(Projection):
+    """Its schema refuses a value after Pydantic wrote it."""
+
+    person_id = Identifier(identifier=True)
+    name: str = field(default="old")
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source, handler):
+        def refuse_bad(view):
+            if view.name == "bad":
+                raise ValueError("bad is not allowed")
+            return view
+
+        return core_schema.no_info_after_validator_function(refuse_bad, handler(source))
+
+
 @pytest.fixture(
     params=[
         pytest.param("memory"),
@@ -85,6 +122,8 @@ def registered(test_domain):
         CappedView,
         FrozenView,
         ValidatedView,
+        MeddledView,
+        LateRefusalView,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -249,6 +288,31 @@ class TestChecks:
             view.colours.append("green")
 
         assert view.colours == [Colour.RED]
+        assert view.state_.is_changed is False
+
+    def test_a_refused_assignment_leaves_the_projection_unchanged(self, test_domain):
+        repository = test_domain.repository_for(MeddledView)
+        repository.add(MeddledView(person_id="1"))
+        view = repository.get("1")
+
+        with pytest.raises(ValidationError) as exc:
+            view.name = "bad"
+
+        assert exc.value.messages == {"name": ["bad is not allowed"]}
+        assert view.name == "old"
+        assert view.state_.is_changed is False
+        repository.add(view)
+        assert repository.get("1").tags == []
+
+    def test_a_value_refused_after_the_write_does_not_stay(self):
+        view = _loaded(LateRefusalView)
+        before = set(view.model_fields_set)
+
+        with pytest.raises(ValidationError):
+            view.name = "bad"
+
+        assert view.name == "old"
+        assert view.model_fields_set == before
         assert view.state_.is_changed is False
 
     def test_augmented_assignment_runs_the_checks_once(self):

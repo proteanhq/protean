@@ -63,9 +63,10 @@ aggregates, entities, projections and process managers also set
 `validate_assignment=True`. On the other kinds, a `validate_assignment` setting
 gives the warning.
 
-A subclass warns for a `@field_validator` or `@validator` that it declares,
-overrides or takes from a mixin. It gives no warning for one that it only
-inherits from another domain class. A subclass of a class with a deprecated
+A subclass of a domain class warns for each `@field_validator` or `@validator`
+in its own body. It also warns for one from a mixin, including one that replaces
+a validator of the same name on the domain class. It gives no warning for one
+that it only inherits from another domain class. A subclass of a class with a deprecated
 setting warns again. From 0.21.0, the deprecated forms raise.
 
 A domain decorator or `register()` moves a class that has no Protean base onto
@@ -75,7 +76,10 @@ one, and drops the bases the class had. The result then depends on the class:
   on one of its bases has no effect and gives no warning. A `@model_validator`
   on one of its bases raises.
 - **A Pydantic `BaseModel` subclass:** the table applies to the validators and
-  settings it declares and to those it inherits.
+  settings it declares and to those it inherits. The class keeps the validation
+  that Pydantic compiled for it. Its constructor therefore drops an undeclared
+  value with no error and does not check a default. To get Protean's `extra` and
+  `validate_default` settings, subclass the Protean base class.
 
 ## `from_dict`
 

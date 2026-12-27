@@ -5,7 +5,8 @@ import logging
 import threading
 import types
 import typing
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
@@ -469,7 +470,8 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
         check_status_assignment(self, name, getattr(self, name, None), value)
         try:
-            super().__setattr__(name, value)
+            with _restore_on_failure(self):
+                super().__setattr__(name, value)
         except PydanticValidationError as e:
             raise validation_error_from_pydantic(e, type(self)) from e
         self.__dict__[name] = bind(self.__dict__[name], self, name)
@@ -560,6 +562,27 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             self.__class__.__name__,
             f"{self.to_dict()}",
         )
+
+
+@contextmanager
+def _restore_on_failure(projection: BaseProjection) -> Iterator[None]:
+    """Put back the field values and the changed mark when the block raises, then re-raise.
+
+    A Pydantic validator can change another field before it refuses the value. An
+    in-place change it made to that field's list, dict or set stays, because the
+    values are not copied.
+    """
+    values = dict(projection.__dict__)
+    fields_set = set(projection.__pydantic_fields_set__)
+    changed = projection._state._changed
+    try:
+        yield
+    except BaseException:
+        projection.__dict__.clear()
+        projection.__dict__.update(values)
+        object.__setattr__(projection, "__pydantic_fields_set__", fields_set)
+        projection._state._changed = changed
+        raise
 
 
 def _refuse_projection_id_without_identifier_role(cls: type) -> None:

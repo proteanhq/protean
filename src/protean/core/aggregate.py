@@ -136,8 +136,7 @@ def _refuse_pydantic_hooks_on_identity(
         f"`{cls.__name__}._create_new()` cannot set the identity, because "
         f"{' and '.join(causes)}. "
         f"`_create_new()` does not run Pydantic validators or `model_config` on "
-        f"the identity. Remove every validator and setting named here. A "
-        f'validator can stay if it names only other fields and not `"*"`. To '
+        f"the identity. Remove every validator and setting named here. To "
         f"check the identity, declare the identifier with "
         f"`field(validators=[...])`, or with "
         f"`auto(identifier=True, validators=[...])` if Protean generates it. To "

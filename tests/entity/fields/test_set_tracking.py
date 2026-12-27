@@ -11,9 +11,11 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
+from pydantic import field_validator
 
 import protean.fields
 from protean import Aggregate, Entity, Event
+from protean._deprecation import RemovedInProtean021Warning
 from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
 from protean.core.value_object import BaseValueObject
@@ -58,6 +60,23 @@ def _refuse_x(marks: set[str]) -> None:
 class Validated(Aggregate):
     marks: set[str] = field(default_factory=set, validators=[_refuse_x])
     colours: set[Colour] = field(default_factory=set)
+
+
+with pytest.warns(RemovedInProtean021Warning):
+
+    class Meddled(Aggregate):
+        """Its validator changes another field before it refuses a value."""
+
+        marks: set[str] = field(default_factory=set)
+        note: str = field(default="old")
+
+        @field_validator("note")
+        @classmethod
+        def refuses_after_a_change(cls, value, info):
+            if value == "bad":
+                info.data["marks"].add("t")
+                raise ValueError("bad is not allowed")
+            return value
 
 
 class Measured(Aggregate):
@@ -180,6 +199,7 @@ def register(test_domain):
         RowsSent,
         Tray,
         Validated,
+        Meddled,
         Measured,
         Tally,
         Kept,
@@ -607,6 +627,16 @@ class TestFailedChange:
         validated.colours.add("blue")
 
         assert validated.colours == {Colour.RED, Colour.BLUE}
+
+    def test_a_refused_assignment_leaves_the_aggregate_unchanged(self):
+        meddled = _loaded(Meddled, marks={"a"})
+
+        with pytest.raises(ValidationError) as exc:
+            meddled.note = "bad"
+
+        assert exc.value.messages == {"note": ["bad is not allowed"]}
+        assert meddled.note == "old"
+        assert meddled.state_.is_changed is False
 
     def test_a_refused_first_assignment_leaves_the_field_unset(self):
         validated = _loaded(Validated)

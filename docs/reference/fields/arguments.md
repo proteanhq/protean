@@ -295,9 +295,7 @@ type.
 
 Unless the model sets `strict=True` in its `model_config`, a field with
 `choices` reads the same text as the field without them. The field compares the
-parsed value with each choice and holds the choice that is equal. On a domain
-class, `strict=True` is
-[deprecated](../migration/v0-19.md#pydantic-field-validators-and-other-model_config-settings-are-deprecated).
+parsed value with each choice and holds the choice that is equal:
 
 ```python
 # fragment
@@ -312,8 +310,10 @@ text of a value outside the choices, raises `ValidationError`. A number for a
 `time`, `date`, `datetime` or `timedelta` field with `choices` also raises
 `ValidationError`.
 
-On a model with `strict=True`, `choices` make these types read text that they
-refuse without `choices`:
+On a domain class, `strict=True` is
+[deprecated](../migration/v0-19.md#pydantic-field-validators-and-other-model_config-settings-are-deprecated).
+On a model that sets it, `choices` make these types read text that they refuse
+without `choices`:
 
 - **`UUID`:** the field reads the text of a choice.
 - **An Enum with `str` values:** the field reads the value of a choice.

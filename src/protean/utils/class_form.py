@@ -148,8 +148,8 @@ _UNIVERSAL_KEYWORDS = ("abstract", "deprecated", "domain")
 
 _PYDANTIC_SETTINGS = frozenset(ConfigDict.__annotations__)
 
-# With another value than Protean's, each of these settings lets an element hold
-# undeclared or unchecked values.
+# With another value than Protean's, each of these settings lets an element accept
+# undeclared values or hold unchecked ones.
 _GUARANTEE_SETTINGS = ("extra", "validate_assignment", "validate_default")
 
 
@@ -936,25 +936,32 @@ def refuse_plain_class_model_validators(cls: type) -> None:
     """Raise when *cls*, a class on no Protean base, has a ``@model_validator``.
 
     Raises:
-        IncorrectUsageError: When the class or a base of it declares one.
+        IncorrectUsageError: When the class or a base of it declares one, and no
+            class before that base in the MRO replaces the name.
     """
     # The decorator form copies only the class's own body, so a base's
     # validator would disappear with no error.
-    validators: dict[str, None] = {}
+    validators: list[str] = []
+    replaced: set[str] = set()
     for held in cls.__mro__:
-        built = vars(held).get("__pydantic_decorators__")
-        if built is not None:
-            validators.update(dict.fromkeys(built.model_validators))
-            continue
-        validators.update(
-            dict.fromkeys(
-                name
-                for name, value in vars(held).items()
-                if isinstance(value, PydanticDescriptorProxy)
-                and isinstance(value.decorator_info, ModelValidatorDecoratorInfo)
-            )
-        )
+        validators += [
+            name for name in _own_model_validators(held) if name not in replaced
+        ]
+        replaced.update(vars(held), validators)
     _refuse_model_validators(cls, validators)
+
+
+def _own_model_validators(cls: type) -> list[str]:
+    """Return the model validators in the body of *cls*, and those it inherits if Pydantic built it."""
+    built = vars(cls).get("__pydantic_decorators__")
+    if built is not None:
+        return list(built.model_validators)
+    return [
+        name
+        for name, value in vars(cls).items()
+        if isinstance(value, PydanticDescriptorProxy)
+        and isinstance(value.decorator_info, ModelValidatorDecoratorInfo)
+    ]
 
 
 def _refuse_model_validators(cls: type, validators: Collection[str]) -> None:

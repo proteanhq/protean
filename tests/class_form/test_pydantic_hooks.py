@@ -13,6 +13,7 @@ from pydantic import (
     ValidationInfo,
     field_validator,
     model_validator,
+    root_validator,
     validator,
 )
 
@@ -241,6 +242,46 @@ class TestFieldValidator:
 
         assert record == []
 
+    @pytest.mark.parametrize("position", [0, 1])
+    def test_a_validator_of_either_domain_base_does_not_warn_again(self, position):
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Account(LowersName, Aggregate):
+                name = String()
+
+        class Audited(Aggregate):
+            audited_by = String()
+
+        bases = [Audited]
+        bases.insert(position, Account)
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+            savings = type("SavingsAccount", tuple(bases), {"__module__": __name__})
+
+        assert "lower_name" in savings.__pydantic_decorators__.field_validators
+        assert record == []
+
+    @pytest.mark.filterwarnings("ignore::pydantic.PydanticDeprecatedSince20")
+    def test_a_root_validator_still_runs_and_gives_no_warning(self, shop):
+        with warnings.catch_warnings(record=True) as record:
+            warnings.simplefilter("always")
+
+            class Account(Aggregate, domain=shop):
+                name = String()
+
+                @root_validator(skip_on_failure=True)
+                def refuse_x(cls, values):
+                    if values.get("name") == "x":
+                        raise ValueError("no x")
+                    return values
+
+        assert not [w for w in record if w.category is RemovedInProtean021Warning]
+        shop.init(traverse=False)
+        with shop.domain_context():
+            assert Account(name="y").name == "y"
+            with pytest.raises(ValidationError, match="no x"):
+                Account(name="x")
+
     def test_the_validator_still_runs(self, shop):
         with pytest.warns(RemovedInProtean021Warning):
 
@@ -316,8 +357,10 @@ class TestModelConfig:
             assert Account(name="XYZ").name == "xyz"
 
     @every_kind
-    @pytest.mark.parametrize("extra", ["allow", "ignore"])
-    def test_an_extra_that_accepts_undeclared_fields_raises(self, kind, extra):
+    @pytest.mark.parametrize("extra", ["allow", "ignore", None])
+    def test_an_extra_that_accepts_undeclared_fields_raises(
+        self, no_warning, kind, extra
+    ):
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Loose(kind):
@@ -327,17 +370,18 @@ class TestModelConfig:
 
         message = str(exc.value)
         assert "`Loose`" in message
-        assert f"`extra='{extra}'` where Protean sets `extra='forbid'`" in message
+        assert f"`extra={extra!r}` where Protean sets `extra='forbid'`" in message
 
     @every_kind
-    def test_validate_default_off_raises(self, kind):
-        with pytest.raises(IncorrectUsageError, match="`validate_default=False`"):
+    @pytest.mark.parametrize("value", [False, None])
+    def test_validate_default_off_raises(self, no_warning, kind, value):
+        with pytest.raises(IncorrectUsageError, match=f"`validate_default={value}`"):
 
             class Loose(kind):
-                model_config = ConfigDict(validate_default=False)
+                model_config = ConfigDict(validate_default=value)
 
     @pytest.mark.parametrize("kind", ASSIGNABLE_KINDS)
-    def test_validate_assignment_off_raises(self, kind):
+    def test_validate_assignment_off_raises(self, no_warning, kind):
         with pytest.raises(IncorrectUsageError, match="`validate_assignment=False`"):
 
             class Loose(kind):
@@ -549,6 +593,38 @@ class TestDecoratorForms:
         with pytest.raises(IncorrectUsageError, match="`Account`.*`check_all`"):
             shop.aggregate(Account)
 
+    def test_a_plain_class_that_replaces_a_model_validator_is_accepted(
+        self, shop, no_warning
+    ):
+        class Account(PlainRule):
+            name: str
+
+            def check_all(self):
+                return self
+
+        element = shop.value_object(Account)
+
+        assert element(name="Ann").name == "Ann"
+
+    def test_a_validator_that_replaces_one_of_the_same_name_raises(self, shop):
+        class Account(PlainRule):
+            @model_validator(mode="after")
+            def check_all(self):
+                return self
+
+        with pytest.raises(IncorrectUsageError, match="`Account`.*`check_all`"):
+            shop.aggregate(Account)
+
+    def test_a_pydantic_model_keeps_the_validation_pydantic_compiled(self, shop):
+        class Account(BaseModel):
+            name: str
+            opened: int = "not a number"
+
+        account = shop.value_object(Account)(name="Ann", unknown=1)
+
+        assert not hasattr(account, "unknown")
+        assert account.opened == "not a number"
+
     def test_a_plain_class_with_a_weaker_setting_raises(self, shop):
         with pytest.raises(IncorrectUsageError, match="`extra='allow'`"):
 
@@ -633,3 +709,4 @@ def test_every_class_under_src_protean_is_created_with_no_warning():
     report = json.loads(result.stdout.splitlines()[-1])
     assert report["created"] > len(KINDS), report
     assert report["messages"] == []
+    assert report["failed"] == []
