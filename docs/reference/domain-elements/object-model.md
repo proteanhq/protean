@@ -184,8 +184,8 @@ After one of these failures, the error also names each remaining `HasOne` or
 defines its own `__init__` gets neither of these errors, because that method can
 convert the values.
 
-A validator of the outer class can raise an exception that is neither
-`ValidationError` nor `ValueError`, such as `RuntimeError`. The error then leaves
+A validator of the outer class can raise an exception that the constructor does
+not turn into a `ValidationError`, such as `RuntimeError`. The error then leaves
 out the field checks of the outer class. It keeps the failures in the list above,
 the association type errors and the `ValueObject(...)` errors of a projection.
 When the validator belongs to a `ValueObject(...)` field of a projection, the
