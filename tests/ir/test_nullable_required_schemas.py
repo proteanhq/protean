@@ -528,6 +528,23 @@ def test_a_renamed_field_that_stops_accepting_none(old_presence, verdict):
 
 
 @pytest.mark.no_test_domain
+@pytest.mark.parametrize(
+    ("default", "verdict"), [({"default": ["a"]}, "FORWARD"), ({}, "NONE")]
+)
+def test_a_renamed_list_whose_items_stop_accepting_none(default, verdict):
+    items = {**STRING_LIST, "required": True}
+    old = {"f": {**items, "content_nullable": True, **default}}
+    new = {"g": {**items, "renamed_from": ["f"]}}
+
+    report = _report(old, new, older="0.5.0")
+
+    assert [c.change_type for c in report.breaking_changes] == [
+        "field_made_non_nullable"
+    ]
+    assert report.avro_verdict == verdict
+
+
+@pytest.mark.no_test_domain
 def test_an_old_reader_cannot_fill_a_removed_field_that_accepts_none():
     kept = {"kept": {**STRING, "required": True}}
     removed = {"f": {**STRING, "required": True, "nullable": True}}
