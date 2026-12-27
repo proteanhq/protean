@@ -1,13 +1,11 @@
 """Helpers for the state an event-sourced aggregate starts a replay with and ends it with."""
 
-import warnings
 import weakref
 from collections.abc import Collection, Iterator, Mapping
 from collections.abc import Set as AbstractSet
-from typing import TYPE_CHECKING, Annotated, Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-from pydantic import BaseModel, create_model, field_validator
-from pydantic_core import PydanticUndefined
+from pydantic_core import PydanticUndefined, SchemaValidator, core_schema
 
 from protean.exceptions import ValidationError
 from protean.fields import HasMany, HasOne, Reference
@@ -39,7 +37,7 @@ if TYPE_CHECKING:
 
 _COLLECTION_FACTORIES = (list, set, dict)
 
-_DEFAULT_CONVERTERS: weakref.WeakKeyDictionary[type, dict[str, type[BaseModel]]] = (
+_DEFAULT_CONVERTERS: weakref.WeakKeyDictionary[type, dict[str, SchemaValidator]] = (
     weakref.WeakKeyDictionary()
 )
 
@@ -122,38 +120,42 @@ def _converted_default(cls: type["BaseAggregate"], name: str, default: Any) -> A
     """
     converter = _default_converter(cls, name)
     try:
-        return getattr(converter.model_validate({name: default}), name)
+        values, _, _ = converter.validate_python({name: default})
+        return values[name]
     except Exception:  # noqa: BLE001 - a converter of the class can raise any error
         return default
 
 
-def _default_converter(cls: type["BaseAggregate"], name: str) -> type[BaseModel]:
-    """Return a model that holds field ``name`` of ``cls`` alone, built once per class."""
+def _default_converter(cls: type["BaseAggregate"], name: str) -> SchemaValidator:
+    """Return a validator that takes field ``name`` of ``cls`` alone, built once per class.
+
+    It runs the schema that Pydantic compiled for the field, so every validator
+    that the constructor runs on the field runs here too.
+    """
     converters = _DEFAULT_CONVERTERS.setdefault(cls, {})
     if name not in converters:
-        info = cls.model_fields[name]
-        annotation: Any = info.annotation
-        if info.metadata:
-            annotation = Annotated[(annotation, *info.metadata)]
-        definitions: dict[str, Any] = {name: (annotation, ...)}
-        validators = {
-            key: cast(Any, field_validator)(name, mode=declared.info.mode)(
-                declared.func
-            )
-            for key, declared in cls.__pydantic_decorators__.field_validators.items()
-            if name in declared.info.fields or "*" in declared.info.fields
-        }
-        with warnings.catch_warnings():
-            # Pydantic already warned about a name such as ``schema`` when the
-            # aggregate class was built.
-            warnings.simplefilter("ignore", UserWarning)
-            converters[name] = create_model(
-                f"{cls.__name__}Default",
-                __config__=cls.model_config,
-                __validators__=validators,
-                **definitions,
-            )
+        field_schemas, definitions, config = _compiled_fields(cls)
+        schema: Any = core_schema.model_fields_schema(
+            {name: core_schema.model_field(field_schemas[name]["schema"])}
+        )
+        if definitions:
+            schema = core_schema.definitions_schema(schema, definitions)
+        converters[name] = SchemaValidator(schema, config)
     return converters[name]
+
+
+def _compiled_fields(cls: type["BaseAggregate"]) -> tuple[Any, list[Any], Any]:
+    """Return the field schemas, shared definitions and config that Pydantic compiled for ``cls``."""
+    definitions: list[Any] = []
+    config: Any = None
+    node: Any = cls.__pydantic_core_schema__
+    # Model validators and shared definitions wrap the ``model-fields`` node.
+    while node["type"] != "model-fields":
+        if node["type"] == "definitions":
+            definitions = node["definitions"]
+        config = node.get("config", config)
+        node = node["schema"]
+    return node["fields"], definitions, config
 
 
 def holds_starting_state(aggregate: "BaseAggregate", blank: "BaseAggregate") -> bool:

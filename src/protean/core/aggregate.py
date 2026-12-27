@@ -32,6 +32,7 @@ from protean.core.entity import (
     _bind_reference_shadows,
     _EntitySnapshot,
     _EntityState,
+    _init_reference_shadows,
     _restore_entities,
     _rewind_stamps,
     _snapshot_entity,
@@ -87,7 +88,6 @@ from protean.utils.reflection import (
     _ID_FIELD_NAME,
     declared_fields,
     fields,
-    reference_fields,
 )
 from protean.utils.telemetry import inject_traceparent_from_context
 
@@ -873,12 +873,7 @@ class BaseAggregate(BaseEntity):
 
         aggregate.__dict__.update(starting_values(cls))
 
-        # ``reference_fields`` returns only ``Reference`` fields. The cast
-        # narrows the generic ``Field`` type to reach ``get_shadow_field``.
-        for ref_field in reference_fields(cls).values():
-            for shadow_name, _ in cast(Reference, ref_field).link_fields():
-                aggregate.__dict__[shadow_name] = None  # pyright: ignore[reportIndexIssue]
-
+        _init_reference_shadows(aggregate)
         _bind_association_methods(aggregate)
         bind_fields(aggregate)
 

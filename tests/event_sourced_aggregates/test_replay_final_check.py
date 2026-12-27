@@ -7,7 +7,7 @@ from enum import Enum
 from uuid import uuid4
 
 import pytest
-from pydantic import field_validator
+from pydantic import field_validator, root_validator, validator
 
 from protean import Aggregate, Entity, Event, ValueObject, invariant
 from protean.core._replay import _same_value
@@ -423,6 +423,62 @@ class Shipment(Aggregate, event_sourced=True):
             self.label = Label(text=event.label)
 
 
+class VisitLogged(Event, part_of="Visit"):
+    visit_id = Identifier(required=True)
+    customer_id = Identifier()
+
+
+class Customer(Aggregate):
+    name = String()
+
+
+class Visit(Aggregate, event_sourced=True):
+    customer_id = Identifier(default="walk-in")
+    customer = Reference(Customer)
+
+    @apply
+    def logged(self, event: VisitLogged) -> None:
+        self.id = event.visit_id
+        if event.customer_id:
+            self.customer_id = event.customer_id
+
+
+class TestDeclaredLinkWithADefault:
+    @pytest.fixture(autouse=True)
+    def register_elements(self, test_domain):
+        _register(test_domain, Customer, Visit, VisitLogged)
+
+    def test_the_link_starts_with_its_default(self):
+        visit = Visit.from_events([VisitLogged(visit_id="v-1")])
+
+        assert visit.customer_id == Visit(id="v-1").customer_id == "walk-in"
+
+    def test_an_event_can_replace_the_default(self):
+        visit = Visit.from_events([VisitLogged(visit_id="v-1", customer_id="c-1")])
+
+        assert visit.customer_id == "c-1"
+
+    def test_the_default_fills_a_required_reference(self, test_domain):
+        class OrderPlaced(Event, part_of="Order"):
+            order_id = Identifier(required=True)
+
+        class Order(Aggregate, event_sourced=True):
+            customer_id = Identifier(default="walk-in")
+            customer = Reference(Customer, required=True)
+
+            @apply
+            def placed(self, event: OrderPlaced) -> None:
+                self.id = event.order_id
+
+        _register(test_domain, Order, OrderPlaced)
+        order = Order._create_new(id="o-1")
+
+        order.raise_(OrderPlaced(order_id="o-1"))
+
+        assert order.customer_id == "walk-in"
+        assert Order.from_events(order._events).customer_id == "walk-in"
+
+
 class TestLinksValueObjectsAndChildren:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
@@ -559,6 +615,67 @@ def test_a_default_passes_through_the_field_validators(test_domain):
     page = Page.from_events([PageAdded(page_id="p-1")])
 
     assert page.slug == Page(id="p-1").slug == "home"
+
+
+def test_a_default_passes_through_the_v1_style_validators(test_domain):
+    class PageAdded(Event, part_of="Page"):
+        page_id = Identifier(required=True)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+
+        class Page(Aggregate, event_sourced=True):
+            slug: str = "Home"
+            title: str = " Welcome "
+
+            @validator("slug")
+            def lower(cls, value):
+                return value.lower()
+
+            @validator("title", pre=True)
+            def strip(cls, value):
+                return value.strip()
+
+            @apply
+            def added(self, event: PageAdded) -> None:
+                self.id = event.page_id
+
+        _register(test_domain, Page, PageAdded)
+
+    page = Page.from_events([PageAdded(page_id="p-1")])
+
+    assert (page.slug, page.title) == ("home", "Welcome")
+    assert page.to_dict() == {**Page(id="p-1").to_dict(), "_version": 0}
+
+
+def test_a_default_converts_beside_a_root_validator_and_a_shared_value_object(
+    test_domain,
+):
+    class PageAdded(Event, part_of="Page"):
+        page_id = Identifier(required=True)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+
+        class Page(Aggregate, event_sourced=True):
+            price: Decimal = field(default="1.50", precision=5, scale=2)
+            sent_from: Address = Address(city="Pune")
+            sent_to: Address | None = None
+
+            @root_validator(pre=True)
+            def unchanged(cls, values):
+                return values
+
+            @apply
+            def added(self, event: PageAdded) -> None:
+                self.id = event.page_id
+
+        _register(test_domain, Address, Page, PageAdded)
+
+    page = Page.from_events([PageAdded(page_id="p-1")])
+
+    assert page.__dict__["price"] == Decimal("1.50")
+    assert (page.sent_from, page.sent_to) == (Address(city="Pune"), None)
 
 
 def test_a_field_named_like_a_pydantic_method_converts_without_a_warning(test_domain):
