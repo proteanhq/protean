@@ -7547,6 +7547,25 @@ puts handlers on a named logger is different: every worker opens those handlers
 itself. Do not put a file handler on a named logger in a multi-worker run,
 because every worker then writes to and rotates the same file. Put file
 handlers on the root logger.</p>
+<p>The three flags also reach the process that the <code>validate</code>, <code>check</code> and
+<code>introspect</code> tools of <a href="../cli/runtime/mcp/"><code>protean mcp</code></a> start on each call.
+That process applies the flags before it imports the domain. With no flag, it
+calls <code>configure_logging()</code> with no arguments, as the server does.</p>
+<p>With <code>--log-level</code>, <code>--log-format</code> or no flag, the root logger of that process
+has handlers. The three tools then do not apply <code>[logging]</code>, <code>redact</code> included.
+To mask fields in the log lines of <code>protean mcp</code>, declare a
+<code>ProteanRedactionFilter</code> in a <code>--log-config</code> file.</p>
+<p>With <code>--log-config</code>, the server and the process of each call open the handlers
+of the <code>dictConfig</code> separately. Use a <code>logging.StreamHandler</code> for <code>protean mcp</code>,
+because a file handler then has more than one process writing to its file:</p>
+<ul>
+<li><strong><code>FileHandler</code> with mode <code>x</code></strong>: the server creates the file. Every call to the
+  three tools then fails, because the file exists.</li>
+<li><strong><code>FileHandler</code> with mode <code>w</code></strong>: every call erases the lines already in the file.</li>
+<li><strong><code>RotatingFileHandler</code></strong>: on Linux and macOS, when the process of a call
+  rotates the file, the server keeps writing to the renamed file. Later
+  rotations can delete that file.</li>
+</ul>
 <hr />
 <h2 id="environment-variables">Environment variables</h2>
 <table>
