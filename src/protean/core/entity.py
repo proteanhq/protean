@@ -1348,8 +1348,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
             refuse_event_sourced_assignment(self, name)
             refuse_frozen_assignment(self, name)
-            if value is None:
-                _refuse_clearing_required_link(self, name)
+            _refuse_clearing_required_link(self, name, value)
             if (
                 is_tracked(value)
                 and value._take_write_back()
@@ -1393,8 +1392,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             object.__setattr__(self, name, value)
         elif _is_shadow_field_write(self, name):
             refuse_event_sourced_assignment(self, name)
-            if value is None:
-                _refuse_clearing_required_link(self, name)
+            _refuse_clearing_required_link(self, name, value)
             _set_shadow_field(self, name, value)
         else:
             _refuse_flattened_value_object_name(self, name)
@@ -1404,7 +1402,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     def __delattr__(self, name: str) -> None:
         if getattr(self, "_initialized", False) and _is_field_name(self, name):
             refuse_event_sourced_assignment(self, name)
-            _refuse_clearing_required_link(self, name)
+            _refuse_clearing_required_link(self, name, None)
             if name in type(self).model_fields:
                 refuse_frozen_assignment(self, name)
         super().__delattr__(name)
@@ -2488,16 +2486,18 @@ def _drop_stale_links(entity: BaseEntity, name: str, before: Any, after: Any) ->
             reference.drop_link_if_changed(entity, name, before, after)
 
 
-def _refuse_clearing_required_link(entity: BaseEntity, name: str) -> None:
-    """Raise ``ValidationError`` when clearing ``name`` leaves a required ``Reference`` with no link.
+def _refuse_clearing_required_link(entity: BaseEntity, name: str, value: Any) -> None:
+    """Raise ``ValidationError`` when a ``value`` of ``None`` in ``name`` leaves a required ``Reference`` with no link.
 
     ``name`` is the ``Reference`` or one of its links. The rule covers an
     event-sourced aggregate and its entities, because their events could not
-    load afterwards. A replay clears the link, since a later event can set it
-    again. So does the association that removes a child from its parent.
+    load afterwards. The rule does not apply during a replay, since a later
+    event can set the link again. It does not apply when an association removes
+    a child from its parent.
     """
     if (
-        is_linking_child(entity, name)
+        value is not None
+        or is_linking_child(entity, name)
         or not _in_event_sourced_cluster(type(entity))
         or getattr(applying_aggregate.get(), "_replaying", False)
     ):

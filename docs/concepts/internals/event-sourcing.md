@@ -88,8 +88,10 @@ aggregate that already holds other values cannot show what a load would restore,
 because the event may leave those values out. `raise_()` compares the aggregate with a
 new blank one:
 
-- **Same values:** The `@apply` handler runs once, on the aggregate itself. An
-  unchanged aggregate from `_create_new()` takes this path.
+- **Equal values:** The `@apply` handler runs once, on the aggregate itself. An
+  unchanged aggregate from `_create_new()` takes this path when each constant default
+  equals (`==`) a copy of itself. A default of `float("nan")` does not, so the
+  handler runs twice.
 - **Other values, a child entity, or an identifier passed to the constructor:**
   The `@apply` handler runs twice. `raise_()` applies the event to the blank
   aggregate first, and then to the aggregate itself. The identifier reads as `None`

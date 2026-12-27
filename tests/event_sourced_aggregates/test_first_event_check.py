@@ -430,6 +430,28 @@ class TestValuesThatOnlyTheConstructorSet:
         Note._create_new(id="n-1").raise_(NoteAdded(note_id="n-1"))
         assert handled == ["added"]
 
+    def test_a_default_that_does_not_equal_itself_runs_the_handler_twice(
+        self, test_domain
+    ):
+        class ProbeAdded(Event, part_of="Probe"):
+            probe_id = Identifier(required=True)
+
+        class Probe(Aggregate, event_sourced=True):
+            reading: float = float("nan")
+
+            @apply
+            def added(self, event: ProbeAdded) -> None:
+                handled.append("added")
+                self.id = event.probe_id
+
+        test_domain.register(Probe)
+        test_domain.register(ProbeAdded)
+        test_domain.init(traverse=False)
+
+        Probe._create_new(id="p-1").raise_(ProbeAdded(probe_id="p-1"))
+
+        assert handled == ["added", "added"]
+
 
 class TestAggregateFromTheConstructor:
     def test_a_required_field_left_unset_is_refused(self):

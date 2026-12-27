@@ -547,12 +547,13 @@ class BaseAggregate(BaseEntity):
         second ``raise_()`` call after the first one returns cannot repair that
         state. A fact event is not checked.
 
-        When the aggregate already holds other values than a blank one, such as
-        an identifier passed to its constructor, the handler runs twice, first on
-        a blank aggregate. An error in that first run leaves this aggregate's
-        fields unchanged. The handler runs once on an unchanged aggregate from
-        ``_create_new()``. The identifier reads as ``None`` in the first event's
-        handler until the handler assigns it, as on a load.
+        When a value of the aggregate does not equal (``==``) that of a blank one,
+        or the constructor received an identifier, the handler runs twice, first
+        on a blank aggregate. An error in that first run leaves this aggregate's
+        fields unchanged. Otherwise the handler runs once. An identifier that
+        ``_create_new()`` set does not count as a difference. The identifier reads
+        as ``None`` in the first event's handler until the handler assigns it, as
+        on a load.
 
         Raises:
             ConfigurationError: The event belongs to another aggregate.

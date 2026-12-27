@@ -138,7 +138,7 @@ def register(cls, user_id, name, email):
     return user
 ```
 
-With `_create_new()`, the `@apply` handler for `UserRegistered` must set the identity and every other field that starts as `None` and does not accept `None`, or `raise_()` raises `ValidationError`. Protean sets a `timestamp()` field from the event's time. The handler runs once. When the aggregate already holds other values, such as an identity passed to its constructor, `raise_()` applies the first event to a blank aggregate first, so the handler runs twice. This is the preferred pattern when the aggregate has many required fields.
+With `_create_new()`, the `@apply` handler for `UserRegistered` must set the identity and every other field that starts as `None` and does not accept `None`, or `raise_()` raises `ValidationError`. Protean sets a `timestamp()` field from the event's time. The handler runs once when the values of the aggregate equal (`==`) those of a blank one. An identity that `_create_new()` set does not count. When a value differs, or the constructor received an identity, `raise_()` applies the first event to a blank aggregate first, so the handler runs twice. This is the preferred pattern when the aggregate has many required fields.
 
 ## State reconstruction
 
