@@ -1213,6 +1213,22 @@ def _check_item_types(field: Association, items: list[Any]) -> None:
             raise _wrong_type_error(field.field_name, field._target_cls)
 
 
+def check_assigned_type(field: Association, value: Any) -> None:
+    """Check that ``value`` holds built objects of the class ``field`` names, and link nothing.
+
+    ``HasOne`` also accepts ``None``, and ``HasMany`` a list of objects.
+
+    Raises:
+        ValidationError: ``value``, or an item of a ``HasMany`` list, is not an
+            object of that class. A dict is refused too.
+    """
+    if isinstance(field, HasMany):
+        items = value if isinstance(value, list) else [value]
+    else:
+        items = [] if value is None else [value]
+    _check_item_types(field, items)
+
+
 def _hold(field: HasMany, instance: Any, children: _ChildList) -> None:
     # The undo of a failed change relies on the two places holding one list.
     instance.__dict__[field.field_name] = children

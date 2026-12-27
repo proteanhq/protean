@@ -960,10 +960,16 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 field. Rebuild mode refuses every underscore key but the
                 ``_version`` of an aggregate and the link name of a
                 ``Reference``, and an absent value that it does not generate. One error holds every failed key, field check and
-                nested value object invariant of the whole tree. It leaves out the
-                field checks of the outer class when code of that class, such as a
-                validator, raises anything other than ``ValidationError`` on the
-                incomplete values. The invariants
+                nested value object invariant of the whole tree. After a refused
+                underscore or ``init=False`` key, a stored ``_version`` of the
+                wrong type, an absent value that rebuild mode does not generate
+                or a failed nested build, the error also names each ``HasOne``
+                or ``HasMany`` value of the wrong type among the values passed to
+                the constructor. A class with its own ``__init__`` does not get
+                these type errors. When the constructor call on the incomplete
+                values raises an exception other than ``ValidationError``, such as
+                a ``RuntimeError`` from a validator, the error leaves out the
+                field checks of the outer class and keeps the rest. The invariants
                 of an aggregate and its entities run only when all of those pass. The
                 ``min_length``, ``max_length`` and ``validators`` rules of the
                 aggregate's child entity fields run with them, and the error
