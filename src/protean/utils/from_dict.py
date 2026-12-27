@@ -99,16 +99,18 @@ def build_from_dict[T](
         ValidationError: A key is refused, a nested object fails to build, a
             value that rebuild mode does not generate is absent, or the
             constructor raises. One error holds the failures of the whole tree.
-            After a refused key, a refused stored value, an absent value or a
-            failed nested build, the outer class runs its field checks and no
-            ``post`` invariant. Among the values passed to the constructor, the
-            error then also names each ``HasOne`` or ``HasMany`` value of the
-            wrong type, and each ``ValueObject`` value of a projection whose
-            check raises ``ValidationError``. When code of the class, such as a
-            validator, raises anything other than ``ValidationError``, the error
-            leaves the field checks out. A ``ValueObject`` field of a projection
-            is the exception: when its check raises such an exception, the error
-            leaves out only that field.
+            After a refused underscore or ``init=False`` key, a refused stored
+            value, an absent value or a failed nested build, the outer class
+            runs its field checks and no ``post`` invariant. Among the values
+            passed to the constructor, the error then also names each ``HasOne``
+            or ``HasMany`` value of the wrong type, and each ``ValueObject``
+            value of a projection whose check raises ``ValidationError``. A
+            class with its own ``__init__`` gets neither, because that method
+            can convert the values. When the constructor call raises an
+            exception other than ``ValidationError``, such as a ``RuntimeError``
+            from a validator, the error leaves out the errors of that call and
+            keeps the rest. When the check of a projection's ``ValueObject``
+            value raises one, the error leaves out only that value.
     """
     _ensure_from_dict_input(cls, data)
     assert isinstance(data, dict)  # for the type checker, after the check above
@@ -168,26 +170,36 @@ def _check_unassigned_values(
 
     The constructor assigns the ``HasOne`` and ``HasMany`` values of an
     aggregate or entity, and the ``ValueObject`` values of a projection, only
-    when every field check passes. This function assigns and links nothing.
+    when Pydantic's field checks pass. This function assigns and links nothing,
+    and it skips a class that defines its own ``__init__``.
     """
+    if _defines_init(cls):
+        # That ``__init__`` can convert a value before the base class checks it.
+        return
     fields: Mapping[str, Any] = getattr(cls, _FIELDS, {})
     for name, value in values.items():
         try:
-            with rebuilding(rebuild):
-                _check_unassigned_value(cls, fields.get(name), value)
+            _check_unassigned_value(cls, fields.get(name), value, rebuild)
         except ValidationError as err:
             _merge_nested_error(errors, codes, name, err, prefixed=False)
-        except Exception:  # noqa: BLE001, S110
-            # A validator of the field can raise anything. The errors of the
-            # other fields are the ones to report.
-            pass
 
 
-def _check_unassigned_value(cls: type, field: object, value: Any) -> None:
+def _defines_init(cls: type) -> bool:
+    """Return whether ``cls`` replaces the ``__init__`` of the element base that sets its ``element_type``."""
+    base = next((held for held in cls.__mro__ if "element_type" in vars(held)), cls)
+    return inspect.getattr_static(cls, "__init__") is not inspect.getattr_static(
+        base, "__init__"
+    )
+
+
+def _check_unassigned_value(
+    cls: type, field: object, value: Any, rebuild: bool
+) -> None:
     """Raise ``ValidationError`` when ``value`` has the wrong type for an association of ``cls``.
 
-    On a projection, raise what the check of a ``ValueObject`` field raises.
-    A field whose class is still a name is not checked, nor is any other field.
+    On a projection, raise the ``ValidationError`` of a ``ValueObject`` field's
+    check, and ignore any other exception from it. A field whose class is still
+    a name is not checked, nor is any other field.
     """
     # Every other element kind checks its value object fields with its other fields.
     element_type = getattr(cls, "element_type", None)
@@ -199,7 +211,15 @@ def _check_unassigned_value(cls: type, field: object, value: Any) -> None:
         and isinstance(field, ValueObject)
         and isinstance(field.value_object_cls, type)
     ):
-        field._load_assigned(value)
+        try:
+            with rebuilding(rebuild):
+                field._load_assigned(value)
+        except ValidationError:
+            raise
+        except Exception:  # noqa: BLE001, S110
+            # A validator of the field can raise anything. The errors of the
+            # other fields are the ones to report.
+            pass
 
 
 def _construct[T](

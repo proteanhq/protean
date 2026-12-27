@@ -76,6 +76,38 @@ class Shipment(Aggregate):
     parcels = HasMany(Parcel)
 
 
+class Bolt(Entity):
+    size: Integer()
+
+
+class LongBolt(Bolt):
+    length: Integer()
+
+
+class Rack(Aggregate):
+    name: String(required=True)
+    bolts = HasMany(Bolt)
+    spare = HasOne(Bolt)
+
+
+class Screw(Entity):
+    size: Integer()
+
+
+class BaseKit(Aggregate, abstract=True):
+    """A class whose ``__init__`` takes a tuple of children."""
+
+    def __init__(self, **kwargs) -> None:
+        if isinstance(kwargs.get("screws"), tuple):
+            kwargs["screws"] = list(kwargs["screws"])
+        super().__init__(**kwargs)
+
+
+class Kit(BaseKit):
+    name: String(required=True)
+    screws = HasMany(Screw)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
@@ -89,6 +121,11 @@ def register_elements(test_domain):
     test_domain.register(Part, part_of=Assembly)
     test_domain.register(Shipment)
     test_domain.register(Parcel, part_of=Shipment)
+    test_domain.register(Kit)
+    test_domain.register(Screw, part_of=Kit)
+    test_domain.register(Rack)
+    test_domain.register(Bolt, part_of=Rack)
+    test_domain.register(LongBolt, part_of=Rack)
     test_domain.init(traverse=False)
 
 
@@ -105,6 +142,8 @@ class TestAssociationTypeErrors:
             ({"items": 42}, [ITEMS_ERROR]),
             ({"items": None}, [ITEMS_ERROR]),
             ({"items": [{"qty": 1}, 42]}, [ITEMS_ERROR]),
+            ({"items": [42, {"qty": 1}]}, [ITEMS_ERROR]),
+            ({"note": 0}, [NOTE_ERROR]),
             ({"note": 42}, [NOTE_ERROR]),
             ({"items": 42, "note": 42}, [ITEMS_ERROR, NOTE_ERROR]),
         ],
@@ -164,11 +203,22 @@ class TestAssociationTypeErrors:
             "_entity": ["Value assigned to 'parts' is not of type 'Part'"],
         }
 
-    def test_are_reported_in_rebuild_mode(self):
-        data = {"id": "1", "name": "a", "_x": 1, "items": 42}
+    @pytest.mark.parametrize(
+        "values, other_errors",
+        [
+            ({"id": "1", "_x": 1}, {"_x": REFUSED}),
+            ({}, {"id": ["is required"]}),
+            (
+                {"id": "1", "_version": "x"},
+                {"_version": ["Input should be of type int"]},
+            ),
+        ],
+    )
+    def test_are_reported_in_rebuild_mode(self, values, other_errors):
+        data = {"name": "a", "items": 42, **values}
 
         assert errors_of(Order.from_dict, data, rebuild=True) == {
-            "_x": REFUSED,
+            **other_errors,
             "_entity": [ITEMS_ERROR],
         }
 
@@ -206,6 +256,39 @@ class TestValuesWithNoAssociationError:
         assert errors_of(Order, name=1, items=42) == {
             "name": ["Input should be a valid string"]
         }
+
+    @pytest.mark.parametrize(
+        "values, errors",
+        [
+            ({"name": 1}, {"name": ["Input should be a valid string"]}),
+            ({"name": "a", "zzz": 1}, {"zzz": ["Extra inputs are not permitted"]}),
+        ],
+    )
+    def test_from_dict_reports_what_the_constructor_does_when_it_refuses_no_key(
+        self, values, errors
+    ):
+        data = {**values, "items": 42}
+
+        assert errors_of(Order, **data) == errors
+        assert errors_of(Order.from_dict, data) == errors
+
+    def test_a_class_that_inherits_a_custom_init_is_not_checked(self):
+        data = {"name": "a", "screws": (Screw(size=1),)}
+
+        assert [screw.size for screw in Kit.from_dict(data).screws] == [1]
+        assert errors_of(Kit.from_dict, {**data, "_version": 3}) == {
+            "_version": REFUSED
+        }
+
+    def test_a_child_of_a_subclass_has_the_right_type(self):
+        data = {
+            "name": "a",
+            "_version": 3,
+            "bolts": [LongBolt(size=1, length=9)],
+            "spare": LongBolt(size=2, length=9),
+        }
+
+        assert errors_of(Rack.from_dict, data) == {"_version": REFUSED}
 
     def test_a_value_object_made_from_the_aggregate_reports_each_value_once(self):
         order_value = value_object_from_entity(Order)

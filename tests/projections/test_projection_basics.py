@@ -400,11 +400,24 @@ class Card(Projection):
     work = ValueObjectField(Location)
 
 
+class CityCard(Projection):
+    """A class whose ``__init__`` takes a city name as the location."""
+
+    card_id: str = field(identifier=True, max_length=50)
+    location = ValueObjectField(Location)
+
+    def __init__(self, **kwargs) -> None:
+        if isinstance(kwargs.get("location"), str):
+            kwargs["location"] = Location(city=kwargs["location"])
+        super().__init__(**kwargs)
+
+
 class TestProjectionFromDict:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Profile)
         test_domain.register(Card)
+        test_domain.register(CityCard)
         test_domain.init(traverse=False)
 
     def test_builds_projection(self):
@@ -507,9 +520,38 @@ class TestProjectionFromDict:
     def test_does_not_check_a_value_object_whose_class_is_still_a_name(self):
         class Badge(Projection):
             badge_id: str = field(identifier=True, max_length=50)
-            office = ValueObjectField("Office")
+            office = ValueObjectField("Office", required=True)
 
         with pytest.raises(ValidationError) as exc:
-            Badge.from_dict({"badge_id": "1", "_x": 1, "office": 42})
+            Badge.from_dict({"badge_id": "1", "_x": 1, "office": None})
 
         assert exc.value.messages == {"_x": [UNDERSCORE_KEY_MESSAGE]}
+
+    def test_does_not_check_a_value_object_of_a_class_with_its_own_init(self):
+        data = {"card_id": "1", "location": "Pune"}
+
+        assert CityCard.from_dict(data).location == Location(city="Pune")
+        with pytest.raises(ValidationError) as exc:
+            CityCard.from_dict({**data, "_x": 1})
+
+        assert exc.value.messages == {"_x": [UNDERSCORE_KEY_MESSAGE]}
+
+    def test_reports_a_value_object_type_error_with_an_absent_identifier(self):
+        with pytest.raises(ValidationError) as exc:
+            Profile.from_dict({"name": "a", "location": 42}, rebuild=True)
+
+        assert exc.value.messages == {
+            "profile_id": ["is required"],
+            "location": ["Value is not a valid type for this field."],
+        }
+
+    def test_reports_what_the_constructor_does_when_it_refuses_no_key(self):
+        data = {"profile_id": "1", "name": 1, "location": 42}
+
+        with pytest.raises(ValidationError) as constructor_exc:
+            Profile(**data)
+        with pytest.raises(ValidationError) as exc:
+            Profile.from_dict(data)
+
+        assert exc.value.messages == {"name": ["Input should be a valid string"]}
+        assert exc.value.messages == constructor_exc.value.messages
