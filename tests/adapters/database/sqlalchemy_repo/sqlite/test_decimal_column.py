@@ -279,7 +279,7 @@ class TestConnections:
             assert first.execute(query).scalars().all() == ["10.50"]
             assert second.execute(query).scalars().all() == ["10.50"]
 
-    def test_a_connection_without_the_collation_can_only_read(
+    def test_a_connection_without_the_collation_cannot_compare_the_column(
         self, test_domain, repository, plain_engine
     ):
         repository.add(Invoice(total=Decimal("10.50"), rounded=1))
@@ -295,15 +295,22 @@ class TestConnections:
             "SELECT total FROM invoice ORDER BY total",
             "SELECT total FROM invoice GROUP BY total",
             "SELECT DISTINCT total FROM invoice",
+            "SELECT MIN(total) FROM invoice",
+            "SELECT MAX(total) FROM invoice",
             "SELECT total FROM invoice WHERE total = '10.50'",
             f"INSERT INTO invoice (id, total, _version) VALUES ('{uuid4()}', '1', 0)",
             "UPDATE invoice SET total = '2'",
+            "DELETE FROM invoice WHERE rounded = 1",
         ]:
             with (
                 plain_engine.connect() as connection,
                 pytest.raises(OperationalError, match="no such collation sequence"),
             ):
                 connection.execute(text(statement))
+
+        with plain_engine.begin() as connection:
+            connection.execute(text("DELETE FROM invoice"))
+        assert totals(repository.query) == []
 
     @pytest.fixture
     def plain_engine(self, database_uri):

@@ -110,11 +110,12 @@ A tool such as the `sqlite3` shell opens a connection without the collation. It
 can read the column. These statements fail with
 `no such collation sequence: protean_decimal`:
 
-- A query that sorts, groups or removes duplicates by the column.
+- A query that sorts, groups or removes duplicates by the column, or takes its
+  `min()` or `max()`.
 - A filter that compares the column with a value, such as `=`, `>` or `IN`. A
   filter with `IS NULL`, `IS NOT NULL` or `LIKE` works.
-- An `INSERT`, a `DELETE`, or an `UPDATE` of the column, when the column has an
-  index or a unique constraint.
+- An `INSERT`, a `DELETE` with a `WHERE` clause, or an `UPDATE` of the column, when
+  the column has an index or a unique constraint.
 - A `CREATE TABLE` that names the collation.
 
 ### Existing tables
