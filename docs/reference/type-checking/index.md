@@ -139,8 +139,7 @@ without the plugin. The plugin adds these members:
   [class keyword](#class-keywords) `abstract=True` turns it off on all three
   kinds. `auto_add_id_field=False` turns it off on an aggregate or an entity.
   Both keywords also apply to a class that has a decorator and extends its
-  Protean base, such as `class Memo(Aggregate, auto_add_id_field=False)` under
-  `@domain.aggregate`.
+  Protean base.
   When the plugin detects an identifier with another name, such as `pid`, mypy
   gives `.id` the type `Any` and reports no error on `order.id`. That read
   raises `AttributeError` at runtime. The
