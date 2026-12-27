@@ -6099,10 +6099,21 @@ keyword arguments counts only when it names a Protean field factory:
 <h2 id="element-members">Element Members</h2>
 <p>An element class subclasses its base in the class statement, so mypy sees the
 base's methods and properties, such as <code>raise_()</code>, <code>to_dict()</code> and <code>state_</code>,
-without the plugin. The plugin adds what the base adds at runtime:</p>
+without the plugin. The plugin adds these members:</p>
 <ul>
-<li><code>.id</code>: the identifier of an aggregate, an entity or a projection, typed
-  <code>str</code>. The <a href="../domain-elements/identity/#identity-types">identity types table</a>
+<li><code>.id</code>: the identifier, typed <code>str</code>. The plugin adds it to an aggregate, an
+  entity or a projection that declares no identifier field, in any
+  <a href="#declaring-fields-for-mypy-strict">field form</a>. It also adds <code>.id</code> when it
+  does not detect the declared identifier, as
+  <a href="#known-limitations">Known Limitations</a> describes. The
+  <a href="#class-keywords">class keyword</a> <code>abstract=True</code> turns it off on all three
+  kinds. <code>auto_add_id_field=False</code> turns it off on an aggregate or an entity.
+  Both keywords also apply to a class that has a decorator and extends its
+  Protean base.
+  When the plugin detects an identifier with another name, such as <code>pid</code>, mypy
+  gives <code>.id</code> the type <code>Any</code> and reports no error on <code>order.id</code>. That read
+  raises <code>AttributeError</code> at runtime. The
+  <a href="../domain-elements/identity/#identity-types">identity types table</a>
   shows the value it holds at runtime.</li>
 <li>a keyword <code>__init__</code></li>
 <li><code>add_&lt;field&gt;()</code> and <code>remove_&lt;field&gt;()</code> for each <code>HasMany</code> field</li>
@@ -6231,6 +6242,31 @@ cannot read the plugin. The settings combination:</p>
 <p><strong>Autocomplete for added members</strong>: The plugin adds <code>id</code> and the <code>HasMany</code>
   methods for mypy only. IDE engines that do not run the plugin, such as
   Pylance, may not show them in suggestions.</p>
+</li>
+<li>
+<p><strong>Identifiers the plugin does not detect</strong>: The plugin reads only the
+  top-level statements of the class's own body. It detects only a field call
+  with the literal <code>identifier=True</code>. When the plugin misses an identifier,
+  mypy accepts <code>id</code> on the element. At runtime, the element has no <code>id</code> unless
+  that is the identifier's name. The plugin misses these identifiers:</p>
+<ul>
+<li>an identifier inherited from a parent element</li>
+<li>an identifier declared inside an <code>if</code> statement in the class body</li>
+<li>an identifier marked with a name or an expression that is true at
+  runtime, such as <code>identifier=IS_KEY</code></li>
+</ul>
+</li>
+<li>
+<p><strong>Annotation-only identifiers are read from the file on disk</strong>: mypy's parser
+  drops the keyword arguments of a call in an annotation. The plugin therefore
+  reads <code>pid: Identifier(identifier=True)</code> from the module's file. <code>mypy -c</code>
+  checks text that has no file, so the element still gets <code>id</code>. With
+  <code>--shadow-file</code>, the plugin reads the original file and ignores the shadow
+  file's text. The plugin parses the file with the Python version that runs
+  mypy. When that version cannot parse the file, each element with an
+  annotation-only identifier in the file still gets <code>id</code>. This happens when
+  <code>--python-version</code> names a newer version and the file uses that version's
+  syntax.</p>
 </li>
 </ul>
 

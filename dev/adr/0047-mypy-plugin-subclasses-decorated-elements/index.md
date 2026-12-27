@@ -30,7 +30,7 @@ With the base in the MRO, mypy also applies the `dataclass_transform` that `Base
 - A decorated element is a subtype of its base for mypy, as it is at runtime. Signatures that name a base class accept it with no change to them.
 - A mixin listed as a base of a decorated class is dropped for mypy, as it is at runtime, so its methods are reported as missing.
 - mypy checks a decorated class against its base. A field that reuses the name of a base attribute with a different type, such as a field named `json` or `copy`, is an `assignment` override error. It was a `no-redef` error before, so an ignore comment for that code no longer applies.
-- The framework bases declare `id` as `Any`, since the runtime identity can be `str`, `int` or `UUID`. An element without its own `id` field still sees `id: str`, and one that declares `id: int` keeps it.
+- The framework bases declare `id` as `Any`, since the runtime identity can be `str`, `int` or `UUID`. An element that gets the automatic `id` field sees `id: str`, and one that declares `id: int` keeps it.
 - The plugin still synthesizes a keyword `__init__` from the field declarations. It takes precedence over the base's `__init__(**data)`, so an unknown keyword is still an error.
 - IDE engines that do not run the plugin still see the undecorated class.
 

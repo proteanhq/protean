@@ -91,9 +91,9 @@ mypy's note for a call with keyword arguments does not name the function, so the
 
 ## Element Members
 
-An element class subclasses its base in the class statement, so mypy sees the base's methods and properties, such as `raise_()`, `to_dict()` and `state_`, without the plugin. The plugin adds what the base adds at runtime:
+An element class subclasses its base in the class statement, so mypy sees the base's methods and properties, such as `raise_()`, `to_dict()` and `state_`, without the plugin. The plugin adds these members:
 
-- `.id`: the identifier of an aggregate, an entity or a projection, typed `str`. The [identity types table](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types) shows the value it holds at runtime.
+- `.id`: the identifier, typed `str`. The plugin adds it to an aggregate, an entity or a projection that declares no identifier field, in any [field form](#declaring-fields-for-mypy-strict). It also adds `.id` when it does not detect the declared identifier, as [Known Limitations](#known-limitations) describes. The [class keyword](#class-keywords) `abstract=True` turns it off on all three kinds. `auto_add_id_field=False` turns it off on an aggregate or an entity. Both keywords also apply to a class that has a decorator and extends its Protean base. When the plugin detects an identifier with another name, such as `pid`, mypy gives `.id` the type `Any` and reports no error on `order.id`. That read raises `AttributeError` at runtime. The [identity types table](https://docs.proteanhq.com/dev/reference/domain-elements/identity/#identity-types) shows the value it holds at runtime.
 - a keyword `__init__`
 - `add_<field>()` and `remove_<field>()` for each `HasMany` field
 
@@ -150,5 +150,15 @@ Protean's own repository ships this configuration in its `.vscode/settings.json`
 ## Known Limitations
 
 - **Process manager `__init__`**: The plugin does not build the keyword `__init__` of a process manager. mypy builds one from the Pydantic base, with or without the plugin. That `__init__` accepts a field declared with `field(init=False)` as a keyword, and it types each keyword from the field's annotation.
+
 - **`abstract` and `auto_add_id_field` as a name**: The plugin reads only the literal `abstract=True` or `auto_add_id_field=False` in the class statement. A name or an expression in its place still adds the `id`.
+
 - **Autocomplete for added members**: The plugin adds `id` and the `HasMany` methods for mypy only. IDE engines that do not run the plugin, such as Pylance, may not show them in suggestions.
+
+- **Identifiers the plugin does not detect**: The plugin reads only the top-level statements of the class's own body. It detects only a field call with the literal `identifier=True`. When the plugin misses an identifier, mypy accepts `id` on the element. At runtime, the element has no `id` unless that is the identifier's name. The plugin misses these identifiers:
+
+  - an identifier inherited from a parent element
+  - an identifier declared inside an `if` statement in the class body
+  - an identifier marked with a name or an expression that is true at runtime, such as `identifier=IS_KEY`
+
+- **Annotation-only identifiers are read from the file on disk**: mypy's parser drops the keyword arguments of a call in an annotation. The plugin therefore reads `pid: Identifier(identifier=True)` from the module's file. `mypy -c` checks text that has no file, so the element still gets `id`. With `--shadow-file`, the plugin reads the original file and ignores the shadow file's text. The plugin parses the file with the Python version that runs mypy. When that version cannot parse the file, each element with an annotation-only identifier in the file still gets `id`. This happens when `--python-version` names a newer version and the file uses that version's syntax.

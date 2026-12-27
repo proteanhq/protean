@@ -368,6 +368,12 @@ Removing a stored entity from a `HasMany` collection marks it for deletion durin
 
 The save also deletes the entities enclosed in a removed entity, at every depth. This holds for an entity removed from a `HasMany`, and for a `HasOne` entity set to `None` or replaced. The save deletes each row after the rows enclosed in it. An entity removed from one field of its parent and added to another field keeps its row and the entities enclosed in it.
 
+A stored entity removed from a `HasMany` field and added back to the same field before the save also keeps its row and the entities enclosed in it. This holds for the removed object. It also holds for another loaded copy when the same entities are stored under both. A copy loaded before an enclosed entity was stored or deleted replaces the stored entity, and the save stores what the copy holds.
+
+A new object with the same identity replaces the stored entity. The save then deletes the entities enclosed in the stored entity. Remove the new object before you add the stored entity back.
+
+When a save has already deleted the entity, adding the removed object back stores it again, together with the entities it holds.
+
 ## Loading Behavior
 
 Entity associations within an aggregate are loaded **eagerly**. When you retrieve an aggregate with `get`, `get_or_none` or `find_by`, the repository loads its enclosed entities in the same operation. An aggregate that `find()` or `query` returns loads its entities the first time code reads them.

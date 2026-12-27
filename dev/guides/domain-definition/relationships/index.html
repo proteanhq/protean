@@ -5587,6 +5587,17 @@ depth. This holds for an entity removed from a <code>HasMany</code>, and for a <
 entity set to <code>None</code> or replaced. The save deletes each row after the rows enclosed in it.
 An entity removed from one field of its parent and added to another field
 keeps its row and the entities enclosed in it.</p>
+<p>A stored entity removed from a <code>HasMany</code> field and added back to the same field
+before the save also keeps its row and the entities enclosed in it. This holds
+for the removed object. It also holds for another loaded copy when the same
+entities are stored under both. A copy loaded before an enclosed entity was
+stored or deleted replaces the stored entity, and the save stores what the copy
+holds.</p>
+<p>A new object with the same identity replaces the stored entity. The save then
+deletes the entities enclosed in the stored entity. Remove the new object before
+you add the stored entity back.</p>
+<p>When a save has already deleted the entity, adding the removed object back stores
+it again, together with the entities it holds.</p>
 <h2 id="loading-behavior">Loading Behavior</h2>
 <p>Entity associations within an aggregate are loaded <strong>eagerly</strong>. When you
 retrieve an aggregate with <code>get</code>, <code>get_or_none</code> or <code>find_by</code>, the repository

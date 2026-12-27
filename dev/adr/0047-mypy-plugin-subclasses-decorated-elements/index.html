@@ -6030,7 +6030,7 @@ positional field ordering rules to Protean fields.</p>
   <code>json</code> or <code>copy</code>, is an <code>assignment</code> override error. It was a <code>no-redef</code>
   error before, so an ignore comment for that code no longer applies.</li>
 <li>The framework bases declare <code>id</code> as <code>Any</code>, since the runtime identity can
-  be <code>str</code>, <code>int</code> or <code>UUID</code>. An element without its own <code>id</code> field still sees
+  be <code>str</code>, <code>int</code> or <code>UUID</code>. An element that gets the automatic <code>id</code> field sees
   <code>id: str</code>, and one that declares <code>id: int</code> keeps it.</li>
 <li>The plugin still synthesizes a keyword <code>__init__</code> from the field
   declarations. It takes precedence over the base's <code>__init__(**data)</code>, so an

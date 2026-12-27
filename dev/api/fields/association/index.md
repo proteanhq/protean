@@ -95,7 +95,11 @@ Add one or more child entities to the parent.
 
 Available on the parent as `add_<field name>`.
 
-The parent's `_temp_cache` records an entity whose identity is not yet linked as added. It records a linked entity that is persisted and changed as updated. The repository reads this record to decide what to persist. Each child's link field takes the parent's identity. An empty list removes every current child. The aggregate checks its invariants before and after the change. A shallow copy of an entity that has joined an aggregate checks its own invariants at the same two points. Any other parent that has never joined an aggregate checks only the rules of its child fields, after the change. Inside an `@apply` method of an event-sourced aggregate, each added child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
+The parent's `_temp_cache` records an entity whose identity is not yet linked as added, unless the add cancels a removal. It records an entity that cancels a removal, and a linked entity that is persisted and changed, as updated. The repository reads this record to decide what to persist.
+
+When the field holds no entity with the identity of a removed one, adding the removed object back before the save cancels its removal. The entity then keeps its row and the entities enclosed in it. Another stored copy cancels the removal when the same entities are stored under both. Any other entity with that identity replaces the removed one, and the removal stays pending. When one call gives the identity of a removed entity twice, the field holds only the last entity given.
+
+Each child's link field takes the parent's identity. An empty list removes every current child. The aggregate checks its invariants before and after the change. A shallow copy of an entity that has joined an aggregate checks its own invariants at the same two points. Any other parent that has never joined an aggregate checks only the rules of its child fields, after the change. Inside an `@apply` method of an event-sourced aggregate, each added child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
 
 | PARAMETER  | DESCRIPTION                                          |
 | ---------- | ---------------------------------------------------- |
@@ -115,17 +119,26 @@ def add(self, instance: Any, items: Any) -> None:
     Available on the parent as `add_<field name>`.
 
     The parent's ``_temp_cache`` records an entity whose identity is not yet
-    linked as added. It records a linked entity that is persisted and changed as
-    updated. The repository reads this record to decide what to persist. Each
-    child's link field takes the parent's identity. An empty list removes every
-    current child. The aggregate checks its invariants before and after the
-    change. A shallow copy of an entity that has joined an aggregate checks its
-    own invariants at the same two points. Any other parent that has never
+    linked as added, unless the add cancels a removal. It records an entity
+    that cancels a removal, and a linked entity that is persisted and changed,
+    as updated. The repository reads this record to decide what to persist.
+
+    When the field holds no entity with the identity of a removed one, adding
+    the removed object back before the save cancels its removal. The entity then
+    keeps its row and the entities enclosed in it. Another stored copy cancels
+    the removal when the same entities are stored under both. Any other entity
+    with that identity replaces the removed one, and the removal stays pending.
+    When one call gives the identity of a removed entity twice, the field holds
+    only the last entity given.
+
+    Each child's link field takes the parent's identity. An empty list removes
+    every current child. The aggregate checks its invariants before and after
+    the change. A shallow copy of an entity that has joined an aggregate checks
+    its own invariants at the same two points. Any other parent that has never
     joined an aggregate checks only the rules of its child fields, after the
     change. Inside an ``@apply`` method of an event-sourced aggregate, each
-    added child takes the event's time in its unset ``on="create"``
-    fields, and in its ``on="save"`` fields unless the method assigned
-    them in this run.
+    added child takes the event's time in its unset ``on="create"`` fields, and
+    in its ``on="save"`` fields unless the method assigned them in this run.
 
     Args:
         instance: The parent entity.
@@ -153,10 +166,13 @@ def add(self, instance: Any, items: Any) -> None:
 
     cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
     cache.rekey()
-    for item in items:
+    for item in _last_of_removed(items, cache.removed.keys() - current_keys):
         key = child_key(item)
         if key not in current_keys:
-            _record_added(self, instance, cache, item)
+            if _cancels_removal(cache, item):
+                _link_added(self, instance, item)
+            else:
+                _record_added(self, instance, cache, item)
             list.append(data, item)
         elif (
             key in current_keys
@@ -219,7 +235,10 @@ def remove(self, instance: Any, items: Any) -> None:
     items = list(items) if isinstance(items, list) else [items]
     _check_item_types(self, items)
 
-    current_keys = [child_key(value) for value in data]
+    # The caller can pass another object with the identity of a held child. The
+    # save needs the held one, which knows the entities stored under it.
+    current_keys = {child_key(value): value for value in data}
+    items = [current_keys.get(child_key(item), item) for item in items]
 
     cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
     cache.rekey()

@@ -9727,6 +9727,16 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Fix the keyword the error names. The <a href="../../type-checking/#class-keywords">type-checking reference</a> lists the keywords the plugin leaves unchecked.</td>
 </tr>
 <tr>
+<td><strong id="mypy-with-the-plugin-reports-id-beside-a-declared-identifier">mypy with the plugin reports <code>id=</code> beside a declared identifier</strong></td>
+<td>With <code>protean.ext.mypy_plugin</code> enabled, mypy changes two results for an aggregate or entity whose own class body declares <code>pid: str = Identifier(identifier=True)</code> or <code>pid: Identifier(identifier=True)</code>. The <code>.id</code> of the element has the type <code>Any</code>, both on a class registered with a decorator and on a class that extends its Protean base. In 0.18 it had the type <code>str</code> on both. mypy also reports <code>id=</code> as <code>[call-arg]</code> on a class registered with a decorator. In 0.18 it reported that argument only on a class that extends its Protean base.</td>
+<td>Remove the <code>id=</code> argument, which raises <code>ValidationError</code> at runtime. Read the declared identifier, such as <code>order.pid</code>, in place of <code>order.id</code>. The <a href="../../type-checking/#known-limitations">type-checking reference</a> lists the identifiers the plugin does not detect.</td>
+</tr>
+<tr>
+<td><strong id="mypy-with-the-plugin-applies-auto_add_id_fieldfalse-to-a-decorated-class">mypy with the plugin applies <code>auto_add_id_field=False</code> to a decorated class</strong></td>
+<td>With <code>protean.ext.mypy_plugin</code> enabled, the <code>.id</code> of some aggregates and entities has the type <code>Any</code>. This happens on a class that has a decorator, extends its Protean base and passes <code>auto_add_id_field=False</code> or <code>abstract=True</code> in its class statement. In 0.18 it had the type <code>str</code>.</td>
+<td>On a class with <code>auto_add_id_field=False</code>, remove each read of <code>.id</code>, because the class has no <code>id</code> field at runtime. If the class declares an identifier, read that field. On a class with <code>abstract=True</code>, keep a read of <code>self.id</code> in a method when each concrete subclass has an <code>id</code>. If mypy then reports <code>[no-any-return]</code>, convert the value, such as <code>str(self.id)</code> for a string identity.</td>
+</tr>
+<tr>
 <td><strong id="a-model_validator-on-a-domain-class-raises">A <code>@model_validator</code> on a domain class raises</strong></td>
 <td>An aggregate, entity, value object, command, event, query, projection or process manager that declares or inherits a Pydantic <code>@model_validator</code>, in any mode, raises <code>IncorrectUsageError</code> when Python creates the class. The message names the class and the validator.</td>
 <td>On an aggregate, an entity or a value object, state a rule across fields as an <a href="../../../guides/domain-behavior/invariants/"><code>@invariant</code></a>. For any other kind, check the rule in the aggregate or the handler. Reshape input in a factory method before you construct the object.</td>
