@@ -335,11 +335,22 @@ deletes the stored entity and the entities enclosed in it, and then stores the n
 object with the entities you gave it. To keep an entity enclosed in the stored
 entity, pass it when you build the new object.
 
+Until the save, the fields of the new object also show the entities enclosed in the
+stored entity. The save drops them, together with any edit you made to them. To keep
+one, add it to the new object with `add_<field>`, or assign it to its `HasOne`
+field. The save checks the invariants without the dropped entities, and raises
+`ValidationError` when an invariant fails.
+
 Assigning the stored object back to a `HasOne` field before the save keeps its row
 and the entities enclosed in it. Assigning another loaded copy also keeps the row.
+The save writes the field values of the copy only when you edited the copy. An
+unedited copy with older values leaves the row as it is, and the aggregate in memory
+shows the older values.
+
 The save does not compare the entities in that copy with the stored ones. An entity
 stored after the copy was loaded stays stored, and the save does not restore an
-entity deleted since then.
+entity deleted since then. The save raises `ObjectNotFoundError` when you edited an
+entity in the copy and its row was deleted after the copy was loaded.
 
 ## Loading Behavior
 

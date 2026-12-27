@@ -6,6 +6,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
 
 from protean.core.aggregate import BaseAggregate, _reject_save_inside_atomic_change
+from protean.core.entity import check_after
 from protean.core.unit_of_work import UnitOfWork, _reject_add_of
 from protean.domain.context import has_domain_context
 from protean.exceptions import (
@@ -19,7 +20,9 @@ from protean.fields.tempdata import (
     HasOneChanges,
     child_key,
     has_row,
+    put_back_loaded,
     stored_children,
+    take_loaded,
 )
 from protean.infra.dao import DAO
 from protean.ir.diagnostics import DiagnosticCode
@@ -228,6 +231,9 @@ class BaseRepository(Element, OptionsMixin):
         Raises:
             IncorrectUsageError: The aggregate is inside an open
                 ``atomic_change`` block. No row is written.
+            ValidationError: A new object in a ``HasOne`` field has the identity of
+                the stored child, and an invariant fails without the stored
+                entities that the save deletes. No row is written.
             TransactionError: The active Unit of Work started in another
                 domain, or no Unit of Work is active and another domain's
                 context is. No row is written.
@@ -265,6 +271,11 @@ class BaseRepository(Element, OptionsMixin):
             own_current_uow.start()
 
         try:
+            # The fact event of the root save lists the child entities, so the ones
+            # that this save deletes leave the aggregate first.
+            if has_association_fields(item):
+                _drop_loaded_children(self, item)
+
             # The root is saved before its child entities, because MSSQL, MySQL
             # with InnoDB and SQLite with ``PRAGMA foreign_keys`` check a
             # child's foreign key on insert.
@@ -689,6 +700,10 @@ def _sync_has_one(
 
     item = getattr(entity, field_name)
     if item is not None and item.state_.is_destroyed:
+        # ``item`` can hold a stored entity of the child it replaces. Marking ``item``
+        # first would mark that entity deleted while it still has its row.
+        if cache.old_value is not None:
+            _remove_with_descendants(repo, child_cls, cache.old_value, deleted)
         _mark_for_insert(repo, item)
         if not cache.change:
             repo._persist_child(child_cls, item)
@@ -722,7 +737,7 @@ def _sync_has_one_change(
             # The object was replaced, so delete the old record
             _remove_with_descendants(repo, child_cls, cache.old_value, deleted)
             if _identity_of(item) == _identity_of(cache.old_value):
-                _release_deleted_children(repo, item, deleted)
+                _mark_deleted_children(repo, item, deleted)
         else:
             # A prior save can clear the entity's ``is_changed`` flag after
             # ``HasOne.__set__`` recorded the change in ``_temp_cache``.
@@ -733,59 +748,74 @@ def _sync_has_one_change(
         _remove_with_descendants(repo, child_cls, cache.old_value, deleted)
 
 
-def _release_deleted_children(
+def _drop_loaded_children(repo: BaseRepository, item: Any) -> None:
+    """Take the loaded entities out of each new ``HasOne`` child in the tree under ``item``.
+
+    A new child can have the identity of the stored child it replaces. A read of its
+    fields then loads the entities enclosed in the stored child, and this save deletes
+    them. An entity that a pending change records stays, because the caller gave it.
+
+    A rollback puts the entities back.
+
+    Raises:
+        ValidationError: An invariant fails without the entities. They are put back.
+    """
+    dropped = list(_take_loaded_children(item))
+    if not dropped:
+        return
+    try:
+        check_after(item._root if item._root is not None else item)
+    except Exception:
+        for entity, field_name, children in dropped:
+            put_back_loaded(entity, field_name, children)
+        raise
+    for entity, field_name, children in dropped:
+        current_uow._state_undo.record_loaded(
+            repo._provider.name, entity, field_name, children
+        )
+
+
+def _take_loaded_children(
+    entity: Any, *, replaces: bool = False
+) -> Iterator[tuple[Any, str, list[Any]]]:
+    """Take the loaded children out, and yield ``(entity, field name, children)`` for each field that had any.
+
+    ``replaces`` is true for a new entity that a ``HasOne`` holds, and for the new
+    entities under it. Only loaded fields are followed.
+    """
+    for field_name, field in association_fields(entity).items():
+        if replaces and (children := take_loaded(entity, field_name)):
+            yield entity, field_name, children
+        held = entity.state_.fields_cache.get(field_name)
+        for child in held if isinstance(held, list) else [held]:
+            if child is not None:
+                yield from _take_loaded_children(
+                    child,
+                    replaces=child.state_.is_new
+                    and (replaces or isinstance(field, HasOne)),
+                )
+
+
+def _mark_deleted_children(
     repo: BaseRepository, item: Any, deleted: set[tuple[type[Any], Any]]
 ) -> None:
-    """Make a new ``item`` hold no entity as stored when the save deleted its row.
+    """Mark each stored entity under a new ``item`` deleted when the save deleted its row.
 
-    ``item`` has the identity of the child it replaces, so a read of its fields
-    loads the entities enclosed in that child. A stored entity leaves its field when
-    the field has no pending change for it. An entity with a pending change, whose row
-    the save deleted, is marked deleted, and the save then inserts it. The new entities
-    under ``item`` are treated the same way.
+    The save then inserts the entity when it reaches it. The new entities under
+    ``item`` are treated the same way.
     """
     for field_name, field in association_fields(item).items():
-        if field_name not in item.state_.fields_cache:
-            continue
-        # ``HasOne`` and ``HasMany`` are the only association fields.
-        assert isinstance(field, (HasMany, HasOne))
-        _drop_loaded_children(item, field_name, field)
         # Associations resolve ``to_cls`` to a class when the domain initializes.
-        child_cls = cast("type[Any]", field.to_cls)
-        for child in _held_children(item, field_name, field):
+        child_cls = cast("type[Any]", cast("HasMany | HasOne", field).to_cls)
+        held = getattr(item, field_name)
+        for child in held if isinstance(held, list) else [held]:
+            if child is None:
+                continue
             if child.state_.is_new:
-                _release_deleted_children(repo, child, deleted)
+                _mark_deleted_children(repo, child, deleted)
             elif has_row(child) and (child_cls, _identity_of(child)) in deleted:
                 current_uow._state_undo.record_flags(repo._provider.name, child)
                 child.state_.mark_destroyed()
-
-
-def _drop_loaded_children(
-    entity: Any, field_name: str, field: HasMany | HasOne
-) -> None:
-    """Take each stored child that no pending change of the field records out of the field."""
-    changes = entity._temp_cache.get(field_name)
-    if isinstance(field, HasOne):
-        child = getattr(entity, field_name)
-        if child is not None and has_row(child) and not (changes and changes.change):
-            field._set_own_value(entity, None)
-        return
-
-    tracked = [*changes.added.values(), *changes.updated.values()] if changes else []
-    tracked_ids = {id(child) for child in tracked}
-    children = getattr(entity, field_name)
-    kept = [
-        child for child in children if id(child) in tracked_ids or not has_row(child)
-    ]
-    # The list's own calls would record each dropped child as removed.
-    list.__setitem__(children, slice(None), kept)
-
-
-def _held_children(entity: Any, field_name: str, field: HasMany | HasOne) -> list[Any]:
-    held = getattr(entity, field_name)
-    if isinstance(field, HasMany):
-        return list(held)
-    return [] if held is None else [held]
 
 
 def _remove_with_descendants(

@@ -1,7 +1,8 @@
 import pytest
 
-from protean import Aggregate, Entity, UnitOfWork
-from protean.fields import HasMany, HasOne, String
+from protean import Aggregate, Entity, UnitOfWork, invariant
+from protean.exceptions import ValidationError
+from protean.fields import Boolean, HasMany, HasOne, Identifier, String
 from protean.utils.globals import current_domain
 
 from .child_entities import Comment, Post, PostMeta
@@ -33,12 +34,48 @@ class Seal(Entity, part_of=Stamp):
     name: String(default="w")
 
 
+class Parcel(Aggregate, fact_events=True):
+    needs_mark: Boolean(default=False)
+    label = HasOne(f"{_MODULE}.Label")
+
+    @invariant.post
+    def label_must_have_a_mark(self):
+        if self.needs_mark and self.label and not self.label.marks:
+            raise ValidationError({"label": ["needs a mark"]})
+
+
+class Label(Entity, part_of=Parcel):
+    text: String(default="l")
+    marks = HasMany(f"{_MODULE}.Mark")
+
+
+class Mark(Entity, part_of=Label):
+    name: String(default="m")
+
+
+class Binder(Aggregate):
+    front = HasOne(f"{_MODULE}.Page", via="front_id")
+    back = HasOne(f"{_MODULE}.Page", via="back_id")
+
+
+class Page(Entity, part_of=Binder):
+    text: String(default="p")
+    front_id: Identifier()
+    back_id: Identifier()
+    seal = HasOne(f"{_MODULE}.PageSeal")
+
+
+class PageSeal(Entity, part_of=Page):
+    name: String(default="ps")
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
     test_domain.register(PostMeta)
     test_domain.register(Comment)
-    for element in (Order, Note, Tag, Stamp, Seal):
+    orders = (Order, Note, Tag, Stamp, Seal)
+    for element in (*orders, Parcel, Label, Mark, Binder, Page, PageSeal):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -348,6 +385,7 @@ class TestHasOneUpdateStateTracking:
         )
         _save(order)
 
+        assert [tag.name for tag in order.note.tags] == ["t1"]
         _assert_stored(order, text="n2", tags=["t1"], stamp="s1", seals=["w1"])
 
         order.note.stamp.name = "s2"
@@ -396,3 +434,222 @@ class TestHasOneUpdateStateTracking:
 
         _save(order)
         _assert_stored(order, text="n3", tags=["t1"], stamp="s1", seals=["w1"])
+
+    @pytest.mark.parametrize("one_unit_of_work", [False, True])
+    def test_removed_child_assigned_back_twice_after_a_save_is_stored(
+        self, order, one_unit_of_work
+    ):
+        def remove_and_assign_back():
+            note = order.note
+            order.note = None
+            _save(order)
+            order.note = note
+            order.note = note
+            _save(order)
+
+        if one_unit_of_work:
+            with UnitOfWork():
+                remove_and_assign_back()
+        else:
+            remove_and_assign_back()
+
+        _assert_stored(order, text="n1", tags=["t1"], stamp="s1", seals=["w1"])
+
+    def test_removed_enclosed_child_assigned_back_twice_after_a_save_is_stored(
+        self, order
+    ):
+        stamp = order.note.stamp
+        order.note.stamp = None
+        _save(order)
+        order.note.stamp = stamp
+        order.note.stamp = stamp
+        _save(order)
+
+        _assert_stored(order, text="n1", tags=["t1"], stamp="s1", seals=["w1"])
+
+    @pytest.mark.parametrize("text", [None, "n2"])
+    def test_removed_child_assigned_back_can_be_removed_or_replaced(self, order, text):
+        note = order.note
+        order.note = None
+        _save(order)
+        order.note = note
+        order.note = None if text is None else Note(text=text)
+        _save(order)
+
+        _assert_stored(order, text=text)
+
+    def test_loaded_tag_added_beside_a_new_tag_with_its_identity(self, order):
+        tag = order.note.tags[0]
+        note = Note(id=order.note.id, text="n2", tags=[Tag(id=tag.id, name="t2")])
+        note.add_tags(tag)
+        order.note = note
+        _save(order)
+
+        _assert_stored(order, text="n2", tags=["t2"])
+
+    @pytest.mark.parametrize("give_loaded_first", [False, True])
+    def test_new_entities_replace_the_loaded_ones_with_their_identities(
+        self, order, give_loaded_first
+    ):
+        note = order.note = Note(id=order.note.id, text="n2")
+        tag, stamp = note.tags[0], note.stamp
+        if give_loaded_first:
+            note.add_tags(tag)
+            note.stamp = stamp
+        note.add_tags(Tag(id=tag.id, name="t2"))
+        note.stamp = Stamp(id=stamp.id, name="s2")
+        assert [tag.name for tag in note.tags] == ["t2"]
+        _save(order)
+
+        assert [tag.name for tag in note.tags] == ["t2"]
+        _assert_stored(order, text="n2", tags=["t2"], stamp="s2")
+
+    def test_first_child_assigned_back_after_sharing_its_stamp(self, order):
+        old = order.note
+        order.note = Note(id=old.id, text="n2")
+        order.note.stamp = old.stamp
+        _save(order)
+        _assert_stored(order, text="n2", stamp="s1", seals=["w1"])
+
+        order.note = old
+        _save(order)
+        _assert_stored(order, text="n1", tags=["t1"], stamp="s1", seals=["w1"])
+
+    def test_rollback_shows_the_stored_entities_again(self, order):
+        order.note = Note(id=order.note.id, text="n2")
+        assert (order.note.tags[0].name, order.note.stamp.name) == ("t1", "s1")
+        with pytest.raises(RuntimeError, match="roll back"):
+            with UnitOfWork():
+                _save(order)
+                assert order.note.tags == []
+                assert order.note.stamp is None
+                order.note.add_tags(Tag(name="t2"))
+                raise RuntimeError("roll back")
+
+        assert [tag.name for tag in order.note.tags] == ["t1", "t2"]
+        assert order.note.stamp.name == "s1"
+
+        # The caller now gives the stamp, so the save keeps it.
+        order.note.stamp = order.note.stamp
+        _save(order)
+        _assert_stored(order, text="n2", tags=["t2"], stamp="s1", seals=["w1"])
+
+    def test_replacement_assigned_again_after_a_saved_none(self, order):
+        note = order.note = Note(id=order.note.id, text="n2")
+        assert (note.tags[0].name, note.stamp.name) == ("t1", "s1")
+        order.note = None
+        _save(order)
+        order.note = note
+        _save(order)
+
+        assert note.tags == []
+        assert note.stamp is None
+        _assert_stored(order, text="n2")
+
+    @pytest.fixture
+    def other(self, order):
+        """Load a second stored order with the same names as ``order``."""
+        stamp = Stamp(name="s1", seals=[Seal(name="w1")])
+        other = Order(note=Note(text="n1", tags=[Tag(name="t1")], stamp=stamp))
+        _save(other)
+        return _load(other)
+
+    def test_stamp_of_another_order_can_be_replaced_before_the_save(self, order, other):
+        order.note = Note(id=order.note.id, text="n2", stamp=other.note.stamp)
+        order.note.stamp = Stamp(name="s2")
+        _save(order)
+
+        assert _load(order).note.stamp.name == "s2"
+        assert _stored(Stamp) == ["s2"]
+
+    def test_stamp_taken_from_another_order_keeps_its_row(self, order, other):
+        stamp_id = other.note.stamp.id
+        order.note = Note(id=order.note.id, text="n2", stamp=other.note.stamp)
+        _save(order)
+
+        stamp = _load(order).note.stamp
+        assert (stamp.id, stamp.name) == (stamp_id, "s1")
+        assert [seal.name for seal in stamp.seals] == ["w1"]
+        assert _stored(Stamp) == ["s1"]
+
+    def test_note_of_another_order_keeps_its_entities_in_memory(self, order, other):
+        order.note = other.note
+        _save(order)
+        _save(order)
+
+        assert [tag.name for tag in order.note.tags] == ["t1"]
+        _assert_stored(order, text="n1", tags=["t1"], stamp="s1", seals=["w1"])
+
+    def test_copy_keeps_its_rows_after_a_rollback_of_a_replacement_with_its_tags(
+        self, order
+    ):
+        copy = _load(order).note
+        with pytest.raises(RuntimeError, match="roll back"):
+            with UnitOfWork():
+                order.note = Note(
+                    id=copy.id, text="n2", tags=list(copy.tags), stamp=copy.stamp
+                )
+                _save(order)
+                raise RuntimeError("roll back")
+
+        current = _load(order)
+        current.note = copy
+        _save(current)
+        _assert_stored(order, text="n1", tags=["t1"], stamp="s1", seals=["w1"])
+
+
+@pytest.mark.database
+@pytest.mark.usefixtures("db")
+def test_new_child_takes_the_enclosed_entity_of_another_field():
+    repo = current_domain.repository_for(Binder)
+    binder = Binder(front=Page(text="f", seal=PageSeal(name="s")), back=Page(text="b"))
+    repo.add(binder)
+    binder = repo.get(binder.id)
+
+    binder.back = Page(text="b2", seal=binder.front.seal)
+    repo.add(binder)
+
+    stored = repo.get(binder.id)
+    assert stored.front.seal is None
+    assert (stored.back.text, stored.back.seal.name) == ("b2", "s")
+    assert _stored(PageSeal) == ["s"]
+
+
+@pytest.mark.database
+@pytest.mark.usefixtures("db")
+class TestReplacementIsCheckedAndReportedAsStored:
+    def _parcel(self, **values):
+        repo = current_domain.repository_for(Parcel)
+        parcel = Parcel(label=Label(text="l1", marks=[Mark(name="m1")]), **values)
+        repo.add(parcel)
+        return repo, repo.get(parcel.id)
+
+    def test_save_refuses_a_replacement_that_breaks_an_invariant_as_stored(self):
+        repo, parcel = self._parcel(needs_mark=True)
+        label = parcel.label = Label(id=parcel.label.id, text="l2")
+
+        with pytest.raises(ValidationError) as error:
+            repo.add(parcel)
+        assert error.value.messages == {"label": ["needs a mark"]}
+        stored = repo.get(parcel.id).label
+        assert (stored.text, [mark.name for mark in stored.marks]) == ("l1", ["m1"])
+
+        # A retry is refused too, until the label gets a mark of its own.
+        assert [mark.name for mark in label.marks] == ["m1"]
+        with pytest.raises(ValidationError):
+            repo.add(parcel)
+        label.add_marks(Mark(name="m2"))
+        repo.add(parcel)
+        stored = repo.get(parcel.id).label
+        assert (stored.text, [mark.name for mark in stored.marks]) == ("l2", ["m2"])
+
+    def test_fact_event_lists_only_the_entities_that_the_save_stores(self):
+        repo, parcel = self._parcel()
+        parcel.label = Label(id=parcel.label.id, text="l2")
+        assert [mark.name for mark in parcel.label.marks] == ["m1"]
+
+        with UnitOfWork():
+            repo.add(parcel)
+            [event] = parcel._events
+            assert event.label.text == "l2"
+            assert event.label.marks == []

@@ -677,7 +677,8 @@ class HasOne(Association):
     A new object that carries the stored child's identity replaces the stored child
     and the entities enclosed in it, also when ``None`` is assigned in between.
     Assigning a stored, unchanged child back to a stored parent records no change for
-    the child and marks the parent changed. A new parent records ``UPDATED`` for it.
+    the child and marks the parent changed. A new parent records a change for it, so
+    the save stores it.
     Assigning an unsaved child back keeps its pending ``ADDED``.
 
     The save that deletes a removed child also deletes the entities stored under
@@ -988,8 +989,12 @@ class HasMany(Association):
         The parent's ``_temp_cache`` records an entity whose identity is not yet
         linked as added, unless the add cancels a removal. It records an entity
         that cancels a removal, and a linked entity that is persisted and changed,
-        as updated. On a new parent, it also records a linked entity that is persisted
-        and unchanged as updated. The repository reads this record to decide what to persist.
+        as updated. The repository reads this record to decide what to persist.
+
+        A new parent can have the identity of a stored parent, and then loads the
+        entities stored under it. An entity given under the identity of a loaded one
+        takes its place, and the record holds it as updated when it is stored and as
+        added when it is new.
 
         When the field holds no entity with the identity of a removed one, adding
         the removed object back before the save cancels its removal. The entity then
@@ -1042,13 +1047,10 @@ class HasMany(Association):
                 else:
                     _record_added(self, instance, cache, item)
                 list.append(data, item)
-            elif (
-                key in current_keys
-                and item.state_.is_persisted
-                # A new parent loaded this child from the stored parent it replaces.
-                # The save drops a loaded child that has no record.
-                and (item.state_.is_changed or instance.state_.is_new)
-            ):
+            elif instance.state_.is_new and key not in cache.added:
+                _record_over_loaded(self, instance, cache, item)
+                _replace_by_identity(data, item)
+            elif item.state_.is_persisted and item.state_.is_changed:
                 _link_has_many_child(self, instance, item, instance_id_name)
                 cache.updated[key] = item
                 _replace_by_identity(data, item)
@@ -1373,9 +1375,22 @@ def _record_added(
     _link_added(field, instance, item)
 
 
+def _record_over_loaded(
+    field: HasMany, instance: Any, cache: HasManyChanges, item: Any
+) -> None:
+    # The new parent holds a child with this identity that it loaded, or that the
+    # caller gave before. The save drops a loaded child that has no record.
+    key = child_key(item)
+    if has_row(item):
+        _link_has_many_child(field, instance, item, _id_field_name(instance))
+        cache.updated[key] = item
+    else:
+        cache.updated.pop(key, None)
+        _record_added(field, instance, cache, item)
+
+
 def _record_loaded(cache: HasManyChanges, items: Iterable[Any]) -> None:
-    # A new parent loaded these children from the stored parent it replaces. The save
-    # drops a loaded child that has no record.
+    # The save drops a child that a new parent loaded and that has no record.
     for item in items:
         if has_row(item) and child_key(item) not in cache.added:
             cache.updated[child_key(item)] = item
@@ -1457,9 +1472,8 @@ def _record_has_one_change(
         and _identity_or_none(stored_old) == value_id
         and has_row(value)
     ):
-        # The stored child is assigned back, so it stays stored. A new parent loaded
-        # the child from the stored parent it replaces, and the save drops a loaded
-        # child that has no record.
+        # The stored child is assigned back, so it stays stored. The save drops a
+        # child that a new parent loaded and that has no record.
         recorded = value.state_.is_changed or instance.state_.is_new
         cache.change = "UPDATED" if recorded else None
         cache.old_value = None

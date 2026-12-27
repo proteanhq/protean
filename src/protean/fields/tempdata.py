@@ -203,6 +203,47 @@ def stored_children(entity: Any, field_name: str) -> dict[Any, Any]:
     }
 
 
+def take_loaded(entity: Any, field_name: str) -> list[Any]:
+    """Take each stored child that no pending change records out of a field, and return them.
+
+    A field that is not loaded holds no such child.
+    """
+    cache = entity.state_.fields_cache
+    held = cache.get(field_name)
+    changes = entity._temp_cache.get(field_name)
+    if isinstance(held, list):
+        given = [*changes.added.values(), *changes.updated.values()] if changes else []
+        given_ids = {id(child) for child in given}
+        loaded = [
+            child for child in held if has_row(child) and id(child) not in given_ids
+        ]
+        loaded_ids = {id(child) for child in loaded}
+        # The list's own calls would record each child as removed.
+        list.__setitem__(
+            held, slice(None), [child for child in held if id(child) not in loaded_ids]
+        )
+        return loaded
+    if held is None or not has_row(held) or (changes and changes.change):
+        return []
+    entity.__dict__[field_name] = cache[field_name] = None
+    return [held]
+
+
+def put_back_loaded(entity: Any, field_name: str, children: list[Any]) -> None:
+    """Put back the ``children`` that ``take_loaded`` returned.
+
+    A child given to the field since then stays.
+    """
+    cache = entity.state_.fields_cache
+    held = cache.get(field_name)
+    if isinstance(held, list):
+        keys = {child_key(child) for child in held}
+        back = [child for child in children if child_key(child) not in keys]
+        list.__setitem__(held, slice(0, 0), back)
+    elif held is None:
+        entity.__dict__[field_name] = cache[field_name] = children[0]
+
+
 def _by_key(children: dict[Any, Any]) -> dict[Any, Any]:
     return {child_key(child): child for child in children.values()}
 
