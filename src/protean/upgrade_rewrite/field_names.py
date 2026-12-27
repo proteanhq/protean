@@ -30,8 +30,9 @@ SUPPORTED = {
     "Status",
     "List",
     "Dict",
+    "Custom",
 }
-OTHER_FIELDS = {"Custom", "ValueObjectFromEntity", "ValueObjectList"}
+OTHER_FIELDS = {"ValueObjectFromEntity", "ValueObjectList"}
 FIELD_KINDS = SUPPORTED | OTHER_FIELDS
 FIELD_MODULES = {
     "protean.fields",
@@ -59,6 +60,7 @@ POSITIONAL = {
     "HasOne": ("to_cls",),
     "Reference": ("to_cls",),
     "ValueObject": ("value_object_cls",),
+    "Custom": ("python_type",),
 }
 
 
@@ -144,6 +146,52 @@ def quoted_expression(text: str) -> ast.expr | None:
         return None
 
 
+def quoted_annotations(tree: ast.AST) -> list[tuple[ast.Constant, ast.expr]]:
+    """Return each quoted text in an annotation under ``tree``, with the expression it holds."""
+    annotations = [
+        annotation
+        for node in ast.walk(tree)
+        for annotation in (
+            getattr(node, "annotation", None),
+            getattr(node, "returns", None),
+        )
+        if isinstance(annotation, ast.expr)
+    ]
+    texts = [
+        node
+        for annotation in annotations
+        for node in ast.walk(annotation)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    ]
+    parsed = [(text, quoted_expression(str(text.value))) for text in texts]
+    return [(text, held) for text, held in parsed if held is not None]
+
+
+def quoted_calls(module: ModuleContext) -> list[ast.AnnAssign]:
+    """Return each annotated statement whose quoted annotation is a call of a ``SUPPORTED`` field.
+
+    A statement that also assigns such a call is left out.
+    """
+    parents = module.source.parents
+    found = []
+    for text, held in quoted_annotations(module.source.tree):
+        statement = parents.get(text)
+        if (
+            isinstance(held, ast.Call)
+            and isinstance(statement, ast.AnnAssign)
+            and resolve_field(module, held.func) in SUPPORTED
+            and not _is_supported_call(module, statement.value)
+        ):
+            found.append(statement)
+    return found
+
+
+def _is_supported_call(module: ModuleContext, value: ast.expr | None) -> bool:
+    return (
+        isinstance(value, ast.Call) and resolve_field(module, value.func) in SUPPORTED
+    )
+
+
 def bound_arguments(kind: str, call: ast.Call) -> dict[str, ast.expr] | None:
     """Return the arguments of an old field call by name.
 
@@ -186,17 +234,18 @@ def conditional_import(module: ModuleContext, expression: ast.expr) -> bool:
 
 def resolve_field(module: ModuleContext, expression: ast.expr) -> str | None:
     """Return the Protean field kind ``expression`` calls, if its import proves it."""
-    return _resolve(module, expression, FIELD_KINDS, FIELD_MODULES)
+    return resolve_from(module, expression, FIELD_KINDS, FIELD_MODULES)
 
 
 def resolve_new(module: ModuleContext, expression: ast.expr) -> str | None:
     """Return the function of the new field form that ``expression`` calls, if its import proves it."""
-    return _resolve(module, expression, NEW_FUNCTIONS, NEW_MODULES)
+    return resolve_from(module, expression, NEW_FUNCTIONS, NEW_MODULES)
 
 
-def _resolve(
+def resolve_from(
     module: ModuleContext, expression: ast.expr, names: set[str], modules: set[str]
 ) -> str | None:
+    """Return the one of ``names`` that ``expression`` reaches through an import of ``modules``."""
     if isinstance(expression, ast.Name):
         return _direct(module, expression, names, modules)
     return _through_module(module, expression, names, modules)

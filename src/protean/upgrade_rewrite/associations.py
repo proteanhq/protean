@@ -23,6 +23,7 @@ from protean.upgrade_rewrite.classes import (
     is_false,
     literal_name,
 )
+from protean.upgrade_rewrite.custom_fields import named_identity
 from protean.upgrade_rewrite.field_names import (
     ASSOCIATIONS,
     IDENTITY_FIELDS,
@@ -745,7 +746,11 @@ class Links:
     ) -> bool:
         """Return whether ``statement`` declares a field of one plain value, which can hold a link."""
         if call is not None:
-            return call.kind in SCALARS | IDENTITY_FIELDS
+            if call.kind != "Custom" or call.cls is None:
+                return call.kind in SCALARS | IDENTITY_FIELDS
+            # A type that the source does not settle can hold more than an identifier.
+            type_ = element_expression(call.kind, call.call)
+            return named_identity(module, type_, call.cls) is not None
         if not isinstance(statement, ast.AnnAssign):
             return False
         named = _plain_annotation(statement.annotation)

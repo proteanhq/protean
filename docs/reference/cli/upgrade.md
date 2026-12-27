@@ -11,7 +11,7 @@
 - a `Base*` name, such as `BaseAggregate`
 - a field declared with `String`, `Text`, `Integer`, `Float`, `Decimal`,
   `Boolean`, `Date`, `DateTime`, `Status`, `List`, `Dict`, `Auto`,
-  `Identifier`, `ValueObject`, `HasMany`, `HasOne` or `Reference`
+  `Identifier`, `ValueObject`, `HasMany`, `HasOne`, `Reference` or `Custom`
 - a field of a child entity with the name of its [link](#the-link-of-a-child) to
   the parent, also in the new form, when a field of the parent now adds that link
 
@@ -169,8 +169,9 @@ A named default counts only when one unconditional module-level statement binds
 the name and no other module-level, class-body or `global` statement binds it.
 A named mutable display also needs every read of the name to be a `default=`.
 An Enum name and a named `indexes` value follow the same binding rule, and the
-class body must not bind the Enum name. A named `indexes` list or set also needs
-every read of the name to be an `indexes` value.
+class body must not bind the Enum name. A class counts as an Enum when its module
+imports the base class from `enum` itself, and binds that name to nothing else. A named
+`indexes` list or set also needs every read of the name to be an `indexes` value.
 A default that the source cannot sort stays unchanged, and the fix names both
 `default=` and `default_factory=`.
 
@@ -201,8 +202,15 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
 
 - The call sits outside a class field statement. A `ValueObject`, `HasMany`,
   `HasOne` or `Reference` there needs an annotation on each class that declares
-  the field. Any other field call there needs a shared field type.
+  the field. A `Custom` call there needs an annotation with `field(...)` on each of
+  those classes. Any other field call there needs a shared field type.
 - The statement holds more than one field call.
+- A quoted annotation holds the only field call of the statement, such as
+  `name: "String(max_length=50)"` or `name: "String(max_length=50)" = None`. Remove the
+  quotes, then run the command again. When the statement also assigns a field call, the
+  pass reads the assigned call.
+- An argument spans lines in a way that the new statement cannot hold. Write it on one
+  line, then run the command again.
 - A conditional import binds the field function.
 - The call unpacks arguments, passes too many positional arguments, repeats an
   argument, or declares both `default=` and a non-`None` `default_factory=`.
@@ -490,11 +498,13 @@ name, as in `book_code`.
 The parent's field adds the link and the parent object to the child. The pass
 therefore deletes the child's `Reference` to its parent. It also deletes a
 child field that has the link's name and holds one plain value. Such a field is an
-old scalar, `Auto` or `Identifier` call, or an annotation of one type, such as
-`str | None`. When another field has that name, the command leaves the parent's
-field. Examples are a `Status`, `List` or `Dict` call, a `ClassVar`, and an
-annotation that names a built-in container, such as `list` or `set`, or a class of
-the project.
+old scalar, `Auto` or `Identifier` call, a `Custom` call over `str`, `int` or
+`uuid.UUID`, or an annotation of one type, such as `str | None`. The type in the
+annotation is from outside the project and is no built-in container, such as `list` or
+`set`. When another field has that name, the command leaves the parent's field.
+Examples are a `Status`, `List` or `Dict` call, a `ClassVar`, a `Custom` call over any
+other type, and an annotation that names a built-in container or a class of the
+project.
 
 Each deleted line gives an `OLD_FIELD_FUNCTION` finding whose fix says to delete the
 line. The fix also names each option that the line set, such as `unique` or
@@ -625,6 +635,166 @@ such field raises when Protean builds it. A value object from
 - A `Reference` that becomes a `str` has `unique=True`, or its link is a key
   column of an `Index`. Write `field(max_length=...)` by hand and choose the length.
 - The source does not settle the type of the target's identifier.
+
+## Custom types
+
+The first argument of `Custom` becomes the annotation. The function inside
+`PlainValidator` becomes `converter=`, and the function inside `PlainSerializer`
+becomes `serializer=`. The pass drops `return_type=`, because Protean reads the
+stored type from the return annotation of the serializer function.
+
+```python
+# fragment
+# Before
+class Product(Aggregate):
+    brand = Custom(
+        Color,
+        validators=[PlainValidator(parse_color)],
+        serializers=[PlainSerializer(dump_color, return_type=str)],
+        required=True,
+    )
+    price = Custom(Decimal, precision=5, scale=2)
+    origin = Custom(Address)
+
+
+# After
+class Product(Aggregate):
+    brand: Color = field(converter=parse_color, serializer=dump_color)
+    price: Decimal | None = field(precision=5, scale=2, default=None)
+    origin: Address | None = None
+```
+
+The other options follow the rules for [field declarations](#field-declarations) and
+for [identifiers and time roles](#identifiers-and-time-roles). The pass removes the
+imports of `Custom`, `PlainValidator` and `PlainSerializer` when the module no
+longer uses them.
+
+The type in the first argument decides what else the pass reports:
+
+| First argument | Result |
+|----------------|--------|
+| `int`, `float`, `str`, `bool`, `bytes`, `decimal.Decimal`, `uuid.UUID`, or `date`, `datetime`, `time` or `timedelta` from `datetime` | A plain field. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. A `str` field that leaves `sanitize` unset, or sets it to `None`, gets `sanitize=False`, because a `Custom` field never followed the domain's `[field_defaults] sanitize` setting. |
+| An Enum class of the project | A field that holds the Enum member. The old field held the member too, except when a default written as the value, such as `default="draft"`, applied. That field held the value, and the new one holds the member. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
+| A value object of the project | An embedded value object. The finding `CUSTOM_VALUE_OBJECT_EMBEDDED` marks it, except on a command, an event or a query. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
+| Any other class of the project | A custom type, which needs a converter and a serializer. A missing one gives `CUSTOM_OPTION_MISSING`. The [next section](#custom-fields-left-unchanged) lists the classes whose call stays unchanged, such as an entity or a `TypedDict`. |
+| A class that the source does not show, or whose base class comes from another package | Treated as a custom type, even when it is an Enum or a value object. The finding says when to remove `converter=` and `serializer=`. A name from `typing` or `pydantic` stays [unchanged](#custom-fields-left-unchanged). |
+| Another name for a type, such as `Count = int` | The same as the row above. |
+
+Protean 0.18 never stored the output of the `PlainSerializer`. It wrote a custom type
+with the type's `to_dict()`, or with its `model_dump()` when it had no `to_dict()`.
+Without either method, it converted a date, `Decimal` or Enum value, also inside a
+list, tuple or dict, and wrote any other value unchanged. The new field stores and
+publishes what the serializer returns, and `SERIALIZER_FORM_CHANGED` marks each such
+field. Rows and events written before the upgrade keep the old form, so the converter
+must accept that form too.
+
+Protean calls the converter only with a value that is neither `None` nor an instance
+of the class. The old field called the `PlainValidator` function with an instance too,
+and with `None` when the field was required. Move a check of an instance into
+`validators=[...]`. A required field now refuses `None`, so give it a default when the
+old function replaced `None` with a value.
+
+The class raises `IncorrectUsageError` until you make the change that one of these
+findings needs. One case under `CUSTOM_OPTION_MISSING` needs no change:
+
+- `CUSTOM_OPTION_MISSING`: The change depends on the type.
+    - For an Enum, a value object or another name for a type such as `int`, remove
+      `converter=` and `serializer=`. A field with neither option needs no change.
+    - For a type that no field takes, such as `Url = HttpUrl` or a `TypedDict` from
+      another package, write another type. The class raises with both options too.
+      Declare a value object, or write `str` in place of a Pydantic type.
+    - For any other class, add the option that the finding names.
+- `CONVERTER_ON_LEGAL_TYPE`: Remove `converter=` and `serializer=`, and check the
+  value with `validators=[...]`.
+- `SERIALIZER_RETURN_UNANNOTATED`: Replace the lambda with a function that has a
+  return annotation. The finding names that annotation when the old `return_type=`
+  is a type in the first row of the table, a bare `dict` or `list`, or one of
+  `dict[str, Any]`, `list[Any]`, `list[dict[str, Any]]` and
+  `dict[str, Any] | list[Any]`. For any other `return_type=`, or none, it asks for an
+  annotation that names the stored type.
+
+No finding reports these errors, which the class raises when it loads:
+
+- A named serializer function has no return annotation, or has one that Protean cannot
+  store.
+- A bound, such as `min_value`, does not fit the return type of the serializer.
+- An Enum has no members, or has values that are not all `str` or all `int`. The
+  command [leaves one such case unchanged](#custom-fields-left-unchanged) and rewrites
+  the others, such as an Enum with computed values or with a `__new__` method.
+- The converter or the serializer is an `async def` or a generator function.
+- No field takes the type, and the source does not show it, as with a `TypedDict` from
+  another package. The finding `CUSTOM_OPTION_MISSING` does not name this cause.
+
+No finding reports these errors either:
+
+- A named function from another module needs a second argument, as a Pydantic function
+  that takes `info` does. The call raises `TypeError`. When the field has a default
+  that is neither `None` nor an instance of the class, Protean calls the converter as
+  it creates the class, so the class raises the error.
+- A field has a default that is neither `None` nor an instance of the class, and its
+  converter reads a name that the module defines below the class. Protean converts
+  that default when it creates the class, so the module raises `NameError`. Move the
+  name above the class.
+
+### Custom fields left unchanged
+
+The rules for [field declarations](#field-declarations) also apply, such as those on
+unpacked arguments and on a default that the source does not settle. These rules are
+specific to `Custom`:
+
+- The call names no type.
+- `validators` or `serializers` holds an `AfterValidator`, a `BeforeValidator`, a
+  `WrapValidator` or a `WrapSerializer`. Move its work into the converter or the
+  serializer.
+- `validators` holds a second `PlainValidator`, or `serializers` holds a second
+  `PlainSerializer`. Join the two functions into one.
+- `validators` holds a `PlainSerializer`, or `serializers` holds a `PlainValidator`.
+  Move it to the other argument.
+- A function needs more or fewer arguments than one, such as `lambda v, info: ...`. The
+  command checks a lambda and an undecorated function of the same module.
+- `PlainValidator` has a keyword, `PlainSerializer` has a keyword other than
+  `return_type`, or either one does not pass one function by position.
+- `validators` or `serializers` is not a list or tuple literal, unpacks a value with
+  `*`, or holds an entry that the source does not show to be a Pydantic call. Write
+  the entries in the call.
+- The first argument is a bare `list`, `tuple`, `set`, `frozenset` or `dict`. Write
+  `list[T]`, `set[T]` or `dict[str, T]` with the item type.
+- The first argument is a project class that extends `TypedDict`, or that extends
+  `Protocol` directly and has no `@runtime_checkable`. No field takes one, with or
+  without a converter. Declare a value object.
+- The first argument is a name from `typing`, such as `Any`, or a name that the same
+  module assigns with `NewType(...)`. Write a type that a field takes.
+- The first argument is a name from `pydantic`, such as `HttpUrl`. No field takes one,
+  with or without a converter. Write a type that a field takes, such as `str`, and
+  check the value with `validators=[...]`.
+- The first argument is a project class whose only base is `Enum`, with no `__new__`
+  method, and with literal values that are not all `str` or all `int`.
+- The first argument is not a name or a dotted name, such as `list[str]` or
+  `int | None`. Write it as the annotation, with the options in `field(...)`.
+- The first argument is an entity. The annotation would make it a child entity stored
+  in a table of its own.
+- The first argument is an aggregate. Hold its identifier in a plain field.
+- The class body binds the name of the type to a field or another value, as in
+  `date = Custom(date)`. Rename one of the two.
+- The call sets an option that `field()` refuses on the type, such as `max_length` on a
+  custom type or `min_value` on `bool`. The same rule covers an option that an
+  embedded value object does not take, such as `max_length`.
+- The field holds a custom type, is unique or can be named by an `Index`, and has a
+  serializer. The pass rewrites the call only when the source shows that the serializer
+  returns a scalar type other than `str`, such as `int`. For an undecorated function of
+  the same module, the pass reads the return annotation. For a lambda or any other
+  function, it reads `return_type=`. A `str` key needs a length, and a field with a
+  `serializer` takes no `max_length`. Hold the key in a `str` field of its own.
+- The type is given twice, by position and as `python_type=`.
+- The call sets `choices`, which `Custom` refuses.
+- The call sets `identifier=True` on a type other than `str`, `int` or `uuid.UUID`.
+- The call sets `auto_now` or `auto_now_add` together with a converter or a
+  serializer.
+- The statement holds a comment, which the rewrite would lose. The finding gives the
+  new statement. A comment after the statement stays, and the pass rewrites the call.
+- The call is outside a class field statement, such as in a function that returns
+  `Custom(...)`, in a lambda, or in an `if` block of a class body. Write the new field
+  in each class that declares it.
 
 ## Where each class gets its domain
 
@@ -762,6 +932,11 @@ findings, and the JSON list includes them with `level` set to `warning`.
 | `FIELD_TIME_FROM_EVENTS` | Time field now set from events | Remove each time value that code passes to the constructor or assigns outside an `@apply` method. |
 | `FIELD_TIME_NOW_FILLED` | Time field now filled at construction | Review code that expects no time in the field. The finding names a default that the rewrite drops. |
 | `REFERENCE_ATTRIBUTE_REMOVED` | Reference attribute and keyword removed | Use the new field, which holds the identifier. Declare a shared identifier type to state the aggregate it names. |
+| `CUSTOM_OPTION_MISSING` | Custom type lacks a converter or a serializer | Add the option that the finding names. A new serializer that returns what `to_dict()` returns keeps the stored form. On an Enum or a value object from another package, remove `converter=` and `serializer=` instead. Replace a type that [no field takes](#custom-types). |
+| `SERIALIZER_RETURN_UNANNOTATED` | Serializer has no return annotation | Replace the lambda with a function that has the return annotation. |
+| `CONVERTER_ON_LEGAL_TYPE` | Converter or serializer on a type that needs neither | Remove `converter=` and `serializer=`, and check the value with `validators=[...]`. |
+| `SERIALIZER_FORM_CHANGED` | Stored value now comes from the serializer | Make the converter accept the old stored form, or convert the stored values. |
+| `CUSTOM_VALUE_OBJECT_EMBEDDED` | Value object field now stored embedded | Move the values from the one column that Protean 0.18 wrote to one column for each field of the value object. On a SQL database, the old column holds a pickled dictionary. |
 
 When the domain given with `--domain` fails to load, to initialize or to run
 its checks and the tree holds an old form or a file that does not read or
@@ -789,6 +964,11 @@ fails to load.
 | `FIELD_TIME_FROM_EVENTS` | Time field now set from events |
 | `FIELD_TIME_NOW_FILLED` | Time field now filled at construction |
 | `REFERENCE_ATTRIBUTE_REMOVED` | Reference attribute and keyword removed |
+| `CUSTOM_OPTION_MISSING` | Custom type lacks a converter or a serializer |
+| `SERIALIZER_RETURN_UNANNOTATED` | Serializer has no return annotation |
+| `CONVERTER_ON_LEGAL_TYPE` | Converter or serializer on a type that needs neither |
+| `SERIALIZER_FORM_CHANGED` | Stored value now comes from the serializer |
+| `CUSTOM_VALUE_OBJECT_EMBEDDED` | Value object field now stored embedded |
 | `SYNTAX_ERROR` | File that Python cannot parse |
 | `UNREADABLE_PATH` | File or folder that the command cannot read |
 

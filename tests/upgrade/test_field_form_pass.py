@@ -1210,6 +1210,7 @@ def test_item_mutation_makes_a_named_mutable_default_ambiguous(tmp_path, mutatio
         ("unknown_global_literal.py", 12),
         ("unknown_class_enum_shadow.py", 16),
         ("unknown_rebound_enum.py", 18),
+        ("unknown_enum_base.py", 13),
         ("unknown_rebound_indexes.py", 8),
         ("unknown_mutated_indexes.py", 9),
     ],

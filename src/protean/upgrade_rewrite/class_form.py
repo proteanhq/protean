@@ -829,22 +829,17 @@ def _left_foreign(kind: str) -> str:
 
 
 def _exported(tree: ast.Module) -> set[str]:
-    """Return the names a module-level ``__all__`` list or tuple holds."""
-    names: set[str] = set()
-    for statement in tree.body:
-        if (
-            isinstance(statement, ast.Assign)
-            and any(
-                isinstance(t, ast.Name) and t.id == "__all__" for t in statement.targets
-            )
-            and isinstance(statement.value, (ast.List, ast.Tuple))
-        ):
-            names.update(
-                e.value
-                for e in statement.value.elts
-                if isinstance(e, ast.Constant) and isinstance(e.value, str)
-            )
-    return names
+    """Return each string in a module-level statement that names ``__all__``."""
+    return {
+        node.value
+        for statement in tree.body
+        if any(
+            isinstance(node, ast.Name) and node.id == "__all__"
+            for node in ast.walk(statement)
+        )
+        for node in ast.walk(statement)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    }
 
 
 def _line_of(form: OldForm) -> tuple[int, str]:

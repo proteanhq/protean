@@ -8,9 +8,11 @@ from pathlib import Path
 
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.imports import ImportChanges
+from protean.upgrade_rewrite.scope import Scope
 from protean.upgrade_rewrite.source import SourceFile
 
 _UNKNOWN_MEMBER = object()
+_STANDARD_ENUMS = {"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"}
 _FUNCTION_SCOPES = (
     ast.FunctionDef,
     ast.AsyncFunctionDef,
@@ -229,19 +231,7 @@ class EnumResolver:
         if found is None:
             return None
         _source, cls = found
-        members = {}
-        for statement in cls.body:
-            if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
-                continue
-            target = statement.targets[0]
-            if not isinstance(target, ast.Name):
-                continue
-            try:
-                value = ast.literal_eval(statement.value)
-            except (ValueError, TypeError):
-                value = _UNKNOWN_MEMBER
-            members[target.id] = value
-        return EnumInfo(annotation, members)
+        return EnumInfo(annotation, enum_members(cls))
 
     def _class(self, expression: ast.expr) -> tuple[SourceFile, ast.ClassDef] | None:
         parts = _dotted(expression)
@@ -254,7 +244,7 @@ class EnumResolver:
                     for statement in self.module.source.tree.body
                     if isinstance(statement, ast.ClassDef)
                     and statement.name == expression.id
-                    and _is_enum(statement)
+                    and is_enum(self.module.scope, statement)
                 ),
                 None,
             )
@@ -300,7 +290,7 @@ class EnumResolver:
         key = (file, name)
         if source is None or key in seen or not self._bound_once(source, name):
             return None
-        cls = _enum_in_source(source, name)
+        cls = _enum_in_module(Scope(source, self.module.project), name)
         if cls is not None:
             return source, cls
         origin = self._reexported(source, name)
@@ -330,27 +320,88 @@ class EnumResolver:
         return None
 
 
-def _enum_in_source(source: SourceFile, name: str) -> ast.ClassDef | None:
-    """Return the readable Enum declaration called ``name`` in ``source``."""
+def _enum_in_module(scope: Scope, name: str) -> ast.ClassDef | None:
+    """Return the readable Enum declaration called ``name`` in the module of ``scope``."""
     return next(
         (
             statement
-            for statement in source.tree.body
+            for statement in scope.source.tree.body
             if isinstance(statement, ast.ClassDef)
             and statement.name == name
-            and _is_enum(statement)
+            and is_enum(scope, statement)
         ),
         None,
     )
 
 
-def _is_enum(cls: ast.ClassDef) -> bool:
-    names = set()
-    for base in cls.bases:
-        parts = _dotted(base)
-        if parts:
-            names.add(parts[-1])
-    return bool(names & {"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"})
+def enum_members(cls: ast.ClassDef) -> dict[str, object]:
+    """Return the literal value of each name that an Enum body assigns, as in ``NAME = value`` or ``NAME: int = value``.
+
+    A computed value gives a marker that equals no literal. Other forms of
+    assignment, such as ``A = B = 1``, are left out.
+    """
+    members: dict[str, object] = {}
+    for statement in cls.body:
+        if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
+            continue
+        targets = _binding_targets(statement)
+        target = targets[0]
+        if (
+            len(targets) != 1
+            or not isinstance(target, ast.Name)
+            or statement.value is None
+        ):
+            continue
+        try:
+            members[target.id] = ast.literal_eval(statement.value)
+        except (ValueError, TypeError):
+            members[target.id] = _UNKNOWN_MEMBER
+    return members
+
+
+def mixes_values(scope: Scope, cls: ast.ClassDef) -> bool:
+    """Return whether the source shows that the values of an Enum are not all ``str`` or all ``int``.
+
+    A mixin, a base Enum or a ``__new__`` can change the values, so only a plain
+    ``Enum`` counts.
+    """
+    if _enum_bases(scope, cls) != ["Enum"] or class_binds(cls, "__new__"):
+        return False
+    kinds = {
+        type(value)
+        for name, value in enum_members(cls).items()
+        if not name.startswith("_") and value is not _UNKNOWN_MEMBER
+    }
+    return bool(kinds) and kinds not in ({str}, {int})
+
+
+def is_enum(scope: Scope, cls: ast.ClassDef) -> bool:
+    """Return whether an import shows that a direct base of ``cls`` is a standard Enum class."""
+    return any(_enum_bases(scope, cls))
+
+
+def _enum_bases(scope: Scope, cls: ast.ClassDef) -> list[str | None]:
+    """Return the name in ``enum`` of each base of ``cls``, with ``None`` for any other base."""
+    return [_enum_base(scope, base, cls) for base in cls.bases]
+
+
+def _enum_base(scope: Scope, base: ast.expr, cls: ast.ClassDef) -> str | None:
+    path = scope.import_path(base, cls)
+    if path is None and isinstance(base, ast.Name) and _enum_star(scope, base.id, cls):
+        path = f"enum.{base.id}"
+    module, _, name = (path or "").rpartition(".")
+    return name if module == "enum" and name in _STANDARD_ENUMS else None
+
+
+def _enum_star(scope: Scope, name: str, cls: ast.ClassDef) -> bool:
+    """Return whether ``from enum import *`` can be what binds ``name`` at ``cls``."""
+    return (
+        not scope.is_local(name, cls)
+        and not scope.bindings(name, cls)
+        and any(
+            module == "enum" and not level for module, level, _ in scope.star_imports
+        )
+    )
 
 
 def _dotted(node: ast.AST) -> list[str]:
