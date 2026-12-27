@@ -131,9 +131,11 @@ An element class subclasses its base in the class statement, so mypy sees the
 base's methods and properties, such as `raise_()`, `to_dict()` and `state_`,
 without the plugin. The plugin adds what the base adds at runtime:
 
-- `.id`: the identifier, typed `str`. The plugin adds it only to an aggregate, an
-  entity or a projection that declares no identifier field, in any
-  [field form](#declaring-fields-for-mypy-strict). The
+- `.id`: the identifier, typed `str`. An aggregate, an entity or a projection
+  gets it only when it declares no identifier field, in any
+  [field form](#declaring-fields-for-mypy-strict).
+  [Known Limitations](#known-limitations) lists the identifiers that the plugin
+  does not detect. The
   [identity types table](../domain-elements/identity.md#identity-types)
   shows the value it holds at runtime.
 - a keyword `__init__`
@@ -257,8 +259,18 @@ Protean's own repository ships this configuration in its
   methods for mypy only. IDE engines that do not run the plugin, such as
   Pylance, may not show them in suggestions.
 
-- **Annotation-only identifiers in text that is not on disk**: mypy's parser
-  drops the keyword arguments of a call in an annotation, so the plugin reads
-  `pid: Identifier(identifier=True)` from the module's file. When mypy checks
-  text that differs from that file, as under `mypy -c` or `--shadow-file`, the
-  plugin still adds `id` to the element.
+- **Identifiers the plugin does not detect**: The plugin checks only the
+  class's own body, and only for a field call with the literal
+  `identifier=True`. mypy then accepts `id` on these elements, although they
+  have no `id` at runtime:
+
+    - a class that inherits its identifier from an abstract parent
+    - a class that passes a name or an expression, such as
+      `identifier=IS_KEY`
+
+- **Annotation-only identifiers are read from the file on disk**: mypy's parser
+  drops the keyword arguments of a call in an annotation. The plugin therefore
+  reads `pid: Identifier(identifier=True)` from the module's file. `mypy -c`
+  checks text that has no file, so the element still gets `id`. With
+  `--shadow-file`, the plugin reads the original file and ignores the shadow
+  file's text.

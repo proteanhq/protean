@@ -775,17 +775,10 @@ class TestDaemonRecheck:
     def test_id_returns_when_an_annotation_only_field_stops_being_the_identifier(
         self, tmp_path: Path
     ) -> None:
-        source = (
-            "from protean import Aggregate\n"
-            "from protean.fields import Identifier\n\n\n"
-            "class Order(Aggregate):\n"
-            "    pid: Identifier({arguments})\n\n\n"
-            'reveal_type(Order(pid="1").id)\n'
-        )
         first, second = _run_dmypy_before_and_after(
             tmp_path / "shop.py",
-            source.format(arguments="identifier=True"),
-            source.format(arguments=""),
+            (FIXTURES_DIR / "daemon_identifier_before.py").read_text(),
+            (FIXTURES_DIR / "daemon_identifier_after.py").read_text(),
         )
 
         assert _extract_revealed_types(first.stdout.splitlines()) == ["Any"], (
@@ -914,24 +907,21 @@ class TestAnnotationOnlyIdentifierInImportCycle:
 
     @pytest.mark.parametrize("b_first", [True, False])
     def test_id_keyword_is_reported(self, tmp_path: Path, b_first: bool) -> None:
+        # Outside ``tests``, mypy resolves the package as ``cyc``.
         package = tmp_path / "cyc"
-        package.mkdir()
-        (package / "__init__.py").write_text("")
-        (package / "b.py").write_text(_CYCLE_MODULES["b.py"])
-        (package / "a.py").write_text(
-            "from protean import Aggregate\n"
-            "from protean.fields import Identifier\n"
-            "from cyc.b import field\n\n\n"
-            "class A(Aggregate):\n"
-            "    pid: Identifier(identifier=True)\n"
-            '    s: str = field(default="x")\n\n\n'
-            'A(id="y")\n'
+        shutil.copytree(
+            FIXTURES_DIR / "cyc",
+            package,
+            ignore=shutil.ignore_patterns("__pycache__"),
         )
+        line = _line_of("cyc/a.py", "# passes id")
         order = ["b.py", "a.py"] if b_first else ["a.py", "b.py"]
         stdout, _stderr, _status = mypy_api.run(
             [*_MYPY_FLAGS, *(str(package / name) for name in order)]
         )
-        assert 'a.py:11: error: Unexpected keyword argument "id" for "A"' in stdout
+        assert (
+            f'a.py:{line}: error: Unexpected keyword argument "id" for "A"' in stdout
+        ), stdout
 
 
 @lru_cache(maxsize=1)
