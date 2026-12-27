@@ -188,10 +188,9 @@ class TestRemoveHasManyChild:
         assert _stored(Line) == []
         assert _stored(Part) == []
 
-    def test_part_moved_to_a_kept_line_survives_without_its_marks(self):
-        # ``remove_parts`` empties the moved part's marks in memory, so the
-        # store drops them too.
-        part = Part(marks=[Mark()])
+    def test_part_moved_to_a_kept_line_keeps_its_marks(self):
+        mark = Mark()
+        part = Part(marks=[mark])
         dropped = Line(parts=[part])
         kept = Line()
         order = Order(lines=[dropped, kept])
@@ -208,7 +207,7 @@ class TestRemoveHasManyChild:
 
         assert _stored_ids(Line) == {kept.id}
         assert _stored_ids(Part) == {part.id}
-        assert _stored(Mark) == []
+        assert _stored_ids(Mark) == {mark.id}
 
     def test_part_moved_to_a_kept_line_can_be_edited_and_removed(self):
         part = Part()

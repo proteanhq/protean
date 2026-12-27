@@ -21,7 +21,13 @@ from protean.utils.reflection import (
 
 from .base import Field, FieldBase, flatten_field_messages
 from .mixins import FieldCacheMixin, FieldDescriptorMixin
-from .tempdata import HasManyChanges, HasOneChanges, child_key
+from .tempdata import (
+    HasManyChanges,
+    HasOneChanges,
+    child_key,
+    has_row,
+    has_same_rows,
+)
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -991,20 +997,25 @@ class HasMany(Association):
         Available on the parent as `add_<field name>`.
 
         The parent's ``_temp_cache`` records an entity whose identity is not yet
-        linked as added, unless the add cancels a removal. It records a linked entity
-        that is persisted and changed as updated. The repository reads this record to
-        decide what to persist. Adding a stored entity back cancels its unsaved
-        removal, so the entity keeps its row and the entities enclosed in it. A new entity with the identity of a removed
-        one replaces it. When one call gives an identity that is not yet linked
-        twice, the field holds only the last entity given. Each child's link field
-        takes the parent's identity. An empty list removes every current child. The
-        aggregate checks its invariants before and after the change. A shallow copy
-        of an entity that has joined an aggregate checks its own invariants at the
-        same two points. Any other parent that has never joined an aggregate checks
-        only the rules of its child fields, after the change. Inside an ``@apply``
-        method of an event-sourced aggregate, each added child takes the event's
-        time in its unset ``on="create"`` fields, and in its ``on="save"`` fields
-        unless the method assigned them in this run.
+        linked as added, unless the add cancels a removal. It records a linked
+        entity that is persisted and changed as updated. The repository reads this
+        record to decide what to persist.
+
+        Adding the removed object back before the save cancels its removal, so the
+        entity keeps its row and the entities enclosed in it. Another stored copy
+        cancels it when the same entities are stored under both. Any other entity
+        with the identity of the removed one replaces it. When one call gives the
+        identity of a removed entity twice, the field holds only the last entity
+        given.
+
+        Each child's link field takes the parent's identity. An empty list removes
+        every current child. The aggregate checks its invariants before and after
+        the change. A shallow copy of an entity that has joined an aggregate checks
+        its own invariants at the same two points. Any other parent that has never
+        joined an aggregate checks only the rules of its child fields, after the
+        change. Inside an ``@apply`` method of an event-sourced aggregate, each
+        added child takes the event's time in its unset ``on="create"`` fields, and
+        in its ``on="save"`` fields unless the method assigned them in this run.
 
         Args:
             instance: The parent entity.
@@ -1032,19 +1043,15 @@ class HasMany(Association):
 
         cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
         cache.rekey()
-        # The last object given for a new identity is the one the field holds.
-        added = {
-            key: item for item in items if (key := child_key(item)) not in current_keys
-        }
-        for item in added.values():
-            if _cancels_removal(cache, item):
-                _link_added(self, instance, item)
-            else:
-                _record_added(self, instance, cache, item)
-            list.append(data, item)
-        for item in items:
+        for item in _last_of_removed(items, cache.removed.keys() - current_keys):
             key = child_key(item)
-            if (
+            if key not in current_keys:
+                if _cancels_removal(cache, item):
+                    _link_added(self, instance, item)
+                else:
+                    _record_added(self, instance, cache, item)
+                list.append(data, item)
+            elif (
                 key in current_keys
                 and item.state_.is_persisted
                 and item.state_.is_changed
@@ -1082,7 +1089,10 @@ class HasMany(Association):
         items = list(items) if isinstance(items, list) else [items]
         _check_item_types(self, items)
 
-        current_keys = [child_key(value) for value in data]
+        # The caller can pass another object with the identity of a held child. The
+        # save needs the held one, which knows the entities stored under it.
+        current_keys = {child_key(value): value for value in data}
+        items = [current_keys.get(child_key(item), item) for item in items]
 
         cache = instance._temp_cache.setdefault(self.field_name, HasManyChanges())
         cache.rekey()
@@ -1318,15 +1328,36 @@ def _replace_children(
     instance._change_children(field, plan)
 
 
+def _last_of_removed(items: list[Any], removed_keys: set[Any]) -> list[Any]:
+    """Return ``items`` with only the last one for each identity in ``removed_keys``."""
+    last = {child_key(item): index for index, item in enumerate(items)}
+    return [
+        item
+        for index, item in enumerate(items)
+        if (key := child_key(item)) not in removed_keys or last[key] == index
+    ]
+
+
 def _cancels_removal(cache: HasManyChanges, child: Any) -> bool:
-    """Forget the pending delete of a stored ``child``, and return whether there was one."""
-    # The save would delete the rows under the child too, and write back only the
-    # child. A destroyed child has no row to keep, so the save has to insert it.
-    return (
-        child.state_.is_persisted
-        and not child.state_.is_destroyed
-        and cache.removed.pop(child_key(child), None) is not None
-    )
+    """Forget the pending delete of a stored ``child``, and return whether it did.
+
+    The delete stays when ``child`` or the removed object has no row. It also
+    stays when ``child`` is a copy that does not hold the entities stored under
+    the removed object.
+    """
+    removed = cache.removed.get(child_key(child))
+    if (
+        removed is None
+        or not has_row(child)
+        or not has_row(removed)
+        or not has_same_rows(child, removed)
+    ):
+        return False
+    del cache.removed[child_key(child)]
+    if child is not removed:
+        # The row can hold other values than the copy.
+        child.state_.mark_changed()
+    return True
 
 
 def _record_added(

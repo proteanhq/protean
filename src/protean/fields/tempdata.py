@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from protean.utils.reflection import _ID_FIELD_NAME
+from protean.utils.reflection import _ID_FIELD_NAME, association_fields
 
 
 class HasManyChanges:
@@ -86,18 +86,17 @@ def _merge_has_many(older: HasManyChanges, newer: HasManyChanges) -> HasManyChan
     The result keys each child by its ``child_key`` now, because a new child can
     get its identity after it was tracked.
     A child that ``older`` added and ``newer`` removed leaves ``added``, unless
-    ``newer`` added it again. It leaves ``removed`` unless it is persisted,
-    such as a stored child moved from another field.
-    A stored child that ``older`` removed and ``newer`` added back is in neither
-    ``added`` nor ``removed``, and is marked changed.
+    ``newer`` added it again. It leaves ``removed`` unless it has a row, such as
+    a stored child moved from another field. ``_settle_has_many`` takes out a
+    stored child that ``older`` removed and ``newer`` added back.
     """
     older_added, newer_added = _by_key(older.added), _by_key(newer.added)
     newer_removed = _by_key(newer.removed)
 
     merged = HasManyChanges()
     merged.added = {**older_added, **newer_added}
-    # The child ``older`` removed is the stored one. The child ``newer`` removed
-    # under the same key can be an object that replaced it.
+    # The rollback puts back the row of the child that was removed first. A child
+    # removed later under the same key can be an object that replaced it.
     merged.removed = {**newer_removed, **_by_key(older.removed)}
     # An added or removed child is written from ``added`` or ``removed``, so
     # an update of it would write the row twice or update a deleted row.
@@ -112,16 +111,94 @@ def _merge_has_many(older: HasManyChanges, newer: HasManyChanges) -> HasManyChan
     for key in newer_removed.keys() & older_added.keys():
         if key not in newer_added:
             del merged.added[key]
-        if not merged.removed[key].state_.is_persisted:
+        if not has_row(merged.removed[key]):
             del merged.removed[key]
-    for key in merged.removed.keys() & newer_added.keys():
-        child = newer_added[key]
-        if child.state_.is_persisted:
-            del merged.removed[key]
-            del merged.added[key]
+    return merged
+
+
+def _settle_has_many(entity: Any, field_name: str, changes: HasManyChanges) -> None:
+    """Make ``changes`` agree with the children the field holds after a rollback.
+
+    A held child under a key in ``removed`` leaves the tracker and is marked
+    changed, when it has a row and the same entities stored under it as the
+    removed object. Any other held child under a key in ``removed`` or ``added``
+    is put in ``added``, and the removed object stays in ``removed``. An added
+    child that is not held leaves the tracker, and so does a removed one that has
+    no row.
+    """
+    changes.rekey()
+    children = entity.state_.fields_cache.get(field_name)
+    if children is None:
+        children = list(changes.added.values())
+    held = {child_key(child): child for child in children}
+    changes.added = {key: item for key, item in changes.added.items() if key in held}
+    changes.removed = {
+        key: item for key, item in changes.removed.items() if has_row(item)
+    }
+    for key, child in held.items():
+        removed = changes.removed.get(key)
+        if removed is None and key not in changes.added:
+            continue
+        changes.updated.pop(key, None)
+        if removed is not None and has_row(child) and has_same_rows(child, removed):
+            del changes.removed[key]
+            changes.added.pop(key, None)
             # An edit made while the child was destroyed left no changed flag.
             child.state_.mark_changed()
-    return merged
+        else:
+            changes.added[key] = child
+
+
+def has_row(child: Any) -> bool:
+    """Return whether ``child`` is stored, by its flags."""
+    return child.state_.is_persisted and not child.state_.is_destroyed
+
+
+def has_same_rows(child: Any, other: Any) -> bool:
+    """Return whether the same entities are stored under ``child`` and ``other``.
+
+    The two are objects of one identity. A field that ``child`` has not loaded
+    counts as the same.
+    """
+    if child is other:
+        return True
+    for name in association_fields(child):
+        if name not in child.state_.fields_cache:
+            continue
+        # The read loads the field. The delete of a child has already loaded it, so
+        # a rollback runs no query here.
+        getattr(other, name)
+        rows, other_rows = stored_children(child, name), stored_children(other, name)
+        if rows.keys() != other_rows.keys():
+            return False
+        if not all(has_same_rows(rows[key], other_rows[key]) for key in rows):
+            return False
+    return True
+
+
+def stored_children(entity: Any, field_name: str) -> dict[Any, Any]:
+    """Return the children that storage holds under one loaded field of ``entity``.
+
+    A child removed since the last save is included, and an added one is not.
+    """
+    held = entity.state_.fields_cache.get(field_name)
+    changes = entity._temp_cache.get(field_name)
+    if isinstance(changes, HasOneChanges):
+        if changes.old_value is not None:
+            children = [changes.old_value]
+        else:
+            children = [] if changes.change == "ADDED" else [held]
+    elif isinstance(held, list):
+        added = _by_key(changes.added) if changes else {}
+        children = [child for child in held if child_key(child) not in added]
+        children += changes.removed.values() if changes else []
+    else:
+        children = [held]
+    return {
+        child_key(child): child
+        for child in children
+        if child is not None and has_row(child)
+    }
 
 
 def _by_key(children: dict[Any, Any]) -> dict[Any, Any]:

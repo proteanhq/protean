@@ -20,6 +20,7 @@ from protean.fields.tempdata import (
     HasOneChanges,
     _merge_has_many,
     _merge_has_one,
+    _settle_has_many,
 )
 from protean.port.database import DatabaseCapabilities
 from protean.utils import Processing
@@ -126,7 +127,7 @@ class _StateUndo:
         field_name: str,
         tracker: HasManyChanges | HasOneChanges,
     ) -> None:
-        """Keep a copy of ``tracker`` before a save clears it."""
+        """Keep a copy of ``tracker`` before a save writes or clears it."""
         _, _, copies = self._trackers.setdefault(
             (id(entity), field_name), (provider_name, entity, [])
         )
@@ -154,7 +155,9 @@ class _StateUndo:
     def restore(self, undone: Callable[[str], bool]) -> None:
         """Put back the recorded state of each provider for which ``undone`` is true.
 
-        The flags go back first, because merging a tracker reads them.
+        The flags go back first, because merging a tracker reads them. Every
+        tracker is merged before one is settled, because settling a tracker reads
+        the trackers of the children.
         """
         for provider_name, entity, flags in self._flags.values():
             if undone(provider_name):
@@ -167,6 +170,11 @@ class _StateUndo:
         for (_, field_name), (provider_name, entity, copies) in self._trackers.items():
             if undone(provider_name):
                 _restore_tracker(entity, field_name, copies)
+
+        for (_, field_name), (provider_name, entity, _) in self._trackers.items():
+            changes = entity._temp_cache.get(field_name)
+            if undone(provider_name) and isinstance(changes, HasManyChanges):
+                _settle_has_many(entity, field_name, changes)
 
         for provider_name, aggregate, event in self._fact_events:
             if undone(provider_name):
