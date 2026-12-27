@@ -11,7 +11,12 @@ from typing import Any, NamedTuple, Protocol, TypeGuard, cast
 from pydantic_core import PydanticUndefined
 
 from protean.exceptions import ValidationError
-from protean.fields.association import HasMany, HasOne, Reference
+from protean.fields.association import (
+    HasMany,
+    HasOne,
+    Reference,
+    check_assigned_type,
+)
 from protean.fields.base import flatten_field_messages, merge_field_messages
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject, _DescriptorRefusesDict
@@ -96,9 +101,11 @@ def build_from_dict[T](
             constructor raises. One error holds the failures of the whole tree.
             After a refused key, a refused stored value, an absent value or a
             failed nested build, the outer class runs its field checks and no
-            ``post`` invariant. The error leaves those field checks out when
-            code of the class, such as a validator, then raises anything other
-            than ``ValidationError``.
+            ``post`` invariant. When code of the class, such as a validator, then
+            raises anything other than ``ValidationError``, the error leaves
+            those field checks out. It keeps the type errors of ``HasOne`` and
+            ``HasMany`` fields and the errors of a projection's ``ValueObject``
+            fields.
     """
     _ensure_from_dict_input(cls, data)
     assert isinstance(data, dict)  # for the type checker, after the check above
@@ -137,13 +144,58 @@ def build_from_dict[T](
     except Exception:  # noqa: BLE001, S110
         # The class's own code, such as a validator or an ``__init__`` with
         # named parameters, can fail on the incomplete values or the probe key.
-        # The errors found before this call are the ones to report.
+        # The error then holds what the other checks find.
         pass
+    _check_unassigned_values(cls, values, errors, codes, rebuild)
     # Items of one list that fail the same check give the same message once.
     raise ValidationError(
         {key: list(dict.fromkeys(texts)) for key, texts in errors.items()},
         codes=list(dict.fromkeys(codes)),
     )
+
+
+def _check_unassigned_values(
+    cls: type,
+    values: dict[str, Any],
+    errors: dict[str, list[str]],
+    codes: list[str],
+    rebuild: bool,
+) -> None:
+    """Add the error of each value that the constructor of ``cls`` assigns after its field checks.
+
+    The constructor assigns the ``HasOne`` and ``HasMany`` values of an
+    aggregate or entity, and the ``ValueObject`` values of a projection, only
+    when every field check passes. This function assigns and links nothing.
+    """
+    fields: Mapping[str, Any] = getattr(cls, _FIELDS, {})
+    for name, value in values.items():
+        try:
+            with rebuilding(rebuild):
+                _check_unassigned_value(cls, fields.get(name), value)
+        except ValidationError as err:
+            _merge_nested_error(errors, codes, name, err, prefixed=False)
+        except Exception:  # noqa: BLE001, S110
+            # A validator of the field can raise anything. The errors of the
+            # other fields are the ones to report.
+            pass
+
+
+def _check_unassigned_value(cls: type, field: object, value: Any) -> None:
+    """Raise the error that assigning ``value`` to ``field`` of ``cls`` raises, if any.
+
+    A field whose class is still a name is not checked.
+    """
+    # Every other element kind checks its value object fields with its other fields.
+    element_type = getattr(cls, "element_type", None)
+    if element_type in (DomainObjects.AGGREGATE, DomainObjects.ENTITY):
+        if isinstance(field, (HasOne, HasMany)) and isinstance(field.to_cls, type):
+            check_assigned_type(field, value)
+    elif (
+        element_type == DomainObjects.PROJECTION
+        and isinstance(field, ValueObject)
+        and isinstance(field.value_object_cls, type)
+    ):
+        field._load_assigned(value)
 
 
 def _construct[T](

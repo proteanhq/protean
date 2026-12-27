@@ -10,6 +10,7 @@ from protean.exceptions import (
 from protean.fields import String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils import _fully_qualified_name
+from protean.utils.from_dict import UNDERSCORE_KEY_MESSAGE
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
 
 
@@ -385,10 +386,25 @@ class Profile(Projection):
     location = ValueObjectField(Location)
 
 
+def refuse_nowhere(value):
+    if value.city == "nowhere":
+        raise ValidationError("is unknown", codes=["CITY_UNKNOWN"])
+    if value.city == "offline":
+        raise RuntimeError("city lookup failed")
+
+
+class Card(Projection):
+    card_id: str = field(identifier=True, max_length=50)
+    name: String(required=True)
+    home = ValueObjectField(Location, required=True, validators=[refuse_nowhere])
+    work = ValueObjectField(Location)
+
+
 class TestProjectionFromDict:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
         test_domain.register(Profile)
+        test_domain.register(Card)
         test_domain.init(traverse=False)
 
     def test_builds_projection(self):
@@ -425,3 +441,74 @@ class TestProjectionFromDict:
         assert str(exc.value) == (
             f"Profile.from_dict() takes a dict, but received {type(data).__name__}."
         )
+
+    def test_reports_a_value_object_type_error_with_a_refused_key(self):
+        with pytest.raises(ValidationError) as exc:
+            Profile.from_dict({"profile_id": "1", "name": "a", "_x": 1, "location": 42})
+
+        assert exc.value.messages == {
+            "_x": [UNDERSCORE_KEY_MESSAGE],
+            "location": ["Value is not a valid type for this field."],
+        }
+
+    @pytest.mark.parametrize("location", [None, {"city": "Pune"}])
+    def test_reports_only_the_refused_key_for_a_valid_value_object(self, location):
+        with pytest.raises(ValidationError) as exc:
+            Profile.from_dict(
+                {"profile_id": "1", "name": "a", "_x": 1, "location": location}
+            )
+
+        assert exc.value.messages == {"_x": [UNDERSCORE_KEY_MESSAGE]}
+
+    def test_reports_a_value_object_validator_error_with_its_code(self):
+        with pytest.raises(ValidationError) as exc:
+            Card.from_dict(
+                {"card_id": "1", "name": "a", "_x": 1, "home": {"city": "nowhere"}}
+            )
+
+        assert exc.value.messages == {
+            "_x": [UNDERSCORE_KEY_MESSAGE],
+            "home": ["is unknown"],
+        }
+        assert exc.value.codes == ["CITY_UNKNOWN"]
+
+    def test_reports_the_other_fields_when_a_validator_raises_another_exception(self):
+        with pytest.raises(ValidationError) as exc:
+            Card.from_dict(
+                {
+                    "card_id": "1",
+                    "name": "a",
+                    "_x": 1,
+                    "home": {"city": "offline"},
+                    "work": 42,
+                }
+            )
+
+        assert exc.value.messages == {
+            "_x": [UNDERSCORE_KEY_MESSAGE],
+            "work": ["Value is not a valid type for this field."],
+        }
+
+    def test_refuses_none_in_a_required_value_object_in_create_mode_only(self):
+        data = {"card_id": "1", "name": "a", "_x": 1, "home": None}
+
+        with pytest.raises(ValidationError) as create_exc:
+            Card.from_dict(data)
+        with pytest.raises(ValidationError) as rebuild_exc:
+            Card.from_dict(data, rebuild=True)
+
+        assert create_exc.value.messages == {
+            "_x": [UNDERSCORE_KEY_MESSAGE],
+            "home": ["is required"],
+        }
+        assert rebuild_exc.value.messages == {"_x": [UNDERSCORE_KEY_MESSAGE]}
+
+    def test_does_not_check_a_value_object_whose_class_is_still_a_name(self):
+        class Badge(Projection):
+            badge_id: str = field(identifier=True, max_length=50)
+            office = ValueObjectField("Office")
+
+        with pytest.raises(ValidationError) as exc:
+            Badge.from_dict({"badge_id": "1", "_x": 1, "office": 42})
+
+        assert exc.value.messages == {"_x": [UNDERSCORE_KEY_MESSAGE]}
