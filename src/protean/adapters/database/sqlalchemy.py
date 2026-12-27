@@ -467,9 +467,9 @@ class _DecimalText(TypeDecorator[decimal.Decimal]):
 
     @override
     def coerce_compared_value(self, op: typing.Any, value: typing.Any) -> typing.Any:
-        # A text binds as written, because a lookup such as ``contains`` searches
-        # for it. In a comparison, the collation of the column reads its number.
-        return sa_types.String() if isinstance(value, str) else _DecimalOperand()
+        # SQLAlchemy types an ``in`` list from its first value, so one type must
+        # bind a text and a number.
+        return _DecimalOperand()
 
     @override
     def process_bind_param(self, value: typing.Any, dialect: typing.Any) -> typing.Any:
@@ -491,13 +491,18 @@ class _DecimalText(TypeDecorator[decimal.Decimal]):
 class _DecimalOperand(_DecimalText):
     """The value that a condition compares a ``_DecimalText`` column with.
 
-    An infinity lies beyond every stored number, and a NaN matches no row.
+    A text binds as written. An infinity lies beyond every stored number, and a
+    NaN matches no row.
     """
 
     cache_ok = True
 
     @override
     def process_bind_param(self, value: typing.Any, dialect: typing.Any) -> typing.Any:
+        if isinstance(value, str):
+            # A lookup such as ``contains`` searches for the text. In a comparison,
+            # the collation of the column reads its number.
+            return value
         number = None if value is None else _exact_decimal(value)
         if number is None or number.is_nan():
             return None
