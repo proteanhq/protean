@@ -1039,6 +1039,41 @@ class TestQuotedNamesBesideAValueObjectField:
         held = holder(id="1", item=Address(street="Main"))
         assert held.item == Address(street="Main")
 
+    @pytest.mark.parametrize("kind", [*DATA_BASES, "aggregate", "entity"])
+    def test_name_that_two_aggregates_share(self, test_domain, kind):
+        holder = _declare_any(kind, "Buyer | None")
+        _register(test_domain, kind, holder)
+        for module in ("retail", "wholesale"):
+            test_domain.register(_buyer(BaseAggregate, module))
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Field `item` of `Holder` names the aggregate `Buyer`" in str(exc.value)
+
+    @pytest.mark.parametrize("kind", list(DATA_BASES))
+    def test_name_that_an_entity_and_an_aggregate_share(self, test_domain, kind):
+        holder = _declare_any(kind, "Buyer | None")
+        _register(test_domain, kind, holder)
+        _register_buyer_entity_and_aggregate(test_domain)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "Field `item` of `Holder` names the entity `Buyer`" in str(exc.value)
+
+    @pytest.mark.parametrize("kind", ["aggregate", "entity"])
+    def test_shared_name_passes_where_the_element_can_hold_the_entity(
+        self, test_domain, kind
+    ):
+        holder = _declare_any(kind, "Buyer | None")
+        _register(test_domain, kind, holder)
+        _register_buyer_entity_and_aggregate(test_domain)
+
+        test_domain.init(traverse=False)
+
+        assert isinstance(declared_fields(holder)["item"], ValueObject)
+
     def test_process_manager_names_an_aggregate_declared_later(self, test_domain):
         @test_domain.process_manager(stream_categories=["fulfillment"])
         class Fulfillment(BaseProcessManager):
@@ -1114,6 +1149,19 @@ def _declare_any(kind: str, annotation) -> type:
             "item": ValueObject(Address),
         },
     )
+
+
+def _buyer(base: type, module: str) -> type:
+    return type("Buyer", (base,), {"__module__": module, "name": String()})
+
+
+def _register_buyer_entity_and_aggregate(domain) -> None:
+    @domain.aggregate
+    class Store(BaseAggregate):
+        name: str | None = None
+
+    domain.register(_buyer(BaseEntity, "retail"), part_of=Store)
+    domain.register(_buyer(BaseAggregate, "wholesale"))
 
 
 def _register(domain, kind: str, holder: type) -> None:

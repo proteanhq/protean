@@ -2704,8 +2704,8 @@ DEFERRED_FIELDS = "__protean_deferred_fields__"
 # ``field()``, did not resolve when the class was created.
 _UNRESOLVED_FIELDS = "__protean_unresolved_fields__"
 
-# The class attribute that holds the annotations written beside a field function
-# that did not resolve when the class was created.
+# The class attribute that holds the annotations ``check_annotations_beside``
+# keeps for ``Domain.init()``.
 _ANNOTATIONS_BESIDE = "__protean_annotations_beside__"
 
 
@@ -4001,7 +4001,8 @@ def _resolve_strings(
 
     Return ``_UNRESOLVED`` when a reference does not evaluate, or when it sits
     in a form other than a union, ``Annotated[...]`` or a generic such as
-    ``list[...]`` or ``typing.List[...]``, or when the values form no type.
+    ``list[...]`` or ``typing.List[...]``, or when Python refuses the evaluated
+    arguments with a ``TypeError``, as for ``Optional["5"]``.
     """
     if not _holds_string(annotation):
         return annotation
@@ -4696,8 +4697,9 @@ def check_annotations_beside(
     ``names`` lists the fields that a field function declares. A name with no
     entry in ``annotations`` has no annotation to check. An annotation with a
     quoted name that does not resolve yet stays on ``cls`` for
-    ``Domain.init()``, and ``annotations_beside`` returns it. Call this once
-    for each class, before the annotations leave it.
+    ``Domain.init()``, and ``annotations_beside`` returns it. A ``ClassVar``
+    annotation passes and is not kept. Call this once for each class, before
+    the annotations leave it.
 
     Raises:
         IncorrectUsageError: As ``check_element_reference`` raises.
@@ -4719,7 +4721,7 @@ def check_annotations_beside(
 
 
 def annotations_beside(cls: type) -> Mapping[str, Any]:
-    """Return the annotations written beside the field functions of ``cls`` itself that did not resolve at class creation."""
+    """Return the annotations that ``check_annotations_beside`` kept on ``cls`` itself, by field name."""
     beside: Mapping[str, Any] = vars(cls).get(_ANNOTATIONS_BESIDE, {})
     return beside
 

@@ -768,7 +768,10 @@ class _NameLookup:
             for records in (domain.registry.aggregates, domain.registry.entities)
             for record in records.values()
         ]
-        self.associated = {cls.__name__ for cls in associated}
+        # Entities come last in ``associated``, so an entity wins a name that it
+        # shares with an aggregate. An element that refuses the entity refuses
+        # the aggregate too.
+        self.associated = {cls.__name__: cls for cls in associated}
         self.associated_classes = set(associated)
         self.associated_by_name = _unique_names(associated)
         self.other = _unique_names(
@@ -871,12 +874,15 @@ def _check_annotations_beside(cls: Any, lookup: _NameLookup) -> None:
 def _check_each_name(
     cls: Any, annotations: Mapping[str, Any], lookup: _NameLookup
 ) -> None:
-    """Raise when a name in ``annotations`` is a registered entity or aggregate that ``cls`` cannot hold.
+    """Raise when a name in ``annotations`` resolves to a registered entity or aggregate that ``cls`` cannot hold.
+
+    A name that several registered entities or aggregates share raises when
+    ``cls`` can hold none of them.
 
     Raises:
         IncorrectUsageError: As ``check_element_reference`` raises.
     """
-    namespace = {**lookup.associated_by_name, **lookup.namespace(cls)}
+    namespace = {**lookup.associated, **lookup.namespace(cls)}
     for fname, raw in annotations.items():
         for name in _names_in(raw):
             if lookup.is_associated(cls, name):
