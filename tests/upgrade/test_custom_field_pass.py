@@ -279,10 +279,9 @@ class TestConverterAndSerializer:
         assert result.has("at: d.Nowhere | None = None")
         found = result.listed("at")
         assert set(found) == {"CUSTOM_OPTION_MISSING"}
-        assert (
-            "The source does not show the class `d.Nowhere`"
-            in found["CUSTOM_OPTION_MISSING"]
-        )
+        fix = found["CUSTOM_OPTION_MISSING"]
+        assert "The source does not show the class `d.Nowhere`" in fix
+        assert "takes neither option, so remove any that this statement has" in fix
 
     @pytest.mark.parametrize(
         ("serializer", "named"),
@@ -469,6 +468,14 @@ class TestLeftUnchanged:
             ("Color, validators=[BeforeValidator(print)]", "`BeforeValidator`"),
             ("Color, validators=[WrapValidator(print)]", "`WrapValidator`"),
             ("Color, serializers=[WrapSerializer(print)]", "`WrapSerializer`"),
+            (
+                "Color, validators=[PlainSerializer(dump_color)]",
+                "`PlainSerializer` in `validators`",
+            ),
+            (
+                "Color, serializers=[PlainValidator(parse_color)]",
+                "`PlainValidator` in `serializers`",
+            ),
             (
                 f"Color, {PARSE[:-1]}, PlainValidator(parse_color)]",
                 "a second `PlainValidator`",

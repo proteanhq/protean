@@ -1517,7 +1517,7 @@ class _CustomStatement(_Statement):
     def _missing_fix(self, missing: list[str]) -> str:
         fix = f"The class raises until `field()` has {' and '.join(missing)}, because `{self.type_name}` is a custom type."
         if not self.type.resolved:
-            fix += f" The source does not show the class `{self.type_name}`. When it is an Enum or a value object, it needs neither option."
+            fix += f" The source does not show the class `{self.type_name}`. When it is an Enum or a value object, it takes neither option, so remove any that this statement has."
         if self.functions.serializer is None:
             fix += " Protean 0.18 wrote the value with the type's `to_dict()` when it had one, so pass a `serializer` that returns the same value."
         return fix

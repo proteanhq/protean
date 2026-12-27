@@ -333,9 +333,10 @@ def _enum_in_source(source: SourceFile, name: str) -> ast.ClassDef | None:
 
 
 def enum_members(cls: ast.ClassDef) -> dict[str, object]:
-    """Return the literal value of each name that the body of an Enum assigns.
+    """Return the literal value of each name that an Enum body assigns as ``NAME = value``.
 
-    A computed value gives a marker that equals no literal.
+    A computed value gives a marker that equals no literal. Other forms of
+    assignment, such as ``A = B = 1``, are left out.
     """
     members: dict[str, object] = {}
     for statement in cls.body:

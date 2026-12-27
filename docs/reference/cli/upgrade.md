@@ -669,7 +669,7 @@ The type in the first argument decides what else the pass reports:
 | A value object of the project | An embedded value object. The finding `CUSTOM_VALUE_OBJECT_EMBEDDED` marks it, except on a command, an event or a query. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
 | An entity or an aggregate of the project | The call stays unchanged. |
 | Any other class of the project | A custom type, which needs a converter and a serializer. A missing one gives `CUSTOM_OPTION_MISSING`. |
-| A class that the command cannot resolve | Treated as a custom type. An Enum or a value object from another package needs neither option. Ignore `CUSTOM_OPTION_MISSING` on such a type. |
+| A class that the command cannot resolve | Treated as a custom type, even when it is an Enum or a value object. |
 
 Protean 0.18 never stored the output of the `PlainSerializer`. It wrote a custom type
 with the type's `to_dict()`, or with its `model_dump()` when it had no `to_dict()`.
@@ -681,13 +681,19 @@ before the upgrade keep the old form, so the converter must accept that form too
 Three findings mark a field whose class raises `IncorrectUsageError` when Protean
 creates it:
 
-- `CUSTOM_OPTION_MISSING`: Add the option that the finding names. The class does not
-  raise when the type is an Enum or a value object from another package.
+- `CUSTOM_OPTION_MISSING`: Add the option that the finding names, unless the type is
+  an Enum or a value object from another package.
 - `CONVERTER_ON_LEGAL_TYPE`: Remove `converter=` and `serializer=`, and check the
   value with `validators=[...]`.
 - `SERIALIZER_RETURN_UNANNOTATED`: Replace the lambda with a function that has a
   return annotation. The finding names the annotation when the old call set
   `return_type=`.
+
+The command cannot tell that a class is an Enum or a value object when the class or
+its base class comes from another package. Such a type takes no converter and no
+serializer. Remove `converter=` and `serializer=` from the new statement when it has
+them. The class raises until you do, also when no finding says so. A statement with
+neither option needs no change, although it gets `CUSTOM_OPTION_MISSING`.
 
 The command does not check a named serializer function. The class also raises when
 that function has no return annotation, or has one that Protean cannot store. It
@@ -707,6 +713,8 @@ specific to `Custom`:
   serializer.
 - `validators` holds a second `PlainValidator`, or `serializers` holds a second
   `PlainSerializer`. Join the two functions into one.
+- `validators` holds a `PlainSerializer`, or `serializers` holds a `PlainValidator`.
+  Write its function as `serializer=` or `converter=` in the new statement.
 - `PlainValidator` has a keyword, `PlainSerializer` has a keyword other than
   `return_type`, or either one does not pass one function by position.
 - `validators` or `serializers` is not a list or tuple literal, unpacks a value with
@@ -870,7 +878,7 @@ findings, and the JSON list includes them with `level` set to `warning`.
 | `FIELD_TIME_FROM_EVENTS` | Time field now set from events | Remove each time value that code passes to the constructor or assigns outside an `@apply` method. |
 | `FIELD_TIME_NOW_FILLED` | Time field now filled at construction | Review code that expects no time in the field. The finding names a default that the rewrite drops. |
 | `REFERENCE_ATTRIBUTE_REMOVED` | Reference attribute and keyword removed | Use the new field, which holds the identifier. Declare a shared identifier type to state the aggregate it names. |
-| `CUSTOM_OPTION_MISSING` | Custom type lacks a converter or a serializer | Add the option that the finding names. A new serializer that returns what `to_dict()` returns keeps the stored form. |
+| `CUSTOM_OPTION_MISSING` | Custom type lacks a converter or a serializer | Add the option that the finding names. A new serializer that returns what `to_dict()` returns keeps the stored form. On an Enum or a value object from another package, remove `converter=` and `serializer=` instead. |
 | `SERIALIZER_RETURN_UNANNOTATED` | Serializer has no return annotation | Replace the lambda with a function that has the return annotation. |
 | `CONVERTER_ON_LEGAL_TYPE` | Converter or serializer on a type that needs neither | Remove `converter=` and `serializer=`, and check the value with `validators=[...]`. |
 | `SERIALIZER_FORM_CHANGED` | Stored value now comes from the serializer | Make the converter accept the old stored form, or convert the stored values. |
