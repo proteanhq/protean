@@ -474,8 +474,6 @@ class TestModelValidator:
                 name = String()
 
     def test_a_refused_class_registers_nowhere(self, shop):
-        before = len(folder_candidates())
-
         with pytest.raises(IncorrectUsageError, match="`check_all`"):
 
             class Account(ModelRule, Aggregate, domain=shop):
@@ -489,7 +487,12 @@ class TestModelValidator:
         assert "Account" not in {
             record.name for record in shop.registry._elements["AGGREGATE"].values()
         }
-        assert len(folder_candidates()) == before
+        # The candidates are weakly held, so a count can drop when the garbage
+        # collector frees a class from an earlier test.
+        here = f"{type(self).__name__}.test_a_refused_class_registers_nowhere."
+        assert not [
+            cls for cls in folder_candidates() if cls.__qualname__.startswith(here)
+        ]
 
 
 class TestDecoratorForms:
