@@ -4665,6 +4665,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#custom-becomes-fieldconverter-serializer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Custom becomes field(converter=..., serializer=...)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Custom becomes field(converter=..., serializer=...)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#finish-the-rewrite-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finish the rewrite by hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#queries-and-indexes-take-domain-names" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8527,6 +8555,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#custom-becomes-fieldconverter-serializer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Custom becomes field(converter=..., serializer=...)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Custom becomes field(converter=..., serializer=...)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#finish-the-rewrite-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finish the rewrite by hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#queries-and-indexes-take-domain-names" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9000,6 +9056,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#optional-value-objects-get-nullable-columns">Optional value objects get nullable columns</a></li>
 <li><a href="#a-value-object-field-takes-only-a-value-object">A value object field takes only a value object</a></li>
 <li><a href="#a-constructor-refuses-a-dict-where-an-object-is-expected">A constructor refuses a dict where an object is expected</a></li>
+<li><a href="#custom-becomes-fieldconverter-serializer"><code>Custom</code> becomes <code>field(converter=..., serializer=...)</code></a></li>
 <li><a href="#queries-and-indexes-take-domain-names">Queries and indexes take domain names</a></li>
 <li><a href="#identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index">Identifier columns are NOT NULL, and indexes on optional fields gain a sort index</a></li>
 <li><a href="#two-events-or-commands-with-one-class-name-raise-at-domaininit">Two events or commands with one class name raise at <code>domain.init()</code></a></li>
@@ -9586,7 +9643,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="protean-upgrade-rewrites-field-functions"><code>protean upgrade</code> rewrites field functions</strong></td>
-<td><code>protean upgrade &lt;path&gt;</code> rewrites a field function in a class body as an annotation, with <code>field()</code>, <code>auto()</code> or <code>timestamp()</code> where needed. <code>protean upgrade --check &lt;path&gt;</code> reports <code>OLD_FIELD_FUNCTION</code> for each. A <code>ValueObject</code>, <code>HasMany</code> or <code>HasOne</code> becomes an annotation that names the class. A <code>Reference</code> to another aggregate becomes a field that holds the identifier.</td>
+<td><code>protean upgrade &lt;path&gt;</code> rewrites a field function in a class body as an annotation, with <code>field()</code>, <code>auto()</code> or <code>timestamp()</code> where needed. <code>protean upgrade --check &lt;path&gt;</code> reports <code>OLD_FIELD_FUNCTION</code> for each. A <code>ValueObject</code>, <code>HasMany</code> or <code>HasOne</code> becomes an annotation that names the class. A <code>Reference</code> to another aggregate becomes a field that holds the identifier. A <code>Custom</code> field becomes <a href="#custom-becomes-fieldconverter-serializer"><code>field(converter=..., serializer=...)</code></a>.</td>
 <td>Review the <a href="../../cli/upgrade/#output">behaviour findings</a> after a rewrite. Replace each use of a removed <a href="../../cli/upgrade/#references-to-another-aggregate"><code>Reference</code> attribute</a> with the new field. Add <code>field(max_length=...)</code> to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.</td>
 </tr>
 <tr>
@@ -13425,6 +13482,72 @@ one of these fields:</p>
 example after the value object gained a required attribute. The field then holds
 the plain dict, and the next handled event stores that dict again. Assign a new
 value object to the field in a handler to replace the dict.</p>
+<hr />
+<h2 id="custom-becomes-fieldconverter-serializer"><code>Custom</code> becomes <code>field(converter=..., serializer=...)</code></h2>
+<p><code>protean upgrade</code> rewrites a <code>Custom</code> field as an annotation with
+<a href="../../fields/custom-fields/#converter-and-serializer"><code>field(converter=..., serializer=...)</code></a>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Product</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">brand</span> <span class="o">=</span> <span class="n">Custom</span><span class="p">(</span>
+        <span class="n">Color</span><span class="p">,</span>
+        <span class="n">validators</span><span class="o">=</span><span class="p">[</span><span class="n">PlainValidator</span><span class="p">(</span><span class="n">parse_color</span><span class="p">)],</span>
+        <span class="n">serializers</span><span class="o">=</span><span class="p">[</span><span class="n">PlainSerializer</span><span class="p">(</span><span class="n">dump_color</span><span class="p">,</span> <span class="n">return_type</span><span class="o">=</span><span class="nb">str</span><span class="p">)],</span>
+        <span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+    <span class="p">)</span>
+
+
+<span class="c1"># After</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Product</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">brand</span><span class="p">:</span> <span class="n">Color</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">converter</span><span class="o">=</span><span class="n">parse_color</span><span class="p">,</span> <span class="n">serializer</span><span class="o">=</span><span class="n">dump_color</span><span class="p">)</span>
+</code></pre></div>
+<p><strong>The stored value changes.</strong> Protean 0.18 stored and published the result of
+<code>Color.to_dict()</code>, and never stored what <code>dump_color</code> returns. The new field stores
+and publishes what <code>dump_color</code> returns. When the two differ, make <code>parse_color</code>
+accept both forms, because the rows and events written before the upgrade keep the
+old one.</p>
+<p><strong>A <code>Custom</code> field over a value object is embedded.</strong> Protean 0.18 stored
+<code>origin = Custom(Address)</code> in one column. On a SQL database, that column holds a
+pickled dictionary. The field now has one column for each field of <code>Address</code>, such as
+<code>origin_city</code>. Unpickle the stored values and write them to the new columns.</p>
+<h3 id="finish-the-rewrite-by-hand">Finish the rewrite by hand</h3>
+<p>The class of each of these rewritten fields raises <code>IncorrectUsageError</code> until you
+change the field. A finding at the field names the change:</p>
+<ul>
+<li>a custom type with no <code>PlainValidator</code> or no <code>PlainSerializer</code></li>
+<li>a lambda as the serializer, which has no return annotation</li>
+<li>a converter or a serializer on <code>int</code> or another type that needs neither, or on an
+  Enum or a value object of the project</li>
+</ul>
+<p>The command cannot tell that a class is an Enum or a value object when the class or
+its base class comes from another package. The finding at the field then says so.
+Remove <code>converter=</code> and <code>serializer=</code> from a field over such a type.</p>
+<p>No finding reports a named serializer function that has no return annotation, or has
+one that Protean cannot store. The same holds for a bound, such as <code>min_value</code>, that
+does not fit the return type, and for an Enum with computed values, or with a
+<code>__new__</code> method, whose values are not all <code>str</code> or all <code>int</code>. The class raises in
+each case.</p>
+<p><strong>The converter runs on fewer values.</strong> Protean calls it only with a value that is
+neither <code>None</code> nor an instance of the class. Protean 0.18 called the <code>PlainValidator</code>
+function with an instance too, and with <code>None</code> when the field was required. Move a
+check of an instance into <code>validators=[...]</code>.</p>
+<p>The command leaves these calls unchanged, and exits <code>1</code>:</p>
+<ul>
+<li>a call with an <code>AfterValidator</code>, a <code>BeforeValidator</code>, a <code>WrapValidator</code> or a
+  <code>WrapSerializer</code></li>
+<li>a unique or indexed field over a custom type with a serializer, unless the source
+  shows that the serializer returns a scalar type other than <code>str</code></li>
+<li><code>Custom(list)</code>, <code>Custom(set)</code> or <code>Custom(dict)</code>, which states no item type</li>
+<li><code>Custom(list[str])</code> or another type that is not the name of a class</li>
+<li><code>Custom</code> over an entity, an aggregate or a class that extends <code>TypedDict</code></li>
+<li><code>Custom</code> over a name from <code>typing</code> or <code>pydantic</code>, such as <code>HttpUrl</code></li>
+<li><code>Custom</code> over a class whose only base is <code>Enum</code>, with no <code>__new__</code> method, and with
+  literal values that are not all <code>str</code> or all <code>int</code></li>
+<li>a <code>Custom</code> call outside a class field statement, such as in a function that returns
+  the field</li>
+</ul>
+<p>The <a href="../../cli/upgrade/#custom-fields-left-unchanged"><code>protean upgrade</code> reference</a>
+gives the full rules for the calls that stay unchanged.</p>
 <hr />
 <h2 id="queries-and-indexes-take-domain-names">Queries and indexes take domain names</h2>
 <p>Every query, sort and index names the attributes of the domain. A stored name

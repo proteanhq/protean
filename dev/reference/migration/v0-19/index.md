@@ -56,6 +56,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [Optional value objects get nullable columns](#optional-value-objects-get-nullable-columns)
    - [A value object field takes only a value object](#a-value-object-field-takes-only-a-value-object)
    - [A constructor refuses a dict where an object is expected](#a-constructor-refuses-a-dict-where-an-object-is-expected)
+   - [`Custom` becomes `field(converter=..., serializer=...)`](#custom-becomes-fieldconverter-serializer)
    - [Queries and indexes take domain names](#queries-and-indexes-take-domain-names)
    - [Identifier columns are NOT NULL, and indexes on optional fields gain a sort index](#identifier-columns-are-not-null-and-indexes-on-optional-fields-gain-a-sort-index)
    - [Two events or commands with one class name raise at `domain.init()`](#two-events-or-commands-with-one-class-name-raise-at-domaininit)
@@ -195,7 +196,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **`protean new` and `protean add` write the class form**               | `protean new` and `protean add` write each element with a base class and class keywords and no domain import. Each new slice has an `identity.py` with the aggregate's identity type. The aggregate declares its identifier under its own name, such as `example_id`, and has no `id`. `generate_slice_plan()` called with three positional arguments, or with no `project_root`, raises `TypeError`. `emit_model()` raises `ModelEmitError` for a slice that `protean add` writes, because its identity type and `auto()` identifier have no text form. `protean add` exits `2` in a project with `identity_strategy = "function"` and `identity_type = "string"`.                                                                                                                                                                | Drop the `domain_var` argument from `generate_slice_plan()` calls, and pass the project's folder as `project_root=`. Remove `id` and `<slug>_id` from the aggregate in a `--from-model` file. Where `protean add` refuses the identity settings, write the slice by hand and give the identifier a `max_length`. See [what the slice generator refuses](https://docs.proteanhq.com/dev/reference/cli/project/add/#what-the-slice-generator-refuses). Rename an element that clashes with a name the generated module imports. Files written by earlier releases keep their decorators. |
 | **The agent skills and rules teach the class form**                    | Files installed by `protean dx install` or by `protean new` 0.18 still teach the domain decorators. A skill's example file `assets/<stem>.py` is now `assets/<stem>/domain.py`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Run `protean dx refresh`. Claude Code plugin users run `claude plugin marketplace update proteanhq`, then `claude plugin update protean@proteanhq`. Change prompts and scripts that name `assets/<stem>.py`.                                                                                                                                                                                                                                                                                                                                                                           |
 | **`protean upgrade-check` is now `protean upgrade --check`**           | `protean upgrade-check` is removed. `protean upgrade --check <path>` lists old forms as `warning` findings and exits `1`. It runs the readiness checks only with `--domain`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Change scripts and CI jobs to `protean upgrade --check . --domain=my_app`. Pass `--domain` with `--opportunities` or `--pinned-version` too. See the [`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md).                                                                                                                                                                                                                                                                                                                                     |
-| **`protean upgrade` rewrites field functions**                         | `protean upgrade <path>` rewrites a field function in a class body as an annotation, with `field()`, `auto()` or `timestamp()` where needed. `protean upgrade --check <path>` reports `OLD_FIELD_FUNCTION` for each. A `ValueObject`, `HasMany` or `HasOne` becomes an annotation that names the class. A `Reference` to another aggregate becomes a field that holds the identifier.                                                                                                                                                                                                                                                                                                                                                                                                                                              | Review the [behaviour findings](https://docs.proteanhq.com/dev/reference/cli/upgrade/#output) after a rewrite. Replace each use of a removed [`Reference` attribute](https://docs.proteanhq.com/dev/reference/cli/upgrade/#references-to-another-aggregate) with the new field. Add `field(max_length=...)` to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.                                                                                                                                                                       |
+| **`protean upgrade` rewrites field functions**                         | `protean upgrade <path>` rewrites a field function in a class body as an annotation, with `field()`, `auto()` or `timestamp()` where needed. `protean upgrade --check <path>` reports `OLD_FIELD_FUNCTION` for each. A `ValueObject`, `HasMany` or `HasOne` becomes an annotation that names the class. A `Reference` to another aggregate becomes a field that holds the identifier. A `Custom` field becomes [`field(converter=..., serializer=...)`](#custom-becomes-fieldconverter-serializer).                                                                                                                                                                                                                                                                                                                                | Review the [behaviour findings](https://docs.proteanhq.com/dev/reference/cli/upgrade/#output) after a rewrite. Replace each use of a removed [`Reference` attribute](https://docs.proteanhq.com/dev/reference/cli/upgrade/#references-to-another-aggregate) with the new field. Add `field(max_length=...)` to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.                                                                                                                                                                       |
 | **`protean new --from-model` drops the `text` and `identifier` types** | A model file that declares a field as `text` or `identifier` makes `protean new --from-model` fail with an error that names the replacement. In `protean.scaffold`, `emit_model` raises `ModelEmitError` on an IR field of kind `text` or `identifier`, and `generate_slice_plan` raises `SliceGeneratorError` on a field of type `Text` or `Identifier`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Write `string` in place of `text` and `identifier`. Write `string(key)` for the key field of a projection ([Building from a model](https://docs.proteanhq.com/dev/reference/cli/project/new/#building-from-a-model)).                                                                                                                                                                                                                                                                                                                                                                  |
 
 ### Domain model
@@ -3367,6 +3368,81 @@ A process manager loads when a stored value object dict no longer builds, for
 example after the value object gained a required attribute. The field then holds
 the plain dict, and the next handled event stores that dict again. Assign a new
 value object to the field in a handler to replace the dict.
+
+---
+
+## `Custom` becomes `field(converter=..., serializer=...)`
+
+`protean upgrade` rewrites a `Custom` field as an annotation with
+[`field(converter=..., serializer=...)`](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#converter-and-serializer):
+
+```
+
+# fragment
+
+# Before
+
+class Product(Aggregate): brand = Custom( Color, validators=[PlainValidator(parse_color)], serializers=[PlainSerializer(dump_color, return_type=str)], required=True, )
+
+# After
+
+class Product(Aggregate): brand: Color = field(converter=parse_color, serializer=dump_color)
+
+```
+
+**The stored value changes.** Protean 0.18 stored and published the result of
+`Color.to_dict()`, and never stored what `dump_color` returns. The new field stores
+and publishes what `dump_color` returns. When the two differ, make `parse_color`
+accept both forms, because the rows and events written before the upgrade keep the
+old one.
+
+**A `Custom` field over a value object is embedded.** Protean 0.18 stored
+`origin = Custom(Address)` in one column. On a SQL database, that column holds a
+pickled dictionary. The field now has one column for each field of `Address`, such as
+`origin_city`. Unpickle the stored values and write them to the new columns.
+
+### Finish the rewrite by hand
+
+The class of each of these rewritten fields raises `IncorrectUsageError` until you
+change the field. A finding at the field names the change:
+
+- a custom type with no `PlainValidator` or no `PlainSerializer`
+- a lambda as the serializer, which has no return annotation
+- a converter or a serializer on `int` or another type that needs neither, or on an
+  Enum or a value object of the project
+
+The command cannot tell that a class is an Enum or a value object when the class or
+its base class comes from another package. The finding at the field then says so.
+Remove `converter=` and `serializer=` from a field over such a type.
+
+No finding reports a named serializer function that has no return annotation, or has
+one that Protean cannot store. The same holds for a bound, such as `min_value`, that
+does not fit the return type, and for an Enum with computed values, or with a
+`__new__` method, whose values are not all `str` or all `int`. The class raises in
+each case.
+
+**The converter runs on fewer values.** Protean calls it only with a value that is
+neither `None` nor an instance of the class. Protean 0.18 called the `PlainValidator`
+function with an instance too, and with `None` when the field was required. Move a
+check of an instance into `validators=[...]`.
+
+The command leaves these calls unchanged, and exits `1`:
+
+- a call with an `AfterValidator`, a `BeforeValidator`, a `WrapValidator` or a
+  `WrapSerializer`
+- a unique or indexed field over a custom type with a serializer, unless the source
+  shows that the serializer returns a scalar type other than `str`
+- `Custom(list)`, `Custom(set)` or `Custom(dict)`, which states no item type
+- `Custom(list[str])` or another type that is not the name of a class
+- `Custom` over an entity, an aggregate or a class that extends `TypedDict`
+- `Custom` over a name from `typing` or `pydantic`, such as `HttpUrl`
+- `Custom` over a class whose only base is `Enum`, with no `__new__` method, and with
+  literal values that are not all `str` or all `int`
+- a `Custom` call outside a class field statement, such as in a function that returns
+  the field
+
+The [`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/#custom-fields-left-unchanged)
+gives the full rules for the calls that stay unchanged.
 
 ---
 
