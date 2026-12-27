@@ -744,11 +744,14 @@ class Links:
         self, module: ModuleContext, statement: ast.stmt, call: FieldCall | None
     ) -> bool:
         """Return whether ``statement`` declares a field of one plain value, which can hold a link."""
+        annotation: ast.expr | None = None
         if call is not None:
-            return call.kind in SCALARS | IDENTITY_FIELDS
-        if not isinstance(statement, ast.AnnAssign):
-            return False
-        named = _plain_annotation(statement.annotation)
+            if call.kind != "Custom":
+                return call.kind in SCALARS | IDENTITY_FIELDS
+            annotation = element_expression(call.kind, call.call)
+        elif isinstance(statement, ast.AnnAssign):
+            annotation = statement.annotation
+        named = _plain_annotation(annotation) if annotation is not None else None
         return (
             named is not None and self.classes.resolve(module, named, statement) is None
         )

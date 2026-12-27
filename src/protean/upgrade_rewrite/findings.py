@@ -26,6 +26,11 @@ FIELD_MAY_HOLD_IDENTITY = "FIELD_MAY_HOLD_IDENTITY"
 FIELD_TIME_FROM_EVENTS = "FIELD_TIME_FROM_EVENTS"
 FIELD_TIME_NOW_FILLED = "FIELD_TIME_NOW_FILLED"
 REFERENCE_ATTRIBUTE_REMOVED = "REFERENCE_ATTRIBUTE_REMOVED"
+CUSTOM_OPTION_MISSING = "CUSTOM_OPTION_MISSING"
+SERIALIZER_RETURN_UNANNOTATED = "SERIALIZER_RETURN_UNANNOTATED"
+CONVERTER_ON_LEGAL_TYPE = "CONVERTER_ON_LEGAL_TYPE"
+SERIALIZER_FORM_CHANGED = "SERIALIZER_FORM_CHANGED"
+CUSTOM_VALUE_OBJECT_EMBEDDED = "CUSTOM_VALUE_OBJECT_EMBEDDED"
 SYNTAX_ERROR = "SYNTAX_ERROR"
 UNREADABLE_PATH = "UNREADABLE_PATH"
 
@@ -54,6 +59,11 @@ TITLES = {
     FIELD_TIME_FROM_EVENTS: "Time field now set from events",
     FIELD_TIME_NOW_FILLED: "Time field now filled at construction",
     REFERENCE_ATTRIBUTE_REMOVED: "Reference attribute and keyword removed",
+    CUSTOM_OPTION_MISSING: "Custom type lacks a converter or a serializer",
+    SERIALIZER_RETURN_UNANNOTATED: "Serializer has no return annotation",
+    CONVERTER_ON_LEGAL_TYPE: "Converter or serializer on a type that needs neither",
+    SERIALIZER_FORM_CHANGED: "Stored value now comes from the serializer",
+    CUSTOM_VALUE_OBJECT_EMBEDDED: "Value object field now stored embedded",
     SYNTAX_ERROR: "File that Python cannot parse",
     UNREADABLE_PATH: "File or folder that the command cannot read",
 }

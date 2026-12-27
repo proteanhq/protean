@@ -30,8 +30,9 @@ SUPPORTED = {
     "Status",
     "List",
     "Dict",
+    "Custom",
 }
-OTHER_FIELDS = {"Custom", "ValueObjectFromEntity", "ValueObjectList"}
+OTHER_FIELDS = {"ValueObjectFromEntity", "ValueObjectList"}
 FIELD_KINDS = SUPPORTED | OTHER_FIELDS
 FIELD_MODULES = {
     "protean.fields",
@@ -59,6 +60,7 @@ POSITIONAL = {
     "HasOne": ("to_cls",),
     "Reference": ("to_cls",),
     "ValueObject": ("value_object_cls",),
+    "Custom": ("python_type",),
 }
 
 
@@ -186,17 +188,18 @@ def conditional_import(module: ModuleContext, expression: ast.expr) -> bool:
 
 def resolve_field(module: ModuleContext, expression: ast.expr) -> str | None:
     """Return the Protean field kind ``expression`` calls, if its import proves it."""
-    return _resolve(module, expression, FIELD_KINDS, FIELD_MODULES)
+    return resolve_from(module, expression, FIELD_KINDS, FIELD_MODULES)
 
 
 def resolve_new(module: ModuleContext, expression: ast.expr) -> str | None:
     """Return the function of the new field form that ``expression`` calls, if its import proves it."""
-    return _resolve(module, expression, NEW_FUNCTIONS, NEW_MODULES)
+    return resolve_from(module, expression, NEW_FUNCTIONS, NEW_MODULES)
 
 
-def _resolve(
+def resolve_from(
     module: ModuleContext, expression: ast.expr, names: set[str], modules: set[str]
 ) -> str | None:
+    """Return the one of ``names`` that ``expression`` reaches through an import of ``modules``."""
     if isinstance(expression, ast.Name):
         return _direct(module, expression, names, modules)
     return _through_module(module, expression, names, modules)

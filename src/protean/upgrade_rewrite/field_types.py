@@ -229,19 +229,7 @@ class EnumResolver:
         if found is None:
             return None
         _source, cls = found
-        members = {}
-        for statement in cls.body:
-            if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
-                continue
-            target = statement.targets[0]
-            if not isinstance(target, ast.Name):
-                continue
-            try:
-                value = ast.literal_eval(statement.value)
-            except (ValueError, TypeError):
-                value = _UNKNOWN_MEMBER
-            members[target.id] = value
-        return EnumInfo(annotation, members)
+        return EnumInfo(annotation, enum_members(cls))
 
     def _class(self, expression: ast.expr) -> tuple[SourceFile, ast.ClassDef] | None:
         parts = _dotted(expression)
@@ -254,7 +242,7 @@ class EnumResolver:
                     for statement in self.module.source.tree.body
                     if isinstance(statement, ast.ClassDef)
                     and statement.name == expression.id
-                    and _is_enum(statement)
+                    and is_enum(statement)
                 ),
                 None,
             )
@@ -338,13 +326,33 @@ def _enum_in_source(source: SourceFile, name: str) -> ast.ClassDef | None:
             for statement in source.tree.body
             if isinstance(statement, ast.ClassDef)
             and statement.name == name
-            and _is_enum(statement)
+            and is_enum(statement)
         ),
         None,
     )
 
 
-def _is_enum(cls: ast.ClassDef) -> bool:
+def enum_members(cls: ast.ClassDef) -> dict[str, object]:
+    """Return the literal value of each name that the body of an Enum assigns.
+
+    A computed value gives a marker that equals no literal.
+    """
+    members: dict[str, object] = {}
+    for statement in cls.body:
+        if not isinstance(statement, ast.Assign) or len(statement.targets) != 1:
+            continue
+        target = statement.targets[0]
+        if not isinstance(target, ast.Name):
+            continue
+        try:
+            members[target.id] = ast.literal_eval(statement.value)
+        except (ValueError, TypeError):
+            members[target.id] = _UNKNOWN_MEMBER
+    return members
+
+
+def is_enum(cls: ast.ClassDef) -> bool:
+    """Return whether a direct base of ``cls`` has the name of a standard Enum class."""
     names = set()
     for base in cls.bases:
         parts = _dotted(base)
