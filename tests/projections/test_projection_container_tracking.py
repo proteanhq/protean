@@ -7,7 +7,6 @@ from enum import Enum
 from typing import Any
 
 import pytest
-from pydantic import model_validator
 
 from protean import Domain, Projection
 from protean.exceptions import ValidationError
@@ -53,35 +52,6 @@ class ValidatedView(Projection):
     colours: list[Colour] = field(default_factory=list)
 
 
-class ModelValidatedView(Projection):
-    person_id = Identifier(identifier=True)
-    tags: list[str] = field(default_factory=list)
-
-    @model_validator(mode="after")
-    def refuses_x(self):
-        if "x" in self.tags:
-            raise ValueError("x is not allowed")
-        return self
-
-
-class MeddledView(Projection):
-    """Its validator assigns another field before it refuses a value."""
-
-    person_id = Identifier(identifier=True)
-    marks: set[str] = field(default_factory=set)
-    note: str = field(default="old")
-
-    @model_validator(mode="after")
-    def refuses_after_assigning(self):
-        # The assignment below runs this validator again, and "new" stops it.
-        if self.note != "new":
-            for mark, error in (("x", ValueError), ("broken", RuntimeError)):
-                if mark in self.marks:
-                    self.note = "new"
-                    raise error(f"{mark} is not allowed")
-        return self
-
-
 @pytest.fixture(
     params=[
         pytest.param("memory"),
@@ -115,8 +85,6 @@ def registered(test_domain):
         CappedView,
         FrozenView,
         ValidatedView,
-        ModelValidatedView,
-        MeddledView,
     ):
         test_domain.register(element)
     test_domain.init(traverse=False)
@@ -281,40 +249,6 @@ class TestChecks:
             view.colours.append("green")
 
         assert view.colours == [Colour.RED]
-        assert view.state_.is_changed is False
-
-    def test_a_model_validator_refuses_the_change(self):
-        view = _loaded(ModelValidatedView, tags=["a"])
-        tags = view.tags
-
-        with pytest.raises(ValidationError):
-            view.tags.append("x")
-        with pytest.raises(ValidationError):
-            view.tags = ["x"]
-
-        assert view.tags is tags
-        assert view.tags == ["a"]
-        assert view.state_.is_changed is False
-
-        tags.append("b")
-
-        assert view.tags == ["a", "b"]
-        assert view.state_.is_changed is True
-
-    @pytest.mark.parametrize(
-        ("mark", "error"), [("x", ValidationError), ("broken", RuntimeError)]
-    )
-    def test_a_model_validator_that_assigns_another_field_leaves_it(self, mark, error):
-        view = _loaded(MeddledView)
-        before = set(view.model_fields_set)
-        assert before == {"person_id"}
-
-        with pytest.raises(error):
-            view.marks = {mark}
-
-        assert view.marks == set()
-        assert view.note == "old"
-        assert view.model_fields_set == before
         assert view.state_.is_changed is False
 
     def test_augmented_assignment_runs_the_checks_once(self):

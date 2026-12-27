@@ -29,6 +29,7 @@ from protean import (
     Query,
     ValueObject,
 )
+from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
     DateTime,
@@ -631,7 +632,8 @@ def test_a_descriptor_default_is_checked_at_instance_build(test_domain):
 def test_the_check_applies_the_class_model_config(test_domain):
     namespace = _declare(str, 5)
     namespace["model_config"] = ConfigDict(coerce_numbers_to_str=True)
-    cls = _build(test_domain, "aggregate", namespace)
+    with pytest.warns(RemovedInProtean021Warning):
+        cls = _build(test_domain, "aggregate", namespace)
 
     assert _construct(cls).quantity == "5"
 
@@ -837,19 +839,22 @@ def test_a_default_that_a_field_validator_converts_builds(test_domain, kind, mod
         **_declare(int, "one", "quantity"),
         "convert": field_validator("quantity", mode=mode)(classmethod(convert)),
     }
-    cls = _build(test_domain, kind, namespace)
+    with pytest.warns(RemovedInProtean021Warning):
+        cls = _build(test_domain, kind, namespace)
 
     assert _construct(cls).quantity == 1
 
 
 def test_an_inherited_field_validator_lets_a_subclass_default_build(test_domain):
-    class Parent(Aggregate):
-        quantity: int = 2
+    with pytest.warns(RemovedInProtean021Warning):
 
-        @field_validator("*", mode="before")
-        @classmethod
-        def convert(cls, value: Any) -> Any:
-            return _word_to_number(cls, value)
+        class Parent(Aggregate):
+            quantity: int = 2
+
+            @field_validator("*", mode="before")
+            @classmethod
+            def convert(cls, value: Any) -> Any:
+                return _word_to_number(cls, value)
 
     class Child(Parent):
         quantity: int = "one"
@@ -861,13 +866,15 @@ def test_an_inherited_field_validator_lets_a_subclass_default_build(test_domain)
 
 
 def test_a_subclass_after_validator_overrides_an_inherited_before_validator():
-    class Parent(Aggregate):
-        quantity: int = 2
+    with pytest.warns(RemovedInProtean021Warning):
 
-        @field_validator("quantity", mode="before")
-        @classmethod
-        def convert(cls, value: Any) -> Any:
-            return _word_to_number(cls, value)
+        class Parent(Aggregate):
+            quantity: int = 2
+
+            @field_validator("quantity", mode="before")
+            @classmethod
+            def convert(cls, value: Any) -> Any:
+                return _word_to_number(cls, value)
 
     with pytest.raises(IncorrectUsageError) as exc:
 

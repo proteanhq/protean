@@ -5,7 +5,6 @@ import threading
 from uuid import uuid4
 
 import pytest
-from pydantic import ConfigDict
 
 from protean import Aggregate, Entity
 from protean.core.aggregate import apply, atomic_change
@@ -78,12 +77,6 @@ class Order(Aggregate):
             raise ValidationError({"items": ["holds a recalled part"]})
 
 
-class Note(Entity):
-    model_config = ConfigDict(extra="allow")
-
-    text = String(max_length=20)
-
-
 class ParcelOpened(BaseEvent):
     parcel_id = Identifier(identifier=True)
 
@@ -136,7 +129,6 @@ def register_elements(test_domain):
     test_domain.register(Item, part_of=Order)
     test_domain.register(Part, part_of=Item)
     test_domain.register(OrderPacked, part_of=Order)
-    test_domain.register(Note, part_of=Order)
     test_domain.register(Parcel, event_sourced=True)
     test_domain.register(Box, part_of=Parcel)
     test_domain.register(Label, part_of=Box)
@@ -445,14 +437,6 @@ class TestDeepCopy:
         copy_ = source.model_copy(update={"qty": 7}, deep=True)
 
         assert copy_.qty == 7
-
-    def test_an_unknown_name_in_the_update_becomes_an_extra_value(self):
-        source = Note(text="a", color="red", size=1)
-
-        copy_ = source.model_copy(update={"color": "blue", "mood": "calm"}, deep=True)
-
-        assert copy_.model_extra == {"color": "blue", "size": 1, "mood": "calm"}
-        assert source.model_extra == {"color": "red", "size": 1}
 
 
 class TestEventSourcedChild:

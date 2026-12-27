@@ -498,6 +498,27 @@ class TestRunner:
 
         assert report["failures"] == ["guides/raises.py: RuntimeError: boom"]
 
+    def test_a_file_that_declares_a_pydantic_validator_names_the_file(self, corpus):
+        root, workdir = corpus
+        _copy(root, "pydantic_validator.py")
+
+        report = run_examples(root, ["pydantic_validator.py"], {}, workdir)
+
+        assert len(report["failures"]) == 1
+        assert report["failures"][0].startswith(
+            "pydantic_validator.py: RemovedInProtean021Warning: "
+        )
+        assert "`lower_name` on `Account`" in report["failures"][0]
+
+    def test_a_file_that_declares_a_pydantic_setting_names_the_file(self, corpus):
+        root, workdir = corpus
+        _copy(root, "pydantic_setting.py")
+
+        report = run_examples(root, ["pydantic_setting.py"], {}, workdir)
+
+        assert len(report["failures"]) == 1
+        assert "`str_to_lower` on `Account`" in report["failures"][0]
+
     def test_every_broken_file_in_a_run_is_named(self, corpus):
         root, workdir = corpus
         _write(root, "first.py", "raise RuntimeError('one')\n")

@@ -19,6 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from pydantic import ConfigDict
 
 from protean import Aggregate, Domain, Event, ProcessManager
 from protean._deprecation import (
@@ -64,8 +65,8 @@ def _close_domains_built_in_this_module():
 
 
 class TestRegistryCompleteness:
-    def test_registry_holds_twelve_active_deprecations(self) -> None:
-        assert len(DEPRECATIONS) == 12
+    def test_registry_holds_thirteen_active_deprecations(self) -> None:
+        assert len(DEPRECATIONS) == 13
 
     def test_every_entry_is_well_formed(self) -> None:
         for slug, entry in DEPRECATIONS.items():
@@ -362,6 +363,13 @@ def _trigger_min_versions_before_removal() -> None:
     )
 
 
+def _trigger_pydantic_validators_and_config() -> None:
+    class LowerCased(Aggregate):
+        name = String(max_length=50)
+
+        model_config = ConfigDict(str_to_lower=True)
+
+
 # Map each runtime deprecation's slug to a callable that exercises its deprecated
 # path. The completeness test below compares these keys with the registry's
 # runtime entries, so a runtime entry with no trigger, or a trigger with no
@@ -379,6 +387,7 @@ _RUNTIME_TRIGGERS: dict[str, Callable[[], None]] = {
     "generate_proto_schemas": _trigger_generate_proto_schemas,
     "generate_proto_schema_standalone": _trigger_generate_proto_schema_standalone,
     "min_versions_before_removal": _trigger_min_versions_before_removal,
+    "pydantic_validators_and_config": _trigger_pydantic_validators_and_config,
 }
 
 

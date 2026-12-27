@@ -12,19 +12,24 @@ import difflib
 import re
 import warnings
 import weakref
-from collections.abc import Iterator
+from collections.abc import Collection, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from types import FunctionType
 from typing import TYPE_CHECKING, Any, get_args
 
 from pydantic import BaseModel, ConfigDict
+from pydantic._internal._decorators import (
+    ModelValidatorDecoratorInfo,
+    PydanticDescriptorProxy,
+)
 from pydantic._internal._model_construction import (
     ModelMetaclass,
     build_lenient_weakvaluedict,
 )
 from pydantic._internal._typing_extra import parent_frame_namespace
 
+from protean._deprecation import external_stacklevel, warn_from_registry
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import _normalize_deprecated, folders
@@ -141,6 +146,10 @@ _STORAGE_ONLY_OPTIONS = frozenset({"is_event_sourced"})
 _UNIVERSAL_KEYWORDS = ("abstract", "deprecated", "domain")
 
 _PYDANTIC_SETTINGS = frozenset(ConfigDict.__annotations__)
+
+# With another value than Protean's, each of these settings lets an element hold
+# undeclared or unchecked values.
+_GUARANTEE_SETTINGS = ("extra", "validate_assignment", "validate_default")
 
 
 def public_options(cls: "type[OptionsMixin]") -> list[str]:
@@ -897,11 +906,127 @@ def _without_shadow_warnings(names: set[str]) -> Iterator[None]:
         yield
 
 
+def _check_pydantic_hooks(cls: type[BaseModel]) -> None:
+    """Refuse or deprecate the Pydantic validators and settings of *cls*.
+
+    A class the framework builds is not checked.
+
+    Raises:
+        IncorrectUsageError: For a ``@model_validator``, or for a
+            ``_GUARANTEE_SETTINGS`` value that differs from Protean's.
+    """
+    if vars(cls).get(FRAMEWORK_BUILT):
+        return
+    element_classes: list[Any] = [
+        held for held in cls.__mro__ if isinstance(held, _ElementModelMetaclass)
+    ]
+    protean_config = element_classes[-1].model_config
+
+    _refuse_model_validators(cls, cls.__pydantic_decorators__.model_validators)
+    _refuse_weakened_settings(cls, protean_config)
+    _warn_validators_and_settings(cls, element_classes[1:], protean_config)
+
+
+def refuse_plain_class_model_validators(cls: type) -> None:
+    """Raise when *cls*, a class on no Protean base, has a ``@model_validator``.
+
+    Raises:
+        IncorrectUsageError: When the class or a base of it declares one.
+    """
+    # The decorator form copies only the class's own body, so a base's
+    # validator would disappear with no error.
+    validators: dict[str, None] = {}
+    for held in cls.__mro__:
+        built = vars(held).get("__pydantic_decorators__")
+        if built is not None:
+            validators.update(dict.fromkeys(built.model_validators))
+            continue
+        validators.update(
+            dict.fromkeys(
+                name
+                for name, value in vars(held).items()
+                if isinstance(value, PydanticDescriptorProxy)
+                and isinstance(value.decorator_info, ModelValidatorDecoratorInfo)
+            )
+        )
+    _refuse_model_validators(cls, validators)
+
+
+def _refuse_model_validators(cls: type, validators: Collection[str]) -> None:
+    if not validators:
+        return
+    raise IncorrectUsageError(
+        f"`{cls.__name__}` has a Pydantic `@model_validator`: "
+        f"{_quoted(validators)}. Protean elements take no `@model_validator`. "
+        f"State a rule across fields as an `@invariant` on an aggregate, an "
+        f"entity or a value object. Reshape input in a factory method before you "
+        f"construct the object."
+    )
+
+
+def _refuse_weakened_settings(cls: type[BaseModel], protean_config: ConfigDict) -> None:
+    config = cls.model_config
+    weakened = [
+        f"`{name}={config.get(name)!r}` where Protean sets "
+        f"`{name}={protean_config.get(name)!r}`"
+        for name in _GUARANTEE_SETTINGS
+        if name in protean_config and config.get(name) != protean_config.get(name)
+    ]
+    if weakened:
+        raise IncorrectUsageError(
+            f"The `model_config` of `{cls.__name__}` has {', and '.join(weakened)}. "
+            f"The class would accept undeclared or unchecked values. Remove each "
+            f"setting named here."
+        )
+
+
+def _warn_validators_and_settings(
+    cls: type[BaseModel],
+    element_bases: list[type[BaseModel]],
+    protean_config: ConfigDict,
+) -> None:
+    """Warn once when *cls* brings in a field validator or has a setting that differs."""
+    inherited = {name for base in element_bases for name in _field_validators(base)}
+    validators = [
+        name
+        for name in _field_validators(cls)
+        if name in vars(cls) or name not in inherited
+    ]
+    missing = object()
+    settings = [
+        name
+        for name, value in cls.model_config.items()
+        if protean_config.get(name, missing) != value
+    ]
+    parts = []
+    if validators:
+        parts.append(f"the Pydantic validator {_quoted(validators)}")
+    if settings:
+        parts.append(f"the `model_config` setting {_quoted(settings)}")
+    if parts:
+        warn_from_registry(
+            "pydantic_validators_and_config",
+            f"Use of {' and '.join(parts)} on `{cls.__name__}`",
+            stacklevel=external_stacklevel(),
+        )
+
+
+def _field_validators(cls: type[BaseModel]) -> list[str]:
+    decorators = cls.__pydantic_decorators__
+    # Pydantic records ``@validator`` in ``validators`` only.
+    return [*decorators.field_validators, *decorators.validators]
+
+
+def _quoted(names: Iterable[str]) -> str:
+    return ", ".join(f"`{name}`" for name in names)
+
+
 class _ElementModelMetaclass(ModelMetaclass):
     """The metaclass of the Pydantic element kinds.
 
     It refuses a Pydantic setting given as a class keyword before Pydantic reads
-    it, and registers a class statement once Pydantic has built its fields. A
+    it, checks the class's Pydantic validators and settings once Pydantic has
+    built its fields, and then registers the class statement. A
     class that Pydantic builds for a parametrized generic, such as
     ``Query[OrderSummary]``, registers in no domain.
     """
@@ -943,6 +1068,8 @@ class _ElementModelMetaclass(ModelMetaclass):
                 _create_model_module,
                 **kwargs,
             )
+        # A class this refuses must neither register nor become a folder candidate.
+        _check_pydantic_hooks(cls)
         register_class_statement(cls)
         return cls
 

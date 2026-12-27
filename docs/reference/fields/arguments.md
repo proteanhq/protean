@@ -295,7 +295,9 @@ type.
 
 Unless the model sets `strict=True` in its `model_config`, a field with
 `choices` reads the same text as the field without them. The field compares the
-parsed value with each choice and holds the choice that is equal:
+parsed value with each choice and holds the choice that is equal. A
+`model_config` setting on a domain class is
+[deprecated](../migration/v0-19.md#pydantic-field-validators-and-other-model_config-settings-are-deprecated).
 
 ```python
 # fragment

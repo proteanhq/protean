@@ -16,6 +16,7 @@ from jsonschema import ValidationError, validate
 from pydantic import PlainSerializer, PlainValidator, field_validator
 
 from protean import Aggregate
+from protean._deprecation import RemovedInProtean021Warning
 from protean.domain import Domain
 from protean.fields import Custom, String
 from protean.fields.spec import field
@@ -347,15 +348,17 @@ class Checkout(Aggregate, fact_events=True):
     by_name: dict[str, NumberedCoupon] = field(default_factory=dict)
 
 
-class PreparedCheckout(Aggregate):
-    coupon: CouponCode = field(
-        default=10, converter=read_coupon_text, serializer=dump_coupon_number
-    )
+with pytest.warns(RemovedInProtean021Warning):
 
-    @field_validator("coupon", mode="before")
-    @classmethod
-    def add_prefix(cls, value: Any) -> Any:
-        return f"SAVE{value}" if isinstance(value, int) else value
+    class PreparedCheckout(Aggregate):
+        coupon: CouponCode = field(
+            default=10, converter=read_coupon_text, serializer=dump_coupon_number
+        )
+
+        @field_validator("coupon", mode="before")
+        @classmethod
+        def add_prefix(cls, value: Any) -> Any:
+            return f"SAVE{value}" if isinstance(value, int) else value
 
 
 @pytest.fixture(scope="module")
