@@ -625,6 +625,23 @@ class TestDecoratorForms:
         assert not hasattr(account, "unknown")
         assert account.opened == "not a number"
 
+    def test_a_pydantic_model_keeps_the_settings_it_was_compiled_with(self, shop):
+        class Account(BaseModel):
+            model_config = ConfigDict(extra="forbid", validate_default=True)
+
+            name: str
+            opened: int = "not a number"
+
+        element = shop.value_object(Account)
+
+        with pytest.raises(ValidationError) as undeclared:
+            element(name="Ann", opened=1, unknown=1)
+        assert list(undeclared.value.messages) == ["unknown"]
+
+        with pytest.raises(ValidationError) as bad_default:
+            element(name="Ann")
+        assert list(bad_default.value.messages) == ["opened"]
+
     def test_a_plain_class_with_a_weaker_setting_raises(self, shop):
         with pytest.raises(IncorrectUsageError, match="`extra='allow'`"):
 
