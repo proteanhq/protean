@@ -755,7 +755,7 @@ def _drop_loaded_children(repo: BaseRepository, item: Any) -> None:
     fields then loads the entities enclosed in the stored child, and this save deletes
     them. An entity that a pending change records stays, because the caller gave it.
 
-    A rollback puts the entities back.
+    A rollback puts the entities back on a provider that undoes the writes.
 
     Raises:
         ValidationError: An invariant fails without the entities. They are put back.
