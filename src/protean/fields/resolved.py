@@ -6,6 +6,7 @@ import types as _types
 import typing
 import uuid
 from collections.abc import Iterable
+from contextvars import ContextVar
 from datetime import date, datetime, time, timedelta
 from enum import Enum
 from typing import Any
@@ -35,6 +36,10 @@ from protean.utils.class_form import FRAMEWORK_BUILT, HELD_BY
 
 # The text form of a UUID, ``8-4-4-4-12`` hexadecimal digits, has 36 characters.
 GENERATED_UUID_TEXT_LENGTH = 36
+
+# Set while ``json_form`` writes the text of a unique value, where two equal
+# ``Decimal`` values need one text.
+PLAIN_DECIMALS: ContextVar[bool] = ContextVar("PLAIN_DECIMALS", default=False)
 
 _ERROR_MESSAGES: dict[str, str] = {
     "unique": "{entity_name} with {field_name} '{value}' is already present.",
@@ -224,15 +229,22 @@ class ResolvedField:
     def _converted(self, default: Any) -> Any:
         if self._conversion is None and self._item_conversion is None:
             return default
-        annotation: Any = self._python_type
-        if self._field_info.metadata:
-            annotation = typing.Annotated[(annotation, *self._field_info.metadata)]
         try:
-            return TypeAdapter(annotation).validate_python(default)
+            return self._validated(default)
         except Exception:  # noqa: BLE001 - a converter can raise any error
             # A validator of the class can turn such a default into a value the
             # converter takes.
             return default
+
+    def _validated(self, value: Any) -> Any:
+        """Return ``value`` after the field's own conversion and checks.
+
+        Raises whatever a converter or a validator of the field raises.
+        """
+        annotation: Any = self._python_type
+        if self._field_info.metadata:
+            annotation = typing.Annotated[(annotation, *self._field_info.metadata)]
+        return TypeAdapter(annotation).validate_python(value)
 
     def as_dict(self, value: Any) -> Any:
         """Return ``value`` in its JSON form, as ``json_form`` gives it.
@@ -318,13 +330,28 @@ def _scalar_json_form(value: Any) -> Any:
     # A string keeps a ``Decimal`` exact in JSON and event payloads, which a
     # binary float would round.
     if isinstance(value, decimal.Decimal):
-        return str(value)
+        return _plain_digits(value) if PLAIN_DECIMALS.get() else str(value)
     if isinstance(value, Enum):
         return value.value
     # ``str()`` gives the lowercase hyphenated RFC 4122 text.
     if isinstance(value, uuid.UUID):
         return str(value)
     return value
+
+
+def _plain_digits(value: decimal.Decimal) -> str:
+    """Return ``value`` with every digit, without an exponent, a trailing zero or a negative zero.
+
+    Raises:
+        ValueError: ``value`` is NaN or infinite.
+    """
+    if not value.is_finite():
+        raise ValueError(f"{value} has no digits")
+    # ``Decimal.normalize()`` would round to the digits of the context.
+    digits = format(value, "f")
+    if "." in digits:
+        digits = digits.rstrip("0").rstrip(".")
+    return "0" if digits == "-0" else digits
 
 
 def _iso_duration(value: timedelta) -> str:
@@ -1007,6 +1034,16 @@ def holds_one_uuid(field_obj: Any) -> bool:
         and not field_obj.identifier
         and _without_optional(field_obj._stored_type) is uuid.UUID
     )
+
+
+def number_type(field_obj: Any) -> type[float] | type[decimal.Decimal] | None:
+    """Return ``float`` or ``Decimal`` when a data store holds ``field_obj`` as one, else ``None``."""
+    if not isinstance(field_obj, ResolvedField):
+        return None
+    stored = _without_optional(field_obj._stored_type)
+    if stored is float:
+        return float
+    return decimal.Decimal if stored is decimal.Decimal else None
 
 
 def _holds_uuid(field_obj: ResolvedField) -> bool:

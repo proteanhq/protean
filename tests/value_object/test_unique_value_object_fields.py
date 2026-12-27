@@ -1,0 +1,419 @@
+"""A unique value object field compares values by one text and refuses NaN and infinity."""
+
+import hashlib
+from decimal import Decimal as D
+from typing import Any
+
+import pytest
+
+from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
+from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.fields import (
+    Custom,
+    Decimal,
+    Dict,
+    HasMany,
+    Identifier,
+    String,
+    field,
+)
+from protean.fields import ValueObject as ValueObjectField
+from protean.fields.canonical_json import canonical_json
+from protean.fields.resolved import json_form
+from protean.fields.unique_value import unique_digest, unique_text
+from protean.utils.query import Q
+
+
+class Reading(ValueObject):
+    x: float
+
+
+class Probe(ValueObject):
+    label: String(max_length=20)
+    reading: Reading | None = None
+
+
+class Price(ValueObject):
+    amount: Decimal()
+    currency: String(max_length=3)
+
+
+class Offer(ValueObject):
+    label: String(max_length=20)
+    price: Price | None = None
+
+
+class Rule(ValueObject):
+    name: String(max_length=20)
+    limits: Dict()
+
+
+class Product(Aggregate):
+    price: Price = field(unique=True)
+
+
+class Deal(Aggregate):
+    offer = ValueObjectField(Offer, unique=True)
+
+
+class Policy(Aggregate):
+    rule: Rule = field(unique=True)
+
+
+class AnnotatedSensor(Aggregate):
+    reading: Reading | None = field(default=None, unique=True)
+    probe: Probe | None = field(default=None, unique=True)
+
+
+class DescriptorSensor(Aggregate):
+    reading = ValueObjectField(Reading, unique=True)
+    probe = ValueObjectField(Probe, unique=True)
+
+
+class QuotedSensor(Aggregate):
+    reading: "LateReading" = field(unique=True)
+
+
+class LateReading(ValueObject):
+    x: float
+
+
+class Station(Aggregate):
+    gauges = HasMany("Gauge")
+
+
+class Gauge(Entity, part_of=Station):
+    reading: Reading | None = field(default=None, unique=True)
+    probe = ValueObjectField(Probe, unique=True)
+
+
+class SensorView(Projection):
+    sensor_id: Identifier(identifier=True)
+    reading: Reading | None = field(default=None, unique=True)
+    probe = ValueObjectField(Probe, unique=True)
+
+
+class PlainSensor(Aggregate):
+    reading: Reading | None = None
+    probe = ValueObjectField(Probe)
+
+
+class RecordReading(Command, part_of=PlainSensor):
+    reading: Reading = field(unique=True)
+    probe = ValueObjectField(Probe, unique=True)
+
+
+class ReadingRecorded(Event, part_of=PlainSensor):
+    reading: Reading = field(unique=True)
+
+
+ELEMENTS = (
+    Reading,
+    LateReading,
+    Probe,
+    Price,
+    Offer,
+    Rule,
+    Product,
+    Deal,
+    Policy,
+    AnnotatedSensor,
+    DescriptorSensor,
+    QuotedSensor,
+    Station,
+    Gauge,
+    SensorView,
+    PlainSensor,
+    RecordReading,
+    ReadingRecorded,
+)
+
+NON_FINITE = [float("nan"), float("inf"), float("-inf")]
+
+
+@pytest.fixture
+def register_elements(test_domain):
+    for element_cls in ELEMENTS:
+        test_domain.register(element_cls)
+    test_domain.init(traverse=False)
+
+
+class TestText:
+    @pytest.mark.parametrize(
+        ("one", "other"),
+        [("1E+2", "100"), ("10.5", "10.50"), ("-0", "0"), ("0E-10", "-0.00")],
+    )
+    def test_equal_decimals_have_one_digest(self, one, other):
+        assert unique_digest(D(one)) == unique_digest(D(other))
+
+    @pytest.mark.parametrize(
+        ("value", "text"),
+        [("1E+2", '"100"'), ("10.50", '"10.5"'), ("-0.0", '"0"'), ("100", '"100"')],
+    )
+    def test_a_decimal_is_written_in_plain_digits(self, value, text):
+        assert unique_text(D(value)) == text
+
+    def test_every_digit_of_a_decimal_counts(self):
+        one = D("0." + "1" * 28 + "1")
+        other = D("0." + "1" * 28 + "2")
+        assert unique_digest(one) != unique_digest(other)
+
+    def test_decimals_inside_collections_are_equal(self):
+        one = {"a": [D("1.0"), {D("2.50"), D(10)}]}
+        other = {"a": [D(1), {D("2.5"), D("1E+1")}]}
+        assert unique_digest(one) == unique_digest(other)
+
+    def test_text_keeps_its_trailing_zeros(self):
+        assert unique_digest("10.50") != unique_digest("10.5")
+
+    def test_a_value_with_no_decimal_hashes_its_canonical_json(self):
+        value = Rule(name="é", limits={"b": 1.0, "a": True})
+        text = canonical_json(json_form(value))
+        assert unique_digest(value) == hashlib.sha256(text.encode()).hexdigest()
+
+    def test_a_lone_surrogate_has_a_digest(self):
+        expected = hashlib.sha256(b'"\xed\xa0\x80"').hexdigest()
+        assert unique_digest("\ud800") == expected
+
+    @pytest.mark.parametrize("value", ["NaN", "sNaN", "Infinity", "-Infinity"])
+    def test_a_decimal_that_is_not_finite_raises(self, value):
+        with pytest.raises(ValueError):
+            unique_text(D(value))
+
+    def test_the_json_form_of_a_decimal_is_unchanged(self):
+        unique_text(D("10.50"))
+        assert json_form(D("10.50")) == "10.50"
+
+
+@pytest.mark.usefixtures("register_elements")
+class TestRepositoryCheck:
+    @pytest.mark.parametrize(
+        ("element_cls", "field_name", "first", "second"),
+        [
+            (
+                Product,
+                "price",
+                Price(amount=D("10.5"), currency="USD"),
+                Price(amount=D("10.50"), currency="USD"),
+            ),
+            (Product, "price", Price(amount=D("7.5")), Price(amount=D("7.50"))),
+            (Product, "price", Price(amount=D("7.5")), Price(amount=D("7.5"))),
+            (
+                Deal,
+                "offer",
+                Offer(label="a", price=Price(amount=D("10.5"))),
+                Offer(label="a", price=Price(amount=D("10.50"))),
+            ),
+        ],
+    )
+    def test_decimals_that_differ_in_trailing_zeros_clash(
+        self, test_domain, element_cls, field_name, first, second
+    ):
+        repo = test_domain.repository_for(element_cls)
+        repo.add(element_cls(**{field_name: first}))
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(element_cls(**{field_name: second}))
+
+        assert list(exc.value.messages) == [field_name]
+
+    def test_true_and_one_in_a_dict_differ(self, test_domain):
+        repo = test_domain.repository_for(Policy)
+        repo.add(Policy(rule=Rule(name="a", limits={"limit": True})))
+        repo.add(Policy(rule=Rule(name="a", limits={"limit": 1})))
+        assert len(repo.query.all()) == 2
+
+        with pytest.raises(ValidationError) as exc:
+            repo.add(Policy(rule=Rule(name="a", limits={"limit": 1.0})))
+        assert list(exc.value.messages) == ["rule"]
+
+
+UNIQUE_OWNERS = [
+    (AnnotatedSensor, {}),
+    (DescriptorSensor, {}),
+    (Gauge, {}),
+    (SensorView, {"sensor_id": "1"}),
+]
+
+
+@pytest.mark.usefixtures("register_elements")
+class TestNonFiniteValues:
+    @pytest.mark.parametrize("number", NON_FINITE)
+    @pytest.mark.parametrize(("element_cls", "values"), UNIQUE_OWNERS)
+    def test_construction_and_assignment_raise(self, element_cls, values, number):
+        reading = Reading(x=number)
+        for field_name, value in {
+            "reading": reading,
+            "probe": Probe(label="a", reading=reading),
+        }.items():
+            with pytest.raises(ValidationError) as exc:
+                element_cls(**values, **{field_name: value})
+            assert list(exc.value.messages) == [field_name]
+
+            element = element_cls(**values)
+            with pytest.raises(ValidationError) as exc:
+                setattr(element, field_name, value)
+            assert exc.value.messages == {
+                field_name: ["holds NaN or infinity, which a unique field cannot store"]
+            }
+            assert getattr(element, field_name) is None
+
+    def test_a_field_with_a_quoted_name_raises(self):
+        with pytest.raises(ValidationError) as exc:
+            QuotedSensor(reading=LateReading(x=float("nan")))
+        assert list(exc.value.messages) == ["reading"]
+
+    @pytest.mark.parametrize("number", NON_FINITE)
+    def test_other_fields_accept_the_value(self, number):
+        reading = Reading(x=number)
+        probe = Probe(label="a", reading=reading)
+
+        assert PlainSensor(reading=reading, probe=probe).probe.reading is not None
+        assert RecordReading(reading=reading, probe=probe).reading is not None
+        assert ReadingRecorded(reading=reading).reading is not None
+
+    @pytest.mark.parametrize("number", NON_FINITE)
+    @pytest.mark.parametrize("operation", ["update_all", "claim"])
+    def test_a_bulk_write_raises(self, test_domain, operation, number):
+        repo = test_domain.repository_for(AnnotatedSensor)
+        sensor = AnnotatedSensor(reading=Reading(x=1.0))
+        repo.add(sensor)
+        args: list[Any] = [Q(id=sensor.id), {"reading__x": number}]
+        if operation == "claim":
+            args.append(1)
+
+        with pytest.raises(ValidationError) as exc:
+            getattr(repo._dao, operation)(*args)
+
+        assert list(exc.value.messages) == ["reading"]
+        assert repo.get(sensor.id).reading == Reading(x=1.0)
+
+    @pytest.mark.parametrize("amount", [D("NaN"), D("Infinity"), "NaN"])
+    def test_a_bulk_write_refuses_a_decimal_that_is_not_finite(
+        self, test_domain, amount
+    ):
+        repo = test_domain.repository_for(Product)
+
+        with pytest.raises(ValidationError) as exc:
+            repo._dao.update_all(
+                Q(id="none"), {"price__amount": amount, "price__currency": "USD"}
+            )
+
+        assert list(exc.value.messages) == ["price"]
+
+
+@pytest.mark.usefixtures("register_elements")
+def test_a_partial_bulk_write_works_without_a_digest(test_domain):
+    repo = test_domain.repository_for(Product)
+    product = Product(price=Price(amount=D(1), currency="USD"))
+    repo.add(product)
+
+    assert repo._dao.update_all(Q(id=product.id), {"price__currency": "EUR"}) == 1
+
+    assert repo.get(product.id).price == Price(amount=D(1), currency="EUR")
+
+
+def test_a_bulk_write_reads_an_iterator_once(test_domain):
+    class Batch(ValueObject):
+        codes: list[str]
+
+    class Shipment(Aggregate):
+        batch: Batch = field(unique=True)
+
+    test_domain.register(Batch)
+    test_domain.register(Shipment)
+    test_domain.init(traverse=False)
+    repo = test_domain.repository_for(Shipment)
+    shipment = Shipment(batch=Batch(codes=["a"]))
+    repo.add(shipment)
+
+    repo._dao.update_all(Q(id=shipment.id), {"batch__codes": iter(["b", "c"])})
+
+    assert repo.get(shipment.id).batch == Batch(codes=["b", "c"])
+
+
+class Opaque:
+    """A type with no JSON form."""
+
+    def __init__(self, code: str) -> None:
+        self.code = code
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Opaque) and other.code == self.code
+
+    __hash__ = None  # type: ignore[assignment]
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: Any, handler: Any) -> Any:
+        from pydantic_core import core_schema
+
+        return core_schema.is_instance_schema(cls)
+
+
+def test_a_custom_type_with_no_json_form_is_compared_by_equality(test_domain):
+    class Seal(ValueObject):
+        mark = Custom(Opaque)
+
+    class Letter(Aggregate):
+        seal = ValueObjectField(Seal, unique=True)
+
+    test_domain.register(Seal)
+    test_domain.register(Letter)
+    test_domain.init(traverse=False)
+    repo = test_domain.repository_for(Letter)
+    repo.add(Letter(seal=Seal(mark=Opaque("a"))))
+    repo.add(Letter(seal=Seal(mark=Opaque("b"))))
+
+    assert len(repo.query.all()) == 2
+
+
+class TestDigestColumnClash:
+    def test_a_declared_field_raises(self, test_domain):
+        class Listing(Aggregate):
+            price: Price = field(unique=True)
+            price_digest: String(max_length=20)
+
+        self._assert_clash(test_domain, Listing, "`price_digest`")
+
+    def test_an_inner_field_of_the_same_value_object_raises(self, test_domain):
+        class Document(ValueObject):
+            digest: String(max_length=64)
+
+        class Archive(Aggregate):
+            document = ValueObjectField(Document, unique=True)
+
+        test_domain.register(Document)
+        self._assert_clash(test_domain, Archive, "`document.digest`")
+
+    def test_a_column_of_another_value_object_raises(self, test_domain):
+        class Summary(ValueObject):
+            label: String(max_length=20, referenced_as="price_digest")
+
+        class Listing(Aggregate):
+            price: Price = field(unique=True)
+            summary: Summary | None = None
+
+        test_domain.register(Summary)
+        self._assert_clash(test_domain, Listing, "`summary.label`")
+
+    def test_the_name_is_free_when_the_field_is_not_unique(self, test_domain):
+        class Listing(Aggregate):
+            price: Price | None = None
+            price_digest: String(max_length=20)
+
+        test_domain.register(Price)
+        test_domain.register(Listing)
+        test_domain.init(traverse=False)
+
+        assert Listing(price_digest="a").price_digest == "a"
+
+    def _assert_clash(self, test_domain, element_cls, owner):
+        test_domain.register(Price)
+        test_domain.register(element_cls)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert f"Field {owner} of `{element_cls.__name__}` stores a column" in str(
+            exc.value
+        )

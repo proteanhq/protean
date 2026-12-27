@@ -34,7 +34,10 @@ The write operations keep these guarantees:
   ``None`` or empty. A ``save`` of a persisted entity checks none. A
   ``save_if_absent`` of a persisted entity checks the keys of the unique
   indexes. The deprecated ``update`` checks the unique fields and leaves
-  out the entity's own identifier.
+  out the entity's own identifier. Every save checks each unique value object
+  field, a save of a persisted entity included. A SQL database also holds a
+  ``UNIQUE`` digest of the value, which refuses a duplicate that a concurrent
+  transaction saved after the check.
 """
 
 from __future__ import annotations
@@ -42,7 +45,7 @@ from __future__ import annotations
 import datetime
 import logging
 import operator
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from functools import reduce
 from typing import TYPE_CHECKING, Any, cast, get_args
@@ -53,15 +56,30 @@ from protean.core.aggregate import (
     _reject_save_inside_atomic_change,
 )
 from protean.core.database_model import (
-    loads_empty_as_none,
+    digest_column_name,
+    skips_unique_check,
+    unique_value_object_fields,
+    value_object_digest,
     value_object_to_columns,
 )
 from protean.core.entity import filling_on_save
 from protean.core.index import Index
 from protean.core.value_object import BaseValueObject
-from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields.resolved import json_form
-from protean.fields.spec import time_role_fields
+from protean.exceptions import (
+    IncorrectUsageError,
+    ObjectNotFoundError,
+    ValidationError,
+)
+from protean.fields.embedded import stored_columns
+from protean.fields.resolved import ResolvedField, json_form, number_type
+from protean.fields.spec import rebuilding, time_role_fields
+from protean.fields.unique_value import (
+    plain_decimals,
+    refuse_non_finite,
+    refusing_non_finite,
+    unique_digest,
+    unique_text,
+)
 from protean.infra.name_translation import query_names
 from protean.port.dao import InsertIfAbsentPort
 from protean.port.database import DatabaseCapabilities, DatabaseModelPort
@@ -71,7 +89,6 @@ from protean.utils.query import Q
 from protean.utils.reflection import (
     fields,
     id_field,
-    value_object_fields,
 )
 
 if TYPE_CHECKING:
@@ -424,8 +441,9 @@ def _write_update(
         _UniqueKeyTaken: With ``if_absent``, another row holds a unique
             key of the entity.
     """
-    # The database holds no constraint across a value object's columns, so the
-    # check runs on every update, unlike the check of a plain unique field.
+    # The memory and Elasticsearch adapters hold no digest of the value, so the
+    # check runs on every update, unlike the check of a plain unique field. On a
+    # SQL database it also turns a duplicate into a ``ValidationError``.
     _validate_unique_value_objects(dao, entity_obj, _own_identifier(dao, entity_obj))
 
     model_obj = dao.database_model_cls.from_entity(entity_obj)
@@ -663,14 +681,10 @@ def _validate_unique_value_objects(
     Raises:
         ValidationError: Keyed by the value object field's name.
     """
-    for field_name, field_obj in value_object_fields(dao.entity_cls).items():
+    for field_name, field_obj in unique_value_object_fields(dao.entity_cls).items():
         value = getattr(entity_obj, field_name, None)
-        if not field_obj.unique or value is None:
-            continue
         columns = value_object_to_columns(field_obj, value)
-        if loads_empty_as_none(field_obj) and all(
-            column_value is None for column_value in columns.values()
-        ):
+        if skips_unique_check(field_obj, value, columns):
             continue
         if _value_object_is_stored(dao, field_name, value, columns, excludes):
             field_obj.fail(
@@ -692,15 +706,33 @@ def _value_object_is_stored(
     columns: dict[str, Any],
     excludes: dict[str, Any],
 ) -> bool:
-    """Return whether a row outside ``excludes`` loads ``value`` under ``field_name``.
+    """Return whether a row outside ``excludes`` holds ``value`` under ``field_name``.
 
-    ``columns`` holds the column values by path, such as ``ship__city``.
+    A row holds the value when it loads the value, or on a SQL database when it
+    stores the value's digest. ``columns`` holds the column values by path, such
+    as ``ship__city``.
     """
+    # A row written before the digest column existed has no digest, and a column
+    # that rounds a value loads another one. Each check finds rows that the
+    # other misses.
+    return _loads_value_object(
+        dao, field_name, value, columns, excludes
+    ) or _digest_is_stored(dao, field_name, value, excludes)
+
+
+def _loads_value_object(
+    dao: DAO,
+    field_name: str,
+    value: Any,
+    columns: dict[str, Any],
+    excludes: dict[str, Any],
+) -> bool:
     # Databases differ on when two dicts, lists or nested value objects are
     # equal, and some refuse to compare them. A JSON ``null`` is also not SQL
     # ``NULL``. Only plain values filter in the database, and the loaded value
-    # object's JSON form decides the match. Value object equality would reject a
-    # subclass of the declared class, which loads as that class.
+    # object's text decides the match. Value object equality would reject a
+    # subclass of the declared class, which loads as that class, and would call
+    # ``True`` and ``1`` in a dict equal.
     filters = {
         column: column_value
         for column, column_value in columns.items()
@@ -709,8 +741,126 @@ def _value_object_is_stored(
     if len(filters) == len(columns):
         return dao.exists(excludes, **filters)
     candidates = dao.query.filter(**filters).exclude(**excludes).limit(None).all()
-    expected = json_form(value)
-    return any(json_form(getattr(row, field_name)) == expected for row in candidates)
+    expected = _comparable(value)
+    return any(_comparable(getattr(row, field_name)) == expected for row in candidates)
+
+
+def _comparable(value: Any) -> Any:
+    try:
+        return unique_text(value)
+    except TypeError:
+        # A ``Custom`` type with no ``to_dict()`` has no JSON form. The memory
+        # adapter stores its instances as they are.
+        return json_form(value)
+
+
+def _digest_is_stored(
+    dao: DAO, field_name: str, value: Any, excludes: dict[str, Any]
+) -> bool:
+    if not _stores_digests(dao):
+        return False
+    field_obj = unique_value_object_fields(dao.entity_cls)[field_name]
+    digest = value_object_digest(field_obj, value)
+    adapter = cast(Any, dao._adapter)
+    with dao.session_scope() as session:
+        held: bool = adapter._unique_digest_held(
+            session, field_name, digest, dao._stored_criteria(Q(**excludes))
+        )
+    return held
+
+
+def _stores_digests(dao: DAO) -> bool:
+    # A private marker, because ``DAOPort`` is public.
+    return getattr(type(dao._adapter), "_stores_unique_digests", False)
+
+
+def unique_digests(dao: DAO, values: Mapping[str, Any]) -> dict[str, str | None]:
+    """Return the digest of each unique value object that ``values`` sets, keyed by column name.
+
+    ``values`` is keyed by domain name. The result is empty on an adapter that
+    stores no digest.
+
+    Raises:
+        IncorrectUsageError: The adapter stores digests, and ``values`` sets only
+            some columns of a unique value object field.
+        ValidationError: ``values`` sets every column of the field, and one holds
+            NaN or infinity. The error is keyed by the field's name.
+    """
+    digests: dict[str, str | None] = {}
+    for field_name, field_obj in unique_value_object_fields(dao.entity_cls).items():
+        paths = [f"{field_name}__{inner}" for inner in stored_columns(field_obj)]
+        given = {path: values[path] for path in paths if path in values}
+        missing = [path for path in paths if path not in values]
+        if not given:
+            continue
+        if missing:
+            _refuse_partial_value(dao, field_name, missing)
+            continue
+        with refusing_non_finite(field_name):
+            form = _loaded_form(field_obj, dao.query._stored_form_values(given))
+        if not _stores_digests(dao):
+            refuse_non_finite(field_name, form)
+        elif skips_unique_check(field_obj, form, given):
+            digests[digest_column_name(field_name)] = None
+        else:
+            with refusing_non_finite(field_name):
+                digests[digest_column_name(field_name)] = unique_digest(form)
+    return digests
+
+
+def _refuse_partial_value(dao: DAO, field_name: str, missing: list[str]) -> None:
+    """Raise ``IncorrectUsageError`` when the adapter stores a digest of the whole value."""
+    if not _stores_digests(dao):
+        return
+    names = ", ".join(f"`{path}`" for path in missing)
+    raise IncorrectUsageError(
+        f"`{dao.entity_cls.__name__}.{field_name}` is a unique value object, and "
+        f"this call sets some of its columns and leaves out {names}. Set every "
+        f"column, or load the record, assign a new value object and save it."
+    )
+
+
+def _loaded_form(field_obj: Any, stored: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the JSON form that the value object loaded from ``stored`` has.
+
+    ``stored`` holds the stored form of every column, keyed by path.
+
+    Raises:
+        ValueError: A ``Decimal`` in ``stored`` is NaN or infinite.
+    """
+    with plain_decimals(), rebuilding():
+        return {
+            inner: _loaded_column(
+                column.field_obj, stored[f"{field_obj.field_name}__{inner}"]
+            )
+            for inner, column in stored_columns(field_obj).items()
+        }
+
+
+def _loaded_column(inner_obj: Any, value: Any) -> Any:
+    try:
+        # The digest has to equal the one a save gives, so ``"10.50"`` for a
+        # ``Decimal`` field becomes a ``Decimal`` first.
+        if isinstance(inner_obj, ResolvedField):
+            loaded = inner_obj._validated(value)
+        else:
+            loaded = inner_obj._load(value)
+    except Exception:  # noqa: BLE001 - a converter can raise any error
+        # A bulk write stores a value that the field refuses, such as text over
+        # ``max_length``.
+        return json_form(_number_from_text(inner_obj, value))
+    return inner_obj.as_dict(loaded)
+
+
+def _number_from_text(inner_obj: Any, value: Any) -> Any:
+    """Return text such as ``"NaN"`` as the number a numeric column stores."""
+    number = number_type(inner_obj)
+    if number is None or not isinstance(value, str):
+        return value
+    try:
+        return number(value)
+    except (ValueError, ArithmeticError):
+        return value
 
 
 def _own_identifier(dao: DAO, entity_obj: Any) -> dict[str, Any]:

@@ -464,6 +464,13 @@
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
   },
+  "mariadb/unique_value_object/Contact": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE contact (\n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\taddress_digest VARCHAR(64), \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (address_digest)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "version_id_col": "_version"
+    }
+  },
   "mariadb/value_object_nullability/Invoice": {
     "model": {
       "indexes": [],
@@ -942,6 +949,13 @@
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
   },
+  "mssql/unique_value_object/Contact": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE dbo.contact (\n\tid UNIQUEIDENTIFIER NOT NULL, \n\taddress_street VARCHAR(100) NULL, \n\taddress_city VARCHAR(50) NULL, \n\t_version INTEGER NULL, \n\taddress_digest VARCHAR(64) NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (address_digest)\n)",
+      "version_id_col": "_version"
+    }
+  },
   "mssql/value_object_nullability/Invoice": {
     "model": {
       "indexes": [],
@@ -1415,6 +1429,13 @@
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
+  },
+  "mysql/unique_value_object/Contact": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE contact (\n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\taddress_digest VARCHAR(64), \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (address_digest)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "version_id_col": "_version"
+    }
   },
   "mysql/value_object_nullability/Invoice": {
     "model": {
@@ -1893,6 +1914,13 @@
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
+  },
+  "postgresql/unique_value_object/Contact": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE public.contact (\n\tid UUID NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\taddress_digest VARCHAR(64), \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (address_digest)\n)",
+      "version_id_col": "_version"
+    }
   },
   "postgresql/value_object_nullability/Invoice": {
     "model": {
@@ -2390,6 +2418,13 @@
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
+  },
+  "sqlite/unique_value_object/Contact": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE contact (\n\tid CHAR(32) NOT NULL, \n\taddress_street VARCHAR(100), \n\taddress_city VARCHAR(50), \n\t_version INTEGER, \n\taddress_digest VARCHAR(64), \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (address_digest)\n)",
+      "version_id_col": "_version"
+    }
   },
   "sqlite/value_object_nullability/Invoice": {
     "model": {

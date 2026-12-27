@@ -98,6 +98,7 @@ from protean.fields.legal_types import (
 )
 from protean.fields.naive_time import naive_time_validator, read_naive_time
 from protean.fields.tracked import is_dict, is_list, is_set
+from protean.fields.unique_value import finite_value
 from protean.fields.validators import PatternValidator
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
@@ -478,6 +479,30 @@ class FieldSpec:
 
 # A subclass could override a private name on ``FieldSpec``. The helpers below are
 # module functions for that reason.
+_STORED_ELEMENTS = (
+    DomainObjects.AGGREGATE,
+    DomainObjects.ENTITY,
+    DomainObjects.PROJECTION,
+)
+
+
+def _element_annotation(cls: type, spec: FieldSpec) -> Any:
+    """Return the annotation of ``spec`` on ``cls``.
+
+    A unique value object field of an aggregate, an entity or a projection also
+    refuses NaN and infinity.
+    """
+    annotation = spec.resolve_annotated()
+    if (
+        spec.unique
+        and getattr(cls, "element_type", None) in _STORED_ELEMENTS
+        and getattr(spec.python_type, "element_type", None)
+        == DomainObjects.VALUE_OBJECT
+    ):
+        return Annotated[annotation, AfterValidator(finite_value)]
+    return annotation
+
+
 def _with_item_floor(spec: FieldSpec) -> Any:
     """Return the spec's type, with a floor of 1 on each item of a ``list[str]`` or ``set[str]``.
 
@@ -3286,7 +3311,7 @@ def build_deferred_field(cls: type, name: str, annotation: Any) -> FieldSpec:
     _refuse_deferred_immutable_options(cls, name, spec)
 
     del vars(cls)[DEFERRED_FIELDS][name]
-    resolved = spec.resolve_annotated()
+    resolved = _element_annotation(cls, spec)
     cls.__annotations__[name] = resolved
     pydantic_fields = getattr(cls, "__pydantic_fields__", None)
     if pydantic_fields is not None:
@@ -5357,7 +5382,7 @@ def resolve_fieldspecs(
     # A shared type whose base needs no spec still reaches Pydantic expanded.
     resolved_annots.update({name: evaluated[name] for name in shared_uses})
     for name, spec in field_meta.items():
-        resolved_annots[name] = spec.resolve_annotated()
+        resolved_annots[name] = _element_annotation(cls, spec)
     floors = _collection_floors(cls, own_annots, evaluated, field_meta, reader)
     resolved_annots.update(floors)
     for name, json_check in _free_form_json_checks(evaluated, field_meta):

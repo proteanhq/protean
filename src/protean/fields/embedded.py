@@ -208,15 +208,21 @@ class ValueObject(Field):
         """Return ``value`` after the checks, or ``None`` as is inside ``rebuilding()``.
 
         Raises:
-            ValidationError: ``value`` fails one of the checks.
+            ValidationError: ``value`` fails one of the checks, or the field is
+                unique and ``value`` holds NaN or infinity.
         """
         from protean.fields.spec import is_rebuilding  # noqa: PLC0415
+        from protean.fields.unique_value import refuse_non_finite  # noqa: PLC0415
 
         # A stored record whose columns are all empty loads the field as
         # ``None``, even when it is required.
         if value is None and is_rebuilding():
             return None
-        return self._load(value)
+        loaded = self._load(value)
+        if self.unique and loaded is not None:
+            assert self.field_name is not None
+            refuse_non_finite(self.field_name, loaded)
+        return loaded
 
     @override
     def __set__(self, instance: Any, value: Any) -> None:

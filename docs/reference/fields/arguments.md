@@ -229,6 +229,12 @@ ERROR: Failed saving entity because {'email': ["Person with email 'john.doe@exam
 ValidationError: {'email': ["Person with email 'john.doe@example.com' is already present."]}
 ```
 
+For a value object field, Protean compares the whole value. Two `Decimal` values
+that differ only in trailing zeros, such as `10.5` and `10.50`, are equal. `True`
+and `1` in a dict inside the value object are different. The field refuses a value
+that holds NaN or infinity with a `ValidationError`. A SQL database keeps a digest
+of the value in a `UNIQUE` column named `<field>_digest`.
+
 An event-sourced aggregate and its entities cannot declare `unique=True` on a
 field other than the identifier. The event store keeps one stream per
 aggregate. It has no lookup across streams, so it cannot check that a value

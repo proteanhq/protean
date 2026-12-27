@@ -75,7 +75,10 @@ from sqlalchemy.types import CHAR, TypeDecorator
 from protean.core.database_model import (
     BaseDatabaseModel,
     declared_attribute_names,
+    digest_column_name,
     string_renames,
+    unique_value_object_fields,
+    value_object_digest,
 )
 from protean.core.index import RENDERED_INDEX_DIALECTS, RawIndex
 from protean.core.index import Index as ProteanIndex
@@ -93,6 +96,7 @@ from protean.fields.embedded import (
     ValueObject,
     _ShadowField,
     embedded_value_object_cls,
+    stored_columns,
 )
 from protean.fields.resolved import (
     ResolvedField,
@@ -106,6 +110,7 @@ from protean.fields.resolved import (
     literal_value_type,
 )
 from protean.fields.spec import _UNSET, FieldSpec, holds_decimal
+from protean.fields.unique_value import DIGEST_LENGTH, unique_text
 from protean.infra.dao_write import _unique_key_criteria
 from protean.infra.database import owns
 from protean.infra.name_translation import QueryName, QueryNames, query_names
@@ -3306,6 +3311,12 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
         else:
             _fill_unstated_traits(declared, column)
 
+    for field_name in unique_value_object_fields(entity_cls):
+        # A unique key over the value object's own columns would let two values
+        # with one ``NULL`` column pass, and MySQL takes no JSON column in it.
+        digest = Column(sa_types.String(DIGEST_LENGTH), nullable=True, unique=True)
+        setattr(model_cls, digest_column_name(field_name), digest)
+
 
 def _declared_column(value: typing.Any) -> typing.Any:
     """Return the ``Column`` an ``orm.mapped_column()`` wraps, or ``value`` itself."""
@@ -3445,11 +3456,13 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
     @classmethod
     @override
     def _check_declarations(cls, model_cls: type[BaseDatabaseModel]) -> None:
-        """Refuse a string attribute, the rename form of the memory and Elasticsearch models.
+        """Refuse a string attribute, the rename form of the memory and Elasticsearch models, and a second digest column.
 
         Raises:
             IncorrectUsageError: ``model_cls`` declares a string. The table
-                would have no column for that attribute.
+                would have no column for that attribute. Or it renames an
+                attribute to the name of a unique value object field's digest
+                column.
         """
         strings = string_renames(model_cls)
         if strings:
@@ -3459,6 +3472,18 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
                 f'`{name} = "{stored}"`, which a SQLAlchemy model cannot '
                 f'store. Rename the column with `{name} = sa.Column("{stored}")`.'
             )
+        digests = {
+            digest_column_name(field_name): field_name
+            for field_name in unique_value_object_fields(model_cls.meta_.part_of)
+        }
+        for name, stored in sorted(cls._declared_renames(model_cls).items()):
+            if stored in digests:
+                raise IncorrectUsageError(
+                    f"Database Model `{model_cls.__name__}` stores `{name}` under "
+                    f"`{stored}`, the name of the database key of the unique value "
+                    f"object field `{digests[stored]}`. Give `{name}` another "
+                    f"stored name."
+                )
 
     @classmethod
     @override
@@ -3470,6 +3495,12 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
             name = names.by_stored[stored]
             values[name.attribute] = _column_value(
                 name.field, columns.get(name.attribute), value
+            )
+        for field_name, field_obj in unique_value_object_fields(
+            cls.meta_.part_of
+        ).items():
+            values[digest_column_name(field_name)] = value_object_digest(
+                field_obj, getattr(entity, field_name, None)
             )
         return cls(**values)
 
@@ -3496,6 +3527,20 @@ def _column_value(
     ):
         return field_obj.as_dict(_utc_items(value))
     return value
+
+
+def _stored_values_differ(column: typing.Any, new: typing.Any, old: typing.Any) -> bool:
+    """Return whether ``column`` of a unique value object has to be written.
+
+    Python calls ``{"a": 1}`` and ``{"a": True}`` equal, and their digests differ.
+    """
+    if (
+        isinstance(new, (dict, list))
+        and isinstance(old, (dict, list))
+        and not _is_native_array(column)
+    ):
+        return unique_text(new) != unique_text(old)
+    return bool(new != old)
 
 
 # The key in a session's ``info`` dict under which ``SADAO.update`` keeps the
@@ -3545,6 +3590,9 @@ class SADAO(
     # engine, session and table attributes resolve.
     provider: "SADatabase"
     database_model_cls: type[SqlalchemyModel]
+
+    # ``protean.infra.dao_write`` reads it before it looks up or writes a digest.
+    _stores_unique_digests: ClassVar[bool] = True
 
     def __init__(
         self,
@@ -3824,6 +3872,21 @@ class SADAO(
         )
         return bool(held.scalar())
 
+    def _unique_digest_held(
+        self,
+        session: SessionProtocol,
+        field_name: str,
+        digest: str | None,
+        excludes: Q,
+    ) -> bool:
+        """Return whether a row that ``excludes`` does not match stores ``digest`` for ``field_name``."""
+        model = self.database_model_cls
+        query = typing.cast(Session, session).query(func.count()).select_from(model)
+        query = query.filter(getattr(model, digest_column_name(field_name)) == digest)
+        if excludes.children:
+            query = query.filter(~self._build_filters(excludes))
+        return bool(query.scalar())
+
     def _begin_sqlite_transaction(self, session: Session) -> None:
         """Open the transaction on a SQLite connection that has none yet."""
         if session.get_bind().dialect.name != "sqlite":
@@ -3878,6 +3941,7 @@ class SADAO(
         if expected_version is not None:
             self._check_version(conn, db_item, identifier, expected_version)
 
+        self._write_unique_value_objects(model, db_item)
         for attribute in attributes(self.entity_cls):
             if attribute != id_attr and getattr(model, attribute) != getattr(
                 db_item, attribute
@@ -3885,6 +3949,34 @@ class SADAO(
                 setattr(db_item, attribute, getattr(model, attribute))
 
         return model
+
+    def _write_unique_value_objects(
+        self, model: typing.Any, db_item: typing.Any
+    ) -> None:
+        """Write the changed columns of each unique value object field, and its digest with them.
+
+        An unchanged value keeps its digest, because the loaded value can hold
+        less detail than the one the digest came from. A row with no digest gets
+        one.
+        """
+        for field_name, field_obj in unique_value_object_fields(
+            self.entity_cls
+        ).items():
+            changed = False
+            for shadow in stored_columns(field_obj).values():
+                attribute = shadow.attribute_name
+                assert attribute is not None
+                new = getattr(model, attribute)
+                column = getattr(self.database_model_cls, attribute)
+                if _stored_values_differ(column, new, getattr(db_item, attribute)):
+                    setattr(db_item, attribute, new)
+                    # The flush leaves out a value that Python calls equal to
+                    # the stored one.
+                    orm.attributes.flag_modified(db_item, attribute)
+                    changed = True
+            digest = digest_column_name(field_name)
+            if changed or getattr(db_item, digest) is None:
+                setattr(db_item, digest, getattr(model, digest))
 
     def _check_version(
         self,

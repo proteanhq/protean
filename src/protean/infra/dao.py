@@ -690,6 +690,12 @@ class DAO:
         Returns:
             The number of rows that matched ``criteria``. The Elasticsearch
             adapter returns ``0`` when ``values`` is empty.
+
+        Raises:
+            IncorrectUsageError: On a SQL database, ``values`` sets only some
+                columns of a unique value object field.
+            ValidationError: ``values`` sets every column of a unique value
+                object field, and one holds NaN or infinity.
         """
         with self._adapter.claim_lock():
             return self._update_all_unlocked(criteria, values)
@@ -699,12 +705,20 @@ class DAO:
 
         The caller already holds the adapter's ``claim_lock()``.
         """
+        # The digest and the write both read each value, and an iterator gives
+        # its items once.
+        values = {name: _materialized(value) for name, value in values.items()}
         # The adapter compares and writes the stored form, as a filter and a
         # save do.
         criteria = self._stored_criteria(criteria)
-        values = self.query_names.stored_values(self.query._stored_form_values(values))
+        stored = self._stored_update(values)
         with self._write_scope() as session:
-            return self._adapter.update_all(session, criteria, values)
+            return self._adapter.update_all(session, criteria, stored)
+
+    def _stored_update(self, values: Mapping[str, Any]) -> dict[str, Any]:
+        """Return ``values`` by stored name, with the digest of each unique value object they set."""
+        stored = self.query_names.stored_values(self.query._stored_form_values(values))
+        return {**stored, **dao_write.unique_digests(self, values)}
 
     def delete_all(self, criteria: Q | None = None) -> int:
         """Delete every row that matches ``criteria``, or every row when it is ``None``.
@@ -776,6 +790,11 @@ class DAO:
         Raises:
             KeyError: A name in ``criteria``, ``claim_fields``, ``order_by`` or
                 ``hold_back`` is no domain name of a stored attribute.
+            IncorrectUsageError: On a SQL database, ``claim_fields`` sets only
+                some columns of a unique value object field.
+            ValidationError: ``claim_fields`` sets every column of a unique
+                value object field, and one holds NaN or infinity. The call
+                then reads no row.
             ValidationError: A row's entity refuses ``claim_fields``, such as
                 a value object that misses a required attribute. That row is
                 unchanged. With the native claim no row is claimed. The
@@ -790,12 +809,17 @@ class DAO:
         for name in claim_fields:
             names.resolve(name)
         stored_hold_back = names.stored_hold_back(hold_back) if hold_back else None
+        claim_fields = {
+            name: _materialized(value) for name, value in claim_fields.items()
+        }
+        # The portable claim computes the digests again when it writes a row.
+        dao_write.unique_digests(self, claim_fields)
         if limit <= 0:
             return []
 
         if _uses_adapter_operation(self, DatabaseCapabilities.NATIVE_CLAIM):
             adapter = cast(NativeClaimPort, self._adapter)
-            values = names.stored_values(self.query._stored_form_values(claim_fields))
+            values = self._stored_update(claim_fields)
             with self._write_scope() as session:
                 return adapter.claim(
                     session,

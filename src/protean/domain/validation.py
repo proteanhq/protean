@@ -8,7 +8,11 @@ from typing import TYPE_CHECKING, Any, get_args
 from uuid import UUID
 
 from protean.core.aggregate import refuse_unique_fields_under_event_sourcing
-from protean.core.database_model import stored_name_pairs
+from protean.core.database_model import (
+    digest_column_name,
+    stored_name_pairs,
+    unique_value_object_fields,
+)
 from protean.core.index import (
     refuse_unbounded_key_strings,
     refuse_unique_indexes_under_event_sourcing,
@@ -1123,7 +1127,8 @@ def _refuse_stored_column_clash(element_cls: type) -> None:
     """Raise when a value object field stores a column that another field stores.
 
     Two fields of one value object that store one column also raise, and so
-    does a column named after an internal field such as ``_version``.
+    does a column named after an internal field such as ``_version``. So does a
+    column that takes the name of a unique value object field's digest column.
 
     Raises:
         IncorrectUsageError: Naming the column and both fields.
@@ -1138,6 +1143,17 @@ def _refuse_stored_column_clash(element_cls: type) -> None:
             other = owners.setdefault(column, owner)
             if other != owner:
                 _refuse_shared_column(element_cls, column, other, owner, embedded)
+    for field_name in unique_value_object_fields(element_cls):
+        column = digest_column_name(field_name)
+        if column in owners:
+            other_field, inner_name = owners[column]
+            path = f"{other_field}.{inner_name}" if inner_name else other_field
+            raise IncorrectUsageError(
+                f"Field `{path}` of `{element_cls.__name__}` stores a column "
+                f"named `{column}`, the name of the database key of the unique "
+                f"value object field `{field_name}`. Rename one of the fields, "
+                f"or change the column name with `referenced_as`."
+            )
 
 
 def _stored_by(field_obj: Any, is_embedded: bool) -> list[tuple[str, str | None]]:

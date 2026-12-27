@@ -15,6 +15,7 @@ from protean.exceptions import (
 from protean.fields.association import _ReferenceField
 from protean.fields.embedded import ValueObject, stored_columns
 from protean.fields.resolved import identity_value, serialize_custom_value
+from protean.fields.unique_value import refusing_non_finite, unique_digest
 from protean.utils import (
     DomainObjects,
     _check_part_of_kind,
@@ -376,6 +377,47 @@ def loads_empty_as_none(field_obj: Any) -> bool:
     if isinstance(field_obj, ValueObject):
         return True
     return type(None) in get_args(field_obj._python_type)
+
+
+def unique_value_object_fields(class_or_instance: Any) -> dict[str, Any]:
+    """Return the ``unique=True`` fields that embed one value object, keyed by name."""
+    return {
+        field_name: field_obj
+        for field_name, field_obj in value_object_fields(class_or_instance).items()
+        if field_obj.unique
+    }
+
+
+def digest_column_name(field_name: str) -> str:
+    """Return the name of the column that holds the digest of a unique value object field."""
+    return f"{field_name}_digest"
+
+
+def skips_unique_check(field_obj: Any, value: Any, columns: Mapping[str, Any]) -> bool:
+    """Return whether any number of rows can hold ``value`` in the unique value object field.
+
+    ``columns`` holds the column values of ``value``. The value is ``None``, or
+    loads as ``None`` because every column is empty.
+    """
+    return value is None or (
+        loads_empty_as_none(field_obj)
+        and all(column_value is None for column_value in columns.values())
+    )
+
+
+def value_object_digest(field_obj: Any, value: Any) -> str | None:
+    """Return the digest a SQL database stores for ``value`` of a unique value object field.
+
+    It is ``None`` when ``skips_unique_check`` holds.
+
+    Raises:
+        ValidationError: ``value`` holds NaN or infinity. The error is keyed by
+            the field's name.
+    """
+    if skips_unique_check(field_obj, value, value_object_to_columns(field_obj, value)):
+        return None
+    with refusing_non_finite(field_obj.field_name):
+        return unique_digest(value)
 
 
 def check_target_takes_database_model(
