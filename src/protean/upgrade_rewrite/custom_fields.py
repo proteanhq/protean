@@ -94,7 +94,10 @@ class CustomType:
         return self.path in {"int", "str", "uuid.UUID"}
 
     def takes(self, option: str) -> bool:
-        """Return whether a field of the type can declare ``option``."""
+        """Return whether the kind of the type allows ``option``.
+
+        An embedded value object refuses more options, which the caller checks.
+        """
         if option == "transitions":
             return self.enum is not None
         if option in _BOUNDS and self.needs_functions:

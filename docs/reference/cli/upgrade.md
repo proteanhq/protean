@@ -665,7 +665,7 @@ The type in the first argument decides what else the pass reports:
 | First argument | Result |
 |----------------|--------|
 | `int`, `float`, `str`, `bool`, `bytes`, `decimal.Decimal`, `uuid.UUID`, or `date`, `datetime`, `time` or `timedelta` from `datetime` | A plain field. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
-| An Enum class of the project | A field that holds the Enum member, as the old field did. The class raises when the Enum's values are not all `str` or all `int`, and no finding marks it. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
+| An Enum class of the project | A field that holds the Enum member, as the old field did. The class raises when the Enum's values are not all `str` or all `int`, and no finding reports that error. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
 | A value object of the project | An embedded value object. The finding `CUSTOM_VALUE_OBJECT_EMBEDDED` marks it, except on a command, an event or a query. A converter or serializer on it gives `CONVERTER_ON_LEGAL_TYPE`. |
 | An entity or an aggregate of the project | The call stays unchanged. |
 | Any other class of the project | A custom type, which needs a converter and a serializer. A missing one gives `CUSTOM_OPTION_MISSING`. |
@@ -692,7 +692,8 @@ creates it:
 The command does not check a named serializer function. The class also raises when
 that function has no return annotation, or has one that Protean cannot store. It
 raises when a bound, such as `min_value`, does not fit the return type. No finding
-marks these fields.
+reports these errors. Such a field gets `SERIALIZER_FORM_CHANGED`, which reports only
+the change in the stored value.
 
 ### Custom fields left unchanged
 
