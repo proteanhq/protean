@@ -128,6 +128,7 @@ def test_a_child_added_back_keeps_its_enclosed_entities(order, sequence):
 
 @pytest.mark.database
 @pytest.mark.transactional
+@pytest.mark.usefixtures("db")
 @both_sequences
 def test_a_child_added_back_keeps_its_enclosed_entities_on_database(order, sequence):
     sequence(order, order.add_lines)
