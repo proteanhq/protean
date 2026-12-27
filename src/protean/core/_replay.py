@@ -3,6 +3,7 @@
 import warnings
 import weakref
 from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Set as AbstractSet
 from typing import TYPE_CHECKING, Annotated, Any, cast
 
 from pydantic import BaseModel, create_model, field_validator
@@ -12,6 +13,7 @@ from protean.exceptions import ValidationError
 from protean.fields import HasMany, HasOne, Reference
 from protean.fields.association import Association
 from protean.fields.basic import ValueObjectList
+from protean.fields.canonical_json import canonical_json
 from protean.fields.child import child_rules
 from protean.fields.resolved import ResolvedField, json_form
 from protean.fields.spec import FieldSpec, time_role_fields
@@ -251,16 +253,7 @@ def rebuild_values(entity: "BaseEntity") -> dict[str, Any]:
     leaves out or writes in another form is written with its own ``to_dict()``.
     """
     values = entity.to_dict()
-    _add_links(entity, values, parent_link=None)
-    for name, declared in declared_fields(entity).items():
-        # The constructor gives an absent ``ValueObjectList`` ``None`` and turns a
-        # given ``None`` into the field's default.
-        if (
-            isinstance(declared, ValueObjectList)
-            and declared.default is not None
-            and values.get(name, ...) is None
-        ):
-            del values[name]
+    _complete_values(entity, values, parent_link=None)
     return values
 
 
@@ -304,6 +297,9 @@ def _build_subclass_items(nested: _Nested, held: Any, written: Any) -> Any:
         return _build_subclass_item(nested, held, written)
     if not isinstance(held, Collection) or len(held) != len(written):
         return written
+    if isinstance(held, AbstractSet):
+        # ``json_form()`` writes the items of a set in this order.
+        held = sorted(held, key=lambda item: canonical_json(json_form(item)))
     if isinstance(held, Mapping):
         pairs = zip(held.values(), written.items(), strict=True)
         return {
@@ -316,19 +312,39 @@ def _build_subclass_items(nested: _Nested, held: Any, written: Any) -> Any:
 
 
 def _build_subclass_item(nested: _Nested, held: Any, written: Any) -> Any:
+    if nested.inner is not None:
+        return _build_subclass_items(nested.inner, held, written)
     if not (isinstance(held, nested.target) and isinstance(written, dict)):
         return written
     if type(held) is nested.target:
         return _build_subclass_values(held, written)
     # A ``ValueObject`` descriptor writes only the fields of its own class.
-    values = _build_subclass_values(held, {**cast(Any, held).to_dict(), **written})
-    return build_from_dict(type(held), values, rebuild=True)
+    values = {**cast(Any, held).to_dict(), **written}
+    _drop_unset_lists(held, values)
+    return build_from_dict(
+        type(held), _build_subclass_values(held, values), rebuild=True
+    )
 
 
-def _add_links(
+def _drop_unset_lists(element: Any, values: dict[str, Any]) -> None:
+    """Remove each ``ValueObjectList`` of ``element`` that holds ``None`` and has a default."""
+    for name, declared in declared_fields(element).items():
+        # The constructor gives an absent ``ValueObjectList`` ``None`` and turns a
+        # given ``None`` into the field's default.
+        if (
+            isinstance(declared, ValueObjectList)
+            and declared.default is not None
+            and values.get(name, ...) is None
+        ):
+            del values[name]
+
+
+def _complete_values(
     entity: "BaseEntity", values: dict[str, Any], parent_link: str | None
 ) -> None:
+    """Add the links of ``entity`` and its children to ``values``, and drop their unset lists."""
     values.update(_links(entity, parent_link))
+    _drop_unset_lists(entity, values)
     for name, field_obj in association_fields(entity).items():
         descriptor = cast(Association, field_obj)
         link_to_entity = descriptor._linked_attribute(type(entity))
@@ -338,10 +354,10 @@ def _add_links(
             if held:
                 values[name] = children
             for child, child_values in zip(held, children, strict=True):
-                _add_links(child, child_values, link_to_entity)
+                _complete_values(child, child_values, link_to_entity)
         elif held is not None:
             [values[name]] = _written_children([held], [values.get(name)])
-            _add_links(held, values[name], link_to_entity)
+            _complete_values(held, values[name], link_to_entity)
 
 
 def _links(entity: "BaseEntity", parent_link: str | None) -> dict[str, Any]:

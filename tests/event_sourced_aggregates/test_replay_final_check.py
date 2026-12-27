@@ -702,6 +702,14 @@ class TimedStep(Step, part_of="Route"):
     minutes: int = 5
 
 
+def _mixed_places() -> set[Place]:
+    """Return enough places that the set's order differs from the order of their JSON text."""
+    names = [f"city-{number}" for number in range(10)]
+    return {Place(city=name) for name in names} | {
+        PlaceAbroad(city=name, country="IN") for name in names
+    }
+
+
 class RoutePlanned(Event, part_of="Route"):
     route_id = Identifier(required=True)
 
@@ -712,6 +720,8 @@ class Route(Aggregate, event_sourced=True):
     trip: Trip | None = None
     stops: list[Place] = field(default_factory=list)
     named: dict[str, Place] = field(default_factory=dict)
+    visited: set[Place] = field(default_factory=set)
+    legs = List(content_type=List(content_type=ValueObjectField(Place)))
     steps = HasMany(Step)
     last = HasOne(Step)
 
@@ -724,6 +734,8 @@ class Route(Aggregate, event_sourced=True):
         self.trip = Trip(start=abroad)
         self.stops = [Place(city="Goa"), abroad]
         self.named = {"home": abroad}
+        self.visited = _mixed_places()
+        self.legs = [[Place(city="Goa"), abroad], []]
         self.add_steps(Step(id="s-1", name="walk"))
         self.add_steps(TimedStep(id="s-2", name="ride"))
         self.last = TimedStep(id="s-3", name="rest")
@@ -758,6 +770,11 @@ class TestObjectsOfASubclass:
         assert loaded.trip.start.to_dict() == abroad
         assert [type(stop) for stop in loaded.stops] == [Place, PlaceAbroad]
         assert loaded.named["home"].country == "IN"
+        assert loaded.visited == _mixed_places()
+        assert [[type(stop) for stop in leg] for leg in loaded.legs] == [
+            [Place, PlaceAbroad],
+            [],
+        ]
         assert [type(step) for step in loaded.steps] == [Step, TimedStep]
         assert loaded.last.minutes == 5
 
@@ -767,8 +784,9 @@ class TestObjectsOfASubclass:
             (lambda route: (route.steps[1], "minutes"), "minutes"),
             (lambda route: (route.last, "minutes"), "last.minutes"),
             (lambda route: (route.target, "country"), "target.country"),
+            (lambda route: (route.legs[0][1], "country"), "country"),
         ],
-        ids=["child in a list", "single child", "value object"],
+        ids=["child in a list", "single child", "value object", "nested list"],
     )
     def test_a_value_that_the_subclass_refuses_raises(self, monkeypatch, read, key):
         handler_key = next(iter(Route._projections))

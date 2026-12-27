@@ -591,11 +591,36 @@ class Item(Entity, part_of="Parcel"):
 
 class Gift(Entity, part_of="Parcel"):
     name: str
+    stops = ValueObjectList(
+        content_type=ValueObjectField(Stop), default=[Stop(city="Goa")]
+    )
+
+    @invariant.post
+    def has_no_stops(self):
+        if self.stops:
+            raise ValidationError({"stops": ["must be unset"]})
+
+
+class Card(Entity, part_of="Parcel"):
+    text: str
+    stops = ValueObjectList(
+        content_type=ValueObjectField(Stop), default=[Stop(city="Goa")]
+    )
+
+    @invariant.post
+    def has_no_stops(self):
+        if self.stops:
+            raise ValidationError({"stops": ["must be unset"]})
+
+
+class SignedCard(Card, part_of="Parcel"):
+    """A subclass with no field of its own, so its snapshot loads as a ``Card``."""
 
 
 class Parcel(Aggregate, event_sourced=True):
     items = HasMany(Item)
     first: Gift | None = None
+    cards = HasMany(Card)
     stops = ValueObjectList(
         content_type=ValueObjectField(Stop), default=[Stop(city="Pune")]
     )
@@ -610,12 +635,14 @@ class Parcel(Aggregate, event_sourced=True):
         self.id = event.parcel_id
         self.add_items(Item(id="i-1", name="Pen", parcel_id=event.parcel_id))
         self.first = Gift(id="g-1", name="Ink")
+        self.add_cards(Card(id="d-1", text="Hello"))
+        self.add_cards(SignedCard(id="d-2", text="Bye"))
 
 
 class TestValuesThatToDictWritesInAnotherForm:
     @pytest.fixture(autouse=True)
     def parcel(self, test_domain):
-        for element in (Parcel, Item, Gift, Stop, ParcelSent):
+        for element in (Parcel, Item, Gift, Card, SignedCard, Stop, ParcelSent):
             test_domain.register(element)
         test_domain.init(traverse=False)
 
@@ -644,6 +671,11 @@ class TestValuesThatToDictWritesInAnotherForm:
 
         assert replayed.stops is None
         assert restored.stops is None
+
+    def test_an_unset_value_object_list_of_a_child_stays_unset(self, test_domain):
+        for parcel in self._load_twice(test_domain):
+            assert parcel.first.stops is None
+            assert [card.stops for card in parcel.cards] == [None, None]
 
     @pytest.mark.parametrize("names_children", [True, False])
     def test_an_override_without_the_children_loses_none(
