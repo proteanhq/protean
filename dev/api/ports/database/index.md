@@ -1174,7 +1174,7 @@ stored_names() -> dict[str, str]
 
 Return the stored name of each attribute the model stores, keyed by domain name.
 
-A field is keyed by its name, a `Reference` link by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `referenced_as`, or `via` on the parent's field, names it otherwise. A second link to the same parent is keyed by its own name. `_version` has no entry.
+A field is keyed by its name, a `Reference` link by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `referenced_as`, or `via` on the parent's field, names it otherwise. A `Reference` that holds more than one link keys each by the link's own name. A `via` link that the child declares as a field is keyed by that field's name. `_version` has no entry.
 
 Source code in `src/protean/port/database.py`
 
@@ -1188,8 +1188,9 @@ def stored_names(cls) -> dict[str, str]:
     `<field>_<linked attribute>`, such as `order_id`, and a value object's
     attribute by `<field>__<attribute>`. A link keeps that key when
     `referenced_as`, or `via` on the parent's field, names it otherwise. A
-    second link to the same parent is keyed by its own name. `_version`
-    has no entry.
+    `Reference` that holds more than one link keys each by the link's own
+    name. A `via` link that the child declares as a field is keyed by that
+    field's name. `_version` has no entry.
     """
 ```
 

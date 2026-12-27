@@ -5035,9 +5035,13 @@ and <code>CustomerWriteModel</code> on PostgreSQL. The aggregate is not written 
 <li>Registration raises <code>IncorrectUsageError</code> when a model renames an attribute
   and leaves <code>database_type</code> unset.</li>
 <li>Registration raises <code>IncorrectUsageError</code> when a model renames a field that
-  sets <code>referenced_as</code> or a link that <code>via</code> names, gives two attributes one
-  stored name, or renames an attribute to an empty name. <code>domain.init()</code> runs
-  the check again once each child entity has its links.</li>
+  sets <code>referenced_as</code>, gives two attributes one stored name, or renames an
+  attribute to an empty name. It also raises when a model renames the only link
+  of a <code>Reference</code>, if Protean added that link under a name other than
+  <code>&lt;reference&gt;_&lt;linked attribute&gt;</code>. An annotated child field with
+  <code>field(via="writer_uuid")</code> adds such a link. <code>domain.init()</code> runs the check
+  again once each child entity has its links. A model can rename a <code>via</code> field
+  that the child declares.</li>
 <li>Registration raises <code>IncorrectUsageError</code> when a model renames a field that
   stores no attribute of its own name: a <code>HasMany</code>, <code>HasOne</code> or <code>Reference</code>
   field, or a value object field. Rename the attribute the field stores, such

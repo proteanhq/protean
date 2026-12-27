@@ -36,7 +36,7 @@ class Customer(Aggregate):
 
 ### Reference fields
 
-Each `Reference` produces a shadow field, the foreign key:
+A `Reference` stores its link, the foreign key, in a shadow field. The link of a child can also be a field that the child declares, as described below for `via`.
 
 ```
 from protean.fields import Reference, String
@@ -55,7 +55,9 @@ class LineItem(Entity, part_of="Order"):
 
 - `order_id` (stores the referenced Order's identifier value)
 
-A child entity that more than one annotated field of its parent holds stores one link per annotated field. A field with no `via` keeps the default link, such as `order_id`, and each other field names its link with `via`. The parent `Reference` holds each link. Two `HasMany` or `HasOne` fields that hold one child type share one link. When the `Reference` holds more than one link, a query names each link by its own name, such as `lead_id` and `backup_id`.
+A child entity that more than one field of its parent holds stores one link per link name. A field with no `via` keeps the default link, such as `order_id`, and each other field names its link with `via`. The parent `Reference` holds each link. Two `HasMany` or `HasOne` fields that name the same link share it. When the `Reference` holds more than one link, a query names each link by its own name, such as `lead_id` and `backup_id`.
+
+With `posts = HasMany("Post", via="writer_uuid")`, `Post` declares `writer_uuid` as a field of its own, and the link has no shadow field. `attributes()` returns the declared field for the link, so its column keeps the declared type, length and constraints. With the annotation `posts: list[Post] = field(via="writer_uuid")`, Protean adds `writer_uuid` to `Post`. If `Post` declares it too, Protean raises `IncorrectUsageError`.
 
 If the target aggregate uses a custom identifier (e.g., `email` with `identifier=True`), the shadow field name of a `Reference`, `HasMany` or `HasOne` field reflects it: `order_email` instead of `order_id`. A child entity annotation keeps `order_id`, the `<parent>_id` name.
 
@@ -108,7 +110,7 @@ ______________________________________________________________________
 
 ## Where shadow fields live
 
-Shadow fields are not Pydantic model fields. `model_fields`, `model_dump()` and `model_json_schema()` leave them out. `to_dict()` serializes a value object as a nested dict.
+Shadow fields are not Pydantic model fields. `model_fields`, `model_dump()` and `model_json_schema()` leave them out. `to_dict()` serializes a value object as a nested dict. A `via` link that the child declares is a model field, so each of these methods includes it.
 
 ### Value object columns
 

@@ -77,6 +77,7 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
     )
     descriptor_kwargs = values.descriptor_kwargs
     shadow_kwargs = values.shadow_kwargs
+    values.kwargs.update(_declared_link_values(entity_cls, descriptor_kwargs))
 
     collected_errors: dict[str, list[str]] = {}
     collected_codes: list[str] = []

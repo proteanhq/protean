@@ -3796,7 +3796,8 @@ names a column of the parent entity's table:</p>
 <li><code>billing_address_zip_code</code></li>
 </ul>
 <h3 id="reference-fields">Reference fields</h3>
-<p>Each <code>Reference</code> produces a shadow field, the foreign key:</p>
+<p>A <code>Reference</code> stores its link, the foreign key, in a shadow field. The link of a
+child can also be a field that the child declares, as described below for <code>via</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Reference</span><span class="p">,</span> <span class="n">String</span>
 
 
@@ -3812,12 +3813,19 @@ names a column of the parent entity's table:</p>
 <ul>
 <li><code>order_id</code> (stores the referenced Order's identifier value)</li>
 </ul>
-<p>A child entity that more than one annotated field of its parent holds stores
-one link per annotated field. A field with no <code>via</code> keeps the default link,
-such as <code>order_id</code>, and each other field names its link with <code>via</code>. The parent
-<code>Reference</code> holds each link. Two <code>HasMany</code> or <code>HasOne</code> fields that hold one
-child type share one link. When the <code>Reference</code> holds more than one link, a query
-names each link by its own name, such as <code>lead_id</code> and <code>backup_id</code>.</p>
+<p>A child entity that more than one field of its parent holds stores one link
+per link name. A field with no <code>via</code> keeps the default link, such as
+<code>order_id</code>, and each other field names its link with <code>via</code>. The parent
+<code>Reference</code> holds each link. Two <code>HasMany</code> or <code>HasOne</code> fields that name the same
+link share it. When the <code>Reference</code> holds more than one link, a query names each
+link by its own name, such as <code>lead_id</code> and <code>backup_id</code>.</p>
+<p>With <code>posts = HasMany("Post", via="writer_uuid")</code>, <code>Post</code> declares
+<code>writer_uuid</code> as a field of its own, and the link has no shadow field.
+<code>attributes()</code> returns the declared field for the link, so its column keeps the
+declared type, length and constraints.
+With the annotation <code>posts: list[Post] = field(via="writer_uuid")</code>, Protean adds
+<code>writer_uuid</code> to <code>Post</code>. If <code>Post</code> declares it too, Protean raises
+<code>IncorrectUsageError</code>.</p>
 <p>If the target aggregate uses a custom identifier (e.g., <code>email</code> with
 <code>identifier=True</code>), the shadow field name of a <code>Reference</code>, <code>HasMany</code> or
 <code>HasOne</code> field reflects it: <code>order_email</code> instead of <code>order_id</code>. A child
@@ -3879,7 +3887,8 @@ the shadow fields become <code>addr_street</code> and <code>addr_city</code>.</p
 <h2 id="where-shadow-fields-live">Where shadow fields live</h2>
 <p>Shadow fields are not Pydantic model fields. <code>model_fields</code>, <code>model_dump()</code>
 and <code>model_json_schema()</code> leave them out. <code>to_dict()</code> serializes a value
-object as a nested dict.</p>
+object as a nested dict. A <code>via</code> link that the child declares is a model field,
+so each of these methods includes it.</p>
 <h3 id="value-object-columns">Value object columns</h3>
 <p>A value object field takes a value object or a dict of its fields. The
 element has no attribute for a column name:</p>

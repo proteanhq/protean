@@ -1022,7 +1022,7 @@ A unique identifier that distinguishes one entity or aggregate instance from all
 
 ### Shadow Field
 
-A hidden field automatically created alongside a `Reference` association field. The shadow field stores the actual identifier value (the foreign key) linking a child entity to its parent aggregate. Shadow fields are named with a `_id` suffix by convention.
+A field that Protean adds to store the identifier (the foreign key) of a `Reference`, such as `order_id` for the `order` of a child entity. When the child declares the field that `via` names, the `Reference` stores the identifier in that declared field, and that link has no shadow field.
 
 [Learn more →](https://docs.proteanhq.com/dev/guides/domain-definition/relationships/index.md) | **See also**: [Association Field](#association-field), [Identity](#identity)
 
@@ -4067,7 +4067,7 @@ ______________________________________________________________________
 - Each name a model declares must be a field of the aggregate or a stored attribute, such as `shipping_address_city` or `order_id`. Any other name raises `IncorrectUsageError`.
 - A model can have fewer fields than the aggregate (partial mapping).
 - Registration raises `IncorrectUsageError` when a model renames an attribute and leaves `database_type` unset.
-- Registration raises `IncorrectUsageError` when a model renames a field that sets `referenced_as` or a link that `via` names, gives two attributes one stored name, or renames an attribute to an empty name. `domain.init()` runs the check again once each child entity has its links.
+- Registration raises `IncorrectUsageError` when a model renames a field that sets `referenced_as`, gives two attributes one stored name, or renames an attribute to an empty name. It also raises when a model renames the only link of a `Reference`, if Protean added that link under a name other than `<reference>_<linked attribute>`. An annotated child field with `field(via="writer_uuid")` adds such a link. `domain.init()` runs the check again once each child entity has its links. A model can rename a `via` field that the child declares.
 - Registration raises `IncorrectUsageError` when a model renames a field that stores no attribute of its own name: a `HasMany`, `HasOne` or `Reference` field, or a value object field. Rename the attribute the field stores, such as `order_id` or `shipping_address_city`.
 - Registration raises `IncorrectUsageError` when a model for an aggregate renames an attribute to the name the adapter stores `_version` under: `_version` on SQLAlchemy and memory, `entity_version` on Elasticsearch. An entity or a projection stores no `_version`, so the check skips its model.
 - Registration raises `IncorrectUsageError` when an Elasticsearch model renames an attribute to the name of an Elasticsearch metadata field, such as `_version`, `_id` or `_source`.
@@ -16524,7 +16524,7 @@ A `Reference` to the parent has to carry the parent's name and hold the link tha
 
 ### Shadow Fields
 
-Reference fields automatically create shadow fields (foreign key attributes) that store the actual identifier values:
+A `Reference` stores the parent's identifier in a foreign key attribute. Protean adds this attribute as a shadow field, unless the child declares the field that [`via`](#the-via-parameter) names. `Comment` declares no such field, so it gets a shadow field:
 
 - `Reference` field: `comment.post` → Contains the Post object
 - Shadow field: `comment.post_id` → Contains the Post's ID value
@@ -16548,7 +16548,9 @@ class Review(Entity, part_of=Product):
     reviewed_sku: String()  # Custom foreign key field
 ```
 
-Without `via`, the foreign key would be `product_sku`: the aggregate name joined to its identifier field, `sku`. With `via="reviewed_sku"`, Protean stores the product's `sku` in `reviewed_sku` and loads a product's reviews by that field. It still adds the default `product_sku` field to `Review` and fills it with the same value.
+Without `via`, the foreign key would be `product_sku`: the aggregate name joined to its identifier field, `sku`. With `via="reviewed_sku"`, Protean stores the product's `sku` in `reviewed_sku` and loads a product's reviews by that field. `Review` declares `reviewed_sku` and gets no `product_sku` field. The `review.product` reference reads `reviewed_sku`, so a new value in it links the review to another product.
+
+Two fields of one aggregate can hold the same child type. Give one of them a `via`, so that each field has its own link. A new review stores the product's `sku` in the link of the field you add it to.
 
 ### The `referenced_as` Parameter
 
@@ -49675,7 +49677,7 @@ class Customer(Aggregate):
 
 ### Reference fields
 
-Each `Reference` produces a shadow field, the foreign key:
+A `Reference` stores its link, the foreign key, in a shadow field. The link of a child can also be a field that the child declares, as described below for `via`.
 
 ```
 from protean.fields import Reference, String
@@ -49694,7 +49696,9 @@ class LineItem(Entity, part_of="Order"):
 
 - `order_id` (stores the referenced Order's identifier value)
 
-A child entity that more than one annotated field of its parent holds stores one link per annotated field. A field with no `via` keeps the default link, such as `order_id`, and each other field names its link with `via`. The parent `Reference` holds each link. Two `HasMany` or `HasOne` fields that hold one child type share one link. When the `Reference` holds more than one link, a query names each link by its own name, such as `lead_id` and `backup_id`.
+A child entity that more than one field of its parent holds stores one link per link name. A field with no `via` keeps the default link, such as `order_id`, and each other field names its link with `via`. The parent `Reference` holds each link. Two `HasMany` or `HasOne` fields that name the same link share it. When the `Reference` holds more than one link, a query names each link by its own name, such as `lead_id` and `backup_id`.
+
+With `posts = HasMany("Post", via="writer_uuid")`, `Post` declares `writer_uuid` as a field of its own, and the link has no shadow field. `attributes()` returns the declared field for the link, so its column keeps the declared type, length and constraints. With the annotation `posts: list[Post] = field(via="writer_uuid")`, Protean adds `writer_uuid` to `Post`. If `Post` declares it too, Protean raises `IncorrectUsageError`.
 
 If the target aggregate uses a custom identifier (e.g., `email` with `identifier=True`), the shadow field name of a `Reference`, `HasMany` or `HasOne` field reflects it: `order_email` instead of `order_id`. A child entity annotation keeps `order_id`, the `<parent>_id` name.
 
@@ -49747,7 +49751,7 @@ ______________________________________________________________________
 
 ## Where shadow fields live
 
-Shadow fields are not Pydantic model fields. `model_fields`, `model_dump()` and `model_json_schema()` leave them out. `to_dict()` serializes a value object as a nested dict.
+Shadow fields are not Pydantic model fields. `model_fields`, `model_dump()` and `model_json_schema()` leave them out. `to_dict()` serializes a value object as a nested dict. A `via` link that the child declares is a model field, so each of these methods includes it.
 
 ### Value object columns
 
@@ -73881,7 +73885,7 @@ Event handlers carry an optional `sequential_by` too, with the same meaning and 
 
 `application_services`, `repositories`, and `database_models` carry base attributes plus `part_of`. Database models additionally carry `element`. They carry `database` and `schema_name` only when the model sets them. `element` is the FQN of the aggregate or entity that the model stores, and `part_of` is the FQN of the cluster's aggregate. A database model that declares `Index.from_sql` entries carries an `indexes` list. Each entry holds `raw: true`, `dialect` and `ddl`, and `name` when the declaration gives one. The aggregate, entity and projection entries list only portable indexes.
 
-A database model whose stored names differ from the defaults carries a `stored_names` map. Each key is a domain name, such as `name` or `address__street`, and each value is the stored name. The map holds only the names that differ from the defaults, sorted by key, such as `{"name": "full_name"}`. A rename in the model or a `referenced_as` can give such a name. The default name of the link to a parent is `<parent>_<identifier>`, such as `order_id`. A child field declared by annotation, when no other field holds the child, gives the link another name in two cases:
+A database model whose stored names differ from the defaults carries a `stored_names` map. Each key is a domain name, such as `name` or `address__street`, and each value is the stored name. The map holds only the names that differ from the defaults, sorted by key, such as `{"name": "full_name"}`. A rename in the model or a `referenced_as` can give such a name. The default name of the link to a parent is `<parent>_<identifier>`, such as `order_id`. With `items = HasMany(Item, via="parent_ref")`, `Item` declares `parent_ref`, and the key and the default name of the link are both `parent_ref`. A child field declared by annotation, when no other field holds the child, gives the link another name in two cases:
 
 - The field sets `via` to another name. `items: list[Item] = field(via="parent_ref")` gives `{"order_id": "parent_ref"}` on the model of `Item`.
 - The field sets no `via`, and the parent's identifier is not `id`. An `Order` with the identifier `order_code` gives `{"order_order_code": "order_id"}`.
@@ -84463,10 +84467,11 @@ The IR records a field's `referenced_as` in the `stored_names` map of a database
 
 Protean adds a `Reference` field to a child entity for its parent. The link of that field is stored under one of these names, unless a database model renames it:
 
-- With `items = HasMany(Item)`, the name is `<parent>_<identifier>`, such as `order_code`. A `via` does not change it.
+- With `items = HasMany(Item)`, the name is `<parent>_<identifier>`, such as `order_code`.
+- With `items = HasMany(Item, via="parent_ref")`, the name is `parent_ref`, a field that `Item` declares.
 - With `items: list[Item]` as the only field that holds the child, the name is the field's `via`. With no `via`, it is `<parent>_id`, such as `order_id`.
 
-The check reads the name only from a database model of the child. When neither IR has a database model for the child, the check reports no change to the link. The IR also records a `via` on the parent's field, and `ir diff` lists a changed `via` as a changed attribute that is neither safe nor breaking. When only one IR has a model, the check compares it with the name `<parent>_<identifier>`. It can then report a break although the column stays the same.
+The check reads the name only from a database model of the child. When neither IR has a database model for the child, the check reports no change to the link of the `Reference`. A `via` field that `Item` declares is also a field of `Item`, so a rename of it follows the rows above for a renamed field. The IR also records a `via` on the parent's field, and `ir diff` lists a changed `via` as a changed attribute that is neither safe nor breaking. When only one IR has a model, the check compares it with the name `<parent>_<identifier>`. The check uses the same name for a link that is a declared `via` field, because the IR records no stored name for that link. In both cases, it can report a break although the column stays the same. For a declared `via` field, it can also report no break although the link moves to another column.
 
 A new stored name does not change an Avro schema, which holds the field's own name. So `stored_name_changed` lowers the Avro verdict only when the field is also renamed. The verdict then follows the rename. When fields swap names, `stored_name_changed` does not lower the verdict.
 
@@ -87437,7 +87442,7 @@ A child sits in one field of its parent, once. When a list given to the construc
 
 ### Link to the parent
 
-Protean adds a `Reference` to the child named after the parent, such as `order`. The link field on the child is `<parent>_id`, such as `order_id`, whatever the parent's identifier field is called. `via` replaces that name. The `HasOne` and `HasMany` descriptors keep the name `<parent>_<identifier>`, such as `book_isbn` for a `Book` whose identifier is `isbn`.
+Protean adds a `Reference` to the child named after the parent, such as `order`. The link field on the child is `<parent>_id`, such as `order_id`, whatever the parent's identifier field is called. `via` replaces that name. With no `via`, the `HasOne` and `HasMany` descriptors use the name `<parent>_<identifier>`, such as `book_isbn` for a `Book` whose identifier is `isbn`.
 
 The parent raises `IncorrectUsageError` when the child declares any of these:
 
@@ -87472,7 +87477,9 @@ class Comment(Entity, part_of=Post):
 
 ### Shadow Fields
 
-A `Reference` field stores the identifier in a shadow field, a foreign key attribute. The shadow field is named `<field_name>_<id_field>`, such as `post_id`. For a child entity annotation, the shadow field is `<parent>_id` or the `via` name.
+A `Reference` field stores the identifier in its link, a foreign key attribute. Protean adds the link as a shadow field named `<field_name>_<id_field>`, such as `post_id`. For a child entity annotation with no `via`, the shadow field is `<parent>_id`.
+
+When one field of the parent holds the child and sets `via`, the `via` field is the link. The `via` name is a shadow field when Protean adds it, and a declared field when the child declares it. When several fields of the parent hold the child, the `Reference` has one link per link name.
 
 ```
 In [1]: from protean.utils.reflection import attributes
@@ -87515,7 +87522,24 @@ class Review(Entity, part_of=Product):
     product_sku: String()  # Custom foreign key field
 ```
 
-When the foreign key has to match a column name in an existing schema, use the `via` parameter. The value stored in the `via` field is still the parent's identifier, and Protean still adds the default `<aggregate_name>_<identifier_name>` field (`product_id` here) next to it.
+When the foreign key has to match a column name in an existing schema, use the `via` parameter. The `via` field stores the parent's identifier. When no other field of the parent holds the child, the child's `Reference` to its parent reads and writes the `via` field. The child gets no `<aggregate_name>_<identifier_name>` field (`product_id` here) unless another field of the same parent links through that name.
+
+The child of a `HasMany` or `HasOne` field declares the `via` field, and the declared options apply to it. The child can instead declare a `Reference` named after the parent that sets [`referenced_as`](#custom-shadow-field-names) to the `via` name. For a child entity annotation, Protean adds the `via` field, and a child that also declares it raises `IncorrectUsageError`. A parent object given to the child's constructor passes its identifier through the checks of a declared `via` field.
+
+When two fields of one parent hold the same child type through different links:
+
+- Adding a child to a field stores the parent's identifier in that field's link and clears the other link. Protean keeps the other link while the other field holds the child too.
+- Removing the child from a field clears that field's link.
+- In both cases, a link that the child declares as a field keeps its value when that field is [frozen](https://docs.proteanhq.com/dev/reference/fields/arguments/#frozen) or takes no `None`. A child that keeps the identifier of its parent in both links loads in both fields.
+- Assigning a parent object to the `Reference` writes one link. A child held through the other link then holds two identifiers and loads under both parents. To move the child, remove it from one parent and add it to the other.
+
+When both fields are annotations, assigning a parent object writes the link of the field declared first, even if that field sets `via`. When at least one field is a `HasMany` or `HasOne`, the assignment writes the link of the first match in this order:
+
+1. A `HasMany` or `HasOne` field with no `via`
+1. An annotated field with no `via`
+1. The `HasMany` or `HasOne` field declared first
+
+Assigning `None` to the `Reference`, or deleting it with `del`, clears each link that holds an identifier. Both raise `ValidationError` when one of those links is a declared field that is frozen or takes no `None`. They also raise when the link that a parent assignment writes is such a field. A refused change leaves every link as it was.
 
 # Container Fields
 
@@ -94160,6 +94184,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [Elasticsearch prefixes a database model's `schema_name`](#elasticsearch-prefixes-a-database-models-schema_name)
    - [A Unit of Work refuses the work of another domain](#a-unit-of-work-refuses-the-work-of-another-domain)
    - [A load checks every stored value](#a-load-checks-every-stored-value)
+   - [A child with `via` stores one link to its parent](#a-child-with-via-stores-one-link-to-its-parent)
 
 1. **Check the change tables.** Each row under [Changes](#changes) names what changed, the error or symptom you see, and the fix.
 
@@ -94218,6 +94243,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **Raw SQL indexes are declared on a database model**                                     | An `Index.from_sql(...)` entry in the `indexes` of an aggregate, entity or projection raises `IncorrectUsageError` at registration. A portable `Index(...)` on a database model raises the same error.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Move each `Index.from_sql(...)` entry to the `indexes` of the element's database model. Keep portable `Index(...)` entries on the element.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | **A loaded child links to the loaded parent object**                                     | A child loaded with its aggregate holds the loaded parent in its `Reference`, so `post.comments[0].post is post` is true. A change through `comment.post` changes `post`. A child invariant that reads a parent field runs on load.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Check code that changes a loaded child's parent link and expects the parent to stay as it was.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **A loaded `HasOne` child is unchanged**                                                 | Saving a loaded aggregate with no field change, no added or removed child and no raised event writes nothing and leaves `_version` as it was, also when it has a `HasOne` child.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Change a field on the aggregate before the save to advance `_version` or keep the version check. Change a field on the `HasOne` child to rewrite it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **A child with `via` stores one link to its parent**                                     | A child that declares the `via` field of a `HasMany` or `HasOne`, such as `writer_uuid`, no longer gets the default `<reference>_<identifier>` field, such as `writer_id`, unless another field of the same parent links through that name. With no `via`, a `HasMany` or `HasOne` field links through `<parent>_<identifier>`, and an annotated field such as `posts: list[Post]` links through `<parent>_id`. `attributes()` and the child's table leave the dropped field out. A query that names the dropped field raises `KeyError`. `post.writer_id` and `writer.filter_posts(writer_id=...)` raise `AttributeError`, and `Post(writer_id=...)` raises `ValidationError`. An `Index` that names it, or a database model that renames it, raises `IncorrectUsageError`. A SQLAlchemy model that declares it with no new name, such as `writer_id = sa.Column(sa.String)`, raises no error, and the table keeps a column that Protean never fills. When no other field of the parent holds the child, assigning `post.writer` writes `writer_uuid`. `Post(writer=writer)` raises `ValidationError` when the `via` field refuses the identifier. When two fields of one parent hold the child through different links, adding a child to one field clears its other link, unless the other field holds the child too or the link is a declared field that is frozen or takes no `None`. Assigning `None` to `post.writer` clears each link that holds an identifier. It raises `ValidationError` when one of those links, or the link that assigning a parent writes, is a declared field that is frozen or takes no `None`.                                                                                                                                                      | Read and filter on the `via` field. Remove the old field from indexes and database models. On a SQL database, drop the old column from the child's table, as in `ALTER TABLE post DROP COLUMN writer_id`. Keep the column when another field of the same parent links through it. In that case, a stored row can hold the identifier in both columns and load in both fields. Decide for each such row which field holds the child, because a child added through the `via` field and a child moved out of it look the same. Set the default column to `NULL` when the `via` field holds the child. Set the `via` column to `NULL` when the other field holds it. A `via` field that takes no `None` refuses that value on load, so change its type to accept `None` first.                                                                                              |
 | **Adding or removing a `HasMany` child advances the version**                            | A save of a state-stored aggregate that only adds or removes `HasMany` children, at any depth, now writes the aggregate's row and advances `_version`. It also refreshes the aggregate's `timestamp(on="save")` and `auto_now` fields. When two callers load the same aggregate and each adds or removes a child, the second save raises `ExpectedVersionError`. Before, both saves could be stored, and together break an invariant that each one passed. With `fact_events=True`, such a save now raises a fact event, also when the method raises an event of its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Command and event handlers retry the conflict by default. Elsewhere, load the aggregate again and repeat the change when `ExpectedVersionError` is raised. Check that consumers of the fact events accept the additional events.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **A projection's `order_by` option sorts its queries**                                   | A projection query with no `order_by()` call sorts by the projection's `order_by` option. `domain.init()` raises `IncorrectUsageError` for an `order_by` value that is not a tuple or list, or names no field a query can use. It also raises for an entry that names a value object, `List` or `Dict` field. On SQLAlchemy, rows with equal sort keys come back in an undefined order, so `offset()` pages can repeat or skip them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Remove the option, or call `order_by()` on a query that needs another order. Pass a tuple, such as `order_by=("n",)`, in place of a string. For a value object field, name one of its attributes by its path, such as `address__street`. Add the identifier as the last key, such as `order_by=("status", "id")`, to page through the rows in a stable order.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **An in-place change to a `List` or `Dict` field is saved**                              | On an aggregate or entity, an in-place change such as `order.tags.append("rush")` marks the entity changed, and the next save stores it. A change that breaks a field rule or an invariant raises `ValidationError`. A shallow copy of an entity that has joined an aggregate runs its invariants on such a change. Any other entity that has never joined an aggregate skips them. After construction, an in-place change inside an invariant runs the invariants again. An invariant that makes such a change on every run repeats until Python's recursion limit stops it. `type(order.tags) is list` returns `False`, because the field holds a subclass of `list` or `dict`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Wrap a series of changes that passes only as a whole in `atomic_change`. Move an in-place change out of an invariant into the method that changes the aggregate. Use `isinstance()` in place of `type(...) is list` or `type(...) is dict` checks on these fields.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -101791,7 +101817,7 @@ stored_names() -> dict[str, str]
 
 Return the stored name of each attribute the model stores, keyed by domain name.
 
-A field is keyed by its name, and a value object's attribute by `<field>__<attribute>`. A `Reference` that holds one link keys it by `<field>_<linked attribute>`, such as `order_id`, even when `referenced_as`, or `via` on the parent's field, names it otherwise. A `Reference` that holds more than one link keys each by the link's own name. `_version` has no entry. Each value is the rename the model declares in its adapter's form, else the field's `referenced_as`, else the attribute name. The method opens no connection.
+A field is keyed by its name, and a value object's attribute by `<field>__<attribute>`. A `Reference` that holds one link keys it by `<field>_<linked attribute>`, such as `order_id`, even when `referenced_as`, or `via` on the parent's field, names it otherwise. A `Reference` that holds more than one link keys each by the link's own name. A `via` link that the child declares as a field is keyed by that field's name. `_version` has no entry. Each value is the rename the model declares in its adapter's form, else the field's `referenced_as`, else the attribute name. The method opens no connection.
 
 | RAISES                | DESCRIPTION                                                                                                                               |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -101810,7 +101836,8 @@ def stored_names(cls) -> dict[str, str]:
     ``<field>_<linked attribute>``, such as ``order_id``, even when
     ``referenced_as``, or ``via`` on the parent's field, names it
     otherwise. A ``Reference`` that holds more than one link keys each by
-    the link's own name. ``_version`` has no entry.
+    the link's own name. A ``via`` link that the child declares as a field
+    is keyed by that field's name. ``_version`` has no entry.
     Each value is the rename the model declares in its adapter's form,
     else the field's ``referenced_as``, else the attribute name. The
     method opens no connection.
@@ -102608,6 +102635,7 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
     )
     descriptor_kwargs = values.descriptor_kwargs
     shadow_kwargs = values.shadow_kwargs
+    values.kwargs.update(_declared_link_values(entity_cls, descriptor_kwargs))
 
     collected_errors: dict[str, list[str]] = {}
     collected_codes: list[str] = []
@@ -108500,7 +108528,9 @@ Bases: `FieldCacheMixin`, `Field`
 
 A field that refers to another entity, the reverse side of an association.
 
-The entity also gets a shadow attribute that holds the referenced entity's identifier. Its name is `referenced_as` when set, else `<field>_<identifier field>`. Assigning an unsaved entity, whose identifier is `None`, raises `ValueError`. Assigning an object that is not an instance of the resolved `to_cls`, or passing one to the entity's constructor, raises `ValidationError`.
+The entity holds the referenced entity's identifier in an attribute named `referenced_as` when set, else `<field>_<identifier field>`. The attribute is a shadow attribute, or a field the entity declares when the `via` of a parent's `HasMany` or `HasOne` names it.
+
+Assigning an unsaved entity, whose identifier is `None`, raises `ValueError`. Assigning an object that is not an instance of the resolved `to_cls`, or passing one to the entity's constructor, raises `ValidationError`.
 
 | PARAMETER  | DESCRIPTION                                                   |
 | ---------- | ------------------------------------------------------------- |
@@ -108518,6 +108548,9 @@ def __init__(self, to_cls: "str | type", **kwargs: Any) -> None:
     #: The links to the same parent that other fields of the parent read,
     #: keyed by attribute name. Each holds the parent's identifier.
     self.extra_links: dict[str, _ReferenceField] = {}
+    #: The links the child class declares as fields of its own. Each keeps
+    #: its declared field, with its type, checks and column.
+    self._declared_links: set[str] = set()
 ```
 
 ### to_cls
@@ -108593,53 +108626,46 @@ def add_extra_link(self, owner_cls: type, name: str) -> None:
     """Add attribute ``name`` to ``owner_cls`` as a further link to the reference's target."""
     link = _ReferenceField(self)
     self.extra_links[name] = link
-    setattr(owner_cls, name, link)
-    link.__set_name__(owner_cls, name)
+    self._bind_link(owner_cls, name, link)
 ```
 
-### link_value
+### link_identifiers
 
 ```
-link_value(instance: Any) -> Any
+link_identifiers(instance: Any) -> list[Any]
 ```
 
-Return the identifier a read of the reference resolves, or `None` when no link holds one.
+Return each distinct identifier the links hold, in the order a read of the reference tries them.
 
 Source code in `src/protean/fields/association.py`
 
 ```
-def link_value(self, instance: Any) -> Any:
-    """Return the identifier a read of the reference resolves, or ``None`` when no link holds one."""
-    id_value = getattr(instance, self.get_attribute_name(), None)
-    # A child held by another field of the parent holds only that field's
-    # link.
-    for name in self.extra_links:
-        id_value = id_value or instance.__dict__.get(name)
-    return id_value
+def link_identifiers(self, instance: Any) -> list[Any]:
+    """Return each distinct identifier the links hold, in the order a read of the reference tries them."""
+    return self._identifiers_in(instance.__dict__)
 ```
 
 ### drop_parent_if_moved
 
 ```
-drop_parent_if_moved(instance: Any, before: Any) -> None
+drop_parent_if_moved(instance: Any, before: list[Any]) -> None
 ```
 
-Drop the linked object of `instance` when its link no longer holds `before`.
+Drop the linked object of `instance` when its links moved from `before`.
 
-The next read resolves the link again.
+`before` is what `link_identifiers` returned before the change. The object stays while a link holds its identifier and no new identifier comes ahead of it. The next read after a drop resolves the links again.
 
 Source code in `src/protean/fields/association.py`
 
 ```
-def drop_parent_if_moved(self, instance: Any, before: Any) -> None:
-    """Drop the linked object of ``instance`` when its link no longer holds ``before``.
+def drop_parent_if_moved(self, instance: Any, before: list[Any]) -> None:
+    """Drop the linked object of ``instance`` when its links moved from ``before``.
 
-    The next read resolves the link again.
+    ``before`` is what ``link_identifiers`` returned before the change. The
+    object stays while a link holds its identifier and no new identifier comes
+    ahead of it. The next read after a drop resolves the links again.
     """
-    # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
-    if str(self.link_value(instance)) != str(before):
-        instance.__dict__.pop(self.field_name, None)
-        self.delete_cached_value(instance)
+    self._drop_unless_first(instance, before, self.link_identifiers(instance))
 ```
 
 ### drop_stale_link
@@ -108660,32 +108686,39 @@ def drop_stale_link(self, instance: Any, id_value: Any) -> None:
 
     The next read resolves the link from ``id_value``.
     """
-    current = instance.__dict__.get(self.get_attribute_name())
-    self.drop_link_if_changed(instance, current, id_value)
+    name = self.get_attribute_name()
+    self.drop_link_if_changed(instance, name, instance.__dict__.get(name), id_value)
 ```
 
 ### drop_link_if_changed
 
 ```
-drop_link_if_changed(instance: Any, before: Any, after: Any) -> None
+drop_link_if_changed(instance: Any, name: str, before: Any, after: Any) -> None
 ```
 
-Drop the linked object of `instance` when its foreign key moved from `before` to `after`.
+Drop the linked object of `instance` when its link `name` moved from `before` to `after`.
 
-The next read resolves the link from the stored foreign key.
+With more than one link, the object stays while a link holds its identifier and no new identifier comes ahead of it. The next read after a drop resolves the links from the stored foreign keys.
 
 Source code in `src/protean/fields/association.py`
 
 ```
-def drop_link_if_changed(self, instance: Any, before: Any, after: Any) -> None:
-    """Drop the linked object of ``instance`` when its foreign key moved from ``before`` to ``after``.
+def drop_link_if_changed(
+    self, instance: Any, name: str, before: Any, after: Any
+) -> None:
+    """Drop the linked object of ``instance`` when its link ``name`` moved from ``before`` to ``after``.
 
-    The next read resolves the link from the stored foreign key.
+    With more than one link, the object stays while a link holds its identifier
+    and no new identifier comes ahead of it. The next read after a drop resolves
+    the links from the stored foreign keys.
     """
-    # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
-    if before is not None and (after is None or str(before) != str(after)):
-        instance.__dict__.pop(self.field_name, None)
-        self.delete_cached_value(instance)
+    if before is None and not self.extra_links:
+        return
+    self._drop_unless_first(
+        instance,
+        self._identifiers_in({**instance.__dict__, name: before}),
+        self._identifiers_in({**instance.__dict__, name: after}),
+    )
 ```
 
 ### as_dict
@@ -113322,7 +113355,7 @@ stored_names() -> dict[str, str]
 
 Return the stored name of each attribute the model stores, keyed by domain name.
 
-A field is keyed by its name, a `Reference` link by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `referenced_as`, or `via` on the parent's field, names it otherwise. A second link to the same parent is keyed by its own name. `_version` has no entry.
+A field is keyed by its name, a `Reference` link by `<field>_<linked attribute>`, such as `order_id`, and a value object's attribute by `<field>__<attribute>`. A link keeps that key when `referenced_as`, or `via` on the parent's field, names it otherwise. A `Reference` that holds more than one link keys each by the link's own name. A `via` link that the child declares as a field is keyed by that field's name. `_version` has no entry.
 
 Source code in `src/protean/port/database.py`
 
@@ -113336,8 +113369,9 @@ def stored_names(cls) -> dict[str, str]:
     `<field>_<linked attribute>`, such as `order_id`, and a value object's
     attribute by `<field>__<attribute>`. A link keeps that key when
     `referenced_as`, or `via` on the parent's field, names it otherwise. A
-    second link to the same parent is keyed by its own name. `_version`
-    has no entry.
+    `Reference` that holds more than one link keys each by the link's own
+    name. A `via` link that the child declares as a field is keyed by that
+    field's name. `_version` has no entry.
     """
 ```
 

@@ -344,7 +344,9 @@ Bases: `FieldCacheMixin`, `Field`
 
 A field that refers to another entity, the reverse side of an association.
 
-The entity also gets a shadow attribute that holds the referenced entity's identifier. Its name is `referenced_as` when set, else `<field>_<identifier field>`. Assigning an unsaved entity, whose identifier is `None`, raises `ValueError`. Assigning an object that is not an instance of the resolved `to_cls`, or passing one to the entity's constructor, raises `ValidationError`.
+The entity holds the referenced entity's identifier in an attribute named `referenced_as` when set, else `<field>_<identifier field>`. The attribute is a shadow attribute, or a field the entity declares when the `via` of a parent's `HasMany` or `HasOne` names it.
+
+Assigning an unsaved entity, whose identifier is `None`, raises `ValueError`. Assigning an object that is not an instance of the resolved `to_cls`, or passing one to the entity's constructor, raises `ValidationError`.
 
 | PARAMETER  | DESCRIPTION                                                   |
 | ---------- | ------------------------------------------------------------- |
@@ -362,6 +364,9 @@ def __init__(self, to_cls: "str | type", **kwargs: Any) -> None:
     #: The links to the same parent that other fields of the parent read,
     #: keyed by attribute name. Each holds the parent's identifier.
     self.extra_links: dict[str, _ReferenceField] = {}
+    #: The links the child class declares as fields of its own. Each keeps
+    #: its declared field, with its type, checks and column.
+    self._declared_links: set[str] = set()
 ```
 
 ### to_cls
@@ -437,53 +442,46 @@ def add_extra_link(self, owner_cls: type, name: str) -> None:
     """Add attribute ``name`` to ``owner_cls`` as a further link to the reference's target."""
     link = _ReferenceField(self)
     self.extra_links[name] = link
-    setattr(owner_cls, name, link)
-    link.__set_name__(owner_cls, name)
+    self._bind_link(owner_cls, name, link)
 ```
 
-### link_value
+### link_identifiers
 
 ```
-link_value(instance: Any) -> Any
+link_identifiers(instance: Any) -> list[Any]
 ```
 
-Return the identifier a read of the reference resolves, or `None` when no link holds one.
+Return each distinct identifier the links hold, in the order a read of the reference tries them.
 
 Source code in `src/protean/fields/association.py`
 
 ```
-def link_value(self, instance: Any) -> Any:
-    """Return the identifier a read of the reference resolves, or ``None`` when no link holds one."""
-    id_value = getattr(instance, self.get_attribute_name(), None)
-    # A child held by another field of the parent holds only that field's
-    # link.
-    for name in self.extra_links:
-        id_value = id_value or instance.__dict__.get(name)
-    return id_value
+def link_identifiers(self, instance: Any) -> list[Any]:
+    """Return each distinct identifier the links hold, in the order a read of the reference tries them."""
+    return self._identifiers_in(instance.__dict__)
 ```
 
 ### drop_parent_if_moved
 
 ```
-drop_parent_if_moved(instance: Any, before: Any) -> None
+drop_parent_if_moved(instance: Any, before: list[Any]) -> None
 ```
 
-Drop the linked object of `instance` when its link no longer holds `before`.
+Drop the linked object of `instance` when its links moved from `before`.
 
-The next read resolves the link again.
+`before` is what `link_identifiers` returned before the change. The object stays while a link holds its identifier and no new identifier comes ahead of it. The next read after a drop resolves the links again.
 
 Source code in `src/protean/fields/association.py`
 
 ```
-def drop_parent_if_moved(self, instance: Any, before: Any) -> None:
-    """Drop the linked object of ``instance`` when its link no longer holds ``before``.
+def drop_parent_if_moved(self, instance: Any, before: list[Any]) -> None:
+    """Drop the linked object of ``instance`` when its links moved from ``before``.
 
-    The next read resolves the link again.
+    ``before`` is what ``link_identifiers`` returned before the change. The
+    object stays while a link holds its identifier and no new identifier comes
+    ahead of it. The next read after a drop resolves the links again.
     """
-    # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
-    if str(self.link_value(instance)) != str(before):
-        instance.__dict__.pop(self.field_name, None)
-        self.delete_cached_value(instance)
+    self._drop_unless_first(instance, before, self.link_identifiers(instance))
 ```
 
 ### drop_stale_link
@@ -504,32 +502,39 @@ def drop_stale_link(self, instance: Any, id_value: Any) -> None:
 
     The next read resolves the link from ``id_value``.
     """
-    current = instance.__dict__.get(self.get_attribute_name())
-    self.drop_link_if_changed(instance, current, id_value)
+    name = self.get_attribute_name()
+    self.drop_link_if_changed(instance, name, instance.__dict__.get(name), id_value)
 ```
 
 ### drop_link_if_changed
 
 ```
-drop_link_if_changed(instance: Any, before: Any, after: Any) -> None
+drop_link_if_changed(instance: Any, name: str, before: Any, after: Any) -> None
 ```
 
-Drop the linked object of `instance` when its foreign key moved from `before` to `after`.
+Drop the linked object of `instance` when its link `name` moved from `before` to `after`.
 
-The next read resolves the link from the stored foreign key.
+With more than one link, the object stays while a link holds its identifier and no new identifier comes ahead of it. The next read after a drop resolves the links from the stored foreign keys.
 
 Source code in `src/protean/fields/association.py`
 
 ```
-def drop_link_if_changed(self, instance: Any, before: Any, after: Any) -> None:
-    """Drop the linked object of ``instance`` when its foreign key moved from ``before`` to ``after``.
+def drop_link_if_changed(
+    self, instance: Any, name: str, before: Any, after: Any
+) -> None:
+    """Drop the linked object of ``instance`` when its link ``name`` moved from ``before`` to ``after``.
 
-    The next read resolves the link from the stored foreign key.
+    With more than one link, the object stays while a link holds its identifier
+    and no new identifier comes ahead of it. The next read after a drop resolves
+    the links from the stored foreign keys.
     """
-    # A SQL adapter can hold a ``UUID`` where the caller passes a ``str``.
-    if before is not None and (after is None or str(before) != str(after)):
-        instance.__dict__.pop(self.field_name, None)
-        self.delete_cached_value(instance)
+    if before is None and not self.extra_links:
+        return
+    self._drop_unless_first(
+        instance,
+        self._identifiers_in({**instance.__dict__, name: before}),
+        self._identifiers_in({**instance.__dict__, name: after}),
+    )
 ```
 
 ### as_dict

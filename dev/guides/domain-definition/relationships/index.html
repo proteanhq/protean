@@ -5310,7 +5310,10 @@ parent loads its comments by <code>post_id</code>. <code>domain.init()</code> ra
 declared by annotation, Protean adds the <code>Reference</code>, so a child that declares
 its own <code>Reference</code> to that parent raises.</p>
 <h3 id="shadow-fields">Shadow Fields</h3>
-<p>Reference fields automatically create shadow fields (foreign key attributes) that store the actual identifier values:</p>
+<p>A <code>Reference</code> stores the parent's identifier in a foreign key attribute. Protean adds
+this attribute as a shadow field, unless the child declares the field that
+<a href="#the-via-parameter"><code>via</code></a> names. <code>Comment</code> declares no such field, so it gets a
+shadow field:</p>
 <ul>
 <li><code>Reference</code> field: <code>comment.post</code> → Contains the Post object</li>
 <li>Shadow field: <code>comment.post_id</code> → Contains the Post's ID value</li>
@@ -5332,8 +5335,12 @@ its own <code>Reference</code> to that parent raises.</p>
 <p>Without <code>via</code>, the foreign key would be <code>product_sku</code>: the aggregate name joined
 to its identifier field, <code>sku</code>. With <code>via="reviewed_sku"</code>, Protean stores the
 product's <code>sku</code> in <code>reviewed_sku</code> and loads a product's reviews by that field.
-It still adds the default <code>product_sku</code> field to <code>Review</code> and fills it with
-the same value.</p>
+<code>Review</code> declares <code>reviewed_sku</code> and gets no <code>product_sku</code> field. The
+<code>review.product</code> reference reads <code>reviewed_sku</code>, so a new value in it links the
+review to another product.</p>
+<p>Two fields of one aggregate can hold the same child type. Give one of them a
+<code>via</code>, so that each field has its own link. A new review stores the product's
+<code>sku</code> in the link of the field you add it to.</p>
 <h3 id="the-referenced_as-parameter">The <code>referenced_as</code> Parameter</h3>
 <p>The <code>referenced_as</code> parameter in Reference fields allows you to specify a custom name for the shadow field:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>

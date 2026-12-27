@@ -6325,17 +6325,24 @@ that field is stored under one of these names, unless a database model renames
 it:</p>
 <ul>
 <li>With <code>items = HasMany(Item)</code>, the name is <code>&lt;parent&gt;_&lt;identifier&gt;</code>, such as
-  <code>order_code</code>. A <code>via</code> does not change it.</li>
+  <code>order_code</code>.</li>
+<li>With <code>items = HasMany(Item, via="parent_ref")</code>, the name is <code>parent_ref</code>, a
+  field that <code>Item</code> declares.</li>
 <li>With <code>items: list[Item]</code> as the only field that holds the child, the name is
   the field's <code>via</code>. With no <code>via</code>, it is <code>&lt;parent&gt;_id</code>, such as <code>order_id</code>.</li>
 </ul>
 <p>The check reads the name only from a database model of the child. When neither
-IR has a database model for the child, the check reports no change to the link.
+IR has a database model for the child, the check reports no change to the link
+of the <code>Reference</code>. A <code>via</code> field that <code>Item</code> declares is also a field of
+<code>Item</code>, so a rename of it follows the rows above for a renamed field.
 The IR also records a <code>via</code> on the parent's field, and <code>ir diff</code> lists a changed
 <code>via</code> as a changed attribute that is neither safe nor breaking.
 When only one IR has a model, the check compares it with the name
-<code>&lt;parent&gt;_&lt;identifier&gt;</code>. It can then report a break although the column stays
-the same.</p>
+<code>&lt;parent&gt;_&lt;identifier&gt;</code>. The check uses the same name for a link that is a
+declared <code>via</code> field, because the IR records no stored name for that link. In
+both cases, it can report a break although the column stays the same. For a
+declared <code>via</code> field, it can also report no break although the link moves to
+another column.</p>
 <p>A new stored name does not change an Avro schema, which holds the field's own
 name. So <code>stored_name_changed</code> lowers the Avro verdict only when the field is
 also renamed. The verdict then follows the rename. When fields swap names,

@@ -6383,7 +6383,7 @@ another keeps its row and updates its link on save.</p>
 <p>Protean adds a <code>Reference</code> to the child named after the parent, such as
 <code>order</code>. The link field on the child is <code>&lt;parent&gt;_id</code>, such as <code>order_id</code>,
 whatever the parent's identifier field is called. <code>via</code> replaces that name.
-The <code>HasOne</code> and <code>HasMany</code> descriptors keep the name
+With no <code>via</code>, the <code>HasOne</code> and <code>HasMany</code> descriptors use the name
 <code>&lt;parent&gt;_&lt;identifier&gt;</code>, such as <code>book_isbn</code> for a <code>Book</code> whose identifier is
 <code>isbn</code>.</p>
 <p>The parent raises <code>IncorrectUsageError</code> when the child declares any of these:</p>
@@ -6426,7 +6426,8 @@ it.</p>
 <span class="hll">    <span class="n">post</span> <span class="o">=</span> <span class="n">Reference</span><span class="p">(</span><span class="n">Post</span><span class="p">)</span>  <span class="c1"># Explicit reference field</span>
 </span></code></pre></div>
 <h3 id="shadow-fields">Shadow Fields</h3>
-<p>A <code>Reference</code> field stores the identifier in a shadow field, a foreign key attribute. The shadow field is named <code>&lt;field_name&gt;_&lt;id_field&gt;</code>, such as <code>post_id</code>. For a child entity annotation, the shadow field is <code>&lt;parent&gt;_id</code> or the <code>via</code> name.</p>
+<p>A <code>Reference</code> field stores the identifier in its link, a foreign key attribute. Protean adds the link as a shadow field named <code>&lt;field_name&gt;_&lt;id_field&gt;</code>, such as <code>post_id</code>. For a child entity annotation with no <code>via</code>, the shadow field is <code>&lt;parent&gt;_id</code>.</p>
+<p>When one field of the parent holds the child and sets <code>via</code>, the <code>via</code> field is the link. The <code>via</code> name is a shadow field when Protean adds it, and a declared field when the child declares it. When several fields of the parent hold the child, the <code>Reference</code> has one link per link name.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span>from<span class="w"> </span>protean.utils.reflection<span class="w"> </span>import<span class="w"> </span>attributes
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>list<span class="o">(</span>attributes<span class="o">(</span>Comment<span class="o">))</span>
@@ -6455,7 +6456,22 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
     <span class="n">content</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">1000</span><span class="p">)</span>
 <span class="hll">    <span class="n">product_sku</span><span class="p">:</span> <span class="n">String</span><span class="p">()</span>  <span class="c1"># Custom foreign key field</span>
 </span></code></pre></div>
-<p>When the foreign key has to match a column name in an existing schema, use the <code>via</code> parameter. The value stored in the <code>via</code> field is still the parent's identifier, and Protean still adds the default <code>&lt;aggregate_name&gt;_&lt;identifier_name&gt;</code> field (<code>product_id</code> here) next to it.</p>
+<p>When the foreign key has to match a column name in an existing schema, use the <code>via</code> parameter. The <code>via</code> field stores the parent's identifier. When no other field of the parent holds the child, the child's <code>Reference</code> to its parent reads and writes the <code>via</code> field. The child gets no <code>&lt;aggregate_name&gt;_&lt;identifier_name&gt;</code> field (<code>product_id</code> here) unless another field of the same parent links through that name.</p>
+<p>The child of a <code>HasMany</code> or <code>HasOne</code> field declares the <code>via</code> field, and the declared options apply to it. The child can instead declare a <code>Reference</code> named after the parent that sets <a href="#custom-shadow-field-names"><code>referenced_as</code></a> to the <code>via</code> name. For a child entity annotation, Protean adds the <code>via</code> field, and a child that also declares it raises <code>IncorrectUsageError</code>. A parent object given to the child's constructor passes its identifier through the checks of a declared <code>via</code> field.</p>
+<p>When two fields of one parent hold the same child type through different links:</p>
+<ul>
+<li>Adding a child to a field stores the parent's identifier in that field's link and clears the other link. Protean keeps the other link while the other field holds the child too.</li>
+<li>Removing the child from a field clears that field's link.</li>
+<li>In both cases, a link that the child declares as a field keeps its value when that field is <a href="../arguments/#frozen">frozen</a> or takes no <code>None</code>. A child that keeps the identifier of its parent in both links loads in both fields.</li>
+<li>Assigning a parent object to the <code>Reference</code> writes one link. A child held through the other link then holds two identifiers and loads under both parents. To move the child, remove it from one parent and add it to the other.</li>
+</ul>
+<p>When both fields are annotations, assigning a parent object writes the link of the field declared first, even if that field sets <code>via</code>. When at least one field is a <code>HasMany</code> or <code>HasOne</code>, the assignment writes the link of the first match in this order:</p>
+<ol>
+<li>A <code>HasMany</code> or <code>HasOne</code> field with no <code>via</code></li>
+<li>An annotated field with no <code>via</code></li>
+<li>The <code>HasMany</code> or <code>HasOne</code> field declared first</li>
+</ol>
+<p>Assigning <code>None</code> to the <code>Reference</code>, or deleting it with <code>del</code>, clears each link that holds an identifier. Both raise <code>ValidationError</code> when one of those links is a declared field that is frozen or takes no <code>None</code>. They also raise when the link that a parent assignment writes is such a field. A refused change leaves every link as it was.</p>
 
 
 
