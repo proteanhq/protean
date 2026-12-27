@@ -6796,8 +6796,10 @@ parsed value with each choice and holds the choice that is equal:</p>
 text of a value outside the choices, raises <code>ValidationError</code>. A number for a
 <code>time</code>, <code>date</code>, <code>datetime</code> or <code>timedelta</code> field with <code>choices</code> also raises
 <code>ValidationError</code>.</p>
-<p>On a model with <code>strict=True</code>, <code>choices</code> make these types read text that they
-refuse without <code>choices</code>:</p>
+<p>On a domain class, <code>strict=True</code> is
+<a href="../../migration/v0-19/#pydantic-field-validators-and-other-model_config-settings-are-deprecated">deprecated</a>.
+On a model that sets it, <code>choices</code> make these types read text that they refuse
+without <code>choices</code>:</p>
 <ul>
 <li><strong><code>UUID</code>:</strong> the field reads the text of a choice.</li>
 <li><strong>An Enum with <code>str</code> values:</strong> the field reads the value of a choice.</li>

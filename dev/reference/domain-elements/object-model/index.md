@@ -49,6 +49,26 @@ Note
 
 Field orders are preserved in container elements.
 
+## Pydantic validators and settings
+
+An aggregate, entity, value object, command, event, query, projection or process manager is a Pydantic model. When Python creates the class, Protean checks it for these forms:
+
+| On the class                                                                                                                              | Result                       | Replacement                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@model_validator`, in any mode                                                                                                           | `IncorrectUsageError`        | An `@invariant` on an aggregate, an entity or a value object, or a factory method that reshapes the input                                         |
+| `model_config` with a value of `extra`, `validate_assignment` or `validate_default` that differs from the one the Protean base class sets | `IncorrectUsageError`        | None. Remove the setting                                                                                                                          |
+| `@field_validator` or `@validator`, declared on the class or taken from a mixin                                                           | `RemovedInProtean021Warning` | [`field(validators=[...])`](https://docs.proteanhq.com/dev/reference/fields/arguments/#validators), or a factory method that normalizes the value |
+| `model_config` with any other setting that differs from the base class                                                                    | `RemovedInProtean021Warning` | `field(validators=[...])`, or a factory method that normalizes the value                                                                          |
+
+Every base class sets `extra="forbid"` and `validate_default=True`. The bases of aggregates, entities, projections and process managers also set `validate_assignment=True`. On the other kinds, a `validate_assignment` setting gives the warning.
+
+A subclass of a domain class warns for each `@field_validator` or `@validator` in its own body. It also warns for one from a mixin, including one that replaces a validator of the same name on the domain class. It gives no warning for one that it only inherits from another domain class. A subclass of a class with a deprecated setting warns again. From 0.21.0, the deprecated forms raise.
+
+A domain decorator or `register()` moves a class that has no Protean base onto one, and drops the bases the class had. The result then depends on the class:
+
+- **A plain Python class:** a `@field_validator`, `@validator` or `model_config` on one of its bases has no effect and gives no warning. A `@model_validator` that it inherits raises. If the class, or a base earlier in the method resolution order, replaces that validator with an ordinary method of the same name, the class is accepted.
+- **A Pydantic `BaseModel` subclass:** the table applies to the validators and settings it declares and to those it inherits. Its constructor keeps the validation that Pydantic compiled for the `BaseModel`. The constructor refuses an undeclared value only if the `BaseModel` has `extra="forbid"`. It checks a default only if the `BaseModel` has `validate_default=True`. On an aggregate or an entity, input that passes this validation then raises `TypeError` or `AttributeError`. To get Protean's `extra` and `validate_default` settings, subclass the Protean base class.
+
 ## `from_dict`
 
 Every element kind that declares fields has a `from_dict(data, *, rebuild=False)` class method. The method builds a new instance from a plain dict in create mode. With `rebuild=True`, it builds an instance from stored values in [rebuild mode](#rebuild-mode).

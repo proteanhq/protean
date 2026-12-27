@@ -193,7 +193,7 @@ class Route(Aggregate):
     holidays = List(content_type=Date(choices=[date(2025, 1, 1)]))
 ```
 
-`Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])` holds `Decimal("2.00")`, `Decimal("1.50")` and `date(2025, 1, 1)`. Text that does not parse, and text of a value outside the choices, raises `ValidationError` keyed on the field. For a strict model, see [`choices`](https://docs.proteanhq.com/dev/reference/fields/arguments/#choices).
+`Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])` holds `Decimal("2.00")`, `Decimal("1.50")` and `date(2025, 1, 1)`. Text that does not parse, and text of a value outside the choices, raises `ValidationError` keyed on the field. On a domain class, `strict=True` is [deprecated](https://docs.proteanhq.com/dev/reference/migration/v0-19/#pydantic-field-validators-and-other-model_config-settings-are-deprecated). For a model that sets it, see [`choices`](https://docs.proteanhq.com/dev/reference/fields/arguments/#choices).
 
 A `List()` of [`Status`](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#status) items refuses the text of an Enum value that is no `str`. `List(content_type=Status(Priority))`, where `Priority` has the values 1 and 2, refuses `"1"`. Items over UTC-aware `datetime` values are the exception, and read the text of a value.
 

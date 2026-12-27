@@ -1267,6 +1267,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#pydantic-validators-and-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pydantic validators and settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#from_dict" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6076,6 +6087,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#pydantic-validators-and-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pydantic validators and settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#from_dict" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6389,6 +6411,67 @@ event, projection or process manager raises <code>NotSupportedError</code>.</p>
 <p class="admonition-title">Note</p>
 <p>Field orders are preserved in container elements.</p>
 </div>
+<h2 id="pydantic-validators-and-settings">Pydantic validators and settings</h2>
+<p>An aggregate, entity, value object, command, event, query, projection or process
+manager is a Pydantic model. When Python creates the class, Protean checks it for
+these forms:</p>
+<table>
+<thead>
+<tr>
+<th>On the class</th>
+<th>Result</th>
+<th>Replacement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@model_validator</code>, in any mode</td>
+<td><code>IncorrectUsageError</code></td>
+<td>An <code>@invariant</code> on an aggregate, an entity or a value object, or a factory method that reshapes the input</td>
+</tr>
+<tr>
+<td><code>model_config</code> with a value of <code>extra</code>, <code>validate_assignment</code> or <code>validate_default</code> that differs from the one the Protean base class sets</td>
+<td><code>IncorrectUsageError</code></td>
+<td>None. Remove the setting</td>
+</tr>
+<tr>
+<td><code>@field_validator</code> or <code>@validator</code>, declared on the class or taken from a mixin</td>
+<td><code>RemovedInProtean021Warning</code></td>
+<td><a href="../../fields/arguments/#validators"><code>field(validators=[...])</code></a>, or a factory method that normalizes the value</td>
+</tr>
+<tr>
+<td><code>model_config</code> with any other setting that differs from the base class</td>
+<td><code>RemovedInProtean021Warning</code></td>
+<td><code>field(validators=[...])</code>, or a factory method that normalizes the value</td>
+</tr>
+</tbody>
+</table>
+<p>Every base class sets <code>extra="forbid"</code> and <code>validate_default=True</code>. The bases of
+aggregates, entities, projections and process managers also set
+<code>validate_assignment=True</code>. On the other kinds, a <code>validate_assignment</code> setting
+gives the warning.</p>
+<p>A subclass of a domain class warns for each <code>@field_validator</code> or <code>@validator</code>
+in its own body. It also warns for one from a mixin, including one that replaces
+a validator of the same name on the domain class. It gives no warning for one
+that it only inherits from another domain class. A subclass of a class with a deprecated
+setting warns again. From 0.21.0, the deprecated forms raise.</p>
+<p>A domain decorator or <code>register()</code> moves a class that has no Protean base onto
+one, and drops the bases the class had. The result then depends on the class:</p>
+<ul>
+<li><strong>A plain Python class:</strong> a <code>@field_validator</code>, <code>@validator</code> or <code>model_config</code>
+  on one of its bases has no effect and gives no warning. A <code>@model_validator</code>
+  that it inherits raises. If the class, or a base earlier in the method
+  resolution order, replaces that validator with an ordinary method of the same
+  name, the class is accepted.</li>
+<li><strong>A Pydantic <code>BaseModel</code> subclass:</strong> the table applies to the validators and
+  settings it declares and to those it inherits. Its constructor keeps the
+  validation that Pydantic compiled for the <code>BaseModel</code>. The constructor refuses
+  an undeclared value only if the <code>BaseModel</code> has <code>extra="forbid"</code>. It checks a
+  default only if the <code>BaseModel</code> has <code>validate_default=True</code>. On an aggregate
+  or an entity, input that passes this validation then raises <code>TypeError</code> or
+  <code>AttributeError</code>. To get Protean's <code>extra</code> and <code>validate_default</code> settings,
+  subclass the Protean base class.</li>
+</ul>
 <h2 id="from_dict"><code>from_dict</code></h2>
 <p>Every element kind that declares fields has a <code>from_dict(data, *, rebuild=False)</code>
 class method. The method builds a new instance from a plain dict in create mode.
