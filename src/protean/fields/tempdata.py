@@ -51,8 +51,8 @@ class HasOneChanges:
     ``change`` holds one of these values:
 
     - ``"ADDED"``: a child was associated, and no stored child was replaced.
-    - ``"UPDATED"``: a stored child was replaced, or the associated child was
-      modified.
+    - ``"UPDATED"``: a stored child was replaced, the associated child was
+      modified, or a new parent was given a stored child that it had loaded.
     - ``"DELETED"``: a stored child was removed.
     - ``None``: no change is pending.
 

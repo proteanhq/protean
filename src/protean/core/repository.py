@@ -739,9 +739,10 @@ def _release_deleted_children(
     """Make a new ``item`` hold no entity as stored when the save deleted its row.
 
     ``item`` has the identity of the child it replaces, so a read of its fields
-    loads the entities enclosed in that child. Each one that was only loaded leaves
-    its field. Each one that was assigned or added is marked deleted, and the save
-    then inserts it. The new entities under ``item`` are treated the same way.
+    loads the entities enclosed in that child. A stored entity leaves its field when
+    the field has no pending change for it. An entity with a pending change, whose row
+    the save deleted, is marked deleted, and the save then inserts it. The new entities
+    under ``item`` are treated the same way.
     """
     for field_name, field in association_fields(item).items():
         if field_name not in item.state_.fields_cache:
