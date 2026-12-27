@@ -102,6 +102,10 @@ text. `iexact="10.5"` does not match a stored `10.50`.
 
 SQLite computes arithmetic on the column, such as `total + 1` in a SQLAlchemy
 expression, as a float. A result with more than about 15 digits is rounded.
+A query that selects the result also rounds it to 10 decimal places, so
+`total + 0` on a stored `0.000000000001` returns `0E-10`. A result that
+`update_all()` writes to the column, or that a filter compares, does not have the
+10-place limit.
 
 SQLite calls a Python function for each comparison in a sort. An
 [`Index`](../../domain-elements/indexes.md) on the field speeds up sorting,
