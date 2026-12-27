@@ -204,8 +204,10 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
   the field. A `Custom` call there needs an annotation with `field(...)` on each of
   those classes. Any other field call there needs a shared field type.
 - The statement holds more than one field call.
-- A quoted annotation holds the field call, such as `name: "String(max_length=50)"` or
-  `name: "String(max_length=50)" = None`. Remove the quotes, then run the command again.
+- A quoted annotation holds the only field call of the statement, such as
+  `name: "String(max_length=50)"` or `name: "String(max_length=50)" = None`. Remove the
+  quotes, then run the command again. When the statement also assigns a field call, the
+  pass reads the assigned call.
 - An argument spans lines in a way that the new statement cannot hold. Write it on one
   line, then run the command again.
 - A conditional import binds the field function.
@@ -690,12 +692,16 @@ and with `None` when the field was required. Move a check of an instance into
 `validators=[...]`. A required field now refuses `None`, so give it a default when the
 old function replaced `None` with a value.
 
-Each of these findings names a change that the field needs before its class loads. The
-class raises `IncorrectUsageError` until you make the change:
+The class raises `IncorrectUsageError` until you make the change that one of these
+findings needs. One case under `CUSTOM_OPTION_MISSING` needs no change:
 
-- `CUSTOM_OPTION_MISSING`: Add the option that the finding names. When the type is an
-  Enum, a value object or another name for a type such as `int`, remove `converter=`
-  and `serializer=` instead. Such a type loads with neither option.
+- `CUSTOM_OPTION_MISSING`: The change depends on the type.
+    - For an Enum, a value object or another name for a type such as `int`, remove
+      `converter=` and `serializer=`. A field with neither option needs no change.
+    - For a type that no field takes, such as `Url = HttpUrl` or a `TypedDict` from
+      another package, write another type. The class raises with both options too.
+      Declare a value object, or write `str` in place of a Pydantic type.
+    - For any other class, add the option that the finding names.
 - `CONVERTER_ON_LEGAL_TYPE`: Remove `converter=` and `serializer=`, and check the
   value with `validators=[...]`.
 - `SERIALIZER_RETURN_UNANNOTATED`: Replace the lambda with a function that has a
@@ -714,8 +720,8 @@ No finding reports these errors, which the class raises when it loads:
   command [leaves one such case unchanged](#custom-fields-left-unchanged) and rewrites
   the others, such as an Enum with computed values or with a `__new__` method.
 - The converter or the serializer is an `async def` or a generator function.
-- The type comes from another package, and no field takes it, such as a `TypedDict`.
-  Declare a value object.
+- No field takes the type, and the source does not show it, as with a `TypedDict` from
+  another package. The finding `CUSTOM_OPTION_MISSING` does not name this cause.
 
 No finding reports these errors either:
 
@@ -924,7 +930,7 @@ findings, and the JSON list includes them with `level` set to `warning`.
 | `FIELD_TIME_FROM_EVENTS` | Time field now set from events | Remove each time value that code passes to the constructor or assigns outside an `@apply` method. |
 | `FIELD_TIME_NOW_FILLED` | Time field now filled at construction | Review code that expects no time in the field. The finding names a default that the rewrite drops. |
 | `REFERENCE_ATTRIBUTE_REMOVED` | Reference attribute and keyword removed | Use the new field, which holds the identifier. Declare a shared identifier type to state the aggregate it names. |
-| `CUSTOM_OPTION_MISSING` | Custom type lacks a converter or a serializer | Add the option that the finding names. A new serializer that returns what `to_dict()` returns keeps the stored form. On an Enum or a value object from another package, remove `converter=` and `serializer=` instead. |
+| `CUSTOM_OPTION_MISSING` | Custom type lacks a converter or a serializer | Add the option that the finding names. A new serializer that returns what `to_dict()` returns keeps the stored form. On an Enum or a value object from another package, remove `converter=` and `serializer=` instead. Replace a type that [no field takes](#custom-types). |
 | `SERIALIZER_RETURN_UNANNOTATED` | Serializer has no return annotation | Replace the lambda with a function that has the return annotation. |
 | `CONVERTER_ON_LEGAL_TYPE` | Converter or serializer on a type that needs neither | Remove `converter=` and `serializer=`, and check the value with `validators=[...]`. |
 | `SERIALIZER_FORM_CHANGED` | Stored value now comes from the serializer | Make the converter accept the old stored form, or convert the stored values. |
