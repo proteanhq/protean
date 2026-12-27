@@ -1,7 +1,7 @@
 """Fixture: @domain.entity injects BaseEntity methods and auto-id."""
 
 from protean.domain import Domain
-from protean.fields import String
+from protean.fields import Identifier, String
 
 domain = Domain(__file__, "TestDomain")
 
@@ -26,3 +26,14 @@ class Located:
 
 
 reveal_type(Located.id)  # E: Revealed type is "builtins.str"
+
+
+# At runtime the annotation-only identifier is the only identity, so no ``id``.
+@domain.entity
+class Parcel:
+    barcode: Identifier(identifier=True)
+
+
+parcel = Parcel(barcode="1")
+reveal_type(parcel.id)  # E: Revealed type is "Any"
+Parcel(barcode="1", id="extra")  # E: Unexpected keyword argument "id"  [call-arg]

@@ -1,7 +1,7 @@
 """Fixture: @domain.aggregate injects BaseAggregate methods and auto-id."""
 
 from protean.domain import Domain
-from protean.fields import String
+from protean.fields import Identifier, String
 
 domain = Domain(__file__, "TestDomain")
 
@@ -28,3 +28,14 @@ class Named:
 
 
 reveal_type(Named.id)  # E: Revealed type is "builtins.str"
+
+
+# At runtime the annotation-only identifier is the only identity, so no ``id``.
+@domain.aggregate
+class Account:
+    number: Identifier(identifier=True)
+
+
+account = Account(number="1")
+reveal_type(account.id)  # E: Revealed type is "Any"
+Account(number="1", id="extra")  # E: Unexpected keyword argument "id"  [call-arg]

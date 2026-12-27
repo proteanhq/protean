@@ -61,7 +61,7 @@ positional field ordering rules to Protean fields.
   `json` or `copy`, is an `assignment` override error. It was a `no-redef`
   error before, so an ignore comment for that code no longer applies.
 - The framework bases declare `id` as `Any`, since the runtime identity can
-  be `str`, `int` or `UUID`. An element without its own `id` field still sees
+  be `str`, `int` or `UUID`. An element that gets the automatic `id` field sees
   `id: str`, and one that declares `id: int` keeps it.
 - The plugin still synthesizes a keyword `__init__` from the field
   declarations. It takes precedence over the base's `__init__(**data)`, so an

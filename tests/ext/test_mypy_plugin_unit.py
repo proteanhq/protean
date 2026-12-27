@@ -1,10 +1,14 @@
 """These tests call the plugin's helper functions directly to reach edge cases that a full mypy run rarely triggers."""
 
+import os
+import warnings
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 from mypy.nodes import SymbolTable
 
+from protean.ext import mypy_plugin
 from protean.ext.mypy_plugin import (
     _REEXPORT_MAP,
     DECORATOR_BASE_CLASS_MAP,
@@ -1207,3 +1211,169 @@ class TestDecoratorSkipsAutoId:
         assert not _decorator_skips_auto_id(
             _class_ctx("@dataclass(abstract=True)\nclass B:")
         )
+
+
+class TestBodyAnnotatesIdentifier:
+    """How the plugin finds ``identifier=True`` on an annotation-only field."""
+
+    _IDENTIFIER = "class Order:\n    pid: Identifier(identifier=True)\n"
+
+    def _ctx(self, checked: str, path: Path) -> MagicMock:
+        """Return a context for the class in *checked*, whose module file is *path*."""
+        from mypy.errors import Errors
+        from mypy.nodes import Block, ClassDef, TypeInfo
+        from mypy.options import Options
+        from mypy.parse import parse
+
+        options = Options()
+        tree = parse(checked, str(path), "shop", Errors(options), options, eager=True)
+        ctx = MagicMock()
+        ctx.cls = tree.defs[0]
+        assert isinstance(ctx.cls, ClassDef)
+        ctx.cls.info = TypeInfo(SymbolTable(), ctx.cls, "shop")
+        ctx.cls.info.mro = [ctx.cls.info]
+        ctx.cls.info._fullname = "shop.Order"
+        str_info = TypeInfo(SymbolTable(), ClassDef("str", Block([])), "builtins")
+        str_info._fullname = "builtins.str"
+        ctx.str_info = str_info
+        ctx.api.modules = {"shop": tree}
+        return ctx
+
+    def _declares(self, checked: str, path: Path) -> bool:
+        from protean.ext.mypy_plugin import _body_declares_identifier
+
+        return _body_declares_identifier(self._ctx(checked, path))
+
+    def _written(self, tmp_path: Path, source: str) -> Path:
+        path = tmp_path / "shop.py"
+        path.write_bytes(source.encode())
+        return path
+
+    def test_missing_source_file_keeps_the_added_id(self, tmp_path):
+        from mypy.types import Instance
+
+        from protean.ext.mypy_plugin import (
+            _init_keywords,
+            _maybe_inject_auto_id,
+            _synthesize_init,
+        )
+
+        ctx = self._ctx(self._IDENTIFIER, tmp_path / "missing.py")
+        str_type = Instance(ctx.str_info, [])
+        ctx.api.named_type.return_value = str_type
+        info = ctx.cls.info
+
+        _maybe_inject_auto_id(ctx, info, "aggregate")
+        _synthesize_init(ctx, "aggregate")
+
+        assert info.names["id"].node.type == str_type
+        keywords = dict(_init_keywords(info.names["__init__"]))
+        assert list(keywords) == ["id", "pid"]
+        assert keywords["id"] == str_type
+
+    def test_readable_source_adds_no_id(self, tmp_path):
+        from protean.ext.mypy_plugin import _maybe_inject_auto_id
+
+        ctx = self._ctx(self._IDENTIFIER, self._written(tmp_path, self._IDENTIFIER))
+        _maybe_inject_auto_id(ctx, ctx.cls.info, "aggregate")
+        assert "id" not in ctx.cls.info.names
+
+    def test_module_missing_from_the_build_is_no_identifier(self, tmp_path):
+        from protean.ext.mypy_plugin import _body_declares_identifier
+
+        ctx = self._ctx(self._IDENTIFIER, self._written(tmp_path, self._IDENTIFIER))
+        assert _body_declares_identifier(ctx) is True
+        ctx.api.modules = {}
+        assert _body_declares_identifier(ctx) is False
+
+    @pytest.mark.parametrize(
+        "on_disk",
+        [
+            pytest.param("class Order(:\n", id="does-not-parse"),
+            pytest.param("\n" + _IDENTIFIER, id="other-line"),
+            pytest.param(_IDENTIFIER.replace("pid", "key"), id="other-name"),
+        ],
+    )
+    def test_source_that_differs_is_no_identifier(self, tmp_path, on_disk):
+        path = self._written(tmp_path, on_disk)
+        assert self._declares(self._IDENTIFIER, path) is False
+
+    @pytest.mark.parametrize("error", [RecursionError, MemoryError])
+    def test_source_nested_too_deep_for_python_is_no_identifier(
+        self, tmp_path, monkeypatch, error
+    ):
+        def too_deep(source: bytes) -> frozenset[tuple[int, str]]:
+            raise error
+
+        path = self._written(tmp_path, self._IDENTIFIER)
+        assert self._declares(self._IDENTIFIER, path) is True
+        monkeypatch.setattr(mypy_plugin, "_annotated_identifiers", too_deep)
+        assert self._declares(self._IDENTIFIER, path) is False
+
+    @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs named pipes")
+    def test_named_pipe_is_not_read(self, tmp_path, monkeypatch):
+        class UnreadablePath(type(tmp_path)):
+            def read_bytes(self) -> bytes:
+                raise AssertionError(f"{self} was read")
+
+        path = tmp_path / "shop.py"
+        os.mkfifo(path)
+        monkeypatch.setattr(mypy_plugin, "Path", UnreadablePath)
+        assert self._declares(self._IDENTIFIER, path) is False
+
+    def test_parenthesised_target_is_no_identifier(self, tmp_path):
+        source = self._IDENTIFIER.replace("pid", "(pid)")
+        assert self._declares(source, self._written(tmp_path, source)) is False
+
+    def test_annotated_attribute_elsewhere_is_ignored(self, tmp_path):
+        source = self._IDENTIFIER + (
+            "    def rename(self, key):\n"
+            "        self.key: Identifier(identifier=True) = key\n"
+        )
+        assert self._declares(source, self._written(tmp_path, source)) is True
+
+    @pytest.mark.parametrize(
+        ("arguments", "expected"),
+        [
+            ("identifier=True", True),
+            ("max_length=10, identifier=True", True),
+            ("identifier=False", False),
+            ("identifier=IS_ID", False),
+            ("identifier=1", False),
+            ("required=True", False),
+            ("**options", False),
+        ],
+    )
+    def test_only_the_literal_true_counts(self, tmp_path, arguments, expected):
+        source = f"class Order:\n    pid: Identifier({arguments})\n"
+        assert self._declares(source, self._written(tmp_path, source)) is expected
+
+    @pytest.mark.parametrize("newline", ["\n", "\r\n"])
+    def test_multi_line_call_matches_on_its_first_line(self, tmp_path, newline):
+        source = newline.join(
+            [
+                "class Order:",
+                "    name: String(max_length=10)",
+                "    pid: Identifier(",
+                "        identifier=True,",
+                "    )",
+                "",
+            ]
+        )
+        assert self._declares(source, self._written(tmp_path, source)) is True
+
+    def test_invalid_escape_in_the_source_emits_no_warning(self, tmp_path):
+        source = self._IDENTIFIER + 'PATTERN = "\\d"\n'
+        path = self._written(tmp_path, source)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            assert self._declares(source, path) is True
+        assert [str(w.message) for w in caught] == []
+
+    def test_rewritten_file_changes_the_result(self, tmp_path):
+        path = self._written(tmp_path, self._IDENTIFIER)
+        assert self._declares(self._IDENTIFIER, path) is True
+
+        source = self._IDENTIFIER.replace("True", "False")
+        self._written(tmp_path, source)
+        assert self._declares(source, path) is False

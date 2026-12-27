@@ -313,13 +313,17 @@ class TestDecoratorAggregate:
             "str",  # customer.name
             "def () -> dict[str, Any]",  # customer.to_dict
             "str",  # Named.id (abstract, still added)
+            "Any",  # account.id (BaseAggregate's, since number is the identifier)
         ]
 
-    def test_no_attribute_errors(self) -> None:
+    def test_only_error_is_the_id_keyword_on_an_aggregate_with_an_identifier(
+        self,
+    ) -> None:
         _notes, errors = _get_decorator_results("decorator_aggregate.py")
         # The fixture reads ``raise_`` and ``_events``, which only the injected
         # base classes define.
-        assert not errors
+        assert len(errors) == 1, errors
+        assert 'Unexpected keyword argument "id" for "Account"' in errors[0]
 
 
 class TestDecoratorEntity:
@@ -332,11 +336,15 @@ class TestDecoratorEntity:
             "str",  # addr.id (auto-injected)
             "def () -> dict[str, Any]",  # addr.to_dict
             "str",  # Located.id (abstract, still added)
+            "Any",  # parcel.id (BaseEntity's, since barcode is the identifier)
         ]
 
-    def test_no_attribute_errors(self) -> None:
+    def test_only_error_is_the_id_keyword_on_an_entity_with_an_identifier(
+        self,
+    ) -> None:
         _notes, errors = _get_decorator_results("decorator_entity.py")
-        assert not errors
+        assert len(errors) == 1, errors
+        assert 'Unexpected keyword argument "id" for "Parcel"' in errors[0]
 
 
 class TestDecoratorProjection:
@@ -349,14 +357,16 @@ class TestDecoratorProjection:
             "str",  # summary.id (added)
             "Any",  # book.id (BaseProjection's, since isbn is the identifier)
             "Any",  # Base.id (BaseProjection's, since Base is abstract)
+            "Any",  # shelf.id (BaseProjection's, since code is the identifier)
         ]
 
-    def test_only_error_is_the_id_keyword_on_a_projection_with_an_identifier(
+    def test_only_errors_are_the_id_keyword_on_projections_with_an_identifier(
         self,
     ) -> None:
         _notes, errors = _get_decorator_results("decorator_projection.py")
-        assert len(errors) == 1
-        assert 'Unexpected keyword argument "id"' in errors[0]
+        assert len(errors) == 2, errors
+        assert 'Unexpected keyword argument "id" for "Book"' in errors[0]
+        assert 'Unexpected keyword argument "id" for "Shelf"' in errors[1]
 
 
 class TestDecoratorCommand:
@@ -464,6 +474,7 @@ _CLASS_KEYWORD_FIXTURE_FILES = [
     "class_keywords_init.py",
     "init_false_fields.py",
     "init_false_user_field.py",
+    "annotation_only_identifier.py",
 ]
 
 _NO_PLUGIN_CONFIG = Path(__file__).parent / "typed_dispatch_mypy_no_plugin_config.ini"
@@ -647,15 +658,26 @@ class TestClassFormInit:
         assert _extract_revealed_types(notes) == [
             "str",  # order.id (auto-injected)
             "int",  # account.id (declared on the subclass)
+            "Any",  # memo.id (turned off in the class statement)
+            "Any",  # draft.id (turned off in the class statement)
+            "Any",  # receipt.id (turned off in the class statement)
         ]
-        assert errors == _errors_on(
-            "class_keywords_init.py", 'Invoice(count="bad")'
-        ) + _errors_on("class_keywords_init.py", 'Note(id="x"')
+        assert errors == [
+            error
+            for call in (
+                'Invoice(count="bad")',
+                'Note(id="x"',
+                'Memo(id="x"',
+                'Receipt(id="x"',
+            )
+            for error in _errors_on("class_keywords_init.py", call)
+        ]
 
-    def test_auto_add_id_field_false_gives_no_id_keyword(self) -> None:
-        errors = _errors_on("class_keywords_init.py", 'Note(id="x"')
+    @pytest.mark.parametrize("name", ["Note", "Memo", "Receipt"])
+    def test_auto_add_id_field_false_gives_no_id_keyword(self, name: str) -> None:
+        errors = _errors_on("class_keywords_init.py", f'{name}(id="x"')
         assert len(errors) == 1
-        assert 'Unexpected keyword argument "id" for "Note"' in errors[0]
+        assert f'Unexpected keyword argument "id" for "{name}"' in errors[0]
         assert errors[0].endswith("[call-arg]")
 
     def test_plain_annotation_keeps_its_type(self) -> None:
@@ -679,39 +701,122 @@ class TestClassFormInit:
         )
 
 
+_ANNOTATION_ONLY = "annotation_only_identifier.py"
+
+
+def _revealed_on(fixture: str, text: str) -> list[str]:
+    notes, _errors = _run_mypy_class_keywords()[fixture]
+    prefix = f"{fixture}:{_line_of(fixture, text)}:"
+    return _extract_revealed_types([n for n in notes if prefix in n])
+
+
+class TestAnnotationOnlyIdentifier:
+    """``pid: Identifier(identifier=True)`` stops the added ``id``, as the assigned form does."""
+
+    _CLASSES = [
+        f"{form}{factory}{element}"
+        for form in ("Dec", "Sub")
+        for factory in ("Identifier", "Auto")
+        for element in ("Aggregate", "Entity", "Projection")
+    ] + [
+        "SubLocalAggregate",
+        "SubUnderscored",
+        "DecSubUnderscored",
+        "SubAssignedIdentifier",
+        "SubPlainDefault",
+        "DecConflict",
+    ]
+    _NO_IDENTIFIER_CLASSES = [
+        "DecPlain",
+        "DecNotIdentifier",
+        "SubPlain",
+        "SubNotIdentifier",
+        "DecUnderscored",
+        "DecUnderscoredAssigned",
+        "SubConflict",
+        "DecSubConflict",
+        "SubModuleConflict",
+    ]
+
+    @pytest.mark.parametrize("name", _CLASSES)
+    def test_id_is_not_added(self, name: str) -> None:
+        assert _revealed_on(_ANNOTATION_ONLY, f"# {name} id") == ["Any"]
+        assert _errors_on(_ANNOTATION_ONLY, f"# {name} id") == []
+
+        errors = _errors_on(_ANNOTATION_ONLY, f"# {name} call")
+        assert len(errors) == 1, errors
+        assert f'Unexpected keyword argument "id" for "{name}"' in errors[0]
+        assert errors[0].endswith("[call-arg]")
+
+    @pytest.mark.parametrize("name", _NO_IDENTIFIER_CLASSES)
+    def test_id_is_added_without_a_true_identifier(self, name: str) -> None:
+        assert _revealed_on(_ANNOTATION_ONLY, f"# {name} id") == ["str"]
+        assert _errors_on(_ANNOTATION_ONLY, f"# {name} id") == []
+
+
+def _run_dmypy_before_and_after(
+    module: Path, before: str, after: str
+) -> tuple[subprocess.CompletedProcess[str], subprocess.CompletedProcess[str]]:
+    """Check *module* with one dmypy daemon, holding *before* and then *after*."""
+    status_file = module.parent / "dmypy.json"
+    dmypy = [sys.executable, "-m", "mypy.dmypy", "--status-file", str(status_file)]
+
+    def run(source: str) -> subprocess.CompletedProcess[str]:
+        module.write_text(source)
+        return subprocess.run(
+            [*dmypy, "run", "--", *_MYPY_FLAGS[:2], str(module)],
+            capture_output=True,
+            text=True,
+            cwd=module.parent,
+            timeout=300,
+            check=False,
+        )
+
+    try:
+        return run(before), run(after)
+    finally:
+        subprocess.run([*dmypy, "kill"], capture_output=True, timeout=60, check=False)
+
+
 class TestDaemonRecheck:
     """dmypy rechecks an edited module that holds a synthesized ``__init__``."""
 
     def test_second_run_after_an_edit_does_not_crash(self, tmp_path: Path) -> None:
-        module = tmp_path / "shop.py"
-        shutil.copyfile(FIXTURES_DIR / "daemon_recheck_before.py", module)
-        status_file = tmp_path / "dmypy.json"
-        dmypy = [sys.executable, "-m", "mypy.dmypy", "--status-file", str(status_file)]
-
-        def run() -> subprocess.CompletedProcess[str]:
-            return subprocess.run(
-                [*dmypy, "run", "--", *_MYPY_FLAGS[:2], str(module)],
-                capture_output=True,
-                text=True,
-                cwd=tmp_path,
-                timeout=300,
-                check=False,
-            )
-
-        try:
-            first = run()
-            shutil.copyfile(FIXTURES_DIR / "daemon_recheck_after.py", module)
-            second = run()
-        finally:
-            subprocess.run(
-                [*dmypy, "kill"], capture_output=True, timeout=60, check=False
-            )
+        first, second = _run_dmypy_before_and_after(
+            tmp_path / "shop.py",
+            (FIXTURES_DIR / "daemon_recheck_before.py").read_text(),
+            (FIXTURES_DIR / "daemon_recheck_after.py").read_text(),
+        )
 
         assert first.returncode == 0, first.stdout + first.stderr
         assert "Traceback" not in second.stdout + second.stderr
         assert second.stdout.splitlines()[0] == (
             'shop.py:16: error: Unexpected keyword argument "nme" for "Order"; '
             'did you mean "name"?  [call-arg]'
+        )
+
+    @pytest.mark.parametrize(
+        "after",
+        [
+            "daemon_identifier_after.py",
+            # The keyword makes the plugin read the file again after the edit.
+            "daemon_identifier_false.py",
+        ],
+    )
+    def test_id_returns_when_an_annotation_only_field_stops_being_the_identifier(
+        self, tmp_path: Path, after: str
+    ) -> None:
+        first, second = _run_dmypy_before_and_after(
+            tmp_path / "shop.py",
+            (FIXTURES_DIR / "daemon_identifier_before.py").read_text(),
+            (FIXTURES_DIR / after).read_text(),
+        )
+
+        assert _extract_revealed_types(first.stdout.splitlines()) == ["Any"], (
+            first.stdout + first.stderr
+        )
+        assert _extract_revealed_types(second.stdout.splitlines()) == ["str"], (
+            second.stdout + second.stderr
         )
 
 
@@ -826,6 +931,31 @@ class TestInitFalseFieldsInImportCycle:
             'a.py:9: error: Unexpected keyword argument "s" for "A"  [call-arg]'
         ), stdout
         assert stdout.count(": error:") == 1, stdout
+
+
+class TestAnnotationOnlyIdentifierInImportCycle:
+    """The plugin finds the identifier in either file order.
+
+    With ``b.py`` first, mypy defers the class and runs the plugin on it twice.
+    """
+
+    @pytest.mark.parametrize("b_first", [True, False])
+    def test_id_keyword_is_reported(self, tmp_path: Path, b_first: bool) -> None:
+        # Outside ``tests``, mypy resolves the package as ``cyc``.
+        package = tmp_path / "cyc"
+        shutil.copytree(
+            FIXTURES_DIR / "cyc",
+            package,
+            ignore=shutil.ignore_patterns("__pycache__"),
+        )
+        line = _line_of("cyc/a.py", "# passes id")
+        order = ["b.py", "a.py"] if b_first else ["a.py", "b.py"]
+        stdout, _stderr, _status = mypy_api.run(
+            [*_MYPY_FLAGS, *(str(package / name) for name in order)]
+        )
+        assert (
+            f'a.py:{line}: error: Unexpected keyword argument "id" for "A"' in stdout
+        ), stdout
 
 
 @lru_cache(maxsize=1)
