@@ -300,10 +300,12 @@ class BaseRepository(Element, OptionsMixin):
         self._domain.repository_for(child_cls)._dao.delete(item)
 
     def _has_changed_child(self, entity: Any) -> bool:
-        """Return whether a child below ``entity`` was edited, added or removed.
+        """Return whether the save has a child below ``entity`` to write or delete.
 
-        A ``HasOne`` child set or cleared on ``entity`` itself does not count,
-        because the assignment marks ``entity`` changed.
+        That is a child that was edited, added or removed, or a held child whose
+        row an earlier save deleted. The assignment of a ``HasOne`` child on
+        ``entity`` itself is not checked, because it marks ``entity`` changed.
+        The flags of the child it holds are checked.
         """
         # The root carries the version for optimistic concurrency, so a change
         # confined to its children re-saves the root. Two adds loaded from one
@@ -535,18 +537,8 @@ def _sync_has_many(
     if cache is None:
         cache = HasManyChanges()
 
-    added = {id(item) for item in cache.added.values()}
-    # The cache does not hold a child edited in place, without ``add`` or
-    # ``remove``.
-    for item in getattr(entity, field_name):
-        # A child that ``cache.updated`` also holds is written from the cache. An
-        # added child can have no row to update.
-        if (
-            item.state_.is_changed
-            and item not in cache.updated
-            and id(item) not in added
-        ):
-            repo._persist_child(child_cls, item)
+    for item in _changed_and_not_added(getattr(entity, field_name), cache):
+        repo._persist_child(child_cls, item)
 
     for item in cache.removed.values():
         _remove_with_descendants(repo, child_cls, item, deleted)
@@ -568,6 +560,15 @@ def _sync_has_many(
             repo._persist_child(child_cls, item)
 
 
+def _changed_and_not_added(children: list[Any], cache: HasManyChanges) -> Iterator[Any]:
+    """Yield each changed child in ``children`` that ``cache`` does not hold as added."""
+    # An added child can have no row to update.
+    added = {id(item) for item in cache.added.values()}
+    for item in children:
+        if item.state_.is_changed and id(item) not in added:
+            yield item
+
+
 def _mark_for_insert(repo: BaseRepository, item: Any) -> None:
     """Mark ``item`` new, and mark the stored entities it holds as deleted.
 
@@ -581,19 +582,26 @@ def _mark_for_insert(repo: BaseRepository, item: Any) -> None:
     """
     undo = current_uow._state_undo
     if item.state_.is_persisted:
-        for field_name, changes in item._temp_cache.items():
-            undo.record_tracker(repo._provider.name, item, field_name, changes)
-            if isinstance(changes, HasManyChanges):
-                changes.removed = {}
-            elif changes.old_value is not None:
-                changes.old_value = None
-                changes.change = "ADDED" if getattr(item, field_name) else None
+        _drop_removals(repo, item)
         for field_name in association_fields(item):
             for child in stored_children(item, field_name).values():
                 undo.record_flags(repo._provider.name, child)
                 child.state_.mark_destroyed()
     undo.record_flags(repo._provider.name, item)
     item.state_.mark_new()
+
+
+def _drop_removals(repo: BaseRepository, item: Any) -> None:
+    """Clear the pending removals of ``item``, and keep a copy for a rollback."""
+    for field_name, changes in item._temp_cache.items():
+        current_uow._state_undo.record_tracker(
+            repo._provider.name, item, field_name, changes
+        )
+        if isinstance(changes, HasManyChanges):
+            changes.removed = {}
+        elif changes.old_value is not None:
+            changes.old_value = None
+            changes.change = "ADDED" if getattr(item, field_name) else None
 
 
 def _kept_rows(entity: Any) -> set[tuple[type[Any], Any]]:

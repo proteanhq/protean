@@ -1343,8 +1343,9 @@ def _cancels_removal(cache: HasManyChanges, child: Any) -> bool:
     """Forget the pending delete of a stored ``child``, and return whether it did.
 
     The delete stays when ``child`` or the removed object has no row. It also
-    stays when ``child`` is a copy that does not hold the entities stored under
-    the removed object.
+    stays when ``child`` is a copy and a field it has loaded shows other stored
+    entities than the same field of the removed object. A field that the copy has
+    not loaded is not compared.
     """
     removed = cache.removed.get(child_key(child))
     if (
