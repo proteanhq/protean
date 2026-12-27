@@ -6332,14 +6332,16 @@ generate --format avro</code> emits:</p>
 </tr>
 </tbody>
 </table>
-<p>Adding an optional field (or a required field with a static default) is <code>FULL</code>;
-adding a required field without a default is not <code>BACKWARD</code>; removing a required
-field is not <code>FORWARD</code>; a type change is <code>NONE</code>. A declared rename is <code>BACKWARD</code>
-(the emitted schema carries Avro <code>aliases</code>), or <code>FULL</code> when the old field was
-optional or carried a static default. A declared rename of a field that also
-stops accepting <code>None</code> is <code>FORWARD</code>. Visibility flips, moved Protobuf field
-numbers (<code>field_number_changed</code>), field checks, validators and invariants do not
-change Avro bytes, so the verdict ignores them. A public-to-internal flip, a
+<p>Adding an optional field (or a required field whose Avro schema has a default) is
+<code>FULL</code>; adding a required field whose Avro schema has no default is not
+<code>BACKWARD</code>, and removing one is not <code>FORWARD</code>; a type change is <code>NONE</code>. A declared
+rename with no other change to the field is <code>BACKWARD</code> (the emitted schema carries
+Avro <code>aliases</code>), or <code>FULL</code> when the old field was optional or had a default in its
+Avro schema. A declared rename of a field that also stops accepting <code>None</code> is
+<code>FORWARD</code> when the old field was optional, and <code>NONE</code> when it was required.
+Visibility flips, moved Protobuf field numbers
+(<code>field_number_changed</code>), field checks, validators and invariants do not change
+Avro bytes, so the verdict ignores them. A public-to-internal flip, a
 moved field number, a stricter field check or an added invariant can still be
 breaking. The <a href="../../compatibility/">compatibility reference</a> lists the
 elements each rule covers and the changes an upcaster makes safe. So the verdict
@@ -6363,8 +6365,10 @@ not what a registry alone would conclude.</p>
 <p>The top-level verdict is the domain-wide intersection (the conservative worst
 case). In <code>--format json</code>, the <code>compatibility</code> block also carries
 <code>avro_verdicts</code> (a per-element breakdown, since Avro compatibility is
-per-subject), the full classified report, and <code>avro_type_changes</code> (each field
-whose Avro type changed with no <code>field_type_changed</code> in the classified report).
+per-subject), the full classified report, and <code>avro_type_changes</code>. When the left IR
+is older than schema v0.5.0 and the right IR is not, <code>avro_type_changes</code> lists each
+field whose Avro type or <code>null</code> branch changed in a way the classified report does
+not list. For any other pair of IRs, it is empty.
 The verdict covers the classified schema changes and <code>avro_type_changes</code>; it is
 informational. The exit code is still governed by
 <code>[compatibility] strictness</code> and the breaking-change classification.</p>

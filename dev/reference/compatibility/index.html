@@ -6385,8 +6385,11 @@ field accepts <code>None</code>, so the check reports no <code>None</code> chang
 <p>When the same field also changes its type, its value type or its <code>Decimal</code>
 shape, the check reports no <code>None</code> change for it. So a <code>Decimal</code> field whose
 <code>precision</code> is raised and that stops accepting <code>None</code> gets only the safe
-<code>field_precision_widened</code>, although a stored <code>None</code> no longer loads. The Avro verdict is <code>BACKWARD</code> for
-<code>field_made_nullable</code> and <code>FORWARD</code> for <code>field_made_non_nullable</code>.</p>
+<code>field_precision_widened</code>, although a stored <code>None</code> no longer loads.</p>
+<p>The Avro verdict is <code>BACKWARD</code> for <code>field_made_nullable</code> and <code>FORWARD</code> for
+<code>field_made_non_nullable</code>. When <code>renamed_from</code> also renames the field, the verdict
+for <code>field_made_non_nullable</code> is <code>NONE</code> if the old field was required and had no
+default in its Avro schema.</p>
 <h3 id="field-checks-validators-and-invariants">Field checks, validators and invariants</h3>
 <p>When a repository loads a stored record, Protean runs the field checks and the
 <code>@invariant.post</code> methods again. When Protean reads a stored event, it runs the

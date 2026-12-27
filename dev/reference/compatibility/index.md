@@ -105,7 +105,9 @@ The check compares whether a field accepts `None`, and whether the items of a co
 | `scores: list[int]` | \`scores: list\[int | None\]\`            |
 | \`scores: list\[int | None\]\`            | `scores: list[int]` |
 
-When the same field also changes its type, its value type or its `Decimal` shape, the check reports no `None` change for it. So a `Decimal` field whose `precision` is raised and that stops accepting `None` gets only the safe `field_precision_widened`, although a stored `None` no longer loads. The Avro verdict is `BACKWARD` for `field_made_nullable` and `FORWARD` for `field_made_non_nullable`.
+When the same field also changes its type, its value type or its `Decimal` shape, the check reports no `None` change for it. So a `Decimal` field whose `precision` is raised and that stops accepting `None` gets only the safe `field_precision_widened`, although a stored `None` no longer loads.
+
+The Avro verdict is `BACKWARD` for `field_made_nullable` and `FORWARD` for `field_made_non_nullable`. When `renamed_from` also renames the field, the verdict for `field_made_non_nullable` is `NONE` if the old field was required and had no default in its Avro schema.
 
 ### Field checks, validators and invariants
 

@@ -6366,7 +6366,8 @@ protean<span class="w"> </span>schema<span class="w"> </span>generate<span class
 </table>
 <p>Either <code>--domain</code> or <code>--ir</code> is required; they are mutually exclusive.</p>
 <p><strong>Formats.</strong> <code>--format avro</code> emits Avro <code>{name}.v{version}.avsc</code> records (null-first
-unions for optionals, so optional fields default to <code>null</code>;
+unions for <a href="#optional-fields">optional fields and for required fields that accept <code>None</code></a>,
+where only the optional fields default to <code>null</code>;
 <code>date</code>/<code>timestamp-millis</code> logical types, <code>String</code> identity fields as a plain
 <code>string</code>, the <code>uuid</code> logical type for a <code>uuid.UUID</code> field, and the <code>decimal</code> logical type for a <code>Decimal</code> field that sets a
 positive <code>precision</code> no smaller than its <code>scale</code>; a <code>Dict</code> of scalar values is a
@@ -6801,6 +6802,22 @@ any member. With a Confluent Schema Registry, list that one file once in the
 <span class="w">  </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
+<p>An optional field is left out of the schema's <code>required</code> list. In Avro, its type
+is <code>["null", &lt;type&gt;]</code> with the default <code>null</code>. In Protobuf, it takes the
+<code>optional</code> label, unless it is a list, set or <code>Dict</code>.</p>
+<p>A required field that accepts <code>None</code>, such as <code>maybe: str | None</code> with no
+default, has these schemas:</p>
+<ul>
+<li><strong>JSON Schema</strong>: the field stays in <code>required</code>, and its property uses the same
+  <code>anyOf</code> pattern with <code>null</code>.</li>
+<li><strong>Avro</strong>: the type is <code>["null", &lt;type&gt;]</code> with no default, so a reader cannot
+  fill the field when the data lacks it.</li>
+<li><strong>Protobuf</strong>: the field takes the <code>optional</code> label, unless it is a list, set or
+  <code>Dict</code>. A reader can then tell <code>None</code> from an empty string or a zero.</li>
+</ul>
+<p>In Protobuf, a list or set field takes <code>repeated</code> and a <code>Dict</code> field is a <code>map</code>,
+and proto3 allows <code>optional</code> on neither. So <code>None</code> and an empty collection encode
+the same.</p>
 <h4 id="decimal-fields">Decimal fields</h4>
 <p>Protean writes a <code>Decimal</code> value as a string in a JSON payload, so a <code>Decimal</code>
 field becomes a string with a pattern that accepts decimal numbers. The field's
