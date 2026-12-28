@@ -34,6 +34,10 @@ class OtherPayload(ValueObject):
     sku: str
 
 
+class OwnedPayload(ValueObject, part_of=Order):
+    sku: str
+
+
 class Handler(CommandHandler, part_of=Order):
     def place(self):
         return (
@@ -47,3 +51,8 @@ class Handler(CommandHandler, part_of=Order):
 class OneItemHandler(CommandHandler, part_of=Order):
     def place(self):
         return Item.from_value_object(ItemPayload(sku="A-1"))
+
+
+class OwnedPayloadHandler(CommandHandler, part_of=Order):
+    def place(self):
+        return Item.from_value_object(OwnedPayload(sku="A-1"))

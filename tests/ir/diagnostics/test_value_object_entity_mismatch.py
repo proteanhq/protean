@@ -707,6 +707,39 @@ class TestPairs:
         assert [d["field"] for d in _found(ir)] == ["quantity"]
 
 
+class TestInternalElements:
+    @pytest.mark.parametrize("handlers", [(), (pairs.OwnedPayloadHandler,)])
+    @pytest.mark.parametrize(
+        ("internal", "section"),
+        [(pairs.Item, "entities"), (pairs.OwnedPayload, "value_objects")],
+        ids=["entity", "value-object"],
+    )
+    def test_an_internal_element_in_a_cluster_gives_no_finding(
+        self, internal, section, handlers
+    ):
+        domain = Domain(name="Mismatch", root_path=ROOT)
+        try:
+            for cls in (pairs.Order, pairs.Item, pairs.OwnedPayload, *handlers):
+                domain.register(cls, internal=cls is internal)
+            domain.init(traverse=False)
+            ir = IRBuilder(domain).build()
+        finally:
+            domain.close()
+
+        cluster = ir["clusters"][f"{pairs.__name__}.Order"]
+        assert f"{pairs.__name__}.{internal.__name__}" in cluster[section]
+        assert _found(ir) == []
+
+    def test_the_same_pair_is_reported_when_neither_is_internal(self):
+        findings = _found(
+            _build(
+                pairs.Order, pairs.Item, pairs.OwnedPayload, pairs.OwnedPayloadHandler
+            )
+        )
+
+        assert [d["field"] for d in findings] == ["quantity"]
+
+
 class TestNestedComprehensions:
     def test_a_deep_nesting_is_walked_once(self):
         """A walk that visits each outermost iterable twice does not finish."""

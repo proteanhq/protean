@@ -112,7 +112,8 @@ class ConversionFinder:
         view: The behavioral view of the domain.
         source: The parsed modules that ``view`` reads.
         ir: The domain's IR, with shared types resolved.
-        classes: The registered classes, by FQN.
+        classes: The registered classes that a rule may report, by FQN. An
+            entity or value object of the IR outside it is never read.
     """
 
     def __init__(
@@ -140,14 +141,15 @@ class ConversionFinder:
         self.entities = {
             fqn: entry
             for fqn, entry in entities.items()
-            if _inherits(classes[fqn], BaseEntity, _CONVERSION_METHOD)
+            if fqn in classes
+            and _inherits(classes[fqn], BaseEntity, _CONVERSION_METHOD)
         }
         #: IR entry of each value object, by FQN. ``from_value_object`` reads the
         #: values from ``to_dict``, so a class that overrides it is left out.
         self.value_objects = {
             fqn: entry
             for fqn, entry in value_objects.items()
-            if _inherits(classes[fqn], BaseValueObject, "to_dict")
+            if fqn in classes and _inherits(classes[fqn], BaseValueObject, "to_dict")
         }
 
     def conversions_in(self, cls: type) -> Iterator[Conversion]:
