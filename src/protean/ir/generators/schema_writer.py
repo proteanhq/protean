@@ -293,8 +293,11 @@ def write_schemas(
 
     Raises:
         ValueError: *fmt* is not a supported format, or two elements map to
-            the same schema file. It also raises as
-            :func:`~protean.ir.shared_types.resolve_shared_types` does.
+            the same schema file. With ``"protobuf"``, also when the item or
+            value type of a field is a union with ``None``. It also raises as
+            :func:`~protean.ir.generators.protobuf.generate_proto_schema` and
+            :func:`~protean.ir.shared_types.resolve_shared_types` do. When a
+            schema cannot be generated, the call writes no file.
     """
     if fmt not in _FORMATS:
         raise ValueError(
@@ -326,8 +329,13 @@ def write_all_schemas(
         The absolute paths of the written files, sorted.
 
     Raises:
-        ValueError: When two elements map to the same schema file, or as
-            :func:`~protean.ir.shared_types.resolve_shared_types` raises.
+        ValueError: When two elements map to the same schema file, or when the
+            item or value type of a field is a union with ``None``, which Protobuf
+            cannot carry. It also raises as
+            :func:`~protean.ir.generators.protobuf.generate_proto_schema` and
+            :func:`~protean.ir.shared_types.resolve_shared_types` do. When a
+            Protobuf schema cannot be generated, the call writes no ``.proto``
+            file and keeps the JSON and Avro files it wrote.
     """
     ir = resolve_shared_types(ir)
     schemas_dir = _reset_schemas_dir(output_dir)
@@ -346,7 +354,8 @@ def _write_format(
     """Write each data element's schema in ``fmt`` under ``schemas_dir``, and return the paths unsorted.
 
     The caller clears ``schemas_dir``, so several formats can share one tree.
-    The caller also resolves the shared types of ``ir``.
+    The caller also resolves the shared types of ``ir``. An error in any schema
+    leaves no file of this format.
     """
     ext, generate_one, serialize = _FORMATS[fmt]
 
@@ -360,16 +369,18 @@ def _write_format(
     keyword, build_lookups = _REFERENCE_LOOKUPS[fmt]
     lookups = build_lookups(flat, paths)
 
+    texts = {
+        fqn: serialize(
+            generate_one(element, all_elements=flat, **{keyword: lookups[fqn]})
+        )
+        for fqn, element in iter_data_elements(flat)
+    }
+
     written: list[Path] = []
-    for fqn, element in iter_data_elements(flat):
+    for fqn, text in texts.items():
         file_path = schemas_dir.joinpath(*paths[fqn].parts)
         file_path.parent.mkdir(parents=True, exist_ok=True)
-        file_path.write_text(
-            serialize(
-                generate_one(element, all_elements=flat, **{keyword: lookups[fqn]})
-            ),
-            encoding="utf-8",
-        )
+        file_path.write_text(text, encoding="utf-8")
         written.append(file_path.resolve())
 
     return written

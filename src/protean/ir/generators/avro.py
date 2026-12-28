@@ -9,6 +9,9 @@ Conventions:
   Any other takes its static default as ``[<type>, "null"]``, or ``null`` as
   ``["null", <type>]``. Avro requires a union default to match the first branch.
 - A field that refuses ``None`` takes its static default, or no default.
+- A collection whose item or value type is a union with ``None`` writes that type as
+  ``["null", <type>]``. Such a collection takes a static default only when every item
+  in it is ``None``, or when it is empty.
 - A ``String`` identity field maps to a plain ``string`` with no logical type,
   because an identifier can hold any string. Only a ``UUID`` field gets the
   ``uuid`` logical type.
@@ -242,6 +245,9 @@ def _item_default(
     field: Mapping[str, Any], item: Any, all_elements: ElementIndex, pending: _Pending
 ) -> Any:
     """Encode one item of a collection field's default, or ``_NO_DEFAULT``."""
+    if field.get("content_nullable"):
+        # The item union has ``null`` first, and a default must match the first branch.
+        return None if item is None else _NO_DEFAULT
     if "target" in field:
         return _record_default(field["target"], item, all_elements, pending)
     return _single_value_default({"type": field.get("content_type", "")}, item)
@@ -366,7 +372,8 @@ def has_emittable_default(
     A field that accepts ``None`` gets one unless it is required. A field that
     refuses ``None`` gets one when its IR default is static and fits its Avro type.
     A collection or value object default fits when each value inside it fits the
-    Avro type of its own item or field.
+    Avro type of its own item or field. When that type is a union with ``null``,
+    the value must fit the first branch.
 
     ``all_elements`` is the index that ``generate_avro_schema`` takes. A value
     object default counts only when the index holds the value object.
@@ -379,6 +386,11 @@ def has_emittable_default(
 
 
 ImportPath = Callable[[str], str | None]
+
+
+def _content_type(field: Mapping[str, Any], avro_type: Any) -> Any:
+    """Return the Avro type of a collection's item or value, with any ``null`` branch."""
+    return ["null", avro_type] if field.get("content_nullable") else avro_type
 
 
 def _field_to_avro_type(
@@ -403,8 +415,11 @@ def _field_to_avro_type(
     if kind in ("value_object_list", "value_object_set", "has_many"):
         return {
             "type": "array",
-            "items": _named_record(
-                field.get("target", ""), all_elements, defined, import_path
+            "items": _content_type(
+                field,
+                _named_record(
+                    field.get("target", ""), all_elements, defined, import_path
+                ),
             ),
         }
 
@@ -414,13 +429,18 @@ def _field_to_avro_type(
     if kind == "value_object_dict":
         return {
             "type": "map",
-            "values": _named_record(
-                field.get("target", ""), all_elements, defined, import_path
+            "values": _content_type(
+                field,
+                _named_record(
+                    field.get("target", ""), all_elements, defined, import_path
+                ),
             ),
         }
 
     if field.get("type") in _COLLECTION_TYPES:
-        item_type = _TYPE_MAP.get(field.get("content_type", ""), "string")
+        item_type = _content_type(
+            field, _TYPE_MAP.get(field.get("content_type", ""), "string")
+        )
         if field["type"] == "Dict":
             return {"type": "map", "values": item_type}
         return {"type": "array", "items": item_type}

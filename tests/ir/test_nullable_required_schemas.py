@@ -536,9 +536,11 @@ def test_a_renamed_field_that_stops_accepting_none(old_presence, verdict):
 
 @pytest.mark.no_test_domain
 @pytest.mark.parametrize(
-    ("default", "verdict"), [({"default": ["a"]}, "FORWARD"), ({}, "NONE")]
+    ("default", "verdict"),
+    [({"default": []}, "FORWARD"), ({"default": ["a"]}, "NONE"), ({}, "NONE")],
 )
 def test_a_renamed_list_whose_items_stop_accepting_none(default, verdict):
+    """The old Avro schema has no default ``["a"]``, because each item is null-first."""
     items = {**STRING_LIST, "required": True}
     old = {"f": {**items, "content_nullable": True, **default}}
     new = {"g": {**items, "renamed_from": ["f"]}}
@@ -549,6 +551,44 @@ def test_a_renamed_list_whose_items_stop_accepting_none(default, verdict):
         "field_made_non_nullable"
     ]
     assert report.avro_verdict == verdict
+
+
+@pytest.mark.no_test_domain
+@pytest.mark.parametrize("renamed", [False, True])
+@pytest.mark.parametrize("field_loses_none", [True, False])
+@pytest.mark.parametrize(
+    ("collection", "holds"),
+    [
+        (STRING_LIST, lambda item: [item]),
+        (STRING_SET, lambda item: [item]),
+        (STRING_DICT, lambda item: {"a": item}),
+    ],
+    ids=["list", "set", "dict"],
+)
+def test_none_that_moves_between_a_field_and_its_items(
+    collection, holds, field_loses_none, renamed
+):
+    """Each schema fails on a ``None`` that the other writes under the same name.
+
+    After a rename, an old reader ignores the new name and fills the old one.
+    """
+    field_accepts = {**collection, "nullable": True}, [holds("x"), None]
+    items_accept = {**collection, "content_nullable": True}, [holds("x"), holds(None)]
+    sides = [field_accepts, items_accept]
+    (old, old_values), (new, new_values) = sides if field_loses_none else sides[::-1]
+    # A static default lets an old reader fill the absent name after a rename.
+    old_fields = {"f": {**old, "default": {} if collection is STRING_DICT else []}}
+    new_fields = {"g": {**new, "renamed_from": ["f"]}} if renamed else {"f": new}
+
+    report = _report(old_fields, new_fields, older="0.5.0")
+
+    assert [c.change_type for c in report.breaking_changes] == [
+        "field_made_non_nullable"
+    ]
+    verdict = "FORWARD" if renamed else "NONE"
+    assert report.avro_verdict == verdict
+    values = old_values, new_values
+    assert _fastavro_verdict(old_fields, new_fields, values) == verdict
 
 
 @pytest.mark.no_test_domain
