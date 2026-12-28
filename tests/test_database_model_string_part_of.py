@@ -232,7 +232,7 @@ def fresh_domain() -> Iterator[Domain]:
     ids=["memory", "search", "sqlite"],
 )
 class TestALinkThatInitAddsWithAStringTarget:
-    """A model of a child entity declares a link the child has only after ``domain.init()``."""
+    """A model that names its entity by a string declares a link that ``domain.init()`` adds, or a name that the checks refuse."""
 
     @staticmethod
     def _register(domain, database_type, *, with_backup=True, **declared):

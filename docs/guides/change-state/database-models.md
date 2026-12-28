@@ -137,20 +137,22 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
 - A model of a child entity can also declare a link that `domain.init()` adds
   to the child, such as the `lead_id` of an annotated parent field with
   `field(via="lead_id")`.
-- An unknown name on a model of an entity raises at `domain.init()`, after
-  Protean adds the links. The checks on the renames of that model also run at
-  `domain.init()`. When `part_of` is a class and the model registers after
-  `domain.init()`, the unknown name raises at registration. The checks wait for
-  the next `domain.init()` when an aggregate or an entity also registered after
-  the last one.
-- An unknown name on a model of an aggregate or a projection raises at
-  registration. It raises at `domain.init()` when `part_of`, or a value object
-  field of the aggregate or projection, names its class by a string.
+- Protean checks the names and renames of a model when the model registers. The
+  checks wait for the next `domain.init()` or `domain.check()` in two cases:
+    - `part_of`, or a value object field of the target, names its class by a
+      string.
+    - A model of an entity declares a name that the entity does not have, and
+      Protean has not yet added the links of the entity. The name can be one of
+      those links.
+- `domain.init()` and `domain.check()` add the links. After either one, an
+  unknown name on a new model raises at registration when `part_of` is a class.
+  The checks wait again after an aggregate or an entity registers, or after
+  `domain.close()`.
 - A model can have fewer fields than the aggregate (partial mapping).
-- Registration raises `IncorrectUsageError` when a model renames an attribute
-  and leaves `database_type` unset.
-- Registration raises `IncorrectUsageError` when a model renames a field that
-  sets `referenced_as`, gives two attributes one stored name, or renames an
+- Protean raises `IncorrectUsageError` when a model renames an attribute and
+  leaves `database_type` unset.
+- Protean raises `IncorrectUsageError` when a model renames a field that sets
+  `referenced_as`, gives two attributes one stored name, or renames an
   attribute to an empty name. `domain.init()` runs the check again once each
   child entity has its links.
 - A model renames a link under the name the link has on the child. An annotated
@@ -164,20 +166,20 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
 - The `via` of a `HasMany` or `HasOne` field names a link only when the child
   declares a field of that name. With no such field, the link keeps its default
   name, and a model renames `author_id`.
-- Registration raises `IncorrectUsageError` when a model renames a field that
+- Protean raises `IncorrectUsageError` when a model renames a field that
   stores no attribute of its own name: a `HasMany`, `HasOne` or `Reference`
   field, or a value object field. Rename the attribute the field stores, such
   as `order_id` or `shipping_address_city`.
-- Registration raises `IncorrectUsageError` when a model for an aggregate
+- Protean raises `IncorrectUsageError` when a model for an aggregate
   renames an attribute to the name the adapter stores `_version` under:
   `_version` on SQLAlchemy and memory, `entity_version` on Elasticsearch. An
   entity or a projection stores no `_version`, so the check skips its model.
-- Registration raises `IncorrectUsageError` when an Elasticsearch model renames
+- Protean raises `IncorrectUsageError` when an Elasticsearch model renames
   an attribute to the name of an Elasticsearch metadata field, such as
   `_version`, `_id` or `_source`.
-- Registration raises `IncorrectUsageError` when a SQLAlchemy model declares a
+- Protean raises `IncorrectUsageError` when a SQLAlchemy model declares a
   string, such as `name = "full_name"`. Use `sa.Column("full_name")`.
-- Registration raises `IncorrectUsageError` when a model inherits a rename
+- Protean raises `IncorrectUsageError` when a model inherits a rename
   string from a database model it subclasses. Declare the attribute again on
   the class the domain registers. That class cannot store an attribute under
   the name of the base's string, such as `email = "name"` when the base

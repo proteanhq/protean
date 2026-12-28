@@ -1123,6 +1123,42 @@ class TestALinkThatInitAdds:
             "`Worker`"
         )
 
+    def test_check_adds_the_links_that_end_the_wait(
+        self, fresh_domain, database_type, rename
+    ):
+        class Worker(Entity):
+            name: str
+
+        class Person(Aggregate):
+            lead: Worker | None = field(default=None, via="chief_id")
+
+        WorkerModel = type(
+            "WorkerModel",
+            (DatabaseModel,),
+            {"nmae": rename("x")},
+            part_of=Worker,
+            database_type=database_type,
+        )
+        fresh_domain.register(Person)
+        fresh_domain.register(Worker, part_of=Person)
+        fresh_domain.check(traverse=False)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.register(WorkerModel)
+        assert "{'nmae'} not declared in `Worker`" in str(exc.value)
+
+    def test_a_misspelled_name_registered_after_close_is_refused_at_init(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._late_model(fresh_domain, database_type, nmae=rename("x"))
+        fresh_domain.close()
+
+        fresh_domain.register(model)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert "{'nmae'} not declared in `Worker`" in str(exc.value)
+
     def test_a_rename_is_read_at_registration_once_links_are_added(
         self, fresh_domain, database_type, rename
     ):
