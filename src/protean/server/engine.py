@@ -374,7 +374,9 @@ class Engine:
     def _require_dlq_capable_broker(self, enabled: Any) -> None:
         """Raise ``ConfigurationError`` when no broker supports dead-letter queues.
 
-        The message shows ``enabled`` when it is not a boolean.
+        When brokers are configured, the message shows an ``enabled`` value that is
+        not a boolean. When the domain is not initialized, the message asks for
+        ``domain.init()``.
         """
         # ``domain.init()`` rejects a config with no broker, so an empty registry
         # means that it has not run.

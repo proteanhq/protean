@@ -461,14 +461,14 @@ See [Transient retry](../../guides/server/error-handling.md#transient-retry).
 The `[server.dlq]` section configures a periodic maintenance task that
 trims old DLQ entries and alerts when DLQ streams grow deep. It is
 **disabled by default**, set `enabled = true` to activate it. Requires a broker that
-implements the DLQ contract (the inline and Redis Streams brokers). With
+implements the DLQ contract (such as the inline and Redis Streams brokers). With
 `enabled = true`, the engine raises `ConfigurationError` at startup when no
 configured broker supports dead-letter queues. The Redis broker trims with
 `XTRIM MINID`. The inline broker reads the failure time stored on each entry.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `enabled` | bool | `false` | Master switch. When `true`, the Engine starts the maintenance task. |
+| `enabled` | bool | `false` | Master switch. When `true`, the Engine starts the maintenance task. If the task fails to build, for example because `retention_hours` is not a number, the Engine logs the error at `DEBUG` and starts without it. |
 | `retention_hours` | int | `168` | Trim DLQ entries older than this window (default 7 days). |
 | `alert_threshold` | int | `100` | Emit a `WARNING` log and invoke `alert_callback` when a DLQ stream reaches this depth. |
 | `check_interval_seconds` | int | `60` | How often the maintenance cycle runs. |
