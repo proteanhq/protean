@@ -236,6 +236,29 @@ appears in only one aggregate. Protean raises `IncorrectUsageError` when you
 register an event-sourced aggregate with such a field. For a field on one of its
 entities, `domain.init()` raises the error.
 
+A concrete aggregate, entity or projection cannot declare `unique=True` on a
+field that can hold a dict. `domain.init()` raises `IncorrectUsageError` for
+such a field, and for an [`Index`](../domain-elements/indexes.md) with
+`unique=True` that names one as a key. An index key that names a nested value
+object raises the same error when a field of that value object, or of a value
+object nested in it, can hold a dict. Protean stores a nested value object in
+one JSON column. The error is the same on every database, the memory database
+included. The rule does not cover a list, so a list of dicts or of value objects
+passes. The column that Protean creates for a dict cannot enforce uniqueness by
+the dict's value on any SQL database. SQLite, for example, compares the stored
+JSON text, so it accepts a second dict with the same keys in another order.
+
+Hold the keys that must be unique in a value object with required fields. Declare
+the value object field on the aggregate, entity or projection itself with
+`unique=True`:
+
+```python hl_lines="7-9 14"
+--8<-- "guides/domain-definition/fields/options/015/domain.py:full"
+```
+
+Two tickets can share a row or a number. Saving a second ticket with the same
+row and number raises `ValidationError`.
+
 [Persist Aggregates](../../guides/change-state/persist-aggregates.md) shows how a
 repository saves an aggregate.
 
@@ -630,7 +653,8 @@ class Product(Aggregate):
 | `transitions` | An Enum class |
 | `converter`, `serializer` | A [plain class](defining-fields.md#legal-field-types), which needs both. See [Converter and serializer](custom-fields.md#converter-and-serializer) |
 | `identifier` | `str`, `int`, `UUID` |
-| `default`, `default_factory`, `unique` | Any type except a child entity, which takes the narrower set below |
+| `default`, `default_factory` | Any type except a child entity, which takes the narrower set below |
+| [`unique`](#unique) | Any type except a child entity. `domain.init()` refuses it later on a dict field of a concrete aggregate, entity or projection |
 | `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type |
 | [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal`, a `NewType` and a class with a `converter` and a `serializer` |
 

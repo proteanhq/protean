@@ -72,6 +72,7 @@ class Tagged(Projection):
     key = Identifier(identifier=True)
     tags = List(String())
     data = Dict()
+    counts: dict[str, int] | None = None
 
 
 class TaggedOrderedByList(Tagged, order_by=("tags",)):
@@ -79,6 +80,10 @@ class TaggedOrderedByList(Tagged, order_by=("tags",)):
 
 
 class TaggedOrderedByDict(Tagged, order_by=("-data",)):
+    pass
+
+
+class TaggedOrderedByTypedDict(Tagged, order_by=("counts",)):
     pass
 
 
@@ -319,7 +324,10 @@ class TestValidation:
         assert "names 'address': `address`" in str(exc.value)
         assert "`address__street`, `address__city`" in str(exc.value)
 
-    @pytest.mark.parametrize("projection", [TaggedOrderedByList, TaggedOrderedByDict])
+    @pytest.mark.parametrize(
+        "projection",
+        [TaggedOrderedByList, TaggedOrderedByDict, TaggedOrderedByTypedDict],
+    )
     def test_a_list_or_dict_field_raises(self, test_domain, projection):
         test_domain.register(projection)
 

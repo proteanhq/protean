@@ -83,6 +83,21 @@ def test_unique_email_rejects_a_second_person_with_the_same_email():
     }
 
 
+def test_unique_seat_rejects_a_second_ticket_for_the_same_row_and_number():
+    example = load_example("guides/domain-definition/fields/options/015/domain.py")
+    Seat, Ticket = example.Seat, example.Ticket
+
+    with example.domain.domain_context():
+        repo = example.domain.repository_for(Ticket)
+        repo.add(Ticket(holder="John Doe", seat=Seat(row="A", number=7)))
+        repo.add(Ticket(holder="Jane Doe", seat=Seat(row="A", number=8)))
+        with pytest.raises(ValidationError) as exc:
+            repo.add(Ticket(holder="Jim Doe", seat=Seat(row="A", number=7)))
+
+        assert repo.query.all().total == 2
+    assert list(exc.value.messages) == ["seat"]
+
+
 def test_choices_accept_a_listed_status_and_reject_another():
     example = load_example("guides/domain-definition/fields/options/007/domain.py")
 

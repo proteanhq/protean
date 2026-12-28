@@ -11,6 +11,7 @@ from protean.core.aggregate import refuse_unique_fields_under_event_sourcing
 from protean.core.database_model import stored_name_pairs
 from protean.core.index import (
     refuse_unbounded_key_strings,
+    refuse_unique_dicts,
     refuse_unique_indexes_under_event_sourcing,
     validate_indexes,
 )
@@ -327,6 +328,7 @@ class DomainValidator:
         self._validate_access_log_config()
         self._validate_indexes()
         self._validate_event_sourced_unique_indexes()
+        self._validate_unique_dicts()
         self._validate_projection_order_by()
         self._validate_stored_column_names()
         self._warn_low_pool_size()
@@ -365,6 +367,7 @@ class DomainValidator:
             self._validate_access_log_config,
             self._validate_indexes,
             self._validate_event_sourced_unique_indexes,
+            self._validate_unique_dicts,
             self._validate_projection_order_by,
             self._validate_stored_column_names,
             self._validate_upcaster_chains,
@@ -806,6 +809,21 @@ class DomainValidator:
             aggregate_cls = record.cls.meta_.aggregate_cluster
             if aggregate_cls is not None and aggregate_cls.meta_.is_event_sourced:
                 refuse_unique_indexes_under_event_sourcing(record.cls, aggregate_cls)
+
+    def _validate_unique_dicts(self) -> None:
+        """Refuse uniqueness over a dict field on each concrete stored element.
+
+        On an event-sourced aggregate and its entities, the event-sourcing
+        checks report a unique index and a unique field that is no identifier.
+        """
+        for _, element_cls in self._concrete_stored_elements():
+            # A projection has no cluster.
+            aggregate_cls = getattr(element_cls.meta_, "aggregate_cluster", None)
+            refuse_unique_dicts(
+                element_cls,
+                event_sourced=aggregate_cls is not None
+                and aggregate_cls.meta_.is_event_sourced,
+            )
 
     def _validate_projection_order_by(self) -> None:
         """Validate the ``order_by`` option on each projection."""

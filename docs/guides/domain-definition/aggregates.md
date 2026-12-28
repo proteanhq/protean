@@ -342,6 +342,7 @@ The `Reference` field (`comment.post`) provides access to the full parent object
 | `IncorrectUsageError` | Event-sourced aggregate raises or replays an event with no matching `@apply` handler. |
 | `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `unique=True` on a field other than the identifier. |
 | `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `Index(..., unique=True)`. Raised at `domain.init()`. |
+| `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a field that can hold a dict, or names one as a key in `Index(..., unique=True)`. Raised at `domain.init()`. See [`unique`](../../reference/fields/arguments.md#unique). |
 
 ---
 

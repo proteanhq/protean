@@ -191,6 +191,10 @@ An event-sourced aggregate cannot declare `unique=True` on a field other than
 its identifier. See [`unique`](../../reference/fields/arguments.md#unique) for
 the reason.
 
+A concrete aggregate, entity or projection cannot declare `unique=True` on a
+field that can hold a dict. Hold the keys that must be unique in a value object,
+as [`unique`](../../reference/fields/arguments.md#unique) shows.
+
 For multi-field uniqueness, conditional (partial) uniqueness, or non-unique
 indexes that speed up queries, declare an
 [index on the aggregate](indexes.md) instead. Protean raises
@@ -379,6 +383,7 @@ key columns that `HasMany` and `Reference` create behind the scenes.
 | `ValidationError` | A custom `validators` callable raises it. The message from the validator is preserved. |
 | `ValidationError` | A `unique` field collides with an existing record at persistence time. |
 | `IncorrectUsageError` | A value object field is marked `unique=True` or `identifier=True`, value objects have no concept of identity. |
+| `IncorrectUsageError` | A concrete aggregate, entity or projection declares `unique=True` on a field that can hold a dict. Raised at `domain.init()`. See [`unique`](../../reference/fields/arguments.md#unique). |
 | `IncorrectUsageError` | A `field()` call has no type annotation, or an annotation that takes no `field()`, such as an aggregate class. The message names the field. See [Defining Fields](../../reference/fields/defining-fields.md#plain-type-style). |
 | `ConfigurationError` | `domain.init()` finds a field annotation that names a class it cannot find, such as `"Addres"`. The message names the element, the field and the class name. |
 | `IncorrectUsageError` | A `field()` rule keyword does not fit the annotated type, such as `max_value` on a `bool`. A field also raises it for `min_value` with `greater_than`, `max_value` with `less_than`, or a `pattern` that does not compile. See [Rule keywords on `field()`](../../reference/fields/arguments.md#rule-keywords-on-field). |

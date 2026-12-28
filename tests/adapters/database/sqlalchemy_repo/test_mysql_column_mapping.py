@@ -725,7 +725,7 @@ def json_holder(*indexes):
 
 
 class Tagged(Aggregate):
-    payload: Dict(unique=True)
+    labels: List(unique=True)
 
 
 def cart_indexed_on_items(pickled):
@@ -749,7 +749,7 @@ class TestJsonKeyColumns:
         with pytest.raises(IncorrectUsageError) as exc:
             table_for(Tagged)
 
-        assert "payload" in str(exc.value)
+        assert "labels" in str(exc.value)
         assert "generated column" in str(exc.value)
 
     @pytest.mark.parametrize("field_name", ["payload", "labels"])

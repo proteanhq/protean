@@ -168,8 +168,8 @@ class WideUnique(Aggregate):
     handle: String(max_length=1000, unique=True)
 
 
-class UniqueAttributes(Aggregate):
-    attributes: Dict(unique=True)
+class UniqueLabels(Aggregate):
+    labels: List(unique=True)
 
 
 class PickledKey(Aggregate):
@@ -371,7 +371,7 @@ CASES = [
             KeyedByString,
             UnboundedUnique,
             WideUnique,
-            UniqueAttributes,
+            UniqueLabels,
             PickledKey,
         ],
         {},
