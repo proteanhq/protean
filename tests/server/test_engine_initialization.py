@@ -9,6 +9,7 @@ from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import String
 from protean.port.broker import BrokerCapabilities
+from protean.server.dlq_maintenance import DLQMaintenanceTask
 
 
 def _register_aggregate(domain, provider="default"):
@@ -260,15 +261,16 @@ def _init_skipped_records(caplog):
     ]
 
 
+_WHOLE_NUMBER_KEYS = ["retention_hours", "alert_threshold", "check_interval_seconds"]
+
+
 class TestEngineDlqMaintenanceConfig:
     @staticmethod
     def _engine(domain, **dlq):
         domain.config["server"]["dlq"] = {"enabled": True, **dlq}
         return Engine(domain, test_mode=True)
 
-    @pytest.mark.parametrize(
-        "key", ["retention_hours", "alert_threshold", "check_interval_seconds"]
-    )
+    @pytest.mark.parametrize("key", _WHOLE_NUMBER_KEYS)
     def test_text_that_is_not_a_number_raises(self, test_domain, key):
         with pytest.raises(ConfigurationError) as exc:
             self._engine(test_domain, **{key: "7d"})
@@ -278,6 +280,7 @@ class TestEngineDlqMaintenanceConfig:
             == f"server.dlq.{key} must be a positive whole number, got '7d'"
         )
 
+    @pytest.mark.parametrize("key", _WHOLE_NUMBER_KEYS)
     @pytest.mark.parametrize(
         "value",
         [
@@ -298,13 +301,15 @@ class TestEngineDlqMaintenanceConfig:
         ],
         ids=repr,
     )
-    def test_value_that_is_not_a_positive_whole_number_raises(self, test_domain, value):
+    def test_value_that_is_not_a_positive_whole_number_raises(
+        self, test_domain, key, value
+    ):
         with pytest.raises(ConfigurationError) as exc:
-            self._engine(test_domain, retention_hours=value)
+            self._engine(test_domain, **{key: value})
 
         assert (
-            str(exc.value) == "server.dlq.retention_hours must be a positive whole "
-            f"number, got {value!r}"
+            str(exc.value)
+            == f"server.dlq.{key} must be a positive whole number, got {value!r}"
         )
 
     @pytest.mark.parametrize("value", [5, 0, False, ["myapp.alerts.notify"]], ids=repr)
@@ -335,7 +340,7 @@ class TestEngineDlqMaintenanceConfig:
         assert engine._dlq_maintenance is None
         assert _init_skipped_records(caplog) == []
 
-    @pytest.mark.parametrize("error", [RuntimeError, ConfigurationError])
+    @pytest.mark.parametrize("error", [RuntimeError, ConfigurationError, ValueError])
     def test_callback_module_that_raises_on_import_logs_an_error(
         self, test_domain, caplog, tmp_path, monkeypatch, error
     ):
@@ -356,12 +361,43 @@ class TestEngineDlqMaintenanceConfig:
         assert record.exc_info[0] is error
         assert "no pager token" in str(record.exc_info[1])
 
+    @pytest.mark.parametrize(
+        ("key", "attribute"),
+        [
+            ("retention_hours", "retention_hours"),
+            ("alert_threshold", "alert_threshold"),
+            ("check_interval_seconds", "check_interval"),
+        ],
+    )
     @pytest.mark.parametrize("value", ["24", 24, 24.0], ids=repr)
-    def test_whole_number_sets_the_retention(self, test_domain, value):
-        engine = self._engine(test_domain, retention_hours=value)
+    def test_whole_number_sets_the_value(self, test_domain, key, attribute, value):
+        engine = self._engine(test_domain, **{key: value})
 
-        assert engine._dlq_maintenance.retention_hours == 24
-        assert isinstance(engine._dlq_maintenance.retention_hours, int)
+        checked = getattr(engine._dlq_maintenance, attribute)
+        assert checked == 24
+        assert isinstance(checked, int)
+
+    @pytest.mark.parametrize(
+        ("dlq", "message"),
+        [
+            ("on", "[server.dlq] must be a table, got 'on'"),
+            (
+                {"retention_hours": "7d"},
+                "server.dlq.retention_hours must be a positive whole number, got '7d'",
+            ),
+        ],
+        ids=["section", "value"],
+    )
+    def test_building_the_task_directly_checks_the_config(
+        self, test_domain, dlq, message
+    ):
+        engine = self._engine(test_domain, enabled=False)
+        test_domain.config["server"]["dlq"] = dlq
+
+        with pytest.raises(ConfigurationError) as exc:
+            DLQMaintenanceTask(engine)
+
+        assert str(exc.value) == message
 
     def test_missing_keys_take_the_defaults(self, test_domain):
         task = self._engine(test_domain)._dlq_maintenance
@@ -402,18 +438,28 @@ class TestEngineDlqMaintenanceConfig:
         assert record.levelno == logging.WARNING
         assert _init_skipped_records(caplog) == []
 
-    def test_broker_without_dlq_support_gets_no_task(
-        self, test_domain, caplog, monkeypatch
-    ):
-        broker = test_domain.brokers["default"]
+    @pytest.fixture
+    def broker_without_dlq_support(self, test_domain, monkeypatch):
         monkeypatch.setattr(
-            type(broker),
+            type(test_domain.brokers["default"]),
             "capabilities",
             property(lambda self: BrokerCapabilities.BASIC_PUBSUB),
         )
 
+    @pytest.mark.usefixtures("broker_without_dlq_support")
+    def test_broker_without_dlq_support_gets_no_task(self, test_domain, caplog):
         with caplog.at_level(logging.DEBUG, logger="protean.server.engine"):
             engine = self._engine(test_domain)
 
         assert engine._dlq_maintenance is None
         assert _init_skipped_records(caplog) == []
+
+    @pytest.mark.usefixtures("broker_without_dlq_support")
+    def test_invalid_value_raises_when_no_broker_supports_a_dlq(self, test_domain):
+        with pytest.raises(ConfigurationError) as exc:
+            self._engine(test_domain, retention_hours="7d")
+
+        assert (
+            str(exc.value)
+            == "server.dlq.retention_hours must be a positive whole number, got '7d'"
+        )

@@ -477,8 +477,9 @@ With `enabled = true`, the engine raises `ConfigurationError` when it starts if:
 
 - `retention_hours`, `alert_threshold` or `check_interval_seconds` is not a
   positive whole number. A string that holds a whole number, such as `"24"`, is
-  valid, so a `"${VAR}"` reference works. A boolean, a fraction, zero and a
-  negative number raise.
+  valid, so a `"${VAR}"` reference works. The number `24.0` is valid, and the
+  string `"24.0"` raises. A boolean, a fraction, zero and a negative number
+  raise.
 - `alert_callback` is set to a value that is not a string.
 
 With `enabled = false`, the engine does not check these values. A `dlq` value
@@ -492,7 +493,8 @@ error, the engine starts without the task and logs
 
 A handler's `[server.subscriptions.<HandlerName>]` block accepts
 `dlq_retention_hours` and `dlq_alert_threshold`, which override these values for
-its DLQ stream. See
+its DLQ stream. Each override must be a positive integer. A string such as `"24"`
+raises `ConfigurationError`, so a `"${VAR}"` reference does not work there. See
 [StreamSubscription Options](../server/configuration.md#streamsubscription-options).
 
 For the operational workflow (discover, inspect, replay, purge) see [Dead
