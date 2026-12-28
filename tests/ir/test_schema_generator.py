@@ -317,6 +317,7 @@ class Reading(BaseModel):
     codes: dict[str, int | str]
     maybe: dict[str, int | str | None]
     aliased: dict[str, Annotated[Code, "code"]]
+    annotated: dict[str, Annotated[int, "count"] | str]
     literals: dict[str, Literal[1, "x"]]
     grades: dict[str, Grade]
     items: list[int | str]
@@ -360,6 +361,7 @@ class TestInheritedValuesOfMoreThanOneType:
                 codes={"a": "x", "b": 1},
                 maybe={"a": "x", "b": None},
                 aliased={"a": "x"},
+                annotated={"a": "x", "b": 1},
                 literals={"a": "x"},
                 grades={"a": Grade.OTHER},
                 items=["x", 1],
@@ -373,12 +375,22 @@ class TestInheritedValuesOfMoreThanOneType:
         fields = ir["clusters"][fqn_of(Shipment)]["events"][fqn_of(ReadingTaken)][
             "fields"
         ]
-        for name in ("codes", "maybe", "aliased", "literals", "grades", "items"):
+        for name in (
+            "codes",
+            "maybe",
+            "aliased",
+            "annotated",
+            "literals",
+            "grades",
+            "items",
+        ):
             assert fields[name]["content_types"] == ["Integer", "String"]
         assert fields["loose"]["content_types"] == ["Integer", "dict"]
         assert "content_types" not in fields["counts"]
 
-    @pytest.mark.parametrize("name", ["codes", "aliased", "literals", "grades"])
+    @pytest.mark.parametrize(
+        "name", ["codes", "aliased", "annotated", "literals", "grades"]
+    )
     def test_a_dict_value_matches_any_of_its_types(self, schema, name):
         values = schema["properties"][name]["additionalProperties"]
         assert values == INTEGER_OR_STRING
