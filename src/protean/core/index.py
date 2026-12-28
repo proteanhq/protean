@@ -1,7 +1,8 @@
 """Index declarations for domain elements and database models, and their validation.
 
 The module also holds the length rule for key columns: a ``str`` field that is
-unique, an identifier or an index key needs a ``max_length``.
+unique, an identifier or an index key needs a ``max_length``. It also holds
+the rule that refuses uniqueness over a dict field.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from protean.fields.embedded import (
 from protean.fields.resolved import (
     ResolvedField,
     generated_uuid_text_length,
+    is_dict_field,
     is_mixin_field,
     is_unbounded_annotated_str,
 )
@@ -392,6 +394,64 @@ def refuse_unique_indexes_under_event_sourcing(
         )
 
 
+def refuse_unique_dicts(element_cls: type) -> None:
+    """Raise when ``element_cls`` declares a dict field unique.
+
+    Call it after the element's string references are resolved, as
+    ``Domain.init()`` does. A dict in the ``include`` of a unique
+    :class:`Index` passes, because it is no part of the key. A malformed
+    ``indexes`` option and an unknown name pass too, because
+    :func:`validate_indexes` reports them.
+
+    Raises:
+        IncorrectUsageError: A field that can hold a dict sets
+            ``unique=True``, or an :class:`Index` with ``unique=True`` names
+            one in ``fields``. The message names the element and the field.
+    """
+    label = _element_label(element_cls)
+    for name, field_obj in declared_fields(element_cls).items():
+        if is_dict_field(field_obj) and field_obj._declared_unique:
+            raise IncorrectUsageError(
+                f"{label} declares the dict field `{name}` with `unique=True`. "
+                f"{_UNIQUE_DICT_REASON} {_UNIQUE_DICT_ADVICE}."
+            )
+    _refuse_unique_dict_indexes(element_cls)
+
+
+def _refuse_unique_dict_indexes(element_cls: type) -> None:
+    """Raise when a unique :class:`Index` on ``element_cls`` names a dict field as a key."""
+    indexes = getattr(getattr(element_cls, "meta_", None), "indexes", ()) or ()
+    if not isinstance(indexes, (list, tuple)):
+        return
+    unique_indexes = [i for i in indexes if isinstance(i, Index) and i.unique]
+    if not unique_indexes:
+        return
+
+    names = _element_names(element_cls)
+    for index in unique_indexes:
+        for name in index.fields:
+            try:
+                field_obj, _, shown = _index_key(element_cls, name, names)
+            except KeyError:
+                continue
+            if is_dict_field(field_obj):
+                raise IncorrectUsageError(
+                    f"Index {_index_label(index)} on {_element_label(element_cls)} sets "
+                    f"`unique=True` and names {shown}, a dict field. {_UNIQUE_DICT_REASON} "
+                    f"{_UNIQUE_DICT_ADVICE}, or name its attributes in the index."
+                )
+
+
+_UNIQUE_DICT_REASON = (
+    "No SQL database that Protean supports can enforce uniqueness over the "
+    "column that stores a dict."
+)
+_UNIQUE_DICT_ADVICE = (
+    "Hold the keys that must be unique in a value object with required fields, "
+    "and declare the value object field with `unique=True`"
+)
+
+
 def _validate_raw_index(model_cls: type, index: RawIndex) -> None:
     identifier = index.name or index.ddl
     if index.dialect not in RENDERED_INDEX_DIALECTS:
@@ -442,6 +502,29 @@ def _validate_index_fields(element_cls: type, index: Index, names: QueryNames) -
         )
 
 
+def _index_key(
+    element_cls: type, name: str, names: QueryNames
+) -> tuple[Any, type, str]:
+    """Return the field that ``name`` indexes, the class that declares it, and its text for a message.
+
+    A path into a value object gives the value object's own field and class.
+
+    Raises:
+        KeyError: ``name`` is no domain name of a stored attribute.
+    """
+    field_obj: Any = names.resolve(name).field
+    shown = f"`{name}`"
+    if not isinstance(field_obj, _ShadowField):
+        return field_obj, element_cls, shown
+    # A stored column exists only once the value object class resolves.
+    owner = cast(type, embedded_value_object_cls(field_obj.owner))
+    shown += (
+        f", which stores the value object field "
+        f"`{owner.__name__}.{field_obj.field_name}`"
+    )
+    return field_obj.field_obj, owner, shown
+
+
 def _refuse_unbounded_index_keys(
     element_cls: type, index: Index, names: QueryNames, config: Mapping[str, Any]
 ) -> None:
@@ -454,17 +537,7 @@ def _refuse_unbounded_index_keys(
     refuses an index over an unlengthed link column when it builds the model.
     """
     for name in index.fields:
-        field_obj: Any = names.resolve(name).field
-        shown = f"`{name}`"
-        owner = element_cls
-        if isinstance(field_obj, _ShadowField):
-            # A stored column exists only once the value object class resolves.
-            owner = cast(type, embedded_value_object_cls(field_obj.owner))
-            shown += (
-                f", which stores the value object field "
-                f"`{owner.__name__}.{field_obj.field_name}`"
-            )
-            field_obj = field_obj.field_obj
+        field_obj, owner, shown = _index_key(element_cls, name, names)
         if not is_unbounded_annotated_str(field_obj, owner):
             continue
         if generated_uuid_text_length(field_obj, config) is not None:

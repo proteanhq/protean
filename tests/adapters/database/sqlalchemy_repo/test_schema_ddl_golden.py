@@ -168,10 +168,6 @@ class WideUnique(Aggregate):
     handle: String(max_length=1000, unique=True)
 
 
-class UniqueAttributes(Aggregate):
-    attributes: Dict(unique=True)
-
-
 class PickledKey(Aggregate):
     measures = ValueObjectList(
         content_type=ValueObjectField(Measure), pickled=True, unique=True
@@ -371,7 +367,6 @@ CASES = [
             KeyedByString,
             UnboundedUnique,
             WideUnique,
-            UniqueAttributes,
             PickledKey,
         ],
         {},

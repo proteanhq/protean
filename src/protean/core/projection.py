@@ -3,8 +3,6 @@
 import inspect
 import logging
 import threading
-import types
-import typing
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, ClassVar, Self, cast, override
@@ -46,6 +44,7 @@ from protean.fields.resolved import (
     ResolvedField,
     generated_identity_overflow,
     pydantic_errors_and_codes,
+    stored_type_members,
     validation_error_from_pydantic,
 )
 from protean.fields.spec import (
@@ -806,12 +805,4 @@ def _is_container_field(field_obj: Any) -> bool:
     """Return ``True`` when ``field_obj`` holds a list or a dict."""
     if not isinstance(field_obj, ResolvedField):
         return False
-    python_type: Any = field_obj._stored_type
-    members = (
-        typing.get_args(python_type)
-        if typing.get_origin(python_type) in (types.UnionType, typing.Union)
-        else (python_type,)
-    )
-    return any(
-        (typing.get_origin(member) or member) in (list, dict) for member in members
-    )
+    return any(member in (list, dict) for member in stored_type_members(field_obj))

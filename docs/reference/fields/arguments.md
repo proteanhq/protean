@@ -236,6 +236,23 @@ appears in only one aggregate. Protean raises `IncorrectUsageError` when you
 register an event-sourced aggregate with such a field. For a field on one of its
 entities, `domain.init()` raises the error.
 
+A field that can hold a dict cannot be unique, because no SQL database that
+Protean supports can enforce uniqueness over the column that stores a dict.
+`domain.init()` raises `IncorrectUsageError` for `unique=True` on such a field
+of a concrete aggregate, entity or projection, and for an
+[`Index`](../domain-elements/indexes.md) with `unique=True` that names the field
+as a key. It raises the error on every database, the memory database included.
+
+Hold the keys that must be unique in a value object with required fields, and
+declare the value object field with `unique=True`:
+
+```python hl_lines="7-9 14"
+--8<-- "guides/domain-definition/fields/options/015/domain.py:full"
+```
+
+Two tickets can share a row or a number. Saving a second ticket with the same
+row and number raises `ValidationError`.
+
 [Persist Aggregates](../../guides/change-state/persist-aggregates.md) shows how a
 repository saves an aggregate.
 
@@ -624,7 +641,8 @@ class Product(Aggregate):
 | `transitions` | An Enum class |
 | `converter`, `serializer` | A [plain class](defining-fields.md#legal-field-types), which needs both. See [Converter and serializer](custom-fields.md#converter-and-serializer) |
 | `identifier` | `str`, `int`, `UUID` |
-| `default`, `default_factory`, `unique` | Any type except a child entity, which takes the narrower set below |
+| `default`, `default_factory` | Any type except a child entity, which takes the narrower set below |
+| [`unique`](#unique) | Any type except a child entity and a type that can hold a dict, such as `dict[str, int]` |
 | `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type |
 | [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal`, a `NewType` and a class with a `converter` and a `serializer` |
 
