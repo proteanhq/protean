@@ -6,7 +6,7 @@ import ast
 from dataclasses import dataclass, field
 
 from protean.upgrade_rewrite.class_form import ModuleContext
-from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses, is_false
+from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses, is_none
 from protean.upgrade_rewrite.field_names import quoted_expression
 from protean.upgrade_rewrite.field_types import is_enum
 from protean.upgrade_rewrite.field_values import Binding
@@ -110,7 +110,7 @@ class _Reading:
 
     def shape(self, annotation: ast.expr) -> Shape:
         """Return the shape of ``annotation``."""
-        if is_false(annotation):
+        if is_none(annotation):
             return Shape(accepts_none=True)
         if isinstance(annotation, ast.Constant):
             return self._quoted_shape(annotation)
@@ -151,7 +151,7 @@ class _Reading:
         if head == ["Annotated"]:
             return self._annotated(parts)
         if head == ["Literal"]:
-            return Shape(accepts_none=any(is_false(each) for each in parts))
+            return Shape(accepts_none=any(is_none(each) for each in parts))
         if head and head[0] in _COLLECTIONS:
             items = self._union(parts)
             held = items.classes if head[0] in {"list", "List"} else []

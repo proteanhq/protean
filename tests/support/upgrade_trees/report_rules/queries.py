@@ -2,7 +2,7 @@ from protean.utils.query import Q
 from protean.utils.query import Q as Where
 
 
-def find(dao, repo, order_by, o):
+def find(dao, repo, order_by, o, ids):
     dao.filter(shipping_address_city="Pune")  # STORED_NAME_QUERY_KEY
     dao.filter(shipping_address__city="Pune")
     dao.exclude(shipping_address_city__contains="P")  # STORED_NAME_QUERY_KEY
@@ -26,6 +26,7 @@ def find(dao, repo, order_by, o):
     dao.filter(location_city="Pune")
     dao.filter(order=o)  # ASSOCIATION_NAME_QUERY_KEY
     dao.filter(order_id=o.id)
+    dao.filter(order__in=ids)  # ASSOCIATION_NAME_QUERY_KEY
     dao.order_by("-seller")  # ASSOCIATION_NAME_QUERY_KEY
     dao.order_by("-seller_ref")
     dao.search(full_name="x")

@@ -527,6 +527,7 @@ class TestFixes:
             ('dao.filter(Where(full_name="x"))', "name"),
             ('dao.only("full_name")', "name"),
             ("dao.filter(order=o)", "order_id"),
+            ("dao.filter(order__in=ids)", "order_id__in"),
             ('dao.order_by("-seller")', "-seller_ref"),
         ],
     )
@@ -1053,6 +1054,22 @@ class TestEventSourced:
                 1,
             ),
             (
+                "class A(Aggregate, event_sourced=True):\n    owner: str\n    @on\n    def f(self, e):\n        def g(self): self.owner = 1",
+                1,
+            ),
+            (
+                "class A(Aggregate, event_sourced=True):\n    owner: str\n    @on\n    def f(self, e):\n        class G:\n            def g(self): self.owner = 1",
+                1,
+            ),
+            (
+                "class A(Aggregate, event_sourced=True):\n    owner: str\n    @on\n    def f(self, e): return lambda: setattr(self, 'owner', 1)",
+                1,
+            ),
+            (
+                "class A(Aggregate, event_sourced=True):\n    owner: str\n    @on\n    def f(self, e):\n        with e:\n            if e: self.owner = 1",
+                0,
+            ),
+            (
                 "class A(Aggregate, event_sourced=True):\n    if True:\n        owner: str\n        @on\n        def f(self, e): self.owner = 1",
                 0,
             ),
@@ -1109,10 +1126,15 @@ class TestEventSourced:
             ("x: OrderItem = field(description='The first item')", 1),
             ("x: OrderItem | None = None", 0),
             ("x: list[OrderItem]", 0),
+            ("x: Literal[False]", 1),
+            ("x: Literal[True, False]", 1),
+            ("x: Literal['a', None]", 0),
+            ("x: str = field(default='open', default_factory=None)", 0),
+            ("x: str = field(default_factory=None)", 1),
         ],
     )
     def test_the_value_before_the_first_event(self, tmp_path, statement, count):
-        text = "from typing import Annotated\n" + models(
+        text = "from typing import Annotated, Literal\n" + models(
             "def make(): ...",
             "COLOURS = ['red']",
             "Shared = Annotated[str, field(default_factory=make)]",
@@ -1124,6 +1146,53 @@ class TestEventSourced:
         )
         found = [entry["code"] for entry in check(write(tmp_path, shop=text))]
         assert found.count("EVENT_SOURCED_FIELD_NOT_APPLIED") == count
+
+    @pytest.mark.parametrize(
+        "head, field_call, rest, count",
+        [
+            (
+                "from builtins import list as empty",
+                "field(default_factory=empty)",
+                "",
+                0,
+            ),
+            ("import builtins", "field(default_factory=builtins.list)", "", 0),
+            ("empty = list", "field(default_factory=empty)", "", 0),
+            ("empty = other\nother = empty", "field(default_factory=empty)", "", 1),
+            ("def list(): ...", "field(default_factory=list)", "", 1),
+            ("from vendor import list", "field(default_factory=list)", "", 1),
+            ("", "field(default_factory=list)", "def list(self): ...", 0),
+            (
+                "from builtins import list as empty",
+                "List(default_factory=empty)",
+                "",
+                0,
+            ),
+            ("def list(): ...", "List(default_factory=list)", "", 1),
+            ("def list(): ...", "List(default=list)", "", 1),
+            ("", "List(default=list)", "def list(self): ...", 0),
+        ],
+    )
+    def test_a_collection_factory_is_known_by_what_its_name_binds(
+        self, tmp_path, head, field_call, rest, count
+    ):
+        annotation = ": tuple[str, ...]" if field_call.startswith("field") else ""
+        text = models(
+            head,
+            "class A(Aggregate, event_sourced=True):",
+            f"    x{annotation} = {field_call}",
+            f"    {rest}",
+            fields="List, field",
+        )
+        assert len(check(write(tmp_path, shop=text))) == count
+
+    def test_a_factory_that_the_class_body_binds_first(self, tmp_path):
+        text = models(
+            "class A(Aggregate, event_sourced=True):",
+            "    def list(): ...",
+            "    x: tuple[str, ...] = field(default_factory=list)",
+        )
+        assert place(one(write(tmp_path, shop=text))) == ("shop.py", 16)
 
     @pytest.mark.parametrize(
         "default, count",

@@ -920,7 +920,8 @@ writes it. The command can still rewrite the declaration of an old field that
 field, and a field with a factory other than `list`, `set` or `dict`. It also covers an
 old field with a filled list, set or dictionary as its default, as in
 `List(default=["red"])`. The rewrite turns that default into a factory, which Protean does
-not run during replay. The rule leaves out these fields:
+not run during replay. An assignment inside a function nested in the `@apply` method does
+not count as an assignment by that method. The rule leaves out these fields:
 
 - a field with a constant default that is not the identifier
 - an old field that is not the identifier and whose `default=` is an expression that the

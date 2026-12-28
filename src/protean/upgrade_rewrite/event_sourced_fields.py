@@ -6,13 +6,15 @@ import ast
 from collections.abc import Iterator
 from pathlib import Path
 
-from protean.upgrade_rewrite.classes import ClassRef, is_false
+from protean.upgrade_rewrite.class_form import ModuleContext
+from protean.upgrade_rewrite.classes import ClassRef, is_false, is_none
 from protean.upgrade_rewrite.field_catalog import CatalogField, FieldCatalog, Role
 from protean.upgrade_rewrite.field_defaults import DefaultSorter
-from protean.upgrade_rewrite.scope import FUNCTIONS, class_bindings
+from protean.upgrade_rewrite.scope import FUNCTIONS, class_bindings, dotted
 
 # The factories that Protean runs for a blank event-sourced aggregate.
 _RUN_FACTORIES = {"dict", "list", "set"}
+_RUN_FACTORY_PATHS = {f"builtins.{name}" for name in _RUN_FACTORIES}
 _TIME_OPTIONS = ("auto_now", "auto_now_add")
 
 
@@ -95,12 +97,15 @@ def _is_apply(
 
 
 def _assigned(method: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[str]:
-    """Yield each attribute that ``method`` sets on its first parameter."""
+    """Yield each attribute that ``method`` sets on its first parameter.
+
+    An assignment inside a nested function does not count.
+    """
     parameters = [*method.args.posonlyargs, *method.args.args]
     if not parameters:
         return
     receiver = parameters[0].arg
-    for node in ast.walk(method):
+    for node in _outside_functions(method):
         if (
             isinstance(node, ast.Attribute)
             and isinstance(node.ctx, ast.Store)
@@ -117,6 +122,14 @@ def _assigned(method: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[str]:
             and isinstance(node.args[1].value, str)
         ):
             yield node.args[1].value
+
+
+def _outside_functions(node: ast.AST) -> Iterator[ast.AST]:
+    """Yield the nodes under ``node``, leaving out each nested function and its body."""
+    for child in ast.iter_child_nodes(node):
+        if not isinstance(child, FUNCTIONS):
+            yield child
+            yield from _outside_functions(child)
 
 
 def _names(expression: ast.expr, name: str) -> bool:
@@ -148,7 +161,7 @@ def _starts_unset(catalog: FieldCatalog, declared: CatalogField) -> bool:
     shape = declared.shape
     if shape is None or not shape.settled:
         return False
-    return not shape.accepts_none and _new_starts_unset(declared)
+    return not shape.accepts_none and _new_starts_unset(catalog, declared)
 
 
 def _old_starts_unset(catalog: FieldCatalog, declared: CatalogField) -> bool:
@@ -162,15 +175,15 @@ def _old_starts_unset(catalog: FieldCatalog, declared: CatalogField) -> bool:
         return True
     factory = arguments.get("default_factory")
     if factory is not None and not is_false(factory):
-        return not _run_factory(factory)
+        return not _run_factory(catalog, declared, factory)
     default = arguments.get("default")
     generated = value.kind == "Auto"
-    if default is None or (generated and _is_none(default)):
+    if default is None or (generated and is_none(default)):
         return generated or _is_true(arguments.get("required"))
     return _is_function(catalog, declared, default)
 
 
-def _new_starts_unset(declared: CatalogField) -> bool:
+def _new_starts_unset(catalog: FieldCatalog, declared: CatalogField) -> bool:
     """Return whether a new-form field that refuses ``None`` has no value to start with."""
     assert isinstance(declared.statement, ast.AnnAssign)
     value = declared.value
@@ -184,8 +197,8 @@ def _new_starts_unset(declared: CatalogField) -> bool:
     if _is_true(keywords.get("identifier")):
         return True
     factory = keywords.get("default_factory")
-    if factory is not None:
-        return not _run_factory(factory)
+    if factory is not None and not is_none(factory):
+        return not _run_factory(catalog, declared, factory)
     return "default" not in keywords
 
 
@@ -197,12 +210,59 @@ def _is_true(expression: ast.expr | None) -> bool:
     return isinstance(expression, ast.Constant) and expression.value is True
 
 
-def _is_none(expression: ast.expr) -> bool:
-    return isinstance(expression, ast.Constant) and expression.value is None
+def _run_factory(
+    catalog: FieldCatalog, declared: CatalogField, factory: ast.expr
+) -> bool:
+    """Return whether ``factory`` can be the builtin ``list``, ``set`` or ``dict``."""
+    assert declared.value is not None
+    at = _read_at(declared, factory)
+    return _names_run_factory(catalog, declared.value.module, factory, at, frozenset())
 
 
-def _run_factory(factory: ast.expr) -> bool:
-    return isinstance(factory, ast.Name) and factory.id in _RUN_FACTORIES
+def _names_run_factory(
+    catalog: FieldCatalog,
+    module: ModuleContext,
+    factory: ast.expr,
+    at: ast.AST,
+    seen: frozenset[ast.AST],
+) -> bool:
+    for binding in catalog.classes.fields.bindings(module, factory, at):
+        node = binding.node
+        if binding.external in _RUN_FACTORY_PATHS:
+            return True
+        if (
+            binding.module is not None
+            and isinstance(node, (ast.Assign, ast.AnnAssign))
+            and node.value is not None
+            and node not in seen
+            and _names_run_factory(
+                catalog, binding.module, node.value, node, seen | {node}
+            )
+        ):
+            return True
+    return False
+
+
+def _read_at(declared: CatalogField, name: ast.expr) -> ast.AST:
+    """Return the node to look up ``name`` from, for a name in the field call of ``declared``.
+
+    The class statement stands in for the field when the class body does not bind
+    the name before the field, because a method such as ``def set(self)`` further
+    down does not hide the builtin from it.
+    """
+    value = declared.value
+    assert value is not None
+    if value.module.source is not declared.holder.module.source:
+        return value.call
+    cls, statement = declared.holder.cls, declared.statement
+    root = dotted(name)[:1]
+    hidden = any(
+        names.issuperset(root)
+        for each, names in class_bindings(cls)
+        if each.lineno < statement.lineno
+        and not (isinstance(each, ast.AnnAssign) and each.value is None)
+    )
+    return statement if hidden else cls
 
 
 def _is_function(
@@ -212,13 +272,16 @@ def _is_function(
 
     A default that the source does not settle gives ``False``.
     """
+    if _run_factory(catalog, declared, default):
+        return False
     found = _sorted_default(declared, default)
-    if found is not None:
+    # ``DefaultSorter`` takes a name such as ``list`` for the builtin.
+    hides_builtin = isinstance(default, ast.Name) and default.id in _RUN_FACTORIES
+    if found is not None and not hides_builtin:
         return found[1] and found[0] not in _RUN_FACTORIES
     value = declared.value
     assert value is not None
-    inside = value.module.source is declared.holder.module.source
-    at = declared.statement if inside else value.call
+    at = _read_at(declared, default)
     bindings = catalog.classes.fields.bindings(value.module, default, at)
     return bool(bindings) and all(
         isinstance(binding.node, (*FUNCTIONS[:2], ast.ClassDef)) for binding in bindings

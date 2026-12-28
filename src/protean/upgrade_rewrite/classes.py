@@ -370,6 +370,11 @@ def is_false(expression: ast.expr) -> bool:
     )
 
 
+def is_none(expression: ast.expr) -> bool:
+    """Return whether ``expression`` is the constant ``None``."""
+    return isinstance(expression, ast.Constant) and expression.value is None
+
+
 def _only_annotates(statement: ast.stmt) -> bool:
     return isinstance(statement, ast.AnnAssign) and statement.value is None
 
