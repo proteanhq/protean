@@ -469,3 +469,23 @@ def load_project(target: Path) -> Project:
 def class_bindings(cls: ast.ClassDef) -> list[tuple[ast.stmt, set[str]]]:
     """Return each statement of the class body, nested blocks included, with the names it binds."""
     return [(s, _own_bindings(s)) for s in _statements(cls.body)]
+
+
+def is_class_variable(annotation: ast.expr) -> bool:
+    """Return whether ``annotation`` is ``ClassVar``, with or without a type."""
+    head = annotation.value if isinstance(annotation, ast.Subscript) else annotation
+    return dotted(head)[-1:] == ["ClassVar"]
+
+
+def assigned_names(cls: ast.ClassDef) -> set[str]:
+    """Return the names that assignments in the class body bind, except a ``ClassVar``."""
+    return {
+        name
+        for statement, names in class_bindings(cls)
+        if isinstance(statement, ast.Assign)
+        or (
+            isinstance(statement, ast.AnnAssign)
+            and not is_class_variable(statement.annotation)
+        )
+        for name in names
+    }

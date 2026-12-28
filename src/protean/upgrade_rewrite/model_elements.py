@@ -53,7 +53,7 @@ class Spot:
     domain: str | None = None
     # The receiver of the ``register()`` line after each model.
     receiver: str | None = None
-    # The calls in other blocks that a ``register()`` line follows, with their receivers.
+    # The other calls that a ``register()`` line for each model follows, with their receivers.
     calls: list[tuple[ast.stmt, str]] = field(default_factory=list)
 
 

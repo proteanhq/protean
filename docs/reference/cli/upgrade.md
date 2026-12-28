@@ -935,8 +935,13 @@ the rules in [Where each class gets its domain](#where-each-class-gets-its-domai
 
 | `provider` | Rename |
 |------------|--------|
-| `postgresql`, `mysql`, `mssql`, `sqlite` | `name = sa.Column("full_name")`, with `import sqlalchemy as sa` |
+| `postgresql`, `mysql`, `mssql`, `sqlite` | `name = sa.Column("full_name")` |
 | `memory`, `elasticsearch` | `name = "full_name"` |
+
+When the module imports the `sqlalchemy` package at module level, outside every block
+such as `if` or `try`, the command uses the name from that import. A module with
+`import sqlalchemy` gets `name = sqlalchemy.Column("full_name")`. Any other module
+gets `import sqlalchemy as sa`.
 
 The command reads the `provider` of the element's `database` from the source. An
 entity takes the `database` of its aggregate. A `config=` dict literal in the
@@ -979,40 +984,54 @@ The element cannot take a model:
 - Another module sets the `schema_name` or `indexes` of the element. That option stays.
 - The rewrite leaves the class in its old form, or the class is in a file outside
   `<path>`.
+- The rewritten file of the class would not parse.
+- The source does not settle which element an existing database model belongs to.
 - The source does not show which domain registers the element, or the call that
   registers it shares its line with other code.
 
 The field cannot lose its stored name:
 
 - The field pass leaves the field call.
+- The field is in a file that the command does not write, because the file is outside
+  `<path>` or its rewritten text would not parse.
 - A `Reference`, `HasMany` or `HasOne` that stays in its old form reads the stored
   name of the identifier.
-- No element that extends the class stores the field.
+- No element that extends the class stores the field, or the value object field that
+  holds it.
 - The source does not settle which class a value object field names.
+- A `ValueObject(...)` call embeds the value object, and the source does not settle
+  which field holds it, as in `prices = [ValueObject(Price)]` at module level.
 - A field can take the value object through another name, such as
   `home = ValueObject(Home)` after `Home = Address`. Write the class itself in the
   field, then run the command again.
 - The database refuses the stored name, such as one that starts with `-`.
-- Another field of the element has the same stored name.
+- Another field of the element has the same stored name. The command counts each
+  assignment in the class body as a field, except one annotated with `ClassVar`.
 
 A database model of the element cannot take the text:
 
 - The `database_type` of an existing model is not a string literal, or names an
   adapter outside the table.
-- An existing model is in a file outside `<path>`, or stays in its old form.
+- An existing model is in a file outside `<path>`, stays in its old form, or is in a
+  file whose rewritten text would not parse.
 - The `schema_name` of the element stays, and a new model needs it.
 - The `indexes` of a model that needs a SQL index is not `None`, a list literal or a
   tuple literal.
 - A new model has to copy the `schema_name` or `indexes` of the model with no
   `database_type`, and that option is not a literal.
+- A new model has to copy the `indexes` of the model with no `database_type`, and an
+  SQL index there names no dialect that Protean supports.
 - The model unpacks its options with `**`, or another module sets them.
 - Two models of the element have one database type.
 - The model already declares the attribute.
 - The model with no `database_type`, or a class it extends, sets an attribute or a
   method that a new model would hide.
-- The module already binds the name of the new model, or binds `sa`, `DatabaseModel`
-  or `Index` to something else.
-- A renamed field is called `sa`, which hides SQLAlchemy in the model.
+- The module already binds the name of the new model, or another new model takes that
+  name.
+- The module binds `DatabaseModel`, `Index` or the name it uses for SQLAlchemy, such as
+  `sa`, to something else.
+- A renamed field has the name that the module uses for SQLAlchemy, such as `sa`. The
+  field hides SQLAlchemy in the model.
 
 ### Models to review
 

@@ -24,7 +24,7 @@ from protean.upgrade_rewrite.model_text import (
     rename_value,
     with_entries,
 )
-from protean.upgrade_rewrite.scope import class_bindings
+from protean.upgrade_rewrite.scope import assigned_names
 
 Move = TypeVar("Move")
 
@@ -313,14 +313,12 @@ class ElementPlan:
             )
 
     def _plain_names(self) -> set[str]:
-        """Return the default stored name of each field and embedded attribute with no rename."""
+        """Return each assigned name of the element and its bases, its identifier and its embedded names, except a renamed one."""
         classes = self.elements.classes
         names = {
             name
             for each in [self.element, *classes.ancestors(self.element)]
-            for statement, bound in class_bindings(each.cls)
-            if isinstance(statement, (ast.Assign, ast.AnnAssign))
-            for name in bound
+            for name in assigned_names(each.cls)
         }
         identifier = classes.identifier(self.element)
         if identifier is not None:

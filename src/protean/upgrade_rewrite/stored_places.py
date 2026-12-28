@@ -15,7 +15,7 @@ from protean.upgrade_rewrite.field_names import (
     resolve_field,
 )
 from protean.upgrade_rewrite.held_types import HeldTypes, Unsettled
-from protean.upgrade_rewrite.scope import class_bindings, last_name
+from protean.upgrade_rewrite.scope import assigned_names, class_bindings, last_name
 
 # The element kinds that a database stores.
 STORED_KINDS = {"Aggregate", "Entity", "Projection"}
@@ -115,8 +115,7 @@ class StoredPlaces:
             for embedding in self._embeddings
             if embedding.owner in holders and embedding.target is not None
             for each in [embedding.target, *self.classes.ancestors(embedding.target)]
-            for _, names in class_bindings(each.cls)
-            for name in names
+            for name in assigned_names(each.cls)
         }
 
     def _embedded(self, value_object: ClassRef, name: str) -> list[Place] | str:

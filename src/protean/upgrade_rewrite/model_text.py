@@ -155,7 +155,7 @@ def with_entries(
 
 
 def literal_call(source: SourceFile, entry: ast.Call) -> str | None:
-    """Return ``entry`` as text any module can hold, or ``None`` when it reads a name."""
+    """Return ``entry`` as text any module can hold, or ``None`` when an argument is not a constant."""
     values = [*entry.args, *(keyword.value for keyword in entry.keywords)]
     if not all(isinstance(value, ast.Constant) for value in values):
         return None

@@ -226,7 +226,7 @@ class Moves:
                 return plans
 
     def _moves(self) -> list[ElementMoves]:
-        """Return the moves of each element that nothing leaves so far."""
+        """Return the moves of each element, with only the renames that nothing leaves so far."""
         found: dict[ClassRef, ElementMoves] = {}
         for ref in self._stored:
             schema_names = self.elements.options(ref, "schema_name")
