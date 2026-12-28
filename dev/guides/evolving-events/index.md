@@ -57,7 +57,9 @@ The safest change is adding a field that carries a **default**. Protean still de
 currency = String(default="USD")
 ```
 
-In Protean, a field with a default is **optional**: Protean uses the default when the field is absent. Under a schema registry's rules, adding such a field is **fully compatible**: a new-schema reader supplies the default for old data, and an old-schema reader ignores the added field. Protean records the default in the generated JSON Schema; in Avro, the field becomes a nullable, null-first union (Avro's mechanism for "may be absent").
+In Protean, a field with a default is **optional**: Protean uses the default when the field is absent. Protean writes the default `"USD"` in the generated JSON Schema and the generated Avro schema. The field refuses `None`, so its type in both schemas is a plain `string`.
+
+Under a schema registry's rules, adding `currency` is **fully compatible**. A new-schema reader takes the default from the Avro schema for old data, and an old-schema reader ignores the added field. A field that refuses `None` and has a callable default or a `default_factory` gets no default in its Avro schema. Protean still decodes old events without that field, but `ir diff` does not rate adding it as `BACKWARD`, unless an [upcaster](#bump-the-version-and-write-upcasters) covers a version bump of the event. The CLI reference lists [which fields get an Avro default](https://docs.proteanhq.com/dev/reference/cli/schema/#optional-fields).
 
 Schema compatibility vs. Protean's runtime
 
@@ -65,7 +67,7 @@ Schema compatibility vs. Protean's runtime
 
 Rule of thumb
 
-Adding an **optional** field, or a **field with a default**, keeps old data readable. Adding a **required field with no default** breaks readers of old data. They have no value to supply. Prefer a default. On an event, an added field that does not sort last by name moves the Protobuf numbers of the fields after it. `ir diff` reports that as breaking unless you bump `__version__` and register an upcaster (see [Bump the version](#bump-the-version-and-write-upcasters)).
+Adding a field that **accepts `None`** and is not required, or a field with a **static default**, keeps old data readable. Adding a **required field with no default** breaks readers of old data. They have no value to supply. Prefer a static default. On an event, an added field that does not sort last by name moves the Protobuf numbers of the fields after it. `ir diff` reports that as breaking unless you bump `__version__` and register an upcaster (see [Bump the version](#bump-the-version-and-write-upcasters)).
 
 ## Rename a field with `renamed_from`
 
@@ -194,7 +196,7 @@ OrderPlaced.v3.avsc
 {
   "fields": [
     { "name": "amount", "type": "long" },
-    { "default": null, "name": "currency", "type": ["null", "string"] },
+    { "default": "USD", "name": "currency", "type": "string" },
     {
       "aliases": ["customer_name"],
       "name": "customer",
@@ -224,24 +226,22 @@ import "google/protobuf/timestamp.proto";
 
 message OrderPlaced {
   int64 amount = 1;
-  optional string currency = 2;
+  string currency = 2;
   string customer = 3;
   string order_id = 4;
   optional .google.protobuf.Timestamp placed_at = 5;
 }
 ```
 
-The JSON Schema carries the field default that Avro cannot express inline, `currency` defaults to `"USD"`:
+The JSON Schema carries the same default for `currency`, and the field's maximum length:
 
 OrderPlaced.v3.json (excerpt)
 
 ```
 "currency": {
-  "anyOf": [
-    { "maxLength": 255, "type": "string" },
-    { "type": "null" }
-  ],
-  "default": "USD"
+  "default": "USD",
+  "maxLength": 255,
+  "type": "string"
 }
 ```
 
@@ -259,7 +259,7 @@ Avro compatibility: BACKWARD
   breaks FORWARD: Type string changed for 'ordering.OrderPlaced': 'Ordering.OrderPlaced.v1' → 'Ordering.OrderPlaced.v3'
 ```
 
-The verdict here is `BACKWARD`. The Avro `aliases` entry resolves the renamed field, and the added fields are optional or defaulted. `FORWARD` breaks because a consumer still on the old schema knows neither the `customer` name nor the `v3` type string. The CLI reference defines [each verdict](https://docs.proteanhq.com/dev/reference/cli/ir/#protean-ir-diff). See the [Compatibility Checking guide](https://docs.proteanhq.com/dev/guides/compatibility-checking/index.md) to wire this into pre-commit hooks and CI.
+The verdict here is `BACKWARD`. The Avro `aliases` entry resolves the renamed field, and the Avro schema writes a default for each added field. `FORWARD` breaks because a consumer still on the old schema knows neither the `customer` name nor the `v3` type string. The CLI reference defines [each verdict](https://docs.proteanhq.com/dev/reference/cli/ir/#protean-ir-diff). See the [Compatibility Checking guide](https://docs.proteanhq.com/dev/guides/compatibility-checking/index.md) to wire this into pre-commit hooks and CI.
 
 ## Putting it together
 

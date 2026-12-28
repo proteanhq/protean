@@ -6014,7 +6014,7 @@ map IR field dicts to JSON Schema property dicts.  It handles:</p>
   date, date-time, array, object)</li>
 <li>Constraint mapping (maxLength, minLength, minimum, maximum, enum)</li>
 <li><code>$defs</code> / <code>$ref</code> resolution for nested value objects and entities</li>
-<li><code>anyOf</code> wrapping for optional fields (Pydantic convention)</li>
+<li><code>anyOf</code> wrapping for fields that accept <code>None</code> (Pydantic convention)</li>
 <li><code>x-protean-*</code> extension metadata for domain-specific information</li>
 <li>Deterministic output (sorted keys) for diffability</li>
 </ul>

@@ -40,7 +40,7 @@ protean schema generate --domain=my_app.domain --output=build
 
 Either `--domain` or `--ir` is required; they are mutually exclusive.
 
-**Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (null-first unions for [optional fields and for required fields that accept `None`](#optional-fields), where only the optional fields default to `null`; the `date` logical type for a `date` field, a plain `string` for a `datetime` field and for a `String` identity field, the `uuid` logical type for a `uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that sets a positive `precision` no smaller than its `scale`; a `Dict` of scalar values is a map of the value's Avro type; a value object or entity is named by fullname, so a reader loads its file first, except inside a cycle of elements that refer to each other, where each file nests every record of the cycle). `--format protobuf` emits proto3 `{name}.v{version}.proto` messages with `optional`/`repeated` labels, `.google.protobuf.Timestamp` for dates, `string` for a `Decimal` field, `bytes` for a `bytes` field, and a map of the value's Protobuf type for a `Dict` of scalar values. Protean assigns field numbers deterministically in sorted field-name order, so re-generating an *unchanged* schema is byte-identical. Adding or removing a field can move the numbers of the fields that sort after it. Renaming a field can move its own number and the numbers of the fields between its old and new name. `protean ir diff` checks an event's numbers, as [Breaking change rules](https://docs.proteanhq.com/dev/reference/compatibility/#breaking-change-rules) describes. The Avro and Protobuf formats are compiler backends for schema *emission*, and runtime binary encode/decode is out of scope. Protean does not carry field-level constraints (choices/enums, min/max) into either format.
+**Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (unions with `null` for fields that accept `None`, and the defaults in the [Avro types and defaults table](#optional-fields); the `date` logical type for a `date` field, a plain `string` for a `datetime` field and for a `String` identity field, the `uuid` logical type for a `uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that sets a positive `precision` no smaller than its `scale`; a `Dict` of scalar values is a map of the value's Avro type; a value object or entity is named by fullname, so a reader loads its file first, except inside a cycle of elements that refer to each other, where each file nests every record of the cycle). `--format protobuf` emits proto3 `{name}.v{version}.proto` messages with `optional`/`repeated` labels, `.google.protobuf.Timestamp` for dates, `string` for a `Decimal` field, `bytes` for a `bytes` field, and a map of the value's Protobuf type for a `Dict` of scalar values. Protean assigns field numbers deterministically in sorted field-name order, so re-generating an *unchanged* schema is byte-identical. Adding or removing a field can move the numbers of the fields that sort after it. Renaming a field can move its own number and the numbers of the fields between its old and new name. `protean ir diff` checks an event's numbers, as [Breaking change rules](https://docs.proteanhq.com/dev/reference/compatibility/#breaking-change-rules) describes. The Avro and Protobuf formats are compiler backends for schema *emission*, and runtime binary encode/decode is out of scope. Protean does not carry field-level constraints (choices/enums, min/max) into either format.
 
 **Protobuf imports.** Each value object and entity is defined once, in its own file. A file that uses one imports that file by its path under `schemas/` and names the type by its full name with a leading dot, such as `.shared.kernel.Money`. The leading dot tells `protoc` to resolve the name from the root package. Compile the files with `-I <output>/schemas`, for example `protoc -I .protean/schemas --descriptor_set_out=out.pb $(find .protean/schemas -name '*.proto')`. A value object that belongs to no aggregate cluster, such as one with no `part_of` that only projections use, is written to `schemas/value_objects/`, and a file that uses it imports it from there. Value objects or entities that refer to each other, such as entities that hold each other through `HasOne` or `HasMany`, would import each other in a cycle, which `protoc` rejects, so each is defined as a nested message inside the file that uses it.
 
@@ -323,7 +323,9 @@ Load one file per cycle into an Avro parser, and skip the other files of that cy
 
 #### Optional fields
 
-Optional fields use the `anyOf` pattern with `null`:
+A field accepts `null` in the generated schemas when the IR marks it `nullable`, or when it is a `Reference` field. A `Reference` field holds `None` until its entity is attached. Every other field refuses `null`, including a field with a default such as `count: int = 0`, a `HasMany` field and a list with a `default_factory`.
+
+JSON Schema writes a field that accepts `None` with the `anyOf` pattern:
 
 ```
 {
@@ -336,15 +338,27 @@ Optional fields use the `anyOf` pattern with `null`:
 }
 ```
 
-An optional field is left out of the schema's `required` list. In Avro, its type is `["null", <type>]` with the default `null`. In Protobuf, it takes the `optional` label, unless it is a list, set or `Dict`.
+The `required` list holds the identifier and each field that the IR marks as required. The IR does not mark a `Reference` field, so `Reference(Order, required=True)` is left out of the list, although the constructor refuses to build the element without it. A required field that accepts `None`, such as `maybe: str | None` with no default, is in the list and uses the `anyOf` pattern.
 
-A required field that accepts `None`, such as `maybe: str | None` with no default, has these schemas:
+In Protobuf, a field that accepts `None` takes the `optional` label, unless it is a list, set or `Dict`. A reader can then tell `None` from an empty string or a zero. A list or set field takes `repeated` and a `Dict` field is a `map`, and proto3 allows `optional` on neither. So `None` and an empty collection encode the same.
 
-- **JSON Schema**: the field stays in `required`, and its property uses the same `anyOf` pattern with `null`.
-- **Avro**: the type is `["null", <type>]` with no default, so a reader cannot fill the field when the data lacks it.
-- **Protobuf**: the field takes the `optional` label, unless it is a list, set or `Dict`. A reader can then tell `None` from an empty string or a zero.
+Avro writes these types and defaults:
 
-In Protobuf, a list or set field takes `repeated` and a `Dict` field is a `map`, and proto3 allows `optional` on neither. So `None` and an empty collection encode the same.
+| Field                                                   | Example                                         | Avro type     | Avro default        |
+| ------------------------------------------------------- | ----------------------------------------------- | ------------- | ------------------- |
+| Refuses `None`, with a static default                   | `count: int = 0`                                | `<type>`      | The field's default |
+| Refuses `None`, with no static default                  | `tags: list[str] = field(default_factory=list)` | `<type>`      | None                |
+| Accepts `None`, with a static default other than `None` | \`odd: str                                      | None = "a"\`  | `[<type>, "null"]`  |
+| Accepts `None`, with no other static default            | \`note: str                                     | None = None\` | `["null", <type>]`  |
+| Required, and accepts `None`                            | \`maybe: str                                    | None\`        | `["null", <type>]`  |
+
+Avro requires the default of a union to match its first type, so the default sets the order. An Avro reader cannot fill a field that has no default when the data lacks it. A callable default is not static. Neither is the generated value of an `auto()` or `timestamp()` field.
+
+A static default that the field's Avro type cannot hold counts as no static default. `Decimal("1.25")` for a `Decimal` with `scale=1` is one example. The default of a list, set, `Dict` or value object counts only when the Avro type of each value inside it can hold that value. So `Dict(default={"a": 1})` counts as no static default, because a `Dict` with no value type is a map of strings. Inside a value object, the value of a field that accepts `None` must match the first type of that field's union.
+
+The Avro schema holds a `date` default as the number of days since 1970-01-01, and a `datetime` default as the ISO 8601 string in UTC that `to_dict()` writes.
+
+An IR older than schema v0.5.0 does not record which fields accept `None`. From such an IR, `protean schema generate --ir` reads a field as one that accepts `None` when it is not required, is not an identifier and is not a `HasMany` field.
 
 When the item type of a list or set is a union with `None`, the JSON Schema under `items` has the `null` branch. This is the JSON Schema of a `tags: list[str | None]` field:
 

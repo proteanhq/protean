@@ -6060,7 +6060,7 @@ and CI integration, see
 <tbody>
 <tr>
 <td>Add optional field (or with default)</td>
-<td>Safe, unless it moves an event's Protobuf field number (see the <code>field_number_changed</code> row)</td>
+<td>Safe, unless it moves an event's Protobuf field number (see the <code>field_number_changed</code> row). The Avro verdict is not <code>BACKWARD</code> when the field's <a href="../cli/schema/#optional-fields">Avro schema has no default</a>, unless an upcaster covers the version bump of its event.</td>
 </tr>
 <tr>
 <td>Add a <code>timestamp()</code> or <code>auto()</code> field to a <a href="#stored-names">saved element</a></td>
@@ -6388,8 +6388,8 @@ shape, the check reports no <code>None</code> change for it. So a <code>Decimal<
 <code>field_precision_widened</code>, although a stored <code>None</code> no longer loads.</p>
 <p>The Avro verdict is <code>BACKWARD</code> for <code>field_made_nullable</code> and <code>FORWARD</code> for
 <code>field_made_non_nullable</code>. When <code>renamed_from</code> also renames the field, the verdict
-for <code>field_made_non_nullable</code> is <code>NONE</code> if the old field was required and had no
-default in its Avro schema.</p>
+for <code>field_made_non_nullable</code> is <code>NONE</code> if the old field had no default in its Avro
+schema.</p>
 <h3 id="field-checks-validators-and-invariants">Field checks, validators and invariants</h3>
 <p>When a repository loads a stored record, Protean runs the field checks and the
 <code>@invariant.post</code> methods again. When Protean reads a stored event, it runs the
@@ -6560,6 +6560,9 @@ applies these rules:</p>
   default the same way, as <code>required</code>. The check reads both as refusing <code>None</code>. So
   an unchanged <code>note: str &#124; None</code> reports a safe
   <code>field_made_nullable</code>.</li>
+<li>Protean 0.18 recorded no default for a field with a <code>default_factory</code>. So an
+  unchanged field of that kind can report a breaking <code>field_made_non_nullable</code>, as
+  <code>tags: list[str] = field(default_factory=list)</code> does. Regenerate the baseline to clear the entry.</li>
 <li>The older IR does not show whether these accept <code>None</code>: a field with a default,
   a list of value objects that it does not mark as <code>required</code>, and the items of
   every collection. The check reports no <code>None</code> change for them.</li>
@@ -6590,14 +6593,20 @@ applies these rules:</p>
   the two forms differ, an unchanged field reports a breaking
   <code>field_check_tightened</code>. This happens, for example, on an <code>Integer</code>, <code>Float</code>,
   <code>Boolean</code> or <code>DateTime</code> field. Regenerate the baseline to clear the entry.</li>
+<li>An older schema gave every field that is neither required nor an identifier a <code>null</code>
+  branch and the default <code>null</code> in Avro. A newer schema gives a <code>null</code> branch only to
+  a field that accepts <code>None</code> and to a <code>Reference</code> field. So an unchanged field such
+  as <code>count: int = 0</code>, and an unchanged <code>HasMany</code> field, give the Avro verdict
+  <code>FORWARD</code>. Neither is breaking.</li>
 <li>The check compares no validators. It reports an added or removed invariant by
   its name, and does not report a changed one.</li>
 </ul>
 <p>When only the right IR is older than v0.5.0, the check compares no stored names,
 no table names, no <code>None</code> changes and no validators. It compares each type as
 recorded, so an unchanged field that the older IR records as <code>Auto</code>, <code>Text</code>,
-<code>Status</code> or <code>Identifier</code> reports a breaking <code>field_type_changed</code>. Pass the older
-IR as the left one.</p>
+<code>Status</code> or <code>Identifier</code> reports a breaking <code>field_type_changed</code>. The Avro verdict
+still counts each field whose <code>null</code> branch differs between the two generated schemas.
+Pass the older IR as the left one.</p>
 <h3 id="decimal-precision-and-scale">Decimal precision and scale</h3>
 <p>A <code>Decimal</code> field that stays <code>Decimal</code> is compared on its <code>precision</code> and
 <code>scale</code>. A change from another type to <code>Decimal</code>, or back, is an ordinary
@@ -6869,10 +6878,12 @@ method together is one act, so it reports once, as the removal.</p>
   old→new version path, the schema-transformation changes that make up that
   bump, field removals, type changes, fields that stop accepting <code>None</code>,
   stricter field checks, added or changed validators, required-field additions,
-  and the <code>__type__</code> version-string change, are downgraded from breaking to safe, each citing the
-  mitigating upcaster. Two cases stay breaking: an unrelated change made in the
-  same bump (for example a public→internal visibility flip), and a version bump
-  with an upcaster <em>gap</em> (a prior version with no path to the new one).</li>
+  and the <code>__type__</code> version-string change, are downgraded from breaking to
+  safe, each citing the mitigating upcaster. An added field that is safe but has
+  no Avro default also cites it, and the upcaster makes adding that field
+  <code>BACKWARD</code>. Two cases stay breaking: an unrelated change made in the same bump
+  (for example a public→internal visibility flip), and a version bump with an
+  upcaster <em>gap</em> (a prior version with no path to the new one).</li>
 </ul>
 <hr />
 <h2 id="breaking-changes-in-protean-itself">Breaking changes in Protean itself</h2>

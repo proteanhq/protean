@@ -4953,11 +4953,17 @@ value. We add a <code>currency</code>:</p>
 <span class="n">currency</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">default</span><span class="o">=</span><span class="s2">"USD"</span><span class="p">)</span>
 </code></pre></div>
 <p>In Protean, a field with a default is <strong>optional</strong>: Protean uses the default
-when the field is absent. Under a schema registry's rules, adding such a field
-is <strong>fully compatible</strong>: a new-schema reader supplies the default for old data,
-and an old-schema reader ignores the added field. Protean records the default
-in the generated JSON Schema; in Avro, the field becomes a nullable, null-first
-union (Avro's mechanism for "may be absent").</p>
+when the field is absent. Protean writes the default <code>"USD"</code> in the generated
+JSON Schema and the generated Avro schema. The field refuses <code>None</code>, so its type
+in both schemas is a plain <code>string</code>.</p>
+<p>Under a schema registry's rules, adding <code>currency</code> is <strong>fully compatible</strong>. A
+new-schema reader takes the default from the Avro schema for old data, and an
+old-schema reader ignores the added field. A field that refuses <code>None</code> and has a
+callable default or a <code>default_factory</code> gets no default in its Avro schema.
+Protean still decodes old events without that field, but <code>ir diff</code> does not rate
+adding it as <code>BACKWARD</code>, unless an <a href="#bump-the-version-and-write-upcasters">upcaster</a>
+covers a version bump of the event. The CLI reference lists <a href="../../reference/cli/schema/#optional-fields">which fields get an
+Avro default</a>.</p>
 <div class="admonition note">
 <p class="admonition-title">Schema compatibility vs. Protean's runtime</p>
 <p>"An old reader ignores the added field" is a property of the <em>emitted
@@ -4970,9 +4976,10 @@ A field you <em>added</em> is part of the current schema, so it decodes fine.</p
 </div>
 <div class="admonition tip">
 <p class="admonition-title">Rule of thumb</p>
-<p>Adding an <strong>optional</strong> field, or a <strong>field with a default</strong>, keeps old
-data readable. Adding a <strong>required field with no default</strong> breaks readers of
-old data. They have no value to supply. Prefer a default. On an event, an
+<p>Adding a field that <strong>accepts <code>None</code></strong> and is not required, or a field with
+a <strong>static default</strong>, keeps old data readable. Adding a <strong>required field with
+no default</strong> breaks readers of old data. They have no value to supply. Prefer
+a static default. On an event, an
 added field that does not sort last by name moves the Protobuf numbers of
 the fields after it. <code>ir diff</code> reports that as breaking unless you bump
 <code>__version__</code> and register an upcaster (see
@@ -5125,7 +5132,7 @@ external Avro consumer:</p>
 <div class="highlight"><span class="filename">OrderPlaced.v3.avsc</span><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"fields"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"amount"</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"long"</span><span class="w"> </span><span class="p">},</span>
-<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"currency"</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"null"</span><span class="p">,</span><span class="w"> </span><span class="s2">"string"</span><span class="p">]</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="s2">"USD"</span><span class="p">,</span><span class="w"> </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"currency"</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="w"> </span><span class="p">},</span>
 <span class="w">    </span><span class="p">{</span>
 <span class="w">      </span><span class="nt">"aliases"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"customer_name"</span><span class="p">],</span>
 <span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"customer"</span><span class="p">,</span>
@@ -5150,20 +5157,18 @@ external Avro consumer:</p>
 
 <span class="kd">message</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="w"> </span><span class="p">{</span>
 <span class="w">  </span><span class="kt">int64</span><span class="w"> </span><span class="na">amount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
-<span class="w">  </span><span class="k">optional</span><span class="w"> </span><span class="kt">string</span><span class="w"> </span><span class="na">currency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
+<span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">currency</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span><span class="p">;</span>
 <span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">customer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span><span class="p">;</span>
 <span class="w">  </span><span class="kt">string</span><span class="w"> </span><span class="na">order_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">4</span><span class="p">;</span>
 <span class="w">  </span><span class="k">optional</span><span class="w"> </span><span class="o">.</span><span class="n">google.protobuf.Timestamp</span><span class="w"> </span><span class="na">placed_at</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="p">;</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>The JSON Schema carries the field default that Avro cannot express inline, <code>currency</code>
-defaults to <code>"USD"</code>:</p>
+<p>The JSON Schema carries the same default for <code>currency</code>, and the field's maximum
+length:</p>
 <div class="highlight"><span class="filename">OrderPlaced.v3.json (excerpt)</span><pre><span></span><code><span class="nt">"currency"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">  </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"maxLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">255</span><span class="p">,</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="w"> </span><span class="p">},</span>
-<span class="w">    </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"null"</span><span class="w"> </span><span class="p">}</span>
-<span class="w">  </span><span class="p">],</span>
-<span class="w">  </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="s2">"USD"</span>
+<span class="w">  </span><span class="nt">"default"</span><span class="p">:</span><span class="w"> </span><span class="s2">"USD"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"maxLength"</span><span class="p">:</span><span class="w"> </span><span class="mi">255</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span>
 <span class="p">}</span>
 </code></pre></div>
 <p>The CLI reference describes the <a href="../../reference/cli/schema/#protean-schema-generate">output
@@ -5181,7 +5186,7 @@ verdict</a>:</p>
 <span class="go">  breaks FORWARD: Type string changed for 'ordering.OrderPlaced': 'Ordering.OrderPlaced.v1' → 'Ordering.OrderPlaced.v3'</span>
 </code></pre></div>
 <p>The verdict here is <code>BACKWARD</code>. The Avro <code>aliases</code> entry resolves the renamed
-field, and the added fields are optional or defaulted. <code>FORWARD</code> breaks because
+field, and the Avro schema writes a default for each added field. <code>FORWARD</code> breaks because
 a consumer still on the old schema knows neither the <code>customer</code> name nor the
 <code>v3</code> type string. The CLI
 reference defines <a href="../../reference/cli/ir/#protean-ir-diff">each verdict</a>. See the
