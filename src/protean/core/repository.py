@@ -339,9 +339,9 @@ class BaseRepository(Element, OptionsMixin):
         ``entity`` to another keeps its row. So does a child that moved to
         another entity of the aggregate and back.
 
-        The association temp caches are cleared only after every DAO operation
-        succeeds. Only a child added to a ``HasMany`` field leaves its cache as
-        soon as its row is written. On a failure, ``add`` rolls back a Unit of
+        The association temp caches of ``entity`` are cleared after its DAO
+        operations succeed. A child added to a ``HasMany`` field leaves its cache
+        earlier, once its row is written. On a failure, ``add`` rolls back a Unit of
         Work it started itself. A caller's Unit of Work rolls back when the
         caller's ``with`` block exits on the exception. On a provider that undoes
         the writes, the rollback puts back the changed caches and the entities'
@@ -525,7 +525,10 @@ def _has_fact_events(item: Any) -> bool:
 
 
 def _raise_fact_event(repo: BaseRepository, item: Any) -> None:
-    """Raise the fact event of ``item``, and record it so a rollback removes it."""
+    """Raise the fact event of ``item``, and record it for a rollback.
+
+    A rollback removes the event only on a provider that undoes the writes.
+    """
     payload = item.to_dict()
 
     payload.pop("state_", None)

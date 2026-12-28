@@ -488,10 +488,9 @@ class _EntityState:
         self._new = True
         self._changed = False
         self._destroyed = False
-        # True on an aggregate when a save wrote its row and then failed before it
-        # raised the fact event, until a save raises one. The changed flag cannot
-        # carry this, because a rollback keeps that flag as an edit made after the
-        # save.
+        # Set when a save wrote the row of an aggregate with ``fact_events`` and then
+        # failed before it raised the fact event. The changed flag cannot carry
+        # this, because a rollback keeps that flag as an edit made after the save.
         self.fact_event_due = False
 
     @property
