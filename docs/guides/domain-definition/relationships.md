@@ -366,15 +366,25 @@ entity in the copy and its row was deleted after the copy was loaded.
 
 You can take a stored entity out of one parent and assign it to a `HasOne` field of
 another parent. The new parent can be an entity of the same aggregate, or another
-aggregate.
+aggregate. The assignment replaces or clears the entity's link to the old parent,
+except in the two cases at the end of this section.
 
 When the new parent is saved first, the save of the old parent keeps the entity and
 the entities enclosed in it. The entity must have no edit since the save of the new
-parent. When it has one, the save of the old parent deletes the entity, and the next
-save of the new parent stores it again.
+parent, and must not hold its link to the old parent. When it has an edit, the save of
+the old parent deletes the entity, and the next save of the new parent stores it
+again.
 
 When the old parent is saved first, its save deletes the entity. The save of the new
 parent then stores it again.
+
+The save of the old parent also deletes an entity that still holds its link to the old
+parent. The assignment leaves that link in place in two cases:
+
+- The new parent is of a different class and uses another link field. Set the old link
+  field to `None` before you save the new parent, and the entity keeps its row.
+- The new parent uses another link field, and the entity declares the old link field as
+  required or frozen.
 
 ## Loading Behavior
 

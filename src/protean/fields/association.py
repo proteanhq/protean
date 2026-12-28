@@ -674,8 +674,9 @@ class HasOne(Association):
     ``DELETED``. The repository reads this record to decide what to persist. Replacing or
     removing a stored child also records that child for deletion. The save keeps the
     child's row when another field of the same parent holds the child. It also keeps
-    the row when a save has stored the child under another parent and the child is
-    unchanged since. A later replacement leaves the recorded child in place.
+    the row when a save has stored the child under another parent, the child is
+    unchanged since, and the child no longer holds its link to this parent. A later
+    replacement leaves the recorded child in place.
     A new object that carries the stored child's identity replaces the stored child
     and the entities enclosed in it, also when ``None`` is assigned in between.
     Assigning a stored, unchanged child back to a stored parent records no change for

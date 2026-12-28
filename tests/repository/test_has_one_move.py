@@ -607,6 +607,30 @@ class TestMoveBetweenAggregates:
         assert _load(other).front.stamp.name == "p-front"
 
 
+class TestMoveToAParentOfAnotherClass:
+    @pytest.mark.parametrize(
+        ("clear_link", "stored"), [(True, ["x", "y"]), (False, ["y"])]
+    )
+    def test_child_stays_when_its_old_link_is_cleared(self, clear_link, stored):
+        old = Tree(top=Node(name="x"))
+        new = Tree(top=Node(name="y"))
+        _save(old)
+        _save(new)
+        old, new = _load(old), _load(new)
+        child = old.top
+        old.top = None
+        new.top.inner = child
+        if clear_link:
+            child.tree_id = None
+
+        _save(new)
+        _save(old)
+
+        assert _stored(Node, "name") == stored
+        inner = _load(new).top.inner
+        assert (inner.name if inner else None) == ("x" if clear_link else None)
+
+
 class TestPromotionOfAnEnclosedChild:
     def _promoted(self):
         leaf = Node(name="c")
