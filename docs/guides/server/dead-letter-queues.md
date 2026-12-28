@@ -80,9 +80,10 @@ for entry in domain.brokers["default"].dlq_list(["library::book:dlq"]):
     print(entry.dlq_id)
 ```
 
-For a stream on the `default` broker, the Observatory's
+The Observatory's
 [`GET /api/dlq`](../../reference/server/observability.md#dlq-messages-get-apidlq)
-also returns the full ID.
+also returns the full ID, for a stream on any broker that supports dead letter
+queues.
 
 Stream and broker subscriptions write no failure reason, so the column shows
 `unknown`. For a stream subscription, the exception text is in the
@@ -297,8 +298,9 @@ Every `protean dlq` operation has an equivalent in the
 - Replay a single message or all messages for a subscription.
 - Purge messages for a subscription.
 
-The tab and the REST endpoints read the `default` broker only. For a subscriber
-that names another broker, use `protean dlq`.
+The tab and the REST endpoints read each DLQ stream from the same broker as
+`protean dlq`. For a subscriber, that is the broker its `broker=` option names.
+For every other handler, it is the `default` broker.
 
 The tab auto-refreshes every 5 seconds, so a long-running incident
 shows up in near-real-time without re-running `dlq list`.

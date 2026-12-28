@@ -13,7 +13,8 @@ from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
 from protean.domain import Domain
-from protean.port.broker import BrokerCapabilities
+from protean.port.broker import BrokerCapabilities, DLQEntry, newest_failure_first
+from protean.utils.dlq import collect_dlq_stream_brokers
 
 from .._redis import redis_client
 from ..tracing import TRACE_STREAM, decode_trace, trace_number
@@ -1132,19 +1133,6 @@ def _subscriptions(domains: list[Domain]) -> JSONResponse:
     return JSONResponse(content=result)
 
 
-def _subscription_dlq_streams(domain: Domain, subscription: str) -> list[str]:
-    """Return the DLQ streams (and backfill DLQ streams) of one stream category."""
-    from protean.utils.dlq import discover_subscriptions  # noqa: PLC0415
-
-    dlq_streams: list[str] = []
-    for info in discover_subscriptions(domain):
-        if info.stream_category == subscription:
-            dlq_streams.append(info.dlq_stream)
-            if info.backfill_dlq_stream:
-                dlq_streams.append(info.backfill_dlq_stream)
-    return dlq_streams
-
-
 def _no_subscription(subscription: str) -> JSONResponse:
     """Return the 404 response for a stream category with no subscription."""
     return JSONResponse(
@@ -1153,15 +1141,45 @@ def _no_subscription(subscription: str) -> JSONResponse:
     )
 
 
-def _dlq_broker(domain: Domain) -> "Broker | None":
-    """Return the default broker when it supports dead-letter queues, else None."""
-    broker = domain.brokers.get("default")
-    if (
-        broker is None
-        or BrokerCapabilities.DEAD_LETTER_QUEUE not in broker.capabilities
-    ):
+def _supports_dlq(broker: "Broker") -> bool:
+    return BrokerCapabilities.DEAD_LETTER_QUEUE in broker.capabilities
+
+
+def _dlq_sources(
+    domain: Domain, subscription: str | None
+) -> "list[tuple[str, Broker]] | None":
+    """Return each DLQ stream of ``subscription``, or of every one, with its broker.
+
+    Returns None when the domain has no default broker, or when no broker of the
+    selected streams supports dead-letter queues. Returns an empty list when no
+    stream is selected and the default broker supports them. Leaves out a stream on
+    a broker without support, and logs a warning for it when other streams remain.
+    """
+    default_broker = domain.brokers.get("default")
+    if default_broker is None:
         return None
-    return broker
+
+    stream_brokers = collect_dlq_stream_brokers(domain, subscription)
+    if not stream_brokers:
+        return [] if _supports_dlq(default_broker) else None
+
+    sources: list[tuple[str, Broker]] = []
+    skipped: list[tuple[str, str]] = []
+    for dlq_stream, broker_name in stream_brokers:
+        broker = domain.brokers[broker_name]
+        if _supports_dlq(broker):
+            sources.append((dlq_stream, broker))
+        else:
+            skipped.append((dlq_stream, broker_name))
+
+    if not sources:
+        return None
+    for dlq_stream, broker_name in skipped:
+        logger.warning(
+            "observatory.dlq_stream_skipped",
+            extra={"dlq_stream": dlq_stream, "broker": broker_name},
+        )
+    return sources
 
 
 def _dlq_entry_fields(entry: Any) -> dict[str, Any]:
@@ -1178,13 +1196,36 @@ def _dlq_entry_fields(entry: Any) -> dict[str, Any]:
     }
 
 
-def _dlq_list_streams(domain: Domain, subscription: str | None) -> list[str] | None:
-    """Return the DLQ streams to list, or None for a category with no subscription."""
-    from protean.utils.dlq import collect_dlq_streams  # noqa: PLC0415
+def _dlq_entries(sources: "list[tuple[str, Broker]]") -> list[DLQEntry]:
+    """Return the entries of every source stream, newest failure first.
 
-    if subscription:
-        return _subscription_dlq_streams(domain, subscription) or None
-    return collect_dlq_streams(domain)
+    Raises the broker's error when the default broker fails, or when every broker
+    fails. Otherwise leaves out the streams of a broker that fails, and logs a
+    warning for that broker.
+    """
+    streams_by_broker: dict[Broker, list[str]] = {}
+    for dlq_stream, broker in sources:
+        streams_by_broker.setdefault(broker, []).append(dlq_stream)
+
+    entries: list[DLQEntry] = []
+    errors: dict[str, Exception] = {}
+    for broker, dlq_streams in streams_by_broker.items():
+        try:
+            entries.extend(broker.dlq_list(dlq_streams, limit=10000))
+        except Exception as exc:  # A named broker's error must not hide the others.
+            if broker.name == "default":
+                raise
+            errors[broker.name] = exc
+
+    if errors and len(errors) == len(streams_by_broker):
+        raise next(iter(errors.values()))
+    for broker_name, error in errors.items():
+        logger.warning(
+            "observatory.dlq_broker_failed",
+            extra={"broker": broker_name},
+            exc_info=error,
+        )
+    return newest_failure_first(entries)
 
 
 def _dlq_list(
@@ -1193,24 +1234,24 @@ def _dlq_list(
     domain = domains[0]
     try:
         with domain.domain_context():
-            broker = domain.brokers.get("default")
-            if broker is None:
+            if domain.brokers.get("default") is None:
                 return JSONResponse(
                     content={"error": "No default broker configured"},
                     status_code=503,
                 )
-            if BrokerCapabilities.DEAD_LETTER_QUEUE not in broker.capabilities:
+
+            # An empty filter lists every subscription.
+            sources = _dlq_sources(domain, subscription or None)
+            if sources is None:
                 return JSONResponse(
                     content={"error": "Broker does not support DLQ"},
                     status_code=501,
                 )
 
-            dlq_streams = _dlq_list_streams(domain, subscription)
-            if dlq_streams is None:
-                return _no_subscription(str(subscription))
+            if subscription and not sources:
+                return _no_subscription(subscription)
 
-            # The broker returns entries newest first.
-            all_entries = broker.dlq_list(dlq_streams, limit=10000)
+            all_entries = _dlq_entries(sources)
             total_count = len(all_entries)
             page = all_entries[offset : offset + limit]
 
@@ -1229,7 +1270,7 @@ def _dlq_list(
 
 
 def _dlq_not_available() -> JSONResponse:
-    """Return the 503 response for a broker without dead-letter-queue support."""
+    """Return the 503 response for a missing default broker or no DLQ support."""
     return JSONResponse(content={"error": "DLQ not available"}, status_code=503)
 
 
@@ -1242,16 +1283,14 @@ def _dlq_not_found(dlq_id: str) -> JSONResponse:
 
 
 def _dlq_get(domains: list[Domain], dlq_id: str) -> JSONResponse:
-    from protean.utils.dlq import collect_dlq_streams  # noqa: PLC0415
-
     domain = domains[0]
     try:
         with domain.domain_context():
-            broker = _dlq_broker(domain)
-            if broker is None:
+            sources = _dlq_sources(domain, None)
+            if sources is None:
                 return _dlq_not_available()
 
-            for dlq_stream in collect_dlq_streams(domain):
+            for dlq_stream, broker in sources:
                 entry = broker.dlq_get(dlq_stream, dlq_id)
                 if entry:
                     payload = {
@@ -1286,16 +1325,14 @@ def _replay_entry(
 
 
 def _dlq_replay(domains: list[Domain], dlq_id: str) -> JSONResponse:
-    from protean.utils.dlq import collect_dlq_streams  # noqa: PLC0415
-
     domain = domains[0]
     try:
         with domain.domain_context():
-            broker = _dlq_broker(domain)
-            if broker is None:
+            sources = _dlq_sources(domain, None)
+            if sources is None:
                 return _dlq_not_available()
 
-            for dlq_stream in collect_dlq_streams(domain):
+            for dlq_stream, broker in sources:
                 entry = broker.dlq_get(dlq_stream, dlq_id)
                 if entry:
                     return _replay_entry(broker, dlq_stream, dlq_id, entry.stream)
@@ -1313,16 +1350,14 @@ def _dlq_replay_all(domains: list[Domain], subscription: str) -> JSONResponse:
     domain = domains[0]
     try:
         with domain.domain_context():
-            broker = _dlq_broker(domain)
-            if broker is None:
+            sources = _dlq_sources(domain, subscription)
+            if sources is None:
                 return _dlq_not_available()
-
-            dlq_streams = _subscription_dlq_streams(domain, subscription)
-            if not dlq_streams:
+            if not sources:
                 return _no_subscription(subscription)
 
             total = 0
-            for dlq_stream in dlq_streams:
+            for dlq_stream, broker in sources:
                 total += broker.dlq_replay_all(dlq_stream, subscription)
 
             return JSONResponse(
@@ -1344,16 +1379,14 @@ def _dlq_purge(domains: list[Domain], subscription: str) -> JSONResponse:
     domain = domains[0]
     try:
         with domain.domain_context():
-            broker = _dlq_broker(domain)
-            if broker is None:
+            sources = _dlq_sources(domain, subscription)
+            if sources is None:
                 return _dlq_not_available()
-
-            dlq_streams = _subscription_dlq_streams(domain, subscription)
-            if not dlq_streams:
+            if not sources:
                 return _no_subscription(subscription)
 
             total = 0
-            for dlq_stream in dlq_streams:
+            for dlq_stream, broker in sources:
                 total += broker.dlq_purge(dlq_stream)
 
             return JSONResponse(content={"status": "ok", "purged": total})
