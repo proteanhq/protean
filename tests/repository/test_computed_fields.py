@@ -84,6 +84,17 @@ class OrderSummary(Projection):
         return self.due - self.paid
 
 
+@pytest.fixture
+def db_config(request, db_config, tmp_path):
+    # The ``--sqlite`` option enables the SQLite tests but leaves ``--db`` on memory.
+    if request.node.get_closest_marker("sqlite") is None:
+        return db_config
+    return {
+        "provider": "sqlite",
+        "database_uri": f"sqlite:///{tmp_path / 'computed.db'}",
+    }
+
+
 @pytest.fixture(autouse=True)
 def register(test_domain):
     for element in (Money, Address, Order, OrderItem, Plate, Car, Wallet, OrderSummary):
@@ -241,48 +252,42 @@ def test_a_write_of_named_fields_keeps_the_stored_value_until_a_save(
 
 @pytest.mark.sqlite
 @pytest.mark.usefixtures("db")
-class TestSQLite:
-    @pytest.fixture
-    def db_config(self, tmp_path):
-        # The ``--sqlite`` option enables these tests but leaves ``--db`` on memory.
-        return {
-            "provider": "sqlite",
-            "database_uri": f"sqlite:///{tmp_path / 'computed.db'}",
-        }
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("listed", [Money(amount=5)]),
+        ("unique", {Money(amount=5)}),
+        ("named", {"a": Money(amount=5)}),
+    ],
+)
+def test_a_collection_filter_misses_a_row_saved_before_a_formula_edit(
+    test_domain, monkeypatch, name, value
+):
+    wallets = test_domain.repository_for(Wallet)
+    wallets.add(Wallet(**{name: value}))
+    filters = ({name: value}, {f"{name}__in": [value]})
+    assert [wallets.query.filter(**f).all().total for f in filters] == [1, 1]
 
-    @pytest.mark.parametrize(
-        ("name", "value"),
-        [
-            ("listed", [Money(amount=5)]),
-            ("unique", {Money(amount=5)}),
-            ("named", {"a": Money(amount=5)}),
-        ],
-    )
-    def test_a_collection_filter_misses_a_row_saved_before_a_formula_edit(
-        self, test_domain, monkeypatch, name, value
-    ):
-        wallets = test_domain.repository_for(Wallet)
-        wallets.add(Wallet(**{name: value}))
-        filters = ({name: value}, {f"{name}__in": [value]})
-        assert [wallets.query.filter(**f).all().total for f in filters] == [1, 1]
+    monkeypatch.setattr(Money.doubled, "method", lambda self: self.amount * 3)
 
-        monkeypatch.setattr(Money.doubled, "method", lambda self: self.amount * 3)
+    assert [wallets.query.filter(**f).all().total for f in filters] == [0, 0]
 
-        assert [wallets.query.filter(**f).all().total for f in filters] == [0, 0]
 
-    def test_a_sql_column_has_the_return_type(self, repo):
-        from protean.adapters.database.sqlalchemy import _DecimalText
+@pytest.mark.sqlite
+@pytest.mark.usefixtures("db")
+def test_a_sql_column_has_the_return_type(repo):
+    from protean.adapters.database.sqlalchemy import _DecimalText
 
-        columns = repo._dao.database_model_cls.__table__.columns
-        types = {
-            name: (columns[name].type.python_type, columns[name].nullable)
-            for name in ("total", "biggest", "ship_to_city", "price_doubled")
-        }
+    columns = repo._dao.database_model_cls.__table__.columns
+    types = {
+        name: (columns[name].type.python_type, columns[name].nullable)
+        for name in ("total", "biggest", "ship_to_city", "price_doubled")
+    }
 
-        assert types == {
-            "total": (int, True),
-            "biggest": (int, True),
-            "ship_to_city": (str, True),
-            "price_doubled": (int, True),
-        }
-        assert isinstance(columns["average"].type, _DecimalText)
+    assert types == {
+        "total": (int, True),
+        "biggest": (int, True),
+        "ship_to_city": (str, True),
+        "price_doubled": (int, True),
+    }
+    assert isinstance(columns["average"].type, _DecimalText)

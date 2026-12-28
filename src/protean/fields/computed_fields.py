@@ -403,7 +403,7 @@ class ComputedField(ResolvedField):
 
     computed = True
     owner: type
-    # The spec of the return annotation, for the IR.
+    # The spec of the return annotation.
     spec: FieldSpec | None = None
 
     @override
