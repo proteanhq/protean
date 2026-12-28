@@ -205,6 +205,15 @@ class TestKeywordsTheTwoMypyRunsTreatDifferently:
             'Missing named argument "size" for "OldForm"  [call-arg]',
         ]
 
+    @pytest.mark.parametrize("config", [_PLUGIN, _NO_PLUGIN])
+    def test_decorated_subclass_of_a_base_requires_a_field_with_no_default(
+        self, config: str
+    ) -> None:
+        path = _EXT_DIR / "fixtures" / "class_form_decorated_subclass.py"
+        assert _call_errors(path, config) == [
+            'Missing named argument "city" for "Address"  [call-arg]'
+        ]
+
 
 class TestDataclassTransform:
     def test_metaclass_lists_field_as_the_specifier(self) -> None:

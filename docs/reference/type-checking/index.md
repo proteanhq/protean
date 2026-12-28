@@ -184,6 +184,8 @@ parents, the first parent that has the field decides.
 
 On a class with an element decorator, every keyword of the `__init__` that the
 plugin builds is optional. The plugin builds no `__init__` for a process manager.
+It also builds none for a decorated class that extends its Protean base directly.
+mypy builds that `__init__` and makes the two kinds of field above required.
 
 The `__init__` leaves out a field
 declared with `field(init=False)`, so mypy reports a call that passes it. A
