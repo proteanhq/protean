@@ -87,7 +87,7 @@ def field_numbers(fields: dict[str, dict[str, Any]]) -> dict[str, int]:
 
 
 def _check_items_refuse_none(fqn: str, fields: dict[str, dict[str, Any]]) -> None:
-    """Raise ``ValueError`` when a field of the element ``fqn`` has items that accept ``None``."""
+    """Raise ``ValueError`` when a field of the element ``fqn`` has an item or value type that is a union with ``None``."""
     for fname, fspec in sorted(fields.items()):
         if fspec.get("content_nullable"):
             raise ValueError(
@@ -106,7 +106,7 @@ def _message_body(
     """Return the lines of the message ``name``, which holds the fields of the element ``fqn``.
 
     Raises:
-        ValueError: When the items or values of a field accept ``None``.
+        ValueError: When the item or value type of a field is a union with ``None``.
     """
     _check_items_refuse_none(fqn, fields)
     lines = [f"message {name} {{"]
@@ -295,7 +295,7 @@ def generate_proto_schema(
         ValueError: When two targets defined in this file would be declared
             under one name, or a target other than the element itself has the
             element's name. The message names both FQNs. It also raises when the
-            items or values of a field in this file accept ``None``, because
+            item or value type of a field in this file is a union with ``None``, because
             Protobuf cannot carry a ``None`` item. That message names the field
             and the element that declares it.
     """

@@ -370,10 +370,15 @@ applies these rules:
   a field that accepts `None` and to a `Reference` field. So an unchanged field such
   as `count: int = 0`, and an unchanged `HasMany` field, give the Avro verdict
   `FORWARD`. Neither is breaking.
-- An older Avro schema gave the items of a collection no `null` branch. A newer schema
-  gives one to items that accept `None`. So an unchanged
-  <code>tags: list[str &#124; None]</code> gives the Avro verdict `BACKWARD` when the
-  older IR records the same type and item type. It is not breaking.
+- Protean 0.18 on Python 3.14 recorded the item type of
+  <code>tags: list[str &#124; None]</code> as `Union`, and the newer IR records
+  `String`. So the unchanged field reports a breaking `field_type_changed`. An item
+  type written `Optional[str]` does too, on every Python version. Regenerate the
+  baseline to clear the entry.
+- Protean 0.18 wrote such an item in Avro as `string`, with no `null` branch. A newer
+  schema writes `["null", <type>]`. So the unchanged field gives the Avro verdict
+  `BACKWARD` when `<type>` is `string`, and `NONE` when it is another type, as for
+  <code>list[date &#124; None]</code>.
 - The check compares no validators. It reports an added or removed invariant by
   its name, and does not report a changed one.
 

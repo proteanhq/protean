@@ -4228,6 +4228,25 @@ class TestAvroNullBranchOfAnItemAgainstAnOlderIR:
         assert f'"items": {new_items}' in change.message
         assert report.avro_verdict == "BACKWARD"
 
+    @pytest.mark.parametrize("recorded", ["Union", "Optional"])
+    @pytest.mark.parametrize(
+        ("content_type", "verdict"), [("String", "BACKWARD"), ("Date", "NONE")]
+    )
+    def test_the_item_type_that_0_18_recorded_is_breaking(
+        self, recorded, content_type, verdict
+    ):
+        report = _run(
+            _with_event({"f": self._tags(recorded)}, ir_version="0.3.0"),
+            _with_event(
+                {"f": self._tags(content_type, content_nullable=True)},
+                ir_version="0.5.0",
+            ),
+        )
+        (change,) = report.breaking_changes
+        assert change.change_type == "field_type_changed"
+        assert f"from '{recorded}' to '{content_type}'" in change.message
+        assert report.avro_verdict == verdict
+
     @pytest.mark.parametrize("kind", ["value_object_list", "value_object_dict"])
     def test_an_unchanged_value_object_collection_is_backward(self, kind):
         gems = {"kind": kind, "target": "app.Gem", "required": True}

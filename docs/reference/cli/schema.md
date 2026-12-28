@@ -90,9 +90,9 @@ The command fails with an error when two elements would be written to the same
 file, for example two value objects with the same class name in one cluster, or
 two value objects with the same class name that belong to no cluster.
 
-`--format protobuf` and `--format all` also fail when [the items of a field accept
-`None`](#optional-fields), as in `tags: list[str | None]`. The command then writes no
-`.proto` file. `--format all` keeps the JSON and Avro files.
+`--format protobuf` and `--format all` also fail when [the item or value type of a
+field is a union with `None`](#optional-fields), as in `tags: list[str | None]`. The
+command then writes no `.proto` file. `--format all` keeps the JSON and Avro files.
 
 `--format all` emits every format into one `schemas/` tree in a single pass.
 Each element gets its JSON, Avro, and Protobuf files with distinct extensions,

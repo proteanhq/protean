@@ -9,7 +9,7 @@ Conventions:
   Any other takes its static default as ``[<type>, "null"]``, or ``null`` as
   ``["null", <type>]``. Avro requires a union default to match the first branch.
 - A field that refuses ``None`` takes its static default, or no default.
-- A collection whose items or values accept ``None`` writes each one as
+- A collection whose item or value type is a union with ``None`` writes that type as
   ``["null", <type>]``. Such a collection takes a static default only when every item
   in it is ``None``, or when it is empty.
 - A ``String`` identity field maps to a plain ``string`` with no logical type,

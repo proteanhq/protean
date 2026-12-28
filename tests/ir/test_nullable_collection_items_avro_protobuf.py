@@ -1,4 +1,4 @@
-"""Avro and Protobuf output of a collection whose items or values accept ``None``."""
+"""Avro and Protobuf output of a collection whose item or value type is a union with ``None``."""
 
 import io
 import json
