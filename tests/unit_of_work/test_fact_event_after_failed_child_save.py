@@ -1,5 +1,6 @@
 """The fact event of an aggregate after an ``add`` fails past the root save (#3070)."""
 
+import copy
 from unittest.mock import PropertyMock, patch
 
 import pytest
@@ -8,7 +9,6 @@ from protean import Aggregate, Entity, Event
 from protean.adapters.database.memory import MemorySession
 from protean.core.repository import BaseRepository
 from protean.core.unit_of_work import UnitOfWork
-from protean.exceptions import ValidationError
 from protean.fields import HasMany, HasOne, String
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_domain
@@ -129,6 +129,32 @@ def _added_line():
     return order
 
 
+def _two_added_lines():
+    order = _stored_order()
+    order.add_lines([Line(name="b"), Line(name="c")])
+    return order
+
+
+def _added_line_with_tag():
+    order = _stored_order()
+    order.add_lines(Line(name="b", tag=Tag(text="t1")))
+    return order
+
+
+def _replaced_line_with_the_same_id():
+    order = _stored_order(line_tag=Tag(text="t1"))
+    line = order.lines[0]
+    order.remove_lines(line)
+    order.add_lines(Line(id=line.id, name="b", tag=Tag(text="t2")))
+    return order
+
+
+def _added_line_and_note():
+    order = _added_line()
+    order.note = Note(text="n1")
+    return order
+
+
 def _removed_line():
     order = _stored_order()
     order.remove_lines(order.lines[0])
@@ -181,6 +207,10 @@ def _new_order_with_note():
     return Order(note=Note(text="n1"))
 
 
+def _new_order_with_tagged_line():
+    return Order(lines=[Line(name="a", tag=Tag(text="t1"))])
+
+
 FAILED_CHILD_SAVES = [
     pytest.param(_added_line, "_persist_child", Line, id="line-added"),
     pytest.param(_removed_line, "_remove_child", Line, id="line-removed"),
@@ -193,6 +223,13 @@ FAILED_CHILD_SAVES = [
     pytest.param(_replaced_tag, "_persist_child", Tag, id="tag-replaced"),
     pytest.param(_cleared_tag, "_remove_child", Tag, id="tag-cleared"),
     pytest.param(_new_order_with_note, "_persist_child", Note, id="new-order"),
+    # The failed save has already inserted the line in each case below.
+    pytest.param(_added_line_with_tag, "_persist_child", Tag, id="added-line-tag"),
+    pytest.param(_added_line_and_note, "_persist_child", Note, id="line-then-note"),
+    pytest.param(_new_order_with_tagged_line, "_persist_child", Tag, id="new-line-tag"),
+    pytest.param(
+        _replaced_line_with_the_same_id, "_persist_child", Tag, id="same-id-line-tag"
+    ),
 ]
 
 
@@ -218,13 +255,13 @@ def _assert_retry_stores_one_fact_event(order):
     assert len(_facts(order)) == before + 1
 
 
-def _fail_first_enrichment(domain):
+def _fail_first_enrichment(domain, error_cls=RuntimeError):
     calls = []
 
     def enricher(event, aggregate):
         calls.append(event)
         if len(calls) == 1:
-            raise RuntimeError("store down")
+            raise error_cls("store down")
         return {}
 
     domain.register_event_enricher(enricher)
@@ -238,6 +275,12 @@ class TestProviderWithoutTransactions:
     ):
         order = change()
         _fail_once(monkeypatch, method, child_cls)
+
+        _assert_retry_stores_one_fact_event(order)
+
+    def test_retry_after_the_second_added_line_fails(self, monkeypatch):
+        order = _two_added_lines()
+        _fail_second_child(monkeypatch)
 
         _assert_retry_stores_one_fact_event(order)
 
@@ -261,23 +304,31 @@ class TestProviderWithoutTransactions:
         assert not cart.state_.fact_event_due
         assert cart._events == []
 
-    def test_a_partly_stored_save_needs_a_fresh_aggregate(self, monkeypatch):
-        order = _stored_order()
-        order.add_lines([Line(name="b"), Line(name="c")])
-        _fail_second_child(monkeypatch)
+    def test_a_replacement_removed_after_the_failed_save_is_deleted(self, monkeypatch):
+        order = _replaced_line_with_the_same_id()
+        _fail_once(monkeypatch, "_persist_child", Tag)
         with pytest.raises(RuntimeError, match="store down"):
             _repo().add(order)
-        with pytest.raises(ValidationError, match="already present"):
-            _repo().add(order)
-        assert len(_facts(order)) == 1
 
-        fresh = _repo().get(order.id)
-        [missing] = {"b", "c"} - {line.name for line in fresh.lines}
-        fresh.add_lines(Line(name=missing))
-        _repo().add(fresh)
+        order.remove_lines(order.lines[0])
+        _repo().add(order)
 
-        assert len(_facts(order)) == 2
-        assert {line.name for line in _facts(order)[-1].lines} == {"a", "b", "c"}
+        assert _repo().get(order.id).lines == []
+        assert _facts(order)[-1].lines == []
+
+    @pytest.mark.parametrize(
+        ("change", "sequence_id"),
+        [(_edited_line, "2.1"), (_new_order_with_tagged_line, "1.1")],
+    )
+    def test_retry_gives_the_version_after_the_stored_one(
+        self, monkeypatch, change, sequence_id
+    ):
+        order = change()
+        _fail_once(monkeypatch, "_persist_child", Line)
+
+        _assert_retry_stores_one_fact_event(order)
+
+        assert _facts(order)[-1]._metadata.domain.sequence_id == sequence_id
 
 
 class TestProviderThatUndoesWrites:
@@ -355,21 +406,93 @@ class TestProviderThatUndoesWrites:
 
         assert len(_facts(order)) == 1
 
-    def test_a_partly_stored_save_that_the_caller_commits_needs_a_fresh_aggregate(
-        self, monkeypatch
-    ):
-        order = _stored_order()
-        order.add_lines([Line(name="b"), Line(name="c")])
+    def test_retry_after_the_caller_commits_a_partly_stored_save(self, monkeypatch):
+        order = _two_added_lines()
         _fail_second_child(monkeypatch)
         with UnitOfWork():
             with pytest.raises(RuntimeError, match="store down"):
                 _repo().add(order)
-
         assert len(_repo().get(order.id).lines) == 2
 
-        with pytest.raises(ValidationError, match="already present"):
-            _repo().add(order)
+        _repo().add(order)
 
+        assert len(_facts(order)) == 2
+        assert _children(_facts(order)[-1]) == _children(_repo().get(order.id))
+        assert {line.name for line in _repo().get(order.id).lines} == {"a", "b", "c"}
+
+    def test_retry_after_an_interrupt(self, test_domain):
+        order = _edited_line()
+        _fail_first_enrichment(test_domain, KeyboardInterrupt)
+        with UnitOfWork():
+            with pytest.raises(KeyboardInterrupt):
+                _repo().add(order)
+
+        _repo().add(order)
+
+        assert len(_facts(order)) == 2
+
+    @pytest.mark.parametrize("copier", [copy.copy, copy.deepcopy])
+    def test_a_copy_is_due_the_fact_event(self, test_domain, copier):
+        order = _edited_line()
+        _fail_first_enrichment(test_domain)
+        with UnitOfWork():
+            with pytest.raises(RuntimeError, match="store down"):
+                _repo().add(order)
+
+        _repo().add(copier(order))
+
+        assert len(_facts(order)) == 2
+
+    def test_a_direct_save_keeps_the_fact_event_due(self, test_domain):
+        order = _edited_line()
+        _fail_first_enrichment(test_domain)
+        with UnitOfWork():
+            with pytest.raises(RuntimeError, match="store down"):
+                _repo().add(order)
+        _repo()._dao.save(order)
+
+        _repo().add(order)
+
+        assert len(_facts(order)) == 2
+
+    def test_a_deleted_aggregate_is_due_no_fact_event(self, test_domain):
+        order = _edited_line()
+        _fail_first_enrichment(test_domain)
+        with UnitOfWork():
+            with pytest.raises(RuntimeError, match="store down"):
+                _repo().add(order)
+        _repo()._dao.delete(order)
+
+        _repo().add(order)
+
+        assert len(_facts(order)) == 1
+        assert _repo().get_or_none(order.id) is None
+
+    def test_an_enricher_that_edits_a_child_does_not_change_its_row(self, test_domain):
+        order = _edited_line()
+
+        def enricher(event, aggregate):
+            aggregate.lines[0].name = "enriched"
+            return {}
+
+        test_domain.register_event_enricher(enricher)
+
+        _repo().add(order)
+
+        assert order.lines[0].name == "enriched"
+        assert _repo().get(order.id).lines[0].name == "a2"
+
+    def test_a_caller_that_catches_an_enricher_error_keeps_the_child_row(
+        self, test_domain
+    ):
+        order = _edited_line()
+        _fail_first_enrichment(test_domain)
+
+        with UnitOfWork():
+            with pytest.raises(RuntimeError, match="store down"):
+                _repo().add(order)
+
+        assert _repo().get(order.id).lines[0].name == "a2"
         assert len(_facts(order)) == 1
 
     def test_a_save_with_only_pending_events_raises_the_fact_event_that_is_due(
@@ -405,6 +528,12 @@ class TestOnDatabase:
     ):
         order = change()
         _fail_once(monkeypatch, method, child_cls)
+
+        _assert_retry_stores_one_fact_event(order)
+
+    def test_retry_after_the_second_added_line_fails(self, monkeypatch):
+        order = _two_added_lines()
+        _fail_second_child(monkeypatch)
 
         _assert_retry_stores_one_fact_event(order)
 

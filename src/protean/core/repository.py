@@ -340,12 +340,13 @@ class BaseRepository(Element, OptionsMixin):
         another entity of the aggregate and back.
 
         The association temp caches are cleared only after every DAO operation
-        succeeds. On a failure, ``add`` rolls back a Unit of Work it started
-        itself. A caller's Unit of Work rolls back when the caller's ``with``
-        block exits on the exception. On a provider that undoes the writes,
-        the rollback puts back the cleared caches and the entities' new,
-        changed and destroyed flags. An entity edited after its save stays
-        changed. A retry of ``repo.add()`` then writes every change again.
+        succeeds. Only a child added to a ``HasMany`` field leaves its cache as
+        soon as its row is written. On a failure, ``add`` rolls back a Unit of
+        Work it started itself. A caller's Unit of Work rolls back when the
+        caller's ``with`` block exits on the exception. On a provider that undoes
+        the writes, the rollback puts back the changed caches and the entities'
+        new, changed and destroyed flags. A retry of ``repo.add()`` then writes
+        every change again.
         """
         if rows is None:
             rows = _SavedRows(kept=_kept_rows(entity))
@@ -512,7 +513,7 @@ def _save_children_and_raise_fact_event(repo: BaseRepository, item: Any) -> None
         # The save of a child sets its timestamps, and the fact event holds them.
         _save_children(repo, item, root_saved=True)
         _raise_fact_event(repo, item)
-    except Exception:
+    except BaseException:
         # The root save cleared the changed flag. A provider without transactions
         # keeps that save, so no rollback puts the flag back.
         item.state_.fact_event_due = True
@@ -536,6 +537,7 @@ def _raise_fact_event(repo: BaseRepository, item: Any) -> None:
     current_uow._state_undo.record_fact_event(
         repo._provider.name, item, item._events[-1]
     )
+    item.state_.fact_event_due = False
 
 
 def _has_pending_add_or_remove(entity: Any) -> bool:
@@ -596,8 +598,14 @@ def _sync_has_many(
         if item.state_.is_changed and not item.state_.is_destroyed:
             repo._persist_child(child_cls, item)
 
-    for item in cache.added.values():
+    # The loop takes each child out of ``cache.added``, so it reads a copy.
+    for key, item in list(cache.added.items()):
         _write_added(repo, child_cls, item, rows, moved)
+        # A later write can fail on a provider that keeps this row. The next ``add``
+        # would then insert the row again, and would not delete it when the caller
+        # had removed ``item``.
+        del cache.added[key]
+        cache.removed.pop(child_key(item), None)
 
     for item in getattr(entity, field_name):
         if item.state_.is_destroyed:
