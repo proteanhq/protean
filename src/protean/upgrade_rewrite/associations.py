@@ -409,6 +409,14 @@ class Links:
             return None
         return link
 
+    def child_names(self) -> set[str]:
+        """Return each name that a parent's field can give its link on a child."""
+        found = set()
+        for association in self._associations.values():
+            for owner, link in association.links.items():
+                found.update({link, self._query_name(owner)})
+        return {name for name in found if name}
+
     # --- settling a group ---------------------------------------------------
 
     def _connected(self) -> list[list[Association]]:

@@ -180,27 +180,35 @@ class ProjectClasses:
             parent = self.resolve(ref.module, expression, ref.cls)
             if parent is not None:
                 found.append(parent)
-            elif not self._known_base(ref, expression):
+            elif not _known(self._base_origin(ref, expression)):
                 settled = False
         return found, settled
 
-    def _known_base(self, ref: ClassRef, base: ast.expr) -> bool:
-        """Return whether ``base`` is a Protean, builtin or standard library class."""
+    def _base_origin(self, ref: ClassRef, base: ast.expr) -> str | None:
+        """Return the top-level package that ``base`` comes from, or ``None`` when the source shows none."""
         parts = dotted(base)
         if not parts:
-            return False
+            return None
         scope = ref.module.scope
         bases = self.elements(ref.module).bases
         if scope.is_local(parts[0], ref.cls):
             origin = scope.local_import(parts[0], ref.cls)
         elif bases.short(base) is not None:
             unbound = len(parts) == 1 and not bases.binds(parts[0])
-            return not unbound or _free_base(ref.module, parts[0])
+            return _free_base(ref.module, parts[0]) if unbound else "protean"
         else:
             module, level = scope.module_of(parts[0])
             origin = ".".join(module) if module and not level else None
-        top = (origin or "").split(".")[0]
-        return top == "protean" or top in sys.stdlib_module_names
+        return origin.split(".")[0] if origin else None
+
+    def extends_only_protean(self, ref: ClassRef) -> bool:
+        """Return whether each base of ``ref``, direct or not, is a Protean or a project class."""
+        return all(
+            self.resolve(each.module, base, each.cls) is not None
+            or self._base_origin(each, base) == "protean"
+            for each in [ref, *self.ancestors(ref)]
+            for base in each.cls.bases
+        )
 
     def ancestors(self, ref: ClassRef) -> list[ClassRef]:
         """Return each project class that ``ref`` extends, directly or not."""
@@ -210,13 +218,14 @@ class ProjectClasses:
         """Return each project class that extends ``ref``, directly or not."""
         if self._subclasses is None:
             self._subclasses = {}
-            for each in self._all_classes():
+            for each in self.all_classes():
                 for base in self.bases(each)[0]:
                     self._subclasses.setdefault(base.cls, []).append(each)
         subclasses = self._subclasses
         return _closure(ref, lambda each: subclasses.get(each.cls, []))
 
-    def _all_classes(self) -> Iterator[ClassRef]:
+    def all_classes(self) -> Iterator[ClassRef]:
+        """Yield each class statement of the project."""
         for source in self.sources():
             for node in ast.walk(source.tree):
                 if isinstance(node, ast.ClassDef):
@@ -341,20 +350,26 @@ def _only_annotates(statement: ast.stmt) -> bool:
     return isinstance(statement, ast.AnnAssign) and statement.value is None
 
 
-def _free_base(module: ModuleContext, name: str) -> bool:
-    """Return whether a name that no statement binds is a builtin or a Protean class.
+def _known(origin: str | None) -> bool:
+    """Return whether a package is Protean, the builtins or the standard library."""
+    return origin == "protean" or origin in sys.stdlib_module_names
+
+
+def _free_base(module: ModuleContext, name: str) -> str | None:
+    """Return the package of a name that no statement binds: the builtins, Protean or ``None``.
 
     A star import can bind any name, so a Protean class counts only when each star
     import is one of Protean's.
     """
     if hasattr(builtins, name):
-        return True
+        return "builtins"
     stars = module.scope.star_imports
     protean_only = bool(stars) and all(
         not level and (path or "").split(".")[0] == "protean"
         for path, level, _conditional in stars
     )
-    return protean_only and (name in KINDS.values() or name in BASE_NAMES)
+    named = name in KINDS.values() or name in BASE_NAMES
+    return "protean" if protean_only and named else None
 
 
 def literal_name(expression: ast.expr | None) -> str | None:

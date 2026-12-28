@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import json
 from dataclasses import dataclass
 
 from protean.upgrade_rewrite.class_form import ModuleContext
@@ -217,6 +218,35 @@ def element_expression(kind: str, call: ast.Call) -> ast.expr | None:
         return None if isinstance(first, ast.Starred) else first
     name = POSITIONAL[kind][0]
     return next((k.value for k in call.keywords if k.arg == name), None)
+
+
+def error_messages_text(
+    module: ModuleContext, expression: ast.expr
+) -> tuple[str | None, list[str], str | None]:
+    """Return the new text of ``error_messages``, its keys, and the reason it has none."""
+    if not isinstance(expression, ast.Dict):
+        return (
+            None,
+            [],
+            "Left unchanged: `error_messages` must be a dictionary the pass can read.",
+        )
+    parts = []
+    keys = []
+    for key_node, value_node in zip(expression.keys, expression.values, strict=True):
+        if not isinstance(key_node, ast.Constant) or not isinstance(
+            key_node.value, str
+        ):
+            return (
+                None,
+                [],
+                "Left unchanged: every `error_messages` key must be a string literal.",
+            )
+        old = key_node.value
+        new = {"invalid": "type", "invalid_choice": "choices"}.get(old, old)
+        keys.append(new)
+        key = json.dumps(new)
+        parts.append(f"{key}: {module.source.segment(value_node)}")
+    return "{" + ", ".join(parts) + "}", keys, None
 
 
 def conditional_import(module: ModuleContext, expression: ast.expr) -> bool:

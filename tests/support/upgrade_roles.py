@@ -78,13 +78,13 @@ class Outcome:
     def fix(self, name: str, code: str = "OLD_FIELD_FUNCTION") -> str:
         return self.findings[name][code]
 
-    def left(self, name: str) -> bool:
-        """Return whether the field kept its text and its only finding says so."""
+    def left(self, name: str, code: str = "OLD_FIELD_FUNCTION") -> bool:
+        """Return whether the field kept its text and its only finding, ``code``, says so."""
         original = ast.get_source_segment(self.before, self._original(name))
         return (
             self.line(name) == original
-            and set(self.findings[name]) == {"OLD_FIELD_FUNCTION"}
-            and self.fix(name).startswith("Left unchanged: ")
+            and set(self.findings[name]) == {code}
+            and self.fix(name, code).startswith("Left unchanged: ")
         )
 
     def _original(self, name: str) -> ast.stmt:

@@ -110,8 +110,9 @@ def upgrade(
     ``register()`` call that passes options or sits in the domain's folder,
     ``register_database_model()`` call, ``Base*`` name and supported type-named
     field function assigned directly in a class body, and lists each form it
-    leaves unchanged. Behaviour findings report field changes without changing
-    the rewrite's exit code.
+    leaves unchanged. It also lists each old form that needs a fix by hand, such
+    as a positional argument to an element class. Behaviour findings report
+    changes that the rewrite's exit code leaves out.
 
     With --check, the command lists each old form with its fix, each field
     behaviour finding, and each file it cannot parse or read, and writes no

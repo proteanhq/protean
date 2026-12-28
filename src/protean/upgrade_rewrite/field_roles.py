@@ -13,7 +13,7 @@ from protean.upgrade_rewrite.field_defaults import DefaultSorter
 from protean.upgrade_rewrite.identity import IdentitySettings
 
 # Kinds whose identifier Protean generates.
-_GENERATING = {"Aggregate", "Entity", "ProcessManager", "Projection"}
+GENERATING = {"Aggregate", "Entity", "ProcessManager", "Projection"}
 # Kinds whose identifier is a stored key. A text key needs a ``max_length``.
 STORED = {"Aggregate", "Entity", "Projection"}
 _MESSAGES = {"Command", "Event", "Query"}
@@ -96,9 +96,9 @@ def identifier_role(site: FieldSite, settings: IdentitySettings | None) -> Role 
     element = site.element
     if element == "ValueObject":
         return "Left unchanged: a value object has no identity. Remove `identifier=True`, then write the new field statement by hand."
-    if element not in _GENERATING | _MESSAGES:
+    if element not in GENERATING | _MESSAGES:
         return "Left unchanged: this module does not state the element kind of the class. Write `auto(identifier=True)` on an aggregate, an entity, a projection or a process manager, and `field(identifier=True)` on a command, an event or a query."
-    function = "auto" if element in _GENERATING else "field"
+    function = "auto" if element in GENERATING else "field"
     if settings is None:
         return _unreadable_settings(site.target, f"{function}(identifier=True)")
     by_hand = "field(identifier=True, default_factory=...)"

@@ -20,6 +20,9 @@
 The command reads the source and imports none of it, so it runs on code that
 no longer loads.
 
+The command also lists the [old forms it only reports](#old-forms-the-command-only-reports),
+such as `Order({"name": "x"})`, with a fix to make by hand.
+
 `protean upgrade --check <path>` lists each old form with its fix and writes no
 file. With `--domain`, it also loads the domain and runs the readiness checks.
 The readiness checks report what needs attention when a domain moves to a newer
@@ -361,7 +364,9 @@ before it writes a file.
   Protean defines, or the domains of one folder disagree. A domain that owns no
   folder passes a `config=` whose identity settings differ from the config file,
   or unpacks `*args` or `**options` that may hold a `config`.
-- `Auto` sets `increment=True`. Write `field(default_factory=..., unique=True)`,
+- An identifier that needs a length has none. The command lists it as
+  [`IDENTIFIER_NEEDS_MAX_LENGTH`](#identifiers-that-need-a-length).
+- `Auto` sets `increment=True`. The command lists it as `INCREMENT_REMOVED`. Write `field(default_factory=..., unique=True)`,
   or `field(identifier=True, default_factory=...)` for an identifier.
 - `identity_strategy` or `identity_type` on the call is not a string literal equal
   to the domain's setting.
@@ -372,9 +377,6 @@ before it writes a file.
 - `Auto()` without `identifier=True` has a default.
 - `Auto()` without `identifier=True` sets `identity_function` on a domain with
   the `function` strategy. Write `field(default_factory=...)` with the function.
-- A function makes the `str` value of an `Auto` or `Identifier` with
-  `identifier=True` on an aggregate, an entity or a projection. The function is
-  the identifier's own, or the domain's under the `function` strategy.
 - `identity_function` is a string on a domain with the `function` strategy.
 - A `String` or `Text` with `identifier=True` has no `max_length`, on an
   aggregate, an entity, a projection or a class of unknown kind. On another
@@ -894,6 +896,79 @@ it was:
 - The forms of a file whose rewritten text Python could not parse. The command
   checks each rewritten file before it writes it.
 
+## Old forms the command only reports
+
+The fix of each form here needs a choice or a value from you, so the command leaves
+the source as it was.
+
+| Code | What it reports | Fix | Migration guide |
+|------|-----------------|-----|-----------------|
+| `INCREMENT_REMOVED` | A field declared with `Auto(increment=True)` | Write `field(default_factory=..., unique=True)` with a function that returns the next number. Then change the column. | [`Auto(increment=True)` is removed](../migration/v0-19.md#autoincrementtrue-is-removed) |
+| `IDENTIFIER_NEEDS_MAX_LENGTH` | A [`str` identifier with no length](#identifiers-that-need-a-length) | Choose the length and write the call that the finding names, such as `field(identifier=True, max_length=...)`. | [A key `str` field needs a `max_length`](../migration/v0-19.md#a-key-str-field-needs-a-max_length) |
+| `DEFAULTS_HOOK_REMOVED` | A `defaults` method on an aggregate, an entity, a value object or a projection | Write a class method that computes the value and passes it to the constructor. | [`defaults` removed](../migration/v0-19.md#defaults-removed) |
+| `POSITIONAL_CONSTRUCTION` | A positional argument to an element class, as in `Order({"name": "x"})`, `Order(data)` or `Order(*args)` | Pass keyword arguments, as in `Order(name="x")` or `Order(**data)`. | [Construction takes keyword arguments only](../migration/v0-19.md#construction-takes-keyword-arguments-only) |
+| `FLATTENED_VALUE_OBJECT_NAME` | A keyword or an attribute that names a value object's field on its owner, as in `Order(shipping_address_city="Pune")` or `order.shipping_address_city` | Pass `shipping_address=Address(...)`, and read `order.shipping_address.city`. | [A value object field takes only a value object](../migration/v0-19.md#a-value-object-field-takes-only-a-value-object) |
+| `DICT_FOR_OBJECT` | A dictionary, or a list of dictionaries, for a value object or a child entity, as in `Order(items=[{"sku": "S1"}])` | Build the object, as in `Order(items=[OrderItem(sku="S1")])`. | [A constructor refuses a dict where an object is expected](../migration/v0-19.md#a-constructor-refuses-a-dict-where-an-object-is-expected) |
+| `STORED_NAME_QUERY_KEY` | A query key that is a flattened name or a `referenced_as` name, as in `filter(shipping_address_city="Pune")` | Query by the domain name, as in `filter(shipping_address__city="Pune")`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
+| `ASSOCIATION_NAME_QUERY_KEY` | A query key that names a `Reference` field, as in `filter(order=order)` | Query by the link, as in `filter(order_id=order.id)`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
+| `EVENT_SOURCED_FIELD_NOT_APPLIED` | A field of an event-sourced aggregate that no `@apply` method assigns | Carry the field on the creation event, and assign it in the `@apply` method of that event. | [Carry the field on the creation event](../migration/v0-19.md#carry-the-field-on-the-creation-event) |
+
+`EVENT_SOURCED_FIELD_NOT_APPLIED` covers a field that holds `None` during replay
+and refuses `None`: a required field, an identifier, an `auto` field, or a field
+with a factory other than `list`, `set` or `dict`. The rule leaves out a required
+field with a constant default, and a time field that Protean sets from events. It skips an
+abstract aggregate, and an aggregate with a base class from outside the project
+and Protean.
+
+### Identifiers that need a length
+
+`IDENTIFIER_NEEDS_MAX_LENGTH` reports an identifier that holds a `str`, has no
+`max_length` and is one of these:
+
+- the identifier of an aggregate, an entity, or a projection with no `cache`
+  option
+- a field declared with `Identifier()` that has `unique=True` or is a key column
+  of an `Index`
+- the identifier of another element, when it has `unique=True` or is a key column of
+  an `Index`
+
+The rule skips an `Auto` or `Identifier` that takes a generated value on the
+`uuid` strategy, and one whose identity type is `integer` or `uuid`. It also skips
+a field whose identity settings the command cannot read.
+
+### Which names the rules read
+
+A rule reads a class that the project declares as an element, through each import
+that names it. It reads the fields of the old form and of the form that this
+command writes.
+
+One element can declare a field whose name is the flattened name, the stored name
+or the association name of another. That name is correct somewhere, so the command
+reports no use of it. An assignment of a dictionary gets no finding when a field
+of that name, on any element, can hold a dictionary or a list.
+
+The rules do not report these sites:
+
+- a dictionary held in a variable, as in `Order(shipping_address=payload)`
+- a call through `cls(...)` or `type(self)(...)`
+- a key inside an unpacked dictionary, as in `Order(**data)` or `filter(**criteria)`
+- a class or a field that the source does not settle, such as a class from another
+  package
+
+An aggregate can also set a field through a method that its `@apply` method calls.
+The rule does not follow that call, so it reports the field.
+
+The source does not show the class of the object in `response.status_code` or the
+table in `select(orders).order_by("full_name")`. The rules compare the name alone, so they
+report such a line when an element has a flattened or stored name with the same
+text. One example is `status_code` on an HTTP response, in a project with a value
+object field `status` that has a field `code`. The command has no option that
+hides one of these findings.
+
+The rewrite moves each `referenced_as` name to the database model and removes
+each `Reference` field. A later run does not list the queries that use those
+names. Run `--check` first and save its report.
+
 ## Files the command reads
 
 The command reads the `.py` files under `<path>`. It skips the folders that
@@ -917,7 +992,8 @@ shop/refunds.py:6: OLD_DECORATOR Left unchanged: the call passes an argument by 
 
 Behaviour findings follow the left-unchanged lines and precede the summary. The
 summary counts only forms left unchanged. A behaviour finding does not change
-the rewrite's exit code.
+the rewrite's exit code. `DEFAULTS_HOOK_REMOVED` and
+`EVENT_SOURCED_FIELD_NOT_APPLIED` print among the behaviour findings.
 
 `protean upgrade --check <path>` prints one `<file>:<line>: <CODE> <fix>` line
 for each old form, then `<n> old form(s) found` or `No old forms found.`. A
@@ -931,9 +1007,10 @@ form is an entry with `level` set to `warning`, `element` set to
 `<file>:<line>`, the old text in `detail` and the fix in `remediation`. A
 `SYNTAX_ERROR` entry holds the parser's message in `detail`, and an
 `UNREADABLE_PATH` entry holds the operating system's message. The readiness
-findings follow in the same list. Each behaviour entry follows the
-`OLD_FIELD_FUNCTION` entry of its statement. The text count excludes behaviour
-findings, and the JSON list includes them with `level` set to `warning`.
+findings follow in the same list. A behaviour entry about a rewritten field
+follows the `OLD_FIELD_FUNCTION` entry of its statement. The text count excludes
+behaviour findings, and the JSON list includes them. `DEFAULTS_HOOK_REMOVED` has
+`level` set to `info`, and each other behaviour entry has `warning`.
 
 | Behaviour code | Title | Fix |
 |----------------|-------|-----|
@@ -953,6 +1030,8 @@ findings, and the JSON list includes them with `level` set to `warning`.
 | `CONVERTER_ON_LEGAL_TYPE` | Converter or serializer on a type that needs neither | Remove `converter=` and `serializer=`, and check the value with `validators=[...]`. |
 | `SERIALIZER_FORM_CHANGED` | Stored value now comes from the serializer | Make the converter accept the old stored form, or convert the stored values. |
 | `CUSTOM_VALUE_OBJECT_EMBEDDED` | Value object field now stored embedded | Move the values from the one column that Protean 0.18 wrote to one column for each field of the value object. On a SQL database, the old column holds a pickled dictionary. |
+| `DEFAULTS_HOOK_REMOVED` | `defaults` method that Protean no longer calls | Write a named factory method. |
+| `EVENT_SOURCED_FIELD_NOT_APPLIED` | Field that no event sets on an event-sourced aggregate | Carry the field on the creation event, and assign it in the `@apply` method of that event. |
 
 When the domain given with `--domain` fails to load, to initialize or to run
 its checks and the tree holds an old form or a file that does not read or
@@ -986,6 +1065,15 @@ fails to load.
 | `CONVERTER_ON_LEGAL_TYPE` | Converter or serializer on a type that needs neither |
 | `SERIALIZER_FORM_CHANGED` | Stored value now comes from the serializer |
 | `CUSTOM_VALUE_OBJECT_EMBEDDED` | Value object field now stored embedded |
+| `INCREMENT_REMOVED` | Database-assigned identifier |
+| `IDENTIFIER_NEEDS_MAX_LENGTH` | Text identifier with no length |
+| `DEFAULTS_HOOK_REMOVED` | `defaults` method that Protean no longer calls |
+| `POSITIONAL_CONSTRUCTION` | Positional argument to a domain element |
+| `FLATTENED_VALUE_OBJECT_NAME` | Flattened value object name |
+| `DICT_FOR_OBJECT` | Dict passed for an object |
+| `STORED_NAME_QUERY_KEY` | Stored name used as a query key |
+| `ASSOCIATION_NAME_QUERY_KEY` | Link queried by its association name |
+| `EVENT_SOURCED_FIELD_NOT_APPLIED` | Field that no event sets on an event-sourced aggregate |
 | `SYNTAX_ERROR` | File that Python cannot parse |
 | `UNREADABLE_PATH` | File or folder that the command cannot read |
 
