@@ -340,20 +340,21 @@ class TestEngineDlqMaintenanceConfig:
         assert engine._dlq_maintenance is None
         assert _init_skipped_records(caplog) == []
 
-    @pytest.mark.parametrize("error", [RuntimeError, ConfigurationError, ValueError])
+    @pytest.mark.parametrize(
+        ("module", "error"),
+        [
+            ("raises_runtime_error", RuntimeError),
+            ("raises_configuration_error", ConfigurationError),
+            ("raises_value_error", ValueError),
+        ],
+    )
     def test_callback_module_that_raises_on_import_logs_an_error(
-        self, test_domain, caplog, tmp_path, monkeypatch, error
+        self, test_domain, caplog, module, error
     ):
-        module = f"dlq_callback_raising_{error.__name__.lower()}"
-        (tmp_path / f"{module}.py").write_text(
-            "from protean.exceptions import ConfigurationError\n"
-            f"raise {error.__name__}('no pager token')\n",
-            encoding="utf-8",
-        )
-        monkeypatch.syspath_prepend(tmp_path)
+        path = f"tests.server.dlq_callbacks.{module}.notify"
 
         with caplog.at_level(logging.DEBUG, logger="protean.server.engine"):
-            engine = self._engine(test_domain, alert_callback=f"{module}.notify")
+            engine = self._engine(test_domain, alert_callback=path)
 
         assert engine._dlq_maintenance is None
         [record] = _init_skipped_records(caplog)
