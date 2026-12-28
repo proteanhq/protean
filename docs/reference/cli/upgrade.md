@@ -906,9 +906,9 @@ the source as it was.
 | `INCREMENT_REMOVED` | A field declared with `Auto(increment=True)` | Write `field(default_factory=..., unique=True)` with a function that returns the next number. Then change the column. | [`Auto(increment=True)` is removed](../migration/v0-19.md#autoincrementtrue-is-removed) |
 | `IDENTIFIER_NEEDS_MAX_LENGTH` | A [`str` identifier with no length](#identifiers-that-need-a-length) | Choose the length and write the call that the finding names, such as `field(identifier=True, max_length=...)`. | [A key `str` field needs a `max_length`](../migration/v0-19.md#a-key-str-field-needs-a-max_length) |
 | `DEFAULTS_HOOK_REMOVED` | A `defaults` method on an aggregate, an entity, a value object or a projection | Write a class method that computes the value and passes it to the constructor. | [`defaults` removed](../migration/v0-19.md#defaults-removed) |
-| `POSITIONAL_CONSTRUCTION` | A positional argument to an element class, as in `Order({"name": "x"})`, `Order(data)` or `Order(*args)` | Pass keyword arguments, as in `Order(name="x")` or `Order(**data)`. | [Construction takes keyword arguments only](../migration/v0-19.md#construction-takes-keyword-arguments-only) |
+| `POSITIONAL_CONSTRUCTION` | A positional argument to an aggregate, an entity, a value object, a command, an event, a query, a projection or a process manager, as in `Order({"name": "x"})`, `Order(data)` or `Order(*args)` | Pass keyword arguments, as in `Order(name="x")` or `Order(**data)`. | [Construction takes keyword arguments only](../migration/v0-19.md#construction-takes-keyword-arguments-only) |
 | `FLATTENED_VALUE_OBJECT_NAME` | A keyword or an attribute that names a value object's field on its owner, as in `Order(shipping_address_city="Pune")` or `order.shipping_address_city` | Pass `shipping_address=Address(...)`, and read `order.shipping_address.city`. | [A value object field takes only a value object](../migration/v0-19.md#a-value-object-field-takes-only-a-value-object) |
-| `DICT_FOR_OBJECT` | A dictionary, or a list of dictionaries, for a value object or a child entity, as in `Order(items=[{"sku": "S1"}])` | Build the object, as in `Order(items=[OrderItem(sku="S1")])`. | [A constructor refuses a dict where an object is expected](../migration/v0-19.md#a-constructor-refuses-a-dict-where-an-object-is-expected) |
+| `DICT_FOR_OBJECT` | A dictionary, or a list of dictionaries, for a field that holds one value object, one child entity or a list of child entities, as in `Order(items=[{"sku": "S1"}])` | Build the object, as in `Order(items=[OrderItem(sku="S1")])`. | [A constructor refuses a dict where an object is expected](../migration/v0-19.md#a-constructor-refuses-a-dict-where-an-object-is-expected) |
 | `STORED_NAME_QUERY_KEY` | A query key that is a flattened name or a `referenced_as` name, as in `filter(shipping_address_city="Pune")` | Query by the domain name, as in `filter(shipping_address__city="Pune")`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
 | `ASSOCIATION_NAME_QUERY_KEY` | A query key that names a `Reference` field, as in `filter(order=order)` | Query by the link, as in `filter(order_id=order.id)`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
 | `EVENT_SOURCED_FIELD_NOT_APPLIED` | A field of an event-sourced aggregate that no `@apply` method assigns | Carry the field on the creation event, and assign it in the `@apply` method of that event. | [Carry the field on the creation event](../migration/v0-19.md#carry-the-field-on-the-creation-event) |
@@ -929,12 +929,14 @@ and Protean.
   option
 - a field declared with `Identifier()` that has `unique=True` or is a key column
   of an `Index`
-- the identifier of another element, when it has `unique=True` or is a key column of
-  an `Index`
+- the identifier of another element, when an old field function declares it and it has
+  `unique=True` or is a key column of an `Index`
 
-The rule skips an `Auto` or `Identifier` that takes a generated value on the
-`uuid` strategy, and one whose identity type is `integer` or `uuid`. It also skips
-a field whose identity settings the command cannot read.
+The rule skips three kinds of `Auto` and `Identifier` field with `identifier=True`:
+
+- a field that takes a generated value on the `uuid` strategy
+- a field whose identity type is `integer` or `uuid`
+- a field whose identity settings the command cannot read
 
 ### Which names the rules read
 
@@ -947,8 +949,18 @@ or the association name of another. That name is correct somewhere, so the comma
 reports no use of it. An assignment of a dictionary gets no finding when a field
 of that name, on any element, can hold a dictionary or a list.
 
+The flattened name of `city` in a field `shipping_address` is `shipping_address_city`, or
+the `referenced_as` name of `city` when it has one.
+
+The query rules read the keyword names of `filter`, `exclude`, `Q` and `find_by`
+calls, and the literal names in `order_by` and `only` calls.
+
 The rules do not report these sites:
 
+- a list of dictionaries for a field that holds a list of value objects, such as
+  `list[Address]`
+- a name in another call, such as `update_all(address_city="Pune")`,
+  `claim(address_city="Pune")` or `F("address_city")`
 - a dictionary held in a variable, as in `Order(shipping_address=payload)`
 - a call through `cls(...)` or `type(self)(...)`
 - a key inside an unpacked dictionary, as in `Order(**data)` or `filter(**criteria)`
@@ -959,15 +971,20 @@ An aggregate can also set a field through a method that its `@apply` method call
 The rule does not follow that call, so it reports the field.
 
 The source does not show the class of the object in `response.status_code` or the
-table in `select(orders).order_by("full_name")`. The rules compare the name alone, so they
-report such a line when an element has a flattened or stored name with the same
-text. One example is `status_code` on an HTTP response, in a project with a value
-object field `status` that has a field `code`. The command has no option that
-hides one of these findings.
+table in `select(orders).order_by("full_name")`. The rules compare the name alone:
 
-The rewrite moves each `referenced_as` name to the database model and removes
-each `Reference` field. A later run does not list the queries that use those
-names. Run `--check` first and save its report.
+- They report an attribute when an element has a flattened name with the same text. One
+  example is `status_code` on an HTTP response, in a project with a value object field
+  `status` that has a field `code`.
+- They report a query key when an element has a flattened name or a `referenced_as` name
+  with the same text.
+
+The command has no option that hides one of these findings.
+
+When the command rewrites a field with `referenced_as`, it moves the name to the
+database model. When it rewrites a `Reference` field, it removes the declaration. A
+later run does not list the queries that use the names of those fields. Run `--check`
+first and save its report.
 
 ## Files the command reads
 

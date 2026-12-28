@@ -774,6 +774,10 @@ class TestEventSourced:
                 0,
             ),
             ("class A(Aggregate, dict, event_sourced=True):\n    owner: str", 0),
+            (
+                "class P[T](Aggregate, abstract=True): ...\nclass A(P[int], event_sourced=True):\n    owner: str",
+                1,
+            ),
         ],
     )
     def test_the_aggregate_and_its_methods(self, tmp_path, text, count):

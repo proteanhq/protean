@@ -6,6 +6,7 @@ class-form findings of ``protean upgrade --check`` over its Python files.
 """
 
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,14 @@ _FIELD_FORM_CODES = {
     "CONVERTER_ON_LEGAL_TYPE",
     "SERIALIZER_FORM_CHANGED",
     "CUSTOM_VALUE_OBJECT_EMBEDDED",
+    "IDENTIFIER_NEEDS_MAX_LENGTH",
+    "INCREMENT_REMOVED",
+    "REFERENCE_ATTRIBUTE_REMOVED",
+}
+
+# A sample that passes the flattened names on purpose, to show the error they raise.
+_KEPT_CALLS = {
+    ("value_object_nested", "FLATTENED_VALUE_OBJECT_NAME"),
 }
 
 _KINDS = (
@@ -99,8 +108,9 @@ def test_old_form_lines_finds_each_old_form(tmp_path, line):
     assert old_form_lines(tmp_path) == [("skills/aggregate/SKILL.md", line.strip())]
 
 
-def test_protean_upgrade_finds_no_old_class_form_in_the_pack():
-    results = scan(PACK_ROOT)
+def test_protean_upgrade_finds_no_old_class_form_in_the_pack(tmp_path):
+    # Inside this repository, the scan would match names from every other file too.
+    results = scan(shutil.copytree(PACK_ROOT, tmp_path / "pack"))
 
     assert results, "the scan read no Python file of the pack"
     assert [
@@ -108,4 +118,5 @@ def test_protean_upgrade_finds_no_old_class_form_in_the_pack():
         for result in results
         for form in result.forms
         if form.finding.code not in _FIELD_FORM_CODES
+        and (result.path.parent.name, form.finding.code) not in _KEPT_CALLS
     ] == []

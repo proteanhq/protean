@@ -176,7 +176,7 @@ class ProjectClasses:
         found = []
         settled = True
         for base in ref.cls.bases:
-            expression = base.value if isinstance(base, ast.Subscript) else base
+            expression = _unsubscripted(base)
             parent = self.resolve(ref.module, expression, ref.cls)
             if parent is not None:
                 found.append(parent)
@@ -207,7 +207,7 @@ class ProjectClasses:
             self.resolve(each.module, base, each.cls) is not None
             or self._base_origin(each, base) == "protean"
             for each in [ref, *self.ancestors(ref)]
-            for base in each.cls.bases
+            for base in map(_unsubscripted, each.cls.bases)
         )
 
     def ancestors(self, ref: ClassRef) -> list[ClassRef]:
@@ -348,6 +348,11 @@ def is_false(expression: ast.expr) -> bool:
 
 def _only_annotates(statement: ast.stmt) -> bool:
     return isinstance(statement, ast.AnnAssign) and statement.value is None
+
+
+def _unsubscripted(base: ast.expr) -> ast.expr:
+    """Return the class of a base such as ``Base[int]``."""
+    return base.value if isinstance(base, ast.Subscript) else base
 
 
 def _known(origin: str | None) -> bool:

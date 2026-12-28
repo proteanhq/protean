@@ -114,7 +114,7 @@ def upgrade(
     as a positional argument to an element class. Behaviour findings report
     changes that the rewrite's exit code leaves out.
 
-    With --check, the command lists each old form with its fix, each field
+    With --check, the command lists each old form with its fix, each
     behaviour finding, and each file it cannot parse or read, and writes no
     file. With --check and --domain, it also loads the domain and runs the
     readiness checks, or with --opportunities the opportunity checks.

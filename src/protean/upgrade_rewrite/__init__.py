@@ -3,8 +3,8 @@
 The command reads source text and imports none of it. Each pass in
 :data:`PASSES` takes one parsed module and returns edits, findings and import
 changes. The field form runs first, because the class form reads which field
-statements it replaces. The report lists the class form first, and last the forms
-that the command only reports.
+statements it replaces. The report lists the findings of each pass in the order of
+:data:`PASSES`.
 """
 
 from __future__ import annotations
