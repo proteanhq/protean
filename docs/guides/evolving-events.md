@@ -239,7 +239,7 @@ external Avro consumer:
     {
       "default": null,
       "name": "placed_at",
-      "type": ["null", { "logicalType": "timestamp-millis", "type": "long" }]
+      "type": ["null", "string"]
     }
   ],
   "name": "OrderPlaced",

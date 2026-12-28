@@ -21,12 +21,17 @@ Conventions:
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from pydantic import TypeAdapter
+
+from protean.fields.spec import _parse_utc_datetime
 from protean.ir.generators.base import has_null_branch, module_path, short_name
 from protean.ir.generators.schema import _build_flat_elements, iter_data_elements
 from protean.ir.shared_types import resolve_shared_types
+from protean.utils import _utc_datetime
 
 # ``Integer`` maps to ``long`` (64-bit) because a Python int is unbounded and a
 # 32-bit ``int`` would truncate it without an error. ``Float`` maps to ``double``
@@ -39,7 +44,7 @@ _TYPE_MAP: dict[str, Any] = {
     "Decimal": "string",
     "Boolean": "boolean",
     "Date": {"type": "int", "logicalType": "date"},
-    "DateTime": {"type": "long", "logicalType": "timestamp-millis"},
+    "DateTime": "string",
     "Time": "string",
     "Duration": "string",
     "UUID": {"type": "string", "logicalType": "uuid"},
@@ -121,6 +126,23 @@ def _decimal_avro_default(default: Any, avro_type: Any) -> Any:
     return unscaled_int.to_bytes(length, "big", signed=True).decode("latin-1")
 
 
+_DATETIME_ADAPTER: TypeAdapter[datetime] = TypeAdapter(datetime)
+
+
+def _datetime_avro_default(default: Any) -> Any:
+    """Return a DateTime field's IR default as the string ``to_dict()`` writes.
+
+    Returns ``_NO_DEFAULT`` when the value does not convert to a UTC datetime.
+    """
+    # The IR holds the default as declared, such as a Unix timestamp or a naive
+    # datetime. The field reads each one as a UTC datetime.
+    try:
+        value = _DATETIME_ADAPTER.validate_python(_parse_utc_datetime(default))
+        return _utc_datetime(value).isoformat()
+    except ValueError:
+        return _NO_DEFAULT
+
+
 def _required_field_default(field: Mapping[str, Any], avro_type: Any) -> Any:
     """Return the Avro default for a required IR field, or ``_NO_DEFAULT``."""
     # A null default would let a reader fill a required field that the data lacks.
@@ -130,6 +152,8 @@ def _required_field_default(field: Mapping[str, Any], avro_type: Any) -> Any:
         return _NO_DEFAULT
     if field.get("type") == "Decimal":
         return _decimal_avro_default(field["default"], avro_type)
+    if field.get("type") == "DateTime":
+        return _datetime_avro_default(field["default"])
     return field["default"]
 
 
@@ -137,7 +161,8 @@ def has_emittable_default(field: Mapping[str, Any]) -> bool:
     """Return whether the Avro schema gives a required ``field`` a default.
 
     A ``nullable`` field gets none. A callable default is left out, and so is a
-    Decimal default that the field's Avro type cannot hold.
+    Decimal default that the field's Avro type cannot hold, or a DateTime default
+    that does not convert to a UTC datetime.
 
     The compatibility classifier calls this function. Its verdict then matches the
     schema this module generates.
