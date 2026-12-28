@@ -926,9 +926,10 @@ def _synthesize_init(
     An aggregate, entity or projection gets no ``id`` keyword unless it declares
     one when ``add_id`` is false, when it marks another field as its identifier,
     or when its decorator call skips the automatic ``id``. ``rebuilt`` is
-    described in ``_body_declares_identifier``. ``_required_field_names``
-    states which keywords the caller must pass. A class with an element decorator
-    requires none.
+    described in ``_body_declares_identifier``. The caller must pass the keywords
+    that ``_required_field_names`` returns and the required keywords of a parent
+    that the class does not redeclare. A class with an element decorator requires
+    none.
 
     Mypy does not support ``@dataclass_transform()`` on instance methods, so a class
     registered with a decorator such as ``@domain.aggregate`` gets no ``__init__``
@@ -999,10 +1000,11 @@ def _has_element_decorator(ctx: ClassDefContext) -> bool:
 
 
 def _required_field_names(ctx: ClassDefContext) -> set[str]:
-    """Return the fields declared in the class body that the caller must pass.
+    """Return the names the class body annotates and gives no default.
 
-    These are the annotated fields with no value, or with a ``field()`` call that
-    has neither ``default`` nor ``default_factory``.
+    Each has no value, or a ``field()`` call with neither ``default`` nor
+    ``default_factory``. A ``field(init=False)`` name is included, although it is
+    no constructor keyword.
     """
     calls_without_default = {
         id(call)

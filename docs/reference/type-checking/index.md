@@ -174,7 +174,8 @@ accepted as a keyword of its annotated type.
 In the class form, two kinds of field are required keywords:
 
 - an annotation with no value, such as `note: str`
-- an annotated `field()` call with neither `default` nor `default_factory`
+- an annotated `field()` call that passes none of `default`, `default_factory`
+  and `init=False`
 
 Every other keyword is optional, including the added `id` and each field
 declared with a factory such as `String(required=True)`. A subclass keeps the
