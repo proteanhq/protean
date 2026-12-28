@@ -281,7 +281,8 @@ def _keywords(
 ) -> list[str] | None:
     """Return the keywords that pass ``entries`` to ``ref``, with an object for each dict or flattened name.
 
-    ``None`` means that the source does not show which object takes an entry.
+    ``None`` means that several fields can take a flattened name, or that ``entries``
+    also passes the field that takes it.
     """
     fields, flattened = catalog.fields(ref), catalog.flattened_on(ref)
     texts: dict[str, str] = {}

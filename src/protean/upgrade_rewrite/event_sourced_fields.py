@@ -137,8 +137,8 @@ def _only_annotated(method: ast.AST, target: ast.Attribute) -> bool:
 def _starts_unset(catalog: FieldCatalog, declared: CatalogField) -> bool:
     """Return whether a blank aggregate holds ``None`` in a field that refuses ``None``.
 
-    An old field with a filled list or dict for a default counts, because the rewrite
-    gives that default through a function.
+    An old field with a filled list, set or dict for a default counts, because the
+    rewrite gives that default through a function.
     """
     # A list of children starts empty, and ``HasOne`` accepts ``None`` when it is required.
     if declared.role is Role.CHILDREN or (declared.old and declared.role is Role.CHILD):

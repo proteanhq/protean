@@ -92,7 +92,11 @@ class CatalogField:
 
     @property
     def stored(self) -> str | None:
-        """Return the ``referenced_as`` of an old field, ``""`` for none and ``None`` when unsettled."""
+        """Return the ``referenced_as`` of an old field, or ``""`` when it has none.
+
+        A call that unpacks its arguments gives ``""`` too. ``None`` means that the
+        value is not a string literal.
+        """
         return literal_name(self.arguments.get("referenced_as")) if self.old else ""
 
 
