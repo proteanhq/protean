@@ -557,11 +557,13 @@ manager can declare one. `fields()` and `attributes()` list the field with
 | Fact event | Holds the value at the save, in a plain field of the return type. |
 | Equality of value objects | Compares the other fields only. |
 
-Two kinds of change leave an old computed value in the database until the next
-save that writes the row. A query can match the old value until then, and a load
-still computes the new one:
+These changes leave an old computed value in the database until the next save
+that writes the row. A query can match the old value until then, and a load still
+computes the new one:
 
-- `update_all()` writes the columns it names and no others.
+- `update_all()` and `claim()` write the values you pass. They do not compute the
+  field again.
+- An edit to the method's code updates no stored row.
 - A save writes the row of a child entity only when a field of that child
   changes. A change to its parent or to an entity below it does not count.
 

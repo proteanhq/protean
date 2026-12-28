@@ -169,6 +169,32 @@ class TestEveryDatabase:
         assert found.balance == 7
 
 
+@pytest.mark.database
+@pytest.mark.usefixtures("db")
+@pytest.mark.parametrize("write", ["update_all", "claim"])
+def test_a_write_of_named_fields_keeps_the_stored_value_until_a_save(
+    test_domain, write
+):
+    summaries = test_domain.repository_for(OrderSummary)
+    summaries.add(OrderSummary(order_id="1", paid=3, due=10))
+
+    if write == "update_all":
+        summaries._dao.update_all(Q(paid=3), {"paid": 4})
+    else:
+        [claimed] = summaries._dao.claim(Q(paid=3), {"paid": 4}, limit=1)
+        assert claimed.balance == 6
+
+    loaded = summaries.get("1")
+    assert loaded.balance == 6
+    assert summaries.query.filter(balance=6).all().total == 0
+    assert summaries.query.filter(balance=7).all().total == 1
+
+    loaded.due = 12
+    summaries.add(loaded)
+    assert summaries.query.filter(balance=8).all().total == 1
+    assert summaries.query.filter(balance=7).all().total == 0
+
+
 @pytest.mark.sqlite
 @pytest.mark.usefixtures("db")
 def test_a_sql_column_has_the_return_type(repo):

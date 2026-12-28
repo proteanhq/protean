@@ -78,9 +78,8 @@ _MYPY_INPUT = (
     "nothing imports or runs it"
 )
 _COMPUTED_FIELD_INPUT = (
-    "parse-only: protean upgrade reports each @computed_field from the source "
-    "without importing it. An import would raise, because Protean refuses the "
-    "decorator"
+    "parse-only: protean upgrade reads the source to find @computed_field "
+    "methods, and never imports it"
 )
 
 # A string stays a string only when a test parses it and never runs it, or when

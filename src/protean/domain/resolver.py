@@ -893,9 +893,11 @@ class _NameLookup:
     def computed_namespace(self, cls: Any, field: ComputedField) -> dict[str, Any]:
         """Return the names that the return annotation of the ``@computed`` field ``field`` can use.
 
-        They come from the class whose body holds the method. That class can be
-        a plain mixin. A name that two value objects share is left out unless the
-        defining function holds it.
+        They are the names of the registered elements, the names in the module
+        of the class whose body holds the method, and the names in the function
+        that defines that class. When the method comes from a plain mixin, the
+        function that defines ``cls`` gives its names instead. A name that two
+        value objects share is left out unless the function holds it.
         """
         owner = field.owner
         parent = _parent_namespace(

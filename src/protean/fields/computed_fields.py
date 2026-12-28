@@ -115,10 +115,12 @@ def check_computed_methods(cls: type) -> None:
     """Raise when a ``@computed`` method of ``cls`` cannot declare a field.
 
     Raises:
-        IncorrectUsageError: The method is stacked on ``@property`` or on
-            anything else that is not a function, takes a parameter beyond
-            ``self``, has no return annotation, has a name that starts with an
-            underscore, or has the name of a declared field.
+        IncorrectUsageError: ``@computed`` wraps something other than a
+            function, or ``@property``, ``@cached_property``, ``@classmethod``
+            or ``@staticmethod`` wraps ``@computed``. Also raised when the
+            method takes no ``self`` or takes another parameter, has no return
+            annotation, has a name that starts with an underscore, or has the
+            name of a declared field.
     """
     for held in cls.__mro__:
         for name, value in vars(held).items():
