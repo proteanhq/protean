@@ -562,7 +562,8 @@ def _sync_has_many(
         repo._persist_child(child_cls, item)
 
     for item in cache.removed.values():
-        _remove_with_descendants(repo, child_cls, item, rows)
+        if not _saved_under_another_parent(entity, field, item):
+            _remove_with_descendants(repo, child_cls, item, rows)
 
     for item in cache.updated.values():
         # A child the field holds is already written, and has no change left.
@@ -721,25 +722,29 @@ def _sync_has_one(
     if cache is None:
         cache = HasOneChanges()
 
+    replaced = cache.old_value
+    if replaced is not None and _saved_under_another_parent(entity, field, replaced):
+        replaced = None
+
     item = getattr(entity, field_name)
     if item is not None and item.state_.is_destroyed:
         # ``item`` can hold a stored entity of the child it replaces. Marking ``item``
         # first would mark that entity deleted while it still has its row.
-        if cache.old_value is not None:
-            _remove_with_descendants(repo, child_cls, cache.old_value, rows)
+        if replaced is not None:
+            _remove_with_descendants(repo, child_cls, replaced, rows)
         _mark_for_insert(repo, item)
         if not cache.change:
             repo._persist_child(child_cls, item)
             return False
 
     # An assigned child can carry the changed flag, such as one that moved from another
-    # field. Its recorded change writes it after deleting the child it replaces.
+    # field. ``_sync_has_one_change`` writes it, after it deletes any replaced child.
     if not cache.change:
         if item is not None and item.state_.is_changed and not item.state_.is_new:
             repo._persist_child(child_cls, item)
         return False
 
-    _sync_has_one_change(repo, child_cls, item, cache, rows)
+    _sync_has_one_change(repo, child_cls, item, cache.change, replaced, rows)
     return True
 
 
@@ -747,17 +752,23 @@ def _sync_has_one_change(
     repo: BaseRepository,
     child_cls: type[Any],
     item: Any,
-    cache: HasOneChanges,
+    change: str,
+    replaced: Any,
     rows: _SavedRows,
 ) -> None:
-    """Write the assignment a ``HasOne`` cache recorded: an add, an update or a delete."""
-    if cache.change == "ADDED":
+    """Write the ``change`` a ``HasOne`` recorded: an add, an update or a delete.
+
+    ``replaced`` is the stored child to delete, or ``None``.
+    """
+    if change == "ADDED":
         repo._persist_child(child_cls, item)
-    elif cache.change == "UPDATED":
-        if cache.old_value is not None:
-            # The object was replaced, so delete the old record
-            _remove_with_descendants(repo, child_cls, cache.old_value, rows)
-            if _identity_of(item) == _identity_of(cache.old_value):
+    elif change == "UPDATED":
+        if replaced is not None:
+            if has_row(item):
+                # ``item`` can come from inside the child it replaces.
+                rows.kept.add((child_cls, _identity_of(item)))
+            _remove_with_descendants(repo, child_cls, replaced, rows)
+            if _identity_of(item) == _identity_of(replaced):
                 _mark_deleted_children(repo, item, rows)
         else:
             # A prior save can clear the entity's ``is_changed`` flag after
@@ -765,8 +776,21 @@ def _sync_has_one_change(
             item.state_.mark_changed()
 
         repo._persist_child(child_cls, item)
-    else:  # "DELETED"
-        _remove_with_descendants(repo, child_cls, cache.old_value, rows)
+    elif replaced is not None:  # "DELETED"
+        _remove_with_descendants(repo, child_cls, replaced, rows)
+
+
+def _saved_under_another_parent(
+    entity: Any, field: HasMany | HasOne, child: Any
+) -> bool:
+    """Return whether a save has stored ``child``, which ``field`` of ``entity`` let go, under another parent."""
+    # A new link marks the child changed until a save writes it. A child that no save
+    # has written yet is deleted here, and the save of its new parent inserts it.
+    if child.state_.is_changed or not has_row(child):
+        return False
+    own = _identity_of(entity)
+    # The link can hold the text form of the parent's identity.
+    return str(getattr(child, field._linked_attribute(type(entity)), own)) != str(own)
 
 
 def _drop_loaded_children(repo: BaseRepository, item: Any) -> None:
@@ -874,7 +898,8 @@ def _remove_with_descendants(
 def _descendants_of(entity: Any) -> Iterator[tuple[type[Any], Any]]:
     """Yield ``(class, child)`` for each child of ``entity``, current or removed.
 
-    A child held in both the field and the temp cache is yielded twice.
+    A child that a save has stored under another parent is left out. A child held
+    in both the field and the temp cache is yielded twice.
     """
     for field_name, field in association_fields(entity).items():
         # ``HasOne`` and ``HasMany`` are the only association fields.
@@ -882,7 +907,9 @@ def _descendants_of(entity: Any) -> Iterator[tuple[type[Any], Any]]:
         # Associations resolve ``to_cls`` to a class when the domain initializes.
         child_cls = cast("type[Any]", field.to_cls)
         for child in _children_in_field(entity, field_name, field):
-            if child is not None:
+            if child is not None and not _saved_under_another_parent(
+                entity, field, child
+            ):
                 yield child_cls, child
 
 

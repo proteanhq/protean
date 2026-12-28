@@ -6,7 +6,7 @@ import pytest
 
 from protean import Aggregate, Entity, UnitOfWork
 from protean.core import repository
-from protean.fields import HasMany, HasOne, Identifier, String, field
+from protean.fields import HasMany, HasOne, Identifier, Reference, String, field
 from protean.infra.dao import DAO
 from protean.utils.globals import current_domain
 
@@ -70,6 +70,39 @@ class Card(Entity, part_of=Box):
     back_id: Identifier()
 
 
+class Order(Aggregate):
+    lines = HasMany(f"{_MODULE}.Line")
+
+
+class Line(Entity, part_of=Order):
+    number: String()
+    gift = HasOne(f"{_MODULE}.Gift", via="gift_line_id")
+    extras = HasMany(f"{_MODULE}.Gift", via="extra_line_id")
+
+
+class Gift(Entity, part_of=Line):
+    name: String()
+    gift_line_id: Identifier()
+    extra_line_id: Identifier()
+    label = HasOne(f"{_MODULE}.Label")
+
+
+class Label(Entity, part_of=Gift):
+    name: String()
+
+
+class Tree(Aggregate):
+    top = HasOne(f"{_MODULE}.Node", via="tree_id")
+
+
+class Node(Entity, part_of=Tree):
+    name: String()
+    tree_id: Identifier()
+    up_id: Identifier()
+    node = Reference(f"{_MODULE}.Node", referenced_as="up_id")
+    inner = HasOne(f"{_MODULE}.Node", via="up_id")
+
+
 ANNOTATED = SimpleNamespace(
     root=Customer, child=Address, stamp=AddressStamp, tag=AddressTag
 )
@@ -90,6 +123,8 @@ def register_elements(test_domain):
     for element in (Customer, Address, AddressStamp, AddressTag):
         test_domain.register(element)
     for element in (Binder, Page, PageStamp, PageTag, Shelf, Box, Card):
+        test_domain.register(element)
+    for element in (Order, Line, Gift, Label, Tree, Node):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -336,6 +371,8 @@ class TestNeighbouringMoves:
 
         assert _stored(Page) == [source]
         assert _stored(PageStamp, "name") == [source]
+        loaded = _load(binder)
+        assert (loaded.front.city, loaded.back.city) == (source, source)
 
     def test_has_many_child_replaces_the_has_one_child(self):
         binder = self._binder(loose=[_child(DESCRIPTOR, "loose")])
@@ -408,3 +445,183 @@ class TestNeighbouringMoves:
         assert [op for op, entity in writes if entity is page] == ["save"]
         assert _stored(Page) == [source]
         assert getattr(_load(binder), target).city == source
+
+
+def _gift(name):
+    return Gift(name=name, label=Label(name=name))
+
+
+def _order(*lines):
+    order = Order(
+        lines=[Line(number=str(n), **values) for n, values in enumerate(lines, 1)]
+    )
+    _save(order)
+    return _load(order)
+
+
+def _lines(order):
+    return sorted(order.lines, key=lambda line: line.number)
+
+
+def _gifts(order):
+    """Return the gift name and the names of the extras of each stored line."""
+    return [
+        (line.gift and line.gift.name, sorted(gift.name for gift in line.extras))
+        for line in _lines(_load(order))
+    ]
+
+
+def _swap_gifts(one, other):
+    first, second = one.gift, other.gift
+    one.gift = other.gift = None
+    one.gift, other.gift = second, first
+
+
+class TestMoveBetweenSiblingEntities:
+    def test_swapped_children_both_stay(self):
+        order = _order({"gift": _gift("g1")}, {"gift": _gift("g2")})
+
+        _swap_gifts(*order.lines)
+        _save(order)
+
+        assert _stored(Gift, "name") == ["g1", "g2"]
+        assert _stored(Label, "name") == ["g1", "g2"]
+        assert _gifts(order) == [("g2", []), ("g1", [])]
+
+    @pytest.mark.transactional
+    def test_swap_is_stored_on_a_retry_after_a_rollback(self):
+        order = _order({"gift": _gift("g1")}, {"gift": _gift("g2")})
+        _swap_gifts(*order.lines)
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            _save(order)
+            raise RuntimeError("abort")
+        assert _gifts(order) == [("g1", []), ("g2", [])]
+
+        _save(order)
+
+        assert _stored(Label, "name") == ["g1", "g2"]
+        assert _gifts(order) == [("g2", []), ("g1", [])]
+
+    @pytest.mark.parametrize(("source", "target"), [(0, 1), (1, 0)])
+    def test_moved_child_replaces_the_child_of_the_sibling(self, source, target):
+        order = _order({"gift": _gift("g1")}, {"gift": _gift("g2")})
+        lines = _lines(order)
+        moved = lines[source].gift
+
+        lines[source].gift = None
+        lines[target].gift = moved
+        _save(order)
+
+        assert _stored(Gift, "name") == [moved.name]
+        assert _stored(Label, "name") == [moved.name]
+        assert _gifts(order)[target] == (moved.name, [])
+        assert _gifts(order)[source] == (None, [])
+
+    def test_swap_with_a_has_many_child_of_a_later_sibling_keeps_both(self):
+        one = Line(number="1", gift=_gift("g1"))
+        other = Line(number="2", extras=[_gift("g2")])
+        # A reload can return the lines in another order.
+        order = Order(lines=[one, other])
+        _save(order)
+        first, [second] = one.gift, other.extras
+
+        other.remove_extras(second)
+        one.gift = second
+        other.add_extras(first)
+        _save(order)
+
+        assert _stored(Gift, "name") == ["g1", "g2"]
+        assert _stored(Label, "name") == ["g1", "g2"]
+        assert _gifts(order) == [("g2", []), (None, ["g1"])]
+
+
+class TestMoveBetweenAggregates:
+    def _binders(self):
+        binders = [
+            Binder(front=_child(DESCRIPTOR, f"{n}-front"), back=_child(DESCRIPTOR, n))
+            for n in ("p", "q")
+        ]
+        for binder in binders:
+            _save(binder)
+        return [_load(binder) for binder in binders]
+
+    def test_swapped_children_both_stay(self):
+        one, other = self._binders()
+        first, second = one.front, other.front
+
+        one.front = other.front = None
+        one.front, other.front = second, first
+        _save(one)
+        _save(other)
+
+        assert _stored(Page) == ["p", "p-front", "q", "q-front"]
+        assert _stored(PageStamp, "name") == ["p", "p-front", "q", "q-front"]
+        assert _load(one).front.city == "q-front"
+        assert _load(other).front.city == "p-front"
+
+    @pytest.mark.parametrize("target", ["front", "back"])
+    @pytest.mark.parametrize("taker_first", [True, False])
+    def test_replaced_child_taken_by_another_aggregate_stays(self, target, taker_first):
+        one, other = self._binders()
+        replaced = one.front
+
+        _move(one, "back", "front")
+        setattr(other, target, replaced)
+        for binder in (other, one) if taker_first else (one, other):
+            _save(binder)
+
+        assert _load(one).front.city == "p"
+        assert getattr(_load(other), target).city == "p-front"
+        assert _load(one).back is None
+        kept = "q" if target == "front" else "q-front"
+        assert _stored(Page) == sorted(["p", "p-front", kept])
+        assert _stored(PageStamp, "name") == sorted(["p", "p-front", kept])
+
+    def test_entity_of_the_replaced_child_taken_by_another_aggregate_stays(self):
+        one, other = self._binders()
+        stamp = one.front.stamp
+
+        one.front.stamp = None
+        other.front.stamp = stamp
+        _save(other)
+        _move(one, "back", "front")
+        _save(one)
+
+        assert _stored(PageStamp, "name") == ["p", "p-front", "q"]
+        assert _load(other).front.stamp.name == "p-front"
+
+
+class TestPromotionOfAnEnclosedChild:
+    def _promoted(self):
+        leaf = Node(name="c")
+        tree = Tree(top=Node(name="a", inner=Node(name="b", inner=leaf)))
+        _save(tree)
+        tree = _load(tree)
+        inner = tree.top.inner
+        tree.top.inner = None
+        tree.top = inner
+        return tree
+
+    def test_enclosed_child_replaces_its_parent(self):
+        tree = self._promoted()
+
+        _save(tree)
+
+        assert _stored(Node, "name") == ["b", "c"]
+        top = _load(tree).top
+        assert (top.name, top.inner.name) == ("b", "c")
+
+    @pytest.mark.transactional
+    def test_retry_after_a_rollback_stores_the_promoted_child(self):
+        tree = self._promoted()
+
+        with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
+            _save(tree)
+            raise RuntimeError("abort")
+        assert _stored(Node, "name") == ["a", "b", "c"]
+
+        _save(tree)
+
+        assert _stored(Node, "name") == ["b", "c"]
+        assert _load(tree).top.name == "b"
