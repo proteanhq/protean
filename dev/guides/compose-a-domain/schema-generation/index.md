@@ -61,6 +61,12 @@ Every other field refuses `null`. `count: int = 0` and a `HasMany` field are two
 
 Building an object with `None` in such a field raises `ValidationError`. An event-sourced aggregate built with `_create_new()` does not get its field defaults. If no `@apply` method sets `count`, it holds `None`, and the aggregate's `to_dict()` output does not match its schema. Set each field that has a default in the `@apply` method of the first event.
 
+The item type of a list or set, and the value type of a `Dict`, can be a union with `None`, as in `tags: list[str | None]`:
+
+- JSON Schema accepts `null` for such an item or value.
+- Avro writes the item or value type as `["null", <type>]`.
+- Protobuf generation raises `ValueError`, because Protobuf cannot carry a `None` item. The message names the element and the field. Remove `| None` from the item type to generate Protobuf schemas.
+
 The CLI reference shows [how each format writes these fields](https://docs.proteanhq.com/dev/reference/cli/schema/#optional-fields) and which default the Avro schema holds.
 
 ______________________________________________________________________

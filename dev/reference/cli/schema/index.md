@@ -46,6 +46,13 @@ Either `--domain` or `--ir` is required; they are mutually exclusive.
 
 The command fails with an error when two elements would be written to the same file, for example two value objects with the same class name in one cluster, or two value objects with the same class name that belong to no cluster.
 
+`--format protobuf` and `--format all` also fail when [the item or value type of a field is a union with `None`](#optional-fields), as in `tags: list[str | None]`. The command clears `schemas/` before it generates the schemas. After this failure:
+
+- `schemas/` holds no `.proto` file.
+- With `--format protobuf`, the JSON and Avro files of an earlier run are gone too.
+- With `--format all`, `schemas/` holds the JSON and Avro files of this run.
+- The command has not written `ir.json`.
+
 `--format all` emits every format into one `schemas/` tree in a single pass. Each element gets its JSON, Avro, and Protobuf files with distinct extensions, so no format overwrites another. Together with [`protean events catalog`](https://docs.proteanhq.com/dev/reference/cli/data/events/index.md), `--format all` is the first step toward a local schema registry.
 
 **Output structure**
@@ -391,7 +398,19 @@ When the item type of a list or set is a union with `None`, the JSON Schema unde
 }
 ```
 
-A `Dict` whose value type is a union with `None`, such as `dict[str, str | None]` or `dict[str, Address | None]`, gets the `null` branch under `additionalProperties`. The schema of a `list[str]`, a `dict[str, str]` or a `dict[str, Address]` has no such branch and rejects a `null` item or value. An IR older than schema v0.5.0 does not record which items and values accept `None`, so a schema generated from it has no `null` branch for them.
+A `Dict` whose value type is a union with `None`, such as `dict[str, str | None]` or `dict[str, Address | None]`, gets the `null` branch under `additionalProperties`. The schema of a `list[str]`, a `dict[str, str]` or a `dict[str, Address]` has no such branch and rejects a `null` item or value.
+
+When the item type of a list or set, or the value type of any `Dict`, is a union with `None`, Avro writes it as `["null", <type>]`. A `Dict` of scalar values, such as `dict[str, int | None]`, is included. This is the Avro type of a `tags: list[str | None]` field:
+
+```
+{ "type": "array", "items": ["null", "string"] }
+```
+
+The first type of that union is `null`, so a default of the collection counts as a static default only when it is empty or every item in it is `None`. The Avro schema leaves out the default of `tags: List(content_type=str | None, default=["x"])`.
+
+Protobuf has no `None` element in a `repeated` field or a `map` value. Protobuf generation raises `ValueError` for such a field, and the message names the element and the field. Remove `| None` from the item type to generate Protobuf schemas.
+
+An IR older than schema v0.5.0 does not record which items and values accept `None`. From such an IR, `protean schema generate --ir` writes no `null` branch for them, and Protobuf generation does not raise this error.
 
 An array schema has no `items` when Protean has no JSON Schema for the item type, such as a class whose serializer returns a `dict`. That array accepts any item, including `null`. An object schema has no `additionalProperties` when Protean has no JSON Schema for the value type, as with `dict[str, Any]`. That object accepts any value, including `null`.
 

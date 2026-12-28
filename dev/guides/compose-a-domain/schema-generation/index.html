@@ -4984,6 +4984,15 @@ event-sourced aggregate built with <code>_create_new()</code> does not get its f
 no <code>@apply</code> method sets <code>count</code>, it holds <code>None</code>, and the aggregate's <code>to_dict()</code>
 output does not match its schema. Set each field that has a default in the <code>@apply</code>
 method of the first event.</p>
+<p>The item type of a list or set, and the value type of a <code>Dict</code>, can be a union with
+<code>None</code>, as in <code>tags: list[str | None]</code>:</p>
+<ul>
+<li>JSON Schema accepts <code>null</code> for such an item or value.</li>
+<li>Avro writes the item or value type as <code>["null", &lt;type&gt;]</code>.</li>
+<li>Protobuf generation raises <code>ValueError</code>, because Protobuf cannot carry a <code>None</code>
+  item. The message names the element and the field. Remove <code>| None</code> from the item type
+  to generate Protobuf schemas.</li>
+</ul>
 <p>The CLI reference shows <a href="../../../reference/cli/schema/#optional-fields">how each format writes these
 fields</a> and which default the Avro
 schema holds.</p>

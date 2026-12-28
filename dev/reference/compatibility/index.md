@@ -108,7 +108,7 @@ The check compares whether a field accepts `None`, and whether the items of a co
 
 When the same field also changes its type, its value type or its `Decimal` shape, the check reports no `None` change for it. So a `Decimal` field whose `precision` is raised and that stops accepting `None` gets only the safe `field_precision_widened`, although a stored `None` no longer loads.
 
-The Avro verdict is `BACKWARD` for `field_made_nullable` and `FORWARD` for `field_made_non_nullable`. When `renamed_from` also renames the field, the verdict for `field_made_non_nullable` is `NONE` if the old field had no default in its Avro schema.
+The Avro verdict is `BACKWARD` for `field_made_nullable` and `FORWARD` for `field_made_non_nullable`. When `renamed_from` also renames the field, the verdict for `field_made_non_nullable` is `NONE` if the old field had no default in its Avro schema. The verdict is also `NONE` when a collection field keeps its name and stops accepting `None` while its items start to, or the reverse. An example is `scores: list[int] | None` changed to `scores: list[int | None]`.
 
 ### Field checks, validators and invariants
 
@@ -165,23 +165,48 @@ The check does not compare the options of a collection's item type. When `Custom
 An IR before schema v0.5.0 holds no stored names and does not record whether a field accepts `None`. When only the left IR is older than v0.5.0, the check applies these rules:
 
 - The types `Text` and `Status` compare as `String`.
-- The type `Identifier` compares as `String`. On an identifier field, it compares as the type that the domain's `identity_type` gives.
-- The type `Auto` compares as `String`. On the `id` that Protean adds, it compares as the type that the domain's `identity_type` gives.
-- An identifier of type `Auto` with no `max_length` compares as one with a `max_length` of 36 when the newer IR records 36. This rule needs an older IR whose domain has the `identity_strategy` `uuid` and the `identity_type` `string`, and an identifier with no `increment` option and no default. The older IR does not record an `identity_strategy` or `identity_type` that the field sets itself.
-- A fact event's copy of the aggregate's identifier never accepts `None`. When it copies the `id` that Protean adds, it compares as the type that the domain's `identity_type` gives.
-- A field accepts `None` in the older IR when it is optional and has no default. An identifier, a `HasMany` field and a `Reference` field never do. The check compares the result with the newer IR.
-- The older IR records `note: str` and `note: str | None` with no default the same way, as `required`. The check reads both as refusing `None`. So an unchanged `note: str | None` reports a safe `field_made_nullable`.
-- Protean 0.18 recorded no default for a field with a `default_factory`. So an unchanged field of that kind can report a breaking `field_made_non_nullable`, as `tags: list[str] = field(default_factory=list)` does. Regenerate the baseline to clear the entry.
-- The older IR does not show whether these accept `None`: a field with a default, a list of value objects that it does not mark as `required`, and the items of every collection. The check reports no `None` change for them.
-- The check compares no stored names and no table names. A rename with `renamed_from` follows the rule for a command or an event on every element.
-- Any other option that the older IR does not record counts as added, so an unchanged field can report a breaking `field_check_tightened`. This happens for the `max_length` of 36 on an identifier of type `Identifier`, the `choices` of a field annotated with an `Enum` of `str` values, and the lengths of a `has_many` field. It also happens for the `max_length` of 36 on an `Auto` identifier that sets its own `identity_strategy` or `identity_type`, when the domain's settings differ. It also happens for the `min_length` of 1 on an annotated field such as `note: str` or `tags: list[str]`, and on a required string of a fact event. Since 0.19, such an annotated field [refuses an empty value](https://docs.proteanhq.com/dev/reference/migration/v0-19/#a-str-or-collection-field-refuses-an-empty-value), so correct stored empty values first. Then regenerate the baseline to clear these entries.
-- An older IR records the `id` of a value object built with `value_object_from_entity()` as a `String` on every domain. In a domain whose `identity_type` is `integer` or `uuid`, the newer IR records the `id` as an `Integer` or a `UUID` when the entity has an `id` that Protean adds. So the unchanged value object reports a breaking `field_type_changed`.
-- An older IR records a field annotated with an `Enum` of `int` values as a `String`, and the newer IR records it as an `Integer`. So the unchanged field reports a breaking `field_type_changed` and no `field_check_tightened`.
-- Protean 0.18 recorded each value of a `choices` list as text, such as `["1", "2"]` for `Integer(choices=[1, 2])`. The newer IR records `[1, 2]`. When the two forms differ, an unchanged field reports a breaking `field_check_tightened`. This happens, for example, on an `Integer`, `Float`, `Boolean` or `DateTime` field. Regenerate the baseline to clear the entry.
-- An older schema gave every field that is neither required nor an identifier a `null` branch and the default `null` in Avro. A newer schema gives a `null` branch only to a field that accepts `None` and to a `Reference` field. So an unchanged field such as `count: int = 0`, and an unchanged `HasMany` field, give the Avro verdict `FORWARD`. Neither is breaking.
-- The check compares no validators. It reports an added or removed invariant by its name, and does not report a changed one.
 
-When only the right IR is older than v0.5.0, the check compares no stored names, no table names, no `None` changes and no validators. It compares each type as recorded, so an unchanged field that the older IR records as `Auto`, `Text`, `Status` or `Identifier` reports a breaking `field_type_changed`. The Avro verdict still counts each field whose `null` branch differs between the two generated schemas. Pass the older IR as the left one.
+- The type `Identifier` compares as `String`. On an identifier field, it compares as the type that the domain's `identity_type` gives.
+
+- The type `Auto` compares as `String`. On the `id` that Protean adds, it compares as the type that the domain's `identity_type` gives.
+
+- An identifier of type `Auto` with no `max_length` compares as one with a `max_length` of 36 when the newer IR records 36. This rule needs an older IR whose domain has the `identity_strategy` `uuid` and the `identity_type` `string`, and an identifier with no `increment` option and no default. The older IR does not record an `identity_strategy` or `identity_type` that the field sets itself.
+
+- A fact event's copy of the aggregate's identifier never accepts `None`. When it copies the `id` that Protean adds, it compares as the type that the domain's `identity_type` gives.
+
+- A field accepts `None` in the older IR when it is optional and has no default. An identifier, a `HasMany` field and a `Reference` field never do. The check compares the result with the newer IR.
+
+- The older IR records `note: str` and `note: str | None` with no default the same way, as `required`. The check reads both as refusing `None`. So an unchanged `note: str | None` reports a safe `field_made_nullable`.
+
+- Protean 0.18 recorded no default for a field with a `default_factory`. So an unchanged field of that kind can report a breaking `field_made_non_nullable`, as `tags: list[str] = field(default_factory=list)` does. Regenerate the baseline to clear the entry.
+
+- The older IR does not show whether these accept `None`: a field with a default, a list of value objects that it does not mark as `required`, and the items of every collection. The check reports no `None` change for them.
+
+- The check compares no stored names and no table names. A rename with `renamed_from` follows the rule for a command or an event on every element.
+
+- Any other option that the older IR does not record counts as added, so an unchanged field can report a breaking `field_check_tightened`. This happens for the `max_length` of 36 on an identifier of type `Identifier`, the `choices` of a field annotated with an `Enum` of `str` values, and the lengths of a `has_many` field. It also happens for the `max_length` of 36 on an `Auto` identifier that sets its own `identity_strategy` or `identity_type`, when the domain's settings differ. It also happens for the `min_length` of 1 on an annotated field such as `note: str` or `tags: list[str]`, and on a required string of a fact event. Since 0.19, such an annotated field [refuses an empty value](https://docs.proteanhq.com/dev/reference/migration/v0-19/#a-str-or-collection-field-refuses-an-empty-value), so correct stored empty values first. Then regenerate the baseline to clear these entries.
+
+- An older IR records the `id` of a value object built with `value_object_from_entity()` as a `String` on every domain. In a domain whose `identity_type` is `integer` or `uuid`, the newer IR records the `id` as an `Integer` or a `UUID` when the entity has an `id` that Protean adds. So the unchanged value object reports a breaking `field_type_changed`.
+
+- An older IR records a field annotated with an `Enum` of `int` values as a `String`, and the newer IR records it as an `Integer`. So the unchanged field reports a breaking `field_type_changed` and no `field_check_tightened`.
+
+- Protean 0.18 recorded each value of a `choices` list as text, such as `["1", "2"]` for `Integer(choices=[1, 2])`. The newer IR records `[1, 2]`. When the two forms differ, an unchanged field reports a breaking `field_check_tightened`. This happens, for example, on an `Integer`, `Float`, `Boolean` or `DateTime` field. Regenerate the baseline to clear the entry.
+
+- An older schema gave every field that is neither required nor an identifier a `null` branch and the default `null` in Avro. A newer schema gives a `null` branch only to a field that accepts `None` and to a `Reference` field. So an unchanged field such as `count: int = 0`, and an unchanged `HasMany` field, give the Avro verdict `FORWARD`. Neither is breaking.
+
+- Protean 0.18 on Python 3.14 and later recorded the item type of `tags: list[str | None]` as `Union`, and the newer IR records `String`. So the unchanged field reports a breaking `field_type_changed`. An item type written `Optional[str]` does too, on every Python version. Regenerate the baseline to clear the entry.
+
+- Protean 0.18 wrote such an item in Avro as `string`, with no `null` branch. A newer schema writes `["null", <type>]`. The Avro verdict of the unchanged field is `NONE` in these cases:
+
+  - The field is annotated as a set, such as `set[str | None]`. 0.18 wrote the whole set as a `string`.
+  - `<type>` is not a `string`, as for `list[date | None]`. A `UUID` item is a `string` with a logical type, which the check ignores.
+  - The field refuses `None` and is not required, such as a field with a `default_factory`. The newer schema drops the `null` branch of the field itself.
+
+  For any other list or `Dict` field of this kind, the verdict is `BACKWARD`.
+
+  - The check compares no validators. It reports an added or removed invariant by its name, and does not report a changed one.
+
+When only the right IR is older than v0.5.0, the check compares no stored names, no table names, no `None` changes and no validators. It compares each type as recorded, so an unchanged field that the older IR records as `Auto`, `Text`, `Status` or `Identifier` reports a breaking `field_type_changed`. The Avro verdict still counts each field whose `null` branch, or that of its items or values, differs between the two generated schemas. Pass the older IR as the left one.
 
 ### Decimal precision and scale
 

@@ -6394,7 +6394,10 @@ shape, the check reports no <code>None</code> change for it. So a <code>Decimal<
 <p>The Avro verdict is <code>BACKWARD</code> for <code>field_made_nullable</code> and <code>FORWARD</code> for
 <code>field_made_non_nullable</code>. When <code>renamed_from</code> also renames the field, the verdict
 for <code>field_made_non_nullable</code> is <code>NONE</code> if the old field had no default in its Avro
-schema.</p>
+schema. The verdict is also <code>NONE</code> when a collection field keeps its name and stops
+accepting <code>None</code> while its items start to, or the reverse. An example is
+<code>scores: list[int] &#124; None</code> changed to
+<code>scores: list[int &#124; None]</code>.</p>
 <h3 id="field-checks-validators-and-invariants">Field checks, validators and invariants</h3>
 <p>When a repository loads a stored record, Protean runs the field checks and the
 <code>@invariant.post</code> methods again. When Protean reads a stored event, it runs the
@@ -6603,14 +6606,34 @@ applies these rules:</p>
   a field that accepts <code>None</code> and to a <code>Reference</code> field. So an unchanged field such
   as <code>count: int = 0</code>, and an unchanged <code>HasMany</code> field, give the Avro verdict
   <code>FORWARD</code>. Neither is breaking.</li>
-<li>The check compares no validators. It reports an added or removed invariant by
-  its name, and does not report a changed one.</li>
+<li>Protean 0.18 on Python 3.14 and later recorded the item type of
+  <code>tags: list[str &#124; None]</code> as <code>Union</code>, and the newer IR records
+  <code>String</code>. So the unchanged field reports a breaking <code>field_type_changed</code>. An item
+  type written <code>Optional[str]</code> does too, on every Python version. Regenerate the
+  baseline to clear the entry.</li>
+<li>
+<p>Protean 0.18 wrote such an item in Avro as <code>string</code>, with no <code>null</code> branch. A newer
+  schema writes <code>["null", &lt;type&gt;]</code>. The Avro verdict of the unchanged field is <code>NONE</code>
+  in these cases:</p>
+<ul>
+<li>The field is annotated as a set, such as <code>set[str &#124; None]</code>. 0.18
+  wrote the whole set as a <code>string</code>.</li>
+<li><code>&lt;type&gt;</code> is not a <code>string</code>, as for <code>list[date &#124; None]</code>. A
+  <code>UUID</code> item is a <code>string</code> with a logical type, which the check ignores.</li>
+<li>The field refuses <code>None</code> and is not required, such as a field with a
+  <code>default_factory</code>. The newer schema drops the <code>null</code> branch of the field itself.</li>
+</ul>
+<p>For any other list or <code>Dict</code> field of this kind, the verdict is <code>BACKWARD</code>.
+- The check compares no validators. It reports an added or removed invariant by
+  its name, and does not report a changed one.</p>
+</li>
 </ul>
 <p>When only the right IR is older than v0.5.0, the check compares no stored names,
 no table names, no <code>None</code> changes and no validators. It compares each type as
 recorded, so an unchanged field that the older IR records as <code>Auto</code>, <code>Text</code>,
 <code>Status</code> or <code>Identifier</code> reports a breaking <code>field_type_changed</code>. The Avro verdict
-still counts each field whose <code>null</code> branch differs between the two generated schemas.
+still counts each field whose <code>null</code> branch, or that of its items or values, differs
+between the two generated schemas.
 Pass the older IR as the left one.</p>
 <h3 id="decimal-precision-and-scale">Decimal precision and scale</h3>
 <p>A <code>Decimal</code> field that stays <code>Decimal</code> is compared on its <code>precision</code> and

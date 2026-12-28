@@ -6407,6 +6407,15 @@ is defined as a nested message inside the file that uses it.</p>
 <p>The command fails with an error when two elements would be written to the same
 file, for example two value objects with the same class name in one cluster, or
 two value objects with the same class name that belong to no cluster.</p>
+<p><code>--format protobuf</code> and <code>--format all</code> also fail when <a href="#optional-fields">the item or value type of a
+field is a union with <code>None</code></a>, as in <code>tags: list[str | None]</code>. The
+command clears <code>schemas/</code> before it generates the schemas. After this failure:</p>
+<ul>
+<li><code>schemas/</code> holds no <code>.proto</code> file.</li>
+<li>With <code>--format protobuf</code>, the JSON and Avro files of an earlier run are gone too.</li>
+<li>With <code>--format all</code>, <code>schemas/</code> holds the JSON and Avro files of this run.</li>
+<li>The command has not written <code>ir.json</code>.</li>
+</ul>
 <p><code>--format all</code> emits every format into one <code>schemas/</code> tree in a single pass.
 Each element gets its JSON, Avro, and Protobuf files with distinct extensions,
 so no format overwrites another. Together with
@@ -6909,9 +6918,22 @@ is not required, is not an identifier and is not a <code>HasMany</code> field.</
 <p>A <code>Dict</code> whose value type is a union with <code>None</code>, such as
 <code>dict[str, str | None]</code> or <code>dict[str, Address | None]</code>, gets the <code>null</code> branch
 under <code>additionalProperties</code>. The schema of a <code>list[str]</code>, a <code>dict[str, str]</code> or
-a <code>dict[str, Address]</code> has no such branch and rejects a <code>null</code> item or value.
-An IR older than schema v0.5.0 does not record which items and values accept
-<code>None</code>, so a schema generated from it has no <code>null</code> branch for them.</p>
+a <code>dict[str, Address]</code> has no such branch and rejects a <code>null</code> item or value.</p>
+<p>When the item type of a list or set, or the value type of any <code>Dict</code>, is a union with
+<code>None</code>, Avro writes it as <code>["null", &lt;type&gt;]</code>. A <code>Dict</code> of scalar values, such as
+<code>dict[str, int | None]</code>, is included. This is the Avro type of a
+<code>tags: list[str | None]</code> field:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"array"</span><span class="p">,</span><span class="w"> </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"null"</span><span class="p">,</span><span class="w"> </span><span class="s2">"string"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>The first type of that union is <code>null</code>, so a default of the collection counts as a
+static default only when it is empty or every item in it is <code>None</code>. The Avro schema
+leaves out the default of <code>tags: List(content_type=str | None, default=["x"])</code>.</p>
+<p>Protobuf has no <code>None</code> element in a <code>repeated</code> field or a <code>map</code> value. Protobuf
+generation raises <code>ValueError</code> for such a field, and the message names the element and
+the field. Remove <code>| None</code> from the item type to generate Protobuf schemas.</p>
+<p>An IR older than schema v0.5.0 does not record which items and values accept <code>None</code>.
+From such an IR, <code>protean schema generate --ir</code> writes no <code>null</code> branch for them, and
+Protobuf generation does not raise this error.</p>
 <p>An array schema has no <code>items</code> when Protean has no JSON Schema for the item
 type, such as a class whose serializer returns a <code>dict</code>. That array accepts any
 item, including <code>null</code>. An object schema has no <code>additionalProperties</code> when

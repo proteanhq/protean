@@ -6337,20 +6337,23 @@ field that has none is not <code>BACKWARD</code>, unless an upcaster covers the 
 event. Removing one is not <code>FORWARD</code>, unless the left IR is older than schema v0.5.0 and
 the field is neither required nor an identifier. 0.18 gave that field the default
 <code>null</code>. These fields have none when they refuse <code>None</code>: a required field with no
-default, a <code>HasMany</code> field, an <code>auto()</code> or <code>timestamp()</code> field, and a field with a
-<code>default_factory</code> or a callable default. The <a href="../schema/#optional-fields">Avro types and
-defaults</a> table lists each case. A type change is <code>NONE</code>. A
-declared rename with no other change to the field is <code>BACKWARD</code> (the emitted schema
-carries Avro <code>aliases</code>), or <code>FULL</code> when the old field had a default in its Avro schema.
-A declared rename of a field that also stops accepting <code>None</code> is <code>FORWARD</code> when the old
-field had a default in its Avro schema, and <code>NONE</code> when it had none. Visibility flips,
-moved Protobuf field numbers (<code>field_number_changed</code>), field checks, validators and
-invariants do not change Avro bytes, so the verdict ignores them. A public-to-internal
-flip, a moved field number, a stricter field check or an added invariant can still be
-breaking. The <a href="../../compatibility/">compatibility reference</a> lists the elements
-each rule covers and the changes an upcaster makes safe. So the verdict can read <code>FULL</code>
-while the command exits 1. A changed stored name (<code>stored_name_changed</code>) lowers the
-verdict only when the field is also renamed, so it can leave the verdict <code>FULL</code> too.</p>
+default, a <code>HasMany</code> field, an <code>auto()</code> or <code>timestamp()</code> field, a field with a
+<code>default_factory</code> or a callable default, and a collection whose item or value type is a
+union with <code>None</code> and whose static default holds an item other than <code>None</code>. The <a href="../schema/#optional-fields">Avro
+types and defaults</a> table lists each case. A type change is
+<code>NONE</code>. A declared rename with no other change to the field is <code>BACKWARD</code> (the emitted
+schema carries Avro <code>aliases</code>), or <code>FULL</code> when the old field had a default in its Avro
+schema. A declared rename of a field that also stops accepting <code>None</code> is <code>FORWARD</code> when
+the old field had a default in its Avro schema, and <code>NONE</code> when it had none. A
+collection field that keeps its name and stops accepting <code>None</code> while its items or
+values start to, or the reverse, is <code>NONE</code>. Visibility flips, moved Protobuf field numbers
+(<code>field_number_changed</code>), field checks, validators and invariants do not change Avro
+bytes, so the verdict ignores them. A public-to-internal flip, a moved field number, a
+stricter field check or an added invariant can still be breaking. The <a href="../../compatibility/">compatibility
+reference</a> lists the elements each rule covers and the
+changes an upcaster makes safe. So the verdict can read <code>FULL</code> while the command
+exits 1. A changed stored name (<code>stored_name_changed</code>) lowers the verdict only when the
+field is also renamed, so it can leave the verdict <code>FULL</code> too.</p>
 <p>Against an IR older than schema v0.5.0, the verdict compares the Avro type that
 each side's schema holds. On a domain whose <code>identity_type</code> is <code>integer</code>, 0.18
 wrote the <code>id</code> that Protean adds as a <code>string</code>, and 0.19 writes it as a <code>long</code>.
@@ -6380,8 +6383,9 @@ case). In <code>--format json</code>, the <code>compatibility</code> block also 
 per-subject), the full classified report, and <code>avro_type_changes</code>. When the left IR
 is older than schema v0.5.0 and the right IR is not, <code>avro_type_changes</code> lists each
 field whose Avro type or <code>null</code> branch changed in a way the classified report does
-not list. When only the right IR is older, it lists each field whose <code>null</code> branch
-changed. For any other pair of IRs, it is empty.
+not list. When only the right IR is older, it lists each field whose own <code>null</code>
+branch, or that of its items or values, changed. For any other pair of IRs, it is
+empty.
 The verdict covers the classified schema changes and <code>avro_type_changes</code>; it is
 informational. The exit code is still governed by
 <code>[compatibility] strictness</code> and the breaking-change classification.</p>
