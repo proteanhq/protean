@@ -279,12 +279,16 @@ class Scope:
         That scope is the innermost function around ``at`` that binds ``name``,
         or the module.
         """
-        home = next(
+        home = self.home(name, at)
+        body = home.body if isinstance(home.body, list) else []  # type: ignore[attr-defined]
+        return [s for s in _statements(body) if name in _own_bindings(s)]
+
+    def home(self, name: str, at: ast.AST) -> ast.AST:
+        """Return the innermost function around ``at`` that binds ``name``, or the module."""
+        return next(
             (f for f in self.enclosing_functions(at) if name in self._bound_in(f)),
             self.source.tree,
         )
-        body = home.body if isinstance(home.body, list) else []  # type: ignore[attr-defined]
-        return [s for s in _statements(body) if name in _own_bindings(s)]
 
     def import_path(self, expression: ast.expr, at: ast.AST) -> str | None:
         """Return the dotted path that ``expression`` reaches through an absolute import, as read at ``at``.

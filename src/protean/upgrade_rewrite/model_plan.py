@@ -27,7 +27,12 @@ from protean.upgrade_rewrite.model_text import (
     rename_value,
     with_entries,
 )
-from protean.upgrade_rewrite.scope import assigned_names
+from protean.upgrade_rewrite.scope import (
+    Scope,
+    _imported_paths,
+    _walk_scope,
+    assigned_names,
+)
 
 Move = TypeVar("Move")
 
@@ -310,13 +315,12 @@ class ElementPlan:
         taken = scope.is_local(name, holder.cls) or (
             draft.model is not None and name in self.elements.attributes(draft.model)
         )
-        if taken or (
-            not bound
-            and any(
-                _binds(node, name) and not _imports_sqlalchemy(node, name)
-                for node in ast.walk(source.tree)
-            )
-        ):
+        nodes = (
+            _bindings(scope, name, holder.cls)
+            if bound
+            else [node for node in ast.walk(source.tree) if _binds(node, name)]
+        )
+        if taken or not all(_imports_sqlalchemy(node, name) for node in nodes):
             raise _Left(f"the module binds `{name}` to something other than SQLAlchemy")
         self._check_import(holder, "sqlalchemy", name, before)
         return name, not bound
@@ -450,13 +454,17 @@ class ElementPlan:
                 and parents.get(holder.cls) is parents.get(self.element.cls)
                 and entry < source.start(holder.cls)
             )
-        if source is holder.module.source and readable:
+        holder, before = self._position(draft)
+        if (
+            source is holder.module.source
+            and readable
+            and not _changed_before(holder.module.scope, raw, before)
+        ):
             draft.indexes.append(source.segment(raw.entry))
             return
         text = literal_call(source, raw.entry)
         if text is None:
             raise _Left(f"`{draft.name}` cannot read the names that this entry uses")
-        holder, before = self._position(draft)
         self._check_name(holder, "Index", before)
         draft.names.add("Index")
         draft.indexes.append(text)
@@ -469,7 +477,11 @@ class ElementPlan:
         if name in scope.conditional_imports:
             raise _Left(f"the module imports `{name}` inside a block")
         foreign = self.elements.classes.elements(holder.module).bases.foreign(name)
-        if foreign or scope.is_local(name, holder.cls):
+        reassigned = not all(
+            isinstance(node, (ast.Import, ast.ImportFrom))
+            for node in _bindings(scope, name, holder.cls)
+        )
+        if foreign or reassigned or scope.is_local(name, holder.cls):
             raise _Left(f"the module binds `{name}` to something other than Protean's")
         self._check_import(holder, "protean", name, before)
 
@@ -479,6 +491,55 @@ class ElementPlan:
 
 def _imports_sqlalchemy(node: ast.AST, name: str) -> bool:
     """Return whether ``node`` imports the ``sqlalchemy`` package as ``name``."""
-    return isinstance(node, ast.Import) and any(
-        alias.name == "sqlalchemy" and alias.asname == name for alias in node.names
+    return _imported_paths(node).get(name) == "sqlalchemy"
+
+
+def _bindings(scope: Scope, name: str, at: ast.AST) -> list[ast.AST]:
+    """Return each node that can change what ``name`` stands for at ``at``.
+
+    A ``global`` statement for the name counts, because its function can run at any time.
+    """
+    home = scope.home(name, at)
+    found = [node for node in _walk_scope(home) if _binds(node, name)]
+    if home is scope.source.tree:
+        found.extend(
+            node
+            for node in ast.walk(home)
+            if isinstance(node, ast.Global) and name in node.names
+        )
+    return found
+
+
+def _changed_before(scope: Scope, raw: RawIndex, before: int) -> bool:
+    """Return whether the entry can give another value at the offset ``before``.
+
+    Its value changes when the module binds one of its names again on the way, or
+    mentions there a name whose attributes, items or call result the entry reads.
+    """
+    assert isinstance(raw.entry, ast.Call)
+    source = scope.source
+    after = source.end(raw.option.keyword)
+    arguments = [*raw.entry.args, *(keyword.value for keyword in raw.entry.keywords)]
+    parts = [node for each in arguments for node in ast.walk(each)]
+    read = {
+        name
+        for part in parts
+        if isinstance(part, (ast.Attribute, ast.Subscript, ast.Call))
+        for name in _names(part)
+    }
+    if any(
+        isinstance(node, ast.Global) or after <= source.start(node) < before
+        for name in _names(raw.entry)
+        for node in _bindings(scope, name, raw.entry)
+    ):
+        return True
+    return any(
+        isinstance(node, ast.Name)
+        and node.id in read
+        and after <= source.start(node) < before
+        for node in ast.walk(source.tree)
     )
+
+
+def _names(expression: ast.AST) -> set[str]:
+    return {node.id for node in ast.walk(expression) if isinstance(node, ast.Name)}

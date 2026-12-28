@@ -976,6 +976,8 @@ The value is not readable:
   a name bound to the call.
 - The SQL index names no dialect that Protean supports, or uses a name that the
   model cannot read.
+- The SQL index uses a name whose value can change before Python runs the model, such
+  as a `DDL` constant that the module assigns again after the element.
 
 The command does not know the form of a stored name:
 

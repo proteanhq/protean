@@ -5,11 +5,23 @@ from __future__ import annotations
 import ast
 import re
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses
 from protean.upgrade_rewrite.field_types import single_top_level_bindings
 from protean.upgrade_rewrite.scope import class_bindings, dotted
+
+
+@dataclass(frozen=True)
+class _Sought:
+    """The field that a search of the indexes looks for."""
+
+    name: str
+    # The names that raw SQL can give the column.
+    columns: frozenset[str]
+    # Leave out the ``include`` and ``where`` of an index.
+    keys_only: bool
 
 
 def indexed(
@@ -21,20 +33,13 @@ def indexed(
     do the raw indexes of their database models. With ``keys_only=False``, so do the ``include`` and ``where`` of an index.
     """
     family = [holder, *classes.descendants(holder)]
-    names = {name, *_stored_name(holder, name)}
-    mentions = [
-        _index_mentions(module, trusted, value, name, frozenset(), keys_only)
-        for each in family
+    models = [model for ref in family for model in classes.models(ref)]
+    sought = _Sought(name, frozenset({name, *_stored_name(holder, name)}), keys_only)
+    return _any_mention(
+        _index_mentions(module, trusted, value, sought, frozenset())
+        for each in [*family, *models]
         for module, trusted, value in _index_values(classes, each)
-    ]
-    mentions.extend(
-        _sql_mentions(call, names)
-        for each in [*family, *(m for ref in family for m in classes.models(ref))]
-        for module, trusted, value in _index_values(classes, each)
-        for call in ast.walk(index_entries(module, value)[0])
-        if isinstance(call, ast.Call) and is_raw(call)
     )
-    return _any_mention(mentions)
 
 
 def _stored_name(holder: ClassRef, name: str) -> Iterable[str]:
@@ -47,7 +52,7 @@ def _stored_name(holder: ClassRef, name: str) -> Iterable[str]:
                 yield stated.value
 
 
-def _sql_mentions(call: ast.Call, names: set[str]) -> bool | None:
+def _sql_mentions(call: ast.Call, names: frozenset[str]) -> bool | None:
     """Return ``False`` when the literal SQL of ``call`` holds none of ``names``, else ``None``."""
     texts = [*call.args, *(keyword.value for keyword in call.keywords)]
     if not all(isinstance(t, ast.Constant) and isinstance(t.value, str) for t in texts):
@@ -131,30 +136,28 @@ def _index_mentions(
     module: ModuleContext,
     trusted: set[str],
     expression: ast.expr,
-    field_name: str,
+    sought: _Sought,
     seen: frozenset[str],
-    keys_only: bool,
 ) -> bool | None:
-    """Return whether an ``indexes`` value names ``field_name``, or ``None`` when it may."""
+    """Return whether an ``indexes`` value names the field, or ``None`` when it may."""
     if isinstance(expression, ast.Name):
         if expression.id in seen:
             return None
         value = _index_binding(module, trusted, expression.id)
         if value is None:
             return None
-        return _index_mentions(
-            module, trusted, value, field_name, seen | {expression.id}, keys_only
-        )
+        return _index_mentions(module, trusted, value, sought, seen | {expression.id})
     if isinstance(expression, (ast.List, ast.Tuple, ast.Set)):
         return _any_mention(
-            _index_mentions(module, trusted, element, field_name, seen, keys_only)
+            _index_mentions(module, trusted, element, sought, seen)
             for element in expression.elts
         )
-    if is_raw(expression):
-        # ``indexed`` reads the SQL of each raw index.
+    if isinstance(expression, ast.Constant) and expression.value is None:
         return False
+    if isinstance(expression, ast.Call) and is_raw(expression):
+        return _sql_mentions(expression, sought.columns)
     if isinstance(expression, ast.Call) and _name(expression.func) == "Index":
-        return _index_call_mentions(expression, field_name, keys_only)
+        return _index_call_mentions(expression, sought.name, sought.keys_only)
     return None
 
 

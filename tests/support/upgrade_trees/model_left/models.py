@@ -32,7 +32,7 @@ class TableModel(DatabaseModel, part_of=Table, schema_name=NAME):
 
 @d.aggregate
 class Indexed:
-    indexed = String(referenced_as="indexed_name")
+    indexed = String(max_length=50, referenced_as="indexed_name")
 
 
 class IndexedModel(DatabaseModel, part_of=Indexed, indexes=INDEXES):
@@ -150,7 +150,7 @@ class EntryModel(DatabaseModel, part_of=Entry, indexes=[RAW]):
 
 @d.aggregate
 class Spread:
-    spread = String(referenced_as="spread_name")
+    spread = String(max_length=50, referenced_as="spread_name")
 
 
 class SpreadModel(DatabaseModel, part_of=Spread, indexes=[*INDEXES]):

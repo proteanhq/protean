@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from protean import upgrade_rewrite
-from tests.support.upgrade_cases import Result, modules, run, write
+from tests.support.upgrade_cases import Result, case, modules, run, write
 from tests.support.upgrade_roles import upgrade
 
 TREES = Path(__file__).parents[1] / "support" / "upgrade_trees"
@@ -18,6 +18,10 @@ SQLITE = "[databases.default]\nprovider = 'sqlite'\ndatabase_uri = 'sqlite:///x.
 def _left(tmp_path_factory, name: str) -> Result:
     text = (LEFT / f"{name}.py").read_text()
     return run(tmp_path_factory.mktemp(name), {"shop.py": text}, SQLITE)
+
+
+def _slotted(tmp_path: Path, name: str, **slots: str) -> Result:
+    return run(tmp_path, {"shop.py": case(LEFT / f"{name}.py", **slots)}, SQLITE)
 
 
 def _reason(remediation: str) -> str:
@@ -247,6 +251,107 @@ class TestRawIndexEntries:
     )
     def test_a_portable_index_is_not_listed(self, result, line):
         assert "OLD_ELEMENT_RAW_INDEX" not in result.at(line)
+
+
+class TestNamedRawIndexes:
+    """A name can hold a raw index, on an element or on its database model."""
+
+    @pytest.fixture(scope="class")
+    @classmethod
+    def result(cls, tmp_path_factory):
+        return _left(tmp_path_factory, "named_raw")
+
+    @pytest.mark.parametrize("line", ["customer = ", "name = ", "buyer = "])
+    def test_a_string_that_the_index_can_name_keeps_its_form(self, result, line):
+        assert result.exit_code == 1
+        assert result.left(line).startswith(
+            "Left unchanged: add `field(max_length=..., unique=True)`"
+        )
+
+    def test_a_string_that_the_index_does_not_name_moves(self, result):
+        assert result.has("phone: str | None = None")
+        assert result.has('phone = sa.Column("agent_name")')
+
+
+class TestReboundImports:
+    """A name that the module binds again after its import can stand for something else."""
+
+    @pytest.mark.parametrize(
+        ("rebinding", "name", "library"),
+        [
+            ('sa = "unused"', "sa", "SQLAlchemy"),
+            ("def use():\n    global sa\n    sa = None", "sa", "SQLAlchemy"),
+            ("DatabaseModel = object", "DatabaseModel", "Protean's"),
+        ],
+    )
+    def test_the_stored_name_stays(self, tmp_path, rebinding, name, library):
+        result = _slotted(tmp_path, "rebound_import", rebinding=rebinding)
+
+        assert result.exit_code == 1
+        assert _stored_name(result, "name = ") == (
+            f"the module binds `{name}` to something other than {library}"
+        )
+        assert "CustomerSqliteModel" not in result.after["shop.py"]
+
+    @pytest.mark.parametrize(
+        "rebinding",
+        ["def use():\n    sa = None\n    return sa", "import sqlalchemy as sa"],
+    )
+    def test_a_name_that_still_means_sqlalchemy_moves(self, tmp_path, rebinding):
+        result = _slotted(tmp_path, "rebound_import", rebinding=rebinding)
+
+        assert result.has('name = sa.Column("full_name")')
+
+    def test_a_plain_import_with_a_submodule_moves(self, tmp_path):
+        text = case(LEFT / "rebound_import.py", rebinding="import sqlalchemy.orm")
+        text = text.replace("import sqlalchemy as sa", "import sqlalchemy")
+
+        result = run(tmp_path, {"shop.py": text}, SQLITE)
+
+        assert result.has('name = sqlalchemy.Column("full_name")')
+
+
+class TestChangedEntries:
+    """An entry moves as text only when the model header reads the values that the element read."""
+
+    NAMED = 'Index.from_sql("sqlite", DDL),'
+    KEYED = 'Index.from_sql("sqlite", SQL["a"]),'
+
+    @pytest.mark.parametrize(
+        ("between", "function", "stays"),
+        [
+            ('DDL = "CREATE INDEX z ON customer (email)"', "", [NAMED]),
+            ('DDL += " WHERE 1"', "", [NAMED]),
+            ("reset()", 'def reset():\n    global DDL\n    DDL = ""', [NAMED]),
+            ('SQL["a"] = ""', "", [KEYED]),
+            ("SQL.clear()", "", [KEYED]),
+            ("Index = Index", "", [NAMED, KEYED]),
+            ("print(DDL)", "", []),
+        ],
+    )
+    def test_the_entry_whose_value_can_change_stays(
+        self, tmp_path, between, function, stays
+    ):
+        result = _slotted(tmp_path, "changed_entry", between=between, function=function)
+
+        left = [
+            line
+            for line in (self.NAMED, self.KEYED)
+            if "Left unchanged" in result.at(line)["OLD_ELEMENT_RAW_INDEX"]
+        ]
+        assert left == stays
+        assert result.exit_code == bool(stays)
+        head, model = result.after["shop.py"].split("class CustomerSqliteModel(")
+        for line in (self.NAMED, self.KEYED):
+            entry = line.removesuffix(",")
+            assert (entry in head, entry in model) == (line in stays, line not in stays)
+
+    def test_a_name_that_a_function_binds_again_keeps_its_entry(self, tmp_path_factory):
+        result = _left(tmp_path_factory, "changed_local")
+
+        assert result.exit_code == 1
+        assert result.has('Index.from_sql("sqlite", ddl),')
+        assert result.has('indexes=[Index.from_sql("sqlite", kept)],')
 
 
 class TestImportPosition:
