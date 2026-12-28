@@ -56,12 +56,17 @@ def _target_ref(target: str, ref_path: RefPath | None) -> str:
     return _file_ref(target, ref_path) or _def_ref(target)
 
 
+def _content_schema(field: dict[str, Any], schema: dict[str, Any]) -> dict[str, Any]:
+    """Return the schema of a collection field's item or value, with a ``null`` branch when its entry has ``content_nullable``."""
+    return _wrap_optional(schema) if field.get("content_nullable") else schema
+
+
 def _dict_schema(
     field: dict[str, Any], values: dict[str, Any] | None
 ) -> dict[str, Any]:
     schema: dict[str, Any] = {"type": "object"}
     if values:
-        schema["additionalProperties"] = values
+        schema["additionalProperties"] = _content_schema(field, values)
     _add_counts(schema, field, "maxProperties", "minProperties")
     return dict(sorted(schema.items()))
 
@@ -121,7 +126,7 @@ def _ref_schema(
 
 
 def _item_schema(content_type: str | None) -> dict[str, Any] | None:
-    """Return the schema of a List or Set item of ``content_type``, or ``None`` for a type with no JSON form."""
+    """Return the schema of a List or Set item of ``content_type``, or ``None`` when Protean has none for that type."""
     if content_type not in _TYPE_MAP:
         return None
     return dict(sorted(_TYPE_MAP[content_type].items()))
@@ -133,7 +138,7 @@ def _array_schema(
     """Return the array schema of a list or set field whose items match ``items``."""
     schema: dict[str, Any] = {"type": "array"}
     if items:
-        schema["items"] = items
+        schema["items"] = _content_schema(field, items)
     if field.get("type") == "Set" or field.get("kind") == "value_object_set":
         schema["uniqueItems"] = True
     _add_counts(schema, field, "maxItems", "minItems")
@@ -394,7 +399,11 @@ def generate_element_schema(
     """Return the JSON Schema (Draft 2020-12) of one IR element, with ``x-protean-*`` extensions.
 
     The schema of an optional field, and of a required field that accepts
-    ``None``, is wrapped in ``anyOf`` with ``{"type": "null"}``. A referenced
+    ``None``, is wrapped in ``anyOf`` with ``{"type": "null"}``. The ``items``
+    schema of a list or set whose item type is a union with ``None`` gets the
+    same wrapper, and so does the ``additionalProperties`` schema of a ``Dict``
+    of value objects whose value type is a union with ``None``. An array has no
+    ``items`` when Protean has no JSON Schema for its item type. A referenced
     value object or entity goes in ``$defs`` under its fully qualified name
     (FQN). The field that refers to it holds a ``$ref`` to that entry. Every
     dict key in the output is sorted.
