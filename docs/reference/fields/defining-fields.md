@@ -6,6 +6,11 @@
 Protean supports three ways to define fields on domain elements. A class can
 mix the three. Choose the style that reads best for each field.
 
+The field name `element_type` is reserved, because Protean stores the element's
+kind in the class attribute of that name. A domain element that declares or
+inherits a field named `element_type` raises `IncorrectUsageError` when Python
+creates the class.
+
 ## Field-function annotation style
 
 Fields are declared as type annotations using Protean's field functions:

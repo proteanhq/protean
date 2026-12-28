@@ -4293,6 +4293,37 @@ def _hide_mixin_values(
             setattr(cls, name, _NoClassValue())
 
 
+def refuse_reserved_field_name(cls: type) -> None:
+    """Refuse a field named ``element_type`` that ``cls`` or a class in its MRO declares.
+
+    ``cls.element_type`` holds the element's kind. A ``ClassVar`` and a plain
+    value with no annotation declare no field, so they pass.
+
+    Raises:
+        IncorrectUsageError: ``cls`` or a base declares the field.
+    """
+    for held in cls.__mro__:
+        if not _declares_field(held, "element_type"):
+            continue
+        source = "" if held is cls else f"has a base class `{held.__name__}` that "
+        raise IncorrectUsageError(
+            f"`{cls.__name__}` {source}declares a field named `element_type`. "
+            f"Protean stores the element's kind, such as aggregate or event, in "
+            f"the class attribute `element_type`. Rename the field."
+        )
+
+
+def _declares_field(cls: type, name: str) -> bool:
+    """Return whether the body of ``cls`` declares ``name`` as a field."""
+    if isinstance(vars(cls).get(name), (FieldSpec, FieldBase, _FieldDeclaration)):
+        return True
+    annots = inspect.get_annotations(cls)
+    if name not in annots:
+        return False
+    raw = annots[name]
+    return not _is_class_variable(_AnnotationReader(cls, annots).evaluate(raw), raw)
+
+
 def adopt_mixin_declarations(cls: type) -> None:
     """Move each ``field()`` that ``cls`` takes from a plain mixin onto ``cls``, with its annotation.
 

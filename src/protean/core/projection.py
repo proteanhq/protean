@@ -57,6 +57,7 @@ from protean.fields.spec import (
     is_rebuilding,
     refuse_field_call_on_descriptor,
     refuse_init_false,
+    refuse_reserved_field_name,
     resolve_fieldspecs,
 )
 from protean.fields.tracked import bind, bind_fields, is_tracked
@@ -171,6 +172,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
     @classmethod
     def _init_projection_subclass(cls) -> None:
+        refuse_reserved_field_name(cls)
         _reject_invariants(cls, DomainObjects.PROJECTION)
         setattr(cls, _FIELDS, {})
 

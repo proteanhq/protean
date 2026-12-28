@@ -95,6 +95,7 @@ from protean.fields.spec import (
     is_rebuilding,
     refuse_field_call_on_descriptor,
     refuse_init_false,
+    refuse_reserved_field_name,
     refuse_time_role_values,
     resolve_fieldspecs,
     time_role_fields,
@@ -620,6 +621,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     @classmethod
     def _init_entity_subclass(cls) -> None:
+        refuse_reserved_field_name(cls)
         cls._invariants = defaultdict(dict)
         setattr(cls, _FIELDS, {})
 

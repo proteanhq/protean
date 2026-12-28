@@ -72,6 +72,7 @@ from protean.fields.spec import (
     rebuilding,
     refuse_field_call_on_descriptor,
     refuse_init_false,
+    refuse_reserved_field_name,
     refuse_save_time_role,
     resolve_fieldspecs,
     time_role_fields,
@@ -428,6 +429,7 @@ class BaseValueObject(
 
     @classmethod
     def _init_value_object_subclass(cls) -> None:
+        refuse_reserved_field_name(cls)
         cls._invariants = defaultdict(dict)
         setattr(cls, _FIELDS, {})
 

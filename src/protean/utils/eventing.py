@@ -53,6 +53,7 @@ from protean.fields.spec import (
     rebuilding,
     refuse_field_call_on_descriptor,
     refuse_frozen,
+    refuse_reserved_field_name,
     refuse_save_time_role,
     refuse_transitions,
     resolve_fieldspecs,
@@ -399,7 +400,7 @@ _MESSAGE_IMMUTABLE = (
 
 
 def _message_kind(cls: type) -> str:
-    """Return ``EVENT`` or ``COMMAND``, also while ``cls`` holds a field named ``element_type``."""
+    """Return ``EVENT`` or ``COMMAND``, or ``""`` when ``cls`` is neither."""
     kinds = (vars(base).get("element_type") for base in cls.__mro__)
     return next((kind for kind in kinds if isinstance(kind, DomainObjects)), "")
 
@@ -490,6 +491,7 @@ class BaseMessageType(
     @override
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
+        refuse_reserved_field_name(cls)
 
         # ``_version_is_explicit`` must read the class namespace before
         # ``_resolve_declared_version`` writes ``__version__`` into it. Otherwise
