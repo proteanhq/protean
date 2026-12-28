@@ -701,6 +701,82 @@ class TestBindingForms:
 
         assert [d.kind for d in reaching] == [DefKind.ASSIGN, DefKind.WALRUS]
 
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "(n := f()) and use(n)",
+            "flag and (n := f()) and use(n)",
+            "use(n) if (n := f()) else None",
+            "g((n := f()), n)",
+            "0 < (n := f()) < n",
+            "{(n := f()): n}",
+            "[x for x in g((n := f()), n)]",
+        ],
+    )
+    def test_a_load_that_always_follows_the_walrus_reaches_it(
+        self, tmp_path, expression
+    ):
+        flow, node = _setup(
+            tmp_path, f"def m(flag):\n    global n\n    return {expression}\n"
+        )
+
+        reaching = flow.reaching(_load(node, "n"))
+
+        assert [d.kind for d in reaching] == [DefKind.WALRUS]
+
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "use(n) or (n := f())",
+            "(flag and (n := f())) or use(n)",
+            "(n := f()) if flag else use(n)",
+            "g((n := f()) if flag else 0, n)",
+            "g(0 < flag < (n := f()), n)",
+            "{0: n, (n := f()): 1}",
+            "g(n, lambda: 0, (n := f()))",
+        ],
+    )
+    def test_a_load_that_may_run_without_the_walrus_is_unresolved(
+        self, tmp_path, expression
+    ):
+        flow, node = _setup(
+            tmp_path, f"def m(flag):\n    global n\n    return {expression}\n"
+        )
+
+        assert flow.reaching(_load(node, "n")) == ()
+
+    @pytest.mark.parametrize(
+        "binding",
+        [
+            "from library import n",
+            "def n(): pass",
+            "[n := x for x in flag]",
+        ],
+        ids=["import", "nested-def", "comprehension-walrus"],
+    )
+    def test_a_load_before_the_walrus_keeps_an_untracked_binding_unknown(
+        self, tmp_path, binding
+    ):
+        flow, node = _setup(
+            tmp_path,
+            f"def m(flag):\n    {binding}\n    return use(n) or (n := f())\n",
+        )
+
+        assert flow.reaching(_load(node.body[1], "n")) == ()
+
+    def test_a_loop_does_not_make_the_walrus_its_own_earlier_definition(self, tmp_path):
+        flow, node = _setup(
+            tmp_path,
+            """
+            def m(items):
+                global n
+                for item in items:
+                    use(n) or (n := f())
+            """,
+        )
+
+        assert flow.reaching(_load(node, "n")) == ()
+
     def test_tuple_unpacking_binds_each_name(self, tmp_path):
         flow, node = _setup(
             tmp_path,

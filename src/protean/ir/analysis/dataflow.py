@@ -227,7 +227,8 @@ class MethodFlow:
         holds every definition that could have bound the name on some path to
         this point, in document order. It is empty when the name is free (never
         bound in the body and not a parameter). It is also empty when ``use`` is
-        not a recorded load of this body.
+        not a recorded load of this body, or when only a walrus in the same
+        expression binds the name and ``use`` may run without it.
         """
         return self._reaching.get(id(use), ())
 
@@ -783,26 +784,35 @@ class _FlowBuilder:
         this body's. Of a comprehension, it reads only the outermost iterable. A
         walrus binding found on the way is applied to ``state``, so later
         statements see it. A load of the same name in ``expr`` can run before or
-        after the walrus, so it gets the definitions of both.
+        after the walrus, so it gets the definitions of both. When the load may
+        run without the walrus and no earlier definition is known, the load gets
+        none, because the name may hold a value the analysis cannot see.
         """
         loads, walruses = _loads_and_walruses(expr)
         before = _copy(state)
+        assigned: _State = {}
         for walrus in walruses:
             if isinstance(walrus.target, ast.Name):
+                name = walrus.target.id
                 definition = Definition(
-                    walrus.target.id,
-                    DefKind.WALRUS,
-                    walrus,
-                    walrus.target,
-                    walrus.value,
-                    order,
+                    name, DefKind.WALRUS, walrus, walrus.target, walrus.value, order
                 )
-                state[walrus.target.id] = frozenset({definition})
-                before[walrus.target.id] = before.get(walrus.target.id, frozenset()) | {
-                    definition
-                }
+                state[name] = frozenset({definition})
+                assigned[name] = assigned.get(name, frozenset()) | {definition}
+        after_walrus: set[int] = set()
+        if assigned:
+            _collect_loads_after_walrus(expr, set(), after_walrus)
+        both = _merge(before, assigned)
+        # A loop's second pass sees this expression's own walrus as an earlier
+        # definition, so it does not count as one.
+        unknown = {
+            name: frozenset[Definition]()
+            for name, definitions in assigned.items()
+            if not before.get(name, frozenset()) - definitions
+        }
         for load in loads:
-            self._record_name(load, before)
+            uncertain = load.id in unknown and id(load) not in after_walrus
+            self._record_name(load, unknown if uncertain else both)
 
     def _record_name(self, name: ast.Name, state: _State) -> None:
         """Record the reaching definitions of one name read, in document order."""
@@ -875,6 +885,56 @@ def _loads_and_walruses(
             walruses.append(current)
         stack.extend(ast.iter_child_nodes(current))
     return loads, walruses
+
+
+def _collect_loads_after_walrus(
+    node: ast.AST, assigned: set[str], found: set[int]
+) -> None:
+    """Add to ``found`` the id of each load that always runs after a walrus on its name.
+
+    ``assigned`` holds the names a walrus has bound by the time ``node`` runs. The
+    function adds the names that ``node`` always binds.
+    """
+    if isinstance(node, ast.Name):
+        if node.id in assigned:
+            found.add(id(node))
+        return
+    if isinstance(node, ast.NamedExpr):
+        _collect_loads_after_walrus(node.value, assigned, found)
+        assigned.add(node.target.id)
+        return
+    always, branches = _evaluation_order(node)
+    for part in always:
+        _collect_loads_after_walrus(part, assigned, found)
+    for branch in branches:
+        branch_assigned = set(assigned)
+        for part in branch:
+            _collect_loads_after_walrus(part, branch_assigned, found)
+
+
+def _evaluation_order(
+    node: ast.AST,
+) -> tuple[list[ast.AST], list[list[ast.AST]]]:
+    """Return the parts of ``node`` that always run, then each branch that may run.
+
+    Every list is in the order Python evaluates it. In a branch, a part runs only
+    after the parts before it. A nested scope's body is left out.
+    """
+    if isinstance(node, ast.Lambda):
+        return [], []
+    if isinstance(node, COMPREHENSIONS):
+        return [node.generators[0].iter], []
+    if isinstance(node, ast.BoolOp):
+        return [node.values[0]], [[*node.values[1:]]]
+    if isinstance(node, ast.Compare):
+        # A chained comparison stops at the first false link.
+        return [node.left, node.comparators[0]], [[*node.comparators[1:]]]
+    if isinstance(node, ast.IfExp):
+        return [node.test], [[node.body], [node.orelse]]
+    if isinstance(node, ast.Dict):
+        pairs = zip(node.keys, node.values, strict=True)
+        return [part for pair in pairs for part in pair if part is not None], []
+    return list(ast.iter_child_nodes(node)), []
 
 
 def _step_import(stmt: ast.Import | ast.ImportFrom, state: _State) -> _State:

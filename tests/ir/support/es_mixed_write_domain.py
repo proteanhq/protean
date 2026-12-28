@@ -1501,6 +1501,16 @@ class ProcessesReboundCommand(Subscriber, stream="bank", idempotent=True):
         return (cmd := payload["command"]) and current_domain.process(cmd)
 
 
+class ProcessesGlobalBeforeWalrus(Subscriber, stream="bank", idempotent=True):
+    """Processes the module's command, then may rebind it with a walrus."""
+
+    def __call__(self, payload):
+        global shared_command
+        return current_domain.process(shared_command) or (
+            shared_command := Deposit(account_id=payload["id"])
+        )
+
+
 class ProcessesDepositSynchronously(Subscriber, stream="bank", idempotent=True):
     def __call__(self, payload):
         current_domain.process(Deposit(account_id=payload["id"]), asynchronous=False)
