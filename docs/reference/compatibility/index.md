@@ -32,9 +32,9 @@ Protean classifies changes to persisted domain elements using these rules:
 | Add a value type to a `List`, `Set` or `Dict` field | **Breaking** (`field_type_changed`) |
 | Change the value type of a `List`, `Set` or `Dict` field or a value-object collection | **Breaking** (`field_type_changed`) |
 | Remove a `List`, `Set` or `Dict` field's value type | **Breaking** (`field_type_changed`) |
-| Make a field, or the items of a collection field, accept `None`, unless the field becomes `@computed` | Safe (`field_made_nullable`) |
-| Stop a field other than a `Reference`, or the items of a collection field, from accepting `None`, with no change to its type, value type or `Decimal` shape, unless the field becomes `@computed` | **Breaking** (`field_made_non_nullable`) |
-| Turn a field into a [`@computed`](../fields/defining-fields.md#computed-fields) field of the same type | No nullability entry: the column accepts `None`, and a load ignores the stored value |
+| Make a field, or the items of a collection field, accept `None`, unless the field is `@computed` in the newer IR | Safe (`field_made_nullable`) |
+| Stop a field other than a `Reference`, or the items of a collection field, from accepting `None`, with no change to its type, value type or `Decimal` shape, unless the field is `@computed` in the newer IR | **Breaking** (`field_made_non_nullable`) |
+| Turn a field into a [`@computed`](../fields/defining-fields.md#computed-fields) field of the same type, or change whether a `@computed` field accepts `None` | No nullability entry: the column accepts `None`, and a load ignores the stored value |
 | Make a [field check](#field-checks-validators-and-invariants) stricter: a length, bound, `pattern`, `choices` or `unique` | **Breaking** (`field_check_tightened`) |
 | Make a field check looser, or remove a field's validator | Safe (`field_check_loosened`) |
 | Add a validator to a field, or change its arguments or source | **Breaking** (`field_validator_changed`) |
@@ -183,7 +183,8 @@ also renamed. The verdict then follows the rename. When fields swap names,
 
 The check compares whether a field accepts `None`, and whether the items of a
 collection field accept `None`. The IR does not record whether a `Reference`
-field accepts `None`, so the check reports no `None` change for it.
+field accepts `None`, so the check reports no `None` change for it. It also
+reports none for a field that is `@computed` in the newer IR.
 
 | From | To | Classification |
 |------|----|----------------|
@@ -475,7 +476,7 @@ names the key under `contracts` that holds each entry:
 | Entry `type` | List | When | Keys |
 |--------------|------|------|------|
 | `contract_field_type_changed` | `breaking_changes` | A field's type changes, a collection field's value type changes, or a `Decimal` field's shape changes in a breaking way. A field renamed with `renamed_from` carries `renamed_to`; a field that keeps its name does not. | `fqn`, `field`, `left`, `right`, `message`, and `renamed_to` on a rename |
-| `contract_field_made_non_nullable` | `breaking_changes` | A field, or the items of a collection field, stops accepting `None`, and the type, value type and `Decimal` shape stay the same. A field that becomes `@computed` gives no entry. A field renamed with `renamed_from` carries `renamed_to`. | `fqn`, `field`, `left`, `right`, `message`, and `renamed_to` on a rename |
+| `contract_field_made_non_nullable` | `breaking_changes` | A field, or the items of a collection field, stops accepting `None`, and the type, value type and `Decimal` shape stay the same. A field that is `@computed` in the newer IR gives no entry. A field renamed with `renamed_from` carries `renamed_to`. | `fqn`, `field`, `left`, `right`, `message`, and `renamed_to` on a rename |
 | `contract_field_check_tightened` | `breaking_changes` | A field check gets stricter, or a validator is added or changed, and the field's type stays the same. Each changed length, bound, `pattern`, `choices`, `unique` or validator gives its own entry. `field` holds the new name of a renamed field. `left` and `right` each hold the option, such as `{"max_length": 100}` or `{"identifier": true}`, or the validator's IR entry, and `null` when that side has none. | `fqn`, `field`, `left`, `right`, `message` |
 | `contract_required_field_added` | `breaking_changes` | A required field without a default is added | `fqn`, `field`, `message` |
 | `contract_field_removed` | `breaking_changes` | A field is removed, no rename claims it, and the next row does not apply | `fqn`, `field`, `classification`, `message`, and `deprecated` when the field was deprecated |

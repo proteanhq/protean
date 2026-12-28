@@ -569,14 +569,20 @@ computes the new one:
 - An edit to the method's code updates no stored row.
 - A save writes the row of a child entity only when a field of that child
   changes. A change to its parent or to an entity below it does not count.
-- On SQLite, a `list` of value objects is stored as JSON that includes their
-  computed values. After an edit to the method's code, an exact filter on the
-  list misses the rows saved before the edit.
+- SQLite, MySQL, MariaDB and SQL Server store a `list`, `set` or `dict` of value
+  objects as JSON that includes their computed values. After an edit to the
+  method's code, an `exact` or `in` filter on the collection misses the rows
+  saved before the edit.
 
 The method takes `self` alone and has a return annotation, which is a
 [legal field type](#legal-field-types). Protean does not convert the returned
 value to that type. `sum()` over no items returns the `int` `0`, so pass a
 start value, as in `sum(prices, Decimal(0))`.
+
+MySQL, MariaDB and SQL Server refuse a `Decimal` column with no `precision` and
+`scale`. On these databases, return a
+[shared type](#shared-field-types) that sets both:
+`type Amount = Annotated[Decimal, field(precision=19, scale=4)]`.
 
 A shared return type can carry rules, such as `choices`. Protean checks the
 returned value against them only when it builds a

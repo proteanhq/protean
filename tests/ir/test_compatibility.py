@@ -603,6 +603,16 @@ class TestClassifyNullability:
         )
         assert report.breaking_changes == []
 
+    @pytest.mark.parametrize("nullable_side", ["left", "right"])
+    def test_a_computed_field_gets_no_nullability_entry(self, nullable_side):
+        plain, nullable = _std(computed=True), _std(computed=True, nullable=True)
+        left, right = (
+            (nullable, plain) if nullable_side == "left" else (plain, nullable)
+        )
+        report = _run(_with_order({"note": left}), _with_order({"note": right}))
+        assert report.breaking_changes == []
+        assert report.safe_changes == []
+
     def test_a_dropped_none_on_the_items_is_breaking(self):
         left = {"kind": "list", "content_type": "String", "content_nullable": True}
         right = {"kind": "list", "content_type": "String"}
