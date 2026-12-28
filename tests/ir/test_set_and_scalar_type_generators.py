@@ -1,6 +1,8 @@
 """Generator output for sets, value-object collections and the newer scalar types."""
 
 import datetime
+import json
+import re
 import uuid
 
 import jsonschema
@@ -38,6 +40,26 @@ class Packed(Event, part_of=Kit):
     t: datetime.time
     d: datetime.timedelta
     b: bytes
+
+
+class Booking(Aggregate):
+    day: datetime.date
+    maybe: datetime.date | None
+    days: list[datetime.date]
+    by_key: dict[str, datetime.date]
+
+
+class Booked(Event, part_of=Booking):
+    day: datetime.date
+    maybe: datetime.date | None
+    days: list[datetime.date]
+    by_key: dict[str, datetime.date]
+
+
+class Shift(Aggregate):
+    starts: datetime.datetime
+    breaks: list[datetime.datetime]
+    checks: dict[str, datetime.datetime]
 
 
 @pytest.fixture(scope="module")
@@ -199,6 +221,146 @@ class TestProtobuf:
     @pytest.mark.parametrize("element", ["kit", "packed"])
     def test_the_file_imports_the_value_object_file(self, protos, element):
         assert 'import "Kit/value_objects/Wheel.v1.proto";' in protos[element]
+
+
+@pytest.fixture(scope="module")
+def temporal_domain():
+    domain = Domain(name="Temporal Generators")
+    try:
+        for cls in (Booking, Booked, Shift):
+            domain.register(cls)
+        domain.init(traverse=False)
+        yield domain
+    finally:
+        domain.close()
+
+
+@pytest.fixture(scope="module")
+def temporal_protos(temporal_domain, tmp_path_factory):
+    output_dir = tmp_path_factory.mktemp("temporal_proto")
+    write_schemas(temporal_domain.to_ir(), output_dir, fmt="protobuf")
+    schemas = output_dir / "schemas"
+    return {
+        Booking: (schemas / "Booking" / "aggregates" / "Booking.v1.proto").read_text(),
+        Booked: (schemas / "Booking" / "events" / "Booked.v1.proto").read_text(),
+        Shift: (schemas / "Shift" / "aggregates" / "Shift.v1.proto").read_text(),
+    }
+
+
+def _value_type(proto: str, name: str) -> str:
+    """Return the type the file gives the field, its items or its map values."""
+    match = re.search(
+        rf"^  (?:optional |repeated )?(?:map<string, ([\w.]+)>|([\w.]+)) {name} = \d+;$",
+        proto,
+        flags=re.MULTILINE,
+    )
+    assert match, f"no field {name!r} in:\n{proto}"
+    return match[1] or match[2]
+
+
+def _parse(proto_type: str, value: str):
+    """Parse the JSON form of ``value`` as a message of ``proto_type``."""
+    # ``protobuf`` is an optional dependency.
+    from google.protobuf import json_format, timestamp_pb2, wrappers_pb2
+
+    message = {
+        "string": wrappers_pb2.StringValue,
+        ".google.protobuf.Timestamp": timestamp_pb2.Timestamp,
+    }[proto_type]()
+    return json_format.Parse(json.dumps(value), message)
+
+
+@pytest.mark.no_test_domain
+class TestProtobufDateAndDateTime:
+    @pytest.mark.parametrize(
+        ("cls", "expected"),
+        [
+            (
+                Booking,
+                [
+                    "  map<string, string> by_key = 1;",
+                    "  string day = 2;",
+                    "  repeated string days = 3;",
+                    "  optional string maybe = 5;",
+                ],
+            ),
+            (
+                Booked,
+                [
+                    "  map<string, string> by_key = 1;",
+                    "  string day = 2;",
+                    "  repeated string days = 3;",
+                    "  optional string maybe = 4;",
+                ],
+            ),
+        ],
+    )
+    def test_a_date_is_a_string_in_every_shape(self, temporal_protos, cls, expected):
+        """A date, a list item and a dict value are written as ``string`` (#3000)."""
+        lines = temporal_protos[cls].splitlines()
+        assert [line for line in expected if line not in lines] == []
+
+    @pytest.mark.parametrize("cls", [Booking, Booked])
+    def test_a_file_with_no_datetime_does_not_import_timestamp(
+        self, temporal_protos, cls
+    ):
+        assert "google/protobuf/timestamp.proto" not in temporal_protos[cls]
+
+    @pytest.mark.parametrize("cls", [Booking, Booked])
+    def test_date_payloads_parse_against_the_written_types(
+        self, temporal_domain, temporal_protos, cls
+    ):
+        """The JSON payload of each date shape parses against its type (#3000)."""
+        pytest.importorskip("google.protobuf")
+        with temporal_domain.domain_context():
+            payload = cls(
+                day=datetime.date(2026, 1, 1),
+                maybe=datetime.date(2026, 1, 2),
+                days=[datetime.date(2026, 1, 3), datetime.date(2026, 1, 4)],
+                by_key={"first": datetime.date(2026, 1, 5)},
+            ).to_dict()
+        proto = temporal_protos[cls]
+
+        def parsed(name, value):
+            return _parse(_value_type(proto, name), value).value
+
+        assert parsed("day", payload["day"]) == "2026-01-01"
+        assert parsed("maybe", payload["maybe"]) == "2026-01-02"
+        assert [parsed("days", item) for item in payload["days"]] == [
+            "2026-01-03",
+            "2026-01-04",
+        ]
+        assert {k: parsed("by_key", v) for k, v in payload["by_key"].items()} == {
+            "first": "2026-01-05"
+        }
+
+    def test_a_datetime_is_a_timestamp_in_every_shape(self, temporal_protos):
+        lines = temporal_protos[Shift].splitlines()
+        assert 'import "google/protobuf/timestamp.proto";' in lines
+        assert "  repeated .google.protobuf.Timestamp breaks = 1;" in lines
+        assert "  map<string, .google.protobuf.Timestamp> checks = 2;" in lines
+        assert "  .google.protobuf.Timestamp starts = 4;" in lines
+
+    def test_datetime_payloads_parse_against_the_written_types(
+        self, temporal_domain, temporal_protos
+    ):
+        pytest.importorskip("google.protobuf")
+        moment = datetime.datetime(2026, 1, 1, 9, 30, tzinfo=datetime.UTC)
+        with temporal_domain.domain_context():
+            payload = Shift(
+                starts=moment, breaks=[moment], checks={"first": moment}
+            ).to_dict()
+        proto = temporal_protos[Shift]
+
+        def parsed(name, value):
+            message = _parse(_value_type(proto, name), value)
+            return message.ToDatetime(tzinfo=datetime.UTC)
+
+        assert parsed("starts", payload["starts"]) == moment
+        assert [parsed("breaks", item) for item in payload["breaks"]] == [moment]
+        assert {k: parsed("checks", v) for k, v in payload["checks"].items()} == {
+            "first": moment
+        }
 
 
 @pytest.mark.no_test_domain

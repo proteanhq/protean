@@ -13,16 +13,15 @@ from protean.ir.shared_types import resolve_shared_types
 _TIMESTAMP = ".google.protobuf.Timestamp"
 
 # Integers map to int64 and floats to double, so an unbounded Python number is
-# never narrowed. Date maps to Timestamp, though a Date has no time component.
-# The exact type, ``google.type.Date``, is in googleapis and outside the
-# well-known types. The generator avoids that dependency.
+# never narrowed. DateTime maps to Timestamp. Date maps to string, because the
+# JSON form of a Date is an ISO 8601 date and Timestamp does not parse it.
 _TYPE_MAP: dict[str, str] = {
     "String": "string",
     "Integer": "int64",
     "Float": "double",
     "Decimal": "string",
     "Boolean": "bool",
-    "Date": _TIMESTAMP,
+    "Date": "string",
     "DateTime": _TIMESTAMP,
     "Time": "string",
     "Duration": "string",
@@ -259,9 +258,9 @@ def generate_proto_schema(
     ``optional`` label, which gives it explicit presence. The element is read as
     IR v0.5.0, so a field with no ``nullable`` key refuses ``None`` unless it is a
     ``reference``. List, set, has-many and value-object-list fields take ``repeated`` in its place, and a
-    map field takes no label. Date and DateTime fields map to
-    ``.google.protobuf.Timestamp``. The leading dot stops a package with a
-    ``google`` part from shadowing it. The field numbers come from
+    map field takes no label. A Date field maps to ``string``. A DateTime field
+    maps to ``.google.protobuf.Timestamp``. The leading dot stops a package with
+    a ``google`` part from shadowing it. The field numbers come from
     :func:`field_numbers`. The output is deterministic and sorted.
 
     Args:
