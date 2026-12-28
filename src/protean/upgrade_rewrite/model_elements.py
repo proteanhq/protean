@@ -33,7 +33,8 @@ class RawIndex:
 
     entry: ast.Call
     option: Option
-    # Every entry of the list, or ``None`` when the option holds no list literal.
+    # Every entry of the list or tuple. ``None`` when the option holds no such literal,
+    # or one that unpacks another list.
     entries: list[ast.expr] | None
 
     @property

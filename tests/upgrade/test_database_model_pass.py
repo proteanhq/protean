@@ -680,6 +680,14 @@ class TestLeftModels:
                 "dialect = ",
                 "the source does not settle the `indexes` of `DialectModel`",
             ),
+            (
+                "entry = ",
+                "the source does not settle the `indexes` of `EntryModel`",
+            ),
+            (
+                "spread = ",
+                "the source does not settle the `indexes` of `SpreadModel`",
+            ),
             ("unpacked = ", "`UnpackedModel` unpacks its options with `**`"),
             (
                 "declared = String(",
@@ -752,7 +760,18 @@ class TestLeftOptions:
             (
                 "RAW = ",
                 "OLD_ELEMENT_RAW_INDEX",
-                "the value of `indexes` is not a list literal",
+                (
+                    "the value of `indexes` is not a list literal, or unpacks another "
+                    "list"
+                ),
+            ),
+            (
+                'Index.from_sql("sqlite", "CREATE INDEX spread',
+                "OLD_ELEMENT_RAW_INDEX",
+                (
+                    "the value of `indexes` is not a list literal, or unpacks another "
+                    "list"
+                ),
             ),
             (
                 "Index.from_sql(DIALECT",

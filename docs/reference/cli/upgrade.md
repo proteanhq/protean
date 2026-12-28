@@ -906,8 +906,8 @@ These rules decide what each model gets:
   goes to a `mysql` model.
 
 The command drops `referenced_as` with no model entry where no database stores the
-field under that name. These are the fields of commands, events and queries, and a
-`ValueObject(...)` call. They are also the fields of a value object that no
+field under that name. These are the fields of commands, events, queries and process
+managers, and a `ValueObject(...)` call. They are also the fields of a value object that no
 aggregate, entity or projection holds in a field of its own. An element stores a
 `List(...)` or `Dict(...)` of value objects as one value, and it stores a value object
 nested in another value object as one value. The rules in
@@ -961,6 +961,7 @@ The value is not readable:
 
 - `referenced_as` or `schema_name` is not a string literal, or `indexes` is not a
   list or tuple literal.
+- `indexes` unpacks another list with `*`.
 - The SQL index names no dialect that Protean supports, or uses a name that the
   model cannot read.
 
@@ -1023,6 +1024,7 @@ A database model of the element cannot take the text:
   that option is not `None` or a string literal.
 - A new model has to copy the `indexes` of the model with no `database_type`, and that
   option is not `None`, a list literal or a tuple literal.
+- An entry of those `indexes` is not an `Index.from_sql(...)` call, such as a name.
 - A new model has to copy the `indexes` of the model with no `database_type`, and an
   SQL index there names no dialect that Protean supports.
 - The model unpacks its options with `**`, or another module sets them.

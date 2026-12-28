@@ -5,6 +5,7 @@ d = Domain()
 TABLE_NAME = "customers"
 DIALECT = "sqlite"
 OPTIONS = {"abstract": False}
+OTHERS = [Index("email")]
 RAW = [Index.from_sql("sqlite", "CREATE INDEX raw ON raw (email)")]
 
 
@@ -15,6 +16,16 @@ class Constant:
 
 @d.aggregate(indexes=RAW)
 class Named:
+    email = String(max_length=20)
+
+
+@d.aggregate(
+    indexes=[
+        *OTHERS,
+        Index.from_sql("sqlite", "CREATE INDEX spread ON spread (email)"),
+    ]
+)
+class Spread:
     email = String(max_length=20)
 
 

@@ -8,6 +8,7 @@ KIND = "sqlite"
 NAME = "columns"
 OPTIONS = {"schema_name": "unpacked"}
 INDEXES = [Index("email")]
+RAW = Index.from_sql("sqlite", "CREATE INDEX raw ON raw (email)")
 
 
 @d.aggregate
@@ -136,3 +137,21 @@ def TakenSqliteModel():
 @d.aggregate
 class Hidden:
     sa = String(referenced_as="hidden_name")
+
+
+@d.aggregate
+class Entry:
+    entry = String(referenced_as="entry_name")
+
+
+class EntryModel(DatabaseModel, part_of=Entry, indexes=[RAW]):
+    pass
+
+
+@d.aggregate
+class Spread:
+    spread = String(referenced_as="spread_name")
+
+
+class SpreadModel(DatabaseModel, part_of=Spread, indexes=[*INDEXES]):
+    pass

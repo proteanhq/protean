@@ -54,8 +54,9 @@ class StoredPlaces:
     def of(self, owner: ClassRef, name: str) -> list[Place] | str:
         """Return each attribute that stores the field ``name`` of ``owner``.
 
-        The list is empty for a field of a message, or of a value object that no
-        aggregate, entity or projection holds in a field of its own. Text says why the source does not settle the attributes, or
+        The list is empty for a field of a message or a process manager, and of a
+        value object that no aggregate, entity or projection holds in a field of
+        its own. Text says why the source does not settle the attributes, or
         that no concrete element takes the field.
         """
         holders = [owner, *self.inheritors(owner, name)]

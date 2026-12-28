@@ -9,6 +9,7 @@ from typing import TypeVar
 
 from protean.upgrade_rewrite.class_form import ModuleContext, _binds
 from protean.upgrade_rewrite.classes import ClassRef, literal_name
+from protean.upgrade_rewrite.indexes import is_raw
 from protean.upgrade_rewrite.model_elements import (
     ModelElements,
     Option,
@@ -225,11 +226,14 @@ class ElementPlan:
         unreadable = f"the source does not settle the `indexes` of `{untyped.name}`"
         for option in self.elements.options(untyped, "indexes"):
             value = option.keyword.value
-            empty = isinstance(value, ast.Constant) and value.value is None
-            if not empty and not isinstance(value, (ast.List, ast.Tuple)):
+            if isinstance(value, ast.Constant) and value.value is None:
+                continue
+            if not isinstance(value, (ast.List, ast.Tuple)) or not all(
+                map(is_raw, value.elts)
+            ):
                 raise _Left(unreadable)
         for raw in self.elements.raw_indexes(untyped):
-            if raw.entries is None or raw.dialect not in DIALECT_TYPES:
+            if raw.dialect not in DIALECT_TYPES:
                 raise _Left(unreadable)
             if DIALECT_TYPES[raw.dialect] == draft.database_type:
                 self._add_index(draft, raw, spot)
@@ -362,7 +366,9 @@ class ElementPlan:
         if raw.option.elsewhere:
             raise _Left(f"another module sets the options of `{self.element.name}`")
         if raw.entries is None:
-            raise _Left("the value of `indexes` is not a list literal")
+            raise _Left(
+                "the value of `indexes` is not a list literal, or unpacks another list"
+            )
         dialect = raw.dialect
         if dialect not in DIALECT_TYPES:
             raise _Left(
