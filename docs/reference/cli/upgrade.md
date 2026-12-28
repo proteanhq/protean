@@ -911,14 +911,23 @@ the source as it was.
 | `DICT_FOR_OBJECT` | A dictionary, or a list of dictionaries, for a field that holds one value object, one child entity or a list of child entities, as in `Order(items=[{"sku": "S1"}])` | Build the object, as in `Order(items=[OrderItem(sku="S1")])`. | [A constructor refuses a dict where an object is expected](../migration/v0-19.md#a-constructor-refuses-a-dict-where-an-object-is-expected) |
 | `STORED_NAME_QUERY_KEY` | A query key that is a flattened name or a `referenced_as` name, as in `filter(shipping_address_city="Pune")` | Query by the domain name, as in `filter(shipping_address__city="Pune")`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
 | `ASSOCIATION_NAME_QUERY_KEY` | A query key that names a `Reference` field, as in `filter(order=order)` | Query by the link, as in `filter(order_id=order.id)`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
-| `EVENT_SOURCED_FIELD_NOT_APPLIED` | A declared field of an event-sourced aggregate that holds `None` during replay and refuses `None`, when no `@apply` method assigns it | Carry the field on the creation event, and assign it in the `@apply` method of that event. | [Carry the field on the creation event](../migration/v0-19.md#carry-the-field-on-the-creation-event) |
+| `EVENT_SOURCED_FIELD_NOT_APPLIED` | A declared field of an event-sourced aggregate that holds `None` during replay and refuses `None`, such as `owner: str` or a child entity `head: OrderItem`, when no `@apply` method assigns it | Carry the field on the creation event, and assign it in the `@apply` method of that event. | [Carry the field on the creation event](../migration/v0-19.md#carry-the-field-on-the-creation-event) |
 
 `EVENT_SOURCED_FIELD_NOT_APPLIED` covers a required field, an identifier, an `auto`
 field, and a field with a factory other than `list`, `set` or `dict`. The rule leaves out
-a required field with a constant default, a time field that Protean sets from events,
-and the `id` that Protean adds to an aggregate with no declared identifier. It skips an
-abstract aggregate, and an aggregate with a base class from outside the project
-and Protean.
+these fields:
+
+- a required field with a constant default
+- a time field that Protean sets from events
+- the `id` that Protean adds to an aggregate with no declared identifier
+- a list of child entities, which starts empty
+- a `HasOne` field, which accepts `None` even with `required=True`
+- a field whose annotation names a type that the command cannot read, such as a class
+  from another package
+- a field whose call unpacks its options, as in `String(**options)`
+
+It skips an abstract aggregate, and an aggregate with a base class from outside the
+project and Protean.
 
 ### Identifiers that need a length
 
@@ -927,16 +936,19 @@ field function declares as one of these:
 
 - the identifier of an aggregate, an entity, or a projection with no `cache`
   option
-- the identifier of a command, an event or another element except a value object, when it
-  has `unique=True` or is a key column of an `Index`
+- a `String` or `Text` identifier of a command, an event or another element except a
+  value object, when it has `unique=True` or is a key column of an `Index`
+- an `Auto` or `Identifier` identifier of such an element, under the same condition, when
+  the command cannot rewrite its call
 - an `Identifier()` without `identifier=True` that has `unique=True` or is a key column
   of an `Index`
 
-The rule skips three kinds of `Auto` and `Identifier` field with `identifier=True`:
+An old `Auto` or `Identifier` field with `identifier=True` gets no finding in each of
+these cases:
 
-- a field that takes a generated value on the `uuid` strategy
-- a field whose identity type is `integer` or `uuid`
-- a field whose identity settings the command cannot read
+- The field takes a generated value on the `uuid` strategy.
+- The identity type of the field is `integer` or `uuid`.
+- The command cannot read the identity settings of the field.
 
 In the new form, the rule reads the identifier of an aggregate, an entity, or a
 projection with no `cache` option. It reports two declarations with no `max_length`:
@@ -953,10 +965,13 @@ A rule reads a class that the project declares as an element, through each impor
 that names it. It reads the fields of the old form and of the form that this
 command writes.
 
-One element can declare a field whose name is the flattened name, the stored name
-or the association name of another. That name is correct somewhere, so the command
-reports no use of it. An assignment of a dictionary gets no finding when a field
-of that name, on any element, can hold a dictionary or a list.
+One element can use the flattened name or the stored name of another for its own field,
+property, method or link. That name is correct somewhere, so the command reports no use
+of it. The command reports no query by an association name that another element gives to
+a field other than a `Reference`. An assignment of a dictionary to an attribute, as in
+`order.items = [{"sku": "S1"}]`, gets no finding in two cases. In the first, an element
+declares a field of that name as a dictionary or as a collection of values other than
+child entities. In the second, the command cannot read the type of a field of that name.
 
 The flattened name of `city` in a field `shipping_address` is `shipping_address_city`, or
 the `referenced_as` name of `city` when it has one.
@@ -980,7 +995,8 @@ An aggregate can also set a field through a method that its `@apply` method call
 The rule does not follow that call, so it reports the field.
 
 The source does not show the class of the object in `response.status_code` or the
-table in `select(orders).order_by("full_name")`. The rules compare the name alone:
+table in `select(orders).order_by("full_name")`. The rules compare the name alone, and
+leave out a name that is correct on some element:
 
 - They report an attribute when an element has a flattened name with the same text. They
   skip a method call such as `response.status_code()` and a name read from an imported

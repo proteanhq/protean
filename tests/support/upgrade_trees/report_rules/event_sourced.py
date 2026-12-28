@@ -10,6 +10,7 @@ from protean.fields import (
     Auto,
     DateTime,
     HasMany,
+    HasOne,
     Identifier,
     List,
     Reference,
@@ -43,6 +44,7 @@ class Old(Aggregate, event_sourced=True):
     account = Reference("Account", required=True)
     parent = Reference("Account", required=True)  # EVENT_SOURCED_FIELD_NOT_APPLIED
     lines = HasMany(Line)
+    head = HasOne(Line, required=True)
 
     @apply
     def opened(self, event):
@@ -77,6 +79,10 @@ class New(Aggregate, is_event_sourced=True):
     serial: str = auto()  # EVENT_SOURCED_FIELD_NOT_APPLIED
     address: Address  # EVENT_SOURCED_FIELD_NOT_APPLIED
     lines: list[Line] = field(default_factory=list)
+    others: list[Line]
+    head: Line  # EVENT_SOURCED_FIELD_NOT_APPLIED
+    tail: "Line"  # EVENT_SOURCED_FIELD_NOT_APPLIED
+    last: Line | None = None
     limit: ClassVar[int]
     shared: Annotated[str, field(default="x")]
     made_at: datetime = timestamp(on="create")

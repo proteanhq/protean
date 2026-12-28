@@ -806,6 +806,10 @@ class TestEventSourced:
             ("x: str = make()", 0),
             ("x: Shared", 0),
             ("x: list[str]", 1),
+            ("x: OrderItem", 1),
+            ("x: OrderItem = field(description='The first item')", 1),
+            ("x: OrderItem | None = None", 0),
+            ("x: list[OrderItem]", 0),
         ],
     )
     def test_the_value_before_the_first_event(self, tmp_path, statement, count):

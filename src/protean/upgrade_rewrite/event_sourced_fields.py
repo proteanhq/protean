@@ -18,9 +18,9 @@ _TIME_OPTIONS = ("auto_now", "auto_now_add")
 
 
 def unapplied_fields(catalog: FieldCatalog) -> dict[Path, list[CatalogField]]:
-    """Return the fields that hold ``None`` on replay and refuse it, by the file that declares them.
+    """Return the fields that no ``@apply`` method sets and replay leaves at a refused ``None``.
 
-    A field that several aggregates inherit is listed once.
+    The key is the file that declares the fields. A field that several aggregates inherit is listed once.
     """
     found: dict[ast.stmt, CatalogField] = {}
     for ref in catalog.holders:
@@ -134,7 +134,8 @@ def _only_annotated(method: ast.AST, target: ast.Attribute) -> bool:
 
 def _starts_unset(declared: CatalogField) -> bool:
     """Return whether a blank aggregate holds ``None`` in a field that refuses ``None``."""
-    if declared.role is Role.CHILD or declared.role is Role.CHILDREN:
+    # A list of children starts empty, and ``HasOne`` accepts ``None`` when it is required.
+    if declared.role is Role.CHILDREN or (declared.old and declared.role is Role.CHILD):
         return False
     if declared.old:
         return _old_starts_unset(declared)
