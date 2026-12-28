@@ -57,7 +57,8 @@ named by fullname, so a reader loads its file first, except inside a cycle of
 elements that refer to each other, where each file nests every record of the
 cycle). `--format protobuf` emits proto3
 `{name}.v{version}.proto` messages with `optional`/`repeated` labels,
-`.google.protobuf.Timestamp` for dates, `string` for a `Decimal` field,
+`string` for a `date` field, `.google.protobuf.Timestamp` for a `datetime`
+field, `string` for a `Decimal` field,
 `bytes` for a `bytes` field, and a map of the value's Protobuf type for a `Dict`
 of scalar values.
 Protean assigns field numbers deterministically in sorted field-name order, so
