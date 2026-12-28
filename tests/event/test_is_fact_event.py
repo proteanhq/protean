@@ -150,6 +150,22 @@ class Visit(PlainTimes, Aggregate, fact_events=True):
     stops = HasMany(Stop)
 
 
+class Loan(Aggregate, fact_events=True):
+    title: str
+
+    @computed
+    def naive_due(self) -> datetime:
+        return NAIVE
+
+    @computed
+    def offset_due(self) -> datetime:
+        return AT_OFFSET
+
+    @computed
+    def reminders(self) -> list[datetime]:
+        return [NAIVE, AT_OFFSET]
+
+
 @pytest.fixture
 def visit_fact(test_domain):
     test_domain.register(Span)
@@ -248,6 +264,26 @@ class TestDatetimesInUTC:
 
         _assert_in_utc(span.starts)
         _assert_in_utc(span.ends)
+
+    def test_a_raised_fact_event_holds_computed_datetimes_in_utc(self, test_domain):
+        test_domain.register(Loan)
+        test_domain.init(traverse=False)
+        loan = Loan(title="Dune")
+        test_domain.repository_for(Loan).add(loan)
+        [message] = test_domain.event_store.read(f"test::loan-fact-{loan.id}")
+        fact = message.to_domain_object()
+
+        assert type(fact) is Loan._fact_event_cls
+        assert loan.naive_due.tzinfo is None
+        assert loan.offset_due.utcoffset() == timedelta(hours=5.5)
+        [naive_reminder, offset_reminder] = fact.reminders
+        for held in (
+            fact.naive_due,
+            fact.offset_due,
+            naive_reminder,
+            offset_reminder,
+        ):
+            _assert_in_utc(held)
 
     @pytest.mark.parametrize("name", ["phases", "choices"])
     def test_choice_items_hold_the_value_of_the_aggregate(self, visit_fact, name):
