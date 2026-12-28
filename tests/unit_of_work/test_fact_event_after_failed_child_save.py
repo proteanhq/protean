@@ -1,4 +1,4 @@
-"""An ``add`` that fails after the root save raises the fact event when it is repeated (#3070)."""
+"""The fact event of an aggregate after an ``add`` fails past the root save (#3070)."""
 
 from unittest.mock import PropertyMock, patch
 
@@ -107,6 +107,20 @@ def _fail_once(monkeypatch, method, child_cls):
         original(self, cls, item)
 
     monkeypatch.setattr(BaseRepository, method, failing)
+
+
+def _fail_second_child(monkeypatch):
+    """Make the second child write raise, after the first one is written."""
+    original = BaseRepository._persist_child
+    calls = []
+
+    def failing(self, cls, item):
+        calls.append(item)
+        if len(calls) == 2:
+            raise RuntimeError("store down")
+        original(self, cls, item)
+
+    monkeypatch.setattr(BaseRepository, "_persist_child", failing)
 
 
 def _added_line():
@@ -250,17 +264,7 @@ class TestProviderWithoutTransactions:
     def test_a_partly_stored_save_needs_a_fresh_aggregate(self, monkeypatch):
         order = _stored_order()
         order.add_lines([Line(name="b"), Line(name="c")])
-        original = BaseRepository._persist_child
-        saved = []
-
-        def failing(self, cls, item):
-            if len(saved) == 1:
-                saved.append(item)
-                raise RuntimeError("store down")
-            saved.append(item)
-            original(self, cls, item)
-
-        monkeypatch.setattr(BaseRepository, "_persist_child", failing)
+        _fail_second_child(monkeypatch)
         with pytest.raises(RuntimeError, match="store down"):
             _repo().add(order)
         with pytest.raises(ValidationError, match="already present"):
@@ -350,6 +354,37 @@ class TestProviderThatUndoesWrites:
                 _repo().add(order)
 
         assert len(_facts(order)) == 1
+
+    def test_a_partly_stored_save_that_the_caller_commits_needs_a_fresh_aggregate(
+        self, monkeypatch
+    ):
+        order = _stored_order()
+        order.add_lines([Line(name="b"), Line(name="c")])
+        _fail_second_child(monkeypatch)
+        with UnitOfWork():
+            with pytest.raises(RuntimeError, match="store down"):
+                _repo().add(order)
+
+        assert len(_repo().get(order.id).lines) == 2
+
+        with pytest.raises(ValidationError, match="already present"):
+            _repo().add(order)
+
+        assert len(_facts(order)) == 1
+
+    def test_a_save_with_only_pending_events_raises_the_fact_event_that_is_due(
+        self, test_domain
+    ):
+        order = _edited_line()
+        _fail_first_enrichment(test_domain)
+        with UnitOfWork():
+            with pytest.raises(RuntimeError, match="store down"):
+                _repo().add(order)
+        order.raise_(OrderTouched(name="o"))
+
+        _repo().add(order)
+
+        assert len(_facts(order)) == 2
 
     def test_a_save_with_only_pending_events_raises_no_fact_event(self, test_domain):
         order = _stored_order()

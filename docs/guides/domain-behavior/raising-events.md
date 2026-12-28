@@ -208,7 +208,10 @@ A state-stored aggregate gets a fact event when the repository saves:
 - a `HasMany` child that is added or removed, or a new list assigned to the field
 
 A change to a child counts at any depth. A save that holds several of these
-changes raises one fact event. A save with none of them raises no fact event.
+changes raises one fact event. A save with none of them raises no fact event,
+except after a failed `add()`. When an `add()` stores the aggregate's row and then
+fails before it raises the fact event, the next `add()` of the same object that
+succeeds raises it.
 
 The repository raises the event after it saves the child entities. The event
 holds the same `auto_now`, `auto_now_add` and `timestamp(on="save")` values for

@@ -343,9 +343,9 @@ class BaseRepository(Element, OptionsMixin):
         succeeds. On a failure, ``add`` rolls back a Unit of Work it started
         itself. A caller's Unit of Work rolls back when the caller's ``with``
         block exits on the exception. On a provider that undoes the writes,
-        the rollback puts the cleared caches and the
-        entities' new, changed and destroyed flags back, and a retry of
-        ``repo.add()`` writes every change again.
+        the rollback puts back the cleared caches and the entities' new,
+        changed and destroyed flags. An entity edited after its save stays
+        changed. A retry of ``repo.add()`` then writes every change again.
         """
         if rows is None:
             rows = _SavedRows(kept=_kept_rows(entity))
@@ -504,8 +504,9 @@ def _save_children(repo: BaseRepository, item: Any, *, root_saved: bool) -> None
 def _save_children_and_raise_fact_event(repo: BaseRepository, item: Any) -> None:
     """Write the child entities of a saved ``item``, then raise its fact event.
 
-    When either step raises, ``item`` is marked as due a fact event, so the next
-    ``add`` raises it. A rollback that undoes the save clears the mark.
+    When either step raises, ``item`` is marked as due a fact event, and the next
+    ``add`` that succeeds raises it. A rollback that undoes the save puts the mark
+    back to its value from before the transaction's first save.
     """
     try:
         # The save of a child sets its timestamps, and the fact event holds them.
