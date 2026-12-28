@@ -1002,8 +1002,7 @@ def _required_field_names(ctx: ClassDefContext) -> set[str]:
     """Return the fields declared in the class body that the caller must pass.
 
     These are the annotated fields with no value, or with a ``field()`` call that
-    has neither ``default`` nor ``default_factory``. mypy's dataclass transform
-    applies the same rule when the plugin is off.
+    has neither ``default`` nor ``default_factory``.
     """
     calls_without_default = {
         id(call)

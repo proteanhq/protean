@@ -1,8 +1,7 @@
 """Class-form elements checked by pyright, by mypy with no plugin and by mypy with the plugin.
 
 The marked fixture states the lines each checker reports and the types it
-reveals. CI does not run pyright. The pyright tests skip only when no
-``pyright`` executable is on PATH.
+reveals. The pyright tests skip only when no ``pyright`` executable is on PATH.
 """
 
 import re
@@ -132,111 +131,23 @@ class TestEachCheckerReadsTheFields:
         assert _short(_mypy_results(config)[1]) == _marked_reveals()
 
 
-_HEADER = """\
-from protean import Aggregate, Domain, ValueObject
-from protean.fields import String, field
-
-domain = Domain()
-
-
-"""
-
-
-def _missing(path: Path, config: str, *flags: str) -> dict[int, str]:
-    """Return the call errors of *path*, keyed by the line of the call."""
-    return {
-        line: text
-        for line, kind, text in _run_mypy(path, config, *flags)
-        if kind == "error"
-    }
-
-
-def _check(tmp_path: Path, config: str, code: str) -> list[str]:
-    path = tmp_path / "shop.py"
-    path.write_text(_HEADER + code)
-    return list(_missing(path, config).values())
+def _call_errors(path: Path, config: str, *flags: str) -> list[str]:
+    """Return the text of each error mypy reports in *path*, in line order."""
+    return [
+        text for _, kind, text in _run_mypy(path, config, *flags) if kind == "error"
+    ]
 
 
 class TestRequiredKeywordsAcrossInheritance:
     """The nearest parent whose ``__init__`` takes a field decides whether it is required."""
 
     @pytest.mark.parametrize("config", [_NO_PLUGIN, _PLUGIN])
-    def test_redeclaring_without_a_default_makes_the_field_required(
-        self, tmp_path: Path, config: str
-    ) -> None:
-        code = """\
-class Named(ValueObject):
-    name: str = "a"
-
-
-class Titled(Named):
-    name: str
-
-
-Named()
-Titled(name="a")
-Titled()
-"""
-        assert _check(tmp_path, config, code) == [
-            'Missing named argument "name" for "Titled"  [call-arg]'
-        ]
-
-    @pytest.mark.parametrize("config", [_NO_PLUGIN, _PLUGIN])
-    def test_first_parent_decides_when_two_disagree(
-        self, tmp_path: Path, config: str
-    ) -> None:
-        code = """\
-class Optional(ValueObject):
-    size: int = 1
-
-
-class Required(ValueObject):
-    size: int
-
-
-class OptionalFirst(Optional, Required):
-    pass
-
-
-class RequiredFirst(Required, Optional):
-    pass
-
-
-OptionalFirst()
-RequiredFirst()
-"""
-        assert _check(tmp_path, config, code) == [
-            'Missing named argument "size" for "RequiredFirst"  [call-arg]'
-        ]
-
-    @pytest.mark.parametrize("config", [_NO_PLUGIN, _PLUGIN])
-    def test_diamond_takes_the_first_parent(self, tmp_path: Path, config: str) -> None:
-        code = """\
-class Root(ValueObject):
-    name: str
-
-
-class Same(Root):
-    pass
-
-
-class Defaulted(Root):
-    name: str = "a"
-
-
-class SameFirst(Same, Defaulted):
-    pass
-
-
-class DefaultedFirst(Defaulted, Same):
-    pass
-
-
-DefaultedFirst()
-SameFirst()
-"""
-        assert _check(tmp_path, config, code) == [
-            'Missing named argument "name" for "SameFirst"  [call-arg]'
+    def test_nearest_declaration_decides(self, config: str) -> None:
+        path = _EXT_DIR / "fixtures" / "class_form_inherited_required.py"
+        assert _call_errors(path, config) == [
+            'Missing named argument "name" for "Titled"  [call-arg]',
+            'Missing named argument "size" for "RequiredSizeFirst"  [call-arg]',
+            'Missing named argument "name" for "SameFirst"  [call-arg]',
         ]
 
     def test_diamond_matches_the_running_program(self) -> None:
@@ -259,111 +170,40 @@ SameFirst()
         assert DefaultedFirst.model_fields["name"].is_required() is False
 
     @pytest.mark.parametrize("config", [_NO_PLUGIN, _PLUGIN])
-    def test_parent_read_from_the_mypy_cache(self, tmp_path: Path, config: str) -> None:
+    def test_parent_read_from_the_mypy_cache(
+        self, tmp_path: Path, config: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         package = tmp_path / "cached_shop"
-        package.mkdir()
-        (package / "__init__.py").write_text("")
-        (package / "base.py").write_text(
-            "from protean import ValueObject\n\n\n"
-            "class Named(ValueObject):\n    name: str\n    size: int = 1\n"
+        shutil.copytree(
+            _EXT_DIR / "fixtures" / "cached_shop",
+            package,
+            ignore=shutil.ignore_patterns("__pycache__"),
         )
         child = package / "child.py"
-        code = (
-            "from cached_shop.base import Named\n\n\n"
-            "class Titled(Named):\n    title: str\n\n\n"
-            'Titled(name="a", title="b")\n'
-            'Titled(title="b")\n'
-        )
         flags = ("--cache-dir", str(tmp_path / "cache"))
-        expected = {9: 'Missing named argument "name" for "Titled"  [call-arg]'}
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setenv("MYPYPATH", str(tmp_path))
-            child.write_text(code)
-            assert _missing(child, config, *flags) == expected
-            # The edit makes mypy recheck this file and load the parent from its cache.
-            child.write_text(code + "# edited\n")
-            assert _missing(child, config, *flags) == expected
+        expected = ['Missing named argument "name" for "Titled"  [call-arg]']
+        monkeypatch.setenv("MYPYPATH", str(tmp_path))
+        assert _call_errors(child, config, *flags) == expected
+        # The edit makes mypy recheck this file and load the parent from its cache.
+        with child.open("a") as source:
+            source.write("# edited\n")
+        assert _call_errors(child, config, *flags) == expected
 
 
 class TestKeywordsTheTwoMypyRunsTreatDifferently:
-    def test_added_id_is_a_keyword_only_with_the_plugin(self, tmp_path: Path) -> None:
-        code = """\
-class Order(Aggregate):
-    name: str
-
-
-Order(name="a", id="1")
-"""
-        assert _check(tmp_path, _PLUGIN, code) == []
-        assert _check(tmp_path, _NO_PLUGIN, code) == [
+    def test_added_id_is_a_keyword_only_with_the_plugin(self) -> None:
+        path = _EXT_DIR / "fixtures" / "class_form_added_id.py"
+        assert _call_errors(path, _PLUGIN) == []
+        assert _call_errors(path, _NO_PLUGIN) == [
             'Unexpected keyword argument "id" for "Order"  [call-arg]'
         ]
 
-    def test_decorated_class_keeps_optional_keywords(self, tmp_path: Path) -> None:
-        code = """\
-@domain.aggregate
-class Order:
-    name: str
-
-
-@domain.aggregate
-class Audited(Order):
-    note: str = field(max_length=5)
-
-
-class Sized(Order):
-    size: int
-
-
-Order()
-Audited()
-Sized()
-"""
-        assert _check(tmp_path, _PLUGIN, code) == [
-            'Missing named argument "size" for "Sized"  [call-arg]'
+    def test_plugin_keeps_decorated_and_old_form_keywords_optional(self) -> None:
+        path = _EXT_DIR / "fixtures" / "class_form_optional_keywords.py"
+        assert _call_errors(path, _PLUGIN) == [
+            'Missing named argument "size" for "Sized"  [call-arg]',
+            'Missing named argument "size" for "OldForm"  [call-arg]',
         ]
-
-    def test_old_form_field_stays_an_optional_keyword(self, tmp_path: Path) -> None:
-        code = """\
-class Order(Aggregate):
-    name: str = String(required=True)
-    note = String(required=True)
-    size: int
-
-
-Order(size=1)
-Order()
-"""
-        assert _check(tmp_path, _PLUGIN, code) == [
-            'Missing named argument "size" for "Order"  [call-arg]'
-        ]
-
-    def test_overriding_a_required_field_with_an_old_form_makes_it_optional(
-        self, tmp_path: Path
-    ) -> None:
-        code = """\
-class Order(Aggregate):
-    name: str
-
-
-class Titled(Order):
-    name: str = String(required=True)
-
-
-Titled()
-"""
-        assert _check(tmp_path, _PLUGIN, code) == []
-
-    def test_last_declaration_of_a_name_decides(self, tmp_path: Path) -> None:
-        code = """\
-class Order(ValueObject):
-    name: str
-    name = "a"
-
-
-Order()
-"""
-        assert _check(tmp_path, _PLUGIN, code) == []
 
 
 class TestDataclassTransform:

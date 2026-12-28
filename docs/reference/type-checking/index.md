@@ -179,8 +179,10 @@ In the class form, two kinds of field are required keywords:
 Every other keyword is optional, including the added `id` and each field
 declared with a factory such as `String(required=True)`. A subclass keeps the
 required keywords of its parent, unless it redeclares the field. With two
-parents, the first parent that has the field decides. On a class with an element
-decorator, every keyword is optional.
+parents, the first parent that has the field decides.
+
+On a class with an element decorator, every keyword of the `__init__` that the
+plugin builds is optional. The plugin builds no `__init__` for a process manager.
 
 The `__init__` leaves out a field
 declared with `field(init=False)`, so mypy reports a call that passes it. A
