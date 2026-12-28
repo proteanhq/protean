@@ -402,8 +402,9 @@ class Domain:
         self._pending_init: list[type] = []
 
         # The child entities that hold every link their parents' fields give
-        # them. Registering an aggregate or an entity empties the set, because
-        # its fields can add a link to any child in its cluster.
+        # them. An aggregate or an entity that the application registers empties
+        # the set, because its fields can add a link to any child in its
+        # cluster. The classes Protean registers itself leave the set as it is.
         self._wired_entities: set[type] = set()
 
         # The classes that a later class of the same element type and
