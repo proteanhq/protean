@@ -18,6 +18,7 @@ TEXT = "1900-01-01T10:00:00+05:53:28"
 SPACED_TEXT = "1900-01-01 10:00:00+05:53:28"
 COMPACT_TEXT = "19000101T100000+055328"
 IN_UTC = datetime(1900, 1, 1, 4, 6, 32, tzinfo=UTC)
+UTC_TEXT = "1900-01-01T04:06:32+00:00"
 
 
 class Sightings(ValueObject):
@@ -260,11 +261,11 @@ class TestProjectedFields:
     def test_value_object_from_entity_reads_the_text(self):
         [seen] = value_object_from_entity(FactVenue)(seen=[TEXT]).seen
 
-        assert seen == D
-        assert seen.utcoffset() == OFFSET
+        assert seen == IN_UTC
+        assert seen.utcoffset() == timedelta(0)
 
     @pytest.mark.parametrize("kind", ["fact_event", "value_object"])
-    def test_projected_datetime_fields_rebuild_with_their_offset(self, kind):
+    def test_projected_datetime_fields_rebuild_in_utc(self, kind):
         projected_cls = _projected_class(kind)
         names = ("at", "moments", "checked_at", "opened_at")
         projected = projected_cls(
@@ -274,17 +275,22 @@ class TestProjectedFields:
 
         rebuilt = projected_cls(id="venue-1", **{name: data[name] for name in names})
 
-        assert [data[name] for name in names] == [TEXT, [TEXT], TEXT, TEXT]
+        assert [data[name] for name in names] == [
+            UTC_TEXT,
+            [UTC_TEXT],
+            UTC_TEXT,
+            UTC_TEXT,
+        ]
         assert rebuilt.at == D
         assert rebuilt.moments == [D]
         assert rebuilt.checked_at == D
         assert rebuilt.opened_at == D
         for value in (rebuilt.at, *rebuilt.moments, rebuilt.checked_at):
-            assert value.utcoffset() == OFFSET
-        assert rebuilt.opened_at.utcoffset() == OFFSET
+            assert value.utcoffset() == timedelta(0)
+        assert rebuilt.opened_at.utcoffset() == timedelta(0)
 
     @pytest.mark.parametrize("kind", ["fact_event", "value_object"])
-    def test_projected_containers_rebuild_with_their_offset(self, kind):
+    def test_projected_containers_rebuild_in_utc(self, kind):
         projected_cls = _projected_class(kind)
         values = {
             "maybe_moments": [D, None],
@@ -305,4 +311,4 @@ class TestProjectedFields:
             rebuilt.named["a"],
             rebuilt.maybe_named["a"],
         ):
-            assert value.utcoffset() == OFFSET
+            assert value.utcoffset() == timedelta(0)

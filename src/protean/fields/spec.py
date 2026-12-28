@@ -755,15 +755,17 @@ def _parse_utc_datetime(v: Any) -> Any:
     first. A string that does not parse is returned unchanged, and the type
     check reports it.
     """
+    return _utc_datetime(_parse_datetime(v))
+
+
+def _parse_datetime(v: Any) -> Any:
+    """Return the datetime that a string spells, with its offset or lack of one.
+
+    Any other value, and a string that does not parse, is returned unchanged.
+    """
     # Pydantic refuses a UTC offset with seconds in text, and ``isoformat()``
     # writes one.
-    v = _read_isoformat(v)
-    if isinstance(v, str):
-        try:
-            v = _DATETIME_ADAPTER.validate_python(v)
-        except PydanticValidationError:
-            return v
-    return _utc_datetime(v)
+    return _read_text(_DATETIME_ADAPTER, _read_isoformat(v))
 
 
 def _parse_utc_datetime_each(v: Any) -> Any:
@@ -5891,7 +5893,9 @@ _CHOICE_READERS: dict[type, _ChoiceReader] = {
     decimal.Decimal: functools.partial(
         _read_text_unless_strict, TypeAdapter(decimal.Decimal)
     ),
-    _dt.datetime: functools.partial(_read_on_any_model, _parse_utc_datetime),
+    # A choice keeps its offset or lack of one. ``_datetime_validators`` adds the
+    # conversion of a field that follows the UTC rule.
+    _dt.datetime: functools.partial(_read_on_any_model, _parse_datetime),
     # A strict model also reads UUID text, because a store returns the text.
     UUID: functools.partial(
         _read_on_any_model, functools.partial(_read_text, TypeAdapter(UUID))

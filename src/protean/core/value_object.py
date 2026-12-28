@@ -77,6 +77,7 @@ from protean.fields.spec import (
     time_role_fields,
 )
 from protean.fields.tracked import freeze_fields
+from protean.fields.utc_datetime import utc_validators
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import (
     DomainObjects,
@@ -1038,42 +1039,7 @@ def _project_resolved_field(
     if value.field_kind == "custom":
         annotations[key], namespace[key] = custom_field_declaration(finfo)
         return
-    # The copy class builds no field spec, so it takes the source's
-    # ``min_length``, the item floor of a mixin field and the text and time
-    # readers here. Without the text readers, the base64 text of the source's
-    # ``to_dict()`` reads as UTF-8 bytes, Pydantic refuses datetime text with
-    # seconds in the offset, and the ``Literal`` of a ``choices`` field refuses
-    # the text of a choice, and the value of a member whose Enum subclasses neither
-    # ``int`` nor ``str``. The copy takes the time reader only from a source that
-    # has it, because a bare annotation on a plain mixin accepts an aware ``time``.
-    metadata: list[Any] = []
-    if item_floor := _item_floor(finfo):
-        metadata.append(item_floor)
-    if value.min_length is not None:
-        metadata.append(PydanticField(min_length=value.min_length))
-    if base64_reader := _base64_reader(finfo.annotation):
-        metadata.append(BeforeValidator(base64_reader))
-    if isoformat_reader := _isoformat_reader(finfo.annotation):
-        metadata.append(BeforeValidator(isoformat_reader))
-    # The source's ``Status`` field has no such reader. A list of ``Status`` items
-    # has one only for UTC-aware datetimes. The ``datetime`` reader would make a
-    # naive value UTC-aware, and it would match no naive choice.
-    spec: FieldSpec | None = (
-        value.spec
-        if isinstance(value, ComputedField)
-        else getattr(entity_cls, "__protean_field_meta__", {}).get(key)
-    )
-    refuses_text = value.field_kind == "status" or (
-        spec is not None and _status_items_refuse_text(spec)
-    )
-    if not refuses_text and (literal_reader := _literal_reader(finfo.annotation)):
-        metadata.append(BeforeValidator(literal_reader))
-    if time_validator := naive_time_validator(finfo):
-        metadata.append(time_validator)
-    # Without the converter, Pydantic refuses a plain class and checks a dataclass
-    # by its own fields. A field that accepts ``None`` and a list, set or dict
-    # field carry the converter in the annotation.
-    metadata.extend(item for item in finfo.metadata if isinstance(item, Conversion))
+    metadata = _copied_metadata(entity_cls, key, value, finfo)
     annotations[key] = (
         Annotated[finfo.annotation, *metadata] if metadata else finfo.annotation
     )
@@ -1087,6 +1053,64 @@ def _project_resolved_field(
             default_factory=finfo.default_factory,
             json_schema_extra=_copied_marker(value),
         )
+
+
+def _copied_metadata(
+    entity_cls: type[Any], key: str, value: ResolvedField, finfo: FieldInfo
+) -> list[Any]:
+    """Return the constraints, readers and converters that the copy of ``value`` takes from it."""
+    # The copy class builds no field spec, so it takes the source's
+    # ``min_length``, the item floor of a mixin field and the readers here.
+    metadata: list[Any] = []
+    if item_floor := _item_floor(finfo):
+        metadata.append(item_floor)
+    if value.min_length is not None:
+        metadata.append(PydanticField(min_length=value.min_length))
+    metadata.extend(_copied_readers(entity_cls, key, value, finfo))
+    # Without the converter, Pydantic refuses a plain class and checks a dataclass
+    # by its own fields. A field that accepts ``None`` and a list, set or dict
+    # field carry the converter in the annotation.
+    metadata.extend(item for item in finfo.metadata if isinstance(item, Conversion))
+    return metadata
+
+
+def _copied_readers(
+    entity_cls: type[Any], key: str, value: ResolvedField, finfo: FieldInfo
+) -> list[Any]:
+    """Return the text readers, UTC validators and time reader that the copy of ``value`` takes."""
+    # Without the text readers, the base64 text of the source's ``to_dict()``
+    # reads as UTF-8 bytes, Pydantic refuses datetime text with seconds in the
+    # offset, and the ``Literal`` of a ``choices`` field refuses the text of a
+    # choice, and the value of a member whose Enum subclasses neither ``int`` nor
+    # ``str``. The copy takes the UTC validators and the time reader only from a
+    # source that has them, because a bare annotation on a plain mixin keeps a
+    # ``datetime`` as given and accepts an aware ``time``.
+    readers: list[Any] = []
+    if base64_reader := _base64_reader(finfo.annotation):
+        readers.append(BeforeValidator(base64_reader))
+    if utc := utc_validators(finfo):
+        readers.extend(utc)
+    elif isoformat_reader := _isoformat_reader(finfo.annotation):
+        readers.append(BeforeValidator(isoformat_reader))
+    if not _refuses_choice_text(entity_cls, key, value) and (
+        literal_reader := _literal_reader(finfo.annotation)
+    ):
+        readers.append(BeforeValidator(literal_reader))
+    if time_validator := naive_time_validator(finfo):
+        readers.append(time_validator)
+    return readers
+
+
+def _refuses_choice_text(entity_cls: type[Any], key: str, value: ResolvedField) -> bool:
+    """Return whether ``value`` is a ``Status`` field, or a list of ``Status`` items that takes no text for a value that is no ``str``."""
+    if value.field_kind == "status":
+        return True
+    spec: FieldSpec | None = (
+        value.spec
+        if isinstance(value, ComputedField)
+        else getattr(entity_cls, "__protean_field_meta__", {}).get(key)
+    )
+    return spec is not None and _status_items_refuse_text(spec)
 
 
 def _copied_marker(source: ResolvedField) -> dict[str, Any] | None:

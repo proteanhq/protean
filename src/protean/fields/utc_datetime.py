@@ -1,4 +1,4 @@
-"""The UTC rule of a collection field with ``datetime`` items, applied to filter and update values."""
+"""The UTC rule of a field that holds ``datetime`` values, applied to filter and update values and to a projected copy of the field."""
 
 import functools
 import typing
@@ -7,12 +7,27 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
-from pydantic import AfterValidator
+from pydantic import AfterValidator, BeforeValidator
+from pydantic.fields import FieldInfo
 
 from protean.exceptions import ValidationError
 from protean.fields.resolved import ResolvedField, _sole_member
-from protean.fields.spec import _parse_utc_datetime
+from protean.fields.spec import (
+    _merge_equal_instants,
+    _parse_utc_datetime,
+    _parse_utc_datetime_each,
+)
 from protean.utils import _utc_datetime, _utc_datetime_each
+
+
+def utc_validators(finfo: FieldInfo) -> list[BeforeValidator | AfterValidator]:
+    """Return the validators in the field's metadata that read each ``datetime`` as UTC, in their order."""
+    return [
+        entry
+        for entry in finfo.metadata
+        if (isinstance(entry, BeforeValidator) and _is_utc_reader(entry.func))
+        or (isinstance(entry, AfterValidator) and _is_utc_converter(entry.func))
+    ]
 
 
 def utc_collection_value(field_obj: Any, name: str, value: Any) -> Any:
@@ -59,13 +74,27 @@ def _converts_items(source: ResolvedField) -> bool:
     )
 
 
+def _is_utc_reader(func: Any) -> bool:
+    func = _unwrapped(func)
+    return (
+        func is _parse_utc_datetime
+        or func is _parse_utc_datetime_each
+        or func is _merge_equal_instants
+    )
+
+
 def _is_utc_converter(func: Any) -> bool:
-    # ``_datetime_reader`` wraps ``_utc_datetime`` once for each collection
-    # around the ``datetime``. A list with no ``None`` items holds
-    # ``_utc_datetime_each`` unwrapped.
+    func = _unwrapped(func)
+    return func is _utc_datetime or func is _utc_datetime_each
+
+
+def _unwrapped(func: Any) -> Any:
+    # ``_datetime_reader`` wraps the function once for each collection around
+    # the ``datetime``. A list with no ``None`` items holds the ``_each``
+    # function unwrapped.
     while isinstance(func, functools.partial) and func.args:
         func = func.args[0]
-    return func is _utc_datetime or func is _utc_datetime_each
+    return func
 
 
 def _in_utc(value: Any) -> Any:
