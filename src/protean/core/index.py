@@ -458,8 +458,9 @@ def _held_dict(field_obj: Any, seen: frozenset[type] = frozenset()) -> str | Non
     """Return text for the dict that the column of ``field_obj`` holds, or ``None``.
 
     A value object nested in another one is stored in one JSON column, so a
-    dict at any depth inside it counts. ``seen`` holds the value object classes
-    already entered, because a value object can embed itself.
+    dict field of any value object on the way down counts. A dict inside a list
+    does not. ``seen`` holds the value object classes already entered, because a
+    value object can embed itself.
     """
     if is_dict_field(field_obj):
         return "a dict field"

@@ -237,15 +237,16 @@ register an event-sourced aggregate with such a field. For a field on one of its
 entities, `domain.init()` raises the error.
 
 A concrete aggregate, entity or projection cannot declare `unique=True` on a
-field that can hold a dict. `domain.init()` raises `IncorrectUsageError` for such
-a field, and for an [`Index`](../domain-elements/indexes.md) with `unique=True`
-that names one as a key. An index key that names a nested value object raises the
-same error when the value object holds a dict at any depth, because Protean
-stores a nested value object in one JSON column. The error is the same on every
-database, the memory database included. The column that Protean creates for a dict cannot enforce
-uniqueness by the dict's value on any SQL database. SQLite, for example, compares
-the stored JSON text, so it accepts a second dict with the same keys in another
-order.
+field that can hold a dict. `domain.init()` raises `IncorrectUsageError` for
+such a field, and for an [`Index`](../domain-elements/indexes.md) with
+`unique=True` that names one as a key. An index key that names a nested value
+object raises the same error when a field of that value object, or of a value
+object nested in it, can hold a dict. Protean stores a nested value object in
+one JSON column. The error is the same on every database, the memory database
+included. The rule does not cover a list, so a list of dicts or of value objects
+passes. The column that Protean creates for a dict cannot enforce uniqueness by
+the dict's value on any SQL database. SQLite, for example, compares the stored
+JSON text, so it accepts a second dict with the same keys in another order.
 
 Hold the keys that must be unique in a value object with required fields. Declare
 the value object field on the aggregate, entity or projection itself with

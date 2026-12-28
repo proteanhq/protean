@@ -318,6 +318,27 @@ class TestAFieldOutsideTheRule:
 
         assert test_domain.repository_for(Shop) is not None
 
+    def test_a_unique_index_on_a_nested_value_object_with_a_list_of_dicts(
+        self, test_domain
+    ):
+        class Leaf(ValueObject):
+            tags: dict[str, int] | None = None
+
+        class Geo(ValueObject):
+            leaves: list[Leaf]
+            rows: list[dict[str, Any]]
+
+        class Ship(ValueObject):
+            place: Geo
+
+        class Shop(Aggregate, indexes=[Index("ship__place", unique=True)]):
+            ship: Ship
+
+        for element in (Leaf, Geo, Ship, Shop):
+            test_domain.register(element)
+
+        assert test_domain.check(traverse=False)["errors"] == []
+
     @pytest.mark.parametrize("unique", [True, False])
     def test_an_index_on_a_nested_value_object(self, test_domain, unique):
         class Geo(ValueObject):
