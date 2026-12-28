@@ -539,7 +539,24 @@ class TestFixes:
     def test_increment(self, tmp_path):
         root = copy(tmp_path, "increments.py")
         unique = "`field(default_factory=..., unique=True)`"
+        either = "`field(identifier=True, default_factory=...)` when `identifier` is true, or"
         for text, form in [
+            (
+                "maybe_key = A(identifier=KEYED, increment=True)",
+                f"{either} {unique} when it is false, by hand",
+            ),
+            (
+                'quoted_maybe: "A(identifier=KEYED, increment=True)"',
+                f"{either} {unique} when it is false, by hand",
+            ),
+            (
+                "maybe_line = A(identifier=KEYED, increment=True)",
+                f"{either} `field(default_factory=...)` when it is false, by hand",
+            ),
+            (
+                "never_key = A(identifier=False, increment=True)",
+                f"Write {unique} by hand",
+            ),
             ("number = A(increment=True)", unique),
             (
                 "key = A(identifier=True, increment=True)",

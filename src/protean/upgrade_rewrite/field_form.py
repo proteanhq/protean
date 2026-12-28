@@ -1744,16 +1744,18 @@ def _increment_fix(
 ) -> str:
     """Return the fix for a field whose value the database assigned."""
     flag = (bound_arguments(site.kind, site.call) or {}).get("identifier")
-    if flag is not None and not is_false(flag):
-        form = "field(identifier=True, default_factory=...)"
-    elif site.owner is not None and classes.refuses_unique(
+    refused = site.owner is not None and classes.refuses_unique(
         ClassRef(module, site.owner)
-    ):
-        form = "field(default_factory=...)"
-    else:
-        form = "field(default_factory=..., unique=True)"
+    )
+    unique = "" if refused else ", unique=True"
+    key = "`field(identifier=True, default_factory=...)`"
+    form = f"`field(default_factory=...{unique})`"
+    if isinstance(flag, ast.Constant) and flag.value is True:
+        form = key
+    elif flag is not None and not is_false(flag):
+        form = f"{key} when `identifier` is true, or {form} when it is false,"
     place = "by hand" if site.owner else "on each class that declares the field"
-    return f"Left unchanged: the new form has no `increment`, because no database assigns a field's value. Write `{form}` {place}, with a function that returns the next number. The `increment` entry of the migration guide gives the DDL step for each database. {guide('autoincrementtrue-is-removed')}"
+    return f"Left unchanged: the new form has no `increment`, because no database assigns a field's value. Write {form} {place}, with a function that returns the next number. The `increment` entry of the migration guide gives the DDL step for each database. {guide('autoincrementtrue-is-removed')}"
 
 
 def _shared_type_reason(kind: str) -> str:
