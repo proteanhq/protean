@@ -35,10 +35,7 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields import HasMany, HasOne, Reference, ValueObject
-from protean.fields.legal_types import (
-    check_annotations_beside,
-    refuse_association_field,
-)
+from protean.fields.legal_types import refuse_association_field
 from protean.fields.resolved import (
     ResolvedField,
     generated_identity_overflow,
@@ -49,6 +46,7 @@ from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
     adopt_mixin_declarations,
+    check_annotations_beside,
     deferred_fields,
     fill_time_roles,
     is_rebuilding,
@@ -253,6 +251,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         own_annots = inspect.get_annotations(cls)
         namespace = vars(cls)
         to_remove: list[str] = []
+        beside: list[str] = []
         for name, value in list(own_annots.items()):
             if isinstance(value, ValueObject):
                 refuse_field_call_on_descriptor(name, value, namespace.get(name))
@@ -260,8 +259,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
                 value.__set_name__(cls, name)
                 to_remove.append(name)
             elif isinstance(namespace.get(name), ValueObject):
-                check_annotations_beside(cls, own_annots, [name])
+                beside.append(name)
                 to_remove.append(name)
+        check_annotations_beside(cls, own_annots, beside)
         if to_remove:
             annots = dict(own_annots)
             for name in to_remove:

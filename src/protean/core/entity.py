@@ -69,7 +69,6 @@ from protean.fields.child import (
     same_target,
 )
 from protean.fields.embedded import embedded_value_object_cls, is_flattened_name
-from protean.fields.legal_types import check_annotations_beside
 from protean.fields.resolved import (
     ResolvedField,
     generated_identity_overflow,
@@ -82,6 +81,7 @@ from protean.fields.spec import (
     _FieldDeclaration,
     _split_optional,
     adopt_mixin_declarations,
+    check_annotations_beside,
     deferred_fields,
     field,
     field_text,
@@ -723,6 +723,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         own_annots: dict[str, Any] = inspect.get_annotations(cls)
         namespace = vars(cls)
         to_remove: list[str] = []
+        beside: list[str] = []
         for name, value in list(own_annots.items()):
             if isinstance(value, _DESCRIPTOR_TYPES):
                 refuse_field_call_on_descriptor(name, value, namespace.get(name))
@@ -735,8 +736,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 # checker the field's type, such as ``order: Order | None =
                 # Reference(Order)``.
                 if isinstance(namespace.get(name), ValueObject):
-                    check_annotations_beside(cls, own_annots, [name])
+                    beside.append(name)
                 to_remove.append(name)
+        check_annotations_beside(cls, own_annots, beside)
         if to_remove:
             annots = dict(own_annots)
             for name in to_remove:

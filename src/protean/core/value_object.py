@@ -33,10 +33,7 @@ from protean.fields.conversion import Conversion
 from protean.fields.embedded import ValueObject as ValueObjectDescriptor
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.embedded import _DescriptorRefusesDict
-from protean.fields.legal_types import (
-    check_annotations_beside,
-    refuse_association_field,
-)
+from protean.fields.legal_types import refuse_association_field
 from protean.fields.naive_time import naive_time_validator
 from protean.fields.resolved import (
     ResolvedField,
@@ -52,6 +49,7 @@ from protean.fields.spec import (
     _literal_reader,
     _status_items_refuse_text,
     adopt_mixin_declarations,
+    check_annotations_beside,
     fill_time_roles,
     is_rebuilding,
     is_rebuilding_instance,

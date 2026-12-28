@@ -34,15 +34,13 @@ from protean.exceptions import (
 from protean.fields.base import FieldBase
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.embedded import _DescriptorRefusesDict
-from protean.fields.legal_types import (
-    check_annotations_beside,
-    refuse_association_field,
-)
+from protean.fields.legal_types import refuse_association_field
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
     adopt_mixin_declarations,
+    check_annotations_beside,
     field,
     rebuilding,
     refuse_field_call_on_descriptor,

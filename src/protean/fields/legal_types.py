@@ -19,7 +19,7 @@ import re
 import types
 import typing
 import uuid
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection
 from enum import Enum
 from typing import (
     Annotated,
@@ -260,9 +260,7 @@ def check_element_reference(owner: str, kind: Any, name: str, annotation: Any) -
         IncorrectUsageError: The annotation names a refused class. The
             message names the class, the field and the form to write.
     """
-    if _is_class_variable(annotation):
-        return
-    for found in _element_classes(annotation, ()):
+    for found in named_elements(annotation):
         subject = f"names the {_kind_word(found)} `{found.__name__}`"
         is_aggregate = getattr(found, "element_type", None) == DomainObjects.AGGREGATE
         if is_aggregate and (
@@ -275,21 +273,9 @@ def check_element_reference(owner: str, kind: Any, name: str, annotation: Any) -
             raise IncorrectUsageError(_value_object_message(owner, kind, name, subject))
 
 
-def check_annotations_beside(
-    cls: type, annotations: Mapping[str, Any], names: Iterable[str]
-) -> None:
-    """Raise when the annotation written beside a field function, such as ``item: Item | None = ValueObject(Address)``, names an entity or aggregate ``cls`` cannot hold.
-
-    ``names`` lists the fields that a field function declares. A name with no
-    entry in ``annotations`` has no annotation to check.
-
-    Raises:
-        IncorrectUsageError: As ``check_element_reference`` raises.
-    """
-    kind = getattr(cls, "element_type", None)
-    for name in names:
-        if name in annotations:
-            check_element_reference(cls.__name__, kind, name, annotations[name])
+def named_elements(annotation: Any) -> list[type]:
+    """Return each entity or aggregate class that ``annotation`` names, in the order written, or none for a ``ClassVar``."""
+    return [] if _is_class_variable(annotation) else _element_classes(annotation, ())
 
 
 def refuse_association_field(owner: str, kind: Any, name: str, value: Any) -> None:
