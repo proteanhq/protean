@@ -863,6 +863,13 @@ class TestAFieldNamedElementType:
             class Book(base):
                 element_type = String()
 
+    @pytest.mark.parametrize("make_field", [String, field])
+    def test_a_field_under_a_class_variable_annotation_raises(self, make_field):
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(Aggregate):
+                element_type: ClassVar = make_field()
+
     def test_a_quoted_annotation_that_does_not_resolve_raises(self):
         with pytest.raises(IncorrectUsageError, match=self.in_body):
 

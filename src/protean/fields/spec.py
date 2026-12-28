@@ -4296,8 +4296,8 @@ def _hide_mixin_values(
 def refuse_reserved_field_name(cls: type) -> None:
     """Refuse a field named ``element_type`` that ``cls`` or a class in its MRO declares.
 
-    ``cls.element_type`` holds the element's kind. A ``ClassVar`` and a plain
-    value with no annotation declare no field, so they pass.
+    ``cls.element_type`` holds the element's kind. A value that is not a field
+    passes when the name has a ``ClassVar`` annotation or none.
 
     Raises:
         IncorrectUsageError: ``cls`` or a base declares the field.
