@@ -312,8 +312,14 @@ nothing for it.
 
 The save also deletes the entities enclosed in a removed entity, at every
 depth. This holds for an entity removed from a `HasMany`, and for a `HasOne`
-entity set to `None` or replaced. It skips an entity that
-[another parent has already saved](#entities-saved-under-another-parent). The save deletes each row after the rows enclosed in it.
+entity set to `None` or replaced. The save deletes each row after the rows enclosed
+in it.
+
+The save keeps an enclosed entity that
+[another parent has already saved](#entities-saved-under-another-parent). It also
+keeps a stored enclosed entity that you assign to the `HasOne` field that held the
+removed entity. The entities enclosed in a kept entity stay with it.
+
 An entity removed from one field of its parent and added to another field
 keeps its row and the entities enclosed in it.
 

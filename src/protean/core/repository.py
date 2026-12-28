@@ -562,7 +562,7 @@ def _sync_has_many(
         repo._persist_child(child_cls, item)
 
     for item in cache.removed.values():
-        if not _saved_under_another_parent(entity, field, item):
+        if not _stored_outside_field(entity, field, item):
             _remove_with_descendants(repo, child_cls, item, rows)
 
     for item in cache.updated.values():
@@ -723,7 +723,7 @@ def _sync_has_one(
         cache = HasOneChanges()
 
     replaced = cache.old_value
-    if replaced is not None and _saved_under_another_parent(entity, field, replaced):
+    if replaced is not None and _stored_outside_field(entity, field, replaced):
         replaced = None
 
     item = getattr(entity, field_name)
@@ -780,12 +780,10 @@ def _sync_has_one_change(
         _remove_with_descendants(repo, child_cls, replaced, rows)
 
 
-def _saved_under_another_parent(
-    entity: Any, field: HasMany | HasOne, child: Any
-) -> bool:
-    """Return whether ``child`` is stored under another parent and unchanged since that save.
+def _stored_outside_field(entity: Any, field: HasMany | HasOne, child: Any) -> bool:
+    """Return whether ``child`` is stored, unchanged, and not linked to ``entity`` by ``field``.
 
-    ``child`` left ``field`` of ``entity``.
+    A child with no attribute for the link counts as linked.
     """
     # A changed child can have a new link that no save has written, or a later edit.
     # The caller deletes its row, and the next save of its new parent inserts it.
@@ -901,8 +899,8 @@ def _remove_with_descendants(
 def _descendants_of(entity: Any) -> Iterator[tuple[type[Any], Any]]:
     """Yield ``(class, child)`` for each child of ``entity``, current or removed.
 
-    A child stored under another parent and unchanged since that save is left out. A
-    child held in both the field and the temp cache is yielded twice.
+    A stored, unchanged child that its field does not link to ``entity`` is left out.
+    A child held in both the field and the temp cache is yielded twice.
     """
     for field_name, field in association_fields(entity).items():
         # ``HasOne`` and ``HasMany`` are the only association fields.
@@ -910,9 +908,7 @@ def _descendants_of(entity: Any) -> Iterator[tuple[type[Any], Any]]:
         # Associations resolve ``to_cls`` to a class when the domain initializes.
         child_cls = cast("type[Any]", field.to_cls)
         for child in _children_in_field(entity, field_name, field):
-            if child is not None and not _saved_under_another_parent(
-                entity, field, child
-            ):
+            if child is not None and not _stored_outside_field(entity, field, child):
                 yield child_cls, child
 
 

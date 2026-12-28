@@ -627,6 +627,18 @@ class TestPromotionOfAnEnclosedChild:
         top = _load(tree).top
         assert (top.name, top.inner.name) == ("b", "c")
 
+    def test_enclosed_child_assigned_directly_replaces_its_parent(self):
+        tree = Tree(top=Node(name="a", inner=Node(name="b", inner=Node(name="c"))))
+        _save(tree)
+        tree = _load(tree)
+        tree.top = tree.top.inner
+
+        _save(tree)
+
+        assert _stored(Node, "name") == ["b", "c"]
+        top = _load(tree).top
+        assert (top.name, top.inner.name) == ("b", "c")
+
     @pytest.mark.transactional
     def test_retry_after_a_rollback_stores_the_promoted_child(self):
         tree = self._promoted()
