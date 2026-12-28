@@ -222,6 +222,12 @@ element class. An element that inherits the field can lose the rule when a plain
 mixin gives the same name a plain value, such as `at = datetime(2026, 1, 1)`.
 Remove the value from the mixin to keep the rule.
 
+A `Status` field whose Enum has `datetime` values keeps each value as the Enum
+declares it. So does a `List()` field whose `content_type` is a `Literal` of
+`datetime` values with `| None`. A fact event class and a value object class from
+`value_object_from_entity()` skip the rule for
+[most of their fields](../migration/v0-19.md#datetime-fields-hold-utc-aware-values).
+
 Compare a field that follows the rule with an aware value, such as
 `datetime.now(UTC)`: Python raises `TypeError` when `<` compares a naive
 `datetime` with an aware one.

@@ -1089,13 +1089,33 @@ def _datetime_validators(spec: FieldSpec) -> list[Any]:
         # element type and expect a plain ``datetime``.
         validators.append(BeforeValidator(_parse_utc_datetime_each))
         validators.append(AfterValidator(_utc_datetime_each))
-    elif (
-        parse := _text_reader(spec.python_type, _dt.datetime, _parse_utc_datetime)
-    ) and (convert := _text_reader(spec.python_type, _dt.datetime, _utc_datetime)):
-        # A ``set``, a ``dict`` or a ``list[datetime | None]``.
+    elif (parse := _datetime_reader(spec.python_type, _parse_utc_datetime)) and (
+        convert := _datetime_reader(spec.python_type, _utc_datetime)
+    ):
+        # A ``set``, a ``dict``, a ``list[datetime | None]``, or a ``List()`` of these.
         validators.append(BeforeValidator(parse))
         validators.append(AfterValidator(convert))
+        min_length = _effective_min_length(spec)
+        if min_length is not None and _is_set_type(spec.python_type):
+            validators.append(
+                AfterValidator(functools.partial(_check_set_length, min_length))
+            )
     return validators
+
+
+def _is_set_type(python_type: Any) -> bool:
+    return get_origin(_split_optional(python_type)[0]) is set
+
+
+def _check_set_length(min_length: int, v: Any) -> Any:
+    # Pydantic counts the items before the conversion to UTC, which can make two
+    # of them equal. The row would then save and fail to load.
+    if isinstance(v, set) and len(v) < min_length:
+        raise PydanticKnownError(
+            "too_short",
+            {"field_type": "Set", "min_length": min_length, "actual_length": len(v)},
+        )
+    return v
 
 
 def _sanitize_after_validator(spec: FieldSpec) -> AfterValidator | None:
@@ -5745,6 +5765,20 @@ def _text_reader(
     return _container_reader(
         tp, lambda item: read if _split_optional(item)[0] is value_type else None
     )
+
+
+def _datetime_reader(
+    python_type: Any, read: Callable[[Any], Any]
+) -> Callable[[Any], Any] | None:
+    """Return ``read`` in the form that fits where ``python_type`` holds ``datetime``, at any depth.
+
+    The collections are ``list``, ``set`` and ``dict``, each with or without
+    ``| None``. A type that does not hold ``datetime`` gives ``None``.
+    """
+    tp = _split_optional(python_type)[0]
+    if tp is _dt.datetime:
+        return read
+    return _container_reader(tp, lambda item: _datetime_reader(item, read))
 
 
 def _container_reader(

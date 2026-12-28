@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from protean import Aggregate
-from protean.fields import DateTime
+from protean.fields import DateTime, List
 from protean.port.database import DatabaseCapabilities
 
 NAIVE_NINE = datetime(2026, 1, 1, 9)
@@ -26,6 +26,7 @@ class Log(Aggregate):
     maybe_ats: list[datetime | None] | None = None
     aset: set[datetime] | None = None
     by_key: dict[str, datetime] | None = None
+    sets = List(content_type=set[datetime])
 
 
 @pytest.fixture(autouse=True)
@@ -57,13 +58,13 @@ def test_loaded_values_equal_the_held_values_and_are_utc_aware(test_domain, db):
 @pytest.mark.requires(DatabaseCapabilities.CRUD)
 def test_set_items_and_dict_values_load_in_utc(test_domain, db):
     repo = test_domain.repository_for(Log)
-    log = Log(aset={NAIVE_NINE}, by_key={"k": ELEVEN_PLUS_TWO})
+    log = Log(aset={NAIVE_NINE}, by_key={"k": ELEVEN_PLUS_TWO}, sets=[{NAIVE_NINE}])
     repo.add(log)
 
     loaded = repo.get(log.id)
 
-    [item] = loaded.aset
-    for value in (item, loaded.by_key["k"]):
+    [item], [[nested]] = loaded.aset, loaded.sets
+    for value in (item, nested, loaded.by_key["k"]):
         assert value == NINE_UTC
         assert value.utcoffset() == timedelta(0)
 
