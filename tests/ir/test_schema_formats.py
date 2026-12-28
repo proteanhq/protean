@@ -25,6 +25,7 @@ from protean.fields import (
     field,
 )
 from protean.fields import ValueObject as ValueObjectField
+from protean.ir.generators import avro
 from protean.ir.generators.avro import (
     generate_avro_schema,
     generate_avro_schemas,
@@ -2022,6 +2023,57 @@ class TestAvroDefault:
         assert root["type"][1] == "null"
         assert root["type"][0]["fields"][0]["type"] == ["null", "app.Node"]
         assert root["default"] == {"child": None}
+
+    @pytest.mark.parametrize("cyclic_tail", [False, True])
+    def test_a_chain_of_nested_defaults_is_encoded_in_bounded_steps(
+        self, monkeypatch, cyclic_tail
+    ):
+        # Without reuse of finished defaults, each link doubles the encoding steps.
+        links = 18
+        tail = (
+            self._linked(f"app.L{links}", {"next": None})
+            if cyclic_tail
+            else _f("String", nullable=True)
+        )
+        index = {f"app.L{links}": _elem(f"L{links}", {"next": tail})}
+        default: dict[str, Any] = {"next": None}
+        for i in reversed(range(links)):
+            link = self._linked(f"app.L{i + 1}", default)
+            index[f"app.L{i}"] = _elem(f"L{i}", {"next": link})
+            default = {"next": default}
+        calls = []
+        encode = avro._record_default
+        monkeypatch.setattr(
+            avro, "_record_default", lambda *args: calls.append(1) or encode(*args)
+        )
+
+        first = index["app.L0"]["fields"]["next"]
+
+        assert has_emittable_default(first, index) is True
+        assert len(calls) <= links**2
+
+    def test_a_finished_default_still_counts_as_part_of_a_later_cycle(self):
+        # ``B.a`` and ``A.back`` need each other, so each has no default. ``Root``
+        # finishes ``B.a`` first. ``B.alt`` then needs ``A.back``, which has to see
+        # that cycle although ``B.a`` is finished.
+        a_back = self._linked("app.B", {"a": None, "alt": None})
+        b_a = self._linked("app.A", {"back": {"a": None, "alt": None}})
+        b_alt = self._linked("app.A", {"back": None})
+        index = {
+            "app.A": _elem("A", {"back": a_back}),
+            "app.B": _elem("B", {"a": b_a, "alt": b_alt}),
+            "app.Root": _elem(
+                "Root",
+                {"b": self._linked("app.B", {"a": None, "alt": {"back": None}})},
+            ),
+        }
+
+        root = self._record_fields(index, "app.Root")["b"]
+        members = {f["name"]: f for f in root["type"][0]["fields"]}
+
+        assert root["default"] == {"a": None, "alt": {"back": None}}
+        assert members["a"]["default"] is None
+        assert members["alt"]["default"] == {"back": None}
 
     def test_an_identifier_default_is_the_text_the_domain_writes(self, test_domain):
         class Ticket(Aggregate):

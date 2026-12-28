@@ -22,6 +22,8 @@ Conventions:
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
+from dataclasses import field as dataclass_field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any
@@ -83,16 +85,36 @@ ElementIndex = Mapping[str, dict[str, Any]]
 
 _NO_DEFAULT = object()
 
-# The nullable fields whose defaults are being encoded, outermost first.
-Pending = tuple[Mapping[str, Any], ...]
+
+@dataclass(frozen=True)
+class _Pending:
+    """The state of one evaluation of nullable defaults. It holds each field by ``id``."""
+
+    # The fields whose defaults are being encoded, outermost first.
+    path: tuple[int, ...] = ()
+    # Every field whose union order was needed so far, in order.
+    needed: list[int] = dataclass_field(default_factory=list)
+    # Each finished field's default, and the fields that its evaluation needed.
+    finished: dict[int, tuple[Any, tuple[int, ...]]] = dataclass_field(
+        default_factory=dict
+    )
+
+    def need(self, field_id: int) -> None:
+        """Record that a default needs the union order of a field.
+
+        Raises ``_RecursiveDefault`` when that field's own default is being encoded.
+        """
+        self.needed.append(field_id)
+        if field_id in self.path:
+            raise _RecursiveDefault(field_id)
 
 
 class _RecursiveDefault(Exception):
-    """Raised when the default of ``field`` needs its own union order through another field."""
+    """Raised when the default of a field needs its own union order through another field."""
 
-    def __init__(self, field: Mapping[str, Any]) -> None:
+    def __init__(self, field_id: int) -> None:
         super().__init__()
-        self.field = field
+        self.field_id = field_id
 
 
 def _decimal_avro_default(default: Any, avro_type: Any) -> Any:
@@ -184,7 +206,7 @@ def _single_value_default(field: Mapping[str, Any], value: Any) -> Any:
 
 
 def _record_default(
-    target_fqn: str, value: Any, all_elements: ElementIndex, pending: Pending
+    target_fqn: str, value: Any, all_elements: ElementIndex, pending: _Pending
 ) -> Any:
     """Encode a value object's IR form for its Avro record.
 
@@ -198,7 +220,7 @@ def _record_default(
     for name, field in target.get("fields", {}).items():
         # A field inside its own default is read with ``null`` last, the order that
         # the schema gives it when this default fits.
-        inside_itself = bool(pending) and field is pending[-1]
+        inside_itself = pending.path[-1:] == (id(field),)
         null_first = (
             has_null_branch(field)
             and not inside_itself
@@ -217,7 +239,7 @@ def _record_default(
 
 
 def _item_default(
-    field: Mapping[str, Any], item: Any, all_elements: ElementIndex, pending: Pending
+    field: Mapping[str, Any], item: Any, all_elements: ElementIndex, pending: _Pending
 ) -> Any:
     """Encode one item of a collection field's default, or ``_NO_DEFAULT``."""
     if "target" in field:
@@ -226,7 +248,7 @@ def _item_default(
 
 
 def _map_default(
-    field: Mapping[str, Any], value: Any, all_elements: ElementIndex, pending: Pending
+    field: Mapping[str, Any], value: Any, all_elements: ElementIndex, pending: _Pending
 ) -> Any:
     """Encode a dict field's default for its Avro ``map``, or ``_NO_DEFAULT``."""
     if not isinstance(value, Mapping) or not all(isinstance(k, str) for k in value):
@@ -239,7 +261,7 @@ def _map_default(
 
 
 def _array_default(
-    field: Mapping[str, Any], value: Any, all_elements: ElementIndex, pending: Pending
+    field: Mapping[str, Any], value: Any, all_elements: ElementIndex, pending: _Pending
 ) -> Any:
     """Encode a list or set field's default for its Avro ``array``, or ``_NO_DEFAULT``."""
     if not isinstance(value, list):
@@ -249,7 +271,7 @@ def _array_default(
 
 
 def _encode_default(
-    field: Mapping[str, Any], value: Any, all_elements: ElementIndex, pending: Pending
+    field: Mapping[str, Any], value: Any, all_elements: ElementIndex, pending: _Pending
 ) -> Any:
     """Encode ``value`` for the Avro type of an IR field, without the ``null`` branch.
 
@@ -269,7 +291,7 @@ def _encode_default(
 
 
 def _static_default(
-    field: Mapping[str, Any], all_elements: ElementIndex, pending: Pending = ()
+    field: Mapping[str, Any], all_elements: ElementIndex, pending: _Pending
 ) -> Any:
     """Return an IR field's default encoded for its Avro type, or ``_NO_DEFAULT``.
 
@@ -289,7 +311,7 @@ def _is_required(field: Mapping[str, Any]) -> bool:
 
 
 def _nullable_default(
-    field: Mapping[str, Any], all_elements: ElementIndex, pending: Pending = ()
+    field: Mapping[str, Any], all_elements: ElementIndex, pending: _Pending
 ) -> Any:
     """Return the encoded default of a field with a ``null`` branch, or ``_NO_DEFAULT``.
 
@@ -300,16 +322,28 @@ def _nullable_default(
     """
     if _is_required(field):
         return _NO_DEFAULT
-    if any(field is outer for outer in pending):
-        raise _RecursiveDefault(field)
+    field_id = id(field)
+    if field_id in pending.finished:
+        default, needed = pending.finished[field_id]
+        # A field that this default needed can be pending here, and a new evaluation
+        # would then raise. The replay raises for the same field.
+        for needed_id in needed:
+            pending.need(needed_id)
+        return default
+    start = len(pending.needed)
+    pending.need(field_id)
     try:
-        return _static_default(field, all_elements, (*pending, field))
+        default = _static_default(
+            field, all_elements, replace(pending, path=(*pending.path, field_id))
+        )
     except _RecursiveDefault as cycle:
         # Fields between here and the repeated one were encoded on an order that
         # is not settled, so only the repeated field's own frame can stop.
-        if cycle.field is not field:
+        if cycle.field_id != field_id:
             raise
-        return _NO_DEFAULT
+        default = _NO_DEFAULT
+    pending.finished[field_id] = default, tuple(dict.fromkeys(pending.needed[start:]))
+    return default
 
 
 def _type_and_default(
@@ -317,8 +351,8 @@ def _type_and_default(
 ) -> tuple[Any, Any]:
     """Return a field's Avro type with any ``null`` branch, and its default or ``_NO_DEFAULT``."""
     if not has_null_branch(field):
-        return avro_type, _static_default(field, all_elements)
-    default = _nullable_default(field, all_elements)
+        return avro_type, _static_default(field, all_elements, _Pending())
+    default = _nullable_default(field, all_elements, _Pending())
     if default is not _NO_DEFAULT:
         return [avro_type, "null"], default
     return ["null", avro_type], _NO_DEFAULT if _is_required(field) else None
