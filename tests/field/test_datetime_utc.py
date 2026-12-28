@@ -1,9 +1,9 @@
-"""A field holds every ``datetime`` UTC-aware, alone or in a collection, with a naive one read as UTC."""
+"""A field typed ``datetime``, or a collection of ``datetime`` items, holds UTC-aware values and reads a naive one as UTC."""
 
 from collections import deque
 from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from enum import Enum, StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
 import pytest
 from pydantic import TypeAdapter
@@ -60,6 +60,10 @@ class Bare(Aggregate):
     at: datetime
     maybe: datetime | None = None
     moments: list[datetime] | None = None
+
+
+class Rota(Aggregate):
+    starts = List(content_type=Literal[datetime(2026, 1, 1, 9)] | None)
 
 
 @pytest.fixture(autouse=True)
@@ -533,6 +537,22 @@ class TestFiltersAndUpdatesInMemory:
         repo.add(account)
 
         assert self._ids(repo, shared={NAIVE_NINE}) == [account.id]
+
+    def test_a_filter_on_optional_literal_items_keeps_a_naive_datetime(
+        self, test_domain
+    ):
+        test_domain.register(Rota)
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Rota)
+        rota, updated = Rota(starts=[NAIVE_NINE]), Rota()
+        repo.add(rota)
+        repo.add(updated)
+        assert rota.starts == [NAIVE_NINE]
+        assert self._ids(repo, starts=[NAIVE_NINE]) == [rota.id]
+
+        repo._dao.update_all(Q(id=updated.id), {"starts": [NAIVE_NINE]})
+
+        assert repo.get(updated.id).starts == [NAIVE_NINE]
 
     def test_an_enum_member_filters_by_its_datetime(self, repo):
         account = Account(ats=[NAIVE_NINE])

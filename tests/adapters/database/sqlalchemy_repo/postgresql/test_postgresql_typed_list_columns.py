@@ -215,6 +215,9 @@ class Shift(Aggregate):
         content_type=Literal[datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC)]
         | None
     )
+    aware_reviews = List(
+        content_type=Literal[datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC)]
+    )
     delays = List(content_type=Literal[TWO_DAYS_TWO_HOURS] | None)
     stages = List(content_type=Status(Size))
     audits = List(content_type=DateTime(choices=[NINE_IN_CAIRO]))
@@ -887,6 +890,10 @@ class TestBeforeConversion:
             ("handovers", NINE_IN_CAIRO),
             ("audits", NINE_IN_CAIRO),
             ("review_statuses", Review.FIRST.value),
+            (
+                "aware_reviews",
+                datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC),
+            ),
         ],
     )
     def test_a_new_datetime_item_with_choices_loads_in_utc(

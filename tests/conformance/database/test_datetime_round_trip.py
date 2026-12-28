@@ -115,15 +115,20 @@ class TestCollectionFilters:
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
-def test_an_exact_dict_filter_reads_a_naive_datetime_as_utc_in_memory(test_domain, db):
-    if _provider(test_domain) != "memory":
-        pytest.skip("Only the memory provider compares a whole dict")
+def test_a_dict_filter_reads_a_naive_datetime_as_utc(test_domain, db):
+    provider = _provider(test_domain)
+    if provider == "elasticsearch":
+        pytest.skip("A dict filter on Elasticsearch is not covered here")
     repo = test_domain.repository_for(Log)
     log = Log(by_key={"k": NAIVE_NINE})
     repo.add(log)
     repo.add(Log(by_key={"k": datetime(2026, 1, 1, 10)}))
 
     for value in (NAIVE_NINE, ELEVEN_PLUS_TWO):
-        items = repo._dao.query.filter(by_key={"k": value}).all().items
-
-        assert [item.id for item in items] == [log.id]
+        for criteria in ({"by_key": {"k": value}}, {"by_key__in": [{"k": value}]}):
+            query = repo._dao.query.filter(**criteria)
+            if provider == "postgresql":
+                with pytest.raises(NotImplementedError, match="on `by_key`"):
+                    query.all()
+            else:
+                assert [item.id for item in query.all().items] == [log.id]

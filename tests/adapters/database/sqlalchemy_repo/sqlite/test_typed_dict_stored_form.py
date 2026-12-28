@@ -1,5 +1,6 @@
 """The text a typed dict field stores in its SQLite column."""
 
+import copy
 import json
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
@@ -10,6 +11,8 @@ import sqlalchemy as sa
 from protean import Aggregate
 from protean.utils.query import Q
 from tests.shared import provider_adapter
+
+NINE_UTC = datetime(2024, 5, 9, 9, tzinfo=UTC)
 
 
 class Shop(Aggregate):
@@ -172,27 +175,41 @@ def test_a_bulk_write_stores_datetimes_in_the_utc_text_a_save_stores(
 
 
 @pytest.mark.sqlite
-def test_an_exact_filter_misses_datetime_text_with_no_offset_until_a_new_save(
-    shop_repo, test_domain
+@pytest.mark.parametrize(
+    ("name", "value", "stored"),
+    [
+        ("visits", [NINE_UTC], '["2024-05-09T09:00:00"]'),
+        ("closures", {NINE_UTC}, '["2024-05-09T09:00:00"]'),
+        ("stamps", {"mon": NINE_UTC}, '{"mon": "2024-05-09T09:00:00"}'),
+        ("stamps", {"mon": NINE_UTC}, '{"mon": "2024-05-09T11:00:00+02:00"}'),
+    ],
+)
+def test_a_filter_misses_datetime_text_not_in_utc_until_a_new_save(
+    shop_repo, test_domain, name, value, stored
 ):
-    nine = datetime(2024, 5, 9, 9, tzinfo=UTC)
-    shop = Shop(closures={nine})
+    shop = Shop(**{name: value})
     shop_repo.add(shop)
     with provider_adapter(test_domain, "default")._engine.begin() as connection:
         connection.execute(
-            sa.text("UPDATE shop SET closures = :stored WHERE id = :id"),
-            {"stored": '["2024-05-09T09:00:00"]', "id": shop.id},
+            sa.text(f"UPDATE shop SET {name} = :stored WHERE id = :id"),
+            {"stored": stored, "id": shop.id},
         )
-    query = shop_repo._dao.query.filter(closures={nine})
+    query = shop_repo._dao.query
+    exact, within = (
+        query.filter(**{name: value}),
+        query.filter(**{f"{name}__in": [value]}),
+    )
 
     loaded = shop_repo.get(shop.id)
-    assert loaded.closures == {nine}
-    assert query.all().items == []
+    assert getattr(loaded, name) == value
+    assert exact.all().items == []
+    assert within.all().items == []
 
-    loaded.closures = set(loaded.closures)
+    setattr(loaded, name, copy.copy(getattr(loaded, name)))
     shop_repo.add(loaded)
 
-    assert [item.id for item in query.all().items] == [shop.id]
+    assert [item.id for item in exact.all().items] == [shop.id]
+    assert [item.id for item in within.all().items] == [shop.id]
 
 
 @pytest.mark.sqlite

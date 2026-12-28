@@ -1,4 +1,4 @@
-"""The rule that a collection field holds each ``datetime`` in UTC, for filters and updates."""
+"""The UTC rule of a collection field with ``datetime`` items, applied to filter and update values."""
 
 import typing
 from collections.abc import Mapping
@@ -44,11 +44,14 @@ def _holds_datetimes(python_type: Any) -> bool:
     if typing.get_origin(tp) not in (list, set, dict) or not args:
         return False
     item = args[-1]
-    # A shared item type keeps its options in ``Annotated``.
-    if typing.get_origin(item) is typing.Annotated:
+    # A shared item type is ``Annotated`` and carries its own UTC conversion, so
+    # its choices count. The field does not convert the items of a bare
+    # ``Literal[...] | None``.
+    is_shared = typing.get_origin(item) is typing.Annotated
+    if is_shared:
         item = typing.get_args(item)[0]
     item = _sole_member(item)
-    return item is datetime or _is_datetime_literal(item)
+    return item is datetime or (is_shared and _is_datetime_literal(item))
 
 
 def _in_utc(value: Any) -> Any:
