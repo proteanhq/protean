@@ -55,8 +55,8 @@ sets a positive `precision` no smaller than its `scale`; a `Dict` of scalar
 values is a map of the value's Avro type; a value object or entity with a file
 of its own is named by fullname, so a reader loads its file first, except inside
 a cycle of elements that refer to each other, where each file nests every record
-of the cycle; a value object that Protean built from an entity and the domain
-does not register is a nested record, and so is a registered value object
+of the cycle; a value object that Protean built from an entity or
+another value object and the domain does not register is a nested record, and so is a registered value object
 that [shares its name](#shared-names) in the same file). `--format protobuf` emits proto3
 `{name}.v{version}.proto` messages with `optional`/`repeated` labels,
 `string` for a `date` field, `.google.protobuf.Timestamp` for a `datetime`
@@ -76,8 +76,8 @@ Protean does not carry field-level constraints (choices/enums, min/max) into
 either format.
 
 **Protobuf imports.** Each value object and entity that the domain registers has
-its own file. A value object that Protean built from an entity and the domain
-does not register is a nested message in each file that uses it. A registered
+its own file. A value object that Protean built from an entity or another
+value object and the domain does not register is a nested message in each file that uses it. A registered
 value object that [shares its name](#shared-names) in the same file is that same
 nested message. For any other registered value object or entity outside an import
 cycle, the file imports the type's file by its path under `schemas/`. It names
@@ -346,6 +346,11 @@ defines it in the event's `$defs`, the Avro schema in a nested record and the
 Protobuf schema in a nested message. A command or event field declared with
 `ValueObjectFromEntity` gets the same definitions.
 
+Protean also builds a value object for a fact event field that holds a value
+object with a [`@computed`](../fields/defining-fields.md#computed-fields) method
+at any depth, such as `MoneyValueObject` from `Money`. It lists each computed
+value as a plain field, and the schemas define it in the same places.
+
 Two entities with one class name give their value objects one fully qualified
 name, such as `abc.ItemValueObject`. So do two copies of one entity, one of them
 with fields left out by `exclude`. When their fields differ and one schema would
@@ -436,8 +441,8 @@ field refers to the value object's own `$defs` entry, record or message.
 `protean schema generate` writes each value object and entity that the domain
 registers to its own file. Another file that holds one refers to that file,
 except in the cases under [Shared names](#shared-names) and [Cycles](#cycles).
-A value object that Protean built from an entity and the domain does not
-register has no file. Each file that holds one defines it, as
+A value object that Protean built from an entity or another value object and the
+domain does not register has no file. Each file that holds one defines it, as
 [Nested structures](#nested-structures) shows. `protean schema show`,
 `generate_schemas` and `generate_avro_schemas` keep the self-contained form, with `$defs` and nested
 records.
@@ -651,7 +656,7 @@ aggregate, so its schema has no `x-precision` or `x-scale` for that field.
 | Both `--domain` and `--ir` provided | Aborts with "mutually exclusive" error |
 | Invalid domain path | Aborts with "Error loading Protean domain" |
 | IR file not found or invalid JSON | Aborts with descriptive error |
-| One schema would define two value objects with the same fully qualified name and different fields, and Protean built one of them from an entity | Fails with a `ValueError` that names the element and the shared name. The files of the last run stay in place |
+| One schema would define two value objects with the same fully qualified name and different fields, and Protean built one of them from an entity or another value object | Fails with a `ValueError` that names the element and the shared name. The files of the last run stay in place |
 | Element not found (for `show`) | Lists all available elements and aborts |
 
 ---

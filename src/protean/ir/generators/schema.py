@@ -207,6 +207,15 @@ def _wrap_optional(schema: dict[str, Any]) -> dict[str, Any]:
 _DEFINITION_KINDS = frozenset({*_REF_KINDS, "value_object_dict"})
 
 
+def _references(
+    fields: Mapping[str, Mapping[str, Any]],
+) -> Iterator[Mapping[str, Any]]:
+    """Yield each entry of ``fields`` whose schema refers to a definition."""
+    for field in fields.values():
+        if field.get("target") and field.get("kind") in _DEFINITION_KINDS:
+            yield field
+
+
 def _iter_targets(
     fields: Mapping[str, Mapping[str, Any]],
     all_elements: Mapping[str, dict[str, Any]],
@@ -216,25 +225,35 @@ def _iter_targets(
 
     ``is_carried`` tells that the field entry itself holds the target's fields.
     The walk goes into each target that the same schema defines: a carried one,
-    or one that ``file_of`` gives no file.
+    or one that ``file_of`` gives no file. It goes into every carried target,
+    because two of one name can hold different fields.
     """
     expanded: set[str] = set()
     pending = [fields]
     while pending:
-        for field in pending.pop().values():
-            target = field.get("target", "")
-            if not target or field.get("kind") not in _DEFINITION_KINDS:
-                continue
+        for field in _references(pending.pop()):
+            target = field["target"]
             carried = carried_fields(field)
             is_carried = carried is not None
             if carried is None:
                 carried = all_elements.get(target, {}).get("fields", {})
             target_fields = dict(carried)
             yield target, target_fields, is_carried
-            has_file = not is_carried and file_of is not None and file_of(target)
-            if target not in expanded and not has_file:
+            if is_carried:
+                pending.append(target_fields)
+            elif target not in expanded and not (file_of and file_of(target)):
                 expanded.add(target)
                 pending.append(target_fields)
+
+
+def _without_carried_fields(
+    fields: Mapping[str, Mapping[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Return ``fields`` with the fields that each entry carries left out."""
+    return {
+        name: {key: value for key, value in entry.items() if key != "fields"}
+        for name, entry in fields.items()
+    }
 
 
 def _with_carried_targets(
@@ -261,7 +280,13 @@ def _with_carried_targets(
     for target, target_fields, is_carried in _iter_targets(fields, flat, file_of):
         if is_carried:
             carried.add(target)
-        if definitions.setdefault(target, target_fields) != target_fields:
+        elif target not in flat:
+            # A value object that holds itself carries its fields on the outer entry only.
+            continue
+        # The walk compares the nested targets on their own. Of two entries for one
+        # target in a cycle, each can end the cycle at another entry.
+        first = definitions.setdefault(target, target_fields)
+        if _without_carried_fields(first) != _without_carried_fields(target_fields):
             clashing.add(target)
 
     if clashes := sorted(carried & clashing):

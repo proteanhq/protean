@@ -26,6 +26,8 @@ from protean.fields import (
     List,
     String,
     ValueObjectFromEntity,
+    computed,
+    field,
 )
 from protean.fields import ValueObject as ValueObjectField
 from protean.ir import load_schema
@@ -481,7 +483,97 @@ def _generate_avro(element: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
 GENERATORS = [_generate_json, _generate_avro, _generate_proto]
 
 
+class Fee(ValueObject):
+    amount: int = 0
+
+    @computed
+    def doubled(self) -> int:
+        return self.amount * 2
+
+
+class Section(ValueObject):
+    title: str
+    parts: list[Section] = field(default_factory=list)
+
+    @computed
+    def size(self) -> int:
+        return 1 + sum(part.size for part in self.parts)
+
+
+class Folder(ValueObject):
+    label: str
+    files: list[File] = field(default_factory=list)
+
+    @computed
+    def count(self) -> int:
+        return len(self.files)
+
+
+class File(ValueObject):
+    path: str
+    folder: Folder | None = None
+
+
+class TestValueObjectWithAComputedMethod:
+    def _ir(self, annotations: dict[str, Any], *elements: type) -> dict[str, Any]:
+        domain = Domain(name="Shop")
+        order = type(
+            "Order",
+            (Aggregate,),
+            {
+                "__module__": __name__,
+                "__annotations__": annotations,
+                **dict.fromkeys(annotations),
+            },
+        )
+        domain.register(order, fact_events=True)
+        for element in elements:
+            domain.register(element)
+        domain.init(traverse=False)
+        return domain.to_ir()
+
+    def test_the_fact_event_lists_the_computed_value(self, tmp_path):
+        ir = self._ir({"fee": Fee | None}, Fee)
+        entry = _message(ir, "OrderFactEvent")["fields"]["fee"]
+        assert "computed" not in entry["fields"]["doubled"]
+        _assert_lists(
+            ir, "OrderFactEvent", {"FeeValueObject": {"amount", "doubled"}}, tmp_path
+        )
+
+    def test_a_value_object_that_holds_itself(self, tmp_path):
+        ir = self._ir({"body": Section | None}, Section)
+        validate(ir, load_schema())
+        entry = _message(ir, "OrderFactEvent")["fields"]["body"]
+        inner = entry["fields"]["parts"]
+        assert inner["target"] == entry["target"]
+        assert "fields" not in inner
+        expected = {"SectionValueObject": {"title", "parts", "size"}}
+        _assert_lists(ir, "OrderFactEvent", expected, tmp_path)
+
+        older = copy.deepcopy(ir)
+        assert classify_changes(diff_ir(older, ir), older, ir).breaking_changes == []
+
+    def test_two_value_objects_that_hold_each_other(self, tmp_path):
+        """Each field ends the cycle at another entry, and the two agree."""
+        ir = self._ir({"file": File | None, "folder": Folder | None}, File, Folder)
+        expected = {
+            "FileValueObject": {"path", "folder"},
+            "FolderValueObject": {"label", "files", "count"},
+        }
+        _assert_lists(ir, "OrderFactEvent", expected, tmp_path)
+
+
 class TestNameClash:
+    @pytest.mark.parametrize("generate", GENERATORS)
+    @pytest.mark.parametrize("reverse", [False, True])
+    def test_a_clash_between_grandchildren_raises(self, generate, reverse):
+        first = _carried("abc.Line", tag=_carried("abc.Tag", label=_integer()))
+        second = _carried("abc.Line", tag=_carried("abc.Tag", code=_integer()))
+        held = [second, first] if reverse else [first, second]
+        element = _element("EVENT", "shop.Placed", a=held[0], b=held[1])
+        with pytest.raises(ValueError, match="uses the name abc.Tag for"):
+            generate(element)
+
     @pytest.mark.parametrize("fmt", SUPPORTED_FORMATS)
     def test_two_entities_of_one_name_in_a_command_raise(self, fmt, tmp_path):
         class MoveItem(Command):

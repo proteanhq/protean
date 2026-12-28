@@ -75,7 +75,9 @@ numbers, and the check does not report it.
 ### Value objects built from an entity
 
 Protean builds a value object from each child entity for a fact event, and from
-the entity in a `ValueObjectFromEntity` field. When the domain does not register
+the entity in a `ValueObjectFromEntity` field. It also builds one for a fact event
+field that holds a value object with a
+[`@computed`](../fields/defining-fields.md#computed-fields) method. When the domain does not register
 that value object, the IR records its fields on the field that holds it. The
 report then rates a change to those fields on the element that holds the field,
 under a path such as `items.quantity`. That element is an aggregate, an entity, a

@@ -266,8 +266,8 @@ def write_schemas(
 
     A value object that no cluster places goes under the top-level
     ``value_objects/`` directory. A value object that only projections hold is
-    one such case. A value object that Protean built from an entity and the
-    domain does not register gets no file, so each file that uses it defines it.
+    one such case. A value object that Protean built from an entity or
+    another value object and the domain does not register gets no file, so each file that uses it defines it.
     A registered value object with the same FQN and fields shares that
     definition in a file that uses both. Each file refers to the file of every
     other value object and entity it uses, except in the cycle case below:
