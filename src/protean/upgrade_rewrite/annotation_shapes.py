@@ -195,7 +195,7 @@ class _Reading:
         return inner.shape(value)
 
     def _project_class(self, ref: ClassRef) -> Shape:
-        """Return the shape of a project class. One that is no element can hold anything."""
+        """Return the shape of a project class, unsettled unless it is an element or an ``Enum``."""
         if self.classes.kind(ref) is not None:
             return Shape(classes=[ref])
         scope = self.classes.elements(ref.module).scope

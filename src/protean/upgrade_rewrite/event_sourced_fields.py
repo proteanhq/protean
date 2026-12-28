@@ -1,4 +1,4 @@
-"""Find each field of an event-sourced aggregate that no ``@apply`` method sets."""
+"""Find the declared fields of event-sourced aggregates that replay leaves at a refused ``None``."""
 
 from __future__ import annotations
 

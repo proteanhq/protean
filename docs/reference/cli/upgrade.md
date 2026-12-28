@@ -911,32 +911,41 @@ the source as it was.
 | `DICT_FOR_OBJECT` | A dictionary, or a list of dictionaries, for a field that holds one value object, one child entity or a list of child entities, as in `Order(items=[{"sku": "S1"}])` | Build the object, as in `Order(items=[OrderItem(sku="S1")])`. | [A constructor refuses a dict where an object is expected](../migration/v0-19.md#a-constructor-refuses-a-dict-where-an-object-is-expected) |
 | `STORED_NAME_QUERY_KEY` | A query key that is a flattened name or a `referenced_as` name, as in `filter(shipping_address_city="Pune")` | Query by the domain name, as in `filter(shipping_address__city="Pune")`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
 | `ASSOCIATION_NAME_QUERY_KEY` | A query key that names a `Reference` field, as in `filter(order=order)` | Query by the link, as in `filter(order_id=order.id)`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
-| `EVENT_SOURCED_FIELD_NOT_APPLIED` | A field of an event-sourced aggregate that no `@apply` method assigns | Carry the field on the creation event, and assign it in the `@apply` method of that event. | [Carry the field on the creation event](../migration/v0-19.md#carry-the-field-on-the-creation-event) |
+| `EVENT_SOURCED_FIELD_NOT_APPLIED` | A declared field of an event-sourced aggregate that holds `None` during replay and refuses `None`, when no `@apply` method assigns it | Carry the field on the creation event, and assign it in the `@apply` method of that event. | [Carry the field on the creation event](../migration/v0-19.md#carry-the-field-on-the-creation-event) |
 
-`EVENT_SOURCED_FIELD_NOT_APPLIED` covers a field that holds `None` during replay
-and refuses `None`: a required field, an identifier, an `auto` field, or a field
-with a factory other than `list`, `set` or `dict`. The rule leaves out a required
-field with a constant default, and a time field that Protean sets from events. It skips an
+`EVENT_SOURCED_FIELD_NOT_APPLIED` covers a required field, an identifier, an `auto`
+field, and a field with a factory other than `list`, `set` or `dict`. The rule leaves out
+a required field with a constant default, a time field that Protean sets from events,
+and the `id` that Protean adds to an aggregate with no declared identifier. It skips an
 abstract aggregate, and an aggregate with a base class from outside the project
 and Protean.
 
 ### Identifiers that need a length
 
-`IDENTIFIER_NEEDS_MAX_LENGTH` reports an identifier that holds a `str`, has no
-`max_length` and is one of these:
+`IDENTIFIER_NEEDS_MAX_LENGTH` reports a text field with no `max_length` that an old
+field function declares as one of these:
 
 - the identifier of an aggregate, an entity, or a projection with no `cache`
   option
-- a field declared with `Identifier()` that has `unique=True` or is a key column
+- the identifier of a command, an event or another element except a value object, when it
+  has `unique=True` or is a key column of an `Index`
+- an `Identifier()` without `identifier=True` that has `unique=True` or is a key column
   of an `Index`
-- the identifier of another element, when an old field function declares it and it has
-  `unique=True` or is a key column of an `Index`
 
 The rule skips three kinds of `Auto` and `Identifier` field with `identifier=True`:
 
 - a field that takes a generated value on the `uuid` strategy
 - a field whose identity type is `integer` or `uuid`
 - a field whose identity settings the command cannot read
+
+In the new form, the rule reads the identifier of an aggregate, an entity, or a
+projection with no `cache` option. It reports two declarations with no `max_length`:
+
+- `field(identifier=True)` on a field annotated `str`
+- `auto(identifier=True)` on a field annotated `str`, when the domain sets the
+  `function` identity strategy
+
+It does not read a call inside `Annotated[str, ...]`.
 
 ### Which names the rules read
 
@@ -973,18 +982,18 @@ The rule does not follow that call, so it reports the field.
 The source does not show the class of the object in `response.status_code` or the
 table in `select(orders).order_by("full_name")`. The rules compare the name alone:
 
-- They report an attribute when an element has a flattened name with the same text. One
-  example is `status_code` on an HTTP response, in a project with a value object field
-  `status` that has a field `code`.
+- They report an attribute when an element has a flattened name with the same text. They
+  skip a method call such as `response.status_code()` and a name read from an imported
+  module. One example of a reported line is `status_code` on an HTTP response, in a
+  project with a value object field `status` that has a field `code`.
 - They report a query key when an element has a flattened name or a `referenced_as` name
   with the same text.
 
 The command has no option that hides one of these findings.
 
-When the command rewrites a field with `referenced_as`, it moves the name to the
-database model. When it rewrites a `Reference` field, it removes the declaration. A
-later run does not list the queries that use the names of those fields. Run `--check`
-first and save its report.
+The rules read `Reference` fields and `referenced_as` names from old declarations only.
+Once the command or you replace such a declaration, a later run does not list the
+queries that use its names. Run `--check` first and save its report.
 
 ## Files the command reads
 
