@@ -201,7 +201,10 @@ shape, the check reports no `None` change for it. So a `Decimal` field whose
 The Avro verdict is `BACKWARD` for `field_made_nullable` and `FORWARD` for
 `field_made_non_nullable`. When `renamed_from` also renames the field, the verdict
 for `field_made_non_nullable` is `NONE` if the old field had no default in its Avro
-schema.
+schema. The verdict is also `NONE` when a collection field stops accepting `None` and
+its items start to, or the reverse. An example is
+<code>scores: list[int] &#124; None</code> changed to
+<code>scores: list[int &#124; None]</code>.
 
 ### Field checks, validators and invariants
 
@@ -370,15 +373,22 @@ applies these rules:
   a field that accepts `None` and to a `Reference` field. So an unchanged field such
   as `count: int = 0`, and an unchanged `HasMany` field, give the Avro verdict
   `FORWARD`. Neither is breaking.
-- Protean 0.18 on Python 3.14 recorded the item type of
+- Protean 0.18 on Python 3.14 and later recorded the item type of
   <code>tags: list[str &#124; None]</code> as `Union`, and the newer IR records
   `String`. So the unchanged field reports a breaking `field_type_changed`. An item
   type written `Optional[str]` does too, on every Python version. Regenerate the
   baseline to clear the entry.
 - Protean 0.18 wrote such an item in Avro as `string`, with no `null` branch. A newer
-  schema writes `["null", <type>]`. So the unchanged field gives the Avro verdict
-  `BACKWARD` when `<type>` is `string`, and `NONE` when it is another type, as for
-  <code>list[date &#124; None]</code>.
+  schema writes `["null", <type>]`. The Avro verdict of the unchanged field is `NONE`
+  in these cases:
+    - The field is annotated as a set, such as <code>set[str &#124; None]</code>. 0.18
+      wrote the whole set as a `string`.
+    - `<type>` is not a `string`, as for <code>list[date &#124; None]</code>. A
+      `UUID` item is a `string` with a logical type, which the check ignores.
+    - The field refuses `None` and is not required, such as a field with a
+      `default_factory`. The newer schema drops the `null` branch of the field itself.
+
+    For any other list or `Dict` field of this kind, the verdict is `BACKWARD`.
 - The check compares no validators. It reports an added or removed invariant by
   its name, and does not report a changed one.
 
@@ -386,8 +396,8 @@ When only the right IR is older than v0.5.0, the check compares no stored names,
 no table names, no `None` changes and no validators. It compares each type as
 recorded, so an unchanged field that the older IR records as `Auto`, `Text`,
 `Status` or `Identifier` reports a breaking `field_type_changed`. The Avro verdict
-still counts each field whose `null` branch, or that of its items, differs between the
-two generated schemas.
+still counts each field whose `null` branch, or that of its items or values, differs
+between the two generated schemas.
 Pass the older IR as the left one.
 
 ### Decimal precision and scale

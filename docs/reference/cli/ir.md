@@ -209,20 +209,23 @@ field that has none is not `BACKWARD`, unless an upcaster covers the version bum
 event. Removing one is not `FORWARD`, unless the left IR is older than schema v0.5.0 and
 the field is neither required nor an identifier. 0.18 gave that field the default
 `null`. These fields have none when they refuse `None`: a required field with no
-default, a `HasMany` field, an `auto()` or `timestamp()` field, and a field with a
-`default_factory` or a callable default. The [Avro types and
-defaults](schema.md#optional-fields) table lists each case. A type change is `NONE`. A
-declared rename with no other change to the field is `BACKWARD` (the emitted schema
-carries Avro `aliases`), or `FULL` when the old field had a default in its Avro schema.
-A declared rename of a field that also stops accepting `None` is `FORWARD` when the old
-field had a default in its Avro schema, and `NONE` when it had none. Visibility flips,
-moved Protobuf field numbers (`field_number_changed`), field checks, validators and
-invariants do not change Avro bytes, so the verdict ignores them. A public-to-internal
-flip, a moved field number, a stricter field check or an added invariant can still be
-breaking. The [compatibility reference](../compatibility/index.md) lists the elements
-each rule covers and the changes an upcaster makes safe. So the verdict can read `FULL`
-while the command exits 1. A changed stored name (`stored_name_changed`) lowers the
-verdict only when the field is also renamed, so it can leave the verdict `FULL` too.
+default, a `HasMany` field, an `auto()` or `timestamp()` field, a field with a
+`default_factory` or a callable default, and a collection whose item or value type is a
+union with `None` and whose static default holds an item other than `None`. The [Avro
+types and defaults](schema.md#optional-fields) table lists each case. A type change is
+`NONE`. A declared rename with no other change to the field is `BACKWARD` (the emitted
+schema carries Avro `aliases`), or `FULL` when the old field had a default in its Avro
+schema. A declared rename of a field that also stops accepting `None` is `FORWARD` when
+the old field had a default in its Avro schema, and `NONE` when it had none. A
+collection field that stops accepting `None` while its items or values start to, or the
+reverse, is `NONE`. Visibility flips, moved Protobuf field numbers
+(`field_number_changed`), field checks, validators and invariants do not change Avro
+bytes, so the verdict ignores them. A public-to-internal flip, a moved field number, a
+stricter field check or an added invariant can still be breaking. The [compatibility
+reference](../compatibility/index.md) lists the elements each rule covers and the
+changes an upcaster makes safe. So the verdict can read `FULL` while the command
+exits 1. A changed stored name (`stored_name_changed`) lowers the verdict only when the
+field is also renamed, so it can leave the verdict `FULL` too.
 
 Against an IR older than schema v0.5.0, the verdict compares the Avro type that
 each side's schema holds. On a domain whose `identity_type` is `integer`, 0.18

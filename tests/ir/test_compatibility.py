@@ -4201,7 +4201,7 @@ class TestAvroSafetyOfAFieldThatIsNotRequired:
 
 @pytest.mark.no_test_domain
 class TestAvroNullBranchOfAnItemAgainstAnOlderIR:
-    """0.18 wrote a bare item type, and the newer schema adds its ``null`` branch."""
+    """An IR older than v0.5.0 gives a bare item type, and the newer schema adds its ``null`` branch."""
 
     @staticmethod
     def _tags(content_type: str = "String", **extra: object) -> dict:
@@ -4269,7 +4269,7 @@ class TestAvroNullBranchOfAnItemAgainstAnOlderIR:
         assert report.avro_verdict == "NONE"
 
     def test_a_field_that_loses_its_own_null_branch_is_unsafe_both_ways(self):
-        """The field's branch goes and the item's branch comes, so neither schema reads the other's data."""
+        """The field's branch goes and the item's branch comes, so each schema fails on a ``None`` that the other writes."""
         tags = _std("List", content_type="String", default="<callable>")
         report = _run(
             _with_event({"f": tags}, ir_version="0.4.0"),
@@ -4288,6 +4288,28 @@ class TestAvroNullBranchOfAnItemAgainstAnOlderIR:
         assert """"items": ["null", "string"]}' to '{""" in change.message
         assert report.avro_verdict == "FORWARD"
 
+    def test_an_optional_field_against_an_older_right_ir_is_forward(self):
+        """The field has its own ``null`` branch on both sides."""
+        tags = _std("List", content_type="String")
+        newer = {**tags, "nullable": True, "content_nullable": True}
+        report = _run(
+            _with_event({"f": newer}, ir_version="0.5.0"),
+            _with_event({"f": tags}, ir_version="0.4.0"),
+        )
+        assert (report.breaking_changes, report.safe_changes) == ([], [])
+        assert len(report.avro_type_changes) == 1
+        assert report.avro_verdict == "FORWARD"
+
+    def test_a_renamed_required_field_in_an_older_right_ir(self):
+        report = _run(
+            _with_event({"f": self._tags(content_nullable=True)}, ir_version="0.5.0"),
+            _with_event({"g": self._tags(renamed_from=["f"])}, ir_version="0.4.0"),
+        )
+        (change,) = report.avro_type_changes
+        assert change.field_name == "g"
+        # ``f`` has no default, so an old reader cannot fill it.
+        assert (change.backward_safe, change.forward_safe) == (False, False)
+
     @pytest.mark.parametrize("versions", [("0.4.0", "0.5.0"), ("0.5.0", "0.4.0")])
     def test_a_collection_that_refuses_none_adds_no_entry(self, versions):
         left, right = (_with_event({"f": self._tags()}, ir_version=v) for v in versions)
@@ -4298,6 +4320,10 @@ class TestAvroNullBranchOfAnItemAgainstAnOlderIR:
     def test_the_verdict_matches_fastavro(self):
         resolves = TestVerdictMatchesFastavro()._resolves
         old, new = {"f": self._tags()}, {"f": self._tags(content_nullable=True)}
+        report = _run(
+            _with_event(old, ir_version="0.4.0"), _with_event(new, ir_version="0.5.0")
+        )
 
+        assert report.avro_verdict == "BACKWARD"
         assert resolves(old, new, {"f": ["x"]}) is True
         assert resolves(new, old, {"f": ["x", None]}) is False

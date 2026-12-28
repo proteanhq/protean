@@ -75,6 +75,14 @@ class GemListHeld(Event, part_of=Vault):
     held: list[Gem | None]
 
 
+class GemSetHeld(Event, part_of=Vault):
+    held: set[Gem | None]
+
+
+class CountDictHeld(Event, part_of=Vault):
+    held: dict[str, int | None]
+
+
 class GemDictHeld(Event, part_of=Vault):
     held: dict[str, Gem | None]
 
@@ -217,7 +225,16 @@ class TestAvro:
 
 
 HOLDERS = pytest.mark.parametrize(
-    "event_cls", [ListHeld, SetHeld, GemListHeld, GemDictHeld, AliasHeld]
+    "event_cls",
+    [
+        ListHeld,
+        SetHeld,
+        CountDictHeld,
+        GemListHeld,
+        GemSetHeld,
+        GemDictHeld,
+        AliasHeld,
+    ],
 )
 
 
@@ -304,6 +321,59 @@ class TestProtobuf:
             with pytest.raises(ValueError, match="cannot carry a None item"):
                 write()
             assert _proto_files(tmp_path) == []
+
+    def test_write_all_schemas_keeps_the_other_formats_on_a_failure(self, tmp_path):
+        with pytest.raises(ValueError, match="cannot carry a None item"):
+            write_all_schemas(_ir(ListHeld), tmp_path)
+        names = {path.name for path in tmp_path.rglob("ListHeld.*")}
+        assert names == {"ListHeld.v1.json", "ListHeld.v1.avsc"}
+
+    def test_a_name_clash_leaves_no_proto_file(self, tmp_path):
+        """Two value objects named ``Address`` refer to each other, so one file defines both."""
+
+        def cluster(module, other):
+            return {
+                "aggregate": {
+                    "element_type": "AGGREGATE",
+                    "name": f"{module.title()}Order",
+                    "fqn": f"{module}.{module.title()}Order",
+                    "fields": {},
+                },
+                "value_objects": {
+                    f"{module}.Address": {
+                        "element_type": "VALUE_OBJECT",
+                        "name": "Address",
+                        "fqn": f"{module}.Address",
+                        "fields": {
+                            "other": {
+                                "kind": "value_object",
+                                "target": f"{other}.Address",
+                                "nullable": True,
+                            }
+                        },
+                    }
+                },
+            }
+
+        ir = {
+            "ir_version": "0.5.0",
+            "clusters": {
+                "archive.ArchiveOrder": {
+                    "aggregate": {
+                        "element_type": "AGGREGATE",
+                        "name": "ArchiveOrder",
+                        "fqn": "archive.ArchiveOrder",
+                        "fields": {},
+                    }
+                },
+                "billing.BillingOrder": cluster("billing", "shipping"),
+                "shipping.ShippingOrder": cluster("shipping", "billing"),
+            },
+            "projections": {},
+        }
+        with pytest.raises(ValueError, match="billing.Address and shipping.Address"):
+            write_schemas(ir, tmp_path, fmt="protobuf")
+        assert _proto_files(tmp_path) == []
 
     def test_a_collection_that_refuses_none_keeps_its_text(self, tmp_path):
         write_schemas(_ir(Sealed), tmp_path, fmt="protobuf")

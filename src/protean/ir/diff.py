@@ -1535,7 +1535,7 @@ def classify_changes(
         ``avro_type_changes`` holds each field whose Avro type or ``null``
         branch changed in a way that the other two lists do not report. When
         only *right_ir* is older, it holds each field whose own ``null`` branch,
-        or that of its items, changed.
+        or that of its items or values, changed.
 
     Raises:
         ConfigurationError: A ``deprecated`` block in either IR is malformed,
@@ -1983,9 +1983,9 @@ def _rate_null_branches_against_older_ir(
 ) -> None:
     """List each kept field whose ``null`` branches differ from an older right IR's.
 
-    The schema generators read an optional field of an older IR as one that accepts
-    ``None``, and the items of a collection as refusing it. The comparison reports no
-    ``None`` change against such an IR.
+    The Avro generator reads an optional field of an older IR as one that accepts
+    ``None``, and the items and values of a collection as refusing it. The comparison
+    reports no ``None`` change against such an IR.
     """
     rules = comparison.rules
     if rules.right_records_stored_form or not rules.left_records_stored_form:
@@ -3032,7 +3032,11 @@ def _classify_field_rename(
                 field_name=old_name,
                 # ``_AVRO_CHANGE_SAFETY`` rates the change of shape alone. An old
                 # reader also has to fill the absent old name.
-                forward_safe=None if forward_safe else False,
+                forward_safe=(
+                    None
+                    if forward_safe and not _adds_none(old_field, new_field)
+                    else False
+                ),
             )
         )
         return
@@ -3180,6 +3184,7 @@ def _field_shape_change(
         change_type=_shape_break_type(change),
         message=f"Field '{field_name}' {detail} in {element_type} '{fqn}'",
         field_name=field_name,
+        forward_safe=False if _adds_none(left, right) else None,
     )
 
 
@@ -3228,8 +3233,20 @@ def _field_change_kind(left: dict[str, Any], right: dict[str, Any]) -> str | Non
     return "decimal_widened" if shape == "widened" else "decimal_breaking"
 
 
+_NULLABILITY_KEYS = ("nullable", "content_nullable")
+
+
 def _drops_none(left: dict[str, Any], right: dict[str, Any], key: str) -> bool:
     return bool(left.get(key)) and not right.get(key)
+
+
+def _adds_none(left: dict[str, Any], right: dict[str, Any]) -> bool:
+    """Return whether the field, or its items or values, start to accept ``None``.
+
+    An old Avro reader then fails on new data, also when the other of the two stops
+    accepting ``None``.
+    """
+    return any(_drops_none(right, left, key) for key in _NULLABILITY_KEYS)
 
 
 def _classify_nullability(left: dict[str, Any], right: dict[str, Any]) -> str | None:
@@ -3242,12 +3259,9 @@ def _classify_nullability(left: dict[str, Any], right: dict[str, Any]) -> str | 
     """
     if right.get("computed"):
         return None
-    keys = ("nullable", "content_nullable")
-    if any(_drops_none(left, right, key) for key in keys):
+    if any(_drops_none(left, right, key) for key in _NULLABILITY_KEYS):
         return "non_nullable"
-    if any(_drops_none(right, left, key) for key in keys):
-        return "nullable"
-    return None
+    return "nullable" if _adds_none(left, right) else None
 
 
 _VALUE_OBJECT_COLLECTION_TYPES = {
