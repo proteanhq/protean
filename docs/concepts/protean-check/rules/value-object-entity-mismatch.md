@@ -20,10 +20,11 @@ the two classes and reports each of these:
 - A field that both classes declare with a difference in one of the
   [compared options](#compared-options).
 
-The rule reads each call to `from_value_object()` on an aggregate or entity, in
-the methods that a registered element's own class body defines. It reports one
-finding for each field and each pair of value object and entity. The message
-names the first call for the pair. The rule orders the calls by the element's
+The rule reads calls to `from_value_object()` on an aggregate or entity, in
+the methods that a registered element's own class body defines.
+[Scope and limits](#scope-and-limits) lists the main calls it leaves out. The
+rule reports one finding for each field and each pair of value object and
+entity. The message names the first call for the pair. The rule orders the calls by the element's
 full name with its module, such as `app.PlaceOrderHandler`, then by method name
 and line number.
 
@@ -37,6 +38,10 @@ A field that only the value object declares gives no finding.
 | Optional or required | `required`, and whether the type accepts `None` |
 | Text length | `max_length`, `min_length` |
 | Number limits | `min_value`, `max_value`, `greater_than`, `less_than`, `precision`, `scale` |
+
+The rule does not compare the limits of a collection's items, such as those that
+a shared type `Sku` with `max_length=5` sets in `list[Sku]`. A value object that
+declares `list[str]` for that field gives no finding.
 
 The rule compares no `choices`, `pattern`, validator, `converter` or
 `serializer`. On an identifier or unique field, the rule does not compare
@@ -61,8 +66,9 @@ The rule skips these entity fields:
 - a [`@computed`](../../../guides/domain-definition/fields.md#storing-a-computed-value) field.
 - the link from a child entity to its parent.
 
-The rule still reports an identifier with a `default_factory` that the value
-object does not declare.
+The rule still reports two identifiers that `from_value_object()` fills when the
+value object does not declare them: one with a `default` or a `default_factory`,
+and one declared with `Identifier(identifier=True)`.
 
 ## Association fields
 
@@ -74,6 +80,7 @@ The rule always reports these entity fields, apart from the link to the parent:
 - **`HasMany` and `HasOne`:** A value object holds the children as value objects,
   such as `items: list[OrderItemPayload]`. The rule reports that field as a
   different type, and `from_value_object()` still builds the children from it.
+  The rule does not compare `OrderItemPayload` with `OrderItem` for this field.
 
 [Suppress the rule](#suppressing) for a value object that carries these values.
 
@@ -92,16 +99,33 @@ one of these forms:
 The command or event parameter needs its class as the annotation, such as
 `command: PlaceOrder`. The rule reports nothing for these cases:
 
+- An aggregate or entity that defines or inherits its own `from_value_object()`,
+  or a value object that defines or inherits its own `to_dict()`.
+- An aggregate, entity, value object or message imported from a package that
+  re-exports it. The import must name the module that defines the class.
+- A class under another name, such as `Line = OrderItem`, or a method passed to a
+  function, such as `map(OrderItem.from_value_object, command.items)`.
+- A class whose name the module can bind again. The binding can be inside a
+  top-level block such as `if` or `try`, under a `global` declaration in a
+  function, or in a later `*` import.
+- A method that the class body defines more than once, or defines inside a block
+  such as `if`.
 - A keyword argument, such as `OrderItem.from_value_object(vo=command.item)`, or
   a starred argument.
 - A command field, or a local name assigned outside the comprehension, that a
   comprehension reads anywhere but in its first `for` clause. In
   `[OrderItem.from_value_object(item) for note in command.notes for item in command.items]`,
   the second `for` clause reads `command.items`.
+- A command field that an inner comprehension reads inside the element of another
+  comprehension, such as
+  `[[OrderItem.from_value_object(item) for item in command.items] for note in command.notes]`.
+- An `async for` loop or clause.
 - An annotation in quotes, or a union such as `PlaceOrder | None`.
 - A result of a function call, such as
   `OrderItem.from_value_object(self.payload_for(command))`.
-- A local name that holds value objects of two classes on two branches.
+- A parameter that is the value object itself, such as `item: OrderItemPayload`.
+- A local name that holds value objects of two classes on two branches, or that
+  `:=` assigns.
 - A local name assigned from a command field, such as `item = command.item`.
 - A call inside a nested function or a lambda.
 - A call in a method that the element inherits from a class that is not
@@ -120,8 +144,8 @@ Flagged. The payload has a longer `max_length` for `sku` and no `quantity`:
 `protean check` reports:
 
 ```text
-Value object `OrderItemPayload` does not declare field `quantity` of `OrderItem`. `app.PlaceOrderHandler.place, line 37` converts `OrderItemPayload` to `OrderItem`.
-Field `sku` of value object `OrderItemPayload` differs from the same field of `OrderItem`: `max_length` is `50` on `OrderItemPayload` and `20` on `OrderItem`. `app.PlaceOrderHandler.place, line 37` converts `OrderItemPayload` to `OrderItem`.
+Value object `OrderItemPayload` does not declare field `quantity` of `OrderItem`. `app.PlaceOrderHandler.place, line 36` converts `OrderItemPayload` to `OrderItem`.
+Field `sku` of value object `OrderItemPayload` differs from the same field of `OrderItem`: `max_length` is `50` on `OrderItemPayload` and `20` on `OrderItem`. `app.PlaceOrderHandler.place, line 36` converts `OrderItemPayload` to `OrderItem`.
 ```
 
 Compliant. The payload declares both fields with the entity's types and limits:

@@ -4,7 +4,7 @@
 """
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
-from protean.fields import field
+from protean.fields import ValueObjectFromEntity, field
 
 
 class Order(Aggregate):
@@ -15,6 +15,10 @@ class OrderItem(Entity, part_of=Order):
     sku: str = field(max_length=20)
     quantity: int
 
+    @classmethod
+    def label(cls, payload):
+        return f"{cls.__name__} {payload.sku}"
+
 
 class OrderItemPayload(ValueObject):
     sku: str = field(max_length=20)
@@ -24,6 +28,10 @@ class RefundPayload(ValueObject):
     sku: str = field(max_length=20)
 
 
+class Parcel(ValueObject):
+    item: OrderItemPayload
+
+
 class PlaceOrder(Command, part_of=Order):
     item: OrderItemPayload
     items: list[OrderItemPayload]
@@ -31,6 +39,7 @@ class PlaceOrder(Command, part_of=Order):
     items_by_sku: dict[str, OrderItemPayload]
     note: str
     notes: list[str]
+    generated = ValueObjectFromEntity(OrderItem)
 
 
 class OrderPlaced(Event, part_of=Order):

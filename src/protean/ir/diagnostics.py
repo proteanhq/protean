@@ -1041,8 +1041,10 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
         ),
         rationale=(
             "`from_value_object()` passes the value object's values to the "
-            "entity and compares no fields. A missing field, or a value that "
-            "only the value object accepts, shows up when a handler runs."
+            "entity and compares no fields. The entity takes the default of a "
+            "field that gets no value, or raises `ValidationError` when the field "
+            "is required. A value that only the value object accepts raises "
+            "`ValidationError` when a handler runs."
         ),
         fix=(
             "Declare the field on the value object with the entity's type and "

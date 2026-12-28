@@ -655,9 +655,10 @@ def names_def_use_cannot_follow(method: FunctionNode) -> set[str]:
 
     :mod:`~protean.ir.analysis.dataflow` holds no definition for a name that an
     import, an ``except ... as``, a ``match`` capture, a nested ``def`` or
-    ``class``, or a walrus inside a comprehension binds. It holds none for a
-    binding through ``global`` or ``nonlocal`` in another function either. It
-    records a load in the same expression as a walrus before the walrus binds.
+    ``class``, a ``type`` statement, or a walrus inside a comprehension binds.
+    It holds none for a binding through ``global`` or ``nonlocal`` in another
+    function either. After a walrus that may not run, it leaves out the earlier
+    value.
     The result counts every such name, and each ``global`` or ``nonlocal``
     declaration, wherever the body binds or declares it.
     """
@@ -668,9 +669,32 @@ def names_def_use_cannot_follow(method: FunctionNode) -> set[str]:
                 names.update(_imported_names(node))
             elif isinstance(node, ast.NamedExpr):
                 names.add(node.target.id)
+            elif isinstance(node, ast.TypeAlias):
+                names.add(node.name.id)
             elif not isinstance(node, ast.Name):
                 names.update(_rebinding_names(node))
     return names
+
+
+def last_definitions(body: list[ast.stmt]) -> dict[str, ast.stmt]:
+    """Return name -> the import, ``def`` or ``class`` of ``body`` that gives its final value.
+
+    A name is left out when a later statement of ``body`` can bind it in another
+    way, such as an assignment, an ``if`` or ``try`` with a binding inside, or a
+    ``*`` import.
+    """
+    found: dict[str, ast.stmt] = {}
+    for statement in body:
+        bound = names_bound_by(statement)
+        if "*" in bound:
+            found.clear()
+        for name in bound:
+            found.pop(name, None)
+        if isinstance(statement, (ast.Import, ast.ImportFrom)):
+            found.update(dict.fromkeys(bound - {"*"}, statement))
+        elif isinstance(statement, _DEF_NODES):
+            found[statement.name] = statement
+    return found
 
 
 def names_rebound_through_global(tree: ast.Module) -> set[str]:

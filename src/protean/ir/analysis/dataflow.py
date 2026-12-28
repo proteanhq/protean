@@ -61,8 +61,9 @@ names resolve as any other load in the body does. The analysis covers ``async
 def`` bodies, ``async with`` and ``async for``. Protean handlers are often
 ``async``, and a walk that matches only the sync nodes would return empty answers
 for them. Some uses are written in a nested scope's header and evaluated in this
-scope: a decorator or default argument on a nested ``def``, and a base class.
-Each such use is a conservative miss and resolves to the empty tuple.
+scope: a decorator or default argument on a nested ``def``, a default argument
+on a ``lambda``, and a base class. Each such use is a conservative miss and
+resolves to the empty tuple.
 
 - A body that cannot be analyzed yields an empty :class:`MethodFlow` and never
   an exception. A body is unparseable here only through a bug. An interpreter
@@ -780,12 +781,12 @@ class _FlowBuilder:
 
         The walk stops at a nested scope, so a name in a lambda is not read as
         this body's. Of a comprehension, it reads only the outermost iterable. A
-        walrus binding found on the way is applied to ``state`` after the loads
-        are recorded. Later statements then see it.
+        walrus binding found on the way is applied to ``state``, so later
+        statements see it. A load of the same name in ``expr`` can run before or
+        after the walrus, so it gets the definitions of both.
         """
         loads, walruses = _loads_and_walruses(expr)
-        for load in loads:
-            self._record_name(load, state)
+        before = _copy(state)
         for walrus in walruses:
             if isinstance(walrus.target, ast.Name):
                 definition = Definition(
@@ -797,6 +798,11 @@ class _FlowBuilder:
                     order,
                 )
                 state[walrus.target.id] = frozenset({definition})
+                before[walrus.target.id] = before.get(walrus.target.id, frozenset()) | {
+                    definition
+                }
+        for load in loads:
+            self._record_name(load, before)
 
     def _record_name(self, name: ast.Name, state: _State) -> None:
         """Record the reaching definitions of one name read, in document order."""

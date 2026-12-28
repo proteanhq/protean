@@ -68,6 +68,17 @@ class SameClassOnTwoBranches(CommandHandler, part_of=Order):
         return OrderItem.from_value_object(payload)
 
 
+class PositionalOnlyParameter(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder, /):
+        return OrderItem.from_value_object(command.item)
+
+
+class KeywordOnlyParameter(CommandHandler, part_of=Order):
+    def place(self, *, command: PlaceOrder):
+        return OrderItem.from_value_object(command.item)
+
+
 class DottedAnnotation(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: elements.PlaceOrder):

@@ -687,6 +687,20 @@ class TestBindingForms:
         assert len(reaching) == 1
         assert reaching[0].kind == DefKind.WALRUS
 
+    def test_a_load_beside_a_walrus_reaches_both_definitions(self, tmp_path):
+        flow, node = _setup(
+            tmp_path,
+            """
+            def m(items):
+                n = 1
+                return (n := len(items)) and use(n)
+            """,
+        )
+
+        reaching = flow.reaching(_load(node, "n"))
+
+        assert [d.kind for d in reaching] == [DefKind.ASSIGN, DefKind.WALRUS]
+
     def test_tuple_unpacking_binds_each_name(self, tmp_path):
         flow, node = _setup(
             tmp_path,

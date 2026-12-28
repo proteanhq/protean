@@ -149,6 +149,17 @@ class NamedRepositoryMixHandler(EventHandler, part_of=Account):
         current_domain.repository_for(Customer).add(Customer(name=event.name))
 
 
+class ComprehensionIterableMixHandler(EventHandler, part_of=Account):
+    """Positive: adds Customer in the outermost iterable of a comprehension."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        accounts = current_domain.repository_for(Account)
+        customers = current_domain.repository_for(Customer)
+        accounts.add(Account(name=event.name))
+        return [str(added) for added in [customers.add(Customer(name=event.name))]]
+
+
 class ProjectionMixHandler(EventHandler, part_of=Account):
     """Positive: adds Account and a projection."""
 
@@ -252,6 +263,18 @@ class BranchedRepositoryHandler(EventHandler, part_of=Account):
         else:
             repo = current_domain.repository_for(Ledger)
         repo.add(Account(name=event.name))
+
+
+class ReboundRepositoryHandler(EventHandler, part_of=Account):
+    """Negative: a walrus rebinds ``repo`` in the expression that calls ``add``."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        repo = current_domain.repository_for(Customer)
+        current_domain.repository_for(Account).add(Account(name=event.name))
+        return (repo := current_domain.repository_for(Ledger)) and repo.add(
+            Ledger(name=event.name)
+        )
 
 
 class NestedFunctionMixHandler(EventHandler, part_of=Account):

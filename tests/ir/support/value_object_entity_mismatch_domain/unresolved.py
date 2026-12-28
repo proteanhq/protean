@@ -10,10 +10,13 @@ from tests.ir.support.value_object_entity_mismatch_domain.elements import (
     Order,
     OrderItem,
     OrderItemPayload,
+    Parcel,
     PlaceOrder,
     RefundPayload,
     Unregistered,
 )
+
+Line = OrderItem
 
 
 def build() -> OrderItemPayload:
@@ -50,8 +53,13 @@ class AnnotationBoundInTheClass(CommandHandler, part_of=Order):
 
 
 class AnnotationIsNoMessage(CommandHandler, part_of=Order):
+    def place(self, parcel: Parcel):
+        return OrderItem.from_value_object(parcel.item)
+
+
+class ParameterIsTheValueObject(CommandHandler, part_of=Order):
     def place(self, item: OrderItemPayload):
-        return OrderItem.from_value_object(item.sku)
+        return OrderItem.from_value_object(item)
 
 
 class TwoClassesOnTwoBranches(CommandHandler, part_of=Order):
@@ -146,6 +154,16 @@ class NameHoldsAFunctionResult(CommandHandler, part_of=Order):
         return OrderItem.from_value_object(payload)
 
 
+class FunctionResultOnOneBranch(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        if command.note:
+            payload = OrderItemPayload(sku="A-1")
+        else:
+            payload = build()
+        return OrderItem.from_value_object(payload)
+
+
 class NestedFunction(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder):
@@ -227,6 +245,28 @@ class LoopItemReassigned(CommandHandler, part_of=Order):
             OrderItem.from_value_object(item)
 
 
+class LoopItemReassignedOnOneBranch(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        for item in command.items:
+            if command.note:
+                item = build()
+            OrderItem.from_value_object(item)
+
+
+class AsyncLoop(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    async def place(self, command: PlaceOrder):
+        async for item in command.items:
+            OrderItem.from_value_object(item)
+
+
+class AsyncComprehension(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    async def place(self, command: PlaceOrder):
+        return [OrderItem.from_value_object(item) async for item in command.items]
+
+
 class LoopOverAFunctionResult(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder):
@@ -238,6 +278,14 @@ class CommandRebound(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder):
         command = build()
+        return OrderItem.from_value_object(command.item)
+
+
+class CommandReboundOnOneBranch(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        if command.note:
+            command = build()
         return OrderItem.from_value_object(command.item)
 
 
@@ -258,7 +306,7 @@ class KeywordArgument(CommandHandler, part_of=Order):
 class StarredArgument(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder):
-        return OrderItem.from_value_object(*command.items)
+        return OrderItem.from_value_object(*command.item)
 
 
 class TextField(CommandHandler, part_of=Order):
@@ -271,6 +319,24 @@ class ListField(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder):
         return OrderItem.from_value_object(command.items)
+
+
+class SetField(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        return OrderItem.from_value_object(command.unique_items)
+
+
+class DictField(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        return OrderItem.from_value_object(command.items_by_sku)
+
+
+class GeneratedField(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        return OrderItem.from_value_object(command.generated)
 
 
 class IteratedDictField(CommandHandler, part_of=Order):
@@ -319,3 +385,52 @@ class UnregisteredValueObject(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder):
         return OrderItem.from_value_object(Unregistered(sku="A-1"))
+
+
+class OtherClassMethod(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        return OrderItem.label(command.item)
+
+
+class AliasedReceiver(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        return Line.from_value_object(command.item)
+
+
+class MethodPassedToMap(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        return list(map(OrderItem.from_value_object, command.items))
+
+
+class TypeStatementRebinds(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        payload = OrderItemPayload(sku="A-1")
+        type payload = int  # noqa: PYI042 - rebinds the name under test
+        return OrderItem.from_value_object(payload)
+
+
+class ReceiverIsATypeParameter(CommandHandler, part_of=Order):
+    def place[OrderItem](self, command: PlaceOrder):
+        return OrderItem.from_value_object(command.item)
+
+
+class ConstructorIsATypeParameter(CommandHandler, part_of=Order):
+    def place[OrderItemPayload](self, command: PlaceOrder):
+        return OrderItem.from_value_object(OrderItemPayload(sku="A-1"))
+
+
+class AnnotationIsATypeParameter(CommandHandler, part_of=Order):
+    def place[PlaceOrder](self, command: PlaceOrder):
+        return OrderItem.from_value_object(command.item)
+
+
+class MethodDefinedTwice(CommandHandler, part_of=Order):
+    def place(self, command: PlaceOrder):
+        return OrderItem.from_value_object(command.item)
+
+    def place(self, command: PlaceOrder):  # noqa: F811 - the form under test
+        return command.note

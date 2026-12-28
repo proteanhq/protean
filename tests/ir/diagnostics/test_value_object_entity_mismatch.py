@@ -1,5 +1,6 @@
 """Test the VALUE_OBJECT_ENTITY_MISMATCH rule of ``protean check``."""
 
+import ast
 import importlib
 import inspect
 import sys
@@ -10,6 +11,7 @@ import pytest
 
 from protean import Domain
 from protean.core.command_handler import BaseCommandHandler
+from protean.ir._value_object_conversions import _enclosing_comprehensions
 from protean.ir.builder import IRBuilder
 from protean.ir.constants import BOUND_KEYS
 from protean.ir.diagnostics import DiagnosticCode
@@ -21,6 +23,8 @@ from tests.ir.support.value_object_entity_mismatch_domain import (
     elements,
     generated,
     inherited,
+    overridden,
+    pairs,
     reported,
     unresolved,
 )
@@ -35,6 +39,7 @@ _ELEMENTS = (
     elements.OrderItem,
     elements.OrderItemPayload,
     elements.RefundPayload,
+    elements.Parcel,
     elements.PlaceOrder,
     elements.OrderPlaced,
 )
@@ -143,8 +148,8 @@ def shop(tmp_path, monkeypatch):
     ``line`` and ``payload`` are the field declarations of the entity
     ``OrderLine`` and the value object ``LinePayload``. A handler converts one to
     the other in ``body``. ``extra`` is module source placed before both classes,
-    ``also`` names more classes to register, and ``options`` are class options
-    of the value object.
+    ``after`` is module source placed after the command, ``also`` names more
+    classes to register, and ``options`` are class options of the value object.
     """
     monkeypatch.syspath_prepend(str(tmp_path))
     root = tmp_path / "mismatch_shop"
@@ -157,12 +162,15 @@ def shop(tmp_path, monkeypatch):
         extra: str = "",
         also: tuple[str, ...] = (),
         options: str = "",
+        after: str = "",
         body: str = "return OrderLine.from_value_object(command.line)",
     ) -> list[dict]:
         source = (
             _HEADER
             + dedent(extra)
-            + _BODY.format(line=line, payload=payload, options=options, body=body)
+            + _BODY.format(
+                line=line, payload=payload, options=options, after=after, body=body
+            )
         )
         (root / "domain.py").write_text(source, encoding="utf-8")
         importlib.invalidate_caches()
@@ -184,7 +192,7 @@ from enum import Enum
 from typing import Annotated
 
 from protean import Aggregate, Command, CommandHandler, Entity, ValueObject, handle
-from protean.fields import Auto, DateTime, Reference, computed, field, timestamp
+from protean.fields import Auto, DateTime, Identifier, Reference, computed, field, timestamp
 
 
 class Order(Aggregate):
@@ -225,6 +233,7 @@ class LinePayload(ValueObject{options}):
 class PlaceOrder(Command, part_of=Order):
     line: LinePayload
 
+{after}
 
 class Handler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
@@ -391,11 +400,37 @@ class TestSkippedFields:
         ],
         ids=["auto", "auto_now_add", "auto_now", "timestamp", "parent", "computed"],
     )
-    def test_a_field_the_framework_fills_is_not_reported(self, shop, line):
+    def test_a_skipped_field_is_not_reported(self, shop, line):
         assert shop(line, "") == []
 
-    def test_a_declared_auto_generated_identifier_is_not_compared(self, shop):
-        assert shop("", "id: str | None = None") == []
+    @pytest.mark.parametrize(
+        ("line", "payload"),
+        [
+            ("", "id: str | None = None"),
+            ('saved: datetime = timestamp(on="save")', "saved: str"),
+        ],
+        ids=["generated identifier", "timestamp"],
+    )
+    def test_a_skipped_field_is_not_compared(self, shop, line, payload):
+        assert shop(line, payload) == []
+
+    def test_an_identifier_field_is_reported_although_it_generates_its_value(
+        self, shop
+    ):
+        findings = shop("code = Identifier(identifier=True)", "")
+
+        assert [d["field"] for d in findings] == ["code"]
+
+    _COMPUTED = "@computed\n    def total(self) -> int:\n        return 1"
+
+    def test_a_computed_field_of_the_value_object_counts_as_required(self, shop):
+        assert shop("total: int", self._COMPUTED) == []
+
+    def test_the_type_of_a_computed_field_is_compared(self, shop):
+        [finding] = shop("total: float", self._COMPUTED)
+
+        assert '`type` is `"Integer"` on `LinePayload`' in finding["message"]
+        assert "`required`" not in finding["message"]
 
     def test_an_identifier_with_a_default_factory_is_reported(self, shop):
         findings = shop(
@@ -417,10 +452,14 @@ class TestSkippedFields:
         assert [d["field"] for d in findings] == ["vendor"]
 
     @pytest.mark.parametrize("option", ["identifier", "unique"])
-    def test_optionality_of_an_identity_field_is_not_compared(self, shop, option):
+    @pytest.mark.parametrize("default", ["", "default=None, "])
+    def test_optionality_of_an_identity_field_is_not_compared(
+        self, shop, option, default
+    ):
         line = f"code: str = field({option}=True, max_length=8, min_length=1)"
+        payload = f"code: str | None = field({default}max_length=8, min_length=1)"
 
-        assert shop(line, "code: str | None = field(max_length=8, min_length=1)") == []
+        assert shop(line, payload) == []
 
     @pytest.mark.parametrize("option", ["identifier", "unique"])
     def test_a_limit_of_an_identity_field_is_compared(self, shop, option):
@@ -535,3 +574,125 @@ class TestInheritedMethods:
         assert "place" not in vars(inherited.InheritsTheCall)
 
         assert _found(_build(*_ELEMENTS, inherited.InheritsTheCall)) == []
+
+
+class TestReboundNames:
+    """A name that the module can bind again gives no finding.
+
+    Each binding keeps the class, so the domain still initializes.
+    """
+
+    @pytest.mark.parametrize("name", ["LinePayload", "OrderLine", "PlaceOrder"])
+    @pytest.mark.parametrize(
+        "rebind",
+        [
+            "if Order:\n    {name} = {name}",
+            "try:\n    {name} = {name}\nfinally:\n    pass",
+            "for {name} in [{name}]:\n    pass",
+            "def swap():\n    global {name}\n    {name} = {name}",
+        ],
+        ids=["if", "try", "for", "global"],
+    )
+    def test_a_rebound_name_gives_no_finding(self, shop, name, rebind):
+        argument = "command.line" if name == "PlaceOrder" else "LinePayload(sku='A-1')"
+
+        findings = shop(
+            "quantity: int",
+            "",
+            after=rebind.format(name=name),
+            body=f"return OrderLine.from_value_object({argument})",
+        )
+
+        assert findings == []
+
+    def test_a_name_bound_once_after_an_unrelated_block_gives_the_finding(self, shop):
+        findings = shop(
+            "quantity: int",
+            "",
+            after="if Order:\n    other = Money\n",
+            body="return OrderLine.from_value_object(LinePayload(sku='A-1'))",
+        )
+
+        assert [d["field"] for d in findings] == ["quantity"]
+
+
+class TestOverriddenMethods:
+    def _build(self, handler):
+        return _found(
+            _build(
+                overridden.Order,
+                overridden.PlainItem,
+                overridden.PricedItem,
+                overridden.InheritsThePrice,
+                overridden.ItemPayload,
+                overridden.PricedPayload,
+                handler,
+            )
+        )
+
+    @pytest.mark.parametrize(
+        "handler",
+        [
+            overridden.ToTheOverride,
+            overridden.ToTheInheritedOverride,
+            overridden.FromTheOverride,
+        ],
+        ids=lambda cls: cls.__name__,
+    )
+    def test_a_conversion_through_an_override_gives_no_finding(self, handler):
+        assert self._build(handler) == []
+
+    def test_the_same_payload_without_an_override_is_reported(self):
+        findings = self._build(overridden.ToThePlainItem)
+
+        assert [d["field"] for d in findings] == ["price"]
+
+
+class TestPairs:
+    def test_each_pair_gives_its_own_finding(self):
+        findings = _found(
+            _build(
+                pairs.Order,
+                pairs.Item,
+                pairs.Parcel,
+                pairs.Sticker,
+                pairs.ItemPayload,
+                pairs.OtherPayload,
+                pairs.Handler,
+            )
+        )
+
+        prefix = f"{pairs.__name__}."
+        found = {
+            (
+                finding["element"].removeprefix(prefix),
+                finding["message"].partition(" of `")[2].partition("`")[0],
+                finding["field"],
+            )
+            for finding in findings
+        }
+        assert len(findings) == len(found)
+        assert found == {
+            ("ItemPayload", "Item", "quantity"),
+            ("ItemPayload", "Parcel", "weight"),
+            ("ItemPayload", "Sticker", "order"),
+            ("OtherPayload", "Item", "quantity"),
+        }
+
+    def test_a_value_object_outside_every_cluster_is_read(self):
+        ir = _build(pairs.Order, pairs.Item, pairs.ItemPayload, pairs.OneItemHandler)
+
+        assert f"{pairs.__name__}.ItemPayload" in ir["value_objects"]
+        assert [d["field"] for d in _found(ir)] == ["quantity"]
+
+
+class TestNestedComprehensions:
+    def test_a_deep_nesting_is_walked_once(self):
+        """A walk that visits each outermost iterable twice does not finish."""
+        nested = "convert(x)"
+        for _ in range(40):
+            nested = f"[x for x in {nested}]"
+        [method] = ast.parse(f"def place(x):\n    return {nested}\n").body
+        [call] = [node for node in ast.walk(method) if isinstance(node, ast.Call)]
+
+        assert _enclosing_comprehensions(method, call) == ()

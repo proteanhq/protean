@@ -4724,7 +4724,8 @@ class IRBuilder:
         each value object and entity pair, and names the pair's first call site
         by element, method and line.
         """
-        finder = ConversionFinder(self.view, ir)
+        classes = dict(self._unique_registered_elements())
+        finder = ConversionFinder(self.view, self.source, ir, classes)
         first_sites: dict[tuple[str, str], tuple[str, str, int]] = {}
         for element_fqn, cls in self._registered_elements_by_key():
             for conversion in finder.conversions_in(cls):
@@ -4732,7 +4733,6 @@ class IRBuilder:
                 site = (element_fqn, conversion.method_name, conversion.line)
                 first_sites[pair] = min(site, first_sites.get(pair, site))
 
-        classes = dict(self._unique_registered_elements())
         for (vo_fqn, entity_fqn), site in sorted(first_sites.items()):
             value_object = finder.value_objects[vo_fqn]
             entity = finder.entities[entity_fqn]
