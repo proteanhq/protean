@@ -101,7 +101,7 @@ def _field_to_schema(
         return _array_schema(field, _item_schema(field.get("content_type")))
 
     if ir_type == "Dict":
-        return _dict_schema(field, None)
+        return _dict_schema(field, _item_schema(field.get("content_type")))
 
     return _scalar_schema(field, ir_type)
 
@@ -127,7 +127,7 @@ def _ref_schema(
 
 
 def _item_schema(content_type: str | None) -> dict[str, Any] | None:
-    """Return the schema of a List or Set item of ``content_type``, or ``None`` when Protean has none for that type."""
+    """Return the schema of a List or Set item, or a Dict value, of ``content_type``, or ``None`` when Protean has none for that type."""
     if content_type not in _TYPE_MAP:
         return None
     return dict(sorted(_TYPE_MAP[content_type].items()))
@@ -425,9 +425,10 @@ def generate_element_schema(
     a field with no ``nullable`` key refuses ``None`` unless it is a
     ``reference``. The ``items`` schema of a list or set whose item type is a
     union with ``None`` gets the same wrapper, and so does the
-    ``additionalProperties`` schema of a ``Dict`` of value objects whose value
-    type is a union with ``None``. An array has no ``items`` when Protean has no
-    JSON Schema for its item type. A referenced value object or entity goes in
+    ``additionalProperties`` schema of a ``Dict`` whose value type is a union
+    with ``None``. An array has no ``items``, and an object has no
+    ``additionalProperties``, when Protean has no JSON Schema for its item or
+    value type. A referenced value object or entity goes in
     ``$defs`` under its fully qualified name
     (FQN). The field that refers to it holds a ``$ref`` to that entry. Every
     dict key in the output is sorted.

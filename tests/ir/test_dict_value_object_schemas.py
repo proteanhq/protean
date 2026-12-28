@@ -225,7 +225,10 @@ class TestJsonSchema:
     def test_dict_of_a_non_value_object_stays_an_object(self, flat):
         _, index = flat
         schema = generate_element_schema(_element(index, Score), all_elements=index)
-        assert schema["properties"]["counts"] == {"type": "object"}
+        assert schema["properties"]["counts"] == {
+            "additionalProperties": {"type": "integer"},
+            "type": "object",
+        }
         assert "$defs" not in schema
 
     def test_value_object_used_twice_has_one_def(self, flat):

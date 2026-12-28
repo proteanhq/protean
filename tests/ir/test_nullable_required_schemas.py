@@ -70,7 +70,7 @@ SHAPES = pytest.mark.parametrize(
         ),
         pytest.param(
             STRING_DICT,
-            {"type": "object"},
+            {"type": "object", "additionalProperties": {"type": "string"}},
             {"type": "map", "values": "string"},
             "map<string, string> f = 1;",
             id="dict",
