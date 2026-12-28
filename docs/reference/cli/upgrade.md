@@ -213,7 +213,8 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
 - A quoted annotation holds the only field call of the statement, such as
   `name: "String(max_length=50)"` or `name: "String(max_length=50)" = None`. Remove the
   quotes, then run the command again. When the statement also assigns a field call, the
-  pass reads the assigned call.
+  pass reads the assigned call. A quoted `Auto(increment=True)` gets
+  [`INCREMENT_REMOVED`](#old-forms-the-command-only-reports) instead.
 - An argument spans lines in a way that the new statement cannot hold. Write it on one
   line, then run the command again.
 - A conditional import binds the field function.
@@ -366,7 +367,8 @@ before it writes a file.
   folder passes a `config=` whose identity settings differ from the config file,
   or unpacks `*args` or `**options` that may hold a `config`.
 - An identifier that needs a length has none. The command lists it as
-  [`IDENTIFIER_NEEDS_MAX_LENGTH`](#identifiers-that-need-a-length).
+  `IDENTIFIER_NEEDS_MAX_LENGTH` when the
+  [length rule](#identifiers-that-need-a-length) reads its call.
 - `Auto` sets `increment=True`. The command lists it as
   [`INCREMENT_REMOVED`](#old-forms-the-command-only-reports), with the call to write.
 - `identity_strategy` or `identity_type` on the call is not a string literal equal
@@ -904,7 +906,7 @@ writes it. The command can still rewrite the declaration of an old field that
 
 | Code | What it reports | Fix | Migration guide |
 |------|-----------------|-----|-----------------|
-| `INCREMENT_REMOVED` | Each `Auto(increment=True)` call | Write `field(default_factory=..., unique=True)` with a function that returns the next number. For an identifier, write `field(identifier=True, default_factory=...)`. Leave out `unique=True` on a value object, an event-sourced aggregate and its entities. The guide says which existing tables need a step. | [`Auto(increment=True)` is removed](../migration/v0-19.md#autoincrementtrue-is-removed) |
+| `INCREMENT_REMOVED` | An `Auto(increment=True)` call, or a quoted annotation that is this call. A call passed to another field function is left out. | Write `field(default_factory=..., unique=True)` with a function that returns the next number. For an identifier, write `field(identifier=True, default_factory=...)`. Leave out `unique=True` on a value object, an event-sourced aggregate and its entities. The guide says which existing tables need a step. | [`Auto(increment=True)` is removed](../migration/v0-19.md#autoincrementtrue-is-removed) |
 | `IDENTIFIER_NEEDS_MAX_LENGTH` | A [`str` identifier with no length](#identifiers-that-need-a-length) | Choose the length and write the call that the finding names, such as `field(identifier=True, max_length=...)`. | [A key `str` field needs a `max_length`](../migration/v0-19.md#a-key-str-field-needs-a-max_length) |
 | `DEFAULTS_HOOK_REMOVED` | A `defaults` method on an aggregate, an entity, a value object or a projection | Write a class method that computes the value and passes it to the constructor. | [`defaults` removed](../migration/v0-19.md#defaults-removed) |
 | `POSITIONAL_CONSTRUCTION` | A positional argument to an aggregate, an entity, a value object, a command, an event, a query, a projection or a process manager, as in `Order({"name": "x"})`, `Order(data)` or `Order(*args)` | Pass keyword arguments, as in `Order(name="x")` or `Order(**data)`. | [Construction takes keyword arguments only](../migration/v0-19.md#construction-takes-keyword-arguments-only) |
@@ -938,15 +940,30 @@ project and Protean.
 
 ### Identifiers that need a length
 
-`IDENTIFIER_NEEDS_MAX_LENGTH` reports a text field with no `max_length` that an old
-field function declares as one of these:
+`IDENTIFIER_NEEDS_MAX_LENGTH` reports a text field with no `max_length`. In the old
+form, the rule covers these fields:
 
 - the identifier of an aggregate, an entity, or a projection with no `cache`
   option
 - the identifier of a projection with a `cache` option, when it has `unique=True` or is a
   key column of an `Index`
 - an `Identifier()` without `identifier=True` that has `unique=True` or is a key column
-  of an `Index`
+  of an `Index`, and whose `choices`, if set, is a list or tuple literal
+
+The rule does not read an old call in these cases, and the command lists the call as
+`OLD_FIELD_FUNCTION`:
+
+- The call is outside a class field statement, such as in an `if` block of a class body.
+- A quoted annotation holds the call.
+- The statement holds more than one field call.
+- A conditional import binds the field function.
+- The call unpacks arguments, passes too many positional arguments, repeats an
+  argument, or sets both `default=` and a non-`None` `default_factory=`.
+- The call sets `identifier=` to a value other than `True`, `False` or `None`.
+- The call has `identifier=True`, and the command cannot tell the element kind of the
+  class.
+- The command [deletes the line](#the-link-of-a-child), because the parent's field adds
+  the link.
 
 An event-sourced aggregate, its entities and a value object refuse `unique=True` on a
 field that is not the identifier. The fix leaves the option out when the source shows
@@ -960,7 +977,8 @@ An old `Auto` or `Identifier` field with `identifier=True` gets no
 - The command cannot read the identity settings of the field.
 
 In the new form, the rule reads the identifier of an aggregate, an entity, or a
-projection with no `cache` option. It reports two declarations with no `max_length`:
+projection with no `cache` option. It does not read a field inside a block, such as an
+`if` block of the class body. It reports two declarations with no `max_length`:
 
 - `field(identifier=True)` on a field annotated `str`
 - `auto(identifier=True)` on a field annotated `str`, when the domain sets the

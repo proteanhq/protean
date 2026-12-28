@@ -215,8 +215,9 @@ class _Rewriter:
                 deleted.append(declaration)
             else:
                 self._rewrite_site(site)
-        for statement in quoted_calls(self.module):
-            self._form(statement, codes.OLD_FIELD_FUNCTION, _quoted_reason(), left=True)
+        for site in quoted_calls(self.module):
+            result = self._quoted(site)
+            self._form(site.statement, result.code, result.reason or "", left=True)
         for statement, fix in new_identifiers(self.links.classes, self.module):
             self._form(statement, codes.IDENTIFIER_NEEDS_MAX_LENGTH, fix, left=True)
         self._delete_declarations(deleted)
@@ -262,8 +263,7 @@ class _Rewriter:
         if site.kind == "Custom" and site.target is None:
             return _Result(reason=outside_field_reason())
         if _database_assigned(site):
-            reason = _increment_fix(self.links.classes, self.module, site)
-            return _Result(reason=reason, code=codes.INCREMENT_REMOVED)
+            return self._increment(site)
         if site.several:
             return _Result(reason=_several_calls_reason())
         if site.cls is None or site.target is None:
@@ -276,6 +276,16 @@ class _Rewriter:
             if fix is not None:
                 return _Result(reason=fix, code=codes.IDENTIFIER_NEEDS_MAX_LENGTH)
         return result
+
+    def _quoted(self, site: FieldCall) -> _Result:
+        """Return the reason to leave a field whose quoted annotation holds the call."""
+        if _database_assigned(site):
+            return self._increment(site)
+        return _Result(reason=_quoted_reason())
+
+    def _increment(self, site: FieldCall) -> _Result:
+        reason = _increment_fix(self.links.classes, self.module, site)
+        return _Result(reason=reason, code=codes.INCREMENT_REMOVED)
 
     def _new_statement(self, site: FieldCall, cls: ast.ClassDef) -> _Result:
         form = {

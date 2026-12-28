@@ -168,22 +168,25 @@ def quoted_annotations(tree: ast.AST) -> list[tuple[ast.Constant, ast.expr]]:
     return [(text, held) for text, held in parsed if held is not None]
 
 
-def quoted_calls(module: ModuleContext) -> list[ast.AnnAssign]:
-    """Return each annotated statement whose quoted annotation is a call of a ``SUPPORTED`` field.
+def quoted_calls(module: ModuleContext) -> list[FieldCall]:
+    """Return each call of a ``SUPPORTED`` field that is the whole quoted annotation of a statement.
 
-    A statement that also assigns such a call is left out.
+    A statement that also assigns such a call is left out. The source has no segment
+    for the nodes of a returned call.
     """
     parents = module.source.parents
     found = []
     for text, held in quoted_annotations(module.source.tree):
         statement = parents.get(text)
-        if (
-            isinstance(held, ast.Call)
-            and isinstance(statement, ast.AnnAssign)
-            and resolve_field(module, held.func) in SUPPORTED
-            and not _is_supported_call(module, statement.value)
-        ):
-            found.append(statement)
+        if not isinstance(held, ast.Call) or not isinstance(statement, ast.AnnAssign):
+            continue
+        kind = resolve_field(module, held.func)
+        if kind in SUPPORTED and not _is_supported_call(module, statement.value):
+            parent = parents.get(statement)
+            cls = parent if isinstance(parent, ast.ClassDef) else None
+            target = declared_name(statement) if cls is not None else None
+            owner = _class_around(module, statement)
+            found.append(FieldCall(kind, held, statement, owner, cls, target))
     return found
 
 

@@ -202,6 +202,9 @@ class TestOldForm:
             "x = Identifier(unique=True, choices=Size)",
             "x = Auto(unique=True)",
             "x = Auto(increment=unknown)",
+            "x: 'Auto(increment=unknown)'",
+            "x: 'String(identifier=True)'",
+            "if True: x = String(identifier=True)",
         ],
     )
     def test_a_call_the_rule_cannot_read_keeps_its_finding(self, tmp_path, statement):

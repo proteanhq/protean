@@ -546,6 +546,12 @@ class TestFixes:
             ),
             ("NUMBER = A(increment=True)", f"{unique} on each class"),
             ("nested = A(increment=True)", unique),
+            ('quoted: "A(increment=True)"', unique),
+            (
+                'quoted_key: "A(identifier=True, increment=True)"',
+                "`field(identifier=True, default_factory=...)`",
+            ),
+            ('quoted_line: "A(increment=True)"', "`field(default_factory=...)`"),
             ("ledger_number = A(increment=True)", "`field(default_factory=...)`"),
             ("line_number = A(increment=True)", "`field(default_factory=...)`"),
             ("part = A(increment=True)", "`field(default_factory=...)`"),
