@@ -546,6 +546,8 @@ A `Dict` whose value type is a union with `None`, such as
 `dict[str, str | None]` or `dict[str, Address | None]`, gets the `null` branch
 under `additionalProperties`. The schema of a `list[str]`, a `dict[str, str]` or
 a `dict[str, Address]` has no such branch and rejects a `null` item or value.
+An IR older than schema v0.5.0 does not record which items and values accept
+`None`, so a schema generated from it has no `null` branch for them.
 
 An array schema has no `items` when Protean has no JSON Schema for the item
 type, such as a class whose serializer returns a `dict`. That array accepts any

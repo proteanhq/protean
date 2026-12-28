@@ -293,6 +293,7 @@ class TestScalarDictValues:
 
     def test_an_event_payload_validates(self, schema, payload):
         assert payload["priorities"] == {"a": 2}
+        assert payload["scans"] == {"a": "2026-01-02T03:04:00+00:00"}
         assert self._error_paths(schema, payload) == []
 
     @pytest.mark.parametrize(
