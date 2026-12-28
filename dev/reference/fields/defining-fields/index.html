@@ -6993,7 +6993,9 @@ computes the new one:</p>
 <p>The method takes <code>self</code> alone and has a return annotation, which is a
 <a href="#legal-field-types">legal field type</a>. Protean does not convert the returned
 value to that type. <code>sum()</code> over no items returns the <code>int</code> <code>0</code>, so pass a
-start value, as in <code>sum(prices, Decimal(0))</code>.</p>
+start value, as in <code>sum(prices, Decimal(0))</code>. A fact event and a value
+object class from <code>value_object_from_entity()</code> hold each returned <code>datetime</code> in
+UTC and read a naive one as UTC. The aggregate or entity keeps it as returned.</p>
 <p>MySQL, MariaDB and SQL Server refuse a <code>Decimal</code> column with no <code>precision</code> and
 <code>scale</code>. On these databases, return a
 <a href="#shared-field-types">shared type</a> that sets both:

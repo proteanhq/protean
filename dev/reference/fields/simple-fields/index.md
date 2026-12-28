@@ -188,7 +188,9 @@ A field that you declare on an element class, or with `field()` on a plain mixin
 
 A field that the element takes from a Pydantic model that is not a Protean element skips the rule and keeps each `datetime` as given. So does a field that a plain mixin annotates without `field()`. To apply the rule, declare the field on the element class. An element that inherits the field can lose the rule when a plain mixin gives the same name a plain value, such as `at = datetime(2026, 1, 1)`. Remove the value from the mixin to keep the rule.
 
-A `Status` field whose Enum has `datetime` values keeps each value as the Enum declares it. So does a `List()` field whose `content_type` is a `Literal` of `datetime` values with `| None`. A fact event class and a value object class from `value_object_from_entity()` skip the rule for [most of their fields](https://docs.proteanhq.com/dev/reference/migration/v0-19/#datetime-fields-hold-utc-aware-values).
+A `Status` field whose Enum has `datetime` values keeps each value as the Enum declares it. So does a `List()` field whose `content_type` is a `Literal` of `datetime` values with `| None`.
+
+A fact event class and a value object class from `value_object_from_entity()` copy the fields of an aggregate or entity. The copy of a declared field follows the rule of that field. One copy differs. When a Pydantic model types a field with a [shared field type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types), the field skips the rule and its copy follows it. The copy of a [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) field follows the rule of a field declared with the method's return type.
 
 Compare a field that follows the rule with an aware value, such as `datetime.now(UTC)`: Python raises `TypeError` when `<` compares a naive `datetime` with an aware one.
 

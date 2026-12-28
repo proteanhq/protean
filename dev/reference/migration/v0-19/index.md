@@ -3972,22 +3972,34 @@ A `Status` field whose Enum has `datetime` values keeps each value as the Enum
 declares it. So does a `List()` field whose `content_type` is a `Literal` of
 `datetime` values with `| None`.
 
-A fact event class and a value object class from `value_object_from_entity()`
-copy the fields of an aggregate or entity. The rule skips an instance that you
-build from one of these classes, except in these fields, which convert to UTC:
+The rule also covers the fact event class of an aggregate with
+`fact_events=True` and a value object class from `value_object_from_entity()`.
+It covers the value objects that either class holds for `HasOne` and `HasMany`
+fields too. The copy of a declared field follows the rule of that field, so the
+copy of a field that skips the rule skips it too. One copy differs. When a
+Pydantic model types a field with a
+[shared field type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types), such as
+`type Moment = datetime`, the field skips the rule and its copy follows it.
 
-- a `DateTime` field with `choices`
-- a `List()` field whose `content_type` is `DateTime(choices=[...])`
-- a list, set or dict whose `datetime` items use a
-  [shared field type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types)
+When a `List()` field holds `Status` items over an Enum with naive `datetime`
+values, its copy now refuses those values, as the field does.
 
-In both classes, a `List()` field whose `content_type` is a `Status`, a `Literal`
-or a `Literal` with `| None` holds each aware `datetime` choice with the UTC
-offset that the choice declares. This also holds for a fact event that an
-aggregate raises. For a `Status` or a `Literal` choice of `11:00+02:00`, the
-aggregate holds `09:00+00:00` and the copy holds `11:00+02:00`, the same instant.
-For a `Literal` with `| None`, both hold `11:00+02:00`. Every other `datetime` in
-a raised fact event is the value that the aggregate holds.
+The copy of a [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) field
+follows the rule of a field declared with the method's return type. The copy of a
+`ValueObject` field applies this to the `@computed` methods of its value object.
+The aggregate, entity or value object keeps each `datetime` that the method
+returns as given. To read the same value from both, return a UTC-aware
+`datetime`.
+
+The save of an aggregate with `fact_events=True` now raises `ValidationError`
+when a `@computed` method returns a `datetime` outside the supported range in
+UTC. The save also raises it when a returned set has fewer items than the
+`min_length` of its type, after equal instants count as one.
+
+A fact event stored before the upgrade can hold a naive `datetime`. A projector
+now reads that value as UTC when the copy follows the rule. In a projector that
+compares it with a naive value, compare with an aware value instead. The value
+of a copy that skips the rule stays naive.
 
 ```
 
@@ -4024,6 +4036,12 @@ table.
 A stored `datetime` that falls outside the supported range in UTC, such as
 `9999-12-31T23:59:59-05:00`, fails to load. Correct its text in the database
 before you rewrite the rows.
+
+A stored fact event fails to load when a field that follows the rule holds such a
+value. It also fails to load when a set field has fewer items than its
+`min_length`, after equal instants count as one. Correct the stored payload and
+its checksum, as [the entry on boolean values](#float-and-integer-fields-reject-a-boolean)
+describes.
 
 To rewrite the text of a `slots` list:
 
