@@ -813,11 +813,17 @@ class DomainValidator:
     def _validate_unique_dicts(self) -> None:
         """Refuse uniqueness over a dict field on each concrete stored element.
 
-        It runs after both event-sourcing checks, because an event-sourced
-        aggregate and its entities take no unique field in place of the dict.
+        On an event-sourced aggregate and its entities, the event-sourcing
+        checks report a unique index and a unique field that is no identifier.
         """
         for _, element_cls in self._concrete_stored_elements():
-            refuse_unique_dicts(element_cls)
+            # A projection has no cluster.
+            aggregate_cls = getattr(element_cls.meta_, "aggregate_cluster", None)
+            refuse_unique_dicts(
+                element_cls,
+                event_sourced=aggregate_cls is not None
+                and aggregate_cls.meta_.is_event_sourced,
+            )
 
     def _validate_projection_order_by(self) -> None:
         """Validate the ``order_by`` option on each projection."""

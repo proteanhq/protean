@@ -7,6 +7,7 @@ import pytest
 from protean import Aggregate, Domain, Entity, Index, Projection, Q, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Dict, HasMany, Identifier, List, field
+from protean.fields import ValueObject as ValueObjectField
 
 
 class Hours:
@@ -92,7 +93,7 @@ class TestARefusedField:
             "The column that Protean creates for a dict cannot enforce uniqueness "
             "by the dict's value on any SQL database. Hold the keys that must be "
             "unique in a value object with required fields, and declare the value "
-            "object field with `unique=True`."
+            "object field on `Shop` itself with `unique=True`."
         )
 
     @on_each_element
@@ -101,8 +102,13 @@ class TestARefusedField:
 
         assert f"{kind} `Shop` declares the dict field `opens`" in refusal(test_domain)
 
-    def test_a_free_form_dict_or_list(self, test_domain):
-        register_aggregate(test_domain, dict[str, Any] | list[Any], field(unique=True))
+    @pytest.mark.parametrize(
+        "annotation",
+        [dict[str, Any] | list[Any], list[Any] | dict[str, Any]],
+        ids=["dict first", "list first"],
+    )
+    def test_a_free_form_dict_or_list(self, test_domain, annotation):
+        register_aggregate(test_domain, annotation, field(unique=True))
 
         assert "declares the dict field `opens`" in refusal(test_domain)
 
@@ -155,8 +161,8 @@ class TestARefusedIndex:
             "`opens`, a dict field. The column that Protean creates for a dict "
             "cannot enforce uniqueness by the dict's value on any SQL database. Hold "
             "the keys that must be unique in a value object with required fields, and "
-            "declare the value object field with `unique=True`, or name its "
-            "attributes in the index."
+            "declare the value object field on `Shop` itself with `unique=True`, or "
+            "name its attributes in the index."
         )
 
     @pytest.mark.parametrize(
@@ -185,6 +191,31 @@ class TestARefusedIndex:
         assert (
             "names `timetable__opens`, which stores the value object field "
             "`Timetable.opens`, a dict field"
+        ) in refusal(test_domain)
+
+    @pytest.mark.parametrize("levels", [1, 2])
+    def test_a_dict_inside_a_nested_value_object(self, test_domain, levels):
+        class Geo(ValueObject):
+            code: str = field(max_length=5)
+            tags: dict[str, int] | None = None
+
+        class Berth(ValueObject):
+            geo: Geo
+
+        nested = Geo if levels == 1 else Berth
+
+        class Ship(ValueObject):
+            place: nested
+
+        class Shop(Aggregate, indexes=[Index("ship__place", unique=True)]):
+            ship: Ship
+
+        for element in (Geo, Berth, Ship, Shop):
+            test_domain.register(element)
+
+        assert (
+            "names `ship__place`, which stores the value object field `Ship.place`, "
+            "a value object that holds the dict field `Geo.tags`."
         ) in refusal(test_domain)
 
     def test_the_second_unique_index_names_the_dict(self, test_domain):
@@ -221,8 +252,6 @@ class TestAnAcceptedDict:
         ],
         ids=["no index", "plain index", "included in a unique index"],
     )
-    # SQLite creates the index without the covering column and warns.
-    @pytest.mark.filterwarnings("ignore")
     def test_it_saves_and_reads_back(self, stored_domain, indexes):
         Shop = register_aggregate(stored_domain, *optional_dict(), indexes=indexes)
         stored_domain.init(traverse=False)
@@ -289,6 +318,41 @@ class TestAFieldOutsideTheRule:
 
         assert test_domain.repository_for(Shop) is not None
 
+    @pytest.mark.parametrize("unique", [True, False])
+    def test_an_index_on_a_nested_value_object(self, test_domain, unique):
+        class Geo(ValueObject):
+            code: str = field(max_length=5)
+            tags: dict[str, int] | None = None
+
+        class Plain(ValueObject):
+            code: str = field(max_length=5)
+
+        nested = Plain if unique else Geo
+
+        class Ship(ValueObject):
+            place: nested
+
+        class Shop(Aggregate, indexes=[Index("ship__place", unique=unique)]):
+            ship: Ship
+
+        for element in (Geo, Plain, Ship, Shop):
+            test_domain.register(element)
+
+        assert test_domain.check(traverse=False)["errors"] == []
+
+    def test_an_index_on_a_value_object_that_embeds_itself(self, test_domain):
+        class Node(ValueObject):
+            code: str = field(max_length=5)
+            parent = ValueObjectField("Node")
+
+        class Shop(Aggregate, indexes=[Index("node__parent", unique=True)]):
+            node: Node
+
+        test_domain.register(Node)
+        test_domain.register(Shop)
+
+        assert test_domain.check(traverse=False)["errors"] == []
+
     def test_a_unique_dict_on_an_abstract_aggregate_alone(self, test_domain):
         @test_domain.aggregate(abstract=True)
         class Venue:
@@ -343,6 +407,36 @@ class TestAnEventSourcedElement:
         assert "event-sourced" in message
         assert "dict field" not in message
 
+    @pytest.mark.parametrize("declared", ["index", "field"])
+    def test_domain_check_reports_only_the_event_sourcing_error(
+        self, test_domain, declared
+    ):
+        class Mall(Aggregate, event_sourced=True):
+            shops = HasMany("Shop")
+
+        indexes = [Index("opens", unique=True)] if declared == "index" else []
+
+        class Shop(Entity, part_of=Mall, indexes=indexes):
+            opens: dict[str, int] | None = field(
+                default=None, unique=declared == "field"
+            )
+
+        test_domain.register(Mall)
+        test_domain.register(Shop)
+
+        errors = [str(e) for e in test_domain.check(traverse=False)["errors"]]
+
+        assert len(errors) == 1
+        assert "belongs to the event-sourced aggregate `Mall`" in errors[0]
+
+    def test_a_unique_dict_identifier_is_refused(self, test_domain):
+        class Shop(Aggregate, event_sourced=True):
+            opens: Dict(identifier=True, unique=True)
+
+        test_domain.register(Shop)
+
+        assert "declares the dict field `opens`" in refusal(test_domain)
+
 
 @pytest.mark.parametrize(
     ("indexes", "expected"),
@@ -362,3 +456,17 @@ def test_domain_check_reports_a_malformed_indexes_option_once(
 
     assert len(errors) == 1
     assert expected in errors[0]
+
+
+def test_domain_check_reports_a_dict_named_after_an_unknown_name(test_domain):
+    register_aggregate(
+        test_domain,
+        *optional_dict(),
+        indexes=[Index("closes", "opens", unique=True)],
+    )
+
+    errors = [str(e) for e in test_domain.check(traverse=False)["errors"]]
+
+    assert len(errors) == 2
+    assert "`closes` is not a field" in errors[0]
+    assert "names `opens`, a dict field" in errors[1]

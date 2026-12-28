@@ -350,6 +350,12 @@
       "message": "Field 'handle' on 'UnboundedUnique' is a primary key or unique column with no max_length. MySQL cannot index a TEXT column without a prefix length, so declare one (e.g. max_length=255)."
     }
   },
+  "mariadb/keys/UniqueLabels": {
+    "model": {
+      "error": "IncorrectUsageError",
+      "message": "Field 'labels' on 'UniqueLabels' is a primary key or unique column holding JSON. MySQL indexes a JSON column only through a generated column on a JSON path, which Protean does not emit, so the constraint cannot be created."
+    }
+  },
   "mariadb/keys/WideUnique": {
     "model": {
       "error": "IncorrectUsageError",
@@ -823,6 +829,13 @@
       "message": "Field 'handle' on 'UnboundedUnique' is mapped to a VARCHAR column and marked as unique. MSSQL requires an explicit max_length for indexed/unique string columns (e.g. max_length=255)."
     }
   },
+  "mssql/keys/UniqueLabels": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE dbo.unique_labels (\n\tlabels NVARCHAR(max) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (labels), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    }
+  },
   "mssql/keys/WideUnique": {
     "model": {
       "indexes": [],
@@ -1287,6 +1300,12 @@
     "model": {
       "error": "IncorrectUsageError",
       "message": "Field 'handle' on 'UnboundedUnique' is a primary key or unique column with no max_length. MySQL cannot index a TEXT column without a prefix length, so declare one (e.g. max_length=255)."
+    }
+  },
+  "mysql/keys/UniqueLabels": {
+    "model": {
+      "error": "IncorrectUsageError",
+      "message": "Field 'labels' on 'UniqueLabels' is a primary key or unique column holding JSON. MySQL indexes a JSON column only through a generated column on a JSON path, which Protean does not emit, so the constraint cannot be created."
     }
   },
   "mysql/keys/WideUnique": {
@@ -1760,6 +1779,13 @@
     "model": {
       "indexes": [],
       "table": "CREATE TABLE public.unbounded_unique (\n\thandle VARCHAR, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (handle), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    }
+  },
+  "postgresql/keys/UniqueLabels": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE public.unique_labels (\n\tlabels JSON, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (labels), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2246,6 +2272,13 @@
     "model": {
       "indexes": [],
       "table": "CREATE TABLE unbounded_unique (\n\thandle VARCHAR, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (handle), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    }
+  },
+  "sqlite/keys/UniqueLabels": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE unique_labels (\n\tlabels JSON, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (labels), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },

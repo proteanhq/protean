@@ -394,8 +394,13 @@ def refuse_unique_indexes_under_event_sourcing(
         )
 
 
-def refuse_unique_dicts(element_cls: type) -> None:
+def refuse_unique_dicts(element_cls: type, *, event_sourced: bool) -> None:
     """Raise when ``element_cls`` declares a dict field unique.
+
+    ``event_sourced`` says whether an event-sourced cluster holds
+    ``element_cls``. The event-sourcing checks refuse every unique index there,
+    and every unique field except an identifier, so only a unique identifier
+    is checked.
 
     Call it after the element's string references are resolved, as
     ``Domain.init()`` does. A dict in the ``include`` of a unique
@@ -405,21 +410,26 @@ def refuse_unique_dicts(element_cls: type) -> None:
 
     Raises:
         IncorrectUsageError: A field that can hold a dict sets
-            ``unique=True``, or an :class:`Index` with ``unique=True`` names
-            one in ``fields``. The message names the element and the field.
+            ``unique=True``, or an :class:`Index` with ``unique=True`` names in
+            ``fields`` one, or a nested value object that holds one. The
+            message names the element and the field.
     """
     label = _element_label(element_cls)
     for name, field_obj in declared_fields(element_cls).items():
-        if is_dict_field(field_obj) and field_obj._declared_unique:
-            raise IncorrectUsageError(
-                f"{label} declares the dict field `{name}` with `unique=True`. "
-                f"{_UNIQUE_DICT_REASON} {_UNIQUE_DICT_ADVICE}."
-            )
-    _refuse_unique_dict_indexes(element_cls)
+        if not is_dict_field(field_obj) or not field_obj._declared_unique:
+            continue
+        if event_sourced and not field_obj.identifier:
+            continue
+        raise IncorrectUsageError(
+            f"{label} declares the dict field `{name}` with `unique=True`. "
+            f"{_UNIQUE_DICT_REASON} {_unique_dict_advice(element_cls)}."
+        )
+    if not event_sourced:
+        _refuse_unique_dict_indexes(element_cls)
 
 
 def _refuse_unique_dict_indexes(element_cls: type) -> None:
-    """Raise when a unique :class:`Index` on ``element_cls`` names a dict field as a key."""
+    """Raise when a key column of a unique :class:`Index` on ``element_cls`` holds a dict."""
     indexes = getattr(getattr(element_cls, "meta_", None), "indexes", ()) or ()
     if not isinstance(indexes, (list, tuple)):
         return
@@ -434,22 +444,50 @@ def _refuse_unique_dict_indexes(element_cls: type) -> None:
                 field_obj, _, shown = _index_key(element_cls, name, names)
             except KeyError:
                 continue
-            if is_dict_field(field_obj):
+            held = _held_dict(field_obj)
+            if held is not None:
                 raise IncorrectUsageError(
                     f"Index {_index_label(index)} on {_element_label(element_cls)} sets "
-                    f"`unique=True` and names {shown}, a dict field. {_UNIQUE_DICT_REASON} "
-                    f"{_UNIQUE_DICT_ADVICE}, or name its attributes in the index."
+                    f"`unique=True` and names {shown}, {held}. {_UNIQUE_DICT_REASON} "
+                    f"{_unique_dict_advice(element_cls)}, or name its attributes in "
+                    f"the index."
                 )
+
+
+def _held_dict(field_obj: Any, seen: frozenset[type] = frozenset()) -> str | None:
+    """Return text for the dict that the column of ``field_obj`` holds, or ``None``.
+
+    A value object nested in another one is stored in one JSON column, so a
+    dict at any depth inside it counts. ``seen`` holds the value object classes
+    already entered, because a value object can embed itself.
+    """
+    if is_dict_field(field_obj):
+        return "a dict field"
+    nested_cls = embedded_value_object_cls(field_obj)
+    if nested_cls is None or nested_cls in seen:
+        return None
+    for name, inner_obj in declared_fields(nested_cls).items():
+        if is_dict_field(inner_obj):
+            return f"a value object that holds the dict field `{nested_cls.__name__}.{name}`"
+        held = _held_dict(inner_obj, seen | {nested_cls})
+        if held is not None:
+            return held
+    return None
 
 
 _UNIQUE_DICT_REASON = (
     "The column that Protean creates for a dict cannot enforce uniqueness by "
     "the dict's value on any SQL database."
 )
-_UNIQUE_DICT_ADVICE = (
-    "Hold the keys that must be unique in a value object with required fields, "
-    "and declare the value object field with `unique=True`"
-)
+
+
+def _unique_dict_advice(element_cls: type) -> str:
+    # A value object takes no unique field, so the advice names the element.
+    return (
+        f"Hold the keys that must be unique in a value object with required "
+        f"fields, and declare the value object field on `{element_cls.__name__}` "
+        f"itself with `unique=True`"
+    )
 
 
 def _validate_raw_index(model_cls: type, index: RawIndex) -> None:
@@ -505,9 +543,10 @@ def _validate_index_fields(element_cls: type, index: Index, names: QueryNames) -
 def _index_key(
     element_cls: type, name: str, names: QueryNames
 ) -> tuple[Any, type, str]:
-    """Return the field that ``name`` indexes, the class that declares it, and its text for a message.
+    """Return the field that ``name`` indexes, the class that holds it, and its text for a message.
 
-    A path into a value object gives the value object's own field and class.
+    The class is ``element_cls``, or the value object class for a path into a
+    value object. A path gives the value object's own field.
 
     Raises:
         KeyError: ``name`` is no domain name of a stored attribute.

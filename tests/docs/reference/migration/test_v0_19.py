@@ -14,7 +14,8 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import Column, create_engine, text
+from sqlalchemy.dialects.postgresql import JSONB
 
 from protean import (
     Aggregate,
@@ -1318,6 +1319,137 @@ class TestExactDecimalsOnSqlite:
         assert old.total == Decimal("123456789012345.12")
         assert old.fee == Decimal("4134311520.8435")
         assert [invoice.id for invoice in by_fee] == ["1"]
+
+
+class TestReplaceAUniqueDict:
+    HEADING = "\n## Replace a unique dict field in an existing table\n"
+
+    def _section(self) -> str:
+        section = _page().split(self.HEADING)[1]
+        return section[: section.index("\n---\n")]
+
+    def _upgrade_function(self, *, required: bool) -> str:
+        """Return the ``upgrade()`` of the steps for a required or optional value object."""
+        (block,) = re.findall(
+            r"^    ```python\n(.*?)^    ```$", self._section(), re.DOTALL | re.MULTILINE
+        )
+        code = textwrap.dedent(block)
+        if required:
+            return code
+        code, count = re.subn(
+            r"^ +batch_op\.alter_column\(\n.*\n +\)\n", "", code, flags=re.MULTILINE
+        )
+        assert count == 2
+        return code
+
+    def _project(self, tmp_path, monkeypatch, opens: str, *, not_null: bool = False):
+        url = f"sqlite:///{tmp_path / 'shop.db'}"
+        project = make_project(
+            tmp_path,
+            monkeypatch,
+            {"default": {"provider": "sqlite", "database_uri": url}},
+        )
+        project.write(
+            "from protean import ValueObject\n"
+            "from protean.fields import field\n\n"
+            "@domain.value_object\n"
+            "class Hours(ValueObject):\n"
+            "    mon: int\n"
+            "    tue: int\n\n"
+            "@domain.aggregate\n"
+            "class Shop(Aggregate):\n"
+            f"    opens: {opens}\n"
+        )
+        rows = ["('1', '{\"mon\": 9, \"tue\": 10}', 0)"]
+        if not not_null:
+            rows.append("('2', NULL, 0)")
+        execute(
+            url,
+            "CREATE TABLE shop (id VARCHAR(36) NOT NULL PRIMARY KEY, "
+            f"opens JSON{' NOT NULL' if not_null else ''} UNIQUE, _version INTEGER)",
+            f"INSERT INTO shop VALUES {', '.join(rows)}",
+        )
+        project.run_ok("init")
+        return project
+
+    def _migrate_command(self, message: str) -> list[str]:
+        command = f'protean db migrate -m "{message}"'
+        assert command in self._section()
+        return shlex.split(command)[2:]
+
+    @staticmethod
+    def _stored(project) -> dict[str, Any]:
+        with project.domain() as domain:
+            shop_cls = domain.registry.aggregates["domain.Shop"].cls
+            shops = domain.repository_for(shop_cls).query.all().items
+            stored = {
+                shop.id: shop.to_dict()["opens"] if shop.opens is not None else None
+                for shop in shops
+            }
+        project.forget_modules()
+        return stored
+
+    @pytest.mark.sqlite
+    @pytest.mark.parametrize("required", [True, False])
+    def test_the_steps_keep_the_stored_values(self, tmp_path, monkeypatch, required):
+        opens = (
+            "Hours = field(unique=True)"
+            if required
+            else "Hours | None = field(default=None, unique=True)"
+        )
+        project = self._project(tmp_path, monkeypatch, opens, not_null=required)
+        project.run_ok(*self._migrate_command("replace the unique dict"))
+        (revision,) = (tmp_path / "migrations" / "versions").glob("*.py")
+        head, rest = revision.read_text().split("def upgrade() -> None:\n")
+        downgrade = rest[rest.index("def downgrade()") :]
+        revision.write_text(
+            f"{head}{self._upgrade_function(required=required)}\n\n{downgrade}"
+        )
+        project.run_ok("upgrade")
+
+        # `check` exits with an error when a column or its nullability differs.
+        project.run_ok("check")
+        expected = {"1": {"mon": 9, "tue": 10}}
+        if not required:
+            expected["2"] = None
+        assert self._stored(project) == expected
+
+    @pytest.mark.sqlite
+    def test_removing_unique_keeps_the_dict_values(self, tmp_path, monkeypatch):
+        project = self._project(tmp_path, monkeypatch, "dict[str, int] | None = None")
+        project.run_ok(*self._migrate_command("drop the unique constraint"))
+        project.run_ok("upgrade")
+
+        project.run_ok("check")
+        assert self._stored(project) == {"1": {"mon": 9, "tue": 10}, "2": None}
+
+    @pytest.mark.postgresql
+    def test_a_custom_jsonb_column_keeps_its_constraint(self):
+        class Shop(Aggregate):
+            opens: dict[str, int] | None = None
+
+        class ShopModel(DatabaseModel, part_of=Shop):
+            opens = Column(JSONB, unique=True)
+
+        with fresh_database(POSTGRES_URI) as url:
+            domain = Domain(
+                name="Shops",
+                config={
+                    "databases": {
+                        "default": {"provider": "postgresql", "database_uri": url}
+                    }
+                },
+            )
+            domain.register(Shop)
+            domain.register(ShopModel)
+            domain.init(traverse=False)
+            with domain.domain_context():
+                domain.setup_database()
+                repository = domain.repository_for(Shop)
+                repository.add(Shop(opens={"mon": 9, "tue": 10}))
+                with pytest.raises(TransactionError, match="shop_opens_key"):
+                    repository.add(Shop(opens={"tue": 10, "mon": 9}))
+            domain.close()
 
 
 class TestPageShape:

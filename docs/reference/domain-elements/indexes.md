@@ -33,7 +33,7 @@ Index(*fields, name=None, unique=False, desc=(), where=None, include=())
 |-----------|------|---------|-------------|
 | `*fields` | `str` | — | **Required.** One or more domain names, in index order. At least one. |
 | `name` | <code>str &#124; None</code> | `None` | Explicit index name. Derived deterministically when omitted (see [Naming](#naming)). |
-| `unique` | `bool` | `False` | Enforce uniqueness across the indexed fields. Protean raises `IncorrectUsageError` for `unique=True` on an event-sourced aggregate or its entities, and for a dict field in `fields`. |
+| `unique` | `bool` | `False` | Enforce uniqueness across the indexed fields. Protean raises `IncorrectUsageError` for `unique=True` on an event-sourced aggregate or its entities, and for a dict field, or a nested value object that holds one, in `fields`. |
 | `desc` | `tuple[str, ...]` | `()` | Subset of `fields` to index in descending order. Every entry must also appear in `fields`. |
 | `where` | [`Q`](../../concepts/internals/query-system.md) <code>&#124; None</code> | `None` | Partial-index predicate, keyed by domain names. Honored on PostgreSQL and SQLite; ignored with a warning elsewhere. |
 | `include` | `tuple[str, ...]` | `()` | Domain names of the covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere. |
@@ -185,7 +185,8 @@ declarations after reference resolution, and raises `IncorrectUsageError` on:
 - an `Index` with `unique=True` on an event-sourced aggregate or on an entity
   in its cluster;
 - on a concrete element, an `Index` with `unique=True` that names a dict field in
-  `fields`, including a dict inside a value object that a path names. See
+  `fields`, including a dict inside a value object that a path names. A nested
+  value object that holds a dict at any depth counts as a dict field. See
   [`unique`](../fields/arguments.md#unique) for the replacement.
 
 Registering a database model raises `IncorrectUsageError` on:
