@@ -32,6 +32,15 @@ SERIALIZER_RETURN_UNANNOTATED = "SERIALIZER_RETURN_UNANNOTATED"
 CONVERTER_ON_LEGAL_TYPE = "CONVERTER_ON_LEGAL_TYPE"
 SERIALIZER_FORM_CHANGED = "SERIALIZER_FORM_CHANGED"
 CUSTOM_VALUE_OBJECT_EMBEDDED = "CUSTOM_VALUE_OBJECT_EMBEDDED"
+INCREMENT_REMOVED = "INCREMENT_REMOVED"
+IDENTIFIER_NEEDS_MAX_LENGTH = "IDENTIFIER_NEEDS_MAX_LENGTH"
+DEFAULTS_HOOK_REMOVED = "DEFAULTS_HOOK_REMOVED"
+FLATTENED_VALUE_OBJECT_NAME = "FLATTENED_VALUE_OBJECT_NAME"
+POSITIONAL_CONSTRUCTION = "POSITIONAL_CONSTRUCTION"
+DICT_FOR_OBJECT = "DICT_FOR_OBJECT"
+STORED_NAME_QUERY_KEY = "STORED_NAME_QUERY_KEY"
+ASSOCIATION_NAME_QUERY_KEY = "ASSOCIATION_NAME_QUERY_KEY"
+EVENT_SOURCED_FIELD_NOT_APPLIED = "EVENT_SOURCED_FIELD_NOT_APPLIED"
 SYNTAX_ERROR = "SYNTAX_ERROR"
 UNREADABLE_PATH = "UNREADABLE_PATH"
 
@@ -66,12 +75,25 @@ TITLES = {
     CONVERTER_ON_LEGAL_TYPE: "Converter or serializer on a type that needs neither",
     SERIALIZER_FORM_CHANGED: "Stored value now comes from the serializer",
     CUSTOM_VALUE_OBJECT_EMBEDDED: "Value object field now stored embedded",
+    INCREMENT_REMOVED: "Database-assigned identifier",
+    IDENTIFIER_NEEDS_MAX_LENGTH: "Text identifier with no length",
+    DEFAULTS_HOOK_REMOVED: "`defaults` method that Protean no longer calls",
+    FLATTENED_VALUE_OBJECT_NAME: "Flattened value object name",
+    POSITIONAL_CONSTRUCTION: "Positional argument to a domain element",
+    DICT_FOR_OBJECT: "Dict passed for an object",
+    STORED_NAME_QUERY_KEY: "Stored name used as a query key",
+    ASSOCIATION_NAME_QUERY_KEY: "Link queried by its association name",
+    EVENT_SOURCED_FIELD_NOT_APPLIED: (
+        "Field that no event sets on an event-sourced aggregate"
+    ),
     SYNTAX_ERROR: "File that Python cannot parse",
     UNREADABLE_PATH: "File or folder that the command cannot read",
 }
 
 SYNTAX_ERROR_REMEDIATION = "Fix the syntax error, then run `protean upgrade` again."
 UNREADABLE_REMEDIATION = "Make the path readable, then run `protean upgrade` again."
+
+_MIGRATION_GUIDE = "https://docs.proteanhq.com/reference/migration/v0-19/"
 
 # The codes whose text line prints the message in ``detail`` in place of the fix.
 _MESSAGE_CODES = (SYNTAX_ERROR, UNREADABLE_PATH)
@@ -86,6 +108,8 @@ class OldForm:
     finding: UpgradeFinding
     left: bool
     behaviour: bool = False
+    # The finding stays in the report when the rewritten text of the file does not parse.
+    unwritten: bool = False
 
     @property
     def is_old_form(self) -> bool:
@@ -109,6 +133,11 @@ def display_path(path: Path) -> str:
         return str(absolute)
 
 
+def guide(anchor: str) -> str:
+    """Return the sentence that names an entry of the migration guide."""
+    return f"See {_MIGRATION_GUIDE}#{anchor}"
+
+
 def old_form(
     code: str,
     path: Path,
@@ -118,12 +147,14 @@ def old_form(
     remediation: str,
     left: bool = False,
     behaviour: bool = False,
+    unwritten: bool = False,
+    level: str = "warning",
 ) -> OldForm:
     """Return the finding for an old form at ``line`` of ``path``."""
     return OldForm(
         UpgradeFinding(
             code=code,
-            level="warning",
+            level=level,
             title=TITLES[code],
             detail=detail,
             remediation=remediation,
@@ -131,6 +162,7 @@ def old_form(
         ),
         left=left,
         behaviour=behaviour,
+        unwritten=unwritten,
     )
 
 

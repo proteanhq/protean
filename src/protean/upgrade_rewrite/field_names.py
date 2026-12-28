@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import json
 from dataclasses import dataclass
 
 from protean.upgrade_rewrite.class_form import ModuleContext
@@ -167,22 +168,25 @@ def quoted_annotations(tree: ast.AST) -> list[tuple[ast.Constant, ast.expr]]:
     return [(text, held) for text, held in parsed if held is not None]
 
 
-def quoted_calls(module: ModuleContext) -> list[ast.AnnAssign]:
-    """Return each annotated statement whose quoted annotation is a call of a ``SUPPORTED`` field.
+def quoted_calls(module: ModuleContext) -> list[FieldCall]:
+    """Return each call of a ``SUPPORTED`` field that is the whole quoted annotation of a statement.
 
-    A statement that also assigns such a call is left out.
+    A statement that also assigns such a call is left out. The source has no segment
+    for the nodes of a returned call.
     """
     parents = module.source.parents
     found = []
     for text, held in quoted_annotations(module.source.tree):
         statement = parents.get(text)
-        if (
-            isinstance(held, ast.Call)
-            and isinstance(statement, ast.AnnAssign)
-            and resolve_field(module, held.func) in SUPPORTED
-            and not _is_supported_call(module, statement.value)
-        ):
-            found.append(statement)
+        if not isinstance(held, ast.Call) or not isinstance(statement, ast.AnnAssign):
+            continue
+        kind = resolve_field(module, held.func)
+        if kind in SUPPORTED and not _is_supported_call(module, statement.value):
+            parent = parents.get(statement)
+            cls = parent if isinstance(parent, ast.ClassDef) else None
+            target = declared_name(statement) if cls is not None else None
+            owner = _class_around(module, statement)
+            found.append(FieldCall(kind, held, statement, owner, cls, target))
     return found
 
 
@@ -217,6 +221,35 @@ def element_expression(kind: str, call: ast.Call) -> ast.expr | None:
         return None if isinstance(first, ast.Starred) else first
     name = POSITIONAL[kind][0]
     return next((k.value for k in call.keywords if k.arg == name), None)
+
+
+def error_messages_text(
+    module: ModuleContext, expression: ast.expr
+) -> tuple[str | None, list[str], str | None]:
+    """Return the new text of ``error_messages``, its keys, and the reason it has none."""
+    if not isinstance(expression, ast.Dict):
+        return (
+            None,
+            [],
+            "Left unchanged: `error_messages` must be a dictionary the pass can read.",
+        )
+    parts = []
+    keys = []
+    for key_node, value_node in zip(expression.keys, expression.values, strict=True):
+        if not isinstance(key_node, ast.Constant) or not isinstance(
+            key_node.value, str
+        ):
+            return (
+                None,
+                [],
+                "Left unchanged: every `error_messages` key must be a string literal.",
+            )
+        old = key_node.value
+        new = {"invalid": "type", "invalid_choice": "choices"}.get(old, old)
+        keys.append(new)
+        key = json.dumps(new)
+        parts.append(f"{key}: {module.source.segment(value_node)}")
+    return "{" + ", ".join(parts) + "}", keys, None
 
 
 def conditional_import(module: ModuleContext, expression: ast.expr) -> bool:

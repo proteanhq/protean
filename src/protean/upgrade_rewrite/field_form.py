@@ -16,7 +16,7 @@ from typing import override
 from protean.upgrade_rewrite import findings as codes
 from protean.upgrade_rewrite.associations import Declaration, Links, read_of
 from protean.upgrade_rewrite.class_form import ModuleContext, _exported
-from protean.upgrade_rewrite.classes import ClassRef, is_false
+from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses, is_false
 from protean.upgrade_rewrite.custom_fields import (
     PLAIN_WRAPPERS,
     PYDANTIC_MODULES,
@@ -43,6 +43,7 @@ from protean.upgrade_rewrite.field_names import (
     bound_arguments,
     conditional_import,
     element_expression,
+    error_messages_text,
     field_value,
     quoted_annotations,
     quoted_calls,
@@ -70,10 +71,12 @@ from protean.upgrade_rewrite.field_types import (
     class_binds,
     shadows,
 )
-from protean.upgrade_rewrite.findings import OldForm, old_form
+from protean.upgrade_rewrite.findings import OldForm, guide, old_form
+from protean.upgrade_rewrite.identifier_length import length_fix, new_identifiers
 from protean.upgrade_rewrite.identity import identity_settings
 from protean.upgrade_rewrite.imports import ImportChanges
 from protean.upgrade_rewrite.indexes import indexed
+from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.scope import dotted
 from protean.upgrade_rewrite.source import Edit
 
@@ -159,6 +162,8 @@ class _Result:
     changes: ImportChanges = field(default_factory=ImportChanges)
     text: str | None = None
     reason: str | None = None
+    # The code that lists the call when a reason leaves it.
+    code: str = codes.OLD_FIELD_FUNCTION
     # The function the new statement calls, if it calls one.
     uses: str | None = None
     behaviours: list[tuple[str, str]] = field(default_factory=list)
@@ -171,10 +176,14 @@ class FieldFormPass:
         self, module: ModuleContext
     ) -> tuple[list[Edit], list[OldForm], ImportChanges]:
         """Return statement edits, findings and import changes for one module."""
-        project = module.project
-        if project.links is None:
-            project.links = Links(project, _local_reason)
-        return _Rewriter(module, project.links).run()
+        return _Rewriter(module, project_links(module.project)).run()
+
+
+def project_links(project: Project) -> Links:
+    """Return the links of ``project``, building them once."""
+    if project.links is None:
+        project.links = Links(project, _local_reason)
+    return project.links
 
 
 def _local_reason(links: Links, module: ModuleContext, site: FieldCall) -> str | None:
@@ -206,8 +215,11 @@ class _Rewriter:
                 deleted.append(declaration)
             else:
                 self._rewrite_site(site)
-        for statement in quoted_calls(self.module):
-            self._form(statement, codes.OLD_FIELD_FUNCTION, _quoted_reason(), left=True)
+        for site in quoted_calls(self.module):
+            result = self._quoted(site)
+            self._form(site.statement, result.code, result.reason or "", left=True)
+        for statement, fix in new_identifiers(self.links.classes, self.module):
+            self._form(statement, codes.IDENTIFIER_NEEDS_MAX_LENGTH, fix, left=True)
         self._delete_declarations(deleted)
         for name in sorted(self.needed):
             self.changes.require("protean.fields", name)
@@ -221,13 +233,15 @@ class _Rewriter:
     def _rewrite_site(self, site: FieldCall) -> None:
         """Rewrite one call, or list it as left unchanged."""
         result = self.statement(site)
-        left = self.links.left(site.statement) or result.reason
+        left = result.reason
+        if result.code == codes.OLD_FIELD_FUNCTION:
+            left = self.links.left(site.statement) or left
         if left or result.text is None:
             reason = left or "Left unchanged: rewrite this field by hand."
             # Several ``Custom`` calls outside a field can share one long statement.
             outside = site.kind == "Custom" and site.target is None
             place = site.call if outside else site.statement
-            self._form(place, codes.OLD_FIELD_FUNCTION, reason, left=True)
+            self._form(place, result.code, reason, left=True)
             return
         if result.uses is not None and self._needs_import(result.uses):
             self.needed.add(result.uses)
@@ -248,12 +262,32 @@ class _Rewriter:
         """Return the new statement of ``site``, or the reason its own module gives to leave it."""
         if site.kind == "Custom" and site.target is None:
             return _Result(reason=outside_field_reason())
+        if _database_assigned(site):
+            return self._increment(site)
         if site.several:
             return _Result(reason=_several_calls_reason())
         if site.cls is None or site.target is None:
             return _Result(reason=_shared_type_reason(site.kind))
         if conditional_import(self.module, site.call.func):
             return _Result(reason=_conditional_import_reason())
+        result = self._new_statement(site, site.cls)
+        if result.reason is not None:
+            fix = length_fix(self.links.classes, self.module, site)
+            if fix is not None:
+                return _Result(reason=fix, code=codes.IDENTIFIER_NEEDS_MAX_LENGTH)
+        return result
+
+    def _quoted(self, site: FieldCall) -> _Result:
+        """Return the reason to leave a field whose quoted annotation holds the call."""
+        if _database_assigned(site):
+            return self._increment(site)
+        return _Result(reason=_quoted_reason())
+
+    def _increment(self, site: FieldCall) -> _Result:
+        reason = _increment_fix(self.links.classes, self.module, site)
+        return _Result(reason=reason, code=codes.INCREMENT_REMOVED)
+
+    def _new_statement(self, site: FieldCall, cls: ast.ClassDef) -> _Result:
         form = {
             "Custom": _CustomStatement,
             "HasMany": _AssociationStatement,
@@ -262,7 +296,7 @@ class _Rewriter:
             "ValueObject": _ValueObjectStatement,
         }.get(site.kind, _Statement)
         result = form(self.module, site, self.links, self.names).run()
-        if result.uses is not None and self._clashes(result.uses, site.cls):
+        if result.uses is not None and self._clashes(result.uses, cls):
             return _Result(reason=_function_clash_reason(result.uses, self.names))
         return result
 
@@ -576,13 +610,6 @@ class _Statement:
 
     def _set_role(self) -> str | None:
         """Choose the new form of an identifier, a surrogate key or a time field."""
-        if "increment" in self.flags:
-            form = (
-                "field(identifier=True, default_factory=...)"
-                if self.identifier
-                else "field(default_factory=..., unique=True)"
-            )
-            return f"Left unchanged: the new form has no `increment`, because no database assigns a field's value. Write `{form}` by hand, with a function that returns the next number."
         if self.kind in IDENTITY_FIELDS:
             return self._set_identity_role()
         if self.identifier and self.kind in SCALARS - IDENTIFIER_SCALARS:
@@ -691,13 +718,12 @@ class _Statement:
         """Return why a text field with no length must stay, if a stored key needs one."""
         assert self.site.cls is not None
         if self.identifier:
-            element = self.elements.kind(self.site.cls)
-            required = element is None or element in STORED
+            if (self.elements.kind(self.site.cls) or "Aggregate") not in STORED:
+                return None
             fix = "Left unchanged: add `field(identifier=True, max_length=...)` and choose the length."
-        else:
-            required = False
+        elif self._unique_or_indexed():
             fix = "Left unchanged: add `field(max_length=..., unique=True)` and choose the length."
-        if not required and not self._unique_or_indexed():
+        else:
             return None
         if self.kind == "String":
             fix += " The stored column holds 255 characters on the old form."
@@ -1049,7 +1075,7 @@ class _Statement:
             return _Option(name, rendered=rendered), [], None
         if name == "error_messages":
             assert value is not None
-            messages, keys, reason = _error_messages(self.module, value)
+            messages, keys, reason = error_messages_text(self.module, value)
             if reason:
                 return None, [], reason
             return _Option(name, rendered=messages), keys, None
@@ -1691,34 +1717,6 @@ def _is_statement(text: str) -> bool:
         return False
 
 
-def _error_messages(
-    module: ModuleContext, expression: ast.expr
-) -> tuple[str | None, list[str], str | None]:
-    if not isinstance(expression, ast.Dict):
-        return (
-            None,
-            [],
-            "Left unchanged: `error_messages` must be a dictionary the pass can read.",
-        )
-    parts = []
-    keys = []
-    for key_node, value_node in zip(expression.keys, expression.values, strict=True):
-        if not isinstance(key_node, ast.Constant) or not isinstance(
-            key_node.value, str
-        ):
-            return (
-                None,
-                [],
-                "Left unchanged: every `error_messages` key must be a string literal.",
-            )
-        old = key_node.value
-        new = {"invalid": "type", "invalid_choice": "choices"}.get(old, old)
-        keys.append(new)
-        key = json.dumps(new)
-        parts.append(f"{key}: {module.source.segment(value_node)}")
-    return "{" + ", ".join(parts) + "}", keys, None
-
-
 def _or_none(annotation: str) -> str:
     """Return ``annotation`` with ``None`` allowed. A quoted name takes it inside the quotes."""
     if annotation.startswith('"'):
@@ -1728,6 +1726,36 @@ def _or_none(annotation: str) -> str:
 
 def _end_line(statement: ast.stmt) -> int:
     return statement.end_lineno or statement.lineno
+
+
+def _database_assigned(site: FieldCall) -> bool:
+    """Return whether ``site`` is an ``Auto`` with a literal true ``increment``."""
+    arguments = bound_arguments(site.kind, site.call) or {}
+    increment = arguments.get("increment")
+    return (
+        site.kind == "Auto"
+        and isinstance(increment, ast.Constant)
+        and increment.value is True
+    )
+
+
+def _increment_fix(
+    classes: ProjectClasses, module: ModuleContext, site: FieldCall
+) -> str:
+    """Return the fix for a field whose value the database assigned."""
+    flag = (bound_arguments(site.kind, site.call) or {}).get("identifier")
+    refused = site.owner is not None and classes.refuses_unique(
+        ClassRef(module, site.owner)
+    )
+    unique = "" if refused else ", unique=True"
+    key = "`field(identifier=True, default_factory=...)`"
+    form = f"`field(default_factory=...{unique})`"
+    if isinstance(flag, ast.Constant) and flag.value is True:
+        form = key
+    elif flag is not None and not is_false(flag):
+        form = f"{key} when `identifier` is true, or {form} when it is false,"
+    place = "by hand" if site.owner else "on each class that declares the field"
+    return f"Left unchanged: the new form has no `increment`, because no database assigns a field's value. Write {form} {place}, with a function that returns the next number. The `increment` entry of the migration guide gives the DDL step for each database. {guide('autoincrementtrue-is-removed')}"
 
 
 def _shared_type_reason(kind: str) -> str:

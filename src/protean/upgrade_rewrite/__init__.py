@@ -3,7 +3,8 @@
 The command reads source text and imports none of it. Each pass in
 :data:`PASSES` takes one parsed module and returns edits, findings and import
 changes. The field form runs first, because the class form reads which field
-statements it replaces. The report lists the class form first.
+statements it replaces. The report lists the findings of each pass in the order of
+:data:`PASSES`.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from protean.upgrade_rewrite.computed_fields import ComputedFieldPass
 from protean.upgrade_rewrite.field_form import FieldFormPass
 from protean.upgrade_rewrite.findings import OldForm, syntax_error, unreadable
 from protean.upgrade_rewrite.imports import ImportChanges, import_edits
+from protean.upgrade_rewrite.report_rules import ReportPass
 from protean.upgrade_rewrite.scope import load_project
 from protean.upgrade_rewrite.source import Edit, SourceFile, write_source
 
@@ -38,6 +40,7 @@ PASSES: list[RewritePass] = [
     ClassFormPass(),
     ComputedFieldPass(),
     FieldFormPass(),
+    ReportPass(),
 ]
 
 
@@ -105,7 +108,7 @@ def scan(target: Path) -> list[FileResult]:
 
 
 def _check_parses(result: FileResult) -> None:
-    """Leave old forms and drop behaviour notes when the rewrite does not parse."""
+    """Leave old forms when the rewrite does not parse, and drop each note on it."""
     try:
         ast.parse(result.rewritten or "")
     except SyntaxError as exc:
@@ -116,12 +119,12 @@ def _check_parses(result: FileResult) -> None:
         result.rewritten = None
         result.forms = [
             form
-            if form.left
+            if form.left or form.unwritten
             else replace(
                 form, left=True, finding=replace(form.finding, remediation=reason)
             )
             for form in result.forms
-            if not form.behaviour
+            if not form.behaviour or form.unwritten
         ]
 
 

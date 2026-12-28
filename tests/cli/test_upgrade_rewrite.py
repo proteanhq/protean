@@ -1403,6 +1403,19 @@ class TestReadiness:
         else:
             assert "1 old form(s) found" in result.stdout
 
+    @pytest.mark.parametrize("name", ["by_hand", "rewritable"])
+    def test_the_note_names_the_forms_left_to_the_author(self, tmp_path, name):
+        tree = _tree(f"readiness/{name}", tmp_path)
+
+        result = _upgrade("--check", tree, "-d", "missing/domain.py:domain")
+
+        assert result.exit_code == 1
+        by_hand = "you change each form that the fix leaves to you."
+        rewrite = f"`protean upgrade {tree}` rewrites the old forms and "
+        assert result.stderr.splitlines()[-1] == (
+            f"The domain can load once {rewrite if name == 'rewritable' else ''}{by_hand}"
+        )
+
 
 class TestModes:
     @pytest.mark.parametrize(

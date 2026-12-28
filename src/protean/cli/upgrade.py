@@ -110,16 +110,17 @@ def upgrade(
     ``register()`` call that passes options or sits in the domain's folder,
     ``register_database_model()`` call, ``Base*`` name and supported type-named
     field function assigned directly in a class body, and lists each form it
-    leaves unchanged. Behaviour findings report field changes without changing
-    the rewrite's exit code.
+    leaves unchanged. It also lists each old form that needs a fix by hand, such
+    as a positional argument to an element class. Behaviour findings report
+    changes that the rewrite's exit code leaves out.
 
-    With --check, the command lists each old form with its fix, each field
+    With --check, the command lists each old form with its fix, each
     behaviour finding, and each file it cannot parse or read, and writes no
     file. With --check and --domain, it also loads the domain and runs the
     readiness checks, or with --opportunities the opportunity checks.
 
     Exit codes:
-      0: nothing left to change, or info findings only
+      0: nothing left to change, or only behaviour findings and info findings
       1: an old form, a form left unchanged, a file that does not read or
          parse, a warning readiness finding, or a check that could not complete
          (CHECK_FAILED)
@@ -252,14 +253,22 @@ def _checked_readiness(
     except _DomainError as exc:
         if not forms:
             emit_usage_error(as_json=False, message=str(exc))
-        if any(form.is_old_form for form in forms):
-            note = f"The domain loads once `protean upgrade {path}` rewrites the old forms."
-        else:
-            note = (
-                "The domain can load once Python can read and parse each file listed."
-            )
-        typer.echo(f"{exc}\n{note}", err=True)
+        typer.echo(f"{exc}\n{_load_note(path, forms)}", err=True)
         return None
+
+
+def _load_note(path: Path, forms: list[OldForm]) -> str:
+    """Return what must change in the listed files before the domain can load."""
+    old = [form for form in forms if form.is_old_form]
+    by_hand = "you change each form that the fix leaves to you"
+    if not old:
+        return "The domain can load once Python can read and parse each file listed."
+    if all(form.left for form in old):
+        return f"The domain can load once {by_hand}."
+    rewrite = f"`protean upgrade {path}` rewrites the old forms"
+    if any(form.left for form in old):
+        return f"The domain can load once {rewrite} and {by_hand}."
+    return f"The domain loads once {rewrite}."
 
 
 def _readiness(

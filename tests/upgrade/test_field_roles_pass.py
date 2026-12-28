@@ -29,6 +29,8 @@ CHANGED = "FIELD_GENERATOR_CHANGED"
 MAY_HOLD = "FIELD_MAY_HOLD_IDENTITY"
 FROM_EVENTS = "FIELD_TIME_FROM_EVENTS"
 NOW_FILLED = "FIELD_TIME_NOW_FILLED"
+INCREMENT = "INCREMENT_REMOVED"
+NEEDS_LENGTH = "IDENTIFIER_NEEDS_MAX_LENGTH"
 ROLE_TITLES = {
     NO_LONGER: "Identifier no longer generates a value",
     HOLDS_UUID: "Field now holds a UUID object",
@@ -261,14 +263,16 @@ class TestOwnFunction:
 
     def test_function_strategy_with_text_leaves_stored_identifiers(self, tmp_path):
         result = run(tmp_path, "functions.py", config=FUNCTION)
-        for name in (
-            "Order.order_id",
-            "Invoice.invoice_id",
-            "Customer.customer_id",
-            "Shipment.shipment_id",
+        call = "field(identifier=True, max_length=..., default_factory=next_id)"
+        described = 'field(identifier=True, max_length=..., description="Key", default_factory=next_id)'
+        for name, new in (
+            ("Order.order_id", call),
+            ("Invoice.invoice_id", call),
+            ("Customer.customer_id", call),
+            ("Shipment.shipment_id", described),
         ):
-            assert result.left(name), name
-            assert "max_length" not in result.fix(name)
+            assert result.left(name, NEEDS_LENGTH), name
+            assert f"`{new}`" in result.fix(name, NEEDS_LENGTH)
         value = "field(identifier=True, default_factory=next_id)"
         assert_rewrites(
             result,
@@ -305,14 +309,15 @@ class TestOwnFunction:
         assert not any(
             "next_id" in fix for fix in result.findings["Invoice.invoice_id"].values()
         )
-        assert result.left("Order.order_id")
-        assert "identity_strategy" in result.fix("Order.order_id")
-        assert result.left("Customer.customer_id")
+        assert result.left("Order.order_id", NEEDS_LENGTH)
+        assert result.left("Customer.customer_id", NEEDS_LENGTH)
 
     def test_domain_function_with_text(self, tmp_path):
         result = run(tmp_path, "identifiers.py", config=FUNCTION)
         for name in ("Order.order_id", "Line.line_id", "OrderSummary.order_id"):
-            assert result.left(name), name
+            assert result.left(name, NEEDS_LENGTH), name
+            fix = result.fix(name, NEEDS_LENGTH)
+            assert "`auto(identifier=True, max_length=...)`" in fix
         assert_rewrites(
             result,
             {
@@ -343,28 +348,65 @@ class TestArguments:
     @pytest.mark.parametrize(
         "name, text",
         [
-            ("Order.seq", "field(default_factory=..., unique=True)"),
-            ("Order.position", "field(default_factory=..., unique=True)"),
             ("Order.unsure", "cannot settle `identifier`"),
             ("Order.defaulted", "`auto()` takes no default"),
             ("Order.keys", "item type"),
             ("Order.timed", "holds no time"),
             ("Order.listed", "`List` cannot be an identifier"),
             ("OtherType.order_id", "no `identity_type`"),
-            ("OtherStrategy.order_id", "no `identity_strategy`"),
             ("UnreadType.order_id", "no `identity_type`"),
-            ("Constant.order_id", "no constant default"),
-            ("NoDefault.order_id", "no constant default"),
-            ("Unsorted.order_id", "cannot sort this default"),
             ("EnumKey.order_id", "cannot resolve this Enum"),
             ("LocalEnumKey.order_id", "takes no Enum `choices`"),
-            ("Plain.unique_code", "max_length"),
         ],
     )
     def test_left_unchanged(self, tmp_path, name, text):
         result = run(tmp_path, "arguments.py", config=STRING)
         assert result.left(name)
         assert text in result.fix(name)
+
+    @pytest.mark.parametrize("name", ["Order.seq", "Order.position"])
+    def test_database_assigned_number_is_left(self, tmp_path, name):
+        result = run(tmp_path, "arguments.py", config=STRING)
+        assert result.left(name, INCREMENT)
+        fix = result.fix(name, INCREMENT)
+        assert "`field(default_factory=..., unique=True)`" in fix
+        assert fix.endswith("/migration/v0-19/#autoincrementtrue-is-removed")
+
+    @pytest.mark.parametrize(
+        "name, call, note",
+        [
+            (
+                "OtherStrategy.order_id",
+                "field(identifier=True, max_length=..., default_factory=...)",
+                "",
+            ),
+            (
+                "Constant.order_id",
+                "field(identifier=True, max_length=...)",
+                "An identifier refuses a constant default",
+            ),
+            (
+                "NoDefault.order_id",
+                "field(identifier=True, max_length=...)",
+                "An identifier refuses a constant default",
+            ),
+            (
+                "Unsorted.order_id",
+                "field(identifier=True, max_length=...)",
+                "cannot sort this default",
+            ),
+            (
+                "Plain.unique_code",
+                "field(max_length=..., unique=True)",
+                "annotate it `str | None` and add `default=None`",
+            ),
+        ],
+    )
+    def test_text_key_with_no_length_is_left(self, tmp_path, name, call, note):
+        result = run(tmp_path, "arguments.py", config=STRING)
+        assert result.left(name, NEEDS_LENGTH)
+        assert f"`{call}`" in result.fix(name, NEEDS_LENGTH)
+        assert note in result.fix(name, NEEDS_LENGTH)
 
     def test_options_the_new_form_keeps(self, tmp_path):
         result = run(tmp_path, "arguments.py", config=STRING)
@@ -403,7 +445,6 @@ class TestArguments:
             ("IndexedRef.ref", "auto(max_length=..., unique=True)"),
             ("UniqueRefCommand.ref", "auto(max_length=..., unique=True)"),
             ("Listed.key", "a stored identifier with `choices` needs a length"),
-            ("Incremented.key", "`field(identifier=True, default_factory=...)`"),
             ("EnumText.key", "takes no Enum `choices`"),
             ("Numbered.key", "`str`, the domain's identity type, takes no `min_value`"),
             ("Precise.key", "`str`, the domain's identity type, takes no `precision`"),
@@ -419,6 +460,13 @@ class TestArguments:
         result = run(tmp_path, "refused.py", config=STRING)
         assert result.left(name)
         assert text in result.fix(name)
+
+    def test_database_assigned_identifier_is_left(self, tmp_path):
+        result = run(tmp_path, "refused.py", config=STRING)
+        assert result.left("Incremented.key", INCREMENT)
+        assert "`field(identifier=True, default_factory=...)`" in result.fix(
+            "Incremented.key", INCREMENT
+        )
 
     def test_forms_that_the_new_field_accepts(self, tmp_path):
         result = run(tmp_path, "refused.py", config=STRING)
@@ -599,7 +647,6 @@ class TestScalarIdentifiers:
     @pytest.mark.parametrize(
         "name, text",
         [
-            ("Unbounded.code", "field(identifier=True, max_length=...)"),
             ("Constant.code", "no constant default"),
             ("Unsorted.code", "cannot sort this default"),
         ],
@@ -608,6 +655,12 @@ class TestScalarIdentifiers:
         result = run(tmp_path, "scalars.py")
         assert result.left(name)
         assert text in result.fix(name)
+
+    def test_text_identifier_with_no_length_is_left(self, tmp_path):
+        result = run(tmp_path, "scalars.py")
+        assert result.left("Unbounded.code", NEEDS_LENGTH)
+        fix = result.fix("Unbounded.code", NEEDS_LENGTH)
+        assert "`field(identifier=True, max_length=...)`" in fix
 
 
 class TestTimeRoles:

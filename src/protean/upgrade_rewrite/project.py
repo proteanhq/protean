@@ -19,6 +19,7 @@ from protean.utils import folders
 
 if TYPE_CHECKING:
     from protean.upgrade_rewrite.associations import Links
+    from protean.upgrade_rewrite.field_catalog import CatalogField, FieldCatalog
     from protean.upgrade_rewrite.forms import Form
 
 
@@ -75,6 +76,10 @@ class Project:
     calls_elsewhere: dict[tuple[Path, str], list[Form]] | None = None
     # The parent and child pairs of the project. ``None`` until ``associations`` reads them.
     links: Links | None = None
+    # The fields that each element class declares. ``None`` until ``report_rules`` reads them.
+    catalog: FieldCatalog | None = None
+    # The fields that no event sets, by file. ``None`` until ``report_rules`` reads them.
+    unapplied: dict[Path, list[CatalogField]] | None = None
     _parsed: dict[Path, ParseResult] = field(default_factory=dict)
     _configs: dict[Path, dict[str, Any] | None] = field(default_factory=dict)
 

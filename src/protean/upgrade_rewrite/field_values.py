@@ -48,7 +48,7 @@ Reading = FieldValue | Other
 
 
 @dataclass(frozen=True)
-class _Binding:
+class Binding:
     """What a name stands for: a node of the project, or a name outside it."""
 
     module: ModuleContext | None = None
@@ -170,7 +170,7 @@ class FieldReader:
             return Other.UNSETTLED
         return _combine(self._read(each, seen) for each in found)
 
-    def _read(self, binding: _Binding, seen: _Seen) -> Reading:
+    def _read(self, binding: Binding, seen: _Seen) -> Reading:
         """Return what the value behind ``binding`` is."""
         if binding.external:
             return Other.NO_FIELD if _known(binding.external) else Other.UNSETTLED
@@ -212,7 +212,7 @@ class FieldReader:
 
     def _callee(
         self, module: ModuleContext, function: ast.expr, at: ast.AST, seen: _Seen
-    ) -> list[_Binding]:
+    ) -> list[Binding]:
         """Return what a call runs, through each alias such as ``Text = String``."""
         found = []
         for binding in self._follow(module, function, at, seen):
@@ -228,7 +228,7 @@ class FieldReader:
             )
         return found
 
-    def _instance(self, binding: _Binding) -> Reading:
+    def _instance(self, binding: Binding) -> Reading:
         """Return what a call of a project class makes."""
         assert binding.module is not None and isinstance(binding.node, ast.ClassDef)
         ref = self.classes.ref(binding.module, binding.node)
@@ -237,13 +237,19 @@ class FieldReader:
 
     # --- names ----------------------------------------------------------------
 
-    def _follow(
-        self, module: ModuleContext, expression: ast.expr, at: ast.AST, seen: _Seen
-    ) -> list[_Binding]:
+    def bindings(
+        self, module: ModuleContext, expression: ast.expr, at: ast.AST
+    ) -> list[Binding]:
         """Return each binding that a name or a dotted name can have at ``at``.
 
         An empty list means the source shows none.
         """
+        return self._follow(module, expression, at, frozenset())
+
+    def _follow(
+        self, module: ModuleContext, expression: ast.expr, at: ast.AST, seen: _Seen
+    ) -> list[Binding]:
+        """Return the ``bindings`` of ``expression``, leaving out the names in ``seen``."""
         parts = dotted(expression)
         if not parts:
             return []
@@ -254,7 +260,7 @@ class FieldReader:
 
     def _name(
         self, module: ModuleContext, name: str, at: ast.AST, seen: _Seen
-    ) -> list[_Binding]:
+    ) -> list[Binding]:
         """Return the bindings of ``name``, from the class body, the module or the builtins."""
         cls = module.source.parents.get(at)
         while cls is not None and not isinstance(cls, (*FUNCTIONS, ast.ClassDef)):
@@ -269,12 +275,12 @@ class FieldReader:
         ):
             return self._in_module(module, name, at, seen)
         if hasattr(builtins, name):
-            return [_Binding(external=f"builtins.{name}")]
+            return [Binding(external=f"builtins.{name}")]
         return self._in_module(module, name, at, seen)
 
     def _in_module(
         self, module: ModuleContext, name: str, at: ast.AST, seen: _Seen
-    ) -> list[_Binding]:
+    ) -> list[Binding]:
         """Return the bindings of ``name`` around ``at``, the star imports included."""
         key = (module.source.path, module.source.tree, name)
         if key in seen:
@@ -295,14 +301,14 @@ class FieldReader:
         statements: list[ast.stmt],
         name: str,
         seen: _Seen,
-    ) -> list[_Binding]:
+    ) -> list[Binding]:
         """Return what ``name`` stands for after each of ``statements``."""
         found = []
         for statement in statements:
             if isinstance(statement, (ast.Import, ast.ImportFrom)):
                 found.extend(self._imported(module, statement, name, seen))
             else:
-                found.append(_Binding(module, statement))
+                found.append(Binding(module, statement))
         return found
 
     def _imported(
@@ -311,7 +317,7 @@ class FieldReader:
         statement: ast.Import | ast.ImportFrom,
         name: str,
         seen: _Seen,
-    ) -> list[_Binding]:
+    ) -> list[Binding]:
         """Return what an import statement binds to ``name``."""
         for alias in statement.names:
             if (alias.asname or alias.name).split(".")[0] != name:
@@ -322,7 +328,7 @@ class FieldReader:
                 )
             path = alias.name if alias.asname else name
             found = self._module(module, path, 0)
-            return [found or _Binding(external=path)]
+            return [found or Binding(external=path)]
         return []
 
     def _from_module(
@@ -332,26 +338,26 @@ class FieldReader:
         level: int,
         name: str,
         seen: _Seen,
-    ) -> list[_Binding]:
+    ) -> list[Binding]:
         """Return what ``name`` stands for in the module that an import names."""
         found = self._module(module, path, level)
         if found is not None:
             return self._member(found, name, seen)
-        return [] if level else [_Binding(external=f"{path}.{name}")]
+        return [] if level else [Binding(external=f"{path}.{name}")]
 
     def _module(
         self, module: ModuleContext, path: str | None, level: int
-    ) -> _Binding | None:
+    ) -> Binding | None:
         """Return the project module that an import names."""
         project = self.classes.project
         file = project.resolve_import(module.source.path, path, level)
         source = project.parse(file).source if file is not None else None
-        return _Binding(self.classes.module(source), source.tree) if source else None
+        return Binding(self.classes.module(source), source.tree) if source else None
 
-    def _member(self, binding: _Binding, name: str, seen: _Seen) -> list[_Binding]:
+    def _member(self, binding: Binding, name: str, seen: _Seen) -> list[Binding]:
         """Return what the attribute ``name`` of ``binding`` stands for."""
         if binding.external:
-            return [_Binding(external=f"{binding.external}.{name}")]
+            return [Binding(external=f"{binding.external}.{name}")]
         module, node = binding.module, binding.node
         if module is None:
             return []
