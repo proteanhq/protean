@@ -16,7 +16,7 @@ from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from types import FunctionType
-from typing import TYPE_CHECKING, Any, get_args
+from typing import TYPE_CHECKING, Any, get_args, override
 
 from pydantic import BaseModel, ConfigDict
 from pydantic._internal._decorators import (
@@ -1168,6 +1168,16 @@ class _ElementModelMetaclass(ModelMetaclass):
         _check_pydantic_hooks(cls)
         register_class_statement(cls)
         return cls
+
+    @override
+    def __setattr__(cls, name: str, value: Any) -> None:
+        # Pydantic also lists a mixin's ``@computed_field`` that the class replaces,
+        # and some versions then read the return type from the replacement and fail.
+        # Each one listed here is replaced, because ``__new__`` refuses any other.
+        # Pydantic gives no hook between listing them and building the schema.
+        if name == "__pydantic_decorators__":
+            value.computed_fields.clear()
+        super().__setattr__(name, value)
 
 
 # A type checker sees Pydantic's own metaclass. pyright reads a subclass of it

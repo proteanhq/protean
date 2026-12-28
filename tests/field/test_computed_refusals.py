@@ -725,6 +725,37 @@ class TestPydanticComputedField:
         assert Priced().total == 2
         assert Discounted().total == 2
 
+    @pytest.mark.parametrize("mixin_base", [object, BaseModel])
+    def test_a_replaced_mixin_method_leaves_no_pydantic_computed_field(
+        self, test_domain, mixin_base
+    ):
+        class Totalled(mixin_base):
+            @computed_field
+            @property
+            def total(self) -> int:
+                return 1
+
+        class Priced(Totalled, Aggregate):
+            @property
+            def total(self):
+                return 2
+
+        class Discounted(Priced):
+            pass
+
+        for cls in (Priced, Discounted):
+            test_domain.register(cls)
+        test_domain.init(traverse=False)
+
+        for cls in (Priced, Discounted):
+            assert cls().total == 2
+            assert cls.model_computed_fields == {}
+
+        class Plain(Totalled, BaseModel):
+            pass
+
+        assert Plain().model_dump() == {"total": 1}
+
     @pytest.mark.parametrize(
         ("mixin_base", "replacement"), [(object, computed), (BaseModel, property)]
     )
