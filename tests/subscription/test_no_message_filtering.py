@@ -31,6 +31,7 @@ class Activated(Event, part_of="User"):
 
 
 class Sent(Event, part_of="Email"):
+    id = Identifier()
     email = String()
     sent_at = DateTime()
 
@@ -58,6 +59,7 @@ class Email(Aggregate, event_sourced=True):
 
     @apply
     def on_sent(self, event: Sent) -> None:
+        self.id = event.id
         self.email = event.email
         self.sent_at = event.sent_at
 
@@ -107,7 +109,9 @@ async def test_no_filtering_for_event_handlers_without_defined_origin_stream(
 
     user.raise_(Registered(id=identifier, email="john.doe@gmail.com", name="John Doe"))
     user.raise_(Activated(id=identifier, activated_at=datetime.now(UTC)))
-    email.raise_(Sent(email="john.doe@gmail.com", sent_at=datetime.now(UTC)))
+    email.raise_(
+        Sent(id=email.id, email="john.doe@gmail.com", sent_at=datetime.now(UTC))
+    )
     messages = [
         Message.from_domain_object(user._events[0]),
         Message.from_domain_object(user._events[1]),

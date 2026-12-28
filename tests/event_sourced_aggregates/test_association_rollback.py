@@ -88,7 +88,7 @@ def test_rejected_event_leaves_the_lines_as_they_were(cart):
     assert cart._temp_cache["lines"].added.keys() == {lines_before[0].id}
 
 
-def test_replay_takes_no_snapshots(cart, monkeypatch):
+def test_replay_takes_no_snapshots_of_the_replayed_objects(cart, monkeypatch):
     taken = []
     real_snapshot = entity_module._snapshot_entity
 
@@ -101,4 +101,5 @@ def test_replay_takes_no_snapshots(cart, monkeypatch):
     replayed = Cart.from_events(list(cart._events))
 
     assert [line.name for line in replayed.lines] == ["first"]
-    assert taken == []
+    replayed_objects = [replayed, *replayed.lines]
+    assert [obj for obj in taken if any(obj is held for held in replayed_objects)] == []

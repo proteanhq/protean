@@ -27,6 +27,7 @@ class Order(Aggregate, event_sourced=True):
 
     @apply
     def when_placed(self, event: OrderPlaced):
+        self.id = event.order_id
         self.customer_name = event.customer_name
         self.status = "PENDING"
 

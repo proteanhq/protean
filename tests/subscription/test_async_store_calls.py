@@ -9,7 +9,7 @@ import pytest
 
 from protean import Aggregate, Event, EventHandler
 from protean.core.aggregate import apply
-from protean.fields import DateTime, String
+from protean.fields import DateTime, Identifier, String
 from protean.server import Engine
 from protean.utils import Processing, fqn
 from protean.utils.mixins import handle
@@ -20,6 +20,7 @@ def dummy(*args):
 
 
 class Sent(Event, part_of="Email"):
+    id = Identifier()
     email = String()
     sent_at = DateTime()
 
@@ -30,6 +31,7 @@ class Email(Aggregate, event_sourced=True):
 
     @apply
     def on_sent(self, event: Sent) -> None:
+        self.id = event.id
         self.email = event.email
         self.sent_at = event.sent_at
 
@@ -144,7 +146,7 @@ class TestGetNextBatchAsync:
         email = Email(
             id=str(uuid4()), email="test@example.com", sent_at=datetime.now(UTC)
         )
-        event = Sent(email="test@example.com", sent_at=datetime.now(UTC))
+        event = Sent(id=email.id, email="test@example.com", sent_at=datetime.now(UTC))
         email.raise_(event)
         test_domain.event_store.append(email._events[0])
 

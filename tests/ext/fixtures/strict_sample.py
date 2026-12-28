@@ -143,6 +143,7 @@ class Wallet(Aggregate, event_sourced=True, domain=shop):
 
     @apply
     def opened(self, event: WalletOpened) -> None:
+        self.id = event.wallet_id
         self.owner = event.owner
         self.balance = 0.0
 

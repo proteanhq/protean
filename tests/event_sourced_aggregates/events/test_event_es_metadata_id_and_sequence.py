@@ -22,7 +22,7 @@ class User(Aggregate, event_sourced=True):
 
     @apply
     def on_logged_in(self, event: UserLoggedIn):
-        pass
+        self.id = event.user_id
 
 
 @pytest.fixture(autouse=True)

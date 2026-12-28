@@ -480,7 +480,7 @@ class TestCountsOnLoad:
 
         assert exc.value.messages["items"] == ["should have at most 1 item"]
 
-    def test_a_rebuild_from_events_runs_no_count_check(self, test_domain):
+    def test_a_rebuild_from_events_checks_the_count(self, test_domain):
         class Opened(Event, part_of="Tab"):
             tab_id: Identifier(required=True)
 
@@ -507,15 +507,16 @@ class TestCountsOnLoad:
             test_domain.register(element)
         test_domain.init(traverse=False)
 
-        rebuilt = Tab.from_events(
-            [
-                Opened(tab_id="t-1"),
-                Ordered(tab_id="t-1", dish="Soup"),
-                Ordered(tab_id="t-1", dish="Bread"),
-            ]
-        )
+        events = [
+            Opened(tab_id="t-1"),
+            Ordered(tab_id="t-1", dish="Soup"),
+            Ordered(tab_id="t-1", dish="Bread"),
+        ]
 
-        assert [dish.name for dish in rebuilt.dishes] == ["Soup", "Bread"]
+        assert [dish.name for dish in Tab.from_events(events[:2]).dishes] == ["Soup"]
+        with pytest.raises(ValidationError) as exc:
+            Tab.from_events(events)
+        assert exc.value.messages == {"dishes": ["should have at most 1 item"]}
 
 
 def test_a_required_single_child_records_no_min_length(test_domain):

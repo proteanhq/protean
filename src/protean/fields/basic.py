@@ -111,8 +111,12 @@ class ValueObjectList(Field):
         """Return the list in a JSON-compatible form.
 
         A value object item becomes a dict. A date or datetime item becomes a string.
-        An empty date or datetime item becomes ``None``.
+        An empty date or datetime item becomes ``None``. An unset field gives
+        ``None``.
         """
+        if value is None:
+            return None
+
         if isinstance(self.content_type, ValueObject):
             return [self.content_type.as_dict(item) for item in value]
 

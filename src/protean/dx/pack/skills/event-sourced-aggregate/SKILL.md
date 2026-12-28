@@ -75,7 +75,7 @@ class Account(Aggregate, event_sourced=True):
 9. **Version auto-increments with each event**: Each raised domain event increments `_version`, which drives optimistic concurrency control. Fact-event snapshots (rule 11) do not increment `_version`
 10. **ES repository is selected automatically**: `domain.repository_for(Account)` returns an event-sourced repository when the aggregate has `event_sourced=True`
 11. **Fact events auto-generate state snapshots**: Use `class Account(Aggregate, event_sourced=True, fact_events=True)` to auto-publish complete state after each persist
-12. **First event's `@apply` must set ALL fields**: `from_events()` creates a blank aggregate and applies all events through `@apply`, so the first event's handler must establish all state including identity
+12. **First event's `@apply` must set every required field**: `from_events()` starts with each constant default and an empty `list`, `set` or `dict` for those factories. Every other field starts as `None`. So does the identity, even with a constant default. When a field that refuses `None` is still `None` after the first event, `raise_()` raises `ValidationError` keyed by the field. `raise_()` also runs every field check and every `post` invariant on the state that the first event gives a blank aggregate, so the event must carry each value an invariant needs. A load checks only after the last event, so a stored stream in which a later event sets the field still loads. An aggregate field with `default_factory=datetime.date.today` or `auto()` needs its value on the creation event, because a replay does not call the factory of an aggregate field. A child entity or value object that a handler builds does call its own factories on each load, so carry those values and the child's id on the event too. Protean sets a `timestamp()` field from the event's time. The identity reads as `None` in the first event's handler until the handler assigns it, so read it from the event
 13. **A failed handler writes no events**: Events added to the repository inside a command handler or a `with UnitOfWork():` block reach the event store only when the unit of work commits. If the handler raises after `repo.add(account)`, the unit of work rolls back and none of the new events reach the account's stream. A new account's stream stays empty; an existing account's stream keeps the events it already had. The `account` object in memory is not reset: it still holds the raised events in `_events` and the state its `@apply` handlers set. Do not reuse it.
 14. **`reserved=[...]` names removed fields**: `class Account(Aggregate, event_sourced=True, reserved=["nickname"])` marks `nickname` as a field that once existed. Declaring a live field with a reserved name fails at registration with `IncorrectUsageError`, message "Field(s) ['nickname'] on aggregate \`Account\` reuse a reserved name; a reserved name can never be declared again as a field". During replay (`from_events()` or `repo.get()`), an `@apply` handler for an old event can still run `self.nickname = event.nickname`. The assignment is dropped without an error, and the rebuilt aggregate has no `nickname` attribute. The same assignment on the live `raise_()` path raises a Pydantic `pydantic_core.ValidationError`, not `protean.exceptions.ValidationError`.
 
@@ -128,7 +128,7 @@ class User(Aggregate, event_sourced=True):
 
 ### Alternative: `_create_new()` for lean creation
 
-When not all required fields can be satisfied at construction time, use `_create_new()`. It creates a blank aggregate with only identity, and lets the creation event's `@apply` handler establish all state:
+When not all required fields can be satisfied at construction time, use `_create_new()`. It creates a blank aggregate that holds its identity, each constant default and an empty collection for each `list`, `set` or `dict` factory. The creation event's `@apply` handler sets the rest of the state:
 
 ```python
 @classmethod
@@ -138,11 +138,11 @@ def register(cls, user_id, name, email):
     return user
 ```
 
-With `_create_new()`, the `@apply` handler for `UserRegistered` must set ALL fields. This is the preferred pattern when the aggregate has many required fields.
+With `_create_new()`, the `@apply` handler for `UserRegistered` must set the identity and every other field that starts as `None` and does not accept `None`, or `raise_()` raises `ValidationError`. Protean sets a `timestamp()` field from the event's time. The handler runs once when each value of the aggregate has the type of a blank aggregate's value and equals (`==`) it. An identity that Protean generated or that `_create_new()` set does not count. When a value differs, the aggregate holds a child entity, or the constructor received an identity, `raise_()` applies the first event to a blank aggregate first, so the handler runs twice. This is the preferred pattern when the aggregate has many required fields.
 
 ## State reconstruction
 
-Event-sourced aggregates can be reconstructed from their event history. `User.from_events()` creates a blank aggregate via `_create_for_reconstitution()`, then applies all events sequentially through their `@apply` methods. The first event's `@apply` handler must set all fields, including identity. The repository reconstructs the aggregate the same way on load: `repo.add()` writes the raised events to the event store, and `repo.get()` reads them back and replays them to rebuild the aggregate.
+Event-sourced aggregates can be reconstructed from their event history. `User.from_events()` creates a blank aggregate via `_create_for_reconstitution()`, then applies all events sequentially through their `@apply` methods. The first event's `@apply` handler must set every required field, including identity. After the last event, `from_events()` runs every field check and every `post` invariant once and raises `ValidationError` when one fails. The repository reconstructs the aggregate the same way on load: `repo.add()` writes the raised events to the event store, and `repo.get()` reads them back and replays them to rebuild the aggregate.
 
 ```python
 domain.init()

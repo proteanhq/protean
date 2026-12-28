@@ -6,7 +6,8 @@ import logging
 import typing
 import weakref
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from enum import Enum
 from types import TracebackType
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, cast, override
@@ -18,6 +19,12 @@ from pydantic import PrivateAttr, create_model
 from pydantic import ValidationError as PydanticValidationError
 
 from protean._deprecation import warn_deprecated
+from protean.core._replay import (
+    checked_values,
+    fields_left_none,
+    holds_starting_state,
+    starting_values,
+)
 from protean.core.entity import (
     BaseEntity,
     _ApplyRun,
@@ -25,6 +32,7 @@ from protean.core.entity import (
     _bind_reference_shadows,
     _EntitySnapshot,
     _EntityState,
+    _init_reference_shadows,
     _restore_entities,
     _rewind_stamps,
     _snapshot_entity,
@@ -39,6 +47,7 @@ from protean.core.value_object import _project_resolved_field, value_object_from
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
+    InvalidOperationError,
     NotSupportedError,
     ValidationError,
 )
@@ -53,6 +62,7 @@ from protean.fields.resolved import (
 )
 from protean.fields.spec import field_text, time_role_fields
 from protean.fields.tempdata import AssociationCache
+from protean.fields.tracked import bind_fields
 from protean.utils import (
     DomainObjects,
     Processing,
@@ -71,13 +81,13 @@ from protean.utils.class_form import (
 )
 from protean.utils.container import SCHEMA_NAME_MOVED, DerivedDefault
 from protean.utils.eventing import DomainMeta, MessageEnvelope, MessageHeaders, Metadata
+from protean.utils.from_dict import build_from_dict
 from protean.utils.globals import current_domain
 from protean.utils.reflection import (
     _FIELDS,
     _ID_FIELD_NAME,
     declared_fields,
     fields,
-    reference_fields,
 )
 from protean.utils.telemetry import inject_traceparent_from_context
 
@@ -291,10 +301,11 @@ def _run_event_enrichers(
         return metadata
 
     extensions = dict(metadata.extensions)
-    for enricher in current_domain._event_enrichers:
-        result = enricher(event, aggregate)
-        if result:
-            extensions.update(result)
+    with _held_identity_shown(aggregate):
+        for enricher in current_domain._event_enrichers:
+            result = enricher(event, aggregate)
+            if result:
+                extensions.update(result)
     if not extensions:
         return metadata
     return Metadata(
@@ -304,6 +315,30 @@ def _run_event_enrichers(
         event_store=metadata.event_store,
         extensions=extensions,
     )
+
+
+def _identity_of(aggregate: "BaseAggregate") -> Any:
+    """Return the identity of ``aggregate``, or ``None`` when its class declares no identifier."""
+    name = getattr(type(aggregate), _ID_FIELD_NAME, None)
+    return aggregate.__dict__.get(name) if name else None
+
+
+@contextmanager
+def _held_identity_shown(aggregate: "BaseAggregate") -> Iterator[None]:
+    """Show the held identity while the first event's handler has not assigned the identifier."""
+    name = getattr(type(aggregate), _ID_FIELD_NAME, None)
+    if (
+        name is None
+        or aggregate._held_identity is None
+        or _identity_of(aggregate) is not None
+    ):
+        yield
+        return
+    aggregate.__dict__[name] = aggregate._held_identity
+    try:
+        yield
+    finally:
+        aggregate.__dict__[name] = None
 
 
 class BaseAggregate(BaseEntity):
@@ -380,6 +415,10 @@ class BaseAggregate(BaseEntity):
     _version: int = PrivateAttr(default=-1)
     _next_version: int = PrivateAttr(default=0)
     _event_position: int = PrivateAttr(default=-1)
+
+    # The identity from before the first event, held here while the first event's
+    # handler runs with the identifier unset.
+    _held_identity: Any = PrivateAttr(default=None)
 
     # ``repo.get(id, at_version=...)`` and ``repo.get(id, as_of=...)`` set this
     # marker. A temporal aggregate is read-only. ``raise_()`` refuses new
@@ -497,7 +536,36 @@ class BaseAggregate(BaseEntity):
         go back to their values from before the call and the error
         propagates. When an invariant check fails, ``atomic_change`` also
         undoes the field changes the handler made. When the handler raises
-        its own error, its field changes stay.
+        its own error while it runs on this aggregate, its field changes stay,
+        except a change of the identifier by the first event's handler.
+
+        The first event on an event-sourced aggregate must set the identifier,
+        whatever its default. It must also set every other field that refuses
+        ``None`` and has no constant default and no ``list``, ``set`` or ``dict``
+        factory. A time field takes the event's time. The state the event gives a blank aggregate must also
+        pass every field check and every ``post`` invariant, as on a load. A
+        second ``raise_()`` call after the first one returns cannot repair that
+        state. A fact event is not checked.
+
+        The first event's handler runs once when each value of the aggregate has
+        the type of a blank aggregate's value and equals (``==``) it, the
+        aggregate holds no child entity, and the constructor received no
+        identifier. An identifier that Protean generated or that
+        ``_create_new()`` set does not count as a difference. In every other case
+        the handler runs twice, first on a blank aggregate. An error in that
+        first run leaves this aggregate's fields unchanged. The identifier, even
+        one with a constant default, reads as ``None`` in the handler until the
+        handler assigns it. A load starts it with ``None`` too.
+
+        Raises:
+            ConfigurationError: The event belongs to another aggregate.
+            IncorrectUsageError: The aggregate was loaded at a version or a
+                time, or the event has no ``@apply`` handler.
+            InvalidOperationError: The handler assigns an identifier other than
+                the one the aggregate holds.
+            ValidationError: The first event leaves such a field unset or gives
+                a state that a load refuses, or an invariant or a field check
+                fails.
         """
         if self._is_temporal:
             raise IncorrectUsageError(
@@ -515,6 +583,10 @@ class BaseAggregate(BaseEntity):
 
         id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
         identifier = getattr(self, id_field_name) if id_field_name else None
+        if identifier is None:
+            # The creation handler can raise this event before it assigns the
+            # identifier.
+            identifier = self._held_identity
 
         if event.__class__.meta_.is_fact_event:
             stream = f"{self.meta_.stream_category}-fact-{identifier}"
@@ -546,6 +618,18 @@ class BaseAggregate(BaseEntity):
         handler inside ``atomic_change``. ``raise_()`` undoes the counters
         and ``_events`` if this raises.
         """
+        applies = (
+            self.meta_.is_event_sourced and not event.__class__.meta_.is_fact_event
+        )
+        # A handler can raise another event during replay, while the version is
+        # still -1. That event is not the first of the stream.
+        is_first = (
+            applies
+            and self._version == -1
+            and self._event_position == -1
+            and not self._replaying
+        )
+
         event_identity, sequence_id = _next_event_identity(self, event, stream)
         headers = _recorded_event_headers(event, stream, event_identity)
 
@@ -575,6 +659,15 @@ class BaseAggregate(BaseEntity):
             _metadata=metadata,
         )
 
+        change = _first_event_change(self) if is_first else atomic_change(self)
+        if is_first:
+            blank = type(self)._create_for_reconstitution()
+            if not holds_starting_state(self, blank):
+                blank._held_identity = _identity_of(self)
+                blank._apply(event_with_metadata)
+                _refuse_unset_fields(blank, _UNSET_BY_FIRST_EVENT)
+                _run_rebuild_checks(blank)
+
         # A fact event goes to its own stream and is appended without a
         # version check, so it does not move this stream's position.
         if not event.__class__.meta_.is_fact_event:
@@ -586,8 +679,8 @@ class BaseAggregate(BaseEntity):
         # live path and in event replay. ``atomic_change`` checks the
         # invariants before and after the handler. This keeps the aggregate
         # valid.
-        if self.meta_.is_event_sourced and not event.__class__.meta_.is_fact_event:
-            with atomic_change(self):
+        if applies:
+            with change:
                 self._apply_handler(event_with_metadata)
 
     @staticmethod
@@ -731,14 +824,21 @@ class BaseAggregate(BaseEntity):
 
     @classmethod
     def _create_for_reconstitution(cls) -> typing.Self:
-        """Create a blank aggregate for event replay, without field validation.
+        """Create a blank aggregate for event replay, without running its constructor.
 
-        The method calls ``__new__`` and skips ``__init__``. Neither Pydantic
-        validation nor the required-field checks run. It sets up the
-        internal state that lets ``@apply`` handlers change fields through
-        ``__setattr__``. The Pydantic internals are set up the same way as in
-        ``BaseEntity.__deepcopy__``, so a change to one needs the same change in
-        the other.
+        A field with a constant default holds that value, and a field with a
+        ``list``, ``set`` or ``dict`` factory holds a new empty collection. The
+        identifier, whatever its default, and every other field hold ``None``.
+        No other factory runs, because it could give a different value on each
+        load.
+
+        The method calls ``__new__`` and skips ``__init__``, so the
+        required-field checks do not run. Pydantic converts each constant
+        default it uses to its field's type, and a default that fails its field's checks
+        stays unconverted. The method sets up the internal state that lets
+        ``@apply`` handlers change fields through ``__setattr__``. The Pydantic
+        internals are set up the same way as in ``BaseEntity.__deepcopy__``, so
+        a change to one needs the same change in the other.
         """
         check_held(cls)
         aggregate = cls.__new__(cls)
@@ -747,10 +847,11 @@ class BaseAggregate(BaseEntity):
         object.__setattr__(aggregate, "__pydantic_extra__", None)
         object.__setattr__(aggregate, "__pydantic_fields_set__", set())
 
-        private = {
+        private: dict[str, Any] = {
             "_version": -1,
             "_next_version": 0,
             "_event_position": -1,
+            "_held_identity": None,
             "_is_temporal": False,
             "_initialized": False,
             "_state": _EntityState(),
@@ -770,16 +871,11 @@ class BaseAggregate(BaseEntity):
         aggregate._root = aggregate
         aggregate._owner = aggregate
 
-        for fname in cls.model_fields:
-            aggregate.__dict__[fname] = None  # pyright: ignore[reportIndexIssue]
+        aggregate.__dict__.update(starting_values(cls))
 
-        # ``reference_fields`` returns only ``Reference`` fields. The cast
-        # narrows the generic ``Field`` type to reach ``get_shadow_field``.
-        for ref_field in reference_fields(cls).values():
-            for shadow_name, _ in cast(Reference, ref_field).link_fields():
-                aggregate.__dict__[shadow_name] = None  # pyright: ignore[reportIndexIssue]
-
+        _init_reference_shadows(aggregate)
         _bind_association_methods(aggregate)
+        bind_fields(aggregate)
 
         aggregate._discover_invariants()
 
@@ -788,11 +884,17 @@ class BaseAggregate(BaseEntity):
 
     @classmethod
     def _create_new(cls, **identity_kwargs: Any) -> typing.Self:
-        """Create a new event-sourced aggregate that holds only its identity.
+        """Create a new event-sourced aggregate that holds its identity and its starting values.
+
+        A field with a constant default holds that value, and a field with a
+        ``list``, ``set`` or ``dict`` factory holds an empty collection. Every
+        other field holds ``None``.
 
         Factory methods call it. The creation event's ``@apply`` handler sets
         the rest of the state through ``raise_()``, so the constructor does
-        not need every required field::
+        not need every required field. ``raise_()`` refuses a creation event
+        that leaves such a field, or the identifier, unset, or that gives a
+        state a load would refuse::
 
             order = Order._create_new()
             order.raise_(OrderCreated(order_id=str(order.id), ...))
@@ -874,24 +976,83 @@ class BaseAggregate(BaseEntity):
     def from_events(cls, events: list[Any]) -> typing.Self:
         """Rebuild an event-sourced aggregate from its events.
 
-        The first event's ``@apply`` handler must set every field, including
-        the identity.
+        The aggregate starts with each constant default and an empty collection
+        for each ``list``, ``set`` or ``dict`` factory. Every other field
+        starts with ``None``. So does the identifier, whatever its default. A
+        ``timestamp()`` field takes its value from the time of an event. After
+        the last event, no field that refuses ``None`` may hold ``None``.
+
+        Invariants are off while the events apply. After the last event, every
+        field check and every ``post`` invariant of the aggregate and its child
+        entities runs once. No ``pre`` invariant runs.
 
         Raises:
             IncorrectUsageError: ``events`` is empty.
+            ValidationError: A field that refuses ``None`` holds ``None`` after
+                the last event, the final state fails a field check or a
+                ``post`` invariant, or an ``@apply`` handler assigns a value
+                the field refuses.
         """
         if not events:
             raise IncorrectUsageError(
                 f"Cannot reconstitute `{cls.__name__}` from an empty event list"
             )
 
-        aggregate = cls._create_for_reconstitution()
-
-        for event in events:
-            aggregate._apply(event)
-
+        aggregate = cls._replay(events)
+        aggregate._check_replayed_state()
         aggregate._disable_invariant_checks = False
         return aggregate
+
+    @classmethod
+    def _replay(cls, events: list[Any]) -> typing.Self:
+        """Apply ``events`` to a blank aggregate and return it unchecked, with invariant checks off."""
+        aggregate = cls._create_for_reconstitution()
+        for event in events:
+            aggregate._apply(event)
+        return aggregate
+
+    def _check_replayed_state(self) -> None:
+        """Run every field check and ``post`` invariant on the state a replay ended with.
+
+        The checks are the ones rebuild mode runs on a stored aggregate. They run
+        on a copy, so the aggregate itself stays as the events left it.
+
+        Raises:
+            ValidationError: A field that refuses ``None`` holds ``None``, or
+                the state fails a field check or a ``post`` invariant.
+        """
+        _refuse_unset_fields(self, _UNSET_AFTER_REPLAY)
+        _run_rebuild_checks(self)
+
+
+_UNSET_AFTER_REPLAY = (
+    "holds `None` after the last event, and the field does not accept `None`. "
+    "The creation event must carry it, and its `@apply` method must set it"
+)
+_UNSET_BY_FIRST_EVENT = (
+    "holds `None` after the first event, and the field does not accept `None`. "
+    "The creation event must carry it, and its `@apply` method must set it"
+)
+
+
+def _refuse_unset_fields(
+    aggregate: BaseAggregate, message: str, also_unset: str | None = None
+) -> None:
+    """Raise one ``ValidationError`` for all fields that refuse ``None`` and hold ``None``.
+
+    ``also_unset`` names a field that counts as unset whatever it holds.
+    """
+    names = fields_left_none(aggregate)
+    if also_unset is not None and also_unset not in names:
+        names.append(also_unset)
+    if names:
+        raise ValidationError({name: [message] for name in names})
+
+
+def _run_rebuild_checks(aggregate: BaseAggregate) -> None:
+    """Build a copy of ``aggregate`` in rebuild mode, which raises when a load of its state would."""
+    # A class can define its own ``from_dict(cls, data)``.
+    build_from_dict(type(aggregate), checked_values(aggregate), rebuild=True)
 
 
 def element_to_fact_event(element_cls: type[Any]) -> Any:
@@ -1269,11 +1430,7 @@ class atomic_change:
 
             self.aggregate._postcheck()
         except BaseException:
-            _restore_entities(self._entity_snapshots)
-            _rewind_stamps(self._stamps)
-            # Events raised inside the block describe changes that were just
-            # undone, so they go too.
-            self.aggregate._rewind_events(self._event_mark)
+            self._undo_changes()
             # A caller catches the save rejection around the block, so the
             # failed exit check must not replace it.
             if isinstance(exc_val, _SaveInsideAtomicChangeError):
@@ -1281,6 +1438,14 @@ class atomic_change:
             raise
         finally:
             self.aggregate._disable_invariant_checks = self._checks_were_disabled
+
+    def _undo_changes(self) -> None:
+        """Put the aggregate and its children back to their state from block entry."""
+        _restore_entities(self._entity_snapshots)
+        _rewind_stamps(self._stamps)
+        # Events raised inside the block describe the undone changes, so they
+        # go too.
+        self.aggregate._rewind_events(self._event_mark)
 
     def _validate_status_transitions(self) -> None:
         """Raise ``ValidationError`` when a status field's change from block entry to exit is not allowed.
@@ -1432,9 +1597,7 @@ class _pre_persist_change(atomic_change):
         if exc_val is not None:
             self.aggregate._atomic_snapshots.pop()
             self.aggregate._disable_invariant_checks = self._checks_were_disabled
-            _restore_entities(self._entity_snapshots)
-            _rewind_stamps(self._stamps)
-            self.aggregate._rewind_events(self._event_mark)
+            self._undo_changes()
             # A location the hook set on its own error is more specific.
             if isinstance(exc_val, ValidationError) and exc_val.location is None:
                 exc_val.location = self._location
@@ -1444,6 +1607,65 @@ class _pre_persist_change(atomic_change):
         except ValidationError as exc:
             exc.location = self._location
             raise
+
+
+class _first_event_change(atomic_change):
+    """An ``atomic_change`` block for the first event on an aggregate.
+
+    The identifier, even one with a constant default, holds ``None`` until the
+    handler assigns it, because a load starts it with ``None``. On exit, a field
+    that refuses ``None`` and holds ``None`` raises before any ``post`` invariant
+    can fail on it. The checks a load runs come next, on a copy. A failed check
+    undoes the block's changes.
+    """
+
+    @override
+    def __enter__(self) -> None:
+        super().__enter__()
+        # The block's snapshots hold the identity, so an undo restores it.
+        self.aggregate._held_identity = _identity_of(self.aggregate)
+        if self._id_field_name is not None:
+            self.aggregate.__dict__[self._id_field_name] = None
+
+    @property
+    def _id_field_name(self) -> str | None:
+        """The name of the identifier, or ``None`` when the class declares none."""
+        name: str | None = getattr(type(self.aggregate), _ID_FIELD_NAME, None)
+        return name
+
+    @override
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        held = self.aggregate._held_identity
+        self.aggregate._held_identity = None
+        if exc_type is None:
+            try:
+                self._check_first_state(held)
+            except BaseException:
+                self.aggregate._atomic_snapshots.pop()
+                self.aggregate._disable_invariant_checks = self._checks_were_disabled
+                self._undo_changes()
+                raise
+        elif self._id_field_name is not None:
+            # The handler may have assigned another identifier before it raised.
+            self.aggregate.__dict__[self._id_field_name] = held
+        super().__exit__(exc_type, exc_val, exc_tb)
+
+    def _check_first_state(self, held: Any) -> None:
+        """Raise when a load would refuse the state, or the identity differs from ``held``."""
+        identity = _identity_of(self.aggregate)
+        _refuse_unset_fields(
+            self.aggregate,
+            _UNSET_BY_FIRST_EVENT,
+            also_unset=self._id_field_name if identity is None else None,
+        )
+        if identity != held:
+            raise InvalidOperationError("Identifiers cannot be changed once set")
+        _run_rebuild_checks(self.aggregate)
 
 
 def apply[F: typing.Callable[..., None]](fn: F) -> F:

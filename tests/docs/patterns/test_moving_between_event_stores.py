@@ -65,7 +65,7 @@ def _bank(name: str, uri: str) -> tuple[Domain, SimpleNamespace]:
 
         @apply
         def opened(self, event: Opened) -> None:
-            self.balance = 0.0
+            self.id = event.account_id
 
         @apply
         def deposited(self, event: Deposited) -> None:

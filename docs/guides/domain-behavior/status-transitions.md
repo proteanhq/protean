@@ -160,7 +160,10 @@ For event-sourced aggregates, `raise_()` wraps the `@apply` handler in
 ```
 
 **Event replay** (`from_events()`) does **not** validate transitions.
-Replayed events are historical facts, the framework trusts them.
+Replayed events are historical facts, the framework trusts them. An aggregate
+from `_create_new()` starts with the field's default, so its creation event can set
+only the default or a state the default can move to. After the last event, a replay
+checks the aggregate's fields and post-invariants once.
 
 ## Programmatic checking
 

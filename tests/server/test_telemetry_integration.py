@@ -89,6 +89,7 @@ class Wallet(Aggregate, event_sourced=True):
 
     @apply
     def on_wallet_created(self, event: WalletCreated) -> None:
+        self.wallet_id = event.wallet_id
         self.owner = event.owner
 
 

@@ -97,6 +97,11 @@ class TestValueObjectListAsDict:
         result = field.as_dict(items)
         assert result == [{"name": "Alice"}, {"name": "Bob"}]
 
+    def test_as_dict_of_an_unset_field_is_none(self):
+        field = ValueObjectList(content_type=ValueObjectField(Inner))
+
+        assert field.as_dict(None) is None
+
     def test_as_dict_with_datetime_content(self):
         field = ValueObjectList(content_type=datetime.datetime)
         dt1 = datetime.datetime(2024, 1, 1, 12, 0)

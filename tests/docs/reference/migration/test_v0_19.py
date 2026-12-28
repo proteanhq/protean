@@ -8,7 +8,7 @@ import shlex
 import sqlite3
 import textwrap
 import types
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
@@ -258,6 +258,42 @@ class TestFillStreamCategory:
     def test_the_page_shows_the_fill_snippet(self):
         assert '--8<-- "reference/migration/v0-19/001/domain.py:fill"' in _section(
             BACKFILL
+        )
+
+
+class TestCarryTheFieldOnTheCreationEvent:
+    def test_the_example_rebuilds_the_order_it_raised(self):
+        example = load_example("reference/migration/v0-19/002/domain.py")
+
+        with example.domain.domain_context():
+            order = example.Order.place("Jane", date(2030, 1, 2))
+            repo = example.domain.repository_for(example.Order)
+            repo.add(order)
+            loaded = repo.get(order.id)
+
+        assert (loaded.id, loaded.customer_name) == (order.id, "Jane")
+        assert (loaded.placed_on, loaded.retries) == (date(2030, 1, 2), 3)
+
+    def test_the_page_shows_the_message_of_an_unset_field(self, monkeypatch):
+        example = load_example("reference/migration/v0-19/002/domain.py")
+
+        def placed_without_a_date(order, event):
+            order.id = event.order_id
+            order.customer_name = event.customer_name
+
+        [event_name] = example.Order._projections
+        monkeypatch.setitem(
+            example.Order._projections, event_name, {placed_without_a_date}
+        )
+        event = example.OrderPlaced(
+            order_id="o-1", customer_name="Jane", placed_on=date(2030, 1, 2)
+        )
+
+        with pytest.raises(ValidationError) as exc:
+            example.Order.from_events([event])
+
+        assert str(exc.value.messages) in _section(
+            "## An event-sourced rebuild checks the state after the last event"
         )
 
 

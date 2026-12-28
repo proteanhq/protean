@@ -46,18 +46,20 @@ class User(Aggregate, event_sourced=True):
 
     @apply
     def on_registered(self, event: Registered) -> None:
+        self.id = event.id
         self.email = event.email
         self.name = event.name
         self.password_hash = event.password_hash
 
     @apply
     def on_sync_registered(self, event: SyncRegistered) -> None:
+        self.id = event.id
         self.email = event.email
         self.name = event.name
 
     @apply
     def on_email_sent(self, event: EmailSent) -> None:
-        pass
+        self.id = event.id
 
     def register(self, event_cls=None):
         if event_cls == SyncRegistered:

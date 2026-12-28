@@ -206,10 +206,9 @@ items accepts `order.items = [item_c]` and removes the two.
 
 A repository load builds the aggregate through its constructor, so a stored
 list that breaks a check raises `ValidationError` on load. A rebuild from
-events runs no checks, as it runs no `@invariant.post` method. A rebuild from
-an event store snapshot also goes through the constructor and runs the checks.
-When the snapshot breaks a check, the event store discards the snapshot and
-replays the events.
+events runs the checks once, after the last event. A rebuild from an event store
+snapshot runs them on the snapshot too. When the snapshot breaks a check, the event
+store discards the snapshot and replays the events.
 
 A child sits in one field of its parent, once. When a list given to the
 constructor holds one child twice, an annotated field raises `ValidationError`
@@ -330,4 +329,4 @@ When both fields are annotations, assigning a parent object writes the link of t
 2. An annotated field with no `via`
 3. The `HasMany` or `HasOne` field declared first
 
-Assigning `None` to the `Reference`, or deleting it with `del`, clears each link that holds an identifier. Both raise `ValidationError` when one of those links is a declared field that is frozen or takes no `None`. They also raise when the link that a parent assignment writes is such a field. A refused change leaves every link as it was.
+Assigning `None` to the `Reference`, or deleting it with `del`, clears each link that holds an identifier. Both raise `ValidationError` when one of those links is a declared field that is frozen or takes no `None`. They also raise when the link that a parent assignment writes is such a field. On an event-sourced aggregate and its entities, clearing the last link of a required `Reference` raises too when `raise_()` runs the `@apply` method. A replay accepts `None` in the link field, because a later event can set the link again. A refused change leaves every link as it was.

@@ -91,10 +91,16 @@ def test_atomic_change_lets_the_total_and_the_items_change_together(orders):
 
 
 def test_confirm_raises_an_event_and_the_apply_handler_sets_the_status(es_orders):
-    order = es_orders.Order()
+    order = es_orders.Order.place()
 
     order.confirm()
 
     assert order.status == "CONFIRMED"
-    assert [type(event) for event in order._events] == [es_orders.OrderConfirmed]
-    assert order._events[0].order_id == order.id
+    assert [type(event) for event in order._events] == [
+        es_orders.OrderPlaced,
+        es_orders.OrderConfirmed,
+    ]
+    assert [event.order_id for event in order._events] == [order.id, order.id]
+
+    replayed = es_orders.Order.from_events(order._events)
+    assert (replayed.id, replayed.status) == (order.id, "CONFIRMED")

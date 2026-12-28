@@ -222,8 +222,9 @@ breaking:
 
 A replay of an event-sourced aggregate runs a field's checks each time an
 `@apply` handler assigns that field. A value that breaks a stricter check stops
-the replay. The replay does not run the aggregate's own invariants, and the
-check still reports an added or changed one as breaking.
+the replay. After the last event, the replay runs every field check and every
+`@invariant.post` method once. An aggregate whose final state breaks a stricter
+check or a new invariant no longer loads.
 
 | From | To | Classification |
 |------|----|----------------|
@@ -534,8 +535,8 @@ The checker understands three evolution mechanisms:
   entity class to stay in the domain. The checker rates only the aggregate's
   own field removal safe this way, and only when the aggregate is event-sourced
   on both sides of the diff. A type change or a newly required field stays
-  breaking, because a stored snapshot can survive a type change and skip
-  replay, and replay runs no required-field check. The checker still reports
+  breaking. A stored snapshot can survive a type change and skip replay, and a
+  replay raises when no event sets a required field. The checker still reports
   the [replay hazards](#replay-hazards-on-an-event-sourced-aggregate) above on
   their own. Reusing a reserved name for a live field raises at registration.
 - **Deprecation grace**: A field marked `deprecated` and removed at or past its

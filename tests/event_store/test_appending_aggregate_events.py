@@ -42,7 +42,8 @@ class User(Aggregate, event_sourced=True):
         self.raise_(Renamed(id=self.id, name=name))
 
     @apply
-    def registered(self, _: Registered) -> None:
+    def registered(self, event: Registered) -> None:
+        self.id = event.id
         self.status = "INACTIVE"
 
     @apply

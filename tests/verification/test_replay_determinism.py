@@ -2,7 +2,7 @@
 
 ``from_events`` and the command methods both match ``expected_state``, so the two
 build paths also agree with each other. The tests compare the folded fields
-``name`` and ``value``. They leave out ``_version``, which is not part of the
+``name``, ``value`` and ``step``. They leave out ``_version``, which is not part of the
 data contract and differs by path. The ``_version`` of a live-built aggregate
 counts uncommitted events. A replayed aggregate adds one to ``_version`` for each
 event it applies.
@@ -30,6 +30,7 @@ def test_replay_matches_independent_oracle(events):
 
     assert replayed.name == expected["name"]
     assert replayed.value == expected["value"]
+    assert replayed.step == expected["step"]
 
 
 @property_settings
@@ -40,6 +41,7 @@ def test_live_build_matches_independent_oracle(events):
 
     assert live.name == expected["name"]
     assert live.value == expected["value"]
+    assert live.step == expected["step"]
 
 
 @property_settings

@@ -92,6 +92,7 @@ class Account(Aggregate, event_sourced=True):
 
     @apply
     def on_deposit(self, event: MoneyDeposited):
+        self.account_id = event.account_id
         self.balance = event.amount
 
 

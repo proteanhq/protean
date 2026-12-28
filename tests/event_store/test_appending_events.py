@@ -17,7 +17,7 @@ class User(Aggregate, event_sourced=True, stream_category="authentication"):
 
     @apply
     def on_logged_in(self, event: UserLoggedIn):
-        pass
+        self.user_id = event.user_id
 
 
 @pytest.mark.eventstore

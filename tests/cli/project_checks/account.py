@@ -30,7 +30,7 @@ class Account(Aggregate, event_sourced=True):
 
     @apply
     def opened(self, event: AccountOpened) -> None:
-        self.balance = 0.0
+        self.id = event.account_id
 
     @apply
     def deposited(self, event: Deposited) -> None:

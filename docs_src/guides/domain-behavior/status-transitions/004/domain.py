@@ -32,6 +32,7 @@ class Order(Aggregate, event_sourced=True):
 
     @apply
     def on_placed(self, event: OrderPlaced) -> None:
+        self.id = event.order_id
         self.status = "PLACED"  # Validated on atomic_change exit
 
 

@@ -3,7 +3,9 @@ import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import click
 import pytest
+from click.testing import Result
 from typer.testing import CliRunner
 
 from protean.cli import app
@@ -16,6 +18,11 @@ from protean.exceptions import (
 from tests.shared import change_working_directory_to
 
 runner = CliRunner()
+
+
+def _printed(result: Result) -> str:
+    """Return the command's stdout without colour codes or line wraps."""
+    return " ".join(click.unstyle(result.stdout).split())
 
 
 class TestSnapshotCreateSingle:
@@ -145,8 +152,37 @@ class TestSnapshotCreateSingle:
                 ],
             )
             assert result.exit_code != 0
-            assert "Error" in result.output
-            assert "badly formed hexadecimal UUID string" in result.output
+            assert _printed(result).startswith(
+                "Error: {'id': ['badly formed hexadecimal UUID string']}"
+            )
+
+    def test_an_aggregate_that_fails_its_final_check_aborts(self):
+        change_working_directory_to("test7")
+
+        message = "holds `None` after the last event"
+        mock_domain = MagicMock()
+        mock_domain.create_snapshot.side_effect = ValidationError({"owner": [message]})
+        mock_record = MagicMock()
+        mock_record.cls.__name__ = "User"
+        mock_domain.registry._elements = {"AGGREGATE": {"some.fqn.User": mock_record}}
+
+        with patch("protean.cli._helpers.derive_domain", return_value=mock_domain):
+            result = runner.invoke(
+                app,
+                [
+                    "snapshot",
+                    "create",
+                    "--domain",
+                    "publishing7.py",
+                    "--aggregate",
+                    "User",
+                    "--identifier",
+                    "abc123",
+                ],
+            )
+
+        assert result.exit_code != 0
+        assert _printed(result).startswith(f"Error: {{'owner': ['{message}']}}")
 
 
 class TestSnapshotCreateBulk:

@@ -21,6 +21,7 @@ class Order(Aggregate, event_sourced=True):
     @apply
     def on_order_placed(self, event: OrderPlaced) -> None:
         # ALL state mutation happens here
+        self.id = event.order_id
         self.status = "PLACED"
         self.item_count = len(event.items)
 ```

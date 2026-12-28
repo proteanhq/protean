@@ -84,7 +84,7 @@ def _create_single(domain: "Domain", aggregate_name: str, identifier: str) -> No
         domain.create_snapshot(aggregate_cls, identifier)
         print(f"Snapshot created for {aggregate_name} with identifier {identifier}.")
     except (ObjectNotFoundError, IncorrectUsageError, ValidationError) as exc:
-        print(f"Error: {exc.args[0]}")
+        print(f"Error: {exc}")
         raise typer.Abort() from exc
 
 
