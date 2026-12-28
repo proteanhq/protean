@@ -2811,8 +2811,12 @@ identity.</p>
 <code>DELETED</code>. The repository reads this record to decide what to persist. Replacing or
 removing a stored child also records that child, so the save deletes it. A later
 replacement keeps the recorded stored child.
-Assigning a stored, unchanged child back records no change for the child and marks
-the parent changed. Assigning an unsaved child back keeps its pending <code>ADDED</code>.</p>
+A new object that carries the stored child's identity replaces the stored child
+and the entities enclosed in it, also when <code>None</code> is assigned in between.
+Assigning a stored, unchanged child back to a stored parent records no change for
+the child and marks the parent changed. A new parent records a change for it, so
+the save stores it.
+Assigning an unsaved child back keeps its pending <code>ADDED</code>.</p>
 <p>The save that deletes a removed child also deletes the entities stored under
 it. The aggregate checks its invariants after the assignment. A shallow copy of
 an entity that has joined an aggregate checks its own invariants. Any other
@@ -3128,6 +3132,11 @@ the field is frozen, or a rule or an invariant fails.</p>
 linked as added, unless the add cancels a removal. It records an entity
 that cancels a removal, and a linked entity that is persisted and changed,
 as updated. The repository reads this record to decide what to persist.</p>
+<p>A new parent can have the identity of a stored parent. When its constructor
+did not set the field, the first read of the field loads the entities stored
+under that identity. An entity given under the identity of a loaded one
+takes its place, and the record holds it as updated when it is stored and as
+added when it is new.</p>
 <p>When the field holds no entity with the identity of a removed one, adding
 the removed object back before the save cancels its removal. The entity then
 keeps its row and the entities enclosed in it. Another stored copy cancels
@@ -3215,15 +3224,7 @@ in its <code>on="save"</code> fields unless the method assigned them in this run
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/association.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 976</span>
-<span class="normal"> 977</span>
-<span class="normal"> 978</span>
-<span class="normal"> 979</span>
-<span class="normal"> 980</span>
-<span class="normal"> 981</span>
-<span class="normal"> 982</span>
-<span class="normal"> 983</span>
-<span class="normal"> 984</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 984</span>
 <span class="normal"> 985</span>
 <span class="normal"> 986</span>
 <span class="normal"> 987</span>
@@ -3285,7 +3286,20 @@ in its <code>on="save"</code> fields unless the method assigned them in this run
 <span class="normal">1043</span>
 <span class="normal">1044</span>
 <span class="normal">1045</span>
-<span class="normal">1046</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1046</span>
+<span class="normal">1047</span>
+<span class="normal">1048</span>
+<span class="normal">1049</span>
+<span class="normal">1050</span>
+<span class="normal">1051</span>
+<span class="normal">1052</span>
+<span class="normal">1053</span>
+<span class="normal">1054</span>
+<span class="normal">1055</span>
+<span class="normal">1056</span>
+<span class="normal">1057</span>
+<span class="normal">1058</span>
+<span class="normal">1059</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Add one or more child entities to the parent.</span>
 
 <span class="sd">    Available on the parent as `add_&lt;field name&gt;`.</span>
@@ -3294,6 +3308,12 @@ in its <code>on="save"</code> fields unless the method assigned them in this run
 <span class="sd">    linked as added, unless the add cancels a removal. It records an entity</span>
 <span class="sd">    that cancels a removal, and a linked entity that is persisted and changed,</span>
 <span class="sd">    as updated. The repository reads this record to decide what to persist.</span>
+
+<span class="sd">    A new parent can have the identity of a stored parent. When its constructor</span>
+<span class="sd">    did not set the field, the first read of the field loads the entities stored</span>
+<span class="sd">    under that identity. An entity given under the identity of a loaded one</span>
+<span class="sd">    takes its place, and the record holds it as updated when it is stored and as</span>
+<span class="sd">    added when it is new.</span>
 
 <span class="sd">    When the field holds no entity with the identity of a removed one, adding</span>
 <span class="sd">    the removed object back before the save cancels its removal. The entity then</span>
@@ -3346,11 +3366,10 @@ in its <code>on="save"</code> fields unless the method assigned them in this run
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">_record_added</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">,</span> <span class="n">cache</span><span class="p">,</span> <span class="n">item</span><span class="p">)</span>
             <span class="nb">list</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">item</span><span class="p">)</span>
-        <span class="k">elif</span> <span class="p">(</span>
-            <span class="n">key</span> <span class="ow">in</span> <span class="n">current_keys</span>
-            <span class="ow">and</span> <span class="n">item</span><span class="o">.</span><span class="n">state_</span><span class="o">.</span><span class="n">is_persisted</span>
-            <span class="ow">and</span> <span class="n">item</span><span class="o">.</span><span class="n">state_</span><span class="o">.</span><span class="n">is_changed</span>
-        <span class="p">):</span>
+        <span class="k">elif</span> <span class="n">instance</span><span class="o">.</span><span class="n">state_</span><span class="o">.</span><span class="n">is_new</span> <span class="ow">and</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">cache</span><span class="o">.</span><span class="n">added</span><span class="p">:</span>
+            <span class="n">_record_over_loaded</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">,</span> <span class="n">cache</span><span class="p">,</span> <span class="n">item</span><span class="p">)</span>
+            <span class="n">_replace_by_identity</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">item</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">item</span><span class="o">.</span><span class="n">state_</span><span class="o">.</span><span class="n">is_persisted</span> <span class="ow">and</span> <span class="n">item</span><span class="o">.</span><span class="n">state_</span><span class="o">.</span><span class="n">is_changed</span><span class="p">:</span>
             <span class="n">_link_has_many_child</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">,</span> <span class="n">item</span><span class="p">,</span> <span class="n">instance_id_name</span><span class="p">)</span>
             <span class="n">cache</span><span class="o">.</span><span class="n">updated</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">item</span>
             <span class="n">_replace_by_identity</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">item</span><span class="p">)</span>
@@ -3456,20 +3475,7 @@ child fields, after the change.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/association.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1048</span>
-<span class="normal">1049</span>
-<span class="normal">1050</span>
-<span class="normal">1051</span>
-<span class="normal">1052</span>
-<span class="normal">1053</span>
-<span class="normal">1054</span>
-<span class="normal">1055</span>
-<span class="normal">1056</span>
-<span class="normal">1057</span>
-<span class="normal">1058</span>
-<span class="normal">1059</span>
-<span class="normal">1060</span>
-<span class="normal">1061</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1061</span>
 <span class="normal">1062</span>
 <span class="normal">1063</span>
 <span class="normal">1064</span>
@@ -3509,7 +3515,20 @@ child fields, after the change.</p>
 <span class="normal">1098</span>
 <span class="normal">1099</span>
 <span class="normal">1100</span>
-<span class="normal">1101</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">remove</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">1101</span>
+<span class="normal">1102</span>
+<span class="normal">1103</span>
+<span class="normal">1104</span>
+<span class="normal">1105</span>
+<span class="normal">1106</span>
+<span class="normal">1107</span>
+<span class="normal">1108</span>
+<span class="normal">1109</span>
+<span class="normal">1110</span>
+<span class="normal">1111</span>
+<span class="normal">1112</span>
+<span class="normal">1113</span>
+<span class="normal">1114</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">remove</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">items</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Remove one or more child entities from the parent.</span>
 
 <span class="sd">    Available on the parent as ``remove_&lt;field name&gt;``. The parent's</span>
@@ -3672,20 +3691,7 @@ child fields, after the change.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/association.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1134</span>
-<span class="normal">1135</span>
-<span class="normal">1136</span>
-<span class="normal">1137</span>
-<span class="normal">1138</span>
-<span class="normal">1139</span>
-<span class="normal">1140</span>
-<span class="normal">1141</span>
-<span class="normal">1142</span>
-<span class="normal">1143</span>
-<span class="normal">1144</span>
-<span class="normal">1145</span>
-<span class="normal">1146</span>
-<span class="normal">1147</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1147</span>
 <span class="normal">1148</span>
 <span class="normal">1149</span>
 <span class="normal">1150</span>
@@ -3697,7 +3703,20 @@ child fields, after the change.</p>
 <span class="normal">1156</span>
 <span class="normal">1157</span>
 <span class="normal">1158</span>
-<span class="normal">1159</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">1159</span>
+<span class="normal">1160</span>
+<span class="normal">1161</span>
+<span class="normal">1162</span>
+<span class="normal">1163</span>
+<span class="normal">1164</span>
+<span class="normal">1165</span>
+<span class="normal">1166</span>
+<span class="normal">1167</span>
+<span class="normal">1168</span>
+<span class="normal">1169</span>
+<span class="normal">1170</span>
+<span class="normal">1171</span>
+<span class="normal">1172</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the one child whose attributes equal ``kwargs``.</span>
 
 <span class="sd">    Available on the parent as ``get_one_from_&lt;field name&gt;``.</span>
@@ -3796,22 +3815,22 @@ child fields, after the change.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/association.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1161</span>
-<span class="normal">1162</span>
-<span class="normal">1163</span>
-<span class="normal">1164</span>
-<span class="normal">1165</span>
-<span class="normal">1166</span>
-<span class="normal">1167</span>
-<span class="normal">1168</span>
-<span class="normal">1169</span>
-<span class="normal">1170</span>
-<span class="normal">1171</span>
-<span class="normal">1172</span>
-<span class="normal">1173</span>
-<span class="normal">1174</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1174</span>
 <span class="normal">1175</span>
-<span class="normal">1176</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">filter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+<span class="normal">1176</span>
+<span class="normal">1177</span>
+<span class="normal">1178</span>
+<span class="normal">1179</span>
+<span class="normal">1180</span>
+<span class="normal">1181</span>
+<span class="normal">1182</span>
+<span class="normal">1183</span>
+<span class="normal">1184</span>
+<span class="normal">1185</span>
+<span class="normal">1186</span>
+<span class="normal">1187</span>
+<span class="normal">1188</span>
+<span class="normal">1189</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">filter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the children whose attributes equal ``kwargs``.</span>
 
 <span class="sd">    Available on the parent as ``filter_&lt;field name&gt;``.</span>

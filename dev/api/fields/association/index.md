@@ -16,7 +16,7 @@ A field that holds at most one child entity of an aggregate.
 
 The field takes an object of the target entity and refuses a dict. Assigning `None` removes the child. The child's link field takes the parent's identity.
 
-The parent's `_temp_cache` records the change as `ADDED`, `UPDATED` or `DELETED`. The repository reads this record to decide what to persist. Replacing or removing a stored child also records that child, so the save deletes it. A later replacement keeps the recorded stored child. Assigning a stored, unchanged child back records no change for the child and marks the parent changed. Assigning an unsaved child back keeps its pending `ADDED`.
+The parent's `_temp_cache` records the change as `ADDED`, `UPDATED` or `DELETED`. The repository reads this record to decide what to persist. Replacing or removing a stored child also records that child, so the save deletes it. A later replacement keeps the recorded stored child. A new object that carries the stored child's identity replaces the stored child and the entities enclosed in it, also when `None` is assigned in between. Assigning a stored, unchanged child back to a stored parent records no change for the child and marks the parent changed. A new parent records a change for it, so the save stores it. Assigning an unsaved child back keeps its pending `ADDED`.
 
 The save that deletes a removed child also deletes the entities stored under it. The aggregate checks its invariants after the assignment. A shallow copy of an entity that has joined an aggregate checks its own invariants. Any other parent that has never joined an aggregate checks only the rules of its child fields. Inside an `@apply` method of an event-sourced aggregate, an assigned child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
 
@@ -97,6 +97,8 @@ Available on the parent as `add_<field name>`.
 
 The parent's `_temp_cache` records an entity whose identity is not yet linked as added, unless the add cancels a removal. It records an entity that cancels a removal, and a linked entity that is persisted and changed, as updated. The repository reads this record to decide what to persist.
 
+A new parent can have the identity of a stored parent. When its constructor did not set the field, the first read of the field loads the entities stored under that identity. An entity given under the identity of a loaded one takes its place, and the record holds it as updated when it is stored and as added when it is new.
+
 When the field holds no entity with the identity of a removed one, adding the removed object back before the save cancels its removal. The entity then keeps its row and the entities enclosed in it. Another stored copy cancels the removal when the same entities are stored under both. Any other entity with that identity replaces the removed one, and the removal stays pending. When one call gives the identity of a removed entity twice, the field holds only the last entity given.
 
 Each child's link field takes the parent's identity. An empty list removes every current child. The aggregate checks its invariants before and after the change. A shallow copy of an entity that has joined an aggregate checks its own invariants at the same two points. Any other parent that has never joined an aggregate checks only the rules of its child fields, after the change. Inside an `@apply` method of an event-sourced aggregate, each added child takes the event's time in its unset `on="create"` fields, and in its `on="save"` fields unless the method assigned them in this run.
@@ -122,6 +124,12 @@ def add(self, instance: Any, items: Any) -> None:
     linked as added, unless the add cancels a removal. It records an entity
     that cancels a removal, and a linked entity that is persisted and changed,
     as updated. The repository reads this record to decide what to persist.
+
+    A new parent can have the identity of a stored parent. When its constructor
+    did not set the field, the first read of the field loads the entities stored
+    under that identity. An entity given under the identity of a loaded one
+    takes its place, and the record holds it as updated when it is stored and as
+    added when it is new.
 
     When the field holds no entity with the identity of a removed one, adding
     the removed object back before the save cancels its removal. The entity then
@@ -174,11 +182,10 @@ def add(self, instance: Any, items: Any) -> None:
             else:
                 _record_added(self, instance, cache, item)
             list.append(data, item)
-        elif (
-            key in current_keys
-            and item.state_.is_persisted
-            and item.state_.is_changed
-        ):
+        elif instance.state_.is_new and key not in cache.added:
+            _record_over_loaded(self, instance, cache, item)
+            _replace_by_identity(data, item)
+        elif item.state_.is_persisted and item.state_.is_changed:
             _link_has_many_child(self, instance, item, instance_id_name)
             cache.updated[key] = item
             _replace_by_identity(data, item)

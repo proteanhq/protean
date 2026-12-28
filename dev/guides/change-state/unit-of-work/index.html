@@ -5246,7 +5246,8 @@ an aggregate of the other domain that has no <code>HasOne</code> or <code>HasMan
 aggregate that has such a field and is not event-sourced reads its stored
 children through the open Unit of Work when it is built or loaded. That read
 raises <code>TransactionError</code>. A <code>HasMany</code> field reads nothing when the constructor
-receives its children.</p>
+receives its children. A <code>HasOne</code> field reads nothing when the constructor receives
+its child or <code>None</code>.</p>
 <p>Run each domain's work in its own domain context, one Unit of Work after the
 other:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>

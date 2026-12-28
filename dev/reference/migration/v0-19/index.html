@@ -9909,6 +9909,16 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Clear a removed child's fields in your own code where you expected them empty.</td>
 </tr>
 <tr>
+<td><strong id="a-new-hasone-object-with-the-stored-identity-replaces-the-stored-child">A new <code>HasOne</code> object with the stored identity replaces the stored child</strong></td>
+<td>Assigning a new object such as <code>Note(id=order.note.id, text="n2")</code> to a <code>HasOne</code> field, directly or after <code>None</code>, now stores the values of the new object. The save deletes the stored child and the entities enclosed in it. It raises <code>ValidationError</code> when an invariant fails without those entities. In 0.18, the save after a direct assignment kept the row of the stored child and dropped the new values of its plain fields without an error. An entity passed in a <code>HasMany</code> field of the new object was stored beside the enclosed ones. An entity passed in a <code>HasOne</code> field replaced the enclosed one, and <code>None</code> passed there deleted it. The save after <code>None</code> and the new object raised <code>ValidationError</code>.</td>
+<td>To keep the enclosed entities, change the fields of the stored child in place, as in <code>order.note.text = "n2"</code>, or pass those entities when you build the new object.</td>
+</tr>
+<tr>
+<td><strong id="a-new-hasmany-object-with-a-removed-childs-identity-replaces-the-stored-child">A new <code>HasMany</code> object with a removed child's identity replaces the stored child</strong></td>
+<td>Removing a stored child from a <code>HasMany</code> field and adding a new object with its identity, such as <code>Line(id=line.id, name="new")</code>, deletes the entities enclosed in the stored child. The save stores the new object with the entities you gave it, also when one of them carries the identity of an enclosed entity. In 0.18, the save kept the enclosed entities. An entity with a stored identity that you added to the new object with <code>add_&lt;field&gt;()</code>, or assigned to its <code>HasOne</code> field, was dropped without an error, and one passed in a <code>HasMany</code> field of its constructor raised <code>ValidationError</code>.</td>
+<td>To keep the enclosed entities, change the fields of the stored child in place, or give those entities to the new object.</td>
+</tr>
+<tr>
 <td><strong id="abstract-events-and-commands-cannot-be-created">Abstract events and commands cannot be created</strong></td>
 <td>Creating an event or command registered with <code>abstract=True</code> raises <code>NotSupportedError</code>. Reading a stored event of a class with <code>abstract=True</code> and <code>part_of</code> raises <code>DeserializationError</code>, and an event-sourced aggregate with one in its stream fails to load.</td>
 <td>Declare a concrete subclass that belongs to an aggregate, and create that. To keep stored events readable, remove <code>abstract=True</code> from a class that has <code>part_of</code>.</td>
@@ -14421,7 +14431,8 @@ provider name, and a row could land in the other domain's database.</p>
   or <code>HasMany</code> field inside an open Unit of Work of another domain. The aggregate
   reads them when it is built or loaded, also when a DAO from <code>outside_uow()</code>
   loads it. A <code>HasMany</code> field reads nothing when the constructor receives its
-  children.</li>
+  children. A <code>HasOne</code> field reads nothing when the constructor receives its child
+  or <code>None</code>.</li>
 <li><code>rebuild_projection()</code> or <code>rebuild_all_projections()</code> of one domain runs inside
   an open Unit of Work of another domain.</li>
 <li>A synchronous event handler of one domain sends a synchronous command under
