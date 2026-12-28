@@ -28,6 +28,7 @@ from protean.utils.class_form import (
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.from_dict import build_from_dict
 from protean.utils.reflection import (
+    _field_value,
     attributes,
     declared_fields,
     id_field,
@@ -222,14 +223,15 @@ class BaseDatabaseModel(Element, OptionsMixin):
         item_dict: dict[str, Any] = {}
         names = _query_names(cls)
         for name in names.names.values():
-            if not name.is_path:
+            if not name.is_path and not name.field.computed:
                 item_dict[name.python_name] = cls._get_value(item, name.stored)
 
         def read(path: str) -> Any:
             return cls._get_value(item, names.stored_name(path))
 
         for field_name, field_obj in value_object_fields(cls.meta_.part_of).items():
-            item_dict[field_name] = value_object_from_columns(field_obj, read)
+            if not field_obj.computed:
+                item_dict[field_name] = value_object_from_columns(field_obj, read)
         return cast(
             "BaseEntity | BaseProjection",
             build_from_dict(cls.meta_.part_of, item_dict, rebuild=True),
@@ -297,10 +299,10 @@ def _entity_to_dict(
         # hands that value back to the field's parser. An identifier keeps the
         # object the entity holds.
         item_dict[name.stored] = serialize_custom_value(
-            name.field, getattr(entity, name.python_name, None)
+            name.field, _field_value(entity, name.python_name)
         )
     for field_name, field_obj in value_object_fields(model_cls.meta_.part_of).items():
-        columns = value_object_to_columns(field_obj, getattr(entity, field_name, None))
+        columns = value_object_to_columns(field_obj, _field_value(entity, field_name))
         item_dict.update(names.stored_values(columns))
     return item_dict
 
@@ -336,7 +338,7 @@ def value_object_to_columns(field_obj: Any, value: Any) -> dict[str, Any]:
             )
     columns: dict[str, Any] = {}
     for inner_name, column in embedded.items():
-        inner_value = None if value is None else getattr(value, inner_name, None)
+        inner_value = None if value is None else _field_value(value, inner_name)
         columns[f"{field_obj.field_name}__{inner_name}"] = serialize_custom_value(
             column, inner_value
         )
@@ -351,12 +353,13 @@ def value_object_from_columns(
     ``read`` returns the stored value of one path, such as ``ship__city``. The
     result is keyed by the value object's field names, and holds every column as stored,
     ``None`` included, so a stored ``None`` does not take the field's default.
-    It is ``None`` when every column is ``None`` and
-    :func:`loads_empty_as_none` holds for the field.
+    It leaves out the column of a ``@computed`` field. It is ``None`` when every
+    other column is ``None`` and :func:`loads_empty_as_none` holds for the field.
     """
     values = {
         inner_name: read(f"{field_obj.field_name}__{inner_name}")
-        for inner_name in stored_columns(field_obj)
+        for inner_name, column in stored_columns(field_obj).items()
+        if not column.computed
     }
     if loads_empty_as_none(field_obj) and all(
         value is None for value in values.values()

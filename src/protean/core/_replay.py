@@ -182,7 +182,7 @@ def _stored_names(cls: type["BaseEntity"]) -> list[str]:
     names = [
         name
         for name, declared in declared_fields(cls).items()
-        if not isinstance(declared, (Association, Reference))
+        if not isinstance(declared, (Association, Reference)) and not declared.computed
     ]
     return names + [
         link
@@ -214,12 +214,15 @@ def fields_left_none(aggregate: "BaseAggregate") -> list[str]:
     """Return the fields of ``aggregate`` that refuse ``None`` and hold ``None``.
 
     The scan reads ``__dict__`` and the loaded children, because reading a time
-    field that holds no value raises ``IncorrectUsageError``.
+    field that holds no value raises ``IncorrectUsageError``. It skips a
+    ``@computed`` field, which holds no value of its own.
     """
     return [
         name
         for name, declared in declared_fields(aggregate).items()
-        if _refuses_none(declared) and _holds_none(aggregate, name, declared)
+        if not declared.computed
+        and _refuses_none(declared)
+        and _holds_none(aggregate, name, declared)
     ]
 
 

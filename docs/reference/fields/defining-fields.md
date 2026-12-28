@@ -532,6 +532,72 @@ with no length. Such a column cannot be unique or part of an `Index`, and an
 Enum field takes no `max_length`. To index the field, annotate it with `str`
 and list the values in `field(choices=[...], max_length=...)`.
 
+## Computed fields
+
+`@computed` declares a field whose value a method computes:
+
+```python hl_lines="18-20"
+--8<-- "guides/domain-definition/fields/013/domain.py:aggregate"
+```
+
+An aggregate, entity, value object, projection, command, query or process
+manager can declare one. `fields()` and `attributes()` list the field with
+`computed` set to `True` and `required` set to `False`.
+
+| Operation | Behaviour |
+|---|---|
+| Read `order.total` | Runs the method. Protean keeps no copy of the result. |
+| `Order(total=...)` and `replace(total=...)` | Raises `ValidationError` keyed on the field name. |
+| `order.total = ...` | Raises `InvalidOperationError`. |
+| `to_dict()` and a message payload | Include the value. |
+| `from_dict()` | Refuses the key. In [rebuild mode](../domain-elements/object-model.md#rebuild-mode), ignores it. |
+| Save | Writes the value to a nullable column of the return type. A value object return type gets one column for each of its fields. |
+| Load | Ignores the stored value. |
+| Query | Filters and sorts on the stored value. |
+| Fact event | Holds the value at the save, in a plain field of the return type. |
+| Equality of value objects | Compares the other fields only. |
+
+Two kinds of change leave an old computed value in the database until the next
+save that writes the row. A query can match the old value until then, and a load
+still computes the new one:
+
+- `update_all()` writes the columns it names and no others.
+- A save writes the row of a child entity only when a field of that child
+  changes. A change to its parent or to an entity below it does not count.
+
+The method takes `self` alone and has a return annotation, which is a
+[legal field type](#legal-field-types). Protean does not convert the returned
+value to that type. `sum()` over no items returns the `int` `0`, so pass a
+start value, as in `sum(prices, Decimal(0))`.
+
+Protean raises `IncorrectUsageError` when Python creates a class with one of
+these methods:
+
+- a method with no return annotation, or one annotated `-> None`
+- a method with a parameter other than `self`
+- a method that also has `@property`, `@cached_property`, `@classmethod` or
+  `@staticmethod`
+- a method whose name starts with an underscore
+- a method with the name of a declared field
+- a method that returns an entity, or a collection of entities. Return a value
+  object.
+- a `@computed` method on an event
+- a method with Pydantic's `@computed_field`
+
+An event also refuses a field that holds a value object with a `@computed`
+method, at any depth. A changed formula would change what a stored event
+reports. Declare the method on the value object with `@property`, or give the
+event a value object of its own.
+
+A return annotation can name a class declared later, as in `-> "Address"`.
+`domain.init()` resolves the name, and raises `ConfigurationError` when the name
+matches no class.
+
+A subclass can override a `@computed` method. A plain mixin can declare one for
+the elements that extend it.
+
+---
+
 ## Mixing styles
 
 All three styles can coexist in a single class. Each field is processed

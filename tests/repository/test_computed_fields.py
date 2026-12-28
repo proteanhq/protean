@@ -1,0 +1,186 @@
+"""Each database stores a ``@computed`` value, and a load computes it again."""
+
+import pytest
+
+from protean import Aggregate, Entity, Projection, Q, ValueObject
+from protean.exceptions import ObjectNotFoundError
+from protean.fields import computed, field
+
+
+class Money(ValueObject):
+    amount: int = 0
+
+    @computed
+    def doubled(self) -> int:
+        return self.amount * 2
+
+
+class Address(ValueObject):
+    city: str = field(max_length=50)
+    line: str = field(max_length=50)
+
+
+class OrderItem(Entity, part_of="Order"):
+    price: int
+
+    @computed
+    def with_tax(self) -> int:
+        return self.price + 1
+
+
+class Order(Aggregate):
+    city: str = field(max_length=50)
+    items: list[OrderItem] = field(default_factory=list)
+    price: Money | None = None
+
+    @computed
+    def total(self) -> int:
+        return sum(item.price for item in self.items)
+
+    @computed
+    def biggest(self) -> int | None:
+        return max((item.price for item in self.items), default=None)
+
+    @computed
+    def ship_to(self) -> Address:
+        return Address(city=self.city, line=f"{len(self.items)} items")
+
+
+class OrderSummary(Projection):
+    order_id: str = field(identifier=True, max_length=36)
+    paid: int
+    due: int
+
+    @computed
+    def balance(self) -> int:
+        return self.due - self.paid
+
+
+@pytest.fixture(autouse=True)
+def register(test_domain):
+    for element in (Money, Address, Order, OrderItem, OrderSummary):
+        test_domain.register(element)
+    test_domain.init(traverse=False)
+
+
+@pytest.fixture
+def repo(test_domain):
+    return test_domain.repository_for(Order)
+
+
+def _saved(repo, *prices: int) -> Order:
+    order = Order(
+        city="Pune",
+        items=[OrderItem(price=price) for price in prices],
+        price=Money(amount=5),
+    )
+    repo.add(order)
+    return order
+
+
+@pytest.mark.database
+@pytest.mark.usefixtures("db")
+class TestEveryDatabase:
+    def test_a_query_reads_the_stored_values(self, test_domain, repo):
+        order = _saved(repo, 10, 5)
+
+        for stored in (
+            {"total": 15},
+            {"biggest": 10},
+            {"ship_to__city": "Pune"},
+            {"ship_to__line": "2 items"},
+            {"price__doubled": 10},
+        ):
+            assert [found.id for found in repo.query.filter(**stored).all()] == [
+                order.id
+            ], stored
+        assert repo.query.filter(total=1).all().total == 0
+
+    def test_a_load_computes_the_values(self, repo):
+        loaded = repo.get(_saved(repo, 10, 5).id)
+
+        assert loaded.total == 15
+        assert loaded.biggest == 10
+        assert loaded.ship_to == Address(city="Pune", line="2 items")
+        assert loaded.price.doubled == 10
+        assert sorted(item.with_tax for item in loaded.items) == [6, 11]
+
+    def test_an_update_stores_the_new_values(self, repo):
+        order = repo.get(_saved(repo, 10).id)
+        order.add_items(OrderItem(price=7))
+        order.price = Money(amount=6)
+        repo.add(order)
+
+        assert [o.id for o in repo.query.filter(total=17).all()] == [order.id]
+        assert [o.id for o in repo.query.filter(price__doubled=12).all()] == [order.id]
+        assert repo.get(order.id).total == 17
+
+    def test_an_edit_of_one_child_stores_the_new_parent_value(self, repo):
+        order = repo.get(_saved(repo, 10).id)
+        order.items[0].price = 30
+        repo.add(order)
+
+        assert [o.id for o in repo.query.filter(total=30).all()] == [order.id]
+
+    def test_a_removed_child_stores_the_new_parent_value(self, repo):
+        order = repo.get(_saved(repo, 10, 5).id)
+        [ten] = [item for item in order.items if item.price == 10]
+        order.remove_items(ten)
+        repo.add(order)
+
+        assert [o.id for o in repo.query.filter(total=5).all()] == [order.id]
+
+    def test_a_stored_value_never_reaches_the_object(self, repo):
+        order = _saved(repo, 10)
+        repo._dao.update_all(Q(id=order.id), {"total": 999, "price__doubled": 999})
+        assert repo.query.filter(total=999).all().total == 1
+
+        loaded = repo.get(order.id)
+
+        assert loaded.total == 10
+        assert loaded.price.doubled == 10
+
+    def test_an_absent_value_object_loads_as_none(self, repo):
+        order = Order(city="Pune")
+        repo.add(order)
+
+        loaded = repo.get(order.id)
+
+        assert loaded.price is None
+        assert loaded.biggest is None
+
+    def test_a_failing_formula_saves_nothing(self, repo, monkeypatch):
+        monkeypatch.setattr(Order.total, "method", lambda self: self.missing)
+        order = Order(city="Pune")
+
+        with pytest.raises(AttributeError, match="missing"):
+            repo.add(order)
+
+        monkeypatch.undo()
+        with pytest.raises(ObjectNotFoundError):
+            repo.get(order.id)
+
+    def test_a_projection(self, test_domain):
+        summaries = test_domain.repository_for(OrderSummary)
+        summaries.add(OrderSummary(order_id="1", paid=3, due=10))
+
+        [found] = summaries.query.filter(balance=7).all().items
+
+        assert found.balance == 7
+
+
+@pytest.mark.sqlite
+@pytest.mark.usefixtures("db")
+def test_a_sql_column_has_the_return_type(repo):
+    columns = repo._dao.database_model_cls.__table__.columns
+    types = {
+        name: (columns[name].type.python_type, columns[name].nullable)
+        for name in ("total", "biggest", "ship_to_city", "price_doubled")
+    }
+
+    assert types == {
+        "total": (int, True),
+        "biggest": (int, True),
+        "ship_to_city": (str, True),
+        "price_doubled": (int, True),
+    }

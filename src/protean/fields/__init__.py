@@ -4,6 +4,7 @@ from . import validators
 from .association import HasMany, HasOne, Reference
 from .base import Field, FieldBase
 from .basic import ValueObjectList
+from .computed import computed
 from .containers import Dict, List
 from .embedded import ValueObject, ValueObjectFromEntity
 from .resolved import ResolvedField
@@ -52,6 +53,7 @@ __all__ = [
     "ValueObjectFromEntity",
     "ValueObjectList",
     "auto",
+    "computed",
     "field",
     "timestamp",
     "validators",

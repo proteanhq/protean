@@ -200,6 +200,49 @@ aggregate or its entities. See
 
 ---
 
+## Storing a computed value
+
+Use `@computed` when Protean should work a value out from other fields and also
+store it, so that you can query it. Annotate the type the method returns:
+
+```python hl_lines="18-20"
+--8<-- "guides/domain-definition/fields/013/domain.py:aggregate"
+```
+
+You read `order.total` with no call. Protean runs the method on every read, so
+the total changes as soon as you add an item:
+
+```shell
+In [1]: order = Order(
+   ...:     customer="Ann", items=[OrderItem(price=Decimal("5"), quantity=2)]
+   ...: )
+
+In [2]: order.total
+Out[2]: Decimal('10')
+
+In [3]: order.add_items(OrderItem(price=Decimal("7.50"), quantity=1))
+
+In [4]: order.total
+Out[4]: Decimal('17.50')
+```
+
+`to_dict()` includes the total. A save writes it to a column of its own, so you
+can filter on it, as in `repo.query.filter(total__gt=100)`. A load ignores the
+stored total and computes the value again.
+
+You cannot set a computed value. `Order(customer="Ann", total=10)` raises
+`ValidationError`, and `order.total = 10` raises `InvalidOperationError`.
+
+An event records what happened, so an event class refuses `@computed`. Declare
+the method with `@property` there, or give the event a field and fill it when
+you raise the event. When the value does not need a column, use `@property` on
+any element.
+
+See [Computed fields](../../reference/fields/defining-fields.md#computed-fields)
+for the rules on the method and its return type.
+
+---
+
 ## Adding custom validation
 
 For single-field format checks that go beyond length or numeric bounds (email

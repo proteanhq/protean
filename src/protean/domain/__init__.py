@@ -607,6 +607,7 @@ class Domain:
 
         while True:
             self._resolver.register_shared_value_objects()
+            self._resolver.resolve_computed_fields()
 
             # An aggregate builds the shadow fields of an embedded value object
             # from its fields, so value objects resolve their class names first.
@@ -621,6 +622,8 @@ class Domain:
             if registered == self.registry.value_objects.keys():
                 break
 
+        self._resolver.check_computed_fields()
+
         # A string annotation names its class only once it resolves above.
         self._validator.check_replaced_class_references()
 
@@ -629,6 +632,7 @@ class Domain:
         # Later steps, such as ``_assign_aggregate_clusters``, need resolved
         # classes.
         self._check_for_unresolved_references()
+        self._resolver.check_event_value_objects()
 
         # A class name can match two classes, so this step waits for resolved
         # classes. It runs before ``wire_child_links``, which looks up the parent

@@ -11,7 +11,10 @@ from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Field
 from protean.fields.base import _FieldValidatorError, dict_refusal_message
 from protean.utils import DomainObjects
-from protean.utils.reflection import declared_fields
+from protean.utils.reflection import (
+    _field_value,
+    declared_fields,
+)
 
 if TYPE_CHECKING:
     from protean.core.value_object import BaseValueObject
@@ -72,6 +75,7 @@ def _build_columns(
         column = _ShadowField(
             owner, inner_name, inner_obj, referenced_as=inner_obj.referenced_as
         )
+        column.computed = owner.computed or inner_obj.computed
         if inner_obj.referenced_as:
             column.attribute_name = inner_obj.referenced_as
         elif field_name is not None:
@@ -194,7 +198,7 @@ class ValueObject(Field):
         return (
             {
                 field_name: shadow_field_obj.field_obj.as_dict(
-                    getattr(value, field_name, None)
+                    _field_value(value, field_name)
                 )
                 for field_name, shadow_field_obj in self.embedded_fields.items()
             }

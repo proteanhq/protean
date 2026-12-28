@@ -43,7 +43,12 @@ from protean.core.entity import (
 )
 from protean.core.event import BaseEvent
 from protean.core.index import refuse_unbounded_key_strings, reject_raw_indexes
-from protean.core.value_object import _project_resolved_field, value_object_from_entity
+from protean.core.value_object import (
+    _project_resolved_field,
+    _projected_info,
+    _Projection,
+    value_object_from_entity,
+)
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -1083,6 +1088,7 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
     association_descriptors: dict[str, ValueObject | ValueObjectList] = {}
     model_field_info = getattr(element_cls, "model_fields", {})
     time_roles = set(time_role_fields(element_cls))
+    projection = _Projection()
 
     for key, value in fields(element_cls).items():
         # Pydantic treats a ``_`` prefix as private, so internal fields such as
@@ -1100,15 +1106,16 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
             # because it holds a string reference during registration. Fact
             # events are built after resolution, so it holds the class.
             assert not isinstance(value.value_object_cls, str)
-            vo_cls = value.value_object_cls
-            annotations[key] = Annotated[vo_cls | None, _DescriptorRefusesDict()]
+            descriptor = projection.descriptor(value)
+            held_cls = cast(Any, descriptor.value_object_cls)
+            annotations[key] = Annotated[held_cls | None, _DescriptorRefusesDict()]
             namespace[key] = None
-            association_descriptors[key] = value
+            association_descriptors[key] = descriptor
 
         elif isinstance(value, ResolvedField):
             # A built-in field has a native schema, so the fact event field
             # leaves off its metadata (length bounds, sanitize).
-            finfo = model_field_info.get(key)
+            finfo = _projected_info(value, model_field_info.get(key))
             if finfo:
                 _project_resolved_field(
                     element_cls,
@@ -1117,6 +1124,7 @@ def _pydantic_element_to_fact_event(element_cls: type[Any]) -> Any:
                     finfo,
                     annotations,
                     namespace,
+                    projection,
                     key in time_roles,
                 )
 

@@ -35,6 +35,13 @@ from protean.exceptions import (
     ValidationError,
 )
 from protean.fields import HasMany, HasOne, Reference, ValueObject
+from protean.fields.computed import computed
+from protean.fields.computed_fields import (
+    check_computed_methods,
+    computed_fields,
+    refuse_computed_assignment,
+    without_computed,
+)
 from protean.fields.legal_types import refuse_association_field
 from protean.fields.resolved import (
     ResolvedField,
@@ -76,6 +83,7 @@ from protean.utils.from_dict import build_from_dict
 from protean.utils.reflection import (
     _FIELDS,
     _ID_FIELD_NAME,
+    _field_value,
 )
 
 if TYPE_CHECKING:
@@ -168,6 +176,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         _reject_invariants(cls, DomainObjects.PROJECTION)
         setattr(cls, _FIELDS, {})
 
+        check_computed_methods(cls)
         # Resolve FieldSpec declarations before Pydantic processes annotations
         cls._resolve_fieldspecs()
         cls.__validate_for_basic_field_types()
@@ -193,6 +202,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             ValueObject,
             FieldSpec,
             _FieldDeclaration,
+            computed,
             str,
             int,
             float,
@@ -296,6 +306,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             for name, attr in vars(klass).items():
                 if isinstance(attr, ValueObject) and name not in fields_dict:
                     fields_dict[name] = attr
+        fields_dict.update(computed_fields(cls))
 
         setattr(cls, _FIELDS, fields_dict)
 
@@ -325,7 +336,9 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
                 f" and cannot be instantiated"
             )
 
-        if not is_rebuilding():
+        if is_rebuilding():
+            kwargs = without_computed(type(self), kwargs)
+        else:
             refuse_init_false(type(self), kwargs)
             fill_time_roles(type(self), kwargs)
 
@@ -446,6 +459,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:
+        refuse_computed_assignment(self, name)
         if name in self.__class__.model_fields and getattr(self, "_initialized", False):
             self._set_model_field(name, value)
         elif getattr(self, "_initialized", False) and self._is_vo_descriptor(
@@ -488,6 +502,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
 
     @override
     def __delattr__(self, name: str) -> None:
+        refuse_computed_assignment(self, name)
         if name in type(self).model_fields and getattr(self, "_initialized", False):
             refuse_frozen_assignment(self, name)
         super().__delattr__(name)
@@ -546,7 +561,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
         """Return the field values as a dict, with ``ValueObject`` fields in their ``as_dict()`` form."""
         result: dict[str, Any] = {}
         for fname, shim in getattr(self, _FIELDS, {}).items():
-            value = getattr(self, fname, None)
+            value = _field_value(self, fname)
             result[fname] = shim.as_dict(value)
         return result
 

@@ -182,6 +182,29 @@ def value_object_fields(
     }
 
 
+def _is_computed(cls: type, name: str) -> bool:
+    """Return whether ``name`` is a ``@computed`` field of ``cls``."""
+    field = getattr(cls, _FIELDS, {}).get(name)
+    return field is not None and field.computed
+
+
+def _stored_field_names(cls: type) -> list[str]:
+    """Return the names of the fields of ``cls`` that hold a value, in the order declared."""
+    return [
+        name for name, field in getattr(cls, _FIELDS, {}).items() if not field.computed
+    ]
+
+
+def _field_value(instance: Any, name: str) -> Any:
+    """Return the value of field ``name``, or ``None`` when the instance holds none.
+
+    An ``AttributeError`` from the method of a ``@computed`` field propagates.
+    """
+    if _is_computed(type(instance), name):
+        return getattr(instance, name)
+    return getattr(instance, name, None)
+
+
 def _in_event_sourced_cluster(entity_cls: type) -> bool:
     """Return whether ``entity_cls`` is an event-sourced aggregate or an entity inside one.
 

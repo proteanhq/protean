@@ -41,6 +41,11 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.fields.child import names_child_entity, replace_with_child_field
+from protean.fields.computed_fields import (
+    ComputedField,
+    refuse_computed_value_objects,
+    resolve_computed_field,
+)
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.embedded import _DescriptorRefusesDict
 from protean.fields.legal_types import (
@@ -186,10 +191,8 @@ class ElementResolver:
 
         Raises:
             ConfigurationError: A value object stays incomplete for a reason
-                that no field's annotation explains, such as a
-                ``computed_field`` return type that names an unknown class, or
-                a field's annotation names a class that Pydantic cannot
-                validate.
+                that no field's annotation explains, or a field's annotation
+                names a class that Pydantic cannot validate.
             IncorrectUsageError: A deferred ``field()`` declaration's
                 annotation does not evaluate to a type, or the declaration
                 fails a check that class creation runs.
@@ -253,6 +256,64 @@ class ElementResolver:
                 checked = add_naive_time_checks(cls, lookup.namespace(cls))
                 if _build_deferred_fields(cls, lookup) or checked:
                     built.add(cls)
+
+    def resolve_computed_fields(self) -> None:
+        """Resolve the class names in the return annotations of ``@computed`` methods.
+
+        A field whose return annotation names a class the domain does not know
+        yet stays unresolved. A later call can resolve it, and
+        :meth:`check_computed_fields` reports it.
+
+        Raises:
+            IncorrectUsageError: A return annotation is not a valid Python
+                expression, is not a legal field type, or names an entity.
+        """
+        lookup = _NameLookup(self._domain)
+        for cls, field in _unresolved_computed_fields(self._domain):
+            known = lookup.computed_namespace(cls, field)
+            names = _names_in_return_annotation(field)
+            if all(name in known or hasattr(builtins, name) for name in names):
+                resolve_computed_field(cls, field, known)
+
+    def check_computed_fields(self) -> None:
+        """Raise when a ``@computed`` method returns a class that no name resolves to.
+
+        Raises:
+            ConfigurationError: The message names the element, the method and
+                each name.
+        """
+        lookup = _NameLookup(self._domain)
+        for cls, field in _unresolved_computed_fields(self._domain):
+            known = lookup.computed_namespace(cls, field)
+            reasons = [
+                f"the return annotation of `{field.field_name}` names `{name}`"
+                + (
+                    f", which more than one value object has: "
+                    f"{', '.join(f'`{found}`' for found in lookup.shared[name])}"
+                    if name in lookup.shared
+                    else ", which nothing defines"
+                )
+                for name in _unknown_names(field._python_type, known)
+            ]
+            raise ConfigurationError(
+                {
+                    "element": f"`{cls.__name__}` names an undefined type: "
+                    f"{'; '.join(reasons)}"
+                }
+            )
+
+    def check_event_value_objects(self) -> None:
+        """Raise when an event holds a value object with a ``@computed`` method.
+
+        Class creation makes the same check, before the names that an event or a
+        value object declares as strings resolve.
+
+        Raises:
+            IncorrectUsageError: The message names the event, the field, the
+                value object and its method.
+        """
+        for record in self._domain.registry.events.values():
+            refuse_computed_value_objects(record.cls)
 
     def resolve_element_annotations(self) -> None:
         """Resolve the class names in the field annotations of every element other than a value object.
@@ -829,6 +890,27 @@ class _NameLookup:
             **_parent_namespace(cls),
         }
 
+    def computed_namespace(self, cls: Any, field: ComputedField) -> dict[str, Any]:
+        """Return the names that the return annotation of the ``@computed`` field ``field`` can use.
+
+        They come from the class whose body holds the method. That class can be
+        a plain mixin. A name that two value objects share is left out unless the
+        defining function holds it.
+        """
+        owner = field.owner
+        parent = _parent_namespace(
+            owner if hasattr(owner, "__pydantic_parent_namespace__") else cls
+        )
+        found = {
+            **self.associated_by_name,
+            **self.other,
+            **_module_namespace(owner),
+            **self.unique,
+        }
+        for name in self.shared:
+            found.pop(name, None)
+        return {**found, **parent}
+
     def namespace_beside(self, cls: Any) -> dict[str, Any]:
         """Return the names that an annotation beside a field function of ``cls`` can use.
 
@@ -1004,8 +1086,9 @@ def _names_in(annotation: Any) -> list[str]:
     """
     names: list[str] = []
     for text in _quoted_texts(annotation):
-        # Pydantic refuses a string that is not an expression when it
-        # creates the class, so the text always parses.
+        # Pydantic refuses a field annotation that is not an expression when it
+        # creates the class. Only the return annotation of a ``@computed``
+        # method can fail to parse here.
         tree = ast.parse(text, mode="eval")
         collector = _TypeNameCollector()
         collector.visit(tree)
@@ -1224,6 +1307,39 @@ def _rebuild_elements_embedding(
                 cls.model_rebuild(force=True, raise_errors=False)
 
 
+def _names_in_return_annotation(field: ComputedField) -> list[str]:
+    """Return the names that the return annotation of a ``@computed`` method uses.
+
+    Raises:
+        IncorrectUsageError: The annotation holds a string that Python cannot parse.
+    """
+    try:
+        return _names_in(field._python_type)
+    except SyntaxError as exc:
+        raise IncorrectUsageError(
+            f"`{field.owner.__name__}.{field.field_name}` is a `@computed` method "
+            f"annotated to return `{field._python_type}`, which is not a valid "
+            f"Python expression."
+        ) from exc
+
+
+def _unresolved_computed_fields(domain: Domain) -> list[tuple[type, ComputedField]]:
+    """Return each ``@computed`` field whose return annotation names an undefined class.
+
+    The list covers every registered element and every value object that one embeds.
+    """
+    classes = dict.fromkeys(
+        cls for found in domain.registry.elements.values() for cls in found
+    )
+    classes.update(dict.fromkeys(_value_object_classes(domain)))
+    return [
+        (cls, field)
+        for cls in classes
+        for field in getattr(cls, _FIELDS, {}).values()
+        if isinstance(field, ComputedField) and field.unresolved
+    ]
+
+
 def _value_object_classes(domain: Domain) -> list[type[BaseValueObject]]:
     """Return the registered value objects and the value objects that elements embed.
 
@@ -1263,6 +1379,12 @@ def _embedded_value_objects(cls: Any) -> list[type[BaseValueObject]]:
         for finfo in getattr(cls, "model_fields", {}).values()
         for embedded in _classes_in(finfo.annotation)
     ]
+    candidates.extend(
+        embedded
+        for field in getattr(cls, _FIELDS, {}).values()
+        if isinstance(field, ComputedField)
+        for embedded in _classes_in(field._python_type)
+    )
     candidates.extend(
         field.value_object_cls
         for field in getattr(cls, _FIELDS, {}).values()

@@ -133,10 +133,11 @@ def _claimed_fields(names: QueryNames, entity: Any, values: Mapping[str, Any]) -
     loaded = {
         name.python_name: value_of(name)
         for name in names.names.values()
-        if not name.is_path
+        if not name.is_path and not name.field.computed
     }
     for field_name, field_obj in value_object_fields(type(entity)).items():
-        loaded[field_name] = value_object_from_columns(field_obj, read)
+        if not field_obj.computed:
+            loaded[field_name] = value_object_from_columns(field_obj, read)
     return rebuild_without_invariants(type(entity), loaded)
 
 

@@ -33,6 +33,9 @@ from protean.fields import ir_mapping
 from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
 from protean.fields.child import child_rules
+from protean.fields.computed_fields import (
+    ComputedField,
+)
 from protean.fields.conversion import callable_name
 from protean.fields.embedded import ValueObject
 from protean.fields.resolved import (
@@ -1299,10 +1302,16 @@ class IRBuilder:
         field_meta: dict[str, Any] = getattr(cls, "__protean_field_meta__", {})
 
         for name, field_obj in sorted(declared_fields(cls).items()):
-            spec = field_meta.get(name)
+            spec = (
+                field_obj.spec
+                if isinstance(field_obj, ComputedField)
+                else field_meta.get(name)
+            )
             entry = self._field_entry(cls, field_obj, spec)
             if entry is None:
                 continue
+            if field_obj.computed:
+                entry["computed"] = True
             owner = f"field `{cls.__name__}.{name}`"
             self._add_field_options(owner, field_obj, spec, entry)
 
@@ -4244,8 +4253,9 @@ class IRBuilder:
         proj_fqn = proj["fqn"]
         identity_field = proj.get("identity_field")
         exempt = {identity_field} if identity_field is not None else set()
-        for field_name in proj.get("fields", {}):
-            if field_name in written or field_name in exempt:
+        for field_name, entry in proj.get("fields", {}).items():
+            # A ``@computed`` method fills its field, so no projector writes it.
+            if field_name in written or field_name in exempt or "computed" in entry:
                 continue
             self._diagnostics.append(
                 build_diagnostic(

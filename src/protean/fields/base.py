@@ -69,6 +69,8 @@ class FieldBase:
     """
 
     _auto_generated: bool = False
+    # Whether a ``@computed`` method gives the field its value.
+    computed: bool = False
 
 
 class Field(FieldBase, FieldDescriptorMixin, metaclass=ABCMeta):

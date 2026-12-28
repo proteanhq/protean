@@ -667,7 +667,13 @@ def _validate_unique_value_objects(
         value = getattr(entity_obj, field_name, None)
         if not field_obj.unique or value is None:
             continue
-        columns = value_object_to_columns(field_obj, value)
+        # A stored ``@computed`` value can come from an older formula, so only
+        # the other columns identify the value object.
+        columns = {
+            path: column_value
+            for path, column_value in value_object_to_columns(field_obj, value).items()
+            if not dao.query_names.resolve(path).field.computed
+        }
         if loads_empty_as_none(field_obj) and all(
             column_value is None for column_value in columns.values()
         ):

@@ -32,6 +32,14 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.fields.base import FieldBase
+from protean.fields.computed import computed
+from protean.fields.computed_fields import (
+    check_computed_methods,
+    computed_fields,
+    refuse_computed_assignment,
+    refuse_computed_methods,
+    refuse_computed_value_objects,
+)
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.embedded import _DescriptorRefusesDict
 from protean.fields.legal_types import refuse_association_field
@@ -54,7 +62,12 @@ from protean.utils.class_form import ElementModelMetaclass, check_held
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.from_dict import build_from_dict, rebuild_input
 from protean.utils.globals import _domain_now, current_domain
-from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME, fields
+from protean.utils.reflection import (
+    _FIELDS,
+    _ID_FIELD_NAME,
+    _field_value,
+    fields,
+)
 
 if TYPE_CHECKING:
     from protean.core.command import BaseCommand
@@ -425,6 +438,7 @@ class BaseMessageType(
             FieldSpec,
             _FieldDeclaration,
             FieldBase,
+            computed,
             str,
             int,
             float,
@@ -498,6 +512,9 @@ class BaseMessageType(
         setattr(cls, _FIELDS, {})
 
         adopt_mixin_declarations(cls)
+        if _message_kind(cls) == DomainObjects.EVENT:
+            refuse_computed_methods(cls)
+        check_computed_methods(cls)
         cls._convert_vo_descriptors()
 
         # ``_resolve_fieldspecs`` must run before Pydantic reads the annotations.
@@ -590,7 +607,10 @@ class BaseMessageType(
         fields_dict: dict[str, ResolvedField] = {}
         for fname, finfo in cls.model_fields.items():
             fields_dict[fname] = ResolvedField(fname, finfo, finfo.annotation)
+        fields_dict.update(computed_fields(cls))
         setattr(cls, _FIELDS, fields_dict)
+        if _message_kind(cls) == DomainObjects.EVENT:
+            refuse_computed_value_objects(cls)
 
         if not cls.meta_.abstract:
             cls.__track_id_field()
@@ -659,6 +679,7 @@ class BaseMessageType(
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:
+        refuse_computed_assignment(self, name)
         if not getattr(self, "_initialized", False):
             super().__setattr__(name, value)
         else:
@@ -685,7 +706,7 @@ class BaseMessageType(
     def payload(self) -> dict[str, Any]:
         """The field values of the message as a dict."""
         return {
-            fname: shim.as_dict(getattr(self, fname, None))
+            fname: shim.as_dict(_field_value(self, fname))
             for fname, shim in getattr(self, _FIELDS, {}).items()
         }
 

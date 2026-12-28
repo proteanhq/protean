@@ -1,8 +1,9 @@
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 
-from protean.exceptions import ValidationError
+from protean.exceptions import InvalidOperationError, ValidationError
 from protean.utils.reflection import attributes, declared_fields
 from tests.docs.support import load_example
 
@@ -236,3 +237,30 @@ def test_check_reports_the_deprecated_field_at_info_level():
             ),
         )
     ]
+
+
+def test_the_order_total_follows_its_items_and_can_be_queried():
+    example = load_example("guides/domain-definition/fields/013/domain.py")
+
+    with example.domain.domain_context():
+        pens = example.OrderItem(price=Decimal(5), quantity=2)
+        order = example.Order(customer="Ann", items=[pens])
+        assert order.total == Decimal(10)
+
+        order.add_items(example.OrderItem(price=Decimal("7.50"), quantity=1))
+        assert order.total == Decimal("17.50")
+        assert order.to_dict()["total"] == "17.50"
+
+        repo = example.domain.repository_for(example.Order)
+        repo.add(order)
+        [found] = repo.query.filter(total__gt=17).all().items
+        assert found.id == order.id
+
+        with pytest.raises(ValidationError) as refused:
+            example.Order(customer="Ann", total=10)
+        with pytest.raises(InvalidOperationError, match="total"):
+            order.total = 10
+
+        assert example.Order(customer="Bo").total == Decimal(0)
+
+    assert "total" in refused.value.messages

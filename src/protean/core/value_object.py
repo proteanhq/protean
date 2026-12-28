@@ -1,10 +1,14 @@
 """The value object base class, its factory, and the projection of an entity into a value object."""
 
 import contextlib
+import copy
 import inspect
 import logging
 from collections import defaultdict
 from collections.abc import Callable, Mapping
+from functools import reduce
+from operator import or_
+from types import UnionType
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -12,7 +16,10 @@ from typing import (
     ClassVar,
     ForwardRef,
     Self,
+    Union,
     cast,
+    get_args,
+    get_origin,
     override,
 )
 
@@ -29,6 +36,16 @@ from protean.exceptions import (
 )
 from protean.fields.association import HasMany, HasOne, Reference
 from protean.fields.basic import ValueObjectList
+from protean.fields.computed import computed
+from protean.fields.computed_fields import (
+    ComputedField,
+    check_computed_methods,
+    computed_fields,
+    find_computed_value_object,
+    refuse_computed_assignment,
+    refuse_computed_values,
+    without_computed,
+)
 from protean.fields.conversion import Conversion
 from protean.fields.embedded import ValueObject as ValueObjectDescriptor
 from protean.fields.embedded import ValueObject as ValueObjectField
@@ -77,7 +94,11 @@ from protean.utils.class_form import (
 )
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.from_dict import build_from_dict
-from protean.utils.reflection import _FIELDS
+from protean.utils.reflection import (
+    _FIELDS,
+    _field_value,
+    _stored_field_names,
+)
 from protean.utils.reflection import fields as get_fields
 
 if TYPE_CHECKING:
@@ -410,6 +431,7 @@ class BaseValueObject(
         cls._invariants = defaultdict(dict)
         setattr(cls, _FIELDS, {})
 
+        check_computed_methods(cls)
         # Pydantic reads the annotations after this hook returns.
         cls._resolve_fieldspecs()
 
@@ -435,6 +457,7 @@ class BaseValueObject(
         ignored_types=(
             FieldSpec,
             _FieldDeclaration,
+            computed,
             ValueObjectField,
             HasOne,
             HasMany,
@@ -520,6 +543,7 @@ class BaseValueObject(
         fields_dict: dict[str, ResolvedField] = {}
         for fname, finfo in cls.model_fields.items():
             fields_dict[fname] = ResolvedField(fname, finfo, finfo.annotation)
+        fields_dict.update(computed_fields(cls))
         setattr(cls, _FIELDS, fields_dict)
 
     @classmethod
@@ -537,7 +561,7 @@ class BaseValueObject(
         # ``value_object_from_entity`` keeps a projected ``ValueObject`` or
         # ``HasMany`` field as its descriptor, which holds no field info.
         for fname, field in getattr(cls, _FIELDS, {}).items():
-            if isinstance(field, ResolvedField):
+            if isinstance(field, ResolvedField) and not field.computed:
                 finfo = cls.model_fields[fname]
                 field._bind(finfo, finfo.annotation)
 
@@ -562,7 +586,9 @@ class BaseValueObject(
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
-        if not is_rebuilding_instance(self):
+        if is_rebuilding_instance(self):
+            kwargs = without_computed(type(self), kwargs)
+        else:
             refuse_init_false(type(self), kwargs)
             fill_time_roles(type(self), kwargs)
         try:
@@ -642,6 +668,7 @@ class BaseValueObject(
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:
+        refuse_computed_assignment(self, name)
         if not getattr(self, "_initialized", False):
             super().__setattr__(name, value)
         else:
@@ -688,8 +715,8 @@ class BaseValueObject(
         sets the field to ``None``. Only omitted fields keep their values. A key
         in ``kwargs`` that is not a declared field raises
         ``IncorrectUsageError``. A key that is an ``init=False`` field raises
-        ``TypeError``. A dict given for a value object field raises
-        ``ValidationError``. An omitted ``init=False`` field keeps its
+        ``TypeError``. A key that is a ``@computed`` field, or a dict given for
+        a value object field, raises ``ValidationError``. An omitted ``init=False`` field keeps its
         value.
         """
         fields = getattr(self, _FIELDS, {})
@@ -701,9 +728,10 @@ class BaseValueObject(
             )
 
         refuse_init_false(type(self), kwargs)
+        refuse_computed_values(type(self), kwargs)
 
         new_data: dict[str, Any] = {}
-        for fname in fields:
+        for fname in _stored_field_names(type(self)):
             new_data[fname] = kwargs.get(fname, getattr(self, fname))
 
         # ``from_dict`` would build a dict in ``kwargs``. As a new key it reaches
@@ -716,7 +744,7 @@ class BaseValueObject(
         """Return the field values as a dictionary."""
         result: dict[str, Any] = {}
         for fname, shim in getattr(self, _FIELDS, {}).items():
-            result[fname] = shim.as_dict(getattr(self, fname, None))
+            result[fname] = shim.as_dict(_field_value(self, fname))
         return result
 
     @override
@@ -733,7 +761,7 @@ class BaseValueObject(
         # differently. The fields hashed by value still spread the hashes.
         hashed = type(self)._value_hashed_fields()
         parts: list[int] = []
-        for fname in getattr(self, _FIELDS, {}):
+        for fname in _stored_field_names(type(self)):
             if fname not in hashed:
                 parts.append(0)
                 continue
@@ -762,7 +790,10 @@ class BaseValueObject(
     def _field_values(self) -> tuple[Any, ...]:
         # Equality compares raw values. ``to_dict()`` keeps a Decimal's scale,
         # so ``9.99`` and ``9.9900`` would differ as strings.
-        return tuple(getattr(self, fname, None) for fname in getattr(self, _FIELDS, {}))
+        # The method of a ``@computed`` field reads only these values.
+        return tuple(
+            getattr(self, fname, None) for fname in _stored_field_names(type(self))
+        )
 
     @override
     def __repr__(self) -> str:
@@ -778,7 +809,7 @@ class BaseValueObject(
     def __bool__(self) -> bool:
         return any(
             bool(getattr(self, field_name, None))
-            for field_name in getattr(self, _FIELDS, {})
+            for field_name in _stored_field_names(type(self))
         )
 
 
@@ -860,25 +891,129 @@ def _project_association(
     return list_descriptor
 
 
+class _Projection:
+    """The classes that stand in for value objects with a ``@computed`` method.
+
+    A class that holds ``@computed`` at any depth gets one projected class, whose
+    fields hold plain values. Every other class stays as it is.
+    """
+
+    def __init__(self) -> None:
+        self._classes: dict[type, type[BaseValueObject]] = {}
+        self._building: dict[type, str] = {}
+        self._names_itself = False
+
+    def annotation(self, annotation: Any) -> Any:
+        """Return ``annotation`` with the projected class in place of each such value object."""
+        if find_computed_value_object(annotation) is None:
+            return annotation
+        if isinstance(annotation, type) and issubclass(annotation, BaseValueObject):
+            return self._class_for(annotation)
+        origin = get_origin(annotation)
+        args = tuple(self.annotation(arg) for arg in get_args(annotation))
+        if origin in (Union, UnionType):
+            return reduce(or_, args)
+        return origin[args]
+
+    def _class_for(self, vo_cls: type[BaseValueObject]) -> Any:
+        if vo_cls in self._classes:
+            return self._classes[vo_cls]
+        if vo_cls in self._building:
+            self._names_itself = True
+            return ForwardRef(self._building[vo_cls])
+        # The number keeps apart two value objects that share a class name.
+        self._building[vo_cls] = f"_Projected{len(self._building)}"
+        projected = _project(vo_cls, f"{vo_cls.__name__}ValueObject", set(), self)
+        self._classes[vo_cls] = projected
+        if self._names_itself and len(self._classes) == len(self._building):
+            self._bind_own_names()
+        return projected
+
+    def _bind_own_names(self) -> None:
+        names = {name: self._classes[vo_cls] for vo_cls, name in self._building.items()}
+        for projected in names.values():
+            projected.model_rebuild(force=True, _types_namespace=names)
+            projected._rebind_fields()
+
+    def value(self, value: Any) -> Any:
+        """Return ``value`` with an instance of the projected class in place of each original."""
+        if isinstance(value, list):
+            return [self.value(item) for item in value]
+        if isinstance(value, (set, frozenset)):
+            return {self.value(item) for item in value}
+        if isinstance(value, dict):
+            return {key: self.value(item) for key, item in value.items()}
+        projected = next(
+            (
+                self._classes[held]
+                for held in type(value).__mro__
+                if held in self._classes
+            ),
+            None,
+        )
+        if projected is None:
+            return value
+        return projected.from_dict(value.to_dict(), rebuild=True)
+
+    def field(self, finfo: FieldInfo) -> FieldInfo:
+        """Return ``finfo`` with a projected annotation and default, or as it is when nothing changes."""
+        annotation = self.annotation(finfo.annotation)
+        if annotation is finfo.annotation:
+            return finfo
+        projected = copy.copy(finfo)
+        projected.annotation = annotation
+        if finfo.default is not PydanticUndefined:
+            projected.default = self.value(finfo.default)
+        if finfo.default_factory is not None:
+            factory = cast(Any, finfo.default_factory)
+            projected.default_factory = lambda: self.value(factory())
+        return projected
+
+    def descriptor(self, field: ValueObjectField) -> ValueObjectField:
+        """Return a ``ValueObject`` field of the projected class, or ``field`` when nothing changes."""
+        projected = self.annotation(field.value_object_cls)
+        if projected is field.value_object_cls:
+            return field
+        copied = ValueObjectField(value_object_cls=projected, required=field.required)
+        copied.field_name = field.field_name
+        copied.attribute_name = field.attribute_name
+        return copied
+
+
 def _project_value_object_field(
     entity_cls: type[Any],
     key: str,
     value: ValueObjectField,
     annotations: dict[str, Any],
     namespace: dict[str, Any],
-) -> None:
+    projection: _Projection,
+) -> ValueObjectField:
     """Project a ``ValueObject`` field, keeping its ``required`` flag.
 
+    It returns the descriptor that the projected class records for the field.
     Raises ``IncorrectUsageError`` when the field's value object class is
     still a name string that the domain has not resolved to a class.
     """
-    vo_cls = cast(Any, _resolved_target(entity_cls, key, value, value.value_object_cls))
+    _resolved_target(entity_cls, key, value, value.value_object_cls)
+    descriptor = projection.descriptor(value)
+    vo_cls = cast(Any, descriptor.value_object_cls)
     refuses_dict = _DescriptorRefusesDict()
     if getattr(value, "required", False):
         annotations[key] = Annotated[vo_cls, refuses_dict]
     else:
         annotations[key] = Annotated[vo_cls | None, refuses_dict]
         namespace[key] = None
+    return descriptor
+
+
+def _projected_info(
+    field: ResolvedField, model_info: FieldInfo | None
+) -> FieldInfo | None:
+    """Return the ``FieldInfo`` to project ``field`` from.
+
+    A ``@computed`` field is no model field, so it has no ``model_info``.
+    """
+    return field._field_info if field.computed else model_info
 
 
 def _project_resolved_field(
@@ -888,9 +1023,12 @@ def _project_resolved_field(
     finfo: FieldInfo,
     annotations: dict[str, Any],
     namespace: dict[str, Any],
+    projection: _Projection,
     time_role: bool = False,
 ) -> None:
     """Project a plain field with its annotation and default.
+
+    A ``@computed`` field becomes a plain field of its return type.
 
     ``time_role`` marks a ``timestamp()`` field. Its copy accepts ``None``,
     because an event-sourced aggregate holds an unset time role as ``None``.
@@ -900,6 +1038,7 @@ def _project_resolved_field(
     # builds both. Without the metadata, the projection fails when Pydantic
     # builds the schema. Without the marker, the projected field is classified
     # ``standard`` and a live custom instance reaches the adapter.
+    finfo = projection.field(finfo)
     if value.field_kind == "custom":
         annotations[key], namespace[key] = custom_field_declaration(finfo)
         return
@@ -923,7 +1062,11 @@ def _project_resolved_field(
     # The source's ``Status`` field has no such reader. A list of ``Status`` items
     # has one only for UTC-aware datetimes. The ``datetime`` reader would make a
     # naive value UTC-aware, and it would match no naive choice.
-    spec: FieldSpec | None = getattr(entity_cls, "__protean_field_meta__", {}).get(key)
+    spec: FieldSpec | None = (
+        value.spec
+        if isinstance(value, ComputedField)
+        else getattr(entity_cls, "__protean_field_meta__", {}).get(key)
+    )
     refuses_text = value.field_kind == "status" or (
         spec is not None and _status_items_refuse_text(spec)
     )
@@ -1002,9 +1145,18 @@ def value_object_from_entity(
             ``ValueObject`` field still names its target as a string, because
             the domain has not resolved it yet.
     """
-    exclude = exclude or set()
-    vo_name = name or f"{entity_cls.__name__}ValueObject"
+    return _project(
+        entity_cls,
+        name or f"{entity_cls.__name__}ValueObject",
+        exclude or set(),
+        _Projection(),
+    )
 
+
+def _project(
+    entity_cls: type[Any], vo_name: str, exclude: set[str], projection: _Projection
+) -> type[BaseValueObject]:
+    """Build the value object class ``vo_name`` from the fields of ``entity_cls``."""
     annotations: dict[str, Any] = {}
     namespace: dict[str, Any] = {}
     # ValueObjectList is lazily imported above; use Any in the annotation
@@ -1022,10 +1174,11 @@ def value_object_from_entity(
                 entity_cls, key, value, annotations, namespace
             )
         elif isinstance(value, ValueObjectField):
-            _project_value_object_field(entity_cls, key, value, annotations, namespace)
-            association_descriptors[key] = value
+            association_descriptors[key] = _project_value_object_field(
+                entity_cls, key, value, annotations, namespace, projection
+            )
         elif isinstance(value, ResolvedField):
-            finfo = model_field_info.get(key)
+            finfo = _projected_info(value, model_field_info.get(key))
             if finfo:
                 _project_resolved_field(
                     entity_cls,
@@ -1034,6 +1187,7 @@ def value_object_from_entity(
                     finfo,
                     annotations,
                     namespace,
+                    projection,
                     key in time_roles,
                 )
 

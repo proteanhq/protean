@@ -32,6 +32,7 @@ from protean.fields.conversion import (
 )
 from protean.utils import IdentityStrategy, IdentityType, _to_identity_form
 from protean.utils.class_form import FRAMEWORK_BUILT, HELD_BY
+from protean.utils.reflection import _FIELDS
 
 # The text form of a UUID, ``8-4-4-4-12`` hexadecimal digits, has 36 characters.
 GENERATED_UUID_TEXT_LENGTH = 36
@@ -57,6 +58,9 @@ class ResolvedField:
             with no constraints.
         python_type: The field's type annotation.
     """
+
+    # Whether a ``@computed`` method gives the field its value.
+    computed: bool = False
 
     def __init__(
         self, field_name: str, field_info: Any, python_type: TypeForm[Any] | None
@@ -725,6 +729,25 @@ def _append_text(
         messages.append(message)
 
 
+# The error text when a caller passes a value for a ``@computed`` field.
+COMPUTED_VALUE_MESSAGE = (
+    "is computed by a `@computed` method, so it takes no value. Remove it"
+)
+
+
+def _message_text(error: Any, model: type | None, name: str) -> str:
+    """Return the text of ``error``, which Pydantic raised for field ``name`` of ``model``."""
+    msg: str = error["msg"]
+    if error["type"] == "extra_forbidden":
+        field = getattr(model, _FIELDS, {}).get(name)
+        return COMPUTED_VALUE_MESSAGE if field is not None and field.computed else msg
+    # "is required" is the message the descriptor field system gives.
+    if msg == "Field required":
+        return "is required"
+    # Pydantic prefixes the message of a validator's ``ValueError``.
+    return msg.removeprefix("Value error, ")
+
+
 def pydantic_errors_and_codes(
     exc: PydanticValidationError, model: type | None = None
 ) -> tuple[dict[str, list[str]], list[str]]:
@@ -759,13 +782,7 @@ def pydantic_errors_and_codes(
             )
             codes.extend(cause.codes)
             continue
-        msg = error["msg"]
-        # "is required" is the message the descriptor field system gives.
-        if msg == "Field required":
-            msg = "is required"
-        # Pydantic prefixes the message of a validator's ``ValueError``.
-        elif msg.startswith("Value error, "):
-            msg = msg[len("Value error, ") :]
+        msg = _message_text(error, model, field)
         errors.setdefault(field, []).append(_item_prefix(error, model) + msg)
     return errors, codes
 

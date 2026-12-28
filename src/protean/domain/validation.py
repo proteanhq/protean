@@ -23,6 +23,9 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.fields import HasMany, HasOne
+from protean.fields.computed_fields import (
+    ComputedField,
+)
 from protean.fields.embedded import stored_columns
 from protean.fields.ir_mapping import unwrap_type
 from protean.fields.spec import _UNSET
@@ -162,6 +165,8 @@ def _named_classes(cls: type) -> Iterator[tuple[str, Any]]:
         yield from ((option, item) for item in _items(value))
     for fname, field_obj in getattr(cls, _FIELDS, {}).items():
         yield fname, getattr(field_obj, "to_cls", None)
+        if isinstance(field_obj, ComputedField):
+            yield from ((fname, arg) for arg in _type_arguments(field_obj._python_type))
     for fname, finfo in getattr(cls, "model_fields", {}).items():
         yield from ((fname, arg) for arg in _type_arguments(finfo.annotation))
 

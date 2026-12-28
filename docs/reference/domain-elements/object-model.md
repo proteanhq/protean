@@ -237,6 +237,10 @@ invariant error keeps the key that the invariant raises.
   `init=False` raises `ValidationError` keyed by the field, with the message
   ``is an `init=False` field, and from_dict does not take it``. The constructor
   raises `TypeError` for the same key. Rebuild mode takes the key.
+- **Computed fields:** In create mode, a key that names a
+  [`@computed`](../fields/defining-fields.md#computed-fields) field raises
+  `ValidationError` keyed by the field. Rebuild mode ignores the key and
+  computes the value.
 - **Input that is not a dict:** A list, a string or `None` raises `TypeError`
   that names the class and the type, for example
   `Order.from_dict() takes a dict, but received list.`

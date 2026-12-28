@@ -20,6 +20,7 @@ from protean.fields.association import _ReferenceField
 from protean.fields.embedded import _ShadowField
 from protean.utils.query import F, Q, refuse_f_in_collection
 from protean.utils.reflection import (
+    _field_value,
     association_fields,
     attributes,
     reference_fields,
@@ -68,7 +69,7 @@ class QueryName:
             value_object = getattr(entity, self.field.owner.field_name, None)
             if value_object is None:
                 return None
-            return getattr(value_object, self.field.field_name or "", None)
+            return _field_value(value_object, self.field.field_name or "")
         return getattr(entity, self.python_name)
 
 
