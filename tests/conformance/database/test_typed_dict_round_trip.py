@@ -62,7 +62,11 @@ class SparseShop(Aggregate):
 VALUES = [
     ("times", time(9, 30, 0, 500), time(17)),
     ("dates", date(2024, 5, 9), date(2025, 1, 1)),
-    ("stamps", datetime(2024, 5, 9, 11, 0, 0, 7, tzinfo=UTC), datetime(2025, 1, 1)),
+    (
+        "stamps",
+        datetime(2024, 5, 9, 11, 0, 0, 7, tzinfo=UTC),
+        datetime(2025, 1, 1, tzinfo=UTC),
+    ),
     ("lengths", timedelta(days=-1, seconds=3600, microseconds=7), timedelta(hours=2)),
     ("prices", Decimal("10.50"), Decimal(-3)),
     ("blobs", b"\xff\x00", b""),
@@ -182,15 +186,13 @@ class TestTypedDictBulkWrite:
 
         _assert_same_values(loaded.slots, values)
 
-    def test_a_written_datetime_value_keeps_its_utc_offset(
-        self, test_domain, db, write
-    ):
+    def test_a_written_datetime_value_loads_in_utc(self, test_domain, db, write):
         at = datetime(2024, 5, 9, 11, tzinfo=timezone(timedelta(hours=2)))
 
         loaded = _written_and_loaded(test_domain, write, Shop, {"stamps": {"mon": at}})
 
         assert loaded.stamps == {"mon": at}
-        assert loaded.stamps["mon"].utcoffset() == timedelta(hours=2)
+        assert loaded.stamps["mon"].utcoffset() == timedelta(0)
 
     @pytest.mark.parametrize(
         ("name", "values"),
@@ -209,7 +211,7 @@ class TestTypedDictBulkWrite:
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD)
-def test_a_datetime_value_keeps_its_utc_offset(test_domain, db):
+def test_a_datetime_value_loads_in_utc(test_domain, db):
     at = datetime(2024, 5, 9, 11, tzinfo=timezone(timedelta(hours=2)))
 
     loaded = _saved_and_loaded(
@@ -218,4 +220,4 @@ def test_a_datetime_value_keeps_its_utc_offset(test_domain, db):
 
     for stamps in (loaded.stamps, loaded.rules.stamps):
         assert stamps == {"mon": at}
-        assert stamps["mon"].utcoffset() == timedelta(hours=2)
+        assert stamps["mon"].utcoffset() == timedelta(0)

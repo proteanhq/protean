@@ -1,16 +1,19 @@
-"""A ``DateTime`` field holds every value as a UTC-aware datetime, a naive one read as UTC."""
+"""The UTC rule for ``datetime`` fields and for collections of ``datetime`` items, and the fields that skip it."""
 
 from collections import deque
 from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from enum import Enum, StrEnum
+from typing import Annotated, Literal
 
 import pytest
-from pydantic import TypeAdapter
+from pydantic import BaseModel, ConfigDict, TypeAdapter
 
-from protean import Aggregate
+from protean import Aggregate, Entity, Event, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Date, DateTime, List
+from protean.fields import Date, DateTime, HasMany, List, field
+from protean.fields import ValueObject as ValueObjectField
 from protean.ir.builder import IRBuilder
+from protean.utils.query import Q
 from protean.utils.reflection import fields
 
 NINE_UTC = datetime(2026, 1, 1, 9, tzinfo=UTC)
@@ -57,6 +60,30 @@ class Bare(Aggregate):
     at: datetime
     maybe: datetime | None = None
     moments: list[datetime] | None = None
+
+
+class PlainMixin:
+    ats: list[datetime] | None = None
+    aset: set[datetime] | None = None
+    by_key: dict[str, datetime] | None = None
+
+
+class PydanticMixin(BaseModel):
+    ats: list[datetime] | None = None
+    aset: set[datetime] | None = None
+    by_key: dict[str, datetime] | None = None
+
+
+class PlainMixed(PlainMixin, Aggregate):
+    pass
+
+
+class PydanticMixed(PydanticMixin, Aggregate):
+    pass
+
+
+class Rota(Aggregate):
+    starts = List(content_type=Literal[datetime(2026, 1, 1, 9)] | None)
 
 
 @pytest.fixture(autouse=True)
@@ -323,3 +350,431 @@ class TestDateField:
 
         assert day == date(2026, 1, 1)
         assert type(day) is date
+
+
+FIVE_THIRTY = timezone(timedelta(hours=5, minutes=30))
+
+SHAPES = [
+    pytest.param("ats", lambda v: [v], list, id="list"),
+    pytest.param("aset", lambda v: {v}, list, id="set"),
+    pytest.param("by_key", lambda v: {"k": v}, dict.values, id="dict"),
+    pytest.param("maybe_ats", lambda v: [v], list, id="list-of-optional"),
+    pytest.param("maybe_set", lambda v: {v}, list, id="set-of-optional"),
+    pytest.param(
+        "maybe_by_key", lambda v: {"k": v}, dict.values, id="dict-of-optional"
+    ),
+]
+
+
+# A value, and the same instants at another offset.
+NESTED = [
+    pytest.param("sets", [{NAIVE_NINE}], [{ELEVEN_PLUS_TWO}], id="sets"),
+    pytest.param("dicts", [{"k": NAIVE_NINE}], [{"k": ELEVEN_PLUS_TWO}], id="dicts"),
+    pytest.param(
+        "maybe_lists", [[NAIVE_NINE, None]], [[ELEVEN_PLUS_TWO, None]], id="lists"
+    ),
+]
+
+
+class Hours(ValueObject):
+    aset: set[datetime] | None = None
+    by_key: dict[str, datetime] | None = None
+
+
+type NineOClock = Annotated[datetime, field(choices=[NAIVE_NINE])]
+
+
+class Account(Aggregate):
+    ats: list[datetime] = field(default_factory=list)
+    aset: set[datetime] = field(default_factory=set)
+    by_key: dict[str, datetime] = field(default_factory=dict)
+    maybe_ats: list[datetime | None] = field(default_factory=list)
+    maybe_set: set[datetime | None] = field(default_factory=set)
+    maybe_by_key: dict[str, datetime | None] = field(default_factory=dict)
+    defaulted: set[datetime] = field(default_factory=lambda: {NAIVE_NINE})
+    one: set[datetime] | None = field(default=None, max_length=1)
+    two: set[datetime] | None = field(default=None, min_length=2)
+    hours = ValueObjectField(Hours)
+    free = List()
+    sets = List(content_type=set[datetime])
+    dicts = List(content_type=dict[str, datetime])
+    maybe_lists = List(content_type=list[datetime | None])
+    shared: set[NineOClock] = field(default_factory=set)
+
+
+class Opened(Event):
+    at: datetime
+    ats: list[datetime]
+    aset: set[datetime]
+    by_key: dict[str, datetime]
+
+
+@pytest.fixture
+def account_domain(test_domain):
+    test_domain.register(Hours)
+    test_domain.register(Account)
+    test_domain.register(Opened, part_of=Account)
+    test_domain.init(traverse=False)
+    return test_domain
+
+
+@pytest.mark.usefixtures("account_domain")
+class TestCollectionShapes:
+    @pytest.mark.parametrize(("name", "wrap", "items"), SHAPES)
+    @pytest.mark.parametrize(
+        ("value", "instant"),
+        [
+            (NAIVE_NINE, NINE_UTC),
+            (datetime(2026, 1, 1, 14, 30, tzinfo=FIVE_THIRTY), NINE_UTC),
+            ("2024-01-02T03:04:05", datetime(2024, 1, 2, 3, 4, 5, tzinfo=UTC)),
+            (0, datetime(1970, 1, 1, tzinfo=UTC)),
+        ],
+        ids=["naive", "offset", "text", "timestamp"],
+    )
+    def test_each_item_is_held_in_utc(self, name, wrap, items, value, instant):
+        [item] = items(getattr(Account(**{name: wrap(value)}), name))
+
+        assert item == instant
+        assert item.tzinfo is UTC
+
+    @pytest.mark.parametrize(("name", "value", "same"), NESTED)
+    def test_a_datetime_in_a_nested_collection_is_held_in_utc(self, name, value, same):
+        for given in (value, same):
+            [inner] = getattr(Account(**{name: given}), name)
+            item = next(iter(inner.values() if isinstance(inner, dict) else inner))
+
+            assert item == NINE_UTC
+            assert item.tzinfo is UTC
+
+    def test_a_none_item_stays_none(self):
+        account = Account(
+            maybe_ats=[NAIVE_NINE, None],
+            maybe_set={NAIVE_NINE, None},
+            maybe_by_key={"a": NAIVE_NINE, "b": None},
+        )
+
+        assert account.maybe_ats == [NINE_UTC, None]
+        assert account.maybe_set == {NINE_UTC, None}
+        assert account.maybe_by_key == {"a": NINE_UTC, "b": None}
+
+    def test_an_event_writes_every_datetime_with_the_utc_offset(self):
+        event = Opened(
+            at=NAIVE_NINE, ats=[NAIVE_NINE], aset={NAIVE_NINE}, by_key={"k": NAIVE_NINE}
+        )
+
+        data = event.to_dict()
+
+        text = "2026-01-01T09:00:00+00:00"
+        assert data["at"] == text
+        assert data["ats"] == [text]
+        assert data["aset"] == [text]
+        assert data["by_key"] == {"k": text}
+
+    def test_a_default_and_an_assigned_value_are_held_in_utc(self):
+        account = Account()
+        assert account.defaulted == {NINE_UTC}
+
+        account.aset = {ELEVEN_PLUS_TWO}
+        account.by_key = {"k": NAIVE_NINE}
+
+        [item] = account.aset
+        assert item.tzinfo is UTC
+        assert account.by_key["k"] == NINE_UTC
+
+    def test_an_item_added_in_place_is_held_in_utc(self):
+        account = Account()
+
+        account.aset.add(NAIVE_NINE)
+        account.maybe_ats.append(NAIVE_NINE)
+        account.by_key["k"] = NAIVE_NINE
+
+        assert account.aset == {NINE_UTC}
+        assert account.maybe_ats == [NINE_UTC]
+        assert account.by_key == {"k": NINE_UTC}
+
+    def test_two_spellings_of_one_instant_make_one_set_item(self):
+        assert Account(aset={NAIVE_NINE, ELEVEN_PLUS_TWO}).aset == {NINE_UTC}
+
+        with pytest.raises(ValidationError) as exc:
+            Account(two={NAIVE_NINE, ELEVEN_PLUS_TWO})
+
+        assert list(exc.value.messages) == ["two"]
+
+    def test_min_length_counts_the_items_after_the_conversion(self):
+        midnight = datetime(2026, 1, 1, tzinfo=UTC)
+
+        with pytest.raises(ValidationError) as exc:
+            Account(two={date(2026, 1, 1), midnight})
+
+        assert exc.value.messages == {
+            "two": ["Set should have at least 2 items after validation, not 1"]
+        }
+        assert Account(two={date(2026, 1, 2), midnight}).two == {
+            midnight,
+            datetime(2026, 1, 2, tzinfo=UTC),
+        }
+
+    @pytest.mark.parametrize(
+        "same", [date(2026, 1, 1), b"2026-01-01", "2026-01-01", datetime(2026, 1, 1)]
+    )
+    def test_max_length_counts_the_items_after_the_conversion(self, same):
+        midnight = datetime(2026, 1, 1, tzinfo=UTC)
+
+        assert Account(one={same, midnight}).one == {midnight}
+
+        with pytest.raises(ValidationError) as exc:
+            Account(one={same, NINE_UTC})
+
+        assert exc.value.messages == {
+            "one": ["Set should have at most 1 item after validation, not more"]
+        }
+
+    def test_a_strict_model_refuses_a_date_in_a_datetime_set(self, test_domain):
+        class Shift(ValueObject):
+            model_config = ConfigDict(strict=True)
+
+            times: set[datetime]
+
+        test_domain.register(Shift)
+        test_domain.init(traverse=False)
+
+        assert Shift(times={NAIVE_NINE}).times == {NINE_UTC}
+        with pytest.raises(ValidationError) as exc:
+            Shift(times={date(2026, 1, 1)})
+
+        assert list(exc.value.messages) == ["times"]
+
+    @pytest.mark.parametrize(("name", "wrap", "items"), SHAPES)
+    @pytest.mark.parametrize(
+        "value",
+        ["hello", datetime.max.replace(tzinfo=timezone(timedelta(hours=-2)))],
+        ids=["text", "out-of-range"],
+    )
+    def test_a_value_that_is_no_instant_raises_on_the_field(
+        self, name, wrap, items, value
+    ):
+        with pytest.raises(ValidationError) as exc:
+            Account(**{name: wrap(value)})
+
+        assert list(exc.value.messages) == [name]
+
+    def test_the_fields_of_an_embedded_value_object_hold_utc(self):
+        hours = Account(hours=Hours(aset={NAIVE_NINE}, by_key={"k": NAIVE_NINE})).hours
+
+        assert hours.aset == {NINE_UTC}
+        assert hours.by_key == {"k": NINE_UTC}
+
+    def test_an_untyped_list_keeps_a_naive_datetime(self):
+        assert Account(free=[NAIVE_NINE]).free == [NAIVE_NINE]
+
+
+class TestFiltersAndUpdatesInMemory:
+    @pytest.fixture
+    def repo(self, account_domain):
+        return account_domain.repository_for(Account)
+
+    def _ids(self, repo, *args, **criteria):
+        return [
+            item.id for item in repo._dao.query.filter(*args, **criteria).all().items
+        ]
+
+    @pytest.mark.parametrize(("name", "wrap", "items"), SHAPES)
+    @pytest.mark.parametrize("value", [NAIVE_NINE, ELEVEN_PLUS_TWO])
+    def test_an_exact_filter_finds_the_saved_instant(
+        self, repo, name, wrap, items, value
+    ):
+        account = Account(**{name: wrap(NAIVE_NINE)})
+        repo.add(account)
+
+        assert self._ids(repo, **{name: wrap(value)}) == [account.id]
+        assert self._ids(repo, ~Q(**{name: wrap(value)})) == []
+        assert self._ids(repo, **{name: wrap(datetime(2026, 1, 1, 10))}) == []
+
+    def test_a_filter_on_a_value_object_field_reads_a_naive_datetime_as_utc(self, repo):
+        account = Account(hours=Hours(aset={NAIVE_NINE}))
+        repo.add(account)
+
+        assert self._ids(repo, hours__aset={NAIVE_NINE}) == [account.id]
+
+    def test_a_mixed_set_filter_matches_one_instant(self, repo):
+        account = Account(aset={NAIVE_NINE})
+        repo.add(account)
+
+        # ``count`` converts the value once. ``all`` converts it twice, and the
+        # second pass would hide a set converted after it is sorted.
+        assert repo._dao.count(Q(aset={NAIVE_NINE, ELEVEN_PLUS_TWO})) == 1
+        assert repo._dao.count(Q(aset={datetime(2026, 1, 1, 10)})) == 0
+
+    @pytest.mark.parametrize("collection", [frozenset, tuple])
+    def test_an_in_filter_takes_a_set_of_collections(self, repo, collection):
+        account = Account(aset={NAIVE_NINE})
+        repo.add(account)
+
+        assert repo._dao.count(Q(aset__in={collection([NAIVE_NINE])})) == 1
+        assert repo._dao.count(Q(aset__in={collection([ELEVEN_PLUS_TWO])})) == 1
+
+    @pytest.mark.parametrize(("name", "wrap", "items"), SHAPES)
+    def test_a_filter_finds_a_row_that_update_all_wrote(self, repo, name, wrap, items):
+        account = Account()
+        repo.add(account)
+
+        repo._dao.update_all(Q(id=account.id), {name: wrap(NAIVE_NINE)})
+
+        for value in (NAIVE_NINE, ELEVEN_PLUS_TWO):
+            assert self._ids(repo, **{name: wrap(value)}) == [account.id]
+
+    def test_a_filter_on_a_shared_item_type_reads_a_naive_datetime_as_utc(self, repo):
+        account = Account(shared={NAIVE_NINE})
+        repo.add(account)
+
+        assert self._ids(repo, shared={NAIVE_NINE}) == [account.id]
+
+    def test_a_filter_on_optional_literal_items_keeps_a_naive_datetime(
+        self, test_domain
+    ):
+        test_domain.register(Rota)
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Rota)
+        rota, updated = Rota(starts=[NAIVE_NINE]), Rota()
+        repo.add(rota)
+        repo.add(updated)
+        assert rota.starts == [NAIVE_NINE]
+        assert self._ids(repo, starts=[NAIVE_NINE]) == [rota.id]
+
+        repo._dao.update_all(Q(id=updated.id), {"starts": [NAIVE_NINE]})
+
+        assert repo.get(updated.id).starts == [NAIVE_NINE]
+
+    @pytest.mark.parametrize("aggregate_cls", [PlainMixed, PydanticMixed])
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [
+            ("ats", [NAIVE_NINE]),
+            ("aset", {NAIVE_NINE}),
+            ("by_key", {"k": NAIVE_NINE}),
+        ],
+    )
+    def test_a_filter_on_a_field_that_keeps_a_naive_datetime_keeps_it_too(
+        self, test_domain, aggregate_cls, name, value
+    ):
+        test_domain.register(aggregate_cls)
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(aggregate_cls)
+        saved, updated = aggregate_cls(**{name: value}), aggregate_cls()
+        repo.add(saved)
+        repo.add(updated)
+        assert getattr(saved, name) == value
+        assert self._ids(repo, **{name: value}) == [saved.id]
+
+        repo._dao.update_all(Q(id=updated.id), {name: value})
+
+        assert getattr(repo.get(updated.id), name) == value
+
+    def test_an_enum_member_filters_by_its_datetime(self, repo):
+        account = Account(ats=[NAIVE_NINE])
+        repo.add(account)
+
+        assert repo._dao.count(Q(ats=[_Moments.MORNING])) == 1
+
+    @pytest.mark.parametrize(("name", "wrap", "items"), SHAPES)
+    def test_text_in_a_filter_or_an_update_is_read_as_the_field_reads_it(
+        self, repo, name, wrap, items
+    ):
+        text = wrap("2026-01-01T11:00:00+02:00")
+        saved, updated = Account(**{name: text}), Account()
+        repo.add(saved)
+        repo.add(updated)
+        assert repo._dao.count(Q(**{name: text})) == 1
+
+        repo._dao.update_all(Q(id=updated.id), {name: text})
+
+        assert repo._dao.count(Q(**{name: wrap(NAIVE_NINE)})) == 2
+        assert repo._dao.count(Q(**{name: wrap("no date")})) == 0
+
+    @pytest.mark.parametrize(("name", "value", "same"), NESTED)
+    def test_a_filter_on_a_nested_collection_reads_a_naive_datetime_as_utc(
+        self, repo, name, value, same
+    ):
+        repo.add(Account(**{name: value}))
+
+        assert repo._dao.count(Q(**{name: value})) == 1
+        assert repo._dao.count(Q(**{name: same})) == 1
+
+    def test_a_datetime_out_of_range_in_utc_raises_on_the_field(self, repo):
+        latest = datetime.max.replace(tzinfo=timezone(timedelta(hours=-2)))
+
+        with pytest.raises(ValidationError) as filtered:
+            repo._dao.query.filter(aset={latest}).all()
+        with pytest.raises(ValidationError) as updated:
+            repo._dao.update_all(Q(), {"by_key": {"k": latest}})
+
+        assert list(filtered.value.messages) == ["aset"]
+        assert list(updated.value.messages) == ["by_key"]
+
+    def test_update_all_keeps_a_naive_datetime_in_an_untyped_list(self, repo):
+        account = Account()
+        repo.add(account)
+
+        repo._dao.update_all(Q(id=account.id), {"free": [NAIVE_NINE]})
+
+        assert repo.get(account.id).free == [NAIVE_NINE]
+
+    def test_a_filter_on_items_with_choices_reads_a_naive_datetime_as_utc(
+        self, test_domain
+    ):
+        repo = test_domain.repository_for(Meeting)
+        meeting = _meeting(picked=[NAIVE_NINE], weeks=[[NAIVE_NINE]])
+        repo.add(meeting)
+
+        assert self._ids(repo, picked=[NAIVE_NINE]) == [meeting.id]
+        assert self._ids(repo, weeks=[[NAIVE_NINE]]) == [meeting.id]
+
+
+class Desk(Aggregate):
+    shifts = HasMany("Shift")
+
+
+class Shift(Entity):
+    ats: list[datetime] | None = None
+    aset: set[datetime] | None = None
+    by_key: dict[str, datetime] | None = None
+    free = List()
+
+
+class TestChildFilter:
+    @pytest.fixture
+    def desk(self, test_domain):
+        test_domain.register(Desk)
+        test_domain.register(Shift, part_of=Desk)
+        test_domain.init(traverse=False)
+        return Desk(
+            shifts=[
+                Shift(
+                    ats=[NAIVE_NINE],
+                    aset={NAIVE_NINE},
+                    by_key={"k": NAIVE_NINE},
+                    free=[NAIVE_NINE],
+                ),
+                Shift(),
+            ]
+        )
+
+    @pytest.mark.parametrize("value", [NAIVE_NINE, ELEVEN_PLUS_TWO])
+    @pytest.mark.parametrize(
+        ("name", "wrap"),
+        [
+            ("ats", lambda v: [v]),
+            ("aset", lambda v: {v}),
+            ("by_key", lambda v: {"k": v}),
+        ],
+    )
+    def test_a_child_filter_finds_the_instant(self, desk, name, wrap, value):
+        criteria = {name: wrap(value)}
+
+        assert desk.filter_shifts(**criteria) == [desk.shifts[0]]
+        assert desk.get_one_from_shifts(**criteria) == desk.shifts[0]
+        assert desk.filter_shifts(**{name: wrap(datetime(2026, 1, 1, 10))}) == []
+
+    def test_a_child_filter_keeps_a_naive_datetime_in_an_untyped_list(self, desk):
+        assert desk.filter_shifts(free=[NAIVE_NINE]) == [desk.shifts[0]]
+        assert desk.filter_shifts(free=[NINE_UTC]) == []

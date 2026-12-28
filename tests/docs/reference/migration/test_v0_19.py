@@ -35,6 +35,7 @@ from protean.exceptions import (
     ConfigurationError,
     DeserializationError,
     IncorrectUsageError,
+    TransactionError,
     ValidationError,
 )
 from protean.fields import Auto, Float, Identifier, String, Text, field
@@ -45,7 +46,7 @@ from protean.utils.mixins import handle
 from protean.utils.outbox import _CLAIM_ORDER, OUTBOX_INDEXES, Outbox, OutboxStatus
 from protean.utils.reflection import fields
 from tests.docs.support import load_example
-from tests.shared import MSSQL_URI, POSTGRES_URI
+from tests.shared import MSSQL_URI, POSTGRES_URI, provider_adapter
 from tests.support.anchors import anchors, declared_ids, headings, slug, unfenced_lines
 from tests.support.migrations import execute, fresh_database, make_project
 
@@ -1376,3 +1377,93 @@ class TestPageShape:
                 mismatched.add(row_id)
 
         assert mismatched == self.RENAMED
+
+
+class TestRewriteOfDatetimeText:
+    OLD_TEXT = '["2026-01-01T09:00:00"]'
+    NINE = datetime(2026, 1, 1, 9)
+
+    @pytest.fixture
+    def meetings(self, tmp_path):
+        domain = Domain(
+            name="Meetings",
+            config={
+                "databases": {
+                    "default": {
+                        "provider": "sqlite",
+                        "database_uri": f"sqlite:///{tmp_path / 'meetings.db'}",
+                    }
+                }
+            },
+        )
+
+        @domain.aggregate
+        class Meeting:
+            slots: list[datetime] | None = field(default=None, unique=True)
+
+        domain.init(traverse=False)
+        with domain.domain_context():
+            domain.setup_database()
+            try:
+                yield domain, Meeting
+            finally:
+                domain.drop_database()
+
+    @staticmethod
+    def _add_with_text(domain, meeting_cls, slots, stored) -> str:
+        """Save a row, then give it the text that an earlier version stored."""
+        meeting = meeting_cls(slots=slots)
+        domain.repository_for(meeting_cls).add(meeting)
+        with provider_adapter(domain, "default")._engine.begin() as connection:
+            connection.execute(
+                text("UPDATE meeting SET slots = :stored WHERE id = :id"),
+                {"stored": stored, "id": meeting.id},
+            )
+        return str(meeting.id)
+
+    @staticmethod
+    def _run(domain, meeting_cls, marker: str) -> None:
+        [script] = [
+            textwrap.dedent(block)
+            for block in re.findall(
+                r"^ *```python\n(.*?)^ *```",
+                _page(),
+                flags=re.MULTILINE | re.DOTALL,
+            )
+            if marker in block
+        ]
+        exec(script, {"domain": domain, "Meeting": meeting_cls})
+
+    def test_the_script_rewrites_old_text_past_a_row_that_holds_null(self, meetings):
+        domain, meeting_cls = meetings
+        self._add_with_text(domain, meeting_cls, [datetime(2025, 1, 1)], "null")
+        old = self._add_with_text(domain, meeting_cls, [self.NINE], self.OLD_TEXT)
+        dao = domain.repository_for(meeting_cls)._dao
+        assert dao.query.filter(slots=[self.NINE]).all().items == []
+
+        self._run(domain, meeting_cls, "meeting.slots = list")
+
+        [found] = dao.query.filter(slots=[self.NINE]).all().items
+        assert found.id == old
+
+    def test_a_unique_field_takes_a_duplicate_until_the_rewrite(self, meetings, capsys):
+        domain, meeting_cls = meetings
+        repository = domain.repository_for(meeting_cls)
+        old = self._add_with_text(domain, meeting_cls, [self.NINE], self.OLD_TEXT)
+        new = meeting_cls(slots=[self.NINE])
+        repository.add(new)
+        self._add_with_text(domain, meeting_cls, [datetime(2025, 1, 1)], "null")
+
+        self._run(domain, meeting_cls, "ids = defaultdict")
+
+        assert old in (printed := capsys.readouterr().out)
+        assert new.id in printed
+
+        with pytest.raises(TransactionError):
+            self._run(domain, meeting_cls, "meeting.slots = list")
+
+        domain.repository_for(meeting_cls)._dao.delete(new)
+        self._run(domain, meeting_cls, "meeting.slots = list")
+
+        with pytest.raises(ValidationError, match="slots"):
+            repository.add(meeting_cls(slots=[self.NINE]))

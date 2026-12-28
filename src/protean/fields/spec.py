@@ -1089,11 +1089,36 @@ def _datetime_validators(spec: FieldSpec) -> list[Any]:
         # element type and expect a plain ``datetime``.
         validators.append(BeforeValidator(_parse_utc_datetime_each))
         validators.append(AfterValidator(_utc_datetime_each))
-    elif isoformat_reader := _isoformat_reader(spec.python_type):
-        # A ``set``, a ``dict`` or a ``list[datetime | None]`` keeps the offset
-        # of each item. Pydantic refuses an offset with seconds in text.
-        validators.append(BeforeValidator(isoformat_reader))
+    elif (parse := _datetime_reader(spec.python_type, _parse_utc_datetime)) and (
+        convert := _datetime_reader(spec.python_type, _utc_datetime)
+    ):
+        # A ``set``, a ``dict``, a ``list[datetime | None]``, or a ``List()`` of these.
+        if _is_set_type(spec.python_type):
+            validators.append(BeforeValidator(_merge_equal_instants))
+        validators.append(BeforeValidator(parse))
+        validators.append(AfterValidator(convert))
     return validators
+
+
+def _is_set_type(python_type: Any) -> bool:
+    return get_origin(_split_optional(python_type)[0]) is set
+
+
+def _merge_equal_instants(v: Any, info: ValidationInfo) -> Any:
+    # Pydantic counts a set's items before the after-validator converts them to
+    # UTC. It reads a ``date`` or ``bytes`` as a naive datetime, which would
+    # count apart from the same instant in UTC.
+    if _is_strict(info):
+        return v
+    return _read_set(_validated_utc_datetime, v)
+
+
+def _validated_utc_datetime(v: Any) -> Any:
+    """Return the UTC-aware datetime Pydantic reads from ``v``, or ``v`` when it reads none."""
+    try:
+        return _utc_datetime(_DATETIME_ADAPTER.validate_python(v))
+    except PydanticValidationError:
+        return v
 
 
 def _sanitize_after_validator(spec: FieldSpec) -> AfterValidator | None:
@@ -5798,6 +5823,20 @@ def _text_reader(
     return _container_reader(
         tp, lambda item: read if _split_optional(item)[0] is value_type else None
     )
+
+
+def _datetime_reader(
+    python_type: Any, read: Callable[[Any], Any]
+) -> Callable[[Any], Any] | None:
+    """Return ``read`` in the form that fits where ``python_type`` holds ``datetime``, at any depth.
+
+    The collections are ``list``, ``set`` and ``dict``, each with or without
+    ``| None``. A type that does not hold ``datetime`` gives ``None``.
+    """
+    tp = _split_optional(python_type)[0]
+    if tp is _dt.datetime:
+        return read
+    return _container_reader(tp, lambda item: _datetime_reader(item, read))
 
 
 def _container_reader(

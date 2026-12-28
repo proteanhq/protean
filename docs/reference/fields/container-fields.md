@@ -163,6 +163,13 @@ You provide the value as a `list`. Protean validates that each value in the
 `list` is of the right type.
 A `List(content_type=DateTime())` field holds each element as a UTC-aware
 `datetime`, with the rule of the [`DateTime`](simple-fields.md#datetime) field.
+The same rule covers each item of a `set[datetime]` field and each value of a
+`dict[str, datetime]` field. In a `list[datetime | None]`, `set[datetime | None]`
+or `dict[str, datetime | None]` field, it covers each `datetime`, and `None`
+stays `None`. A `List()` field whose `content_type` is one of these types, such
+as `List(content_type=set[datetime])`, follows the rule too. Some fields skip the
+rule, such as one that a plain mixin annotates without `field()`. See
+[`DateTime`](simple-fields.md#datetime).
 
 ```shell hl_lines="6 12"
 In [1]: user = User(email="john.doe@gmail.com", roles=['ADMIN', 'EDITOR'])

@@ -25,6 +25,7 @@ from protean.fields.resolved import (
     serializer_output,
     whole_collection_value,
 )
+from protean.fields.utc_datetime import utc_collection_value
 from protean.utils.globals import _find_uow
 from protean.utils.query import F, Q, refuse_f_in_collection
 from protean.utils.reflection import id_field
@@ -192,8 +193,12 @@ def _filter_value(field_obj: Any, name: str, lookup_name: str, value: Any) -> An
 
     Raises:
         ValidationError: The field ``name`` refuses an aware ``time``, and the
-            value is or holds one.
+            value is or holds one. Or the field is a collection that converts
+            its datetimes to UTC, and one in the value is out of range in UTC.
     """
+    # A set is sorted and loses its duplicates below, so its datetimes take one
+    # form first.
+    value = utc_collection_value(field_obj, name, value)
     # Every adapter reads an ``in`` target as a list or a tuple.
     if lookup_name == "in" and isinstance(value, (set, frozenset)):
         value = list(value)
@@ -458,7 +463,9 @@ class QuerySet:
                 ``_check_whole_collection`` and ``_refuse_element_lookup``
                 state, or is a collection that holds an ``F``.
             ValidationError: A leaf's field refuses an aware ``time``, and its
-                value is or holds one.
+                value is or holds one. Or the field is a collection that
+                converts its datetimes to UTC, and one in the value is out of
+                range in UTC.
         """
         # Every adapter reads a leaf that is not a ``Q`` as a ``(key, value)`` pair.
         if not isinstance(node, Q):
@@ -494,11 +501,16 @@ class QuerySet:
             KeyError: A key is no domain name of a stored attribute.
             ValidationError: A field refuses an aware ``time``, and its value is
                 or holds an aware ``time``, text with a UTC offset or a number.
+                Or the field is a collection that converts its datetimes to
+                UTC, and one in its value is out of range in UTC.
         """
-        return {
-            key: stored_update_value(self._names.resolve(key).field, key, value)
-            for key, value in values.items()
-        }
+        stored: dict[str, Any] = {}
+        for key, value in values.items():
+            field_obj = self._names.resolve(key).field
+            stored[key] = stored_update_value(
+                field_obj, key, utc_collection_value(field_obj, key, value)
+            )
+        return stored
 
     def _sort_keys(self) -> list[str]:
         """Return the sort that a query runs with.
