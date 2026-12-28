@@ -19,6 +19,7 @@ Conventions:
   once and refers to it by fullname (``namespace.Name``) after that, so a value
   object reused across namespaces still resolves. When the ``import_path`` lookup
   gives the target a file, the schema names it by fullname and does not define it.
+  A target whose fields the field entry carries is always defined in the schema.
 - Fields appear in sorted order, so the output is deterministic.
 """
 

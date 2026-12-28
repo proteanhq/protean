@@ -52,10 +52,11 @@ the `date` logical type for a `date` field, a plain `string` for a `datetime`
 field and for a `String` identity field, the `uuid` logical type for a
 `uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that
 sets a positive `precision` no smaller than its `scale`; a `Dict` of scalar
-values is a map of the value's Avro type; a value object or entity is
-named by fullname, so a reader loads its file first, except inside a cycle of
-elements that refer to each other, where each file nests every record of the
-cycle). `--format protobuf` emits proto3
+values is a map of the value's Avro type; a value object or entity with a file
+of its own is named by fullname, so a reader loads its file first, except inside
+a cycle of elements that refer to each other, where each file nests every record
+of the cycle; a value object that Protean built from an entity and the domain
+does not register is a nested record). `--format protobuf` emits proto3
 `{name}.v{version}.proto` messages with `optional`/`repeated` labels,
 `string` for a `date` field, `.google.protobuf.Timestamp` for a `datetime`
 field, `string` for a `Decimal` field,
@@ -73,8 +74,10 @@ scope.
 Protean does not carry field-level constraints (choices/enums, min/max) into
 either format.
 
-**Protobuf imports.** Each value object and entity is defined once, in its own
-file. A file that uses one imports that file by its path under `schemas/` and
+**Protobuf imports.** Each value object and entity that the domain registers has
+its own file. A value object that Protean built from an entity and the domain
+does not register is a nested message in each file that uses it. A file that
+uses a registered one imports that one's file by its path under `schemas/` and
 names the type by its full name with a leading dot, such as
 `.shared.kernel.Money`. The leading dot tells `protoc` to resolve the name from
 the root package. Compile the files with `-I <output>/schemas`, for example
@@ -422,8 +425,11 @@ field refers to the value object's own `$defs` entry, record or message.
 
 #### References between written files
 
-`protean schema generate` writes each value object and entity to its own file.
-Every other file that holds one refers to that file. In Avro and Protobuf, a
+`protean schema generate` writes each value object and entity that the domain
+registers to its own file. Every other file that holds one refers to that file.
+A value object that Protean built from an entity and the domain does not
+register has no file. Each file that holds one defines it, as
+[Nested structures](#nested-structures) shows. In Avro and Protobuf, a
 file inside a cycle defines the other members of its cycle instead, as
 [Cycles](#cycles) describes. `protean schema show`, `generate_schemas` and
 `generate_avro_schemas` keep the self-contained form, with `$defs` and nested

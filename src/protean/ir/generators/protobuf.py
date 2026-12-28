@@ -300,10 +300,11 @@ def generate_proto_schema(
         ValueError: When two targets defined in this file would be declared
             under one name, or a target other than the element itself has the
             element's name. The message names both FQNs. It also raises when
-            two value objects with one FQN have different fields, and when the
-            item or value type of a field in this file is a union with ``None``, because
-            Protobuf cannot carry a ``None`` item. That last message names the field
-            and the element that declares it.
+            this file uses two value objects with one FQN and different fields,
+            and a field entry carries the fields of one of them. It also raises
+            when the item or value type of a field in this file is a union with
+            ``None``, because Protobuf cannot carry a ``None`` item. That message
+            names the field and the element that declares it.
     """
     if import_path is None:
         warn_from_registry(
