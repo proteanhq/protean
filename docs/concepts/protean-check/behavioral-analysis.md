@@ -55,6 +55,9 @@ method that appends findings to `self._diagnostics`. Besides the three query
 families, the view has helper methods: `filter_call_sites(cls)`,
 `repository_writes(cls)`, `repository_write_pairs(cls)`,
 `external_calls_after_persist(cls)` and `process_calls(cls)`.
+`method_scope(module, method)` resolves the names in one method, and
+`resolve_in_module(module, node)` resolves an expression such as a parameter's
+annotation in its module.
 `repository_write_pairs(cls)` returns method names mapped to pairs of writes
 that can share one normal run. `external_calls_after_persist(cls)` returns
 method names mapped to the I/O calls that a run reaches after a

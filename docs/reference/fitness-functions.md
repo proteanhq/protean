@@ -372,6 +372,29 @@ a custom class. The other main forms it skips are:
   scope of the module,
 - an alias or an element whose source file cannot be read or parsed.
 
+### VALUE_OBJECT_ENTITY_MISMATCH { #value-object-entity-mismatch }
+
+| | |
+|---|---|
+| **Category** | `aggregate_design` |
+| **Level** | `warning` |
+
+**Why.** `OrderItem.from_value_object(item)` passes the value object's values to
+the entity and compares no fields. When the value object lacks a field, the
+entity takes the default or raises `ValidationError`. When the value object
+accepts a value that the entity refuses, the error shows up only when a handler
+runs.
+
+**Fix.** Declare the field on the value object with the entity's type and
+limits, such as `sku: str = field(max_length=20)` on both.
+
+The check reports one finding for each field that is missing or differs. It
+skips a field that Protean fills, such as a generated identifier or a
+`timestamp()` field.
+
+See the [VALUE_OBJECT_ENTITY_MISMATCH reference](../concepts/protean-check/rules/value-object-entity-mismatch.md)
+for the options it compares and the calls it reads.
+
 ### AGGREGATE_TOO_LARGE { #aggregate-too-large }
 
 | | |

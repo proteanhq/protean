@@ -300,3 +300,25 @@ def test_place_order_handler_rebuilds_entities_from_the_command_items():
     assert order.items[0].product_name == "Pen"
     assert order.items[0].quantity == 2
     assert order.items[0].order_id == order.id
+
+
+def test_a_payload_written_by_hand_loses_the_gift_note_and_check_reports_it():
+    example = load_example("guides/domain-definition/value-objects/010/domain.py")
+
+    with example.domain.domain_context():
+        command = example.PlaceOrder(
+            customer_id="c-1",
+            items=[example.OrderItemPayload(product_name="Pen", quantity=2)],
+        )
+        order = example.PlaceOrderHandler().place(command)
+
+    assert [item.product_name for item in order.items] == ["Pen"]
+    assert order.items[0].gift_note is None
+
+    findings = [
+        entry
+        for entry in example.domain.check(traverse=False)["diagnostics"]
+        if entry["code"] == "VALUE_OBJECT_ENTITY_MISMATCH"
+    ]
+    assert [finding["field"] for finding in findings] == ["gift_note"]
+    assert findings[0]["element"].endswith(".OrderItemPayload")

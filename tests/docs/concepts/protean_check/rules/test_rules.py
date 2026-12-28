@@ -164,3 +164,64 @@ def test_the_suppressed_example_without_suppression_is_flagged(tmp_path):
     )
 
     assert len(_findings(example, "ENUM_COMPARED_WITH_RAW_VALUE")) == 1
+
+
+def test_a_payload_that_differs_from_its_entity_is_flagged():
+    example = load_example(
+        "concepts/protean-check/rules/value-object-entity-mismatch/001/domain.py"
+    )
+
+    findings = _findings(example, "VALUE_OBJECT_ENTITY_MISMATCH")
+
+    assert [finding["field"] for finding in findings] == ["quantity", "sku"]
+    assert all(f["element"].endswith(".OrderItemPayload") for f in findings)
+    assert all(f["level"] == "warning" for f in findings)
+    assert "does not declare field `quantity` of `OrderItem`" in findings[0]["message"]
+    assert (
+        "`max_length` is `50` on `OrderItemPayload` and `20` on `OrderItem`"
+        in findings[1]["message"]
+    )
+
+
+def test_a_payload_that_matches_its_entity_is_not_flagged():
+    example = load_example(
+        "concepts/protean-check/rules/value-object-entity-mismatch/002/domain.py"
+    )
+
+    assert _findings(example, "VALUE_OBJECT_ENTITY_MISMATCH") == []
+
+
+def test_suppress_checks_silences_the_payload_mismatch():
+    example = load_example(
+        "concepts/protean-check/rules/value-object-entity-mismatch/003/domain.py"
+    )
+
+    assert _findings(example, "VALUE_OBJECT_ENTITY_MISMATCH") == []
+
+
+def test_the_compliant_payload_without_a_field_is_flagged(tmp_path):
+    """Control for the compliant example: its declarations are what keep it clean."""
+    example = _load_variant(
+        tmp_path,
+        "concepts/protean-check/rules/value-object-entity-mismatch/002/domain.py",
+        "    quantity: int\n\n\nclass PlaceOrder(",
+        "\n\nclass PlaceOrder(",
+    )
+
+    findings = _findings(example, "VALUE_OBJECT_ENTITY_MISMATCH")
+
+    assert [finding["field"] for finding in findings] == ["quantity"]
+
+
+def test_the_suppressed_payload_without_suppression_is_flagged(tmp_path):
+    """Control for the suppressed example: its payload gives a finding."""
+    example = _load_variant(
+        tmp_path,
+        "concepts/protean-check/rules/value-object-entity-mismatch/003/domain.py",
+        ', suppress_checks=["VALUE_OBJECT_ENTITY_MISMATCH"]',
+        "",
+    )
+
+    findings = _findings(example, "VALUE_OBJECT_ENTITY_MISMATCH")
+
+    assert [finding["field"] for finding in findings] == ["quantity"]

@@ -479,6 +479,35 @@ constructs the entity. An identifier with no default, such as
 takes no time from the value object. An event sets those times. This is the
 inverse of `value_object_from_entity()`.
 
+### Payload written by hand
+
+You can also write the payload class yourself. Declare each entity field that
+the command carries, with the entity's type and limits:
+
+```python
+# fragment
+--8<-- "guides/domain-definition/value-objects/010/domain.py:payload"
+```
+
+The handler converts each payload with the same `from_value_object()` call:
+
+```python
+# fragment
+--8<-- "guides/domain-definition/value-objects/010/domain.py:handler"
+```
+
+`OrderItem` has a `gift_note` field that `OrderItemPayload` does not declare. The
+handler runs, and every item has `gift_note` set to `None`. `protean check`
+reports the missing field:
+
+```text
+Value object `OrderItemPayload` does not declare field `gift_note` of `OrderItem`. `ordering.PlaceOrderHandler.place, line 44` converts `OrderItemPayload` to `OrderItem`.
+```
+
+Add `gift_note: str | None = None` to `OrderItemPayload` to clear the finding.
+[`VALUE_OBJECT_ENTITY_MISMATCH`](../../concepts/protean-check/rules/value-object-entity-mismatch.md)
+lists the options the rule compares and the calls it reads.
+
 ### Fact event refactoring
 
 Protean's fact event generation internally uses `value_object_from_entity()`

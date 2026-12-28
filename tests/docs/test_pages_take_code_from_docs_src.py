@@ -39,6 +39,7 @@ PAGES = (
     "concepts/protean-check/rules/adapter-call-from-domain.md",
     "concepts/protean-check/rules/unbounded-indexed-string.md",
     "concepts/protean-check/rules/unindexed-filter-path.md",
+    "concepts/protean-check/rules/value-object-entity-mismatch.md",
     "guides/architecture-fitness-functions.md",
     "guides/change-state/application-services.md",
     "guides/change-state/command-handlers.md",

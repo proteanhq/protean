@@ -1056,6 +1056,66 @@ class TestScopeBoundaries:
 
         assert binders == {outer}
 
+    @pytest.mark.parametrize(
+        "comprehension",
+        [
+            "[use(i) for i in command.items]",
+            "{use(i) for i in command.items}",
+            "{i: use(i) for i in command.items}",
+            "list(use(i) for i in command.items)",
+        ],
+        ids=["list", "set", "dict", "generator"],
+    )
+    def test_the_outermost_iterable_reads_the_parameter(self, tmp_path, comprehension):
+        flow, node = _setup(tmp_path, f"def m(command):\n    return {comprehension}\n")
+
+        assert flow.reaching(_load(node, "command")) == flow.parameters
+
+    def test_the_outermost_iterable_reads_a_rebinding_before_it(self, tmp_path):
+        flow, node = _setup(
+            tmp_path,
+            """
+            def m(command):
+                command = other()
+                return [use(i) for i in command.items]
+            """,
+        )
+
+        [definition] = flow.reaching(_load(node, "command"))
+
+        assert definition.node is node.body[0]
+
+    def test_a_comprehension_in_an_outermost_iterable_reads_its_own(self, tmp_path):
+        flow, node = _setup(
+            tmp_path,
+            """
+            def m(command):
+                return [use(i) for i in [j for j in command.items]]
+            """,
+        )
+
+        assert flow.reaching(_load(node, "command")) == flow.parameters
+
+    @pytest.mark.parametrize(
+        "comprehension",
+        [
+            "[command for i in items]",
+            "[i for i in items if command]",
+            "[j for i in items for j in command.items]",
+            "[[j for j in command.items] for i in items]",
+            "[i for i in (lambda: command)()]",
+        ],
+        ids=["element", "condition", "later iterable", "nested", "lambda"],
+    )
+    def test_a_load_in_the_comprehensions_own_scope_stays_empty(
+        self, tmp_path, comprehension
+    ):
+        flow, node = _setup(
+            tmp_path, f"def m(command, items):\n    return {comprehension}\n"
+        )
+
+        assert flow.reaching(_load(node, "command")) == ()
+
     def test_a_nested_functions_binding_does_not_leak(self, tmp_path):
         flow, node = _setup(
             tmp_path,

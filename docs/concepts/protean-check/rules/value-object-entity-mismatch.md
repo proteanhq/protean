@@ -1,0 +1,120 @@
+# VALUE_OBJECT_ENTITY_MISMATCH
+
+| | |
+|---|---|
+| **Code** | `VALUE_OBJECT_ENTITY_MISMATCH` |
+| **Category** | `aggregate_design` |
+| **Level** | `warning` |
+
+## What it flags
+
+The rule flags a value object that does not match the entity it is converted
+to. `OrderItem.from_value_object(item)` passes the values of `item` to the
+`OrderItem` constructor and compares no fields. The rule compares the fields of
+the two classes and reports each of these:
+
+- An entity field that the value object does not declare. The entity then
+  always takes the field's default. A required field raises `ValidationError`
+  when the method runs.
+- A field that both classes declare with a different type or limit.
+
+The rule reads each call to `from_value_object()` on an aggregate or entity, in
+the methods of the domain's elements. It reports one finding for each field and
+each pair of value object and entity. The message names the first call for the
+pair, in the order of element name, method name and line number.
+
+A field that only the value object declares gives no finding.
+
+## Compared options
+
+| Option | Compared |
+|---|---|
+| Type | The field's type, its Enum class, its value object class, and the type of a collection's items |
+| Optional or required | `required`, and whether the type accepts `None` |
+| Text length | `max_length`, `min_length` |
+| Number limits | `min_value`, `max_value`, `greater_than`, `less_than`, `precision`, `scale` |
+
+The rule compares no `choices`, `pattern` or validator. On an identifier or
+unique field, the rule does not compare `required` or the `None` type, because
+`from_value_object()` drops a `None` there.
+
+A `str` field that does not accept `None` has a `min_length` of 1. A `str`
+field and a `str | None` field therefore differ in `min_length` too.
+
+## Skipped entity fields
+
+The rule skips an entity field that Protean fills:
+
+- an identifier that Protean generates, or an `auto()` field.
+- a field with `auto_now` or `auto_now_add`.
+- a `timestamp()` field.
+- a [`@computed`](../../../guides/domain-definition/fields.md#storing-a-computed-value) field.
+- the link from a child entity to its parent.
+
+## Scope and limits
+
+The rule finds the value object's class when the argument has one of these
+forms:
+
+| Argument | Example |
+|---|---|
+| A field of a command or event parameter | `OrderItem.from_value_object(command.item)` |
+| An item of a list or set field, in a comprehension or a `for` loop | `[OrderItem.from_value_object(item) for item in command.items]` |
+| A value object built in the call | `OrderItem.from_value_object(OrderItemPayload(sku="A-1", quantity=2))` |
+| A local name that holds a value object built in the method | `payload = OrderItemPayload(sku="A-1", quantity=2)`, then `OrderItem.from_value_object(payload)` |
+
+The command or event parameter needs its class as the annotation, such as
+`command: PlaceOrder`. The rule reports nothing for these cases:
+
+- An annotation in quotes, or a union such as `PlaceOrder | None`.
+- A result of a function call, such as
+  `OrderItem.from_value_object(self.payload_for(command))`.
+- A local name that holds value objects of two classes on two branches.
+- A local name assigned from a command field, such as `item = command.item`.
+- A call inside a nested function or a lambda.
+- A value object that is not registered with the domain, such as the class that
+  a `ValueObjectFromEntity` field generates.
+
+## Example
+
+Flagged. The payload has a longer `max_length` for `sku` and no `quantity`:
+
+```python
+--8<-- "concepts/protean-check/rules/value-object-entity-mismatch/001/domain.py:flagged"
+```
+
+`protean check` reports:
+
+```text
+Value object `OrderItemPayload` does not declare field `quantity` of `OrderItem`. `app.PlaceOrderHandler.place, line 37` converts `OrderItemPayload` to `OrderItem`.
+Field `sku` of value object `OrderItemPayload` differs from the same field of `OrderItem`: `max_length` is `50` on `OrderItemPayload` and `20` on `OrderItem`. `app.PlaceOrderHandler.place, line 37` converts `OrderItemPayload` to `OrderItem`.
+```
+
+Compliant. The payload declares both fields with the entity's types and limits:
+
+```python
+--8<-- "concepts/protean-check/rules/value-object-entity-mismatch/002/domain.py:compliant"
+```
+
+## How to fix
+
+- For a missing field, declare the field on the value object with the entity's
+  type and limits.
+- For a field that differs, change the declaration on the value object or the
+  entity so that both state the same type and limits.
+
+## Suppressing
+
+Suppress the rule for one value object with `suppress_checks`. The finding
+belongs to the value object, so the option goes on that class:
+
+```python
+--8<-- "concepts/protean-check/rules/value-object-entity-mismatch/003/domain.py:suppressed"
+```
+
+Or allow a fixed number of existing findings with the `[lint]` table:
+
+```toml
+[lint.suppressions]
+VALUE_OBJECT_ENTITY_MISMATCH = 5   # allow the first 5 findings, fail on the 6th
+```

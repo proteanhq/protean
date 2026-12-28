@@ -160,8 +160,9 @@ _DEF_NODES = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 #: inside one of these belongs to that nested callable.
 NESTED_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
 
-#: Expressions that open a scope of their own for their ``for`` targets.
-_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+#: Expressions that open a scope of their own for their ``for`` targets. Python
+#: evaluates only the outermost iterable in the enclosing scope.
+COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
 #: A ``(line, col)`` source position, as the AST records it on a node.
 _Position = tuple[int, int]
@@ -367,7 +368,7 @@ class SymbolResolver:
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 self._record_local_import(walk, module, node, id(node) in top_level)
                 continue
-            if isinstance(node, _COMPREHENSIONS):
+            if isinstance(node, COMPREHENSIONS):
                 stack.extend(_comprehension_parts(node, shadow))
                 continue
             walk.shadowed.update(_shadowed_loads(node, shadow))
@@ -649,6 +650,29 @@ def names_bound_by(statement: ast.stmt) -> set[str]:
     return names
 
 
+def names_def_use_cannot_follow(method: FunctionNode) -> set[str]:
+    """Return the names whose def-use can leave out a value ``method``'s body gives them.
+
+    :mod:`~protean.ir.analysis.dataflow` holds no definition for a name that an
+    import, an ``except ... as``, a ``match`` capture, a nested ``def`` or
+    ``class``, or a walrus inside a comprehension binds. It holds none for a
+    binding through ``global`` or ``nonlocal`` in another function either. It
+    records a load in the same expression as a walrus before the walrus binds.
+    The result counts every such name, and each ``global`` or ``nonlocal``
+    declaration, wherever the body binds or declares it.
+    """
+    names: set[str] = set()
+    for statement in method.body:
+        for node in _nodes_in_scope(statement):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                names.update(_imported_names(node))
+            elif isinstance(node, ast.NamedExpr):
+                names.add(node.target.id)
+            elif not isinstance(node, ast.Name):
+                names.update(_rebinding_names(node))
+    return names
+
+
 def names_rebound_through_global(tree: ast.Module) -> set[str]:
     """Return the module names a function or class body rebinds under ``global``.
 
@@ -683,7 +707,7 @@ def _nodes_in_scope(statement: ast.stmt) -> Iterator[ast.AST]:
         yield node
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             continue
-        if isinstance(node, _COMPREHENSIONS):
+        if isinstance(node, COMPREHENSIONS):
             stack.extend(part for part, _ in _comprehension_parts(node, frozenset()))
         else:
             stack.extend(_parts_in_method_scope(node))

@@ -55,13 +55,14 @@ name.
 The analysis never descends into a nested ``def``, ``async def``, ``lambda``,
 comprehension or ``class``. Each of these is a separate scope with its own names.
 A walrus inside a comprehension stays out of the outer body's def-use. The outer
-body's names do not resolve inside a nested scope. The analysis covers ``async
+body's names do not resolve inside a nested scope. A comprehension's outermost
+iterable is the exception. Python evaluates it in the enclosing scope, so its
+names resolve as any other load in the body does. The analysis covers ``async
 def`` bodies, ``async with`` and ``async for``. Protean handlers are often
 ``async``, and a walk that matches only the sync nodes would return empty answers
 for them. Some uses are written in a nested scope's header and evaluated in this
-scope: a decorator or default argument on a nested ``def``, a base class, and a
-comprehension's outermost iterable. Each such use is a conservative miss and
-resolves to the empty tuple.
+scope: a decorator or default argument on a nested ``def``, and a base class.
+Each such use is a conservative miss and resolves to the empty tuple.
 
 - A body that cannot be analyzed yields an empty :class:`MethodFlow` and never
   an exception. A body is unparseable here only through a bug. An interpreter
@@ -84,7 +85,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, override
 
 from protean.ir.analysis.source_provider import SourceProvider
-from protean.ir.analysis.symbols import SymbolResolver
+from protean.ir.analysis.symbols import COMPREHENSIONS, SymbolResolver
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -99,17 +100,6 @@ FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 
 #: A loop that can enclose a statement in its coverage.
 LoopNode = ast.For | ast.AsyncFor | ast.While
-
-#: Expression nodes that open a new scope. The def-use walk stops at each one. A
-#: comprehension target, a lambda parameter and a walrus inside a comprehension
-#: belong to that scope.
-_SCOPE_NODES = (
-    ast.Lambda,
-    ast.ListComp,
-    ast.SetComp,
-    ast.DictComp,
-    ast.GeneratorExp,
-)
 
 #: Map from each name to the definitions that may reach the current point. The
 #: values are frozensets, so a merge is a union and a copy can be shallow.
@@ -788,26 +778,12 @@ class _FlowBuilder:
     def _record_uses(self, expr: ast.expr, state: _State, order: int) -> None:
         """Record every local-name load in ``expr`` against ``state``.
 
-        The walk stops at a nested scope, so a name in a comprehension or a lambda
-        is not read as this body's. A walrus binding found on the way is applied
-        to ``state`` after the loads are recorded. Later statements then see it.
+        The walk stops at a nested scope, so a name in a lambda is not read as
+        this body's. Of a comprehension, it reads only the outermost iterable. A
+        walrus binding found on the way is applied to ``state`` after the loads
+        are recorded. Later statements then see it.
         """
-        loads: list[ast.Name] = []
-        walruses: list[ast.NamedExpr] = []
-        stack: list[ast.AST] = [expr]
-        while stack:
-            current = stack.pop()
-            if isinstance(current, _SCOPE_NODES):
-                # A nested scope has its own bindings and reads.
-                continue
-            if isinstance(current, ast.Name):
-                if isinstance(current.ctx, ast.Load):
-                    loads.append(current)
-                continue
-            if isinstance(current, ast.NamedExpr):
-                walruses.append(current)
-            stack.extend(ast.iter_child_nodes(current))
-
+        loads, walruses = _loads_and_walruses(expr)
         for load in loads:
             self._record_name(load, state)
         for walrus in walruses:
@@ -867,6 +843,32 @@ class _FlowBuilder:
                 self._kill(element, state)
         elif isinstance(target, ast.Starred):
             self._kill(target.value, state)
+
+
+def _loads_and_walruses(
+    expr: ast.expr,
+) -> tuple[list[ast.Name], list[ast.NamedExpr]]:
+    """Return the name loads and walruses of ``expr`` that run in the body's scope."""
+    loads: list[ast.Name] = []
+    walruses: list[ast.NamedExpr] = []
+    stack: list[ast.AST] = [expr]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, ast.Lambda):
+            # A nested scope has its own bindings and reads.
+            continue
+        if isinstance(current, COMPREHENSIONS):
+            # Python evaluates only this part in the enclosing scope.
+            stack.append(current.generators[0].iter)
+            continue
+        if isinstance(current, ast.Name):
+            if isinstance(current.ctx, ast.Load):
+                loads.append(current)
+            continue
+        if isinstance(current, ast.NamedExpr):
+            walruses.append(current)
+        stack.extend(ast.iter_child_nodes(current))
+    return loads, walruses
 
 
 def _step_import(stmt: ast.Import | ast.ImportFrom, state: _State) -> _State:
