@@ -883,19 +883,17 @@ type StartsAtOrNone = Annotated[
 
 class TestDatetimeItemsOnAStrictModel:
     @pytest.mark.parametrize(
-        ("text", "reads_without_choices"),
+        "text",
         [
-            ("2025-01-01T00:00:00+00:00", True),
-            ("2025-01-01T00:00:00Z", False),
-            ("2025-01-01T00:00+00:00", False),
-            ("2025-01-01 00:00:00", False),
-            ("2025-01-01", False),
-            ("1735689600", False),
+            "2025-01-01T00:00:00+00:00",
+            "2025-01-01T00:00:00Z",
+            "2025-01-01T00:00+00:00",
+            "2025-01-01 00:00:00",
+            "2025-01-01",
+            "1735689600",
         ],
     )
-    def test_choices_read_text_that_isoformat_does_not_write(
-        self, text, reads_without_choices
-    ):
+    def test_items_read_text_with_and_without_choices(self, text):
         with pytest.warns(RemovedInProtean021Warning):
 
             class Plain(ValueObject):
@@ -917,19 +915,9 @@ class TestDatetimeItemsOnAStrictModel:
         assert Limited(starts={text}).starts == {midnight}
         assert Limited(by_name={"a": text}).by_name == {"a": midnight}
         assert Limited(optional=[text, None]).optional == [midnight, None]
-        if reads_without_choices:
-            assert Plain(starts={text}).starts == {midnight}
-            assert Plain(by_name={"a": text}).by_name == {"a": midnight}
-            assert Plain(optional=[text, None]).optional == [midnight, None]
-        else:
-            for name, value in (
-                ("starts", {text}),
-                ("by_name", {"a": text}),
-                ("optional", [text, None]),
-            ):
-                with pytest.raises(ValidationError) as exc:
-                    Plain(**{name: value})
-                assert list(exc.value.messages) == [name]
+        assert Plain(starts={text}).starts == {midnight}
+        assert Plain(by_name={"a": text}).by_name == {"a": midnight}
+        assert Plain(optional=[text, None]).optional == [midnight, None]
 
 
 NEW_YEAR = datetime.date(2025, 1, 1)

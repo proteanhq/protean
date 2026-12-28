@@ -209,8 +209,9 @@ A date and time, represented in Python by a `datetime.datetime` instance.
 The field holds every value as a UTC-aware `datetime`. It reads a naive value,
 or a naive string, as UTC and converts an aware value to UTC. It converts its
 `choices` the same way when it is declared. It reads the values of an `Enum`
-class of choices the same way when it builds its type. Each element of a
-`List(content_type=DateTime())` field follows the same rule. Compare the field
+class of choices the same way when it builds its type. Each item of a
+`List(content_type=DateTime())`, `list[datetime]` or `set[datetime]` field and
+each value of a `dict[str, datetime]` field follow the same rule. Compare the field
 with an aware value, such as `datetime.now(UTC)`: Python raises `TypeError` when
 `<` compares a naive `datetime` with an aware one.
 

@@ -1089,10 +1089,12 @@ def _datetime_validators(spec: FieldSpec) -> list[Any]:
         # element type and expect a plain ``datetime``.
         validators.append(BeforeValidator(_parse_utc_datetime_each))
         validators.append(AfterValidator(_utc_datetime_each))
-    elif isoformat_reader := _isoformat_reader(spec.python_type):
-        # A ``set``, a ``dict`` or a ``list[datetime | None]`` keeps the offset
-        # of each item. Pydantic refuses an offset with seconds in text.
-        validators.append(BeforeValidator(isoformat_reader))
+    elif (
+        parse := _text_reader(spec.python_type, _dt.datetime, _parse_utc_datetime)
+    ) and (convert := _text_reader(spec.python_type, _dt.datetime, _utc_datetime)):
+        # A ``set``, a ``dict`` or a ``list[datetime | None]``.
+        validators.append(BeforeValidator(parse))
+        validators.append(AfterValidator(convert))
     return validators
 
 

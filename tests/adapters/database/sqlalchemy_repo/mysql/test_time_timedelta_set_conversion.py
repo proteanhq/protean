@@ -72,7 +72,7 @@ NUMBER_ITEM = "CONCAT('[', tags, ']')"
 
 BOOL_ITEM = "IF(tags = '1', '[true]', '[false]')"
 
-DATETIME_ITEM = "JSON_ARRAY(REPLACE(tags, ' ', 'T'))"
+DATETIME_ITEM = "JSON_ARRAY(CONCAT(REPLACE(tags, ' ', 'T'), '+00:00'))"
 
 ITEM_TWICE = "JSON_ARRAY(tags, tags)"
 
@@ -572,10 +572,13 @@ class TestSet:
     @pytest.mark.parametrize(
         ("stored", "item"),
         [
-            ("2026-01-01 09:00:00", datetime.datetime(2026, 1, 1, 9)),
+            (
+                "2026-01-01 09:00:00",
+                datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC),
+            ),
             (
                 "2026-01-01 09:00:00.000500",
-                datetime.datetime(2026, 1, 1, 9, 0, 0, 500),
+                datetime.datetime(2026, 1, 1, 9, 0, 0, 500, tzinfo=datetime.UTC),
             ),
         ],
     )

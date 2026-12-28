@@ -1,7 +1,7 @@
 """The text a typed dict field stores in its SQLite column."""
 
 import json
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -20,6 +20,8 @@ class Shop(Aggregate):
     prices: dict[str, Decimal] | None = None
     blobs: dict[str, bytes] | None = None
     visits: list[datetime] | None = None
+    closures: set[datetime] | None = None
+    checks: list[datetime | None] | None = None
 
 
 class JSONText(sa.types.TypeDecorator):
@@ -51,7 +53,7 @@ STORED_FORMS = [
     (
         "stamps",
         datetime(2024, 5, 9, 11, tzinfo=timezone(timedelta(hours=2))),
-        "2024-05-09T11:00:00+02:00",
+        "2024-05-09T09:00:00+00:00",
     ),
     (
         "lengths",
@@ -125,6 +127,72 @@ def test_update_all_stores_a_list_of_datetimes_in_utc_as_a_save_does(
     text = _stored_text(test_domain, "visits", updated)
     assert json.loads(text) == ["2024-05-09T09:00:00+00:00"]
     assert text == _stored_text(test_domain, "visits", saved)
+
+
+def _update_all(dao, shop_id, values):
+    assert dao.update_all(Q(id=shop_id), values) == 1
+
+
+def _claim(dao, shop_id, values):
+    [claimed] = dao.claim(Q(id=shop_id), values, limit=1)
+    assert claimed.id == shop_id
+
+
+@pytest.mark.sqlite
+@pytest.mark.parametrize("write", [_update_all, _claim])
+@pytest.mark.parametrize(
+    "value",
+    [
+        datetime(2024, 5, 9, 9),
+        datetime(2024, 5, 9, 11, tzinfo=timezone(timedelta(hours=2))),
+    ],
+    ids=["naive", "offset"],
+)
+@pytest.mark.parametrize(
+    ("name", "wrap", "stored"),
+    [
+        ("visits", lambda v: [v], ["2024-05-09T09:00:00+00:00"]),
+        ("closures", lambda v: {v}, ["2024-05-09T09:00:00+00:00"]),
+        ("stamps", lambda v: {"mon": v}, {"mon": "2024-05-09T09:00:00+00:00"}),
+        ("checks", lambda v: [v, None], ["2024-05-09T09:00:00+00:00", None]),
+    ],
+)
+def test_a_bulk_write_stores_datetimes_in_the_utc_text_a_save_stores(
+    shop_repo, test_domain, write, value, name, wrap, stored
+):
+    saved, written = Shop(**{name: wrap(value)}), Shop()
+    shop_repo.add(saved)
+    shop_repo.add(written)
+
+    write(shop_repo._dao, written.id, {name: wrap(value)})
+
+    text = _stored_text(test_domain, name, written)
+    assert json.loads(text) == stored
+    assert text == _stored_text(test_domain, name, saved)
+
+
+@pytest.mark.sqlite
+def test_an_exact_filter_misses_datetime_text_with_no_offset_until_a_new_save(
+    shop_repo, test_domain
+):
+    nine = datetime(2024, 5, 9, 9, tzinfo=UTC)
+    shop = Shop(closures={nine})
+    shop_repo.add(shop)
+    with provider_adapter(test_domain, "default")._engine.begin() as connection:
+        connection.execute(
+            sa.text("UPDATE shop SET closures = :stored WHERE id = :id"),
+            {"stored": '["2024-05-09T09:00:00"]', "id": shop.id},
+        )
+    query = shop_repo._dao.query.filter(closures={nine})
+
+    loaded = shop_repo.get(shop.id)
+    assert loaded.closures == {nine}
+    assert query.all().items == []
+
+    loaded.closures = set(loaded.closures)
+    shop_repo.add(loaded)
+
+    assert [item.id for item in query.all().items] == [shop.id]
 
 
 @pytest.mark.sqlite

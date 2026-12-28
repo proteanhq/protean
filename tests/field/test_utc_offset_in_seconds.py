@@ -144,14 +144,13 @@ class TestOffset:
         assert venue.moments == [IN_UTC]
         assert venue.moments[0].tzinfo is UTC
 
-    def test_other_containers_keep_the_offset_of_each_item(self):
+    def test_other_containers_convert_each_item_to_utc(self):
         venue = Venue(maybe_moments=[TEXT], seen=[TEXT], named={"a": TEXT})
         [seen] = venue.seen
+        items = [venue.maybe_moments[0], seen, venue.named["a"]]
 
-        assert [venue.maybe_moments[0], seen, venue.named["a"]] == [D, D, D]
-        assert venue.maybe_moments[0].utcoffset() == OFFSET
-        assert seen.utcoffset() == OFFSET
-        assert venue.named["a"].utcoffset() == OFFSET
+        assert items == [IN_UTC, IN_UTC, IN_UTC]
+        assert [item.tzinfo for item in items] == [UTC, UTC, UTC]
 
     def test_text_outside_the_range_in_utc_raises_on_a_datetime_field(self):
         with pytest.raises(ValidationError) as exc:
@@ -255,8 +254,8 @@ class TestProjectedFields:
         [message] = test_domain.event_store.read(f"test::fact_venue-fact-{venue.id}")
         [seen] = message.to_domain_object().seen
 
-        assert seen == D
-        assert seen.utcoffset() == OFFSET
+        assert seen == IN_UTC
+        assert seen.utcoffset() == timedelta(0)
 
     def test_value_object_from_entity_reads_the_text(self):
         [seen] = value_object_from_entity(FactVenue)(seen=[TEXT]).seen

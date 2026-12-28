@@ -856,7 +856,7 @@ class TestBeforeConversion:
 
         assert domain.repository_for(Shift).get(shift_id).gates == [None]
 
-    def test_datetime_items_load_as_stored(self, domain):
+    def test_datetime_items_load_in_utc(self, domain):
         shift_id = store_as_text(
             domain,
             "checkins",
@@ -866,18 +866,20 @@ class TestBeforeConversion:
         items = domain.repository_for(Shift).get(shift_id).checkins
 
         assert [item and item.isoformat() for item in items] == [
-            "2026-01-01T09:00:00+02:00",
+            "2026-01-01T07:00:00+00:00",
             None,
-            "2026-01-01T09:00:00",
+            "2026-01-01T09:00:00+00:00",
         ]
 
-    def test_a_new_datetime_item_loads_naive_in_utc(self, domain):
+    def test_a_new_datetime_item_loads_utc_aware(self, domain):
         store_as_text(domain, "checkins", None)
         repo = domain.repository_for(Shift)
         shift = Shift(checkins=[NINE_IN_CAIRO])
         repo.add(shift)
 
-        assert repo.get(shift.id).checkins == [datetime.datetime(2026, 1, 1, 7)]
+        [checkin] = repo.get(shift.id).checkins
+        assert checkin == datetime.datetime(2026, 1, 1, 7, tzinfo=datetime.UTC)
+        assert checkin.utcoffset() == datetime.timedelta(0)
 
     @pytest.mark.parametrize(
         ("attribute", "item"),
