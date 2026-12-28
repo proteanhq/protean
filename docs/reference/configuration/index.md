@@ -468,7 +468,7 @@ configured broker supports dead-letter queues. The Redis broker trims with
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `enabled` | bool | `false` | Master switch. When `true`, the Engine starts the maintenance task. If the task fails to build, for example because `retention_hours` is not a number, the Engine logs the error at `DEBUG` and starts without it. |
+| `enabled` | bool | `false` | Master switch. When `true`, the Engine starts the maintenance task. |
 | `retention_hours` | int | `168` | Trim DLQ entries older than this window (default 7 days). |
 | `alert_threshold` | int | `100` | Emit a `WARNING` log and invoke `alert_callback` when a DLQ stream reaches this depth. |
 | `check_interval_seconds` | int | `60` | How often the maintenance cycle runs. |

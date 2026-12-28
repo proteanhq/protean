@@ -284,6 +284,12 @@ _WHOLE_NUMBER_KEYS = ["retention_hours", "alert_threshold", "check_interval_seco
 
 
 class TestEngineDlqMaintenanceConfig:
+    @pytest.fixture
+    def broker_config(self):
+        # The engine raises before it builds the task on a broker without
+        # dead-letter queues, so these tests do not follow ``--broker``.
+        return {"provider": "inline"}
+
     @staticmethod
     def _engine(domain, **dlq):
         domain.config["server"]["dlq"] = {"enabled": True, **dlq}
