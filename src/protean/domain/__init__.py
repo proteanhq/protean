@@ -401,6 +401,11 @@ class Domain:
         # The classes registered after ``init()``, which wait for the next one.
         self._pending_init: list[type] = []
 
+        # The child entities that hold every link their parents' fields give
+        # them. Registering an aggregate or an entity empties the set, because
+        # its fields can add a link to any child in its cluster.
+        self._wired_entities: set[type] = set()
+
         # The classes that a later class of the same element type and
         # qualified name replaced in the registry.
         self._replaced_classes: weakref.WeakSet[type] = weakref.WeakSet()
@@ -642,6 +647,9 @@ class Domain:
         # A child's link takes its name from the parent's field, so every
         # parent field is built and resolved first.
         wire_child_links(self)
+        self._wired_entities = {
+            record.cls for record in self.registry.entities.values()
+        }
 
         # A repository registered before its aggregate was marked event
         # sourced passed the check at registration, and a string ``part_of``
@@ -1454,6 +1462,7 @@ class Domain:
         )
         if not framework:
             self._record_sharer(new_cls)
+            self._forget_wired_entities(element_type)
         self._hold(new_cls, wait=not framework)
 
         if has_fields(new_cls):
@@ -1464,6 +1473,11 @@ class Domain:
         )
 
         return cast("type[_T]", new_cls)
+
+    def _forget_wired_entities(self, element_type: DomainObjects) -> None:
+        """Empty ``_wired_entities`` when an element of ``element_type`` can add links to a child."""
+        if element_type in (DomainObjects.AGGREGATE, DomainObjects.ENTITY):
+            self._wired_entities.clear()
 
     def _options_with_class_keywords(
         self, element_cls: type, opts: dict[str, Any]

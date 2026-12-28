@@ -155,8 +155,9 @@ class BaseDatabaseModel(Element, OptionsMixin):
             IncorrectUsageError: ``part_of``, or the value object of one of
                 its fields, is still a name, which ``domain.init()`` resolves,
                 or the model inherits a rename string. A model of an entity
-                also raises before ``domain.init()`` when it renames a link
-                that the entity does not have yet.
+                that sets ``database_type`` also raises before
+                ``domain.init()`` when it renames a name that the entity does
+                not have.
             ConfigurationError: The model declares an attribute, and the
                 adapter of its ``database_type`` fails to load or no
                 registered adapter provides that ``database_type``.
@@ -439,7 +440,7 @@ def _undeclared_names(model_cls: type[BaseDatabaseModel]) -> set[str]:
 def _may_name_a_later_link(model_cls: type[BaseDatabaseModel]) -> bool:
     """Return whether ``model_cls`` declares a name that ``domain.init()`` can still add to its target.
 
-    ``domain.init()`` adds links to entities only.
+    ``domain.init()`` adds the links of a parent's fields to child entities only.
     """
     return model_cls.meta_.part_of.element_type == DomainObjects.ENTITY and bool(
         _undeclared_names(model_cls)
@@ -929,7 +930,9 @@ def database_model_factory[T](
     # checks once the target class is known.
     if not isinstance(model_cls.meta_.part_of, str):
         check_target_takes_database_model(model_cls, location="Domain.database_model")
-        check_fields_and_register_stored_names(model_cls)
+        check_fields_and_register_stored_names(
+            model_cls, links_wired=model_cls.meta_.part_of in domain._wired_entities
+        )
 
     return element_cls
 

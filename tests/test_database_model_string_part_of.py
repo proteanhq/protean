@@ -389,7 +389,10 @@ class TestALinkThatInitAddsWithAStringTarget:
 
 
 @pytest.mark.no_test_domain
-def test_a_type_only_column_on_an_added_link_keeps_its_name(fresh_domain):
+@pytest.mark.parametrize("database_type", ["sqlite", None])
+def test_a_type_only_column_on_an_added_link_keeps_its_name(
+    fresh_domain, database_type
+):
     class Worker(Entity):
         name: str
 
@@ -397,7 +400,7 @@ def test_a_type_only_column_on_an_added_link_keeps_its_name(fresh_domain):
         lead: Worker | None = field(default=None, via="chief_id")
         backup: Worker | None = field(default=None, via="lead_id")
 
-    class WorkerModel(DatabaseModel, part_of="Worker", database_type="sqlite"):
+    class WorkerModel(DatabaseModel, part_of="Worker", database_type=database_type):
         lead_id = sa.Column(sa.String(40))
 
     fresh_domain.register(Person)

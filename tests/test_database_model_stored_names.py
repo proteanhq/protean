@@ -1087,6 +1087,158 @@ class TestALinkThatInitAdds:
             fresh_domain.init(traverse=False)
         assert "{'nmae'} not declared in `Worker`" in str(exc.value)
 
+    @staticmethod
+    def _late_model(domain, database_type, **declared):
+        """Initialize a domain, and return a model of its child entity to register."""
+
+        class Worker(Entity):
+            name: str
+
+        class Person(Aggregate):
+            lead: Worker | None = field(default=None, via="chief_id")
+            backup: Worker | None = field(default=None, via="lead_id")
+
+        domain.register(Person)
+        domain.register(Worker, part_of=Person)
+        domain.init(traverse=False)
+        return type(
+            "WorkerModel",
+            (DatabaseModel,),
+            declared,
+            part_of=Worker,
+            database_type=database_type,
+        )
+
+    def test_a_misspelled_name_is_refused_at_registration_once_links_are_added(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._late_model(
+            fresh_domain, database_type, lead_id=rename("lead_ref"), nmae=rename("x")
+        )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.register(model)
+        assert str(exc.value) == (
+            "Database Model `WorkerModel` has field(s) {'nmae'} not declared in "
+            "`Worker`"
+        )
+
+    def test_a_rename_is_read_at_registration_once_links_are_added(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._late_model(
+            fresh_domain, database_type, lead_id=rename("lead_ref")
+        )
+
+        fresh_domain.register(model)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "name": "name",
+            "chief_id": "chief_id",
+            "lead_id": "lead_ref",
+        }
+
+    def test_a_model_waits_for_the_links_of_an_entity_registered_after_init(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._late_model(
+            fresh_domain, database_type, crew_id=rename("crew_ref")
+        )
+        Worker = model.meta_.part_of
+
+        class Crew(Entity):
+            head: Worker | None = None
+
+        fresh_domain.register(Crew, part_of=Worker.meta_.part_of)
+        fresh_domain.register(model)
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names()["crew_id"] == "crew_ref"
+
+    def test_a_model_registered_after_close_waits_for_the_links(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._late_model(
+            fresh_domain, database_type, lead_id=rename("lead_ref")
+        )
+        fresh_domain.close()
+
+        fresh_domain.register(model)
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names()["lead_id"] == "lead_ref"
+
+    def test_an_added_link_is_renamed_beside_a_known_field(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._register(
+            fresh_domain,
+            database_type,
+            name=rename("full_name"),
+            lead_id=rename("lead_ref"),
+        )
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "name": "full_name",
+            "chief_id": "chief_id",
+            "lead_id": "lead_ref",
+        }
+
+    @staticmethod
+    def _register_with_code_identifier(domain, database_type, **declared):
+        class Post(Entity):
+            title: str
+
+        class Author(Aggregate):
+            code = String(identifier=True)
+            posts: list[Post] = field(default_factory=list)
+
+        PostModel = type(
+            "PostModel",
+            (DatabaseModel,),
+            declared,
+            part_of=Post,
+            database_type=database_type,
+        )
+        domain.register(Author)
+        domain.register(Post, part_of=Author)
+        domain.register(PostModel)
+        return PostModel
+
+    def test_the_link_of_an_annotated_field_is_renamed_under_its_own_name(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._register_with_code_identifier(
+            fresh_domain, database_type, author_id=rename("author_ref")
+        )
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "title": "title",
+            "author_code": "author_ref",
+        }
+
+    def test_the_link_of_an_annotated_field_is_not_renamed_under_the_identifier_name(
+        self, fresh_domain, database_type, rename
+    ):
+        self._register_with_code_identifier(
+            fresh_domain, database_type, author_code=rename("author_ref")
+        )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Database Model `PostModel` renames `author_code` to `author_ref`, and "
+            "`author_code` already stores as `author_id` through `referenced_as` or "
+            "`via`. Keep one of the two names."
+        )
+
     def test_a_known_name_is_checked_at_registration(
         self, fresh_domain, database_type, rename
     ):
@@ -1094,50 +1246,49 @@ class TestALinkThatInitAdds:
             self._register(fresh_domain, database_type, name=rename(""))
         assert "renames `name` to an empty name" in str(exc.value)
 
-    @pytest.mark.parametrize(
-        "name, message",
-        [
-            (
-                "ledger_id",
-                (
-                    "Database Model `EntryModel` has field(s) {'ledger_id'} not "
-                    "declared in `Entry`"
-                ),
-            ),
-            (
-                "book_id",
-                (
-                    "Database Model `EntryModel` renames `ledger_id` to `x`, and "
-                    "`ledger_id` already stores as `book_id` through `referenced_as` "
-                    "or `via`. Keep one of the two names."
-                ),
-            ),
-        ],
-        ids=["default-name", "referenced-as"],
-    )
-    def test_the_link_of_a_declared_reference_is_not_renamed(
-        self, fresh_domain, database_type, rename, name, message
-    ):
+    @staticmethod
+    def _entry_model(domain, database_type, **declared):
         class Ledger(Aggregate):
             title = String()
 
         class Entry(Entity):
             ledger = Reference(Ledger, referenced_as="book_id")
 
-        model = type(
+        domain.register(Ledger)
+        domain.register(Entry, part_of=Ledger)
+        return type(
             "EntryModel",
             (DatabaseModel,),
-            {name: rename("x")},
+            declared,
             part_of=Entry,
             database_type=database_type,
         )
-        fresh_domain.register(Ledger)
-        fresh_domain.register(Entry, part_of=Ledger)
+
+    def test_the_link_of_a_declared_reference_is_not_renamed(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._entry_model(fresh_domain, database_type, book_id=rename("x"))
 
         with pytest.raises(IncorrectUsageError) as exc:
             fresh_domain.register(model)
+        assert str(exc.value) == (
+            "Database Model `EntryModel` renames `ledger_id` to `x`, and "
+            "`ledger_id` already stores as `book_id` through `referenced_as` or "
+            "`via`. Keep one of the two names."
+        )
+
+    def test_the_default_name_of_a_declared_reference_is_refused_at_init(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._entry_model(fresh_domain, database_type, ledger_id=rename("x"))
+        fresh_domain.register(model)
+
+        with pytest.raises(IncorrectUsageError) as exc:
             fresh_domain.init(traverse=False)
-        assert str(exc.value) == message
+        assert str(exc.value) == (
+            "Database Model `EntryModel` has field(s) {'ledger_id'} not declared "
+            "in `Entry`"
+        )
 
     def test_a_field_with_referenced_as_is_not_renamed_under_either_name(
         self, fresh_domain, database_type, rename
@@ -1206,7 +1357,10 @@ class TestCloseAfterAWaitingRename:
 
 
 @pytest.mark.no_test_domain
-def test_a_type_only_column_on_an_added_link_keeps_its_name(fresh_domain):
+@pytest.mark.parametrize("database_type", ["sqlite", None])
+def test_a_type_only_column_on_an_added_link_keeps_its_name(
+    fresh_domain, database_type
+):
     class Worker(Entity):
         name: str
 
@@ -1214,12 +1368,20 @@ def test_a_type_only_column_on_an_added_link_keeps_its_name(fresh_domain):
         lead: Worker | None = field(default=None, via="chief_id")
         backup: Worker | None = field(default=None, via="lead_id")
 
-    class WorkerModel(DatabaseModel, part_of=Worker, database_type="sqlite"):
+    class WorkerModel(DatabaseModel, part_of=Worker, database_type=database_type):
         lead_id = sa.Column(sa.String(40))
 
     fresh_domain.register(Person)
     fresh_domain.register(Worker, part_of=Person)
     fresh_domain.register(WorkerModel)
+    # The column renames nothing, so the map answers with the link the child
+    # has before ``init()``.
+    assert WorkerModel.stored_names() == {
+        "id": "id",
+        "name": "name",
+        "person_id": "person_id",
+    }
+
     fresh_domain.init(traverse=False)
 
     assert WorkerModel.stored_names()["lead_id"] == "lead_id"
