@@ -2888,7 +2888,12 @@ def _classify_stored_rename(
     if rename.kept:
         report.safe_changes.append(_kept_rename_change(rename, subject, comparison))
     shape = _field_shape_change(
-        rename.old_name, old_field, new_field, subject.fqn, subject.element_type
+        rename.old_name,
+        old_field,
+        new_field,
+        subject.fqn,
+        subject.element_type,
+        renamed=True,
     )
     if shape is not None:
         _record_change(report, shape)
@@ -3032,11 +3037,7 @@ def _classify_field_rename(
                 field_name=old_name,
                 # ``_AVRO_CHANGE_SAFETY`` rates the change of shape alone. An old
                 # reader also has to fill the absent old name.
-                forward_safe=(
-                    None
-                    if forward_safe and not _adds_none(old_field, new_field)
-                    else False
-                ),
+                forward_safe=None if forward_safe else False,
             )
         )
         return
@@ -3164,11 +3165,14 @@ def _field_shape_change(
     right: dict[str, Any],
     fqn: str,
     element_type: str,
+    *,
+    renamed: bool = False,
 ) -> CompatibilityChange | None:
     """Rate what a field holds on each side.
 
     Returns a breaking change, a safe change for a widened Decimal or a field
     that starts to accept ``None``, or ``None`` when the report needs no entry.
+    *renamed* states that the new schema has no field of the old name.
     """
     change = _field_change_kind(left, right)
     if change == "decimal_widened":
@@ -3184,7 +3188,8 @@ def _field_shape_change(
         change_type=_shape_break_type(change),
         message=f"Field '{field_name}' {detail} in {element_type} '{fqn}'",
         field_name=field_name,
-        forward_safe=False if _adds_none(left, right) else None,
+        # After a rename, an old reader never reads the new field's values.
+        forward_safe=False if not renamed and _adds_none(left, right) else None,
     )
 
 
@@ -3243,8 +3248,8 @@ def _drops_none(left: dict[str, Any], right: dict[str, Any], key: str) -> bool:
 def _adds_none(left: dict[str, Any], right: dict[str, Any]) -> bool:
     """Return whether the field, or its items or values, start to accept ``None``.
 
-    An old Avro reader then fails on new data, also when the other of the two stops
-    accepting ``None``.
+    An old Avro reader of a field that keeps its name then fails on new data, also
+    when the other of the two stops accepting ``None``.
     """
     return any(_drops_none(right, left, key) for key in _NULLABILITY_KEYS)
 

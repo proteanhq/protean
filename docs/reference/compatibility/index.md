@@ -201,8 +201,8 @@ shape, the check reports no `None` change for it. So a `Decimal` field whose
 The Avro verdict is `BACKWARD` for `field_made_nullable` and `FORWARD` for
 `field_made_non_nullable`. When `renamed_from` also renames the field, the verdict
 for `field_made_non_nullable` is `NONE` if the old field had no default in its Avro
-schema. The verdict is also `NONE` when a collection field stops accepting `None` and
-its items start to, or the reverse. An example is
+schema. The verdict is also `NONE` when a collection field keeps its name and stops
+accepting `None` while its items start to, or the reverse. An example is
 <code>scores: list[int] &#124; None</code> changed to
 <code>scores: list[int &#124; None]</code>.
 

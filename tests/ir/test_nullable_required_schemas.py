@@ -568,7 +568,10 @@ def test_a_renamed_list_whose_items_stop_accepting_none(default, verdict):
 def test_none_that_moves_between_a_field_and_its_items(
     collection, holds, field_loses_none, renamed
 ):
-    """Each schema fails on a ``None`` that the other writes."""
+    """Each schema fails on a ``None`` that the other writes under the same name.
+
+    After a rename, an old reader ignores the new name and fills the old one.
+    """
     field_accepts = {**collection, "nullable": True}, [holds("x"), None]
     items_accept = {**collection, "content_nullable": True}, [holds("x"), holds(None)]
     sides = [field_accepts, items_accept]
@@ -582,10 +585,10 @@ def test_none_that_moves_between_a_field_and_its_items(
     assert [c.change_type for c in report.breaking_changes] == [
         "field_made_non_nullable"
     ]
-    assert report.avro_verdict == "NONE"
-    if not renamed:
-        values = old_values, new_values
-        assert _fastavro_verdict(old_fields, new_fields, values) == "NONE"
+    verdict = "FORWARD" if renamed else "NONE"
+    assert report.avro_verdict == verdict
+    values = old_values, new_values
+    assert _fastavro_verdict(old_fields, new_fields, values) == verdict
 
 
 @pytest.mark.no_test_domain

@@ -738,6 +738,28 @@ class TestRenamedFieldOfASavedElement:
         assert _about(report.safe_changes) == [("field_renamed", None)]
         assert report.avro_verdict == verdict
 
+    @pytest.mark.parametrize("stored_name", ["tags", "labels"])
+    @pytest.mark.parametrize(
+        ("presence", "verdict"),
+        [({"default": []}, "FORWARD"), ({"required": True}, "NONE")],
+    )
+    def test_the_avro_verdict_when_none_moves_to_the_items(
+        self, stored_name, presence, verdict
+    ):
+        """An old reader ignores the new name and needs a default for the old one."""
+        tags = _field("List", content_type="String")
+        old = {**tags, "nullable": True, **presence}
+        new = {**tags, "content_nullable": True, "renamed_from": ["tags"]}
+        report = _classify(
+            _order_ir({"tags": old}, models={MEMORY: _model()}),
+            _order_ir(
+                {"labels": new},
+                models={MEMORY: _model(stored_names={"labels": stored_name})},
+            ),
+        )
+        assert ("field_made_non_nullable", "tags") in _about(report.breaking_changes)
+        assert report.avro_verdict == verdict
+
 
 class TestChangedStoredName:
     def test_a_changed_stored_name_alone_leaves_the_avro_verdict_full(self):

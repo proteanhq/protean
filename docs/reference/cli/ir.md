@@ -217,8 +217,8 @@ types and defaults](schema.md#optional-fields) table lists each case. A type cha
 schema carries Avro `aliases`), or `FULL` when the old field had a default in its Avro
 schema. A declared rename of a field that also stops accepting `None` is `FORWARD` when
 the old field had a default in its Avro schema, and `NONE` when it had none. A
-collection field that stops accepting `None` while its items or values start to, or the
-reverse, is `NONE`. Visibility flips, moved Protobuf field numbers
+collection field that keeps its name and stops accepting `None` while its items or
+values start to, or the reverse, is `NONE`. Visibility flips, moved Protobuf field numbers
 (`field_number_changed`), field checks, validators and invariants do not change Avro
 bytes, so the verdict ignores them. A public-to-internal flip, a moved field number, a
 stricter field check or an added invariant can still be breaking. The [compatibility
