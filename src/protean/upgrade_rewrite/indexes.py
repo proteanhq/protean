@@ -7,10 +7,14 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from protean.core.index import Index
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses
 from protean.upgrade_rewrite.field_types import single_top_level_bindings
 from protean.upgrade_rewrite.scope import class_bindings, dotted
+
+# The dotted paths that reach ``Index.from_sql``.
+_RAW_PATHS = frozenset({"protean.Index.from_sql", f"{Index.__module__}.Index.from_sql"})
 
 
 @dataclass(frozen=True)
@@ -95,12 +99,12 @@ def index_entries(
     return value, value.elts
 
 
-def is_raw(entry: ast.expr) -> bool:
-    """Return whether ``entry`` is an ``Index.from_sql(...)`` call."""
-    if not isinstance(entry, ast.Call):
-        return False
-    parts = dotted(entry.func)
-    return len(parts) > 1 and parts[-1] == "from_sql"
+def is_raw(module: ModuleContext, entry: ast.expr) -> bool:
+    """Return whether ``entry`` calls ``from_sql`` on the ``Index`` that ``module`` imports from Protean."""
+    return (
+        isinstance(entry, ast.Call)
+        and module.scope.import_path(entry.func, entry) in _RAW_PATHS
+    )
 
 
 def _meta_indexes(cls: ast.ClassDef) -> list[ast.expr]:
@@ -154,7 +158,7 @@ def _index_mentions(
         )
     if isinstance(expression, ast.Constant) and expression.value is None:
         return False
-    if isinstance(expression, ast.Call) and is_raw(expression):
+    if isinstance(expression, ast.Call) and is_raw(module, expression):
         return _sql_mentions(expression, sought.columns)
     if isinstance(expression, ast.Call) and _name(expression.func) == "Index":
         return _index_call_mentions(expression, sought.name, sought.keys_only)

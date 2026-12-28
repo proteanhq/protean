@@ -38,11 +38,13 @@ class RawIndex:
     # Every entry of the list or tuple. ``None`` when the option holds no such literal,
     # or one that unpacks another list.
     entries: list[ast.expr] | None
+    # The entry is an ``Index.from_sql(...)`` call.
+    is_call: bool
 
     @property
     def dialect(self) -> str | None:
         """Return the literal dialect of an ``Index.from_sql(...)`` entry."""
-        if not isinstance(self.entry, ast.Call) or not is_raw(self.entry):
+        if not isinstance(self.entry, ast.Call) or not self.is_call:
             return None
         named = {k.arg: k.value for k in self.entry.keywords}
         value = self.entry.args[0] if self.entry.args else named.get("dialect")
@@ -105,9 +107,9 @@ class ModelElements:
             literal = entries if expression is value else None
             if entries is None:
                 calls = [n for n in ast.walk(expression) if isinstance(n, ast.expr)]
-                entries = [call for call in calls if is_raw(call)] or [value]
+                entries = [call for call in calls if is_raw(module, call)] or [value]
             found.extend(
-                RawIndex(entry, option, literal)
+                RawIndex(entry, option, literal, is_raw(module, entry))
                 for entry in entries
                 if self._leads_to_raw(module, entry, ref)
             )
@@ -118,7 +120,7 @@ class ModelElements:
     ) -> bool:
         """Return whether ``entry`` is a raw index, or leads to one through other names."""
         start = Unsettled(module, entry, ref.cls)
-        return is_raw(entry) or any(
+        return is_raw(module, entry) or any(
             (isinstance(node, ast.Attribute) and node.attr == "from_sql")
             or (isinstance(node, ast.Name) and node.id == "RawIndex")
             for step in HeldTypes(self.classes, [start]).steps()

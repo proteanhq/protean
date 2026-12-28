@@ -974,6 +974,8 @@ The value is not readable:
 - `indexes` unpacks another list with `*`.
 - An entry of `indexes` leads to an `Index.from_sql(...)` call without being one, such as
   a name bound to the call.
+- An entry of `indexes` calls `from_sql` on something other than the `Index` that the
+  module imports from Protean.
 - The SQL index names no dialect that Protean supports, or uses a name that the
   model cannot read.
 - The SQL index uses a name whose value can change before Python runs the model, such

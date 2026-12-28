@@ -253,6 +253,42 @@ class TestRawIndexEntries:
         assert "OLD_ELEMENT_RAW_INDEX" not in result.at(line)
 
 
+class TestForeignFromSql:
+    """A ``from_sql`` that is not the one of Protean's ``Index`` never moves."""
+
+    @pytest.fixture(scope="class")
+    @classmethod
+    def result(cls, tmp_path_factory):
+        return _left(tmp_path_factory, "foreign_index")
+
+    def test_the_entry_stays_on_the_element(self, result):
+        line = 'class Customer(Aggregate, indexes=[Other.from_sql("sqlite", "email")]):'
+
+        assert result.exit_code == 1
+        assert result.has(line)
+        assert _reason(result.at(line)["OLD_ELEMENT_RAW_INDEX"]) == (
+            "the entry is not an `Index.from_sql(...)` call"
+        )
+        assert "CustomerModel" not in result.after["shop.py"]
+
+    def test_the_entry_of_an_untyped_model_is_not_copied(self, result):
+        assert _stored_name(result, "name = ") == (
+            "the source does not settle the `indexes` of `SupplierModel`"
+        )
+        assert "SupplierSqliteModel" not in result.after["shop.py"]
+
+    def test_an_index_that_the_module_binds_again_stays(self, tmp_path):
+        text = (LEFT / "index_order.py").read_text()
+        rebound = text.replace("d = Domain()\n", "d = Domain()\nIndex = object()\n")
+
+        result = run(tmp_path, {"shop.py": rebound}, SQLITE)
+
+        assert result.exit_code == 1
+        assert _reason(result.at("indexes=[")["OLD_ELEMENT_RAW_INDEX"]) == (
+            "the entry is not an `Index.from_sql(...)` call"
+        )
+
+
 class TestNamedRawIndexes:
     """A name can hold a raw index, on an element or on its database model."""
 

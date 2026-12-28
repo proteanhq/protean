@@ -236,8 +236,9 @@ class ElementPlan:
             value = option.keyword.value
             if isinstance(value, ast.Constant) and value.value is None:
                 continue
+            module = self.elements.classes.module(option.source)
             if not isinstance(value, (ast.List, ast.Tuple)) or not all(
-                map(is_raw, value.elts)
+                is_raw(module, entry) for entry in value.elts
             ):
                 raise _Left(unreadable)
         for raw in self.elements.raw_indexes(untyped):
@@ -419,7 +420,7 @@ class ElementPlan:
                 "the value of `indexes` is not a list or tuple literal, or unpacks "
                 "another list"
             )
-        if not is_raw(raw.entry):
+        if not raw.is_call:
             raise _Left("the entry is not an `Index.from_sql(...)` call")
         dialect = raw.dialect
         if dialect not in DIALECT_TYPES:
