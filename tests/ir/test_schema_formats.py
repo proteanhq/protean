@@ -1928,6 +1928,97 @@ class TestAvroDefault:
         }[spec.get("type", "Money")]
         assert fastavro.schemaless_reader(written, reader) == {"f": expected}
 
+    @staticmethod
+    def _linked(target: str, default: Any, **attrs: Any) -> dict[str, Any]:
+        return {
+            "kind": "value_object",
+            "target": target,
+            "nullable": True,
+            "default": default,
+            **attrs,
+        }
+
+    @staticmethod
+    def _record_fields(index: dict[str, Any], fqn: str) -> dict[str, Any]:
+        """Return the fields of a record's schema, once fastavro parses it."""
+        fastavro = pytest.importorskip("fastavro")
+        schema = generate_avro_schema(index[fqn], all_elements=index)
+        fastavro.parse_schema(schema)
+        return {f["name"]: f for f in schema["fields"]}
+
+    @pytest.mark.parametrize(
+        ("kind", "default"),
+        [
+            ("value_object", {"child": None}),
+            ("value_object", {"child": {"child": None}}),
+            ("value_object_list", [{"child": None}]),
+            ("value_object_dict", {"a": {"child": None}}),
+        ],
+    )
+    def test_a_default_that_holds_its_own_field_falls_back_to_null(self, kind, default):
+        child = self._linked("app.Node", default, kind=kind)
+        index = {"app.Node": _elem("Node", {"child": child})}
+
+        entry = self._record_fields(index, "app.Node")["child"]
+
+        assert entry["type"][0] == "null"
+        assert entry["default"] is None
+        assert has_emittable_default(child, index) is True
+
+    @pytest.mark.parametrize(
+        ("kind", "default"),
+        [
+            ("value_object_list", [{"child": []}]),
+            ("value_object_dict", {"a": {"child": {}}}),
+        ],
+    )
+    def test_a_default_that_ends_in_an_empty_collection_is_kept(self, kind, default):
+        child = self._linked("app.Node", default, kind=kind)
+        index = {"app.Node": _elem("Node", {"child": child})}
+
+        entry = self._record_fields(index, "app.Node")["child"]
+
+        assert entry["type"][1] == "null"
+        assert entry["default"] == default
+
+    def test_a_self_reference_that_refuses_none_gets_no_default(self):
+        child = self._linked("app.Node", {"child": None}, nullable=False)
+        index = {"app.Node": _elem("Node", {"child": child})}
+
+        assert "default" not in self._record_fields(index, "app.Node")["child"]
+        assert has_emittable_default(child, index) is False
+
+    def test_defaults_that_need_each_other_fall_back_to_null(self):
+        # Each default holds a value for the other record's field. Entry from
+        # either record gives both fields the same order.
+        b = self._linked("app.B", {"a": {"b": None}})
+        a = self._linked("app.A", {"b": None})
+        index = {
+            "app.A": _elem("A", {"b": b}),
+            "app.B": _elem("B", {"a": a}),
+        }
+
+        for name, link in (("app.A", "b"), ("app.B", "a")):
+            entry = self._record_fields(index, name)[link]
+            assert entry["type"][0] == "null"
+            assert entry["default"] is None
+
+    def test_a_field_outside_the_cycle_keeps_its_default(self):
+        child = self._linked("app.Node", {"child": None})
+        index = {
+            "app.Node": _elem("Node", {"child": child}),
+            "app.Tree": _elem(
+                "Tree",
+                {"root": self._linked("app.Node", {"child": None})},
+            ),
+        }
+
+        root = self._record_fields(index, "app.Tree")["root"]
+
+        assert root["type"][1] == "null"
+        assert root["type"][0]["fields"][0]["type"] == ["null", "app.Node"]
+        assert root["default"] == {"child": None}
+
     def test_an_identifier_default_is_the_text_the_domain_writes(self, test_domain):
         class Ticket(Aggregate):
             batch = Identifier(default=5)
