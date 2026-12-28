@@ -350,8 +350,8 @@ class BaseRepository(Element, OptionsMixin):
         """
         if rows is None:
             rows = _SavedRows(kept=_kept_rows(entity))
-        # A save that fails leaves the trackers uncleared, but the rollback puts back
-        # the rows it deleted. The copies tell the rollback what was removed.
+        # The writes below take children out of the trackers. A rollback that undoes
+        # those writes merges these copies back into the trackers.
         for field_name, changes in entity._temp_cache.items():
             if isinstance(changes, HasManyChanges):
                 current_uow._state_undo.record_tracker(
