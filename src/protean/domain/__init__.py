@@ -665,8 +665,8 @@ class Domain:
         # A model whose target names a value object by a string waited for
         # the value object to resolve above. A model of an entity that
         # declares a name the entity lacked waited for ``wire_child_links``
-        # to add the links. Any other model was checked before
-        # ``wire_child_links`` named its target's links.
+        # to add the links. Any other model is already checked, and is checked
+        # again because ``wire_child_links`` can rename its target's links.
         self._register_deferred_stored_names()
 
         self._assign_aggregate_clusters()

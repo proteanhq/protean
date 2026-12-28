@@ -146,8 +146,9 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
       those links.
 - `domain.init()` and `domain.check()` add the links. After either one, an
   unknown name on a new model raises at registration when `part_of` is a class.
-  The checks wait again after an aggregate or an entity registers, or after
-  `domain.close()`.
+  The checks wait again after an aggregate or an entity registers, because its
+  fields can add a link. They also wait after `domain.close()`, which removes
+  the links until the next `domain.init()`.
 - A model can have fewer fields than the aggregate (partial mapping).
 - Protean raises `IncorrectUsageError` when a model renames an attribute and
   leaves `database_type` unset.
