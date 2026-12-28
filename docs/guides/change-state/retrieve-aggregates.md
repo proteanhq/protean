@@ -237,8 +237,10 @@ calls equal:
   `Dict` field or inside a list. `[1, 2]` does not match a `list[float]` field
   that holds `[1.0, 2.0]`.
 - **SQLite, MySQL, MariaDB and SQL Server**: `Decimal("10.5")` does not match a
-  stored `Decimal("10.50")`. Inside a dict, a `datetime` does not match the same
-  instant stored with another UTC offset.
+  stored `Decimal("10.50")`. In a dict inside a `List()` field, a `datetime`
+  does not match the same instant stored with another UTC offset. The same holds
+  for a `dict[str, datetime]` field that skips the
+  [UTC rule](../../reference/fields/simple-fields.md#datetime).
 
 `exact` and `in` on a list or set field raise `IncorrectUsageError` for a
 single item, such as `tags="a"` or `tags__in=["a", "b"]`. To match one item on

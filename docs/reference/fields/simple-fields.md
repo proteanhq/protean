@@ -206,14 +206,25 @@ ValidationError: {'published_on': ['Input should be a valid date or datetime, da
 
 A date and time, represented in Python by a `datetime.datetime` instance.
 
-The field holds every value as a UTC-aware `datetime`. It reads a naive value,
+A field that you declare on an element class, or with `field()` on a plain
+mixin, holds every value as a UTC-aware `datetime`. It reads a naive value,
 or a naive string, as UTC and converts an aware value to UTC. It converts its
 `choices` the same way when it is declared. It reads the values of an `Enum`
 class of choices the same way when it builds its type. Each item of a
 `List(content_type=DateTime())`, `list[datetime]` or `set[datetime]` field and
-each value of a `dict[str, datetime]` field follow the same rule. Compare the field
-with an aware value, such as `datetime.now(UTC)`: Python raises `TypeError` when
-`<` compares a naive `datetime` with an aware one.
+each value of a `dict[str, datetime]` field, declared in one of these two places,
+follow the same rule.
+
+A field that the element takes from a Pydantic model that is not a Protean element
+skips the rule and keeps each `datetime` as given. So does a field that a plain
+mixin annotates without `field()`. To apply the rule, declare the field on the
+element class. An element that inherits the field can lose the rule when a plain
+mixin gives the same name a plain value, such as `at = datetime(2026, 1, 1)`.
+Remove the value from the mixin to keep the rule.
+
+Compare a field that follows the rule with an aware value, such as
+`datetime.now(UTC)`: Python raises `TypeError` when `<` compares a naive
+`datetime` with an aware one.
 
 ```python hl_lines="11"
 --8<-- "guides/domain-definition/fields/simple-fields/006/domain.py:full"

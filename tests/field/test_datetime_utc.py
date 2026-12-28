@@ -1,4 +1,4 @@
-"""A field typed ``datetime``, or a collection of ``datetime`` items, holds UTC-aware values and reads a naive one as UTC."""
+"""The UTC rule for ``datetime`` fields and for collections of ``datetime`` items, and the fields that skip it."""
 
 from collections import deque
 from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
