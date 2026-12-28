@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import quote
 
 from protean.ir.generators.base import has_null_branch
+from protean.ir.schema_version import records_stored_form, with_nullable
 from protean.ir.shared_types import resolve_shared_types
 
 # A Decimal value travels in a JSON payload as str(Decimal), which switches
@@ -370,6 +371,27 @@ def _build_flat_elements(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return elements
 
 
+def _build_schema_elements(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Return the index of ``_build_flat_elements``, with ``nullable`` on an older IR's optional fields.
+
+    An IR older than v0.5.0 does not record the key. ``ir`` comes from ``resolve_shared_types`` and is not changed.
+    """
+    flat = _build_flat_elements(ir)
+    if records_stored_form(ir):
+        return flat
+    return {
+        fqn: {
+            **element,
+            "fields": {
+                name: with_nullable(field) for name, field in element["fields"].items()
+            },
+        }
+        if "fields" in element
+        else element
+        for fqn, element in flat.items()
+    }
+
+
 _DATA_ELEMENT_TYPES = frozenset(
     {"AGGREGATE", "ENTITY", "VALUE_OBJECT", "COMMAND", "EVENT", "PROJECTION"}
 )
@@ -398,13 +420,15 @@ def generate_element_schema(
 ) -> dict[str, Any]:
     """Return the JSON Schema (Draft 2020-12) of one IR element, with ``x-protean-*`` extensions.
 
-    The schema of an optional field, and of a required field that accepts
-    ``None``, is wrapped in ``anyOf`` with ``{"type": "null"}``. The ``items``
-    schema of a list or set whose item type is a union with ``None`` gets the
-    same wrapper, and so does the ``additionalProperties`` schema of a ``Dict``
-    of value objects whose value type is a union with ``None``. An array has no
-    ``items`` when Protean has no JSON Schema for its item type. A referenced
-    value object or entity goes in ``$defs`` under its fully qualified name
+    The schema of a ``nullable`` field, and of a ``reference`` field, is wrapped
+    in ``anyOf`` with ``{"type": "null"}``. The element is read as IR v0.5.0, so
+    a field with no ``nullable`` key refuses ``None`` unless it is a
+    ``reference``. The ``items`` schema of a list or set whose item type is a
+    union with ``None`` gets the same wrapper, and so does the
+    ``additionalProperties`` schema of a ``Dict`` of value objects whose value
+    type is a union with ``None``. An array has no ``items`` when Protean has no
+    JSON Schema for its item type. A referenced value object or entity goes in
+    ``$defs`` under its fully qualified name
     (FQN). The field that refers to it holds a ``$ref`` to that entry. Every
     dict key in the output is sorted.
 
@@ -459,9 +483,11 @@ def generate_schemas(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Return the JSON Schema of each data-carrying IR element, keyed and sorted by FQN.
 
     Args:
-        ir: The full IR, as ``IRBuilder.build()`` returns it.
+        ir: The full IR, as ``IRBuilder.build()`` returns it. In an IR older
+            than v0.5.0, an optional field reads as one that accepts ``None``,
+            unless it is a ``has_many`` field.
     """
-    flat = _build_flat_elements(resolve_shared_types(ir))
+    flat = _build_schema_elements(resolve_shared_types(ir))
     schemas = {
         fqn: generate_element_schema(element, all_elements=flat)
         for fqn, element in iter_data_elements(flat)

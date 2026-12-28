@@ -64,6 +64,28 @@ wider event-evolution workflow.
 
 ---
 
+## Optional fields
+
+A generated schema accepts `null` for these fields:
+
+- A field that accepts `None`, such as `note: str | None = None`.
+- A `Reference` field, which holds `None` until its entity is attached.
+
+Every other field refuses `null`. `count: int = 0` and a `HasMany` field are two
+examples.
+
+Building an object with `None` in such a field raises `ValidationError`. An
+event-sourced aggregate built with `_create_new()` does not get its field defaults. If
+no `@apply` method sets `count`, it holds `None`, and the aggregate's `to_dict()`
+output does not match its schema. Set each field that has a default in the `@apply`
+method of the first event.
+
+The CLI reference shows [how each format writes these
+fields](../../reference/cli/schema.md#optional-fields) and which default the Avro
+schema holds.
+
+---
+
 ## Inspecting a single schema
 
 Use `protean schema show` to print the JSON Schema for a specific element:

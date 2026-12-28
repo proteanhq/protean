@@ -229,13 +229,13 @@ class TestGeneratedSchemas:
 
         properties = _json_types(ir, Account)
         assert properties["account_id"] == {"type": "integer"}
-        assert properties["seq"] == {"anyOf": [{"type": "integer"}, {"type": "null"}]}
+        assert properties["seq"] == {"type": "integer"}
         avro = _avro_types(ir, Account)
         assert avro["account_id"] == "long"
-        assert avro["seq"] == ["null", "long"]
+        assert avro["seq"] == "long"
         proto = _proto_lines(ir, Account)
         assert proto["account_id"] == "int64"
-        assert proto["seq"] == "optional int64"
+        assert proto["seq"] == "int64"
 
     @pytest.mark.parametrize(
         ("cls", "name", "json_type", "avro_type", "proto_type"),
@@ -243,13 +243,7 @@ class TestGeneratedSchemas:
             (Address, "id", {"type": "integer"}, "long", "int64"),
             (CustomerView, "id", {"type": "integer"}, "long", "int64"),
             (CustomerCount, "count_id", {"type": "integer"}, "long", "int64"),
-            (
-                CustomerCounted,
-                "number",
-                {"anyOf": [{"type": "integer"}, {"type": "null"}]},
-                ["null", "long"],
-                "optional int64",
-            ),
+            (CustomerCounted, "number", {"type": "integer"}, "long", "int64"),
         ],
     )
     def test_an_element_other_than_an_aggregate_has_an_integer(
@@ -267,25 +261,23 @@ class TestGeneratedSchemas:
     def test_a_uuid_auto_field_that_is_no_identifier(self):
         ir = _ir("uuid", Sensor)
 
-        assert _json_types(ir, Sensor)["trace"] == {
-            "anyOf": [{"format": "uuid", "type": "string"}, {"type": "null"}]
+        assert _json_types(ir, Sensor)["trace"] == {"format": "uuid", "type": "string"}
+        assert _avro_types(ir, Sensor)["trace"] == {
+            "logicalType": "uuid",
+            "type": "string",
         }
-        assert _avro_types(ir, Sensor)["trace"] == [
-            "null",
-            {"logicalType": "uuid", "type": "string"},
-        ]
-        assert _proto_lines(ir, Sensor)["trace"] == "optional string"
+        assert _proto_lines(ir, Sensor)["trace"] == "string"
 
     @pytest.mark.parametrize(
         ("identity_type", "json_type", "avro_type", "proto_type"),
         [
-            ("integer", {"type": "integer"}, "long", "optional int64"),
-            ("string", {"type": "string"}, "string", "optional string"),
+            ("integer", {"type": "integer"}, "long", "int64"),
+            ("string", {"type": "string"}, "string", "string"),
             (
                 "uuid",
                 {"format": "uuid", "type": "string"},
                 {"logicalType": "uuid", "type": "string"},
-                "optional string",
+                "string",
             ),
         ],
     )
@@ -300,10 +292,8 @@ class TestGeneratedSchemas:
                 payload = fact.payload
         fact_cls = type(fact)
 
-        assert _json_types(ir, fact_cls)["id"] == {
-            "anyOf": [json_type, {"type": "null"}]
-        }
-        assert _avro_types(ir, fact_cls)["id"] == ["null", avro_type]
+        assert _json_types(ir, fact_cls)["id"] == json_type
+        assert _avro_types(ir, fact_cls)["id"] == avro_type
         assert _proto_lines(ir, fact_cls)["id"] == proto_type
         jsonschema.validate(payload, generate_schemas(ir)[fqn(fact_cls)])
 
@@ -395,11 +385,9 @@ class TestGeneratedSchemas:
     def test_a_str_auto_field_is_a_string(self, identity_type, cls, name):
         ir = _ir(identity_type, cls)
 
-        assert _json_types(ir, cls)[name] == {
-            "anyOf": [{"minLength": 1, "type": "string"}, {"type": "null"}]
-        }
-        assert _avro_types(ir, cls)[name] == ["null", "string"]
-        assert _proto_lines(ir, cls)[name] == "optional string"
+        assert _json_types(ir, cls)[name] == {"minLength": 1, "type": "string"}
+        assert _avro_types(ir, cls)[name] == "string"
+        assert _proto_lines(ir, cls)[name] == "string"
 
     def test_a_legacy_auto_identifier_is_a_string_on_an_integer_domain(self):
         with _domain("integer", Parcel) as domain:
@@ -692,11 +680,12 @@ class TestDiffWithAnOlderIR:
 
     @pytest.mark.parametrize(
         ("identity_type", "verdict"),
-        [("string", "FULL"), ("integer", "NONE"), ("uuid", "FULL")],
+        [("string", "FORWARD"), ("integer", "NONE"), ("uuid", "FORWARD")],
     )
     def test_the_avro_verdict_compares_the_types_in_the_two_schemas(
         self, identity_type, verdict
     ):
+        """The fact event's copy of the ``id`` loses the ``null`` branch it had in 0.18."""
         right = _ir(identity_type, Member)
         left = _as_0_18(right, Member, {"id": ADDED_ID})
         _fact_event_fields(left, Member)["id"]["type"] = "String"
@@ -706,9 +695,13 @@ class TestDiffWithAnOlderIR:
 
         assert not report.breaking_changes
         assert report.avro_verdict == verdict
-        expected = {fqn(Member): "NONE", fact_event: "NONE"}
         by_element = report.avro_verdicts_by_element()
-        assert by_element == (expected if verdict == "NONE" else {})
+        if identity_type == "integer":
+            assert by_element == {fqn(Member): "NONE", fact_event: "NONE"}
+        else:
+            assert by_element == {fact_event: "FORWARD"}
+            (change,) = report.avro_type_changes
+            assert '["null", "string"]' in change.message
 
     def test_the_avro_verdict_of_a_projection_with_an_added_integer_id(self):
         right = _ir("integer", CustomerView)

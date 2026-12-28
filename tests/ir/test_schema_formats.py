@@ -4,6 +4,7 @@ import io
 import json
 import re
 import uuid
+from decimal import Decimal
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -13,14 +14,25 @@ from typer.testing import CliRunner
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
-from protean.fields import DateTime, Float, HasMany, Identifier, Integer, String
+from protean.fields import (
+    DateTime,
+    Float,
+    HasMany,
+    Identifier,
+    Integer,
+    Reference,
+    String,
+    field,
+)
 from protean.fields import ValueObject as ValueObjectField
+from protean.ir.generators import avro
 from protean.ir.generators.avro import (
     generate_avro_schema,
     generate_avro_schemas,
     has_emittable_default,
 )
 from protean.ir.generators.protobuf import generate_proto_schema, generate_proto_schemas
+from protean.ir.generators.schema import generate_schemas
 from protean.ir.generators.schema_writer import (
     _relative_schema_path,
     write_all_schemas,
@@ -69,17 +81,19 @@ class TestAvroMapping:
         assert types["day"] == {"type": "int", "logicalType": "date"}
 
     @pytest.mark.parametrize(
-        "spec",
-        [_f("String"), _f("String", default="pending")],
-        ids=["no-default", "non-null-default"],
+        "extra",
+        [{}, {"default": None}, {"default": "<callable>"}],
+        ids=["no-default", "none-default", "callable-default"],
     )
-    def test_optional_is_null_first_union_defaulting_to_null(self, spec):
-        # Avro requires a union default to match the first branch, which is null.
-        # A non-null IR default must stay off a null-first union.
-        schema = generate_avro_schema(_elem("E", {"note": spec}))
-        note = next(f for f in schema["fields"] if f["name"] == "note")
-        assert note["type"] == ["null", "string"]
-        assert note["default"] is None
+    def test_nullable_with_no_static_default_is_null_first_and_defaults_to_null(
+        self, extra
+    ):
+        schema = generate_avro_schema(
+            _elem("E", {"note": _f("String", nullable=True, **extra)})
+        )
+        assert schema["fields"] == [
+            {"name": "note", "type": ["null", "string"], "default": None}
+        ]
 
     def test_required_field_has_no_union(self):
         schema = generate_avro_schema(_elem("E", {"name": _f("String", required=True)}))
@@ -299,8 +313,8 @@ class TestProtobufMapping:
                     "E",
                     {
                         "aaa": _f("String", required=True),
-                        "bbb": _f("Integer"),
-                        "ccc": _f("DateTime"),
+                        "bbb": _f("Integer", nullable=True),
+                        "ccc": _f("DateTime", nullable=True),
                     },
                 )
             )
@@ -319,7 +333,9 @@ class TestProtobufMapping:
         assert "  repeated string tags = 1;" in proto
 
     def test_field_numbers_follow_sorted_name_order(self):
-        element = _elem("E", {"z": _f("String"), "a": _f("Integer", required=True)})
+        element = _elem(
+            "E", {"z": _f("String", nullable=True), "a": _f("Integer", required=True)}
+        )
         with pytest.warns(RemovedInProtean021Warning):
             proto = generate_proto_schema(element)
         assert "  int64 a = 1;" in proto
@@ -343,9 +359,9 @@ class TestProtobufMapping:
             after = generate_proto_schema(
                 _elem("E", {"a": _f("String"), "b": _f("String"), "c": _f("String")})
             )
-        assert "  optional string b = 1;" in before
-        assert "  optional string a = 1;" in after
-        assert "  optional string b = 2;" in after
+        assert "  string b = 1;" in before
+        assert "  string a = 1;" in after
+        assert "  string b = 2;" in after
 
 
 class OrderWithOrderId(Aggregate):
@@ -409,8 +425,8 @@ class TestAvroComplexFields:
         order = _elem(
             "Order",
             {
-                "total": {"kind": "value_object", "type": "VO", "target": "app.Money"},
-                "fee": {"kind": "has_one", "type": "VO", "target": "app.Money"},
+                "total": _vo_field("app.Money"),
+                "fee": _vo_field("app.Money", kind="has_one"),
             },
         )
         schema = generate_avro_schema(
@@ -441,16 +457,8 @@ class TestAvroComplexFields:
             "name": "Order",
             "fqn": "sales.ordering.Order",
             "fields": {
-                "total": {
-                    "kind": "value_object",
-                    "type": "VO",
-                    "target": "shared.kernel.Money",
-                },
-                "fee": {
-                    "kind": "value_object",
-                    "type": "VO",
-                    "target": "shared.kernel.Money",
-                },
+                "total": _vo_field("shared.kernel.Money"),
+                "fee": _vo_field("shared.kernel.Money"),
             },
         }
         schema = generate_avro_schema(
@@ -492,17 +500,13 @@ class TestAvroComplexFields:
                 "E",
                 {
                     "meta": {"kind": "standard", "type": "Dict", "required": True},
-                    "owner": {
-                        "kind": "reference",
-                        "type": "Reference",
-                        "required": True,
-                    },
+                    "owner": {"kind": "reference", "type": "Reference"},
                 },
             )
         )
         types = {f["name"]: f["type"] for f in schema["fields"]}
         assert types["meta"] == {"type": "map", "values": "string"}
-        assert types["owner"] == "string"
+        assert types["owner"] == ["null", "string"]
 
     @pytest.mark.parametrize(
         ("container", "avro_container", "item_key"),
@@ -543,9 +547,7 @@ class TestAvroComplexFields:
         assert entries["type"] == {"type": avro_container, item_key: avro_type}
 
     def test_unresolvable_target_falls_back_to_map(self):
-        schema = generate_avro_schema(
-            _elem("E", {"x": {"kind": "value_object", "type": "VO", "target": ""}})
-        )
+        schema = generate_avro_schema(_elem("E", {"x": _vo_field("")}))
         x = next(f for f in schema["fields"] if f["name"] == "x")
         assert x["type"] == ["null", {"type": "map", "values": "string"}]
 
@@ -802,7 +804,10 @@ class TestProtobufComplexFields:
             "element_type": "VALUE_OBJECT",
             "name": "Currency",
             "fqn": "app.Currency",
-            "fields": {"code": _f("String", required=True), "at": _f("DateTime")},
+            "fields": {
+                "code": _f("String", required=True),
+                "at": _f("DateTime", nullable=True),
+            },
         }
         money = {
             "element_type": "VALUE_OBJECT",
@@ -810,11 +815,7 @@ class TestProtobufComplexFields:
             "fqn": "app.Money",
             "fields": {
                 "amount": _f("Float", required=True),
-                "currency": {
-                    "kind": "value_object",
-                    "type": "VO",
-                    "target": "app.Currency",
-                },
+                "currency": _vo_field("app.Currency"),
             },
         }
         # Order reaches Currency directly and through Money, so the generator
@@ -822,9 +823,9 @@ class TestProtobufComplexFields:
         order = _elem(
             "Order",
             {
-                "total": {"kind": "value_object", "type": "VO", "target": "app.Money"},
+                "total": _vo_field("app.Money"),
                 "fees": {"kind": "has_many", "type": "VO", "target": "app.Money"},
-                "cur": {"kind": "value_object", "type": "VO", "target": "app.Currency"},
+                "cur": _vo_field("app.Currency"),
             },
         )
         with pytest.warns(RemovedInProtean021Warning):
@@ -1023,7 +1024,7 @@ def _assert_type_resolves(
 
 
 def _vo_field(target: str, kind: str = "value_object") -> dict[str, Any]:
-    return {"kind": kind, "type": "VO", "target": target}
+    return {"kind": kind, "type": "VO", "target": target, "nullable": True}
 
 
 # The class is at module level, so its fqn and proto package are a plain dotted
@@ -1310,7 +1311,7 @@ class TestProtobufSchemaTree:
             "  optional Money total = 2;\n"
             "\n"
             "  message Money {\n"
-            "    optional double amount = 1;\n"
+            "    double amount = 1;\n"
             "  }\n"
             "}\n"
         )
@@ -1581,3 +1582,639 @@ class TestRelativeSchemaPath:
         assert _relative_schema_path("app.Loose", loose, {}, "avsc") == (
             PurePosixPath("Loose/events/Loose.v1.avsc")
         )
+
+
+EPOCH_DAY = datetime.date(1970, 1, 1)
+
+
+class Meter(Aggregate):
+    count: int = 0
+    named: str = "x"
+    off: bool = False
+    odd: str | None = "a"
+    opt: str | None = None
+    tags: list[str] = field(default_factory=list)
+    readings = HasMany("MeterReading")
+
+
+class MeterReading(Entity, part_of=Meter):
+    value: float
+    meter = Reference(Meter)
+
+
+class MeterRead(Event, part_of=Meter):
+    before_epoch: datetime.date = datetime.date(1969, 12, 31)
+    day: datetime.date = datetime.date(2020, 1, 1)
+    day_or_none: datetime.date | None = datetime.date(2020, 1, 1)
+    naive: datetime.datetime = datetime.datetime(2020, 1, 1, 10)
+    offset = DateTime(default="2020-01-01T10:00:00+05:00")
+    old: datetime.datetime | None = datetime.datetime(1960, 1, 1, 0, 0, 0, 500000)
+    text_number = Integer(default="7")
+
+
+class TestNullBranchOfABuiltDomain:
+    """Only a field that accepts ``None``, or a reference, gets a null branch."""
+
+    @pytest.fixture
+    def ir(self, test_domain):
+        for cls in (Meter, MeterReading, MeterRead):
+            test_domain.register(cls)
+        test_domain.init(traverse=False)
+        return test_domain.to_ir()
+
+    @staticmethod
+    def _avro_fields(ir, cls) -> dict[str, dict[str, Any]]:
+        return {f["name"]: f for f in generate_avro_schemas(ir)[fqn(cls)]["fields"]}
+
+    @pytest.mark.parametrize(
+        ("name", "expected"),
+        [
+            ("count", {"type": "long", "default": 0}),
+            ("named", {"type": "string", "default": "x"}),
+            ("off", {"type": "boolean", "default": False}),
+            ("odd", {"type": ["string", "null"], "default": "a"}),
+            ("opt", {"type": ["null", "string"], "default": None}),
+            ("tags", {"type": {"type": "array", "items": "string"}}),
+        ],
+    )
+    def test_avro(self, ir, name, expected):
+        assert self._avro_fields(ir, Meter)[name] == {"name": name, **expected}
+
+    def test_avro_has_many_has_no_null_branch_and_no_default(self, ir):
+        readings = self._avro_fields(ir, Meter)["readings"]
+
+        assert set(readings) == {"name", "type"}
+        assert readings["type"]["type"] == "array"
+
+    def test_avro_reference_keeps_its_null_branch(self, ir):
+        expected = {"name": "meter", "type": ["null", "string"], "default": None}
+        nested = self._avro_fields(ir, Meter)["readings"]["type"]["items"]
+
+        assert self._avro_fields(ir, MeterReading)["meter"] == expected
+        assert expected in nested["fields"]
+
+    def test_protobuf(self, ir, tmp_path):
+        write_schemas(ir, tmp_path, fmt="protobuf")
+        (meter,) = tmp_path.rglob("Meter.v1.proto")
+        (reading,) = tmp_path.rglob("MeterReading.v1.proto")
+        fields = {
+            line.split(" = ")[0].strip()
+            for line in (meter.read_text("utf-8") + reading.read_text("utf-8")).split(
+                "\n"
+            )
+            if " = " in line
+        }
+
+        assert {
+            "int64 count",
+            "string named",
+            "bool off",
+            "optional string odd",
+            "optional string opt",
+            "repeated string tags",
+            "optional string meter",
+        } <= fields
+
+    @pytest.mark.parametrize(
+        ("name", "avro_default", "value"),
+        [
+            ("before_epoch", -1, datetime.date(1969, 12, 31)),
+            ("day", 18262, datetime.date(2020, 1, 1)),
+            ("day_or_none", 18262, datetime.date(2020, 1, 1)),
+            (
+                "naive",
+                "2020-01-01T10:00:00+00:00",
+                datetime.datetime(2020, 1, 1, 10, tzinfo=datetime.UTC),
+            ),
+            (
+                "offset",
+                "2020-01-01T05:00:00+00:00",
+                datetime.datetime(2020, 1, 1, 5, tzinfo=datetime.UTC),
+            ),
+            (
+                "old",
+                "1960-01-01T00:00:00.500000+00:00",
+                datetime.datetime(1960, 1, 1, 0, 0, 0, 500000, tzinfo=datetime.UTC),
+            ),
+            ("text_number", 7, 7),
+        ],
+    )
+    def test_a_reader_fills_an_absent_field_with_the_declared_default(
+        self, ir, name, avro_default, value
+    ):
+        fastavro = pytest.importorskip("fastavro")
+        schema = generate_avro_schemas(ir)[fqn(MeterRead)]
+        entry = next(f for f in schema["fields"] if f["name"] == name)
+        assert entry["default"] == avro_default
+
+        writer = fastavro.parse_schema({**schema, "fields": []})
+        reader = fastavro.parse_schema(schema)
+        buffer = io.BytesIO()
+        fastavro.schemaless_writer(buffer, writer, {})
+        buffer.seek(0)
+        read = fastavro.schemaless_reader(buffer, writer, reader)[name]
+
+        # fastavro returns a default as the schema holds it, before the logical type.
+        if isinstance(value, datetime.datetime):
+            read = datetime.datetime.fromisoformat(read)
+        elif isinstance(value, datetime.date):
+            read = EPOCH_DAY + datetime.timedelta(days=read)
+        assert read == value
+
+
+MONEY = {
+    "element_type": "VALUE_OBJECT",
+    "name": "Money",
+    "fqn": "app.Money",
+    "fields": {
+        "amount": _f("Decimal", precision=10, scale=2),
+        "currency": _f("String", nullable=True, default="USD"),
+        "note": _f("String", nullable=True),
+        "on": _f("Date"),
+    },
+}
+FEE = {"amount": "1.50", "currency": "EUR", "note": None, "on": "2020-01-01"}
+AVRO_FEE = {"amount": "\x00\x96", "currency": "EUR", "note": None, "on": 18262}
+
+
+def _list_of(content_type: str, *items: Any) -> dict[str, Any]:
+    return _f("List", content_type=content_type, default=list(items))
+
+
+def _dict_of(content_type: str, **items: Any) -> dict[str, Any]:
+    return _f("Dict", content_type=content_type, default=items)
+
+
+def _money(default: Any, kind: str = "value_object") -> dict[str, Any]:
+    return {"kind": kind, "target": "app.Money", "default": default}
+
+
+class TestAvroDefault:
+    """The type and the default of each kind of field, from a v0.5.0 element."""
+
+    @staticmethod
+    def _entry(spec: dict[str, Any]) -> dict[str, Any]:
+        index = {"app.Money": MONEY}
+        element = _elem("E", {"f": spec})
+        (entry,) = generate_avro_schema(element, all_elements=index)["fields"]
+        del entry["name"]
+        # The compatibility check reads this function, so it must match the schema.
+        assert has_emittable_default(spec, index) is ("default" in entry)
+        return entry
+
+    @pytest.mark.parametrize(
+        ("spec", "avro_type", "default"),
+        [
+            (_f("Integer", default=0), "long", 0),
+            (_f("Boolean", default=False), "boolean", False),
+            (_f("String", default=""), "string", ""),
+            (_f("Float", default="1.5"), "double", 1.5),
+            (_f("Decimal", default="1.5"), "string", "1.5"),
+            (_f("DateTime", default=0), "string", "1970-01-01T00:00:00+00:00"),
+            (
+                _f("DateTime", default="1969-12-31T23:59:59.9995Z"),
+                "string",
+                "1969-12-31T23:59:59.999500+00:00",
+            ),
+            (
+                _f("DateTime", default="1970-01-01T00:00:00+00:00:01"),
+                "string",
+                "1969-12-31T23:59:59+00:00",
+            ),
+            (_f("Integer", default=-(2**63)), "long", -(2**63)),
+            (_f("String", default=5), "string", "5"),
+        ],
+    )
+    def test_a_static_default_is_written(self, spec, avro_type, default):
+        refuses, accepts = self._entry(spec), self._entry({**spec, "nullable": True})
+
+        assert refuses == {"type": avro_type, "default": default}
+        assert accepts == {"type": [avro_type, "null"], "default": default}
+
+    @pytest.mark.parametrize(
+        "spec",
+        [
+            _f("String"),
+            _f("String", default=None),
+            _f("String", default="<callable>"),
+            _f("String", default=5.5),
+            _f("String", default=True),
+            _f("Decimal", precision=5, scale=1, default="1.25"),
+            _f("Integer", default=2**63),
+            _f("Integer", default=-(2**63) - 1),
+            _f("Float", default=float("inf")),
+            _f("Date", default="soon"),
+            _f("DateTime", default="soon"),
+        ],
+        ids=[
+            "absent",
+            "none",
+            "callable",
+            "float-for-a-string",
+            "boolean-for-a-string",
+            "decimal-that-does-not-fit",
+            "integer-over-64-bits",
+            "integer-under-64-bits",
+            "infinity",
+            "date-that-does-not-parse",
+            "datetime-that-does-not-parse",
+        ],
+    )
+    def test_a_default_the_type_cannot_hold_is_left_out(self, spec):
+        refuses, accepts = self._entry(spec), self._entry({**spec, "nullable": True})
+
+        assert "default" not in refuses
+        assert accepts == {"type": ["null", refuses["type"]], "default": None}
+
+    @pytest.mark.parametrize(
+        ("spec", "default"),
+        [
+            (_list_of("Date", "2020-01-01"), [18262]),
+            (_list_of("Integer", 1, 2), [1, 2]),
+            (_list_of("Decimal", "1.5"), ["1.5"]),
+            (_list_of("String"), []),
+            (_f("Set", content_type="String", default=["a"]), ["a"]),
+            (
+                _dict_of("DateTime", a="1970-01-01T00:00:01Z"),
+                {"a": "1970-01-01T00:00:01+00:00"},
+            ),
+            (_money(FEE), AVRO_FEE),
+            (_money([FEE], "value_object_list"), [AVRO_FEE]),
+            (_money([FEE], "value_object_set"), [AVRO_FEE]),
+            (_money({"a": FEE}, "value_object_dict"), {"a": AVRO_FEE}),
+        ],
+    )
+    def test_a_nested_default_takes_the_inner_avro_types(self, spec, default):
+        refuses, accepts = self._entry(spec), self._entry({**spec, "nullable": True})
+
+        assert refuses["default"] == accepts["default"] == default
+        assert accepts["type"] == [refuses["type"], "null"]
+
+    @pytest.mark.parametrize(
+        "spec",
+        [
+            _list_of("Date", "2020-01-01", "soon"),
+            _list_of("String", 1),
+            _list_of("Decimal", None),
+            _f("List", content_type="String", default="ab"),
+            _f("Dict", default={"a": 1}),
+            _f("Dict", default=["a"]),
+            _f("Dict", content_type="String", default={1: "a"}),
+            _money("1.50"),
+            _money({**FEE, "amount": "1.505"}),
+            _money({**FEE, "note": "late"}),
+            _money({**FEE, "currency": None}),
+            _money({**FEE, "on": None}),
+            _money([FEE, {}], "value_object_list"),
+            _money(FEE, "value_object_list"),
+            _money([FEE], "value_object_dict"),
+            {**_money(FEE), "target": "app.Unknown"},
+        ],
+        ids=[
+            "one-item-that-does-not-parse",
+            "number-in-a-list-of-strings",
+            "none-in-a-list",
+            "text-for-a-list",
+            "number-in-an-untyped-dict",
+            "list-for-a-dict",
+            "number-for-a-key",
+            "text-for-a-value-object",
+            "inner-decimal-that-does-not-fit",
+            "text-in-a-null-first-union",
+            "none-in-a-null-last-union",
+            "none-in-a-field-that-refuses-it",
+            "one-value-object-with-no-values",
+            "value-object-for-a-list",
+            "list-for-a-dict-of-value-objects",
+            "value-object-that-the-index-lacks",
+        ],
+    )
+    def test_a_nested_default_the_type_cannot_hold_is_left_out(self, spec):
+        refuses, accepts = self._entry(spec), self._entry({**spec, "nullable": True})
+
+        assert "default" not in refuses
+        assert accepts == {"type": ["null", refuses["type"]], "default": None}
+
+    @pytest.mark.parametrize(
+        "spec",
+        [
+            _list_of("Date", "2020-01-01"),
+            _f("Dict", default={"a": "x"}),
+            _money({**FEE, "amount": "0.65"}),
+        ],
+    )
+    def test_a_reader_can_write_back_a_nested_default(self, spec):
+        fastavro = pytest.importorskip("fastavro")
+        element = _elem("E", {"f": spec})
+        schema = generate_avro_schema(element, all_elements={"app.Money": MONEY})
+        writer = fastavro.parse_schema({**schema, "fields": []})
+        reader = fastavro.parse_schema(schema)
+        empty, written = io.BytesIO(), io.BytesIO()
+        fastavro.schemaless_writer(empty, writer, {})
+        empty.seek(0)
+
+        read = fastavro.schemaless_reader(empty, writer, reader)
+        # fastavro before 1.14 returns a ``bytes`` default as the schema's JSON
+        # text, which its writer refuses.
+        if "amount" in read["f"] and isinstance(read["f"]["amount"], str):
+            read["f"]["amount"] = read["f"]["amount"].encode("latin-1")
+        fastavro.schemaless_writer(written, reader, read)
+        written.seek(0)
+
+        expected = {
+            "List": [datetime.date(2020, 1, 1)],
+            "Dict": {"a": "x"},
+            "Money": {
+                "amount": Decimal("0.65"),
+                "currency": "EUR",
+                "note": None,
+                "on": datetime.date(2020, 1, 1),
+            },
+        }[spec.get("type", "Money")]
+        assert fastavro.schemaless_reader(written, reader) == {"f": expected}
+
+    @staticmethod
+    def _linked(target: str, default: Any, **attrs: Any) -> dict[str, Any]:
+        return {
+            "kind": "value_object",
+            "target": target,
+            "nullable": True,
+            "default": default,
+            **attrs,
+        }
+
+    @staticmethod
+    def _record_fields(index: dict[str, Any], fqn: str) -> dict[str, Any]:
+        """Return the fields of a record's schema, once fastavro parses it."""
+        fastavro = pytest.importorskip("fastavro")
+        schema = generate_avro_schema(index[fqn], all_elements=index)
+        fastavro.parse_schema(schema)
+        return {f["name"]: f for f in schema["fields"]}
+
+    @pytest.mark.parametrize(
+        ("kind", "default"),
+        [
+            ("value_object", {"child": None}),
+            ("value_object", {"child": {"child": None}}),
+            ("value_object_list", [{"child": None}]),
+            ("value_object_dict", {"a": {"child": None}}),
+        ],
+    )
+    def test_a_default_that_holds_its_own_field_falls_back_to_null(self, kind, default):
+        child = self._linked("app.Node", default, kind=kind)
+        index = {"app.Node": _elem("Node", {"child": child})}
+
+        entry = self._record_fields(index, "app.Node")["child"]
+
+        assert entry["type"][0] == "null"
+        assert entry["default"] is None
+        assert has_emittable_default(child, index) is True
+
+    @pytest.mark.parametrize(
+        ("kind", "default"),
+        [
+            ("value_object_list", [{"child": []}]),
+            ("value_object_dict", {"a": {"child": {}}}),
+        ],
+    )
+    def test_a_default_that_ends_in_an_empty_collection_is_kept(self, kind, default):
+        child = self._linked("app.Node", default, kind=kind)
+        index = {"app.Node": _elem("Node", {"child": child})}
+
+        entry = self._record_fields(index, "app.Node")["child"]
+
+        assert entry["type"][1] == "null"
+        assert entry["default"] == default
+
+    def test_a_self_reference_that_refuses_none_gets_no_default(self):
+        child = self._linked("app.Node", {"child": None}, nullable=False)
+        index = {"app.Node": _elem("Node", {"child": child})}
+
+        assert "default" not in self._record_fields(index, "app.Node")["child"]
+        assert has_emittable_default(child, index) is False
+
+    def test_defaults_that_need_each_other_fall_back_to_null(self):
+        # Each default holds a value for the other record's field. Entry from
+        # either record gives both fields the same order.
+        b = self._linked("app.B", {"a": {"b": None}})
+        a = self._linked("app.A", {"b": None})
+        index = {
+            "app.A": _elem("A", {"b": b}),
+            "app.B": _elem("B", {"a": a}),
+        }
+
+        for name, link in (("app.A", "b"), ("app.B", "a")):
+            entry = self._record_fields(index, name)[link]
+            assert entry["type"][0] == "null"
+            assert entry["default"] is None
+
+    def test_a_field_outside_the_cycle_keeps_its_default(self):
+        child = self._linked("app.Node", {"child": None})
+        index = {
+            "app.Node": _elem("Node", {"child": child}),
+            "app.Tree": _elem(
+                "Tree",
+                {"root": self._linked("app.Node", {"child": None})},
+            ),
+        }
+
+        root = self._record_fields(index, "app.Tree")["root"]
+
+        assert root["type"][1] == "null"
+        assert root["type"][0]["fields"][0]["type"] == ["null", "app.Node"]
+        assert root["default"] == {"child": None}
+
+    @pytest.mark.parametrize("cyclic_tail", [False, True])
+    def test_a_chain_of_nested_defaults_is_encoded_in_bounded_steps(
+        self, monkeypatch, cyclic_tail
+    ):
+        # Without reuse of finished defaults, each link doubles the encoding steps.
+        links = 18
+        tail = (
+            self._linked(f"app.L{links}", {"next": None})
+            if cyclic_tail
+            else _f("String", nullable=True)
+        )
+        index = {f"app.L{links}": _elem(f"L{links}", {"next": tail})}
+        default: dict[str, Any] = {"next": None}
+        for i in reversed(range(links)):
+            link = self._linked(f"app.L{i + 1}", default)
+            index[f"app.L{i}"] = _elem(f"L{i}", {"next": link})
+            default = {"next": default}
+        calls = []
+        encode = avro._record_default
+        monkeypatch.setattr(
+            avro, "_record_default", lambda *args: calls.append(1) or encode(*args)
+        )
+
+        first = index["app.L0"]["fields"]["next"]
+
+        assert has_emittable_default(first, index) is True
+        assert len(calls) <= links**2
+
+    def test_a_finished_default_still_counts_as_part_of_a_later_cycle(self):
+        # ``B.a`` and ``A.back`` need each other, so each has no default. ``Root``
+        # finishes ``B.a`` first. ``B.alt`` then needs ``A.back``, which has to see
+        # that cycle although ``B.a`` is finished.
+        a_back = self._linked("app.B", {"a": None, "alt": None})
+        b_a = self._linked("app.A", {"back": {"a": None, "alt": None}})
+        b_alt = self._linked("app.A", {"back": None})
+        index = {
+            "app.A": _elem("A", {"back": a_back}),
+            "app.B": _elem("B", {"a": b_a, "alt": b_alt}),
+            "app.Root": _elem(
+                "Root",
+                {"b": self._linked("app.B", {"a": None, "alt": {"back": None}})},
+            ),
+        }
+
+        root = self._record_fields(index, "app.Root")["b"]
+        members = {f["name"]: f for f in root["type"][0]["fields"]}
+
+        assert root["default"] == {"a": None, "alt": {"back": None}}
+        assert members["a"]["default"] is None
+        assert members["alt"]["default"] == {"back": None}
+
+    def test_an_identifier_default_is_the_text_the_domain_writes(self, test_domain):
+        class Ticket(Aggregate):
+            batch = Identifier(default=5)
+
+        test_domain.register(Ticket)
+        test_domain.init(traverse=False)
+        schema = generate_avro_schemas(test_domain.to_ir())[fqn(Ticket)]
+        batch = next(f for f in schema["fields"] if f["name"] == "batch")
+
+        assert batch["default"] == Ticket().to_dict()["batch"] == "5"
+
+    def test_a_required_nullable_field_gets_no_default(self):
+        spec = _f("String", required=True, nullable=True, default="a")
+
+        assert self._entry(spec) == {"type": ["null", "string"]}
+
+    def test_a_reference_defaults_to_null(self):
+        assert self._entry({"kind": "reference", "target": "app.Order"}) == {
+            "type": ["null", "string"],
+            "default": None,
+        }
+
+
+def _older_ir(ir_version: str | None) -> dict[str, Any]:
+    """Return an IR with no ``nullable`` key, as a version before v0.5.0 writes it."""
+    fields = {
+        "id": _f("String", identifier=True),
+        "name": _f("String", required=True),
+        "note": _f("String"),
+        "lines": {"kind": "has_many", "target": "app.Line"},
+        "owner": {"kind": "reference", "target": "app.Owner"},
+        "size": {"kind": "standard", "shared_type": "app.Size"},
+    }
+    ir = {
+        "shared_types": {"app.Size": {"name": "Size", "type": "Integer", "default": 0}},
+        "clusters": {
+            "app.Order": {
+                "aggregate": {
+                    "element_type": "AGGREGATE",
+                    "name": "Order",
+                    "fqn": "app.Order",
+                    "fields": fields,
+                },
+                "entities": {
+                    "app.Line": {
+                        "element_type": "ENTITY",
+                        "name": "Line",
+                        "fqn": "app.Line",
+                        "fields": {"sku": _f("String")},
+                    }
+                },
+            }
+        },
+        "projections": {},
+    }
+    return ir if ir_version is None else {"ir_version": ir_version, **ir}
+
+
+class TestNullBranchFromAnOlderIR:
+    """An IR older than v0.5.0 does not record which fields accept ``None``."""
+
+    @staticmethod
+    def _generate(ir: dict[str, Any], tmp_path: Path, fmt: str) -> Path:
+        ir_file = tmp_path / "ir.json"
+        ir_file.write_text(json.dumps(ir), encoding="utf-8")
+        args = ["schema", "generate", f"--ir={ir_file}", f"--output={tmp_path}"]
+        result = CliRunner().invoke(app, [*args, "--format", fmt])
+        assert result.exit_code == 0, result.output
+        return tmp_path / "schemas" / "Order"
+
+    @staticmethod
+    def _null_branches(folder: Path, fmt: str) -> dict[str, bool]:
+        """Return whether each field of the written Order schema has a null branch."""
+        ext = {"json": "json", "avro": "avsc", "protobuf": "proto"}[fmt]
+        text = (folder / "aggregates" / f"Order.v1.{ext}").read_text("utf-8")
+        if fmt == "json":
+            return {
+                name: "anyOf" in prop
+                for name, prop in json.loads(text)["properties"].items()
+            }
+        if fmt == "avro":
+            return {
+                f["name"]: isinstance(f["type"], list)
+                for f in json.loads(text)["fields"]
+            }
+        lines = re.findall(r"^  (optional )?.*?(\w+) = \d+;$", text, re.MULTILINE)
+        return {name: bool(label) for label, name in lines}
+
+    @pytest.mark.parametrize("ir_version", ["0.4.0", None])
+    @pytest.mark.parametrize("fmt", ["json", "avro", "protobuf", "all"])
+    def test_an_optional_field_gets_one(self, tmp_path, ir_version, fmt):
+        folder = self._generate(_older_ir(ir_version), tmp_path, fmt)
+
+        for each in ("json", "avro", "protobuf") if fmt == "all" else (fmt,):
+            assert self._null_branches(folder, each) == {
+                "id": False,
+                "lines": False,
+                "name": False,
+                "note": True,
+                "owner": True,
+                "size": True,
+            }
+
+    def test_a_recorded_false_stays(self):
+        ir = _older_ir("0.4.0")
+        fields = ir["clusters"]["app.Order"]["aggregate"]["fields"]
+        fields["note"]["nullable"] = False
+
+        assert generate_schemas(ir)["app.Order"]["properties"]["note"] == {
+            "type": "string"
+        }
+
+    @pytest.mark.parametrize("fmt", ["json", "avro", "protobuf"])
+    def test_a_v0_5_0_ir_with_no_nullable_key_gives_none(self, tmp_path, fmt):
+        folder = self._generate(_older_ir("0.5.0"), tmp_path, fmt)
+
+        assert self._null_branches(folder, fmt) == {
+            "id": False,
+            "lines": False,
+            "name": False,
+            "note": False,
+            "owner": True,
+            "size": False,
+        }
+
+    def test_the_whole_ir_functions_read_it_the_same_way(self):
+        ir = _older_ir("0.4.0")
+        before = json.dumps(ir)
+
+        order = generate_schemas(ir)["app.Order"]
+        avro = {f["name"]: f for f in generate_avro_schemas(ir)["app.Order"]["fields"]}
+        with pytest.warns(RemovedInProtean021Warning):
+            proto = generate_proto_schemas(ir)["app.Order"]
+
+        nullable_string = {"anyOf": [{"type": "string"}, {"type": "null"}]}
+        assert order["properties"]["note"] == nullable_string
+        assert order["$defs"]["app.Line"]["properties"]["sku"] == nullable_string
+        assert avro["note"]["type"] == ["null", "string"]
+        assert avro["size"] == {"name": "size", "type": ["long", "null"], "default": 0}
+        assert set(avro["lines"]) == {"name", "type"}
+        assert "  optional string note = " in proto
+        assert "  optional string sku = 1;" in proto
+        assert json.dumps(ir) == before

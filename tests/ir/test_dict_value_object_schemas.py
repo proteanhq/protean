@@ -185,22 +185,15 @@ class TestJsonSchema:
         _, index = flat
         schema = generate_element_schema(_element(index, Contact), all_elements=index)
         assert schema["properties"]["address_book"] == {
-            "anyOf": [
-                {
-                    "additionalProperties": {"$ref": f"#/$defs/{fqn(Address)}"},
-                    "type": "object",
-                },
-                {"type": "null"},
-            ]
+            "additionalProperties": {"$ref": f"#/$defs/{fqn(Address)}"},
+            "type": "object",
         }
         assert set(schema["$defs"][fqn(Address)]["properties"]) == {"street", "city"}
 
     def test_untyped_dict_stays_an_object(self, flat):
         _, index = flat
         schema = generate_element_schema(_element(index, Contact), all_elements=index)
-        assert schema["properties"]["tags"] == {
-            "anyOf": [{"type": "object"}, {"type": "null"}]
-        }
+        assert schema["properties"]["tags"] == {"type": "object"}
 
     def test_map_values_validate_against_the_value_object(self, flat):
         _, index = flat
@@ -232,10 +225,7 @@ class TestJsonSchema:
     def test_dict_of_a_non_value_object_stays_an_object(self, flat):
         _, index = flat
         schema = generate_element_schema(_element(index, Score), all_elements=index)
-        assert schema["properties"]["counts"]["anyOf"] == [
-            {"type": "object"},
-            {"type": "null"},
-        ]
+        assert schema["properties"]["counts"] == {"type": "object"}
         assert "$defs" not in schema
 
     def test_value_object_used_twice_has_one_def(self, flat):
@@ -243,7 +233,7 @@ class TestJsonSchema:
         schema = generate_element_schema(_element(index, Customer), all_elements=index)
         assert list(schema["$defs"]) == [fqn(Address)]
         props = schema["properties"]
-        assert props["address_book"]["anyOf"][0]["additionalProperties"] == {
+        assert props["address_book"]["additionalProperties"] == {
             "$ref": f"#/$defs/{fqn(Address)}"
         }
         assert props["shipping_address"]["anyOf"][0] == {
@@ -254,8 +244,12 @@ class TestJsonSchema:
 class TestAvro:
     def _field_type(self, schema, name):
         field = next(f for f in schema["fields"] if f["name"] == name)
-        assert field["type"][0] == "null"
-        return field["type"][1]
+        # A value object field accepts ``None``, and a dict field refuses it.
+        if isinstance(field["type"], list):
+            null, avro_type = field["type"]
+            assert null == "null"
+            return avro_type
+        return field["type"]
 
     def test_typed_dict_is_a_map_of_the_value_object_record(self, flat):
         _, index = flat
@@ -289,7 +283,7 @@ class TestAvro:
                 "home": {"street": "1 Home Road", "city": "Pune"},
                 "work": {"street": "2 Office Lane", "city": "Mumbai"},
             },
-            "tags": None,
+            "tags": {"vip": "yes"},
         }
         buffer = io.BytesIO()
         fastavro.writer(buffer, parsed, [record])
@@ -464,7 +458,7 @@ class TestProtobuf:
         text = generate_proto_schema(
             book, all_elements={"app.LedgerEntry": entry}, import_path=lambda _: None
         )
-        assert "  optional .app.Book.LedgerEntry entry = 1;" in text
+        assert "  .app.Book.LedgerEntry entry = 1;" in text
         assert "  message LedgerEntry {" in text
 
     def test_entry_named_self_reference_names_the_main_message(self):
@@ -475,7 +469,7 @@ class TestProtobuf:
             "fields": {"parent": {"kind": "value_object", "target": "app.LedgerEntry"}},
         }
         text = generate_proto_schema(entry, import_path=lambda _: None)
-        assert "  optional .app.LedgerEntry parent = 1;" in text
+        assert "  .app.LedgerEntry parent = 1;" in text
 
     def test_written_dict_only_value_object_has_its_own_file(self, flat, tmp_path):
         ir, _ = flat
@@ -1072,13 +1066,13 @@ class TestPriceBookReproduction:
         schemas = generate_avro_schemas(ir)
         for schema in schemas.values():
             fastavro.parse_schema(schema)
-        _, line_map = self._avro_field(schemas[fqn(OrderPlaced)], "lines")["type"]
+        line_map = self._avro_field(schemas[fqn(OrderPlaced)], "lines")["type"]
         assert [f["name"] for f in line_map["values"]["fields"]] == ["sku"]
         _, book = self._avro_field(schemas[fqn(Order)], "book")["type"]
         null, geo = self._avro_field(book, "geo")["type"]
         assert null == "null"
         assert (geo["name"], [f["name"] for f in geo["fields"]]) == ("Geo", ["lat"])
-        _, rate_map = self._avro_field(book, "rates")["type"]
+        rate_map = self._avro_field(book, "rates")["type"]
         assert [f["name"] for f in rate_map["values"]["fields"]] == ["code"]
 
     def test_protobuf_writes_each_value_object_message(self, ir):

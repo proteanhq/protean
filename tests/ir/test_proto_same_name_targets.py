@@ -36,15 +36,15 @@ def _vo(fqn: str, fields: dict[str, dict[str, Any]]) -> dict[str, Any]:
 
 
 def _ref(kind: str, target: str) -> dict[str, Any]:
-    return {"kind": kind, "type": "VO", "target": target}
+    return {"kind": kind, "type": "VO", "target": target, "nullable": True}
 
 
 def _string() -> dict[str, Any]:
-    return {"kind": "standard", "type": "String"}
+    return {"kind": "standard", "type": "String", "nullable": True}
 
 
 def _integer() -> dict[str, Any]:
-    return {"kind": "standard", "type": "Integer"}
+    return {"kind": "standard", "type": "Integer", "nullable": True}
 
 
 def _order(fields: dict[str, dict[str, Any]]) -> dict[str, Any]:

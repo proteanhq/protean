@@ -175,21 +175,15 @@ class TestFieldsWithNoNullableKey:
         assert has_emittable_default(field) is True
 
     @pytest.mark.parametrize("default", [{}, {"default": "a"}])
-    def test_an_optional_field_accepts_null(self, default):
+    def test_a_field_that_is_not_required_refuses_null(self, default):
         field = {**STRING, **default}
         schema = _json_schema(field)
 
         assert "required" not in schema
-        assert schema["properties"]["f"] == {
-            "anyOf": [{"type": "string"}, NULL],
-            **default,
-        }
-        assert _avro_field(field) == {
-            "name": "f",
-            "type": ["null", "string"],
-            "default": None,
-        }
-        assert _proto_line(field) == "optional string f = 1;"
+        assert schema["properties"]["f"] == {"type": "string", **default}
+        assert _avro_field(field) == {"name": "f", "type": "string", **default}
+        assert _proto_line(field) == "string f = 1;"
+        assert has_emittable_default(field) is bool(default)
 
 
 class Address(ValueObject):
@@ -365,6 +359,16 @@ def _report(old: dict[str, Any], new: dict[str, Any], *, older: str = "0.3.0"):
     return classify_changes(diff_ir(left, right), left, right)
 
 
+def _written_by_0_18(field: dict[str, Any]) -> dict[str, Any]:
+    """Return *field* in the form that generates the Avro schema 0.18 wrote for it.
+
+    That schema gave every optional field a ``null`` branch and the default ``null``.
+    """
+    if field.get("required") or field.get("identifier"):
+        return field
+    return {**field, "nullable": True, "default": None}
+
+
 def _fastavro_verdict(
     old: dict[str, Any], new: dict[str, Any], values: tuple[list[Any], list[Any]]
 ) -> str:
@@ -448,7 +452,8 @@ class TestAvroVerdictAgainstAnOlderIR:
         ]
         assert report.avro_verdict == verdict
         values = _values(not older), _values("nullable" in newer)
-        assert _fastavro_verdict(old, new, values) == verdict
+        written = {"f": _written_by_0_18(old["f"])}
+        assert _fastavro_verdict(written, new, values) == verdict
 
     @pytest.mark.parametrize("presence", ["identifier", "required"])
     def test_a_defaulted_field_that_starts_to_accept_none(self, presence):
@@ -483,7 +488,9 @@ class TestAvroVerdictAgainstAnOlderIR:
         (change,) = report.avro_type_changes
         assert """from '["null", "string"]' to 'string'""" in change.message
         assert report.avro_verdict == "FORWARD"
-        assert _fastavro_verdict(old, new, (_values(True), _values(False))) == "FORWARD"
+        written = {"f": _written_by_0_18(old["f"])}
+        values = _values(True), _values(False)
+        assert _fastavro_verdict(written, new, values) == "FORWARD"
 
     def test_a_renamed_defaulted_field_that_starts_to_accept_none(self):
         old = {"f": {**STRING, "identifier": True, "default": "a"}}

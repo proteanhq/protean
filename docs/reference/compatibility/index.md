@@ -15,7 +15,7 @@ Protean classifies changes to persisted domain elements using these rules:
 
 | Change | Classification |
 |--------|---------------|
-| Add optional field (or with default) | Safe, unless it moves an event's Protobuf field number (see the `field_number_changed` row) |
+| Add optional field (or with default) | Safe, unless it moves an event's Protobuf field number (see the `field_number_changed` row). The Avro verdict is not `BACKWARD` when the field's [Avro schema has no default](../cli/schema.md#optional-fields), unless an upcaster covers the version bump of its event. |
 | Add a `timestamp()` or `auto()` field to a [saved element](#stored-names) | Safe (`optional_field_added`). A load raises `ValidationError` for each stored row with no value in the field, so [fill the column](../migration/v0-19.md#correct-the-stored-data) with a data migration. |
 | Add required field without default | **Breaking** |
 | Remove field from any persisted element | **Breaking** |
@@ -198,8 +198,8 @@ shape, the check reports no `None` change for it. So a `Decimal` field whose
 
 The Avro verdict is `BACKWARD` for `field_made_nullable` and `FORWARD` for
 `field_made_non_nullable`. When `renamed_from` also renames the field, the verdict
-for `field_made_non_nullable` is `NONE` if the old field was required and had no
-default in its Avro schema.
+for `field_made_non_nullable` is `NONE` if the old field had no default in its Avro
+schema.
 
 ### Field checks, validators and invariants
 
@@ -330,6 +330,9 @@ applies these rules:
   default the same way, as `required`. The check reads both as refusing `None`. So
   an unchanged <code>note: str &#124; None</code> reports a safe
   `field_made_nullable`.
+- Protean 0.18 recorded no default for a field with a `default_factory`. So an
+  unchanged field of that kind can report a breaking `field_made_non_nullable`, as
+  `tags: list[str] = field(default_factory=list)` does. Regenerate the baseline to clear the entry.
 - The older IR does not show whether these accept `None`: a field with a default,
   a list of value objects that it does not mark as `required`, and the items of
   every collection. The check reports no `None` change for them.
@@ -360,14 +363,20 @@ applies these rules:
   the two forms differ, an unchanged field reports a breaking
   `field_check_tightened`. This happens, for example, on an `Integer`, `Float`,
   `Boolean` or `DateTime` field. Regenerate the baseline to clear the entry.
+- An older schema gave every field that is neither required nor an identifier a `null`
+  branch and the default `null` in Avro. A newer schema gives a `null` branch only to
+  a field that accepts `None` and to a `Reference` field. So an unchanged field such
+  as `count: int = 0`, and an unchanged `HasMany` field, give the Avro verdict
+  `FORWARD`. Neither is breaking.
 - The check compares no validators. It reports an added or removed invariant by
   its name, and does not report a changed one.
 
 When only the right IR is older than v0.5.0, the check compares no stored names,
 no table names, no `None` changes and no validators. It compares each type as
 recorded, so an unchanged field that the older IR records as `Auto`, `Text`,
-`Status` or `Identifier` reports a breaking `field_type_changed`. Pass the older
-IR as the left one.
+`Status` or `Identifier` reports a breaking `field_type_changed`. The Avro verdict
+still counts each field whose `null` branch differs between the two generated schemas.
+Pass the older IR as the left one.
 
 ### Decimal precision and scale
 
@@ -560,10 +569,12 @@ The checker understands three evolution mechanisms:
   old→new version path, the schema-transformation changes that make up that
   bump, field removals, type changes, fields that stop accepting `None`,
   stricter field checks, added or changed validators, required-field additions,
-  and the `__type__` version-string change, are downgraded from breaking to safe, each citing the
-  mitigating upcaster. Two cases stay breaking: an unrelated change made in the
-  same bump (for example a public→internal visibility flip), and a version bump
-  with an upcaster *gap* (a prior version with no path to the new one).
+  and the `__type__` version-string change, are downgraded from breaking to
+  safe, each citing the mitigating upcaster. An added field that is safe but has
+  no Avro default also cites it, and the upcaster makes adding that field
+  `BACKWARD`. Two cases stay breaking: an unrelated change made in the same bump
+  (for example a public→internal visibility flip), and a version bump with an
+  upcaster *gap* (a prior version with no path to the new one).
 
 ---
 

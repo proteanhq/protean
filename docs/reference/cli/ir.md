@@ -204,22 +204,25 @@ generate --format avro` emits:
 | `FULL` | Both `BACKWARD` and `FORWARD` |
 | `NONE` | Neither |
 
-Adding an optional field (or a required field whose Avro schema has a default) is
-`FULL`; adding a required field whose Avro schema has no default is not
-`BACKWARD`, and removing one is not `FORWARD`; a type change is `NONE`. A declared
-rename with no other change to the field is `BACKWARD` (the emitted schema carries
-Avro `aliases`), or `FULL` when the old field was optional or had a default in its
-Avro schema. A declared rename of a field that also stops accepting `None` is
-`FORWARD` when the old field was optional, and `NONE` when it was required.
-Visibility flips, moved Protobuf field numbers
-(`field_number_changed`), field checks, validators and invariants do not change
-Avro bytes, so the verdict ignores them. A public-to-internal flip, a
-moved field number, a stricter field check or an added invariant can still be
-breaking. The [compatibility reference](../compatibility/index.md) lists the
-elements each rule covers and the changes an upcaster makes safe. So the verdict
-can read `FULL` while the command exits 1. A
-changed stored name (`stored_name_changed`) lowers the verdict only when the
-field is also renamed, so it can leave the verdict `FULL` too.
+Adding or removing a field that has a default in its Avro schema is `FULL`. Adding a
+field that has none is not `BACKWARD`, unless an upcaster covers the version bump of its
+event. Removing one is not `FORWARD`, unless the left IR is older than schema v0.5.0 and
+the field is neither required nor an identifier. 0.18 gave that field the default
+`null`. These fields have none when they refuse `None`: a required field with no
+default, a `HasMany` field, an `auto()` or `timestamp()` field, and a field with a
+`default_factory` or a callable default. The [Avro types and
+defaults](schema.md#optional-fields) table lists each case. A type change is `NONE`. A
+declared rename with no other change to the field is `BACKWARD` (the emitted schema
+carries Avro `aliases`), or `FULL` when the old field had a default in its Avro schema.
+A declared rename of a field that also stops accepting `None` is `FORWARD` when the old
+field had a default in its Avro schema, and `NONE` when it had none. Visibility flips,
+moved Protobuf field numbers (`field_number_changed`), field checks, validators and
+invariants do not change Avro bytes, so the verdict ignores them. A public-to-internal
+flip, a moved field number, a stricter field check or an added invariant can still be
+breaking. The [compatibility reference](../compatibility/index.md) lists the elements
+each rule covers and the changes an upcaster makes safe. So the verdict can read `FULL`
+while the command exits 1. A changed stored name (`stored_name_changed`) lowers the
+verdict only when the field is also renamed, so it can leave the verdict `FULL` too.
 
 Against an IR older than schema v0.5.0, the verdict compares the Avro type that
 each side's schema holds. On a domain whose `identity_type` is `integer`, 0.18
@@ -230,7 +233,15 @@ wrote its values as `string`. An unchanged `datetime` or `list[datetime]` field
 also gives `NONE`, because 0.18 wrote each `datetime` there as a `long`. An
 `Auto(identifier=True, increment=True)` field that becomes an `int` identifier
 is a breaking `field_type_changed` with the verdict `FULL`, because both schemas
-hold a `long`.
+hold a `long`. 0.18 also gave every field that is
+neither required nor an identifier a `null` branch and the default `null`. So an
+unchanged `count: int = 0` or `HasMany` field, which has no `null` branch from 0.19,
+gives `FORWARD` and is listed in `avro_type_changes`.
+
+When only the right IR is older than v0.5.0, `protean schema generate --ir` gives a
+`null` branch to each field of that IR that is not required, is not an identifier and
+is not a `HasMany` field. So an unchanged `count: int = 0` gives `BACKWARD` and is
+listed in `avro_type_changes`.
 
 One rule is **Protean-specific**: an upcaster that covers the version bump
 makes an otherwise-incompatible change `BACKWARD`, because Protean rewrites old
@@ -245,7 +256,8 @@ case). In `--format json`, the `compatibility` block also carries
 per-subject), the full classified report, and `avro_type_changes`. When the left IR
 is older than schema v0.5.0 and the right IR is not, `avro_type_changes` lists each
 field whose Avro type or `null` branch changed in a way the classified report does
-not list. For any other pair of IRs, it is empty.
+not list. When only the right IR is older, it lists each field whose `null` branch
+changed. For any other pair of IRs, it is empty.
 The verdict covers the classified schema changes and `avro_type_changes`; it is
 informational. The exit code is still governed by
 `[compatibility] strictness` and the breaking-change classification.
