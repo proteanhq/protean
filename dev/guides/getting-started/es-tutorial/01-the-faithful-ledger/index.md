@@ -78,7 +78,7 @@ class Account(Aggregate, event_sourced=True):
 There is a lot happening here. Let's break it down:
 
 - **`event_sourced=True`** tells Protean this aggregate derives its state from events, not from a database row.
-- **`Account.open()`** is a class-level factory method. It calls `_create_new()` to create a blank aggregate with only an auto-generated identity, then calls `raise_()` to emit the creation event.
+- **`Account.open()`** is a class-level factory method. It calls `_create_new()` to create a blank aggregate, then calls `raise_()` to emit the creation event. The blank aggregate holds an auto-generated identity and the defaults of `balance` and `status`.
 - **`raise_()`** does two things for event-sourced aggregates: it records the event, and it immediately calls the matching `@apply` handler to mutate the aggregate's state.
 - **`@apply`** marks `on_account_opened` as the handler for `AccountOpened` events. This method is the **single source of truth** for how this event type changes the aggregate. It runs both during live operations (when `raise_()` is called) and during replay (when the aggregate is loaded from the event store).
 

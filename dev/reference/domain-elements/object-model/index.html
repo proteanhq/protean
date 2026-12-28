@@ -6648,13 +6648,14 @@ runs. The field checks run, with these exceptions:</p>
 <li><strong>Required value object that holds <code>None</code> after a load:</strong> On an aggregate or an
   entity, <code>to_dict()</code> leaves out the key, and the build raises <code>ValidationError</code>
   keyed by the field.</li>
-<li><strong>Field that no event has set:</strong> The replay of an event-sourced aggregate
-  ignores the default of a field. A <code>timestamp()</code> field that no event sets stays
-  unset in the new object. A list of child entities is empty, and the build raises
-  <code>ValidationError</code> keyed by the field when a
+<li><strong>Field that no event has set yet:</strong> An event-sourced aggregate from
+  <code>_create_new()</code> has no events. The new object holds its identifier. A
+  <code>timestamp()</code> field stays unset. A list of child entities is empty, and the build raises <code>ValidationError</code>
+  keyed by the field when a
   <a href="../../fields/association-fields/#options">check of the field</a> refuses an empty
-  list. Any other field holds <code>None</code>, and the build raises <code>ValidationError</code> keyed
-  by the field when the field does not accept <code>None</code>.</li>
+  list. A field with a constant default, or with a <code>list</code>, <code>set</code> or <code>dict</code> factory,
+  holds that value. Any other field holds <code>None</code>, and the build raises
+  <code>ValidationError</code> keyed by the field when the field does not accept <code>None</code>.</li>
 </ul>
 <p>Add the link to the dict, as in <code>{**order.to_dict(), "customer_id": "c-1"}</code>, to
 keep it. A repository load reads the link from the stored row.</p>

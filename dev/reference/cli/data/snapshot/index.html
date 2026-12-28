@@ -6435,19 +6435,23 @@ covers events and is newer than the rebuilt one.</p>
 <a href="../eventstore/#protean-eventstore-prune"><code>protean eventstore prune</code></a> has
 trimmed no longer holds its early events, so the command cannot rebuild its
 snapshot. For such a stream the command prints an error, keeps the existing
-snapshot and exits with an error.</p>
+snapshot and exits with an error. It does the same for an aggregate that
+<a href="../../../../guides/change-state/snapshots/#aggregates-that-fail-their-checks">fails its checks</a>
+after the last event. When an invariant raises an unexpected error, such as
+<code>TypeError</code>, the command ends with that error and its traceback.</p>
 <h3 id="all-instances-of-one-aggregate">All instances of one aggregate</h3>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--domain<span class="o">=</span>my_domain<span class="w"> </span>--aggregate<span class="o">=</span>User
 </code></pre></div>
 <p>Discovers all instances of the specified aggregate and creates a snapshot
-for each. The command skips each pruned stream, keeps its snapshot, logs a
-warning and leaves it out of the count.</p>
+for each. The command skips each pruned stream and each aggregate that fails its
+checks. It keeps the existing snapshot, logs a warning and leaves the aggregate out
+of the count.</p>
 <h3 id="all-event-sourced-aggregates">All event-sourced aggregates</h3>
 <div class="highlight"><pre><span></span><code>protean<span class="w"> </span>snapshot<span class="w"> </span>create<span class="w"> </span>--domain<span class="o">=</span>my_domain
 </code></pre></div>
 <p>Creates snapshots for the instances of each event-sourced aggregate
-registered in the domain. The command skips each stream that
-<code>protean eventstore prune</code> has trimmed, as it does for one aggregate.</p>
+registered in the domain. The command skips the same streams as it does for one
+aggregate.</p>
 <p><strong>Options</strong></p>
 <table>
 <thead>
@@ -6515,6 +6519,10 @@ Created 57 snapshot(s) across 2 aggregate(s).
 <tr>
 <td>No events for identifier</td>
 <td>Aborts with "does not exist"</td>
+</tr>
+<tr>
+<td>Rebuilt aggregate named by <code>--identifier</code> fails a field check or a <code>post</code> invariant</td>
+<td>Aborts with the failing fields and their messages</td>
 </tr>
 <tr>
 <td>No ES aggregates in domain</td>

@@ -2686,15 +2686,17 @@ Its <code>@apply</code> handlers add entities to that collection and remove them
   <code>HasMany</code>. It adds a child entity to the collection.</li>
 <li>During <strong>event replay</strong> (<code>from_events()</code>), the same <code>@apply</code> handler
   runs, rebuilding the entity collection from events.</li>
-<li>Protean generates each entity's identity within the aggregate automatically.</li>
+<li>Protean generates an identifier for each signatory, because the handler passes none.
+  Each replay generates a new one. To keep the same identifier, carry it on the event
+  and pass it to the entity in the handler.</li>
 </ul>
 <h2 id="the-rule">The Rule</h2>
 <p>In event-sourced aggregates, <strong>every state change happens through an event</strong>,
 including entity creation and removal. You never modify the <code>signatories</code>
 collection directly. You raise an event, and the <code>@apply</code> handler does the
 mutation.</p>
-<p>Because the <code>@apply</code> handler makes every change, replaying events produces the
-exact same entity collection every time.</p>
+<p>Because the <code>@apply</code> handler makes every change, each replay gives the same
+signatories, with the same names, roles and emails.</p>
 <h2 id="what-we-built">What We Built</h2>
 <ul>
 <li>An <strong>AuthorizedSignatory</strong> entity inside the Account aggregate.</li>

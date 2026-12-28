@@ -93,7 +93,7 @@ Notice the separation of concerns:
 - **Domain methods** (`deposit()`, `withdraw()`) contain **validation logic**. They check that the amount is positive and that funds are sufficient. If validation passes, they call `raise_()`.
 - **`@apply` handlers** contain **pure state mutations**. They update the balance. No validation, no side effects, just state changes.
 
-This separation is critical. During replay (when loading from the event store), only the `@apply` handlers run. The validation in `deposit()` and `withdraw()` does not re-execute. Those events already happened and were validated at the time. Replay trusts the event history.
+This separation is critical. A replay (when loading from the event store) calls the `@apply` handlers and never calls `deposit()` or `withdraw()`, so their validation does not run again. Those events already happened and were validated at the time. After the last event, Protean checks the aggregate's fields and `post` invariants once.
 
 ## Multiple Events, One Aggregate
 

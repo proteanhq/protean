@@ -5010,6 +5010,78 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#an-event-sourced-rebuild-checks-the-state-after-the-last-event" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An event-sourced rebuild checks the state after the last event
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="An event-sourced rebuild checks the state after the last event">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-is-affected_20" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is affected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#carry-the-field-on-the-creation-event" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Carry the field on the creation event
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fix-the-events-already-stored" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fix the events already stored
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rebuild-the-snapshots-written-by-018" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rebuild the snapshots written by 0.18
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-an-unset-valueobjectlist-as-none" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read an unset ValueObjectList as None
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8900,6 +8972,78 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#an-event-sourced-rebuild-checks-the-state-after-the-last-event" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        An event-sourced rebuild checks the state after the last event
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="An event-sourced rebuild checks the state after the last event">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#who-is-affected_20" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Who is affected
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#carry-the-field-on-the-creation-event" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Carry the field on the creation event
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fix-the-events-already-stored" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fix the events already stored
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#rebuild-the-snapshots-written-by-018" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rebuild the snapshots written by 0.18
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#read-an-unset-valueobjectlist-as-none" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Read an unset ValueObjectList as None
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#for-adapter-authors" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9071,6 +9215,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#a-unit-of-work-refuses-the-work-of-another-domain">A Unit of Work refuses the work of another domain</a></li>
 <li><a href="#a-load-checks-every-stored-value">A load checks every stored value</a></li>
 <li><a href="#a-child-with-via-stores-one-link-to-its-parent">A child with <code>via</code> stores one link to its parent</a></li>
+<li><a href="#an-event-sourced-rebuild-checks-the-state-after-the-last-event">An event-sourced rebuild checks the state after the last event</a></li>
 </ul>
 </li>
 <li><strong>Check the change tables.</strong> Each row under <a href="#changes">Changes</a> names what
@@ -11818,10 +11963,10 @@ that identifier:</p>
 aggregate, the identifier can still be the number.
 <a href="#an-event-sourced-aggregate-cannot-declare-a-unique-field">An event-sourced aggregate cannot declare a unique field</a>
 has the details.</p>
-<p><code>_create_new()</code> calls the <code>default_factory</code> of the identifier only, and leaves
-any other number <code>None</code>. In the factory method of an event-sourced aggregate,
-call the function yourself and put the number in the creation event. Set the
-field from the event in the <code>@apply</code> handler.</p>
+<p><code>_create_new()</code> calls a function such as <code>next_invoice_number</code> only for the
+identifier, and leaves any other number <code>None</code>. In the factory method of an
+event-sourced aggregate, call the function yourself and put the number in the
+creation event. Set the field from the event in the <code>@apply</code> handler.</p>
 <p>The function must return a number higher than every stored one. Read the number
 from a source every process shares, such as a database sequence.</p>
 <p>The identifier holds its value from construction. Code that tested for a <code>None</code>
@@ -14352,6 +14497,206 @@ field, and replays the aggregate from its events.</p>
 </code></pre></div>
 <p>See <a href="../../domain-elements/object-model/#rebuild-mode">rebuild mode</a> for the keys
 it takes.</p>
+<hr />
+<h2 id="an-event-sourced-rebuild-checks-the-state-after-the-last-event">An event-sourced rebuild checks the state after the last event</h2>
+<p>In 0.18, every field of an event-sourced aggregate started a rebuild with <code>None</code>.
+Now each field starts with one of these values:</p>
+<ul>
+<li><strong>Identifier:</strong> <code>None</code>, even when it has a constant default.</li>
+<li><strong>Field with a constant default:</strong> That default. A <code>ValueObjectList</code> field starts
+  with <code>None</code>, as in the constructor.</li>
+<li><strong>Field with <code>default_factory=list</code>, <code>set</code> or <code>dict</code>:</strong> An empty collection.</li>
+<li><strong>Any other field:</strong> <code>None</code>. Protean does not call its factory.</li>
+</ul>
+<p>After the last event, Protean runs every field check and every <code>post</code> invariant
+once, on the aggregate and its child entities. A field that refuses <code>None</code> and
+still holds <code>None</code> raises <code>ValidationError</code>:</p>
+<div class="highlight"><pre><span></span><code>{'placed_on': ['holds `None` after the last event, and the field does not accept `None`. The creation event must carry it, and its `@apply` method must set it']}
+</code></pre></div>
+<p><code>raise_()</code> refuses the same field at the first event of a new aggregate, with
+"after the first event" in the message. It then runs every field check and every <code>post</code>
+invariant on the state that the event gives a blank aggregate. When a check fails,
+Protean saves no event. Protean sets a <code>timestamp()</code> field from the event's time, so no
+event needs to carry it.</p>
+<h3 id="who-is-affected_20">Who is affected</h3>
+<ul>
+<li><strong>Unset required field:</strong> The creation event or its <code>@apply</code> method leaves out a
+  field that refuses <code>None</code>, or leaves out the identifier, even one with a constant
+  default.</li>
+<li><strong>Field filled by a factory:</strong> A field that refuses <code>None</code> takes its value from a
+  generator or from a <code>default_factory</code> other than <code>list</code>, <code>set</code> or <code>dict</code>, and no
+  <code>@apply</code> method sets it.</li>
+<li><strong>Stored state that breaks a rule:</strong> The state after the last event breaks a
+  <code>post</code> invariant or a field check.</li>
+<li><strong>Load at a past version:</strong> <code>at_version</code> and <code>as_of</code> check the state after the last
+  event they apply. A past state that breaks a rule raises, even when the latest
+  version passes.</li>
+<li><strong>Invariant that reads the clock:</strong> A <code>post</code> invariant such as "<code>until</code> is in the
+  future" passes on one day and fails on a later one, with no new event. Move the rule
+  to the method that raises the event, or to a <code>pre</code> invariant.</li>
+<li><strong>Event that clears a required link:</strong> An <code>@apply</code> method sets the link of a required
+  <code>Reference</code>, such as <code>customer_id</code>, to <code>None</code>. <code>raise_()</code> now raises
+  <code>ValidationError</code>, and so does a load of a stream that ends with the link cleared.
+  Make the <code>Reference</code> optional, or keep the link.</li>
+<li><strong>New field with a factory on a pruned stream:</strong> A stored snapshot lacks a field whose
+  factory is not <code>list</code>, <code>set</code> or <code>dict</code>. Protean discards the snapshot, and the load
+  raises <code>ObjectNotFoundError</code> because the early events are gone. Give the field a
+  constant default, or make it optional with no factory, and set its value from an event.</li>
+<li><strong>Test that gives incomplete events:</strong> <code>given(Order, event).process(command)</code> loads
+  the aggregate from the given events. It raises <code>ValidationError</code> when they leave a
+  required field unset or break a rule. Give events that carry every required field.</li>
+<li><strong>Value that only the constructor holds:</strong> The constructor gets a value that a <code>post</code>
+  invariant needs, and the creation event leaves the value out. <code>raise_()</code> raises the
+  invariant's error at the creation event. Carry the value on the event.</li>
+<li><strong>Default that fails its own field's check:</strong> A field such as
+  <code>Integer(default=0, min_value=1)</code> fails when the creation event does not set it.
+  Change the default, or carry the value on the creation event. The check reads the
+  default in the form <code>to_dict()</code> gives it, so <code>Dict(default=OrderedDict(a=1))</code> passes.</li>
+<li><strong>State that needs two events:</strong> An aggregate that is valid only after its second
+  event raises at the first one, inside an <code>atomic_change</code> block too. Carry the values
+  of both events on the creation event.</li>
+<li><strong>Handler that expects <code>None</code>:</strong> An <code>@apply</code> method treats <code>None</code> in a field with
+  a default as "not set yet".</li>
+<li><strong>Creation handler with a side effect:</strong> <code>raise_()</code> runs the first event's <code>@apply</code>
+  method twice when the aggregate already holds other values, such as an identifier
+  passed to its constructor. The first run is on a blank aggregate. Move a side effect,
+  such as a counter or a log line, out of the <code>@apply</code> method. An event enricher also
+  runs twice for an event that this method raises.</li>
+<li><strong>Creation handler that reads the identifier:</strong> The identifier reads as <code>None</code> in
+  the first event's <code>@apply</code> method until the method assigns it, as on a load. Read
+  the identifier from the event.</li>
+<li><strong>Creation event that sets a status:</strong> On an aggregate from <code>_create_new()</code>, the
+  status field starts with its default. A creation event that sets a state with no
+  transition from the default raises <code>ValidationError</code>. Add the transition to the map,
+  or remove the default and set the first state in the creation event.</li>
+<li><strong>Validator that reads other fields:</strong> A <code>@field_validator</code> runs on a default with
+  no other field in <code>info.data</code>, so its result can differ from the constructor's.
+  A load from a snapshot runs the validator with the other fields present, so it can
+  also differ from a full replay. Carry the value on the creation event.</li>
+<li><strong>Code that the final check cannot run:</strong> The final check builds a copy of the
+  aggregate from its <code>to_dict()</code> values and its links. A load and the creation event
+  raise when code of the class fails on that copy. The table lists the cases.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Code of the class</th>
+<th>Why the copy fails</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A <code>post</code> invariant that compares an optional field, such as <code>self.limit &lt; 0</code></td>
+<td>The field holds <code>None</code> and Python raises <code>TypeError</code></td>
+<td>Test for <code>None</code> first</td>
+</tr>
+<tr>
+<td>A child entity's <code>post</code> invariant that reads a field of <code>self._root</code></td>
+<td><code>_root</code> is <code>None</code> when the check runs, and Python raises <code>AttributeError</code></td>
+<td>Move the rule to an invariant of the aggregate</td>
+</tr>
+<tr>
+<td>A <code>post</code> invariant that reads <code>_version</code>, <code>_events</code> or a private attribute</td>
+<td>The copy holds no events and no private attributes</td>
+<td>Read declared fields only</td>
+</tr>
+<tr>
+<td>An <code>__init__</code> with named parameters</td>
+<td>The copy passes the stored fields by name, and Python raises <code>TypeError</code> for one the signature leaves out</td>
+<td>Accept <code>**kwargs</code> and pass them to <code>super().__init__()</code></td>
+</tr>
+<tr>
+<td>A <code>to_dict()</code> override that adds a key, or drops a required field or the identifier</td>
+<td>The copy refuses the added key or lacks the dropped field. A dropped <code>HasMany</code> or <code>HasOne</code> field passes</td>
+<td>Return the keys of <code>super().to_dict()</code></td>
+</tr>
+<tr>
+<td>A validator that refuses its own result</td>
+<td>The check runs the validator on the value it returned</td>
+<td>Accept the result as input</td>
+</tr>
+</tbody>
+</table>
+<p><a href="https://github.com/proteanhq/protean/issues/2569">Issue 2569</a> tracks a finding for
+the first two in <code>protean upgrade</code>, named <code>EVENT_SOURCED_FIELD_NOT_APPLIED</code>. It is
+planned to list each field that no <code>@apply</code> method sets.</p>
+<h3 id="carry-the-field-on-the-creation-event">Carry the field on the creation event</h3>
+<p>Before, the event left out <code>placed_on</code>, and a rebuilt order held <code>None</code> in it:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">placed_on</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">date</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">date</span><span class="o">.</span><span class="n">today</span><span class="p">)</span>
+    <span class="n">retries</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">3</span>
+
+    <span class="nd">@apply</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">placed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderPlaced</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">customer_name</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">customer_name</span>
+</code></pre></div>
+<p>After, the event carries <code>placed_on</code>, and the <code>@apply</code> method sets it and the
+identifier. No event needs to carry <code>retries</code>, because its default is a constant:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">datetime</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">apply</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">Identifier</span><span class="p">,</span> <span class="n">field</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Shop"</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">placed_on</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">date</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">placed_on</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">date</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="n">datetime</span><span class="o">.</span><span class="n">date</span><span class="o">.</span><span class="n">today</span><span class="p">)</span>
+    <span class="n">retries</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">3</span>
+
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">placed_on</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">date</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Order"</span><span class="p">:</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">()</span>
+        <span class="n">order</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+            <span class="n">OrderPlaced</span><span class="p">(</span>
+                <span class="n">order_id</span><span class="o">=</span><span class="n">order</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">customer_name</span><span class="o">=</span><span class="n">customer_name</span><span class="p">,</span> <span class="n">placed_on</span><span class="o">=</span><span class="n">placed_on</span>
+            <span class="p">)</span>
+        <span class="p">)</span>
+        <span class="k">return</span> <span class="n">order</span>
+
+    <span class="nd">@apply</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">placed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderPlaced</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">order_id</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">customer_name</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">customer_name</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">placed_on</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">placed_on</span>
+</code></pre></div>
+<h3 id="fix-the-events-already-stored">Fix the events already stored</h3>
+<p>A stored event does not hold the new field. Bump the event's <code>__version__</code> and
+register an <a href="../../../guides/consume-state/event-upcasting/#scenario-1-adding-a-new-required-field">upcaster</a>
+that adds the field to the older version. When a stored event carries the value
+and the <code>@apply</code> method leaves it out, change only the <code>@apply</code> method.</p>
+<p><code>protean snapshot create --aggregate=Order</code> replays every stored order. It logs a
+warning for each stream that fails the check, with the identifier and the fields.</p>
+<h3 id="rebuild-the-snapshots-written-by-018">Rebuild the snapshots written by 0.18</h3>
+<p>A snapshot now stores the link of each <code>Reference</code>, except a child entity's optional
+link to its parent. A snapshot written by 0.18 holds no links. A load from it gives
+<code>None</code> in an optional link, unless a later event sets it. Protean discards such a
+snapshot when the link is required, and replays the stream.</p>
+<p>A 0.18 snapshot also holds <code>None</code> in an optional field with a default, such as
+<code>limit: int | None = 10</code>, when no event set the field. A load from it gives <code>None</code>,
+and a replay of the events gives 10. When a later event's <code>@apply</code> method or an
+invariant needs the missing value, the load raises.</p>
+<p>Run <code>protean snapshot create --aggregate=Order</code> for each event-sourced aggregate
+that has an optional link or an optional field with a default. The new snapshots
+hold the values of a full replay.</p>
+<h3 id="read-an-unset-valueobjectlist-as-none">Read an unset <code>ValueObjectList</code> as <code>None</code></h3>
+<p><code>to_dict()</code> returns <code>None</code> for a <code>ValueObjectList</code> field that holds no value. In 0.18,
+it raised <code>TypeError</code>. Update code that catches the <code>TypeError</code>.</p>
 <hr />
 <h2 id="for-adapter-authors">For adapter authors</h2>
 <p>These changes affect a custom database provider, DAO, event store, broker or cache, and the adapter conformance tests.</p>

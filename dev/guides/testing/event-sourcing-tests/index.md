@@ -178,6 +178,8 @@ Dispatch a command through the domain's full processing pipeline. Seeds the even
 order = given(Order, order_created, order_confirmed).process(initiate_payment)
 ```
 
+The given events must leave the aggregate in a state that a load accepts. When they leave a required field unset or break a `post` invariant, `.process()` raises `ValidationError`.
+
 ## Multi-Command Chaining
 
 Call `.process()` multiple times to build up aggregate state through the real pipeline, no hand-crafted event fixtures needed:

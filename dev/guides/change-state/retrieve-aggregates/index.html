@@ -6491,6 +6491,8 @@ its kind:</p>
 <li>A list of child entities is empty, and <code>from_dict</code> raises <code>ValidationError</code> when
   a <a href="../../../reference/fields/association-fields/#options">check of the field</a>
   refuses an empty list.</li>
+<li>A field with a constant default holds that value, and a field with a <code>list</code>,
+  <code>set</code> or <code>dict</code> factory holds an empty collection.</li>
 <li>Any other field holds <code>None</code>, and <code>from_dict</code> raises <code>ValidationError</code> when the
   field does not accept <code>None</code>.</li>
 </ul>

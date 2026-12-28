@@ -5225,12 +5225,14 @@ creation event whose <code>@apply</code> handler populates the remaining state:<
 
     <span class="nd">@apply</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">when_placed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderPlaced</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">order_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">customer_name</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">customer_name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"PENDING"</span>
 </code></pre></div>
-<p>As a result, the creation event's <code>@apply</code> handler is the single source of
-truth for setting initial state. The same handler runs during both live
-creation and event replay. See the <a href="../../pathways/event-sourcing/">Event Sourcing
+<p>A blank aggregate holds each constant default and an empty collection for each
+<code>list</code>, <code>set</code> or <code>dict</code> factory. The creation event's <code>@apply</code> handler sets the
+identifier and every other initial value. The same handler runs during both live creation and event
+replay. See the <a href="../../pathways/event-sourcing/">Event Sourcing
 pathway</a> for a complete walkthrough.</p>
 <p>A <code>timestamp(on=...)</code> field on an event-sourced aggregate or its entities
 takes its value from the applied event's <code>headers.time</code>. Protean sets the

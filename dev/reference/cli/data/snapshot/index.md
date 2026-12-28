@@ -28,7 +28,7 @@ protean snapshot create --domain=my_domain --aggregate=User --identifier=abc-123
 
 Creates a snapshot for one specific aggregate instance. The snapshot is reconstructed from the full event stream regardless of whether a snapshot already exists (forced refresh). The `sql` event store [keeps a stored snapshot](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/#snapshots) that covers events and is newer than the rebuilt one.
 
-A stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has trimmed no longer holds its early events, so the command cannot rebuild its snapshot. For such a stream the command prints an error, keeps the existing snapshot and exits with an error.
+A stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has trimmed no longer holds its early events, so the command cannot rebuild its snapshot. For such a stream the command prints an error, keeps the existing snapshot and exits with an error. It does the same for an aggregate that [fails its checks](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#aggregates-that-fail-their-checks) after the last event. When an invariant raises an unexpected error, such as `TypeError`, the command ends with that error and its traceback.
 
 ### All instances of one aggregate
 
@@ -36,7 +36,7 @@ A stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/refere
 protean snapshot create --domain=my_domain --aggregate=User
 ```
 
-Discovers all instances of the specified aggregate and creates a snapshot for each. The command skips each pruned stream, keeps its snapshot, logs a warning and leaves it out of the count.
+Discovers all instances of the specified aggregate and creates a snapshot for each. The command skips each pruned stream and each aggregate that fails its checks. It keeps the existing snapshot, logs a warning and leaves the aggregate out of the count.
 
 ### All event-sourced aggregates
 
@@ -44,7 +44,7 @@ Discovers all instances of the specified aggregate and creates a snapshot for ea
 protean snapshot create --domain=my_domain
 ```
 
-Creates snapshots for the instances of each event-sourced aggregate registered in the domain. The command skips each stream that `protean eventstore prune` has trimmed, as it does for one aggregate.
+Creates snapshots for the instances of each event-sourced aggregate registered in the domain. The command skips the same streams as it does for one aggregate.
 
 **Options**
 
@@ -71,14 +71,15 @@ Created 57 snapshot(s) across 2 aggregate(s).
 
 ## Error Handling
 
-| Condition                            | Behavior                                     |
-| ------------------------------------ | -------------------------------------------- |
-| `--identifier` without `--aggregate` | Aborts with error message                    |
-| Invalid domain path                  | Aborts with "Error loading Protean domain"   |
-| Aggregate not found in registry      | Aborts with "not found in domain"            |
-| Non-event-sourced aggregate          | Aborts with "not an event-sourced aggregate" |
-| No events for identifier             | Aborts with "does not exist"                 |
-| No ES aggregates in domain           | Prints informational message                 |
+| Condition                                                                           | Behavior                                          |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `--identifier` without `--aggregate`                                                | Aborts with error message                         |
+| Invalid domain path                                                                 | Aborts with "Error loading Protean domain"        |
+| Aggregate not found in registry                                                     | Aborts with "not found in domain"                 |
+| Non-event-sourced aggregate                                                         | Aborts with "not an event-sourced aggregate"      |
+| No events for identifier                                                            | Aborts with "does not exist"                      |
+| Rebuilt aggregate named by `--identifier` fails a field check or a `post` invariant | Aborts with the failing fields and their messages |
+| No ES aggregates in domain                                                          | Prints informational message                      |
 
 ## Domain Discovery
 

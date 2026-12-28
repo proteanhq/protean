@@ -152,7 +152,7 @@ Invariants have important advantages over method-level checks:
 | Can be bypassed by new code paths | Always enforced, every time      |
 | Must be duplicated across methods | Defined once, applied everywhere |
 
-Neither kind of check runs during replay. When Protean rebuilds an aggregate from its stored events, it runs only the `@apply` handlers and skips invariants, because each stored event passed them when it was raised.
+Neither kind of check runs between two events of a replay. When Protean rebuilds an aggregate from its stored events, it runs the `@apply` handlers. After the last event, it runs every post-invariant once on the rebuilt state.
 
 Always Valid
 

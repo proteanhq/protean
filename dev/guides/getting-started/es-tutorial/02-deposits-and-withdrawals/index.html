@@ -2739,10 +2739,11 @@ corresponding <code>@apply</code> handlers:</p>
 <li><strong><code>@apply</code> handlers</strong> contain <strong>pure state mutations</strong>. They update
   the balance. No validation, no side effects, just state changes.</li>
 </ul>
-<p>This separation is critical. During replay (when loading from the event store),
-only the <code>@apply</code> handlers run. The validation in <code>deposit()</code> and <code>withdraw()</code>
-does not re-execute. Those events already happened and were validated at the
-time. Replay trusts the event history.</p>
+<p>This separation is critical. A replay (when loading from the event store) calls the
+<code>@apply</code> handlers and never calls <code>deposit()</code> or <code>withdraw()</code>, so their validation
+does not run again. Those events already happened and were validated at the time.
+After the last event, Protean checks the aggregate's fields and <code>post</code> invariants
+once.</p>
 <h2 id="multiple-events-one-aggregate">Multiple Events, One Aggregate</h2>
 <p>Let's exercise the full lifecycle:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>

@@ -2778,6 +2778,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="raise_() for Event-Sourced Aggregates">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-first-event" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The first event
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3644,6 +3661,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="raise_() for Event-Sourced Aggregates">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-first-event" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The first event
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3983,7 +4017,8 @@ steps in order:</p>
 <li><strong>Build metadata</strong>: Identity, stream name, sequence ID, headers, checksum</li>
 <li><strong>Append</strong> the enriched event to <code>_events</code></li>
 <li><strong>Invoke <code>@apply</code> handler</strong>: Wrapped in <code>atomic_change()</code> so invariants
-   are checked before and after the handler runs</li>
+   are checked before and after the handler runs. At the first event,
+   <a href="#the-first-event">the checks of a load</a> come before the <code>post</code> invariants</li>
 </ol>
 <p>Step 5 is the key difference from non-ES aggregates, where <code>raise_()</code> only
 collects events without calling handlers.</p>
@@ -3991,8 +4026,11 @@ collects events without calling handlers.</p>
 <code>_event_position</code> back to their values from before the call, removes the
 event from <code>_events</code>, and re-raises the error. That covers a failing event
 enricher as well as the <code>@apply</code> handler and the invariant checks around it.
-Events the handler raised itself are removed too. Field changes the handler
-made stay in place.</p>
+Events the handler raised itself are removed too. When an invariant check or a
+first-event check fails, the field changes the handler made are undone too.
+When the handler raises its own error while it runs on the aggregate itself, its
+field changes stay in place. The identifier goes back to its earlier value when the
+first event's handler raises.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="c1"># Inside raise_():</span>
 <span class="n">mark</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_event_mark</span><span class="p">()</span>
@@ -4016,6 +4054,35 @@ made stay in place.</p>
 </code></pre></div>
 <p>Fact events are excluded because they are auto-generated snapshots that don't
 carry domain semantics. They don't have <code>@apply</code> handlers.</p>
+<h3 id="the-first-event">The first event</h3>
+<p>The first event of a new aggregate must set every field that a rebuild needs. When
+a field that refuses <code>None</code> still holds <code>None</code> after that event, <code>raise_()</code> raises
+<code>ValidationError</code> keyed by the field, and the event is never saved. The identifier
+counts too, because a rebuild takes it from the event.</p>
+<p><code>raise_()</code> then runs the <a href="#from_eventsevents">final check</a> of a rebuild on the same
+state. A failed field check or <code>post</code> invariant raises, and the event is never saved.
+A new stream can therefore load after its first event. A second <code>raise_()</code> call after
+the first one returns cannot repair the state, even inside one <code>atomic_change</code> block.</p>
+<p>Protean runs these checks on the state that the event gives a blank aggregate. An
+aggregate that already holds other values cannot show what a load would restore,
+because the event may leave those values out. <code>raise_()</code> compares the aggregate with a
+new blank one:</p>
+<ul>
+<li><strong>Values of the same type that are equal (<code>==</code>), and no child entity:</strong> The
+  <code>@apply</code> handler runs once, on the aggregate itself. An unchanged aggregate from
+  <code>_create_new()</code> takes this path when each constant default equals a copy of itself.
+  A default of <code>float("nan")</code> does not, so the handler runs twice.</li>
+<li><strong>Other values, a child entity, or an identifier passed to the constructor:</strong>
+  The <code>@apply</code> handler runs twice. <code>raise_()</code> applies the event to the blank
+  aggregate first, and then to the aggregate itself. Both runs start with <code>None</code> in
+  the identifier, even when the identifier has a constant default.</li>
+</ul>
+<p>The comparison ignores an identifier that Protean generated or that <code>_create_new()</code>
+set. The identifier reads as <code>None</code> in the first event's handler until the handler
+assigns it. A load also starts the identifier with <code>None</code>, whatever its default. A
+value the handler builds from the identifier is therefore the same on both paths.</p>
+<p>Protean sets each <code>timestamp()</code> field from the event's <code>headers.time</code> before the
+handler runs, so the event does not need to carry it.</p>
 <h2 id="_apply_handler-vs-_apply"><code>_apply_handler()</code> vs <code>_apply()</code></h2>
 <p>These two methods serve different roles:</p>
 <h3 id="_apply_handlerevent"><code>_apply_handler(event)</code></h3>
@@ -4059,8 +4126,11 @@ directly and never sets the flag, so a live write, list call or helper call on
 a removed field still raises.</p>
 <h2 id="aggregate-construction">Aggregate Construction</h2>
 <h3 id="_create_for_reconstitution"><code>_create_for_reconstitution()</code></h3>
-<p>Creates a blank aggregate instance for event replay, <strong>bypassing all
-Pydantic validation</strong>. Uses <code>__new__</code> to skip <code>__init__</code> entirely:</p>
+<p>Creates a blank aggregate instance for event replay. It uses <code>__new__</code> to skip
+<code>__init__</code>, so the constructor's checks do not run on the instance. Pydantic converts
+each constant default it uses to its field's type and runs the field's validators on it. A
+default that fails them stays unconverted, because an event may still replace it. The
+method takes these steps:</p>
 <ol>
 <li>Creates instance via <code>cls.__new__(cls)</code></li>
 <li>Initializes Pydantic internals (<code>__dict__</code>, <code>__pydantic_extra__</code>, etc.)</li>
@@ -4068,11 +4138,27 @@ Pydantic validation</strong>. Uses <code>__new__</code> to skip <code>__init__</
 <li><strong>Suppresses invariant checks</strong> (<code>_disable_invariant_checks=True</code>).
    Intermediate states during replay may violate invariants that will be
    satisfied once all events are applied</li>
-<li>Initializes all model fields to <code>None</code></li>
+<li>Gives each model field its starting value:<ul>
+<li>The identifier holds <code>None</code>, even when it declares a constant default. The
+  creation event sets it, and an identifier that holds a value refuses another</li>
+<li>Any other field with a constant default holds that value. A validator that reads
+  other fields through <code>info.data</code> finds none of them</li>
+<li>A field with a <code>list</code>, <code>set</code> or <code>dict</code> factory holds a new empty collection</li>
+<li>Every other field holds <code>None</code></li>
+</ul>
+</li>
 <li>Initializes each Reference's link value to <code>None</code></li>
 <li>Sets up HasMany pseudo-methods (<code>add_*</code>, <code>remove_*</code>, etc.)</li>
 <li>Discovers invariants from the MRO</li>
 </ol>
+<p><code>_create_for_reconstitution()</code> calls no other factory and generates no identity. A
+factory such as <code>datetime.date.today</code> returns another value on another day, so each
+load would give a different state. The creation event carries the value of such a
+field.</p>
+<p>A child entity or value object that an <code>@apply</code> handler builds goes through its
+constructor. Each load then calls the factories of that object and generates an
+identifier for a child that gets none. Carry those values on the event, and pass them
+to the object in the handler.</p>
 <p><code>_create_for_reconstitution()</code> follows the same pattern as the
 <code>Entity.__deepcopy__</code> method.</p>
 <h3 id="_create_newidentity_kwargs"><code>_create_new(**identity_kwargs)</code></h3>
@@ -4088,8 +4174,9 @@ Pydantic validation</strong>. Uses <code>__new__</code> to skip <code>__init__</
    <code>field(identifier=True)</code> identifier raises <code>ValidationError</code>, and
    <code>_generate_identity()</code> supplies any other identifier</li>
 </ol>
-<p>All state beyond identity is populated by the creation event's <code>@apply</code>
-handler when the factory calls <code>raise_()</code>:</p>
+<p>The aggregate holds the starting values of <code>_create_for_reconstitution()</code>. The
+creation event's <code>@apply</code> handler sets the rest of the state when the factory
+calls <code>raise_()</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
     <span class="n">order_id</span><span class="p">:</span> <span class="n">Identifier</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="n">String</span><span class="p">(</span><span class="n">required</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
@@ -4133,7 +4220,8 @@ handler when the factory calls <code>raise_()</code>:</p>
 <li>Raises <code>IncorrectUsageError</code> if the list is empty</li>
 <li>Calls <code>_create_for_reconstitution()</code> to get a blank aggregate</li>
 <li>Applies each event via <code>_apply()</code> (handler + version increment)</li>
-<li>Enables invariant checks after all events are applied</li>
+<li>Checks the state after the last event</li>
+<li>Enables invariant checks</li>
 </ol>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="nd">@classmethod</span>
@@ -4146,11 +4234,27 @@ handler when the factory calls <code>raise_()</code>:</p>
     <span class="n">aggregate</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_for_reconstitution</span><span class="p">()</span>
     <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">events</span><span class="p">:</span>
         <span class="n">aggregate</span><span class="o">.</span><span class="n">_apply</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
+    <span class="n">aggregate</span><span class="o">.</span><span class="n">_check_replayed_state</span><span class="p">()</span>
     <span class="n">aggregate</span><span class="o">.</span><span class="n">_disable_invariant_checks</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="k">return</span> <span class="n">aggregate</span>
 </code></pre></div>
-<p>The first event's <code>@apply</code> handler must set <strong>all</strong> fields including identity.
-There is no special treatment of the first event.</p>
+<p>The final check has two steps:</p>
+<ol>
+<li>It raises one <code>ValidationError</code> that names every field that refuses <code>None</code> and
+   still holds <code>None</code>.</li>
+<li>It builds a copy of the aggregate in the
+   <a href="../../../reference/domain-elements/object-model/#rebuild-mode">rebuild mode</a> of
+   <code>from_dict</code> and discards the copy. The build runs every field check and every
+   <code>post</code> invariant, child entities included.</li>
+</ol>
+<p>The copy holds the values of <code>to_dict()</code> and the link of each <code>Reference</code>, except a
+child entity's optional link to its parent. It holds no events and no private
+attributes. A child entity's invariant runs while the child's <code>_root</code> is <code>None</code>. A
+field can hold an object of a subclass of its declared class. The check builds that
+object as its own class.</p>
+<p>The check runs once per rebuild. A state in the middle of the stream may break a
+rule, because a later event can repair it. No <code>pre</code> invariant runs, because a <code>pre</code>
+invariant guards a change and each stored change already passed it.</p>
 <h2 id="version-tracking">Version Tracking</h2>
 <p>Version management is split between the live path and replay path to
 avoid double-incrementing:</p>
@@ -4187,8 +4291,9 @@ either path.</p>
 </ol>
 <p>During replay, Protean turns off the invariant checks of the aggregate and of the
 entities it holds (<code>_disable_invariant_checks=True</code>). Intermediate states may
-violate invariants that hold only after all events are applied. Protean turns the
-checks on again when <code>from_events()</code> completes.</p>
+violate invariants that hold only after all events are applied. After the last
+event, <code>from_events()</code> runs the <a href="#from_eventsevents">final check</a> and turns the
+checks on again.</p>
 <p>A shallow copy of a child entity, from <code>copy.copy(item)</code> or <code>item.model_copy()</code>,
 belongs to no aggregate. When <code>item</code> has joined an aggregate, an assignment to a
 simple field of the copy runs the invariants of the item, in a live <code>@apply</code> call
@@ -4221,7 +4326,13 @@ architecture, chain building algorithm, and integration details.</p>
 <h3 id="automatic-snapshots">Automatic Snapshots</h3>
 <p>Protean writes each snapshot to the snapshot stream,
 <code>{category}:snapshot-{identifier}</code>. A snapshot holds the aggregate's full state
-from <code>to_dict()</code> and has the type <code>"SNAPSHOT"</code>. The
+from <code>to_dict()</code> and the link of each <code>Reference</code>. It leaves out a child entity's
+optional link to its parent, because the parent sets that link on load. It has the
+type <code>"SNAPSHOT"</code>.</p>
+<p>A load that starts from a snapshot applies the later events and then runs the
+<a href="#from_eventsevents">final check</a> once. When the snapshot has no later events, the
+load skips the final check, because the rebuild mode of <code>from_dict</code> already
+checked the snapshot's values. The
 <a href="../../../guides/change-state/snapshots/#how-snapshots-work">Snapshots guide</a>
 describes when a load reads or writes a snapshot, and
 <a href="../../../reference/configuration/#snapshot_threshold"><code>snapshot_threshold</code></a>

@@ -6390,10 +6390,9 @@ children in the assigned list. An <code>Order</code> with <code>max_length=2</co
 items accepts <code>order.items = [item_c]</code> and removes the two.</p>
 <p>A repository load builds the aggregate through its constructor, so a stored
 list that breaks a check raises <code>ValidationError</code> on load. A rebuild from
-events runs no checks, as it runs no <code>@invariant.post</code> method. A rebuild from
-an event store snapshot also goes through the constructor and runs the checks.
-When the snapshot breaks a check, the event store discards the snapshot and
-replays the events.</p>
+events runs the checks once, after the last event. A rebuild from an event store
+snapshot runs them on the snapshot too. When the snapshot breaks a check, the event
+store discards the snapshot and replays the events.</p>
 <p>A child sits in one field of its parent, once. When a list given to the
 constructor holds one child twice, an annotated field raises <code>ValidationError</code>
 under the field. A <code>HasMany("Item")</code> field accepts that list. An
@@ -6500,7 +6499,7 @@ In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span 
 <li>An annotated field with no <code>via</code></li>
 <li>The <code>HasMany</code> or <code>HasOne</code> field declared first</li>
 </ol>
-<p>Assigning <code>None</code> to the <code>Reference</code>, or deleting it with <code>del</code>, clears each link that holds an identifier. Both raise <code>ValidationError</code> when one of those links is a declared field that is frozen or takes no <code>None</code>. They also raise when the link that a parent assignment writes is such a field. A refused change leaves every link as it was.</p>
+<p>Assigning <code>None</code> to the <code>Reference</code>, or deleting it with <code>del</code>, clears each link that holds an identifier. Both raise <code>ValidationError</code> when one of those links is a declared field that is frozen or takes no <code>None</code>. They also raise when the link that a parent assignment writes is such a field. On an event-sourced aggregate and its entities, clearing the last link of a required <code>Reference</code> raises too when <code>raise_()</code> runs the <code>@apply</code> method. A replay accepts <code>None</code> in the link field, because a later event can set the link again. A refused change leaves every link as it was.</p>
 
 
 

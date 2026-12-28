@@ -5507,6 +5507,9 @@ self:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">order</span> <span class="o">=</span> <span class="n">given</span><span class="p">(</span><span class="n">Order</span><span class="p">,</span> <span class="n">order_created</span><span class="p">,</span> <span class="n">order_confirmed</span><span class="p">)</span><span class="o">.</span><span class="n">process</span><span class="p">(</span><span class="n">initiate_payment</span><span class="p">)</span>
 </code></pre></div>
+<p>The given events must leave the aggregate in a state that a load accepts. When they
+leave a required field unset or break a <code>post</code> invariant, <code>.process()</code> raises
+<code>ValidationError</code>.</p>
 <h2 id="multi-command-chaining">Multi-Command Chaining</h2>
 <p>Call <code>.process()</code> multiple times to build up aggregate state through the real
 pipeline, no hand-crafted event fixtures needed:</p>

@@ -8164,7 +8164,11 @@ aggregate schema.</p>
 <h4 id="snapshot_discarded"><code>snapshot_discarded</code></h4>
 <p>Emitted when a stored snapshot no longer constructs against the current
 aggregate schema, so the load path rebuilds the aggregate from its event stream.
-Rebuild the snapshots that this warning names with <code>protean snapshot create</code>.
+The load raises <code>ValidationError</code> when the rebuilt aggregate
+<a href="../../guides/change-state/snapshots/#aggregates-that-fail-their-checks">fails its checks</a>.
+For an aggregate that passes its checks, rebuild the snapshot with
+<code>protean snapshot create</code>. The command writes no snapshot for an aggregate that fails
+them.
 On a stream that
 <a href="../cli/data/eventstore/#protean-eventstore-prune"><code>protean eventstore prune</code></a>
 has trimmed, the load raises <code>ObjectNotFoundError</code> instead.</p>

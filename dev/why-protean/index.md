@@ -103,12 +103,20 @@ class PostService(ApplicationService, part_of=Post):
 
 ```
 # fragment
+class AccountOpened(Event, part_of="Account"):
+    account_id: Identifier(required=True)
+
+
 class Deposited(Event, part_of="Account"):
     amount: Float(required=True)
 
 
 class Account(Aggregate, event_sourced=True):
     balance: Float(default=0.0)
+
+    @apply
+    def opened(self, event: AccountOpened):
+        self.id = event.account_id
 
     @apply
     def deposited(self, event: Deposited):

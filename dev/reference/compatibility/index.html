@@ -6409,8 +6409,9 @@ breaking:</p>
 </ul>
 <p>A replay of an event-sourced aggregate runs a field's checks each time an
 <code>@apply</code> handler assigns that field. A value that breaks a stricter check stops
-the replay. The replay does not run the aggregate's own invariants, and the
-check still reports an added or changed one as breaking.</p>
+the replay. After the last event, the replay runs every field check and every
+<code>@invariant.post</code> method once. An aggregate whose final state breaks a stricter
+check or a new invariant no longer loads.</p>
 <table>
 <thead>
 <tr>
@@ -6843,8 +6844,8 @@ method together is one act, so it reports once, as the removal.</p>
   entity class to stay in the domain. The checker rates only the aggregate's
   own field removal safe this way, and only when the aggregate is event-sourced
   on both sides of the diff. A type change or a newly required field stays
-  breaking, because a stored snapshot can survive a type change and skip
-  replay, and replay runs no required-field check. The checker still reports
+  breaking. A stored snapshot can survive a type change and skip replay, and a
+  replay raises when no event sets a required field. The checker still reports
   the <a href="#replay-hazards-on-an-event-sourced-aggregate">replay hazards</a> above on
   their own. Reusing a reserved name for a live field raises at registration.</li>
 <li><strong>Deprecation grace</strong>: A field marked <code>deprecated</code> and removed at or past its

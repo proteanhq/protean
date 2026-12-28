@@ -67,13 +67,13 @@ Key points:
 
 - **`self.add_signatories()`** is a dynamic method injected by `HasMany`. It adds a child entity to the collection.
 - During **event replay** (`from_events()`), the same `@apply` handler runs, rebuilding the entity collection from events.
-- Protean generates each entity's identity within the aggregate automatically.
+- Protean generates an identifier for each signatory, because the handler passes none. Each replay generates a new one. To keep the same identifier, carry it on the event and pass it to the entity in the handler.
 
 ## The Rule
 
 In event-sourced aggregates, **every state change happens through an event**, including entity creation and removal. You never modify the `signatories` collection directly. You raise an event, and the `@apply` handler does the mutation.
 
-Because the `@apply` handler makes every change, replaying events produces the exact same entity collection every time.
+Because the `@apply` handler makes every change, each replay gives the same signatories, with the same names, roles and emails.
 
 ## What We Built
 

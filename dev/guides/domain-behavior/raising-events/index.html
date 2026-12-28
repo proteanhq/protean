@@ -5066,13 +5066,33 @@ processing live commands or being reconstructed from stored events.</p>
 <li>If the <code>@apply</code> handler or an invariant check raises, the event is not
   recorded. <code>raise_()</code> leaves the pending events and the version as they were.
   It then re-raises the error. When an invariant check fails, the field changes
-  the handler made are undone too. When the handler raises its own error, its
-  field changes stay.
-  If the handler breaks a post-invariant and then raises, the
-  invariant's <code>ValidationError</code> replaces the handler's error.</li>
+  the handler made are undone too. When the handler raises its own error while it
+  runs on this aggregate, its field changes stay. The identifier is the exception: it
+  goes back to its earlier value when the first event's handler raises. If the handler breaks a
+  post-invariant there and then raises, the invariant's <code>ValidationError</code> replaces
+  the handler's error.</li>
 <li>Factory methods use <code>_create_new()</code> to create a blank aggregate
   with identity. The creation event's <code>@apply</code> handler populates
   all remaining state.</li>
+<li>The first event must set the identifier and every other field that starts as
+  <code>None</code> and does not accept <code>None</code>. The identifier starts as <code>None</code>, even when it
+  has a constant default. Any other field with a constant default, or with a
+  <code>list</code>, <code>set</code> or <code>dict</code> factory, starts with a value. Protean sets a
+  <code>timestamp()</code> field from the event's time. When the <code>@apply</code> handler
+  leaves such a field unset, <code>raise_()</code> raises <code>ValidationError</code> keyed by the field.</li>
+<li>The state the first event gives a blank aggregate must pass every field check and
+  every post-invariant. <code>raise_()</code> refuses the event when a check fails, even when a
+  value passed to the constructor satisfies it. Carry that value on the event. A
+  second <code>raise_()</code> call after the first one returns cannot complete the state.</li>
+<li>The first event's <code>@apply</code> handler runs once when each value of the aggregate has the
+  type of a blank aggregate's value and equals (<code>==</code>) it. An identifier that Protean
+  generated or that <code>_create_new()</code> set does not count. The handler runs twice when a
+  value differs, when the aggregate holds a child entity, or when the constructor
+  received an identifier. <code>raise_()</code> then applies the event to a
+  blank aggregate first. An error in that first run propagates as it is, and the
+  aggregate's own fields stay unchanged.</li>
+<li>The identifier reads as <code>None</code> in the first event's <code>@apply</code> handler until the
+  handler assigns it, as it does on a load. Read the identifier from the event.</li>
 </ul>
 <div class="admonition note">
 <p class="admonition-title">Note</p>

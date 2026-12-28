@@ -4139,9 +4139,10 @@ The method raises an event, and the <code>@apply</code> handler mutates state:</
 <p>In event-sourced aggregates, the method validates and raises the event, while
 the <code>@apply</code> handler performs the actual mutation. This separation is essential:
 the same <code>@apply</code> handler replays events when reconstructing the aggregate from
-its event stream. A replay starts from a blank aggregate, so the first event's
-handler sets every field. Here <code>open()</code> raises <code>AccountOpened</code>, and its handler
-sets <code>account_id</code> and <code>balance</code>.</p>
+its event stream. A replay starts from a blank aggregate. The first event's handler
+must set each field that starts as <code>None</code> and does not accept <code>None</code>. Protean sets a
+<code>timestamp()</code> field from the event's time. Here <code>open()</code> raises <code>AccountOpened</code>, and
+its handler sets <code>account_id</code> and <code>balance</code>.</p>
 <h3 id="the-atomic_change-context-manager">The <code>atomic_change</code> Context Manager</h3>
 <p><a href="../../guides/domain-behavior/invariants/#atomic-changes"><code>atomic_change</code></a> holds
 the invariant checks until its block ends:</p>

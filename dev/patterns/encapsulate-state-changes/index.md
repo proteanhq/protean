@@ -460,7 +460,7 @@ class Account(Aggregate, event_sourced=True):
         self.balance -= event.amount
 ```
 
-In event-sourced aggregates, the method validates and raises the event, while the `@apply` handler performs the actual mutation. This separation is essential: the same `@apply` handler replays events when reconstructing the aggregate from its event stream. A replay starts from a blank aggregate, so the first event's handler sets every field. Here `open()` raises `AccountOpened`, and its handler sets `account_id` and `balance`.
+In event-sourced aggregates, the method validates and raises the event, while the `@apply` handler performs the actual mutation. This separation is essential: the same `@apply` handler replays events when reconstructing the aggregate from its event stream. A replay starts from a blank aggregate. The first event's handler must set each field that starts as `None` and does not accept `None`. Protean sets a `timestamp()` field from the event's time. Here `open()` raises `AccountOpened`, and its handler sets `account_id` and `balance`.
 
 ### The `atomic_change` Context Manager
 

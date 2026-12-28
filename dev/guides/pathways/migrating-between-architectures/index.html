@@ -5243,10 +5243,10 @@ from events. These are the <strong>only</strong> place where state changes happe
 <p>The pattern is: <strong>command method raises an event, <code>@apply</code> method mutates
 state</strong>. Because only the <code>@apply</code> method changes state, replaying events from
 the store produces the same aggregate state.</p>
-<p><code>place()</code> is a class method. <code>_create_new()</code> gives the new order only its
-identity, so the constructor's required-field check does not run before the
-event. The <code>@apply</code> method then sets every field, <code>id</code> included, because
-replay starts from a blank aggregate.</p>
+<p><code>place()</code> is a class method. <code>_create_new()</code> gives the new order its identity and
+its constant defaults, so the constructor's required-field check does not run before
+the event. The <code>@apply</code> method then sets every field without a constant default, <code>id</code>
+included, because replay starts from a blank aggregate.</p>
 <h3 id="step-3-update-command-handlers">Step 3: Update command handlers</h3>
 <p>Command handlers for event-sourced aggregates use the same pattern: the
 repository automatically loads from the event store and saves by appending

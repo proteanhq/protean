@@ -533,7 +533,7 @@ Level: WARNING. A dedicated channel for snapshot lifecycle signals an operator m
 
 #### `snapshot_discarded`
 
-Emitted when a stored snapshot no longer constructs against the current aggregate schema, so the load path rebuilds the aggregate from its event stream. Rebuild the snapshots that this warning names with `protean snapshot create`. On a stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has trimmed, the load raises `ObjectNotFoundError` instead.
+Emitted when a stored snapshot no longer constructs against the current aggregate schema, so the load path rebuilds the aggregate from its event stream. The load raises `ValidationError` when the rebuilt aggregate [fails its checks](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#aggregates-that-fail-their-checks). For an aggregate that passes its checks, rebuild the snapshot with `protean snapshot create`. The command writes no snapshot for an aggregate that fails them. On a stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has trimmed, the load raises `ObjectNotFoundError` instead.
 
 | Field            | Type  | Notes                                                                        |
 | ---------------- | ----- | ---------------------------------------------------------------------------- |

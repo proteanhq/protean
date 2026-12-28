@@ -2748,7 +2748,8 @@ list of value objects.</p>
 
         <p>Return the list in a JSON-compatible form.</p>
 <p>A value object item becomes a dict. A date or datetime item becomes a string.
-An empty date or datetime item becomes <code>None</code>.</p>
+An empty date or datetime item becomes <code>None</code>. An unset field gives
+<code>None</code>.</p>
 
 
             <details class="mkdocstrings-source">
@@ -2766,13 +2767,21 @@ An empty date or datetime item becomes <code>None</code>.</p>
 <span class="normal">119</span>
 <span class="normal">120</span>
 <span class="normal">121</span>
-<span class="normal">122</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
+<span class="normal">122</span>
+<span class="normal">123</span>
+<span class="normal">124</span>
+<span class="normal">125</span>
+<span class="normal">126</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">as_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the list in a JSON-compatible form.</span>
 
 <span class="sd">    A value object item becomes a dict. A date or datetime item becomes a string.</span>
-<span class="sd">    An empty date or datetime item becomes ``None``.</span>
+<span class="sd">    An empty date or datetime item becomes ``None``. An unset field gives</span>
+<span class="sd">    ``None``.</span>
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">content_type</span><span class="p">,</span> <span class="n">ValueObject</span><span class="p">):</span>
         <span class="k">return</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">content_type</span><span class="o">.</span><span class="n">as_dict</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">value</span><span class="p">]</span>
 

@@ -96,7 +96,18 @@ Raise a domain event on this aggregate.
 
 Enriches the event with metadata (identity, stream, sequence, checksum) and appends it to `self._events`.
 
-On an event-sourced aggregate, the event's `@apply` handler then runs. If any step raises (an enricher, the handler, or an invariant check around it), `_events`, `_version` and `_event_position` go back to their values from before the call and the error propagates. When an invariant check fails, `atomic_change` also undoes the field changes the handler made. When the handler raises its own error, its field changes stay.
+On an event-sourced aggregate, the event's `@apply` handler then runs. If any step raises (an enricher, the handler, or an invariant check around it), `_events`, `_version` and `_event_position` go back to their values from before the call and the error propagates. When an invariant check fails, `atomic_change` also undoes the field changes the handler made. When the handler raises its own error while it runs on this aggregate, its field changes stay, except a change of the identifier by the first event's handler.
+
+The first event on an event-sourced aggregate must set the identifier, whatever its default. It must also set every other field that refuses `None` and has no constant default and no `list`, `set` or `dict` factory. A time field takes the event's time. The state the event gives a blank aggregate must also pass every field check and every `post` invariant, as on a load. A second `raise_()` call after the first one returns cannot repair that state. A fact event is not checked.
+
+The first event's handler runs once when each value of the aggregate has the type of a blank aggregate's value and equals (`==`) it, the aggregate holds no child entity, and the constructor received no identifier. An identifier that Protean generated or that `_create_new()` set does not count as a difference. In every other case the handler runs twice, first on a blank aggregate. An error in that first run leaves this aggregate's fields unchanged. The identifier, even one with a constant default, reads as `None` in the handler until the handler assigns it. A load starts it with `None` too.
+
+| RAISES                  | DESCRIPTION                                                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `ConfigurationError`    | The event belongs to another aggregate.                                                                                 |
+| `IncorrectUsageError`   | The aggregate was loaded at a version or a time, or the event has no @apply handler.                                    |
+| `InvalidOperationError` | The handler assigns an identifier other than the one the aggregate holds.                                               |
+| `ValidationError`       | The first event leaves such a field unset or gives a state that a load refuses, or an invariant or a field check fails. |
 
 Source code in `src/protean/core/aggregate.py`
 
@@ -114,7 +125,36 @@ def raise_(self, event: Any) -> None:
     go back to their values from before the call and the error
     propagates. When an invariant check fails, ``atomic_change`` also
     undoes the field changes the handler made. When the handler raises
-    its own error, its field changes stay.
+    its own error while it runs on this aggregate, its field changes stay,
+    except a change of the identifier by the first event's handler.
+
+    The first event on an event-sourced aggregate must set the identifier,
+    whatever its default. It must also set every other field that refuses
+    ``None`` and has no constant default and no ``list``, ``set`` or ``dict``
+    factory. A time field takes the event's time. The state the event gives a blank aggregate must also
+    pass every field check and every ``post`` invariant, as on a load. A
+    second ``raise_()`` call after the first one returns cannot repair that
+    state. A fact event is not checked.
+
+    The first event's handler runs once when each value of the aggregate has
+    the type of a blank aggregate's value and equals (``==``) it, the
+    aggregate holds no child entity, and the constructor received no
+    identifier. An identifier that Protean generated or that
+    ``_create_new()`` set does not count as a difference. In every other case
+    the handler runs twice, first on a blank aggregate. An error in that
+    first run leaves this aggregate's fields unchanged. The identifier, even
+    one with a constant default, reads as ``None`` in the handler until the
+    handler assigns it. A load starts it with ``None`` too.
+
+    Raises:
+        ConfigurationError: The event belongs to another aggregate.
+        IncorrectUsageError: The aggregate was loaded at a version or a
+            time, or the event has no ``@apply`` handler.
+        InvalidOperationError: The handler assigns an identifier other than
+            the one the aggregate holds.
+        ValidationError: The first event leaves such a field unset or gives
+            a state that a load refuses, or an invariant or a field check
+            fails.
     """
     if self._is_temporal:
         raise IncorrectUsageError(
@@ -132,6 +172,10 @@ def raise_(self, event: Any) -> None:
 
     id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
     identifier = getattr(self, id_field_name) if id_field_name else None
+    if identifier is None:
+        # The creation handler can raise this event before it assigns the
+        # identifier.
+        identifier = self._held_identity
 
     if event.__class__.meta_.is_fact_event:
         stream = f"{self.meta_.stream_category}-fact-{identifier}"
@@ -156,11 +200,14 @@ from_events(events: list[Any]) -> Self
 
 Rebuild an event-sourced aggregate from its events.
 
-The first event's `@apply` handler must set every field, including the identity.
+The aggregate starts with each constant default and an empty collection for each `list`, `set` or `dict` factory. Every other field starts with `None`. So does the identifier, whatever its default. A `timestamp()` field takes its value from the time of an event. After the last event, no field that refuses `None` may hold `None`.
 
-| RAISES                | DESCRIPTION      |
-| --------------------- | ---------------- |
-| `IncorrectUsageError` | events is empty. |
+Invariants are off while the events apply. After the last event, every field check and every `post` invariant of the aggregate and its child entities runs once. No `pre` invariant runs.
+
+| RAISES                | DESCRIPTION                                                                                                                                                                 |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | events is empty.                                                                                                                                                            |
+| `ValidationError`     | A field that refuses None holds None after the last event, the final state fails a field check or a post invariant, or an @apply handler assigns a value the field refuses. |
 
 Source code in `src/protean/core/aggregate.py`
 
@@ -169,22 +216,30 @@ Source code in `src/protean/core/aggregate.py`
 def from_events(cls, events: list[Any]) -> typing.Self:
     """Rebuild an event-sourced aggregate from its events.
 
-    The first event's ``@apply`` handler must set every field, including
-    the identity.
+    The aggregate starts with each constant default and an empty collection
+    for each ``list``, ``set`` or ``dict`` factory. Every other field
+    starts with ``None``. So does the identifier, whatever its default. A
+    ``timestamp()`` field takes its value from the time of an event. After
+    the last event, no field that refuses ``None`` may hold ``None``.
+
+    Invariants are off while the events apply. After the last event, every
+    field check and every ``post`` invariant of the aggregate and its child
+    entities runs once. No ``pre`` invariant runs.
 
     Raises:
         IncorrectUsageError: ``events`` is empty.
+        ValidationError: A field that refuses ``None`` holds ``None`` after
+            the last event, the final state fails a field check or a
+            ``post`` invariant, or an ``@apply`` handler assigns a value
+            the field refuses.
     """
     if not events:
         raise IncorrectUsageError(
             f"Cannot reconstitute `{cls.__name__}` from an empty event list"
         )
 
-    aggregate = cls._create_for_reconstitution()
-
-    for event in events:
-        aggregate._apply(event)
-
+    aggregate = cls._replay(events)
+    aggregate._check_replayed_state()
     aggregate._disable_invariant_checks = False
     return aggregate
 ```

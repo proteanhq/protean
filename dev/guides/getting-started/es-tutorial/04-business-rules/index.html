@@ -2813,9 +2813,9 @@ saw the balance was still $100 and rejected the transition.</p>
 </tr>
 </tbody>
 </table>
-<p>Neither kind of check runs during replay. When Protean rebuilds an aggregate
-from its stored events, it runs only the <code>@apply</code> handlers and skips
-invariants, because each stored event passed them when it was raised.</p>
+<p>Neither kind of check runs between two events of a replay. When Protean rebuilds
+an aggregate from its stored events, it runs the <code>@apply</code> handlers. After the
+last event, it runs every post-invariant once on the rebuilt state.</p>
 <div class="admonition tip">
 <p class="admonition-title">Always Valid</p>
 <p>Post-invariants guarantee that the aggregate is in a valid state

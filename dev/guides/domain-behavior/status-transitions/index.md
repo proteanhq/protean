@@ -231,10 +231,11 @@ class Order(Aggregate, event_sourced=True):
 
     @apply
     def on_placed(self, event: OrderPlaced) -> None:
+        self.id = event.order_id
         self.status = "PLACED"  # Validated on atomic_change exit
 ```
 
-**Event replay** (`from_events()`) does **not** validate transitions. Replayed events are historical facts, the framework trusts them.
+**Event replay** (`from_events()`) does **not** validate transitions. Replayed events are historical facts, the framework trusts them. An aggregate from `_create_new()` starts with the field's default, so its creation event can set only the default or a state the default can move to. After the last event, a replay checks the aggregate's fields and post-invariants once.
 
 ## Programmatic checking
 

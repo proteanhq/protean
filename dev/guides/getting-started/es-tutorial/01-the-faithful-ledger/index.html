@@ -2720,9 +2720,9 @@ what number it was assigned, and how much was deposited.</p>
 <li><strong><code>event_sourced=True</code></strong> tells Protean this aggregate derives its
   state from events, not from a database row.</li>
 <li><strong><code>Account.open()</code></strong> is a class-level factory method. It calls
-  <code>_create_new()</code> to create a blank aggregate with only an
-  auto-generated identity, then calls <code>raise_()</code> to emit the creation
-  event.</li>
+  <code>_create_new()</code> to create a blank aggregate, then calls <code>raise_()</code> to
+  emit the creation event. The blank aggregate holds an auto-generated
+  identity and the defaults of <code>balance</code> and <code>status</code>.</li>
 <li><strong><code>raise_()</code></strong> does two things for event-sourced aggregates: it
   records the event, and it immediately calls the matching <code>@apply</code>
   handler to mutate the aggregate's state.</li>

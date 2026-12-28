@@ -125,11 +125,12 @@ class Order(Aggregate, event_sourced=True):
 
     @apply
     def when_placed(self, event: OrderPlaced):
+        self.id = event.order_id
         self.customer_name = event.customer_name
         self.status = "PENDING"
 ```
 
-As a result, the creation event's `@apply` handler is the single source of truth for setting initial state. The same handler runs during both live creation and event replay. See the [Event Sourcing pathway](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md) for a complete walkthrough.
+A blank aggregate holds each constant default and an empty collection for each `list`, `set` or `dict` factory. The creation event's `@apply` handler sets the identifier and every other initial value. The same handler runs during both live creation and event replay. See the [Event Sourcing pathway](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md) for a complete walkthrough.
 
 A `timestamp(on=...)` field on an event-sourced aggregate or its entities takes its value from the applied event's `headers.time`. Protean sets the aggregate's time fields before each `@apply` method runs, so a replay restores the same times. The constructor refuses a time value, and only an `@apply` method may assign one. A read of a time field that holds no value, such as before the first event, raises `IncorrectUsageError`. See [timestamp](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#timestamp) for the full rules.
 

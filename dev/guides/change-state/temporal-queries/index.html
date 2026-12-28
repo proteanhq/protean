@@ -2305,6 +2305,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#past-states-that-fail-the-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Past states that fail the checks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#identity-map-bypass" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4737,6 +4748,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#past-states-that-fail-the-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Past states that fail the checks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#identity-map-bypass" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4978,6 +5000,11 @@ state:</p>
 <p>A pruned stream is one that
 <a href="../../../reference/cli/data/eventstore/#protean-eventstore-prune"><code>protean eventstore prune</code></a>
 has trimmed, so positions are missing from it.</p>
+<h2 id="past-states-that-fail-the-checks">Past states that fail the checks</h2>
+<p>A temporal query <a href="../snapshots/#aggregates-that-fail-their-checks">checks the state</a>
+after the last event it applies. The load raises <code>ValidationError</code> when that past state
+breaks a field check or a <code>post</code> invariant, even when the latest version passes. A
+rule that you added after the event was stored can refuse a past state in this way.</p>
 <h2 id="identity-map-bypass">Identity map bypass</h2>
 <p>Temporal queries always bypass the Unit of Work's identity map. The identity
 map holds the aggregate when the current transaction loaded or saved it
@@ -5019,6 +5046,10 @@ historical state is accurate:</p>
 <tr>
 <td>A load that needs an event <code>protean eventstore prune</code> deleted</td>
 <td><code>ObjectNotFoundError</code></td>
+</tr>
+<tr>
+<td>The past state fails a field check or a <code>post</code> invariant</td>
+<td><code>ValidationError</code></td>
 </tr>
 <tr>
 <td>Both <code>at_version</code> and <code>as_of</code> provided</td>

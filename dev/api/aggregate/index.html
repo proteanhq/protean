@@ -2657,24 +2657,24 @@ Aggregates guide covers usage.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/core/aggregate.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">441</span>
-<span class="normal">442</span>
-<span class="normal">443</span>
-<span class="normal">444</span>
-<span class="normal">445</span>
-<span class="normal">446</span>
-<span class="normal">447</span>
-<span class="normal">448</span>
-<span class="normal">449</span>
-<span class="normal">450</span>
-<span class="normal">451</span>
-<span class="normal">452</span>
-<span class="normal">453</span>
-<span class="normal">454</span>
-<span class="normal">455</span>
-<span class="normal">456</span>
-<span class="normal">457</span>
-<span class="normal">458</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">480</span>
+<span class="normal">481</span>
+<span class="normal">482</span>
+<span class="normal">483</span>
+<span class="normal">484</span>
+<span class="normal">485</span>
+<span class="normal">486</span>
+<span class="normal">487</span>
+<span class="normal">488</span>
+<span class="normal">489</span>
+<span class="normal">490</span>
+<span class="normal">491</span>
+<span class="normal">492</span>
+<span class="normal">493</span>
+<span class="normal">494</span>
+<span class="normal">495</span>
+<span class="normal">496</span>
+<span class="normal">497</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="k">if</span> <span class="n">args</span><span class="p">:</span>
         <span class="n">_refuse_positional</span><span class="p">(</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">))</span>
     <span class="c1"># ``_version`` is a private attribute, and ``extra="forbid"`` would</span>
@@ -2727,19 +2727,19 @@ Aggregates guide covers usage.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/aggregate.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">460</span>
-<span class="normal">461</span>
-<span class="normal">462</span>
-<span class="normal">463</span>
-<span class="normal">464</span>
-<span class="normal">465</span>
-<span class="normal">466</span>
-<span class="normal">467</span>
-<span class="normal">468</span>
-<span class="normal">469</span>
-<span class="normal">470</span>
-<span class="normal">471</span>
-<span class="normal">472</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">499</span>
+<span class="normal">500</span>
+<span class="normal">501</span>
+<span class="normal">502</span>
+<span class="normal">503</span>
+<span class="normal">504</span>
+<span class="normal">505</span>
+<span class="normal">506</span>
+<span class="normal">507</span>
+<span class="normal">508</span>
+<span class="normal">509</span>
+<span class="normal">510</span>
+<span class="normal">511</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">__copy__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">typing</span><span class="o">.</span><span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a shallow copy that is its own root and has its own state and events.</span>
 
@@ -2780,56 +2780,170 @@ check around it), <code>_events</code>, <code>_version</code> and <code>_event_p
 go back to their values from before the call and the error
 propagates. When an invariant check fails, <code>atomic_change</code> also
 undoes the field changes the handler made. When the handler raises
-its own error, its field changes stay.</p>
+its own error while it runs on this aggregate, its field changes stay,
+except a change of the identifier by the first event's handler.</p>
+<p>The first event on an event-sourced aggregate must set the identifier,
+whatever its default. It must also set every other field that refuses
+<code>None</code> and has no constant default and no <code>list</code>, <code>set</code> or <code>dict</code>
+factory. A time field takes the event's time. The state the event gives a blank aggregate must also
+pass every field check and every <code>post</code> invariant, as on a load. A
+second <code>raise_()</code> call after the first one returns cannot repair that
+state. A fact event is not checked.</p>
+<p>The first event's handler runs once when each value of the aggregate has
+the type of a blank aggregate's value and equals (<code>==</code>) it, the
+aggregate holds no child entity, and the constructor received no
+identifier. An identifier that Protean generated or that
+<code>_create_new()</code> set does not count as a difference. In every other case
+the handler runs twice, first on a blank aggregate. An error in that
+first run leaves this aggregate's fields unchanged. The identifier, even
+one with a constant default, reads as <code>None</code> in the handler until the
+handler assigns it. A load starts it with <code>None</code> too.</p>
+
+
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.ConfigurationError">ConfigurationError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>The event belongs to another aggregate.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.IncorrectUsageError">IncorrectUsageError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>The aggregate was loaded at a version or a
+time, or the event has no <code>@apply</code> handler.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><span title="protean.exceptions.InvalidOperationError">InvalidOperationError</span></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>The handler assigns an identifier other than
+the one the aggregate holds.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.exceptions.ValidationError&lt;/code&gt;" href="../exceptions/#protean.exceptions.ValidationError">ValidationError</a></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>The first event leaves such a field unset or gives
+a state that a load refuses, or an invariant or a field check
+fails.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/aggregate.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">487</span>
-<span class="normal">488</span>
-<span class="normal">489</span>
-<span class="normal">490</span>
-<span class="normal">491</span>
-<span class="normal">492</span>
-<span class="normal">493</span>
-<span class="normal">494</span>
-<span class="normal">495</span>
-<span class="normal">496</span>
-<span class="normal">497</span>
-<span class="normal">498</span>
-<span class="normal">499</span>
-<span class="normal">500</span>
-<span class="normal">501</span>
-<span class="normal">502</span>
-<span class="normal">503</span>
-<span class="normal">504</span>
-<span class="normal">505</span>
-<span class="normal">506</span>
-<span class="normal">507</span>
-<span class="normal">508</span>
-<span class="normal">509</span>
-<span class="normal">510</span>
-<span class="normal">511</span>
-<span class="normal">512</span>
-<span class="normal">513</span>
-<span class="normal">514</span>
-<span class="normal">515</span>
-<span class="normal">516</span>
-<span class="normal">517</span>
-<span class="normal">518</span>
-<span class="normal">519</span>
-<span class="normal">520</span>
-<span class="normal">521</span>
-<span class="normal">522</span>
-<span class="normal">523</span>
-<span class="normal">524</span>
-<span class="normal">525</span>
-<span class="normal">526</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">526</span>
 <span class="normal">527</span>
 <span class="normal">528</span>
 <span class="normal">529</span>
 <span class="normal">530</span>
-<span class="normal">531</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
+<span class="normal">531</span>
+<span class="normal">532</span>
+<span class="normal">533</span>
+<span class="normal">534</span>
+<span class="normal">535</span>
+<span class="normal">536</span>
+<span class="normal">537</span>
+<span class="normal">538</span>
+<span class="normal">539</span>
+<span class="normal">540</span>
+<span class="normal">541</span>
+<span class="normal">542</span>
+<span class="normal">543</span>
+<span class="normal">544</span>
+<span class="normal">545</span>
+<span class="normal">546</span>
+<span class="normal">547</span>
+<span class="normal">548</span>
+<span class="normal">549</span>
+<span class="normal">550</span>
+<span class="normal">551</span>
+<span class="normal">552</span>
+<span class="normal">553</span>
+<span class="normal">554</span>
+<span class="normal">555</span>
+<span class="normal">556</span>
+<span class="normal">557</span>
+<span class="normal">558</span>
+<span class="normal">559</span>
+<span class="normal">560</span>
+<span class="normal">561</span>
+<span class="normal">562</span>
+<span class="normal">563</span>
+<span class="normal">564</span>
+<span class="normal">565</span>
+<span class="normal">566</span>
+<span class="normal">567</span>
+<span class="normal">568</span>
+<span class="normal">569</span>
+<span class="normal">570</span>
+<span class="normal">571</span>
+<span class="normal">572</span>
+<span class="normal">573</span>
+<span class="normal">574</span>
+<span class="normal">575</span>
+<span class="normal">576</span>
+<span class="normal">577</span>
+<span class="normal">578</span>
+<span class="normal">579</span>
+<span class="normal">580</span>
+<span class="normal">581</span>
+<span class="normal">582</span>
+<span class="normal">583</span>
+<span class="normal">584</span>
+<span class="normal">585</span>
+<span class="normal">586</span>
+<span class="normal">587</span>
+<span class="normal">588</span>
+<span class="normal">589</span>
+<span class="normal">590</span>
+<span class="normal">591</span>
+<span class="normal">592</span>
+<span class="normal">593</span>
+<span class="normal">594</span>
+<span class="normal">595</span>
+<span class="normal">596</span>
+<span class="normal">597</span>
+<span class="normal">598</span>
+<span class="normal">599</span>
+<span class="normal">600</span>
+<span class="normal">601</span>
+<span class="normal">602</span>
+<span class="normal">603</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@override</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">raise_</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Raise a domain event on this aggregate.</span>
 
@@ -2842,7 +2956,36 @@ its own error, its field changes stay.</p>
 <span class="sd">    go back to their values from before the call and the error</span>
 <span class="sd">    propagates. When an invariant check fails, ``atomic_change`` also</span>
 <span class="sd">    undoes the field changes the handler made. When the handler raises</span>
-<span class="sd">    its own error, its field changes stay.</span>
+<span class="sd">    its own error while it runs on this aggregate, its field changes stay,</span>
+<span class="sd">    except a change of the identifier by the first event's handler.</span>
+
+<span class="sd">    The first event on an event-sourced aggregate must set the identifier,</span>
+<span class="sd">    whatever its default. It must also set every other field that refuses</span>
+<span class="sd">    ``None`` and has no constant default and no ``list``, ``set`` or ``dict``</span>
+<span class="sd">    factory. A time field takes the event's time. The state the event gives a blank aggregate must also</span>
+<span class="sd">    pass every field check and every ``post`` invariant, as on a load. A</span>
+<span class="sd">    second ``raise_()`` call after the first one returns cannot repair that</span>
+<span class="sd">    state. A fact event is not checked.</span>
+
+<span class="sd">    The first event's handler runs once when each value of the aggregate has</span>
+<span class="sd">    the type of a blank aggregate's value and equals (``==``) it, the</span>
+<span class="sd">    aggregate holds no child entity, and the constructor received no</span>
+<span class="sd">    identifier. An identifier that Protean generated or that</span>
+<span class="sd">    ``_create_new()`` set does not count as a difference. In every other case</span>
+<span class="sd">    the handler runs twice, first on a blank aggregate. An error in that</span>
+<span class="sd">    first run leaves this aggregate's fields unchanged. The identifier, even</span>
+<span class="sd">    one with a constant default, reads as ``None`` in the handler until the</span>
+<span class="sd">    handler assigns it. A load starts it with ``None`` too.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        ConfigurationError: The event belongs to another aggregate.</span>
+<span class="sd">        IncorrectUsageError: The aggregate was loaded at a version or a</span>
+<span class="sd">            time, or the event has no ``@apply`` handler.</span>
+<span class="sd">        InvalidOperationError: The handler assigns an identifier other than</span>
+<span class="sd">            the one the aggregate holds.</span>
+<span class="sd">        ValidationError: The first event leaves such a field unset or gives</span>
+<span class="sd">            a state that a load refuses, or an invariant or a field check</span>
+<span class="sd">            fails.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_is_temporal</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">IncorrectUsageError</span><span class="p">(</span>
@@ -2860,6 +3003,10 @@ its own error, its field changes stay.</p>
 
     <span class="n">id_field_name</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="vm">__class__</span><span class="p">,</span> <span class="n">_ID_FIELD_NAME</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
     <span class="n">identifier</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">id_field_name</span><span class="p">)</span> <span class="k">if</span> <span class="n">id_field_name</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">identifier</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># The creation handler can raise this event before it assigns the</span>
+        <span class="c1"># identifier.</span>
+        <span class="n">identifier</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_held_identity</span>
 
     <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="vm">__class__</span><span class="o">.</span><span class="n">meta_</span><span class="o">.</span><span class="n">is_fact_event</span><span class="p">:</span>
         <span class="n">stream</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">meta_</span><span class="o">.</span><span class="n">stream_category</span><span class="si">}</span><span class="s2">-fact-</span><span class="si">{</span><span class="n">identifier</span><span class="si">}</span><span class="s2">"</span>
@@ -2898,8 +3045,14 @@ its own error, its field changes stay.</p>
     <div class="doc doc-contents ">
 
         <p>Rebuild an event-sourced aggregate from its events.</p>
-<p>The first event's <code>@apply</code> handler must set every field, including
-the identity.</p>
+<p>The aggregate starts with each constant default and an empty collection
+for each <code>list</code>, <code>set</code> or <code>dict</code> factory. Every other field
+starts with <code>None</code>. So does the identifier, whatever its default. A
+<code>timestamp()</code> field takes its value from the time of an event. After
+the last event, no field that refuses <code>None</code> may hold <code>None</code>.</p>
+<p>Invariants are off while the events apply. After the last event, every
+field check and every <code>post</code> invariant of the aggregate and its child
+entities runs once. No <code>pre</code> invariant runs.</p>
 
 
 <table>
@@ -2922,53 +3075,84 @@ the identity.</p>
               </div>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.exceptions.ValidationError&lt;/code&gt;" href="../exceptions/#protean.exceptions.ValidationError">ValidationError</a></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>A field that refuses <code>None</code> holds <code>None</code> after
+the last event, the final state fails a field check or a
+<code>post</code> invariant, or an <code>@apply</code> handler assigns a value
+the field refuses.</p>
+              </div>
+            </td>
+          </tr>
       </tbody>
     </table>
 
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/aggregate.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">873</span>
-<span class="normal">874</span>
-<span class="normal">875</span>
-<span class="normal">876</span>
-<span class="normal">877</span>
-<span class="normal">878</span>
-<span class="normal">879</span>
-<span class="normal">880</span>
-<span class="normal">881</span>
-<span class="normal">882</span>
-<span class="normal">883</span>
-<span class="normal">884</span>
-<span class="normal">885</span>
-<span class="normal">886</span>
-<span class="normal">887</span>
-<span class="normal">888</span>
-<span class="normal">889</span>
-<span class="normal">890</span>
-<span class="normal">891</span>
-<span class="normal">892</span>
-<span class="normal">893</span>
-<span class="normal">894</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 975</span>
+<span class="normal"> 976</span>
+<span class="normal"> 977</span>
+<span class="normal"> 978</span>
+<span class="normal"> 979</span>
+<span class="normal"> 980</span>
+<span class="normal"> 981</span>
+<span class="normal"> 982</span>
+<span class="normal"> 983</span>
+<span class="normal"> 984</span>
+<span class="normal"> 985</span>
+<span class="normal"> 986</span>
+<span class="normal"> 987</span>
+<span class="normal"> 988</span>
+<span class="normal"> 989</span>
+<span class="normal"> 990</span>
+<span class="normal"> 991</span>
+<span class="normal"> 992</span>
+<span class="normal"> 993</span>
+<span class="normal"> 994</span>
+<span class="normal"> 995</span>
+<span class="normal"> 996</span>
+<span class="normal"> 997</span>
+<span class="normal"> 998</span>
+<span class="normal"> 999</span>
+<span class="normal">1000</span>
+<span class="normal">1001</span>
+<span class="normal">1002</span>
+<span class="normal">1003</span>
+<span class="normal">1004</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@classmethod</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">from_events</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">events</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">typing</span><span class="o">.</span><span class="n">Self</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Rebuild an event-sourced aggregate from its events.</span>
 
-<span class="sd">    The first event's ``@apply`` handler must set every field, including</span>
-<span class="sd">    the identity.</span>
+<span class="sd">    The aggregate starts with each constant default and an empty collection</span>
+<span class="sd">    for each ``list``, ``set`` or ``dict`` factory. Every other field</span>
+<span class="sd">    starts with ``None``. So does the identifier, whatever its default. A</span>
+<span class="sd">    ``timestamp()`` field takes its value from the time of an event. After</span>
+<span class="sd">    the last event, no field that refuses ``None`` may hold ``None``.</span>
+
+<span class="sd">    Invariants are off while the events apply. After the last event, every</span>
+<span class="sd">    field check and every ``post`` invariant of the aggregate and its child</span>
+<span class="sd">    entities runs once. No ``pre`` invariant runs.</span>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        IncorrectUsageError: ``events`` is empty.</span>
+<span class="sd">        ValidationError: A field that refuses ``None`` holds ``None`` after</span>
+<span class="sd">            the last event, the final state fails a field check or a</span>
+<span class="sd">            ``post`` invariant, or an ``@apply`` handler assigns a value</span>
+<span class="sd">            the field refuses.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">events</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">IncorrectUsageError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"Cannot reconstitute `</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">` from an empty event list"</span>
         <span class="p">)</span>
 
-    <span class="n">aggregate</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_for_reconstitution</span><span class="p">()</span>
-
-    <span class="k">for</span> <span class="n">event</span> <span class="ow">in</span> <span class="n">events</span><span class="p">:</span>
-        <span class="n">aggregate</span><span class="o">.</span><span class="n">_apply</span><span class="p">(</span><span class="n">event</span><span class="p">)</span>
-
+    <span class="n">aggregate</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_replay</span><span class="p">(</span><span class="n">events</span><span class="p">)</span>
+    <span class="n">aggregate</span><span class="o">.</span><span class="n">_check_replayed_state</span><span class="p">()</span>
     <span class="n">aggregate</span><span class="o">.</span><span class="n">_disable_invariant_checks</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="k">return</span> <span class="n">aggregate</span>
 </code></pre></div></td></tr></table></div>
@@ -3053,12 +3237,12 @@ exit check fails.</p>
 
                   <details class="mkdocstrings-source">
                     <summary>Source code in <code>src/protean/core/aggregate.py</code></summary>
-                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1226</span>
-<span class="normal">1227</span>
-<span class="normal">1228</span>
-<span class="normal">1229</span>
-<span class="normal">1230</span>
-<span class="normal">1231</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">aggregate</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+                    <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1387</span>
+<span class="normal">1388</span>
+<span class="normal">1389</span>
+<span class="normal">1390</span>
+<span class="normal">1391</span>
+<span class="normal">1392</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">aggregate</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">aggregate</span> <span class="o">=</span> <span class="n">aggregate</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_entity_snapshots</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">_EntitySnapshot</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="bp">self</span><span class="o">.</span><span class="n">_event_mark</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>

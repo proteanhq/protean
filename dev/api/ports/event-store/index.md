@@ -869,7 +869,7 @@ By default, rebuilds the aggregate in its current (latest) state. When `at_versi
 | RAISES                | DESCRIPTION                                                                                                                                                                                                     |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ObjectNotFoundError` | If at_version is past the aggregate's latest version, or no event was written on or before as_of. Also when the version asked for needs events that protean eventstore prune deleted and no snapshot covers it. |
-| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID.                                                                                                                                              |
+| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID, or the rebuilt aggregate fails a field check or a post invariant. The load then writes no snapshot.                                          |
 
 Source code in `src/protean/infra/event_store.py`
 
@@ -905,7 +905,9 @@ def load_aggregate(
             when the version asked for needs events that ``protean
             eventstore prune`` deleted and no snapshot covers it.
         ValidationError: If the identifier field holds a ``UUID`` and
-            ``identifier`` is not a UUID.
+            ``identifier`` is not a UUID, or the rebuilt aggregate fails a
+            field check or a ``post`` invariant. The load then writes no
+            snapshot.
     """
     # The stream name carries the identity's canonical text, so upper-case
     # UUID text finds the same stream.
@@ -936,11 +938,11 @@ Rebuilds the aggregate from its full event stream and writes its current state t
 | ------- | ------------------------------- |
 | `bool`  | True if a snapshot was created. |
 
-| RAISES                | DESCRIPTION                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------ |
-| `IncorrectUsageError` | If the aggregate is not event-sourced.                                                           |
-| `ObjectNotFoundError` | If no events exist for the given identifier, or protean eventstore prune has trimmed its stream. |
-| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID.                               |
+| RAISES                | DESCRIPTION                                                                                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | If the aggregate is not event-sourced.                                                                                                                            |
+| `ObjectNotFoundError` | If no events exist for the given identifier, or protean eventstore prune has trimmed its stream.                                                                  |
+| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID, or the rebuilt aggregate fails a field check or a post invariant. No snapshot is then written. |
 
 Source code in `src/protean/infra/event_store.py`
 
@@ -964,36 +966,19 @@ def create_snapshot(self, part_of: type[BaseAggregate], identifier: str) -> bool
         ObjectNotFoundError: If no events exist for the given identifier,
             or ``protean eventstore prune`` has trimmed its stream.
         ValidationError: If the identifier field holds a ``UUID`` and
-            ``identifier`` is not a UUID.
+            ``identifier`` is not a UUID, or the rebuilt aggregate fails a
+            field check or a ``post`` invariant. No snapshot is then
+            written.
     """
-    adapter = self._require_adapter()
+    self._require_adapter()
     if not part_of.meta_.is_event_sourced:
         raise IncorrectUsageError(
             f"`{part_of.__name__}` is not an event-sourced aggregate"
         )
 
     identifier = identity_value(id_field(part_of), identifier)
-    # The rebuild reads only events and ignores any existing snapshot.
-    stream = f"{part_of.meta_.stream_category}-{identifier}"
-    event_stream = self._read_stream_fully(stream)
-
-    if not event_stream:
-        raise ObjectNotFoundError(
-            f"`{part_of.__name__}` object with identifier {identifier} "
-            f"does not exist."
-        )
-
-    # A rebuild of a pruned stream would overwrite the snapshot, the only
-    # record of the pruned events, with the wrong state.
-    _check_not_pruned(part_of, stream, event_stream)
-    events = [Message.deserialize(msg).to_domain_object() for msg in event_stream]
-    aggregate = part_of.from_events(events)
-
-    adapter.write_message(
-        f"{part_of.meta_.stream_category}:snapshot-{identifier}",
-        SNAPSHOT_TYPE,
-        aggregate.to_dict(),
-    )
+    aggregate = part_of.from_events(self._full_stream_events(part_of, identifier))
+    self._write_snapshot(part_of, identifier, aggregate)
 
     return True
 ```
@@ -1006,7 +991,7 @@ create_snapshots(part_of: type[BaseAggregate]) -> int
 
 Create snapshots for all instances of an event-sourced aggregate.
 
-Discovers all unique aggregate identifiers in the stream category, then creates a snapshot for each. A stream that `protean eventstore prune` has trimmed keeps its snapshot, is logged as a warning, and is left out of the count.
+Discovers all unique aggregate identifiers in the stream category, then creates a snapshot for each. A stream that `protean eventstore prune` has trimmed keeps its snapshot, is logged as a warning, and is left out of the count. So is a stream whose rebuilt aggregate fails a field check or a `post` invariant, or whose invariant raises any other error in that check, and a stream whose `@apply` handler raises `ValidationError` or `ObjectNotFoundError`. Any other error that a handler raises ends the run.
 
 | PARAMETER | DESCRIPTION                                                      |
 | --------- | ---------------------------------------------------------------- |
@@ -1029,7 +1014,11 @@ def create_snapshots(self, part_of: type[BaseAggregate]) -> int:
     Discovers all unique aggregate identifiers in the stream category,
     then creates a snapshot for each. A stream that ``protean eventstore
     prune`` has trimmed keeps its snapshot, is logged as a warning, and is
-    left out of the count.
+    left out of the count. So is a stream whose rebuilt aggregate fails a
+    field check or a ``post`` invariant, or whose invariant raises any other
+    error in that check, and a stream whose ``@apply`` handler raises
+    ``ValidationError`` or ``ObjectNotFoundError``. Any other error that a
+    handler raises ends the run.
 
     Args:
         part_of: The EventSourced Aggregate class
@@ -1062,12 +1051,7 @@ def create_snapshots(self, part_of: type[BaseAggregate]) -> int:
 
     count = 0
     for identifier in identifiers:
-        try:
-            self.create_snapshot(part_of, identifier)
-        except ObjectNotFoundError as exc:
-            logger.warning("Snapshot not rebuilt: %s", exc.args[0])
-            continue
-        count += 1
+        count += self._create_snapshot_or_warn(part_of, identifier)
 
     return count
 ```

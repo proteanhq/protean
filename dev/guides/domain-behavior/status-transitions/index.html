@@ -5199,10 +5199,14 @@ states are not checked:</p>
 
     <span class="nd">@apply</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_placed</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">OrderPlaced</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">order_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"PLACED"</span>  <span class="c1"># Validated on atomic_change exit</span>
 </code></pre></div>
 <p><strong>Event replay</strong> (<code>from_events()</code>) does <strong>not</strong> validate transitions.
-Replayed events are historical facts, the framework trusts them.</p>
+Replayed events are historical facts, the framework trusts them. An aggregate
+from <code>_create_new()</code> starts with the field's default, so its creation event can set
+only the default or a state the default can move to. After the last event, a replay
+checks the aggregate's fields and post-invariants once.</p>
 <h2 id="programmatic-checking">Programmatic checking</h2>
 <p>Use <code>can_transition_to()</code> to check whether a transition would be valid
 without actually performing it. For an order in <code>DRAFT</code>:</p>

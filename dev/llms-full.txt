@@ -241,12 +241,20 @@ class PostService(ApplicationService, part_of=Post):
 
 ```
 # fragment
+class AccountOpened(Event, part_of="Account"):
+    account_id: Identifier(required=True)
+
+
 class Deposited(Event, part_of="Account"):
     amount: Float(required=True)
 
 
 class Account(Aggregate, event_sourced=True):
     balance: Float(default=0.0)
+
+    @apply
+    def opened(self, event: AccountOpened):
+        self.id = event.account_id
 
     @apply
     def deposited(self, event: Deposited):
@@ -5707,6 +5715,7 @@ copy = Order.from_dict(data, rebuild=True)
 
 - A `timestamp()` field stays unset in the copy.
 - A list of child entities is empty, and `from_dict` raises `ValidationError` when a [check of the field](https://docs.proteanhq.com/dev/reference/fields/association-fields/#options) refuses an empty list.
+- A field with a constant default holds that value, and a field with a `list`, `set` or `dict` factory holds an empty collection.
 - Any other field holds `None`, and `from_dict` raises `ValidationError` when the field does not accept `None`.
 
 See [rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode).
@@ -5775,11 +5784,20 @@ ______________________________________________________________________
 
 ## Snapshots and schema changes
 
-When you change an event-sourced aggregate's fields, a snapshot written before the change may no longer match the class. When you rename a field, remove one, or add a required one, the stored snapshot no longer matches the current schema. Protean can then no longer construct the aggregate from that snapshot. A snapshot whose values break a field check or a `post` invariant is discarded in the same way, and so is a snapshot with no `_version`.
+When you change an event-sourced aggregate's fields, a snapshot written before the change may no longer match the class. When you rename a field, remove one, or add a required one, the stored snapshot no longer matches the current schema. Protean can then no longer construct the aggregate from that snapshot. A snapshot whose values break a field check or a `post` invariant is discarded in the same way, and so is a snapshot with no `_version`. Protean also discards a snapshot that has no key for a field with a `default_factory` other than `list`, `set` or `dict`, because the factory could give another value on each load. The rule covers the fields of child entities and value objects too.
 
-Protean handles this on load. It reads the snapshot first. When the snapshot no longer constructs the aggregate, Protean discards the snapshot and rebuilds the aggregate from the event stream, the authoritative record. On a pruned stream the early events are gone, so the load raises `ObjectNotFoundError` instead. Once the replayed event count reaches the threshold, a fresh snapshot in the current schema replaces the stale one, so later loads are fast again.
+Protean handles this on load. It reads the snapshot first. When the snapshot no longer constructs the aggregate, Protean discards the snapshot and rebuilds the aggregate from the event stream, the authoritative record. When no event sets a new required field, the load raises [`ValidationError`](#aggregates-that-fail-their-checks). Once the replayed event count reaches the threshold, a fresh snapshot in the current schema replaces the stale one, so later loads are fast again.
 
-In two cases, Protean discards and logs a stale snapshot again on each load without writing a fresh one. The first is an `at_version` query whose requested version is at or above the snapshot version. The second is an aggregate holding fewer events than the threshold. Rebuild with `protean snapshot create` or `domain.create_snapshots(YourAggregate)` to stop the repeat. On a stream that holds every position from 0, an `as_of` query never reads snapshots, so it neither uses nor discards them.
+On a pruned stream the early events are gone, so the load raises `ObjectNotFoundError` instead. When you add a field to an aggregate whose streams you prune, give it a constant default, or make it optional with no factory. Set its value from an event. The existing snapshots then still load.
+
+Protean discards and logs a stale snapshot again on each load in these cases:
+
+- **Query at a version:** An `at_version` query asks for a version at or above the snapshot version.
+- **Short stream:** The aggregate holds fewer events than the threshold.
+- **Failed checks:** The aggregate [fails its checks](#aggregates-that-fail-their-checks), so the load raises and writes no snapshot.
+- **Object of a subclass:** A field holds an object of a subclass that adds a field to the declared class. The declared class refuses the added field in the snapshot.
+
+`protean snapshot create` or `domain.create_snapshots(YourAggregate)` stops the repeat in the first two cases. An aggregate that fails its checks needs corrected events or code first. For an object of a subclass, declare the added field on the field's own class. A field declared with `ValueObject(...)` stores only the fields of its declared class, so a load from a snapshot gives an object of that class. On a stream that holds every position from 0, an `as_of` query never reads snapshots, so it neither uses nor discards them.
 
 Each discard is logged as a WARNING on the [`protean.snapshot`](https://docs.proteanhq.com/dev/reference/logging/#proteansnapshot) channel, with the aggregate name, its identifier, and the reason the snapshot was rejected.
 
@@ -5787,7 +5805,21 @@ ______________________________________________________________________
 
 ## `Reference` links in a snapshot
 
-A snapshot leaves out the link of a `Reference` field. An aggregate loaded from a snapshot holds `None` in an optional link, unless an event after the snapshot sets it. The load logs no warning. To keep the identifier of another aggregate in every load, declare the field as `Identifier()`.
+A snapshot holds the link of each `Reference` field, such as `customer_id`, on the aggregate and on its child entities. It leaves out a child entity's optional link to its parent, because the parent sets that link on load.
+
+A snapshot stores a `UUID` link as text. When an `@apply` method sets a link to a `UUID` object, a replay of the events gives a `UUID`, and a load from a snapshot gives a `str`. Set the link to text in the `@apply` method to get a `str` on both paths.
+
+A snapshot written before 0.19 holds no links. A load from it gives `None` in an optional link, unless a later event sets it, and logs no warning. A snapshot that such a load writes still lacks the link. Protean discards a snapshot that lacks a required link, and replays the stream. To restore an optional link, rebuild the snapshot with `protean snapshot create`.
+
+______________________________________________________________________
+
+## Aggregates that fail their checks
+
+Protean checks a rebuilt aggregate once, after the last event. The check covers every field and every `post` invariant, child entities included. A load of an aggregate that fails raises `ValidationError` and writes no snapshot. `create_snapshot()` does the same. When an invariant raises another error, such as `TypeError`, both raise that error.
+
+A bulk run skips each aggregate that fails. It logs one warning with the aggregate name, the identifier and the error, and leaves the aggregate out of the count. It also skips an aggregate whose invariant raises an error other than `ValidationError`, and the warning then holds the traceback.
+
+To fix an aggregate whose events leave a required field unset, see [the migration guide](https://docs.proteanhq.com/dev/reference/migration/v0-19/#an-event-sourced-rebuild-checks-the-state-after-the-last-event).
 
 ______________________________________________________________________
 
@@ -6070,6 +6102,10 @@ Temporal queries use a snapshot only when it gives the correct historical state:
 
 A pruned stream is one that [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has trimmed, so positions are missing from it.
 
+## Past states that fail the checks
+
+A temporal query [checks the state](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#aggregates-that-fail-their-checks) after the last event it applies. The load raises `ValidationError` when that past state breaks a field check or a `post` invariant, even when the latest version passes. A rule that you added after the event was stored can refuse a past state in this way.
+
 ## Identity map bypass
 
 Temporal queries always bypass the Unit of Work's identity map. The identity map holds the aggregate when the current transaction loaded or saved it earlier. A temporal query still replays events from the event store, so the historical state is accurate:
@@ -6096,6 +6132,7 @@ with domain.domain_context():
 | `at_version` higher than latest version                       | `ObjectNotFoundError` (message includes the latest available version) |
 | `as_of` before the first event                                | `ObjectNotFoundError`                                                 |
 | A load that needs an event `protean eventstore prune` deleted | `ObjectNotFoundError`                                                 |
+| The past state fails a field check or a `post` invariant      | `ValidationError`                                                     |
 | Both `at_version` and `as_of` provided                        | `IncorrectUsageError`                                                 |
 | `raise_()` on a temporal aggregate                            | `IncorrectUsageError`                                                 |
 
@@ -11818,6 +11855,10 @@ When a child entity in an aggregate changes an attribute, the **root aggregate's
 For **event-sourced aggregates**, state is never mutated directly in business methods. Instead, business methods raise events via `raise_()`, and the framework automatically invokes the corresponding `@apply` handler to perform the state change:
 
 ```
+class OrderPlaced(Event, part_of="Order"):
+    order_id: Identifier(required=True)
+
+
 class OrderConfirmed(Event, part_of="Order"):
     order_id: Identifier(required=True)
 
@@ -11825,9 +11866,20 @@ class OrderConfirmed(Event, part_of="Order"):
 class Order(Aggregate, event_sourced=True):
     status: String(max_length=20, default="PENDING")
 
+    @classmethod
+    def place(cls):
+        order = cls._create_new()
+        order.raise_(OrderPlaced(order_id=order.id))
+        return order
+
     def confirm(self):
         # Don't set self.status here. Raise an event instead.
         self.raise_(OrderConfirmed(order_id=self.id))
+
+    @apply
+    def when_placed(self, event: OrderPlaced):
+        # The first event sets the identifier, so a replay restores it
+        self.id = event.order_id
 
     @apply
     def when_confirmed(self, event: OrderConfirmed):
@@ -13298,8 +13350,12 @@ Key points for ES aggregates:
 - Business methods **only raise events**, and the `@apply` handler changes the state. Assigning or deleting a field outside an `@apply` handler raises `IncorrectUsageError`, on the aggregate and on each of its entities. So does an in-place change to a list, dict or set field, such as `append()` or `add()`. An `add_<field>()` or `remove_<field>()` call outside a handler raises it too, and so does a list call that changes a `HasMany` field.
 - `raise_()` wraps the `@apply` call inside `atomic_change()`, so **invariants are checked** before and after the state change.
 - Every event raised **must** have a corresponding `@apply` handler. Raising an event without one throws `IncorrectUsageError`.
-- If the `@apply` handler or an invariant check raises, the event is not recorded. `raise_()` leaves the pending events and the version as they were. It then re-raises the error. When an invariant check fails, the field changes the handler made are undone too. When the handler raises its own error, its field changes stay. If the handler breaks a post-invariant and then raises, the invariant's `ValidationError` replaces the handler's error.
+- If the `@apply` handler or an invariant check raises, the event is not recorded. `raise_()` leaves the pending events and the version as they were. It then re-raises the error. When an invariant check fails, the field changes the handler made are undone too. When the handler raises its own error while it runs on this aggregate, its field changes stay. The identifier is the exception: it goes back to its earlier value when the first event's handler raises. If the handler breaks a post-invariant there and then raises, the invariant's `ValidationError` replaces the handler's error.
 - Factory methods use `_create_new()` to create a blank aggregate with identity. The creation event's `@apply` handler populates all remaining state.
+- The first event must set the identifier and every other field that starts as `None` and does not accept `None`. The identifier starts as `None`, even when it has a constant default. Any other field with a constant default, or with a `list`, `set` or `dict` factory, starts with a value. Protean sets a `timestamp()` field from the event's time. When the `@apply` handler leaves such a field unset, `raise_()` raises `ValidationError` keyed by the field.
+- The state the first event gives a blank aggregate must pass every field check and every post-invariant. `raise_()` refuses the event when a check fails, even when a value passed to the constructor satisfies it. Carry that value on the event. A second `raise_()` call after the first one returns cannot complete the state.
+- The first event's `@apply` handler runs once when each value of the aggregate has the type of a blank aggregate's value and equals (`==`) it. An identifier that Protean generated or that `_create_new()` set does not count. The handler runs twice when a value differs, when the aggregate holds a child entity, or when the constructor received an identifier. `raise_()` then applies the event to a blank aggregate first. An error in that first run propagates as it is, and the aggregate's own fields stay unchanged.
+- The identifier reads as `None` in the first event's `@apply` handler until the handler assigns it, as it does on a load. Read the identifier from the event.
 
 Note
 
@@ -13655,10 +13711,11 @@ class Order(Aggregate, event_sourced=True):
 
     @apply
     def on_placed(self, event: OrderPlaced) -> None:
+        self.id = event.order_id
         self.status = "PLACED"  # Validated on atomic_change exit
 ```
 
-**Event replay** (`from_events()`) does **not** validate transitions. Replayed events are historical facts, the framework trusts them.
+**Event replay** (`from_events()`) does **not** validate transitions. Replayed events are historical facts, the framework trusts them. An aggregate from `_create_new()` starts with the field's default, so its creation event can set only the default or a state the default can move to. After the last event, a replay checks the aggregate's fields and post-invariants once.
 
 ## Programmatic checking
 
@@ -14129,11 +14186,12 @@ class Order(Aggregate, event_sourced=True):
 
     @apply
     def when_placed(self, event: OrderPlaced):
+        self.id = event.order_id
         self.customer_name = event.customer_name
         self.status = "PENDING"
 ```
 
-As a result, the creation event's `@apply` handler is the single source of truth for setting initial state. The same handler runs during both live creation and event replay. See the [Event Sourcing pathway](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md) for a complete walkthrough.
+A blank aggregate holds each constant default and an empty collection for each `list`, `set` or `dict` factory. The creation event's `@apply` handler sets the identifier and every other initial value. The same handler runs during both live creation and event replay. See the [Event Sourcing pathway](https://docs.proteanhq.com/dev/guides/pathways/event-sourcing/index.md) for a complete walkthrough.
 
 A `timestamp(on=...)` field on an event-sourced aggregate or its entities takes its value from the applied event's `headers.time`. Protean sets the aggregate's time fields before each `@apply` method runs, so a replay restores the same times. The constructor refuses a time value, and only an `@apply` method may assign one. A read of a time field that holds no value, such as before the first event, raises `IncorrectUsageError`. See [timestamp](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#timestamp) for the full rules.
 
@@ -16151,7 +16209,7 @@ An event-sourced aggregate and its entities refuse `unique=True`, so declare the
 
 The constructor calls the function when it gets no number. The new object holds its identifier and its number before the first save, and an event it raises can carry both.
 
-`_create_new()` sets only the identifier of an event-sourced aggregate and leaves the number `None`. In the factory method, call the function yourself and put the number in the creation event. Set the field from the event in the `@apply` handler.
+On an event-sourced aggregate, `_create_new()` calls a function such as `next_entry_number` only for the identifier, so the number starts as `None`. In the factory method, call the function yourself and put the number in the creation event. Set the field from the event in the `@apply` handler.
 
 The counter in the example lives in one process and starts at 1 again after a restart. In production, read the next number from a source every process shares, such as a database sequence. A number that Protean fetched for an object you never save leaves a gap in the sequence.
 
@@ -19200,7 +19258,7 @@ class Account(Aggregate, event_sourced=True):
 There is a lot happening here. Let's break it down:
 
 - **`event_sourced=True`** tells Protean this aggregate derives its state from events, not from a database row.
-- **`Account.open()`** is a class-level factory method. It calls `_create_new()` to create a blank aggregate with only an auto-generated identity, then calls `raise_()` to emit the creation event.
+- **`Account.open()`** is a class-level factory method. It calls `_create_new()` to create a blank aggregate, then calls `raise_()` to emit the creation event. The blank aggregate holds an auto-generated identity and the defaults of `balance` and `status`.
 - **`raise_()`** does two things for event-sourced aggregates: it records the event, and it immediately calls the matching `@apply` handler to mutate the aggregate's state.
 - **`@apply`** marks `on_account_opened` as the handler for `AccountOpened` events. This method is the **single source of truth** for how this event type changes the aggregate. It runs both during live operations (when `raise_()` is called) and during replay (when the aggregate is loaded from the event store).
 
@@ -19473,7 +19531,7 @@ Notice the separation of concerns:
 - **Domain methods** (`deposit()`, `withdraw()`) contain **validation logic**. They check that the amount is positive and that funds are sufficient. If validation passes, they call `raise_()`.
 - **`@apply` handlers** contain **pure state mutations**. They update the balance. No validation, no side effects, just state changes.
 
-This separation is critical. During replay (when loading from the event store), only the `@apply` handlers run. The validation in `deposit()` and `withdraw()` does not re-execute. Those events already happened and were validated at the time. Replay trusts the event history.
+This separation is critical. A replay (when loading from the event store) calls the `@apply` handlers and never calls `deposit()` or `withdraw()`, so their validation does not run again. Those events already happened and were validated at the time. After the last event, Protean checks the aggregate's fields and `post` invariants once.
 
 ## Multiple Events, One Aggregate
 
@@ -20219,7 +20277,7 @@ Invariants have important advantages over method-level checks:
 | Can be bypassed by new code paths | Always enforced, every time      |
 | Must be duplicated across methods | Defined once, applied everywhere |
 
-Neither kind of check runs during replay. When Protean rebuilds an aggregate from its stored events, it runs only the `@apply` handlers and skips invariants, because each stored event passed them when it was raised.
+Neither kind of check runs between two events of a replay. When Protean rebuilds an aggregate from its stored events, it runs the `@apply` handlers. After the last event, it runs every post-invariant once on the rebuilt state.
 
 Always Valid
 
@@ -23318,13 +23376,13 @@ Key points:
 
 - **`self.add_signatories()`** is a dynamic method injected by `HasMany`. It adds a child entity to the collection.
 - During **event replay** (`from_events()`), the same `@apply` handler runs, rebuilding the entity collection from events.
-- Protean generates each entity's identity within the aggregate automatically.
+- Protean generates an identifier for each signatory, because the handler passes none. Each replay generates a new one. To keep the same identifier, carry it on the event and pass it to the entity in the handler.
 
 ## The Rule
 
 In event-sourced aggregates, **every state change happens through an event**, including entity creation and removal. You never modify the `signatories` collection directly. You raise an event, and the `@apply` handler does the mutation.
 
-Because the `@apply` handler makes every change, replaying events produces the exact same entity collection every time.
+Because the `@apply` handler makes every change, each replay gives the same signatories, with the same names, roles and emails.
 
 ## What We Built
 
@@ -37503,7 +37561,7 @@ class Order(Aggregate, event_sourced=True):
 
 The pattern is: **command method raises an event, `@apply` method mutates state**. Because only the `@apply` method changes state, replaying events from the store produces the same aggregate state.
 
-`place()` is a class method. `_create_new()` gives the new order only its identity, so the constructor's required-field check does not run before the event. The `@apply` method then sets every field, `id` included, because replay starts from a blank aggregate.
+`place()` is a class method. `_create_new()` gives the new order its identity and its constant defaults, so the constructor's required-field check does not run before the event. The `@apply` method then sets every field without a constant default, `id` included, because replay starts from a blank aggregate.
 
 ### Step 3: Update command handlers
 
@@ -41748,6 +41806,8 @@ Dispatch a command through the domain's full processing pipeline. Seeds the even
 # fragment
 order = given(Order, order_created, order_confirmed).process(initiate_payment)
 ```
+
+The given events must leave the aggregate in a state that a load accepts. When they leave a required field unset or break a `post` invariant, `.process()` raises `ValidationError`.
 
 ## Multi-Command Chaining
 
@@ -48295,11 +48355,11 @@ When `raise_()` is called on an event-sourced aggregate, it performs these steps
 1. **Increment** `_version` (for non-fact events)
 1. **Build metadata**: Identity, stream name, sequence ID, headers, checksum
 1. **Append** the enriched event to `_events`
-1. **Invoke `@apply` handler**: Wrapped in `atomic_change()` so invariants are checked before and after the handler runs
+1. **Invoke `@apply` handler**: Wrapped in `atomic_change()` so invariants are checked before and after the handler runs. At the first event, [the checks of a load](#the-first-event) come before the `post` invariants
 
 Step 5 is the key difference from non-ES aggregates, where `raise_()` only collects events without calling handlers.
 
-If any of steps 2 to 5 raises, `raise_()` sets `_version` and `_event_position` back to their values from before the call, removes the event from `_events`, and re-raises the error. That covers a failing event enricher as well as the `@apply` handler and the invariant checks around it. Events the handler raised itself are removed too. Field changes the handler made stay in place.
+If any of steps 2 to 5 raises, `raise_()` sets `_version` and `_event_position` back to their values from before the call, removes the event from `_events`, and re-raises the error. That covers a failing event enricher as well as the `@apply` handler and the invariant checks around it. Events the handler raised itself are removed too. When an invariant check or a first-event check fails, the field changes the handler made are undone too. When the handler raises its own error while it runs on the aggregate itself, its field changes stay in place. The identifier goes back to its earlier value when the first event's handler raises.
 
 ```
 # fragment
@@ -48325,6 +48385,21 @@ def _rewind_events(self, mark):
 ```
 
 Fact events are excluded because they are auto-generated snapshots that don't carry domain semantics. They don't have `@apply` handlers.
+
+### The first event
+
+The first event of a new aggregate must set every field that a rebuild needs. When a field that refuses `None` still holds `None` after that event, `raise_()` raises `ValidationError` keyed by the field, and the event is never saved. The identifier counts too, because a rebuild takes it from the event.
+
+`raise_()` then runs the [final check](#from_eventsevents) of a rebuild on the same state. A failed field check or `post` invariant raises, and the event is never saved. A new stream can therefore load after its first event. A second `raise_()` call after the first one returns cannot repair the state, even inside one `atomic_change` block.
+
+Protean runs these checks on the state that the event gives a blank aggregate. An aggregate that already holds other values cannot show what a load would restore, because the event may leave those values out. `raise_()` compares the aggregate with a new blank one:
+
+- **Values of the same type that are equal (`==`), and no child entity:** The `@apply` handler runs once, on the aggregate itself. An unchanged aggregate from `_create_new()` takes this path when each constant default equals a copy of itself. A default of `float("nan")` does not, so the handler runs twice.
+- **Other values, a child entity, or an identifier passed to the constructor:** The `@apply` handler runs twice. `raise_()` applies the event to the blank aggregate first, and then to the aggregate itself. Both runs start with `None` in the identifier, even when the identifier has a constant default.
+
+The comparison ignores an identifier that Protean generated or that `_create_new()` set. The identifier reads as `None` in the first event's handler until the handler assigns it. A load also starts the identifier with `None`, whatever its default. A value the handler builds from the identifier is therefore the same on both paths.
+
+Protean sets each `timestamp()` field from the event's `headers.time` before the handler runs, so the event does not need to carry it.
 
 ## `_apply_handler()` vs `_apply()`
 
@@ -48361,16 +48436,24 @@ def _apply(self, event):
 
 ### `_create_for_reconstitution()`
 
-Creates a blank aggregate instance for event replay, **bypassing all Pydantic validation**. Uses `__new__` to skip `__init__` entirely:
+Creates a blank aggregate instance for event replay. It uses `__new__` to skip `__init__`, so the constructor's checks do not run on the instance. Pydantic converts each constant default it uses to its field's type and runs the field's validators on it. A default that fails them stays unconverted, because an event may still replace it. The method takes these steps:
 
 1. Creates instance via `cls.__new__(cls)`
 1. Initializes Pydantic internals (`__dict__`, `__pydantic_extra__`, etc.)
 1. Sets private attributes with defaults (`_version=-1`, `_events=[]`, etc.)
 1. **Suppresses invariant checks** (`_disable_invariant_checks=True`). Intermediate states during replay may violate invariants that will be satisfied once all events are applied
-1. Initializes all model fields to `None`
+1. Gives each model field its starting value:
+   - The identifier holds `None`, even when it declares a constant default. The creation event sets it, and an identifier that holds a value refuses another
+   - Any other field with a constant default holds that value. A validator that reads other fields through `info.data` finds none of them
+   - A field with a `list`, `set` or `dict` factory holds a new empty collection
+   - Every other field holds `None`
 1. Initializes each Reference's link value to `None`
 1. Sets up HasMany pseudo-methods (`add_*`, `remove_*`, etc.)
 1. Discovers invariants from the MRO
+
+`_create_for_reconstitution()` calls no other factory and generates no identity. A factory such as `datetime.date.today` returns another value on another day, so each load would give a different state. The creation event carries the value of such a field.
+
+A child entity or value object that an `@apply` handler builds goes through its constructor. Each load then calls the factories of that object and generates an identifier for a child that gets none. Carry those values on the event, and pass them to the object in the handler.
 
 `_create_for_reconstitution()` follows the same pattern as the `Entity.__deepcopy__` method.
 
@@ -48383,7 +48466,7 @@ Used by factory methods to create a new ES aggregate with identity:
 1. **Enables invariant checks** (`_disable_invariant_checks=False`)
 1. Sets the identity from `identity_kwargs`. When they hold no identity, the identifier's `default_factory` supplies it. With neither, a `field(identifier=True)` identifier raises `ValidationError`, and `_generate_identity()` supplies any other identifier
 
-All state beyond identity is populated by the creation event's `@apply` handler when the factory calls `raise_()`:
+The aggregate holds the starting values of `_create_for_reconstitution()`. The creation event's `@apply` handler sets the rest of the state when the factory calls `raise_()`:
 
 ```
 class OrderPlaced(Event, part_of="Order"):
@@ -48431,7 +48514,8 @@ Reconstructs an aggregate from a list of stored events:
 1. Raises `IncorrectUsageError` if the list is empty
 1. Calls `_create_for_reconstitution()` to get a blank aggregate
 1. Applies each event via `_apply()` (handler + version increment)
-1. Enables invariant checks after all events are applied
+1. Checks the state after the last event
+1. Enables invariant checks
 
 ```
 # fragment
@@ -48445,11 +48529,19 @@ def from_events(cls, events):
     aggregate = cls._create_for_reconstitution()
     for event in events:
         aggregate._apply(event)
+    aggregate._check_replayed_state()
     aggregate._disable_invariant_checks = False
     return aggregate
 ```
 
-The first event's `@apply` handler must set **all** fields including identity. There is no special treatment of the first event.
+The final check has two steps:
+
+1. It raises one `ValidationError` that names every field that refuses `None` and still holds `None`.
+1. It builds a copy of the aggregate in the [rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode) of `from_dict` and discards the copy. The build runs every field check and every `post` invariant, child entities included.
+
+The copy holds the values of `to_dict()` and the link of each `Reference`, except a child entity's optional link to its parent. It holds no events and no private attributes. A child entity's invariant runs while the child's `_root` is `None`. A field can hold an object of a subclass of its declared class. The check builds that object as its own class.
+
+The check runs once per rebuild. A state in the middle of the stream may break a rule, because a later event can repair it. No `pre` invariant runs, because a `pre` invariant guards a change and each stored change already passed it.
 
 ## Version Tracking
 
@@ -48470,7 +48562,7 @@ During live operations, `raise_()` wraps the `@apply` call in `atomic_change()`.
 1. Suppresses per-field invariant checks during the handler
 1. Runs `_postcheck()` after the handler (post-invariants)
 
-During replay, Protean turns off the invariant checks of the aggregate and of the entities it holds (`_disable_invariant_checks=True`). Intermediate states may violate invariants that hold only after all events are applied. Protean turns the checks on again when `from_events()` completes.
+During replay, Protean turns off the invariant checks of the aggregate and of the entities it holds (`_disable_invariant_checks=True`). Intermediate states may violate invariants that hold only after all events are applied. After the last event, `from_events()` runs the [final check](#from_eventsevents) and turns the checks on again.
 
 A shallow copy of a child entity, from `copy.copy(item)` or `item.model_copy()`, belongs to no aggregate. When `item` has joined an aggregate, an assignment to a simple field of the copy runs the invariants of the item, in a live `@apply` call and during replay.
 
@@ -48499,7 +48591,9 @@ See [Event Upcasting Internals](https://docs.proteanhq.com/dev/concepts/internal
 
 ### Automatic Snapshots
 
-Protean writes each snapshot to the snapshot stream, `{category}:snapshot-{identifier}`. A snapshot holds the aggregate's full state from `to_dict()` and has the type `"SNAPSHOT"`. The [Snapshots guide](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#how-snapshots-work) describes when a load reads or writes a snapshot, and [`snapshot_threshold`](https://docs.proteanhq.com/dev/reference/configuration/#snapshot_threshold) sets how often a load writes one.
+Protean writes each snapshot to the snapshot stream, `{category}:snapshot-{identifier}`. A snapshot holds the aggregate's full state from `to_dict()` and the link of each `Reference`. It leaves out a child entity's optional link to its parent, because the parent sets that link on load. It has the type `"SNAPSHOT"`.
+
+A load that starts from a snapshot applies the later events and then runs the [final check](#from_eventsevents) once. When the snapshot has no later events, the load skips the final check, because the rebuild mode of `from_dict` already checked the snapshot's values. The [Snapshots guide](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#how-snapshots-work) describes when a load reads or writes a snapshot, and [`snapshot_threshold`](https://docs.proteanhq.com/dev/reference/configuration/#snapshot_threshold) sets how often a load writes one.
 
 ### Manual Snapshots
 
@@ -58835,7 +58929,7 @@ class Account(Aggregate, event_sourced=True):
         self.balance -= event.amount
 ```
 
-In event-sourced aggregates, the method validates and raises the event, while the `@apply` handler performs the actual mutation. This separation is essential: the same `@apply` handler replays events when reconstructing the aggregate from its event stream. A replay starts from a blank aggregate, so the first event's handler sets every field. Here `open()` raises `AccountOpened`, and its handler sets `account_id` and `balance`.
+In event-sourced aggregates, the method validates and raises the event, while the `@apply` handler performs the actual mutation. This separation is essential: the same `@apply` handler replays events when reconstructing the aggregate from its event stream. A replay starts from a blank aggregate. The first event's handler must set each field that starts as `None` and does not accept `None`. Protean sets a `timestamp()` field from the event's time. Here `open()` raises `AccountOpened`, and its handler sets `account_id` and `balance`.
 
 ### The `atomic_change` Context Manager
 
@@ -75034,7 +75128,7 @@ Level: WARNING. A dedicated channel for snapshot lifecycle signals an operator m
 
 #### `snapshot_discarded`
 
-Emitted when a stored snapshot no longer constructs against the current aggregate schema, so the load path rebuilds the aggregate from its event stream. Rebuild the snapshots that this warning names with `protean snapshot create`. On a stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has trimmed, the load raises `ObjectNotFoundError` instead.
+Emitted when a stored snapshot no longer constructs against the current aggregate schema, so the load path rebuilds the aggregate from its event stream. The load raises `ValidationError` when the rebuilt aggregate [fails its checks](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#aggregates-that-fail-their-checks). For an aggregate that passes its checks, rebuild the snapshot with `protean snapshot create`. The command writes no snapshot for an aggregate that fails them. On a stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has trimmed, the load raises `ObjectNotFoundError` instead.
 
 | Field            | Type  | Notes                                                                        |
 | ---------------- | ----- | ---------------------------------------------------------------------------- |
@@ -82983,7 +83077,7 @@ protean snapshot create --domain=my_domain --aggregate=User --identifier=abc-123
 
 Creates a snapshot for one specific aggregate instance. The snapshot is reconstructed from the full event stream regardless of whether a snapshot already exists (forced refresh). The `sql` event store [keeps a stored snapshot](https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/#snapshots) that covers events and is newer than the rebuilt one.
 
-A stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has trimmed no longer holds its early events, so the command cannot rebuild its snapshot. For such a stream the command prints an error, keeps the existing snapshot and exits with an error.
+A stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/reference/cli/data/eventstore/#protean-eventstore-prune) has trimmed no longer holds its early events, so the command cannot rebuild its snapshot. For such a stream the command prints an error, keeps the existing snapshot and exits with an error. It does the same for an aggregate that [fails its checks](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#aggregates-that-fail-their-checks) after the last event. When an invariant raises an unexpected error, such as `TypeError`, the command ends with that error and its traceback.
 
 ### All instances of one aggregate
 
@@ -82991,7 +83085,7 @@ A stream that [`protean eventstore prune`](https://docs.proteanhq.com/dev/refere
 protean snapshot create --domain=my_domain --aggregate=User
 ```
 
-Discovers all instances of the specified aggregate and creates a snapshot for each. The command skips each pruned stream, keeps its snapshot, logs a warning and leaves it out of the count.
+Discovers all instances of the specified aggregate and creates a snapshot for each. The command skips each pruned stream and each aggregate that fails its checks. It keeps the existing snapshot, logs a warning and leaves the aggregate out of the count.
 
 ### All event-sourced aggregates
 
@@ -82999,7 +83093,7 @@ Discovers all instances of the specified aggregate and creates a snapshot for ea
 protean snapshot create --domain=my_domain
 ```
 
-Creates snapshots for the instances of each event-sourced aggregate registered in the domain. The command skips each stream that `protean eventstore prune` has trimmed, as it does for one aggregate.
+Creates snapshots for the instances of each event-sourced aggregate registered in the domain. The command skips the same streams as it does for one aggregate.
 
 **Options**
 
@@ -83026,14 +83120,15 @@ Created 57 snapshot(s) across 2 aggregate(s).
 
 ## Error Handling
 
-| Condition                            | Behavior                                     |
-| ------------------------------------ | -------------------------------------------- |
-| `--identifier` without `--aggregate` | Aborts with error message                    |
-| Invalid domain path                  | Aborts with "Error loading Protean domain"   |
-| Aggregate not found in registry      | Aborts with "not found in domain"            |
-| Non-event-sourced aggregate          | Aborts with "not an event-sourced aggregate" |
-| No events for identifier             | Aborts with "does not exist"                 |
-| No ES aggregates in domain           | Prints informational message                 |
+| Condition                                                                           | Behavior                                          |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `--identifier` without `--aggregate`                                                | Aborts with error message                         |
+| Invalid domain path                                                                 | Aborts with "Error loading Protean domain"        |
+| Aggregate not found in registry                                                     | Aborts with "not found in domain"                 |
+| Non-event-sourced aggregate                                                         | Aborts with "not an event-sourced aggregate"      |
+| No events for identifier                                                            | Aborts with "does not exist"                      |
+| Rebuilt aggregate named by `--identifier` fails a field check or a `post` invariant | Aborts with the failing fields and their messages |
+| No ES aggregates in domain                                                          | Prints informational message                      |
 
 ## Domain Discovery
 
@@ -84683,7 +84778,7 @@ Two rules do not stop a load, and the check still reports a stricter one as brea
 - Protean does not check `unique` when it loads a record. Two stored records with the same value in a `unique` field still load.
 - The `@invariant.pre` methods of an aggregate or an entity run before a change. A stored record that breaks one loads, and Protean refuses the next change to it. A value object never runs an `@invariant.pre` method.
 
-A replay of an event-sourced aggregate runs a field's checks each time an `@apply` handler assigns that field. A value that breaks a stricter check stops the replay. The replay does not run the aggregate's own invariants, and the check still reports an added or changed one as breaking.
+A replay of an event-sourced aggregate runs a field's checks each time an `@apply` handler assigns that field. A value that breaks a stricter check stops the replay. After the last event, the replay runs every field check and every `@invariant.post` method once. An aggregate whose final state breaks a stricter check or a new invariant no longer loads.
 
 | From                               | To                                         | Classification                         |
 | ---------------------------------- | ------------------------------------------ | -------------------------------------- |
@@ -84818,7 +84913,7 @@ Some related cases are already covered by the general rules above and are not re
 
 The checker understands three evolution mechanisms:
 
-- **Reserved field on an event-sourced aggregate**: Removing a field from an event-sourced aggregate is safe only when the aggregate declares the field name in `reserved`. The `reserved` declaration does the migration: during replay, Protean drops an assignment to a reserved name (from a retained `@apply` handler for a retired event) instead of raising, so the aggregate still rebuilds. Protean also drops a call to the `add_<name>` or `remove_<name>` helper of a removed association, and a list call that changes it: `append`, `extend`, `+=`, `remove`, `pop`, `clear` or `del`. The child entities those calls would have added are not rebuilt. `get_one_from_<name>` and `filter_<name>` still raise. The safe rating assumes the retained handlers only write the removed name: a handler that reads the removed collection still breaks replay, and a handler that builds a child entity needs that entity class to stay in the domain. The checker rates only the aggregate's own field removal safe this way, and only when the aggregate is event-sourced on both sides of the diff. A type change or a newly required field stays breaking, because a stored snapshot can survive a type change and skip replay, and replay runs no required-field check. The checker still reports the [replay hazards](#replay-hazards-on-an-event-sourced-aggregate) above on their own. Reusing a reserved name for a live field raises at registration.
+- **Reserved field on an event-sourced aggregate**: Removing a field from an event-sourced aggregate is safe only when the aggregate declares the field name in `reserved`. The `reserved` declaration does the migration: during replay, Protean drops an assignment to a reserved name (from a retained `@apply` handler for a retired event) instead of raising, so the aggregate still rebuilds. Protean also drops a call to the `add_<name>` or `remove_<name>` helper of a removed association, and a list call that changes it: `append`, `extend`, `+=`, `remove`, `pop`, `clear` or `del`. The child entities those calls would have added are not rebuilt. `get_one_from_<name>` and `filter_<name>` still raise. The safe rating assumes the retained handlers only write the removed name: a handler that reads the removed collection still breaks replay, and a handler that builds a child entity needs that entity class to stay in the domain. The checker rates only the aggregate's own field removal safe this way, and only when the aggregate is event-sourced on both sides of the diff. A type change or a newly required field stays breaking. A stored snapshot can survive a type change and skip replay, and a replay raises when no event sets a required field. The checker still reports the [replay hazards](#replay-hazards-on-an-event-sourced-aggregate) above on their own. Reusing a reserved name for a live field raises at registration.
 - **Deprecation grace**: A field marked `deprecated` and removed at or past its `removal` version is an *expected removal* (safe), not a breaking one. This applies to every persisted element, including internal and event-sourced events (not only published event contracts). On an event at the same `__version__`, an expected removal can still move the Protobuf numbers of the fields that sort after it, and the checker reports that as a breaking `field_number_changed`. The checker compares the `removal` version against the release version. The `protean ir diff` CLI does not yet supply a release version, so this downgrade applies when the diff is run with an explicit current version. Write the `removal` version as a string, such as `"0.20"`, because a number loses its trailing zeros. `deprecated=` refuses a number when the element or field is declared. The diff checks every `deprecated` block in both IR files before comparing them. When a hand-written file holds a malformed block, such as a version written as a number, the diff raises `ConfigurationError` naming the element or field. `protean ir diff` then prints the error on stderr and exits 2.
 - **Upcaster mitigation**: When an event's `__version__` bumps and a registered [upcaster](https://docs.proteanhq.com/dev/patterns/event-versioning-and-evolution/index.md) chain covers the old→new version path, the schema-transformation changes that make up that bump, field removals, type changes, fields that stop accepting `None`, stricter field checks, added or changed validators, required-field additions, and the `__type__` version-string change, are downgraded from breaking to safe, each citing the mitigating upcaster. Two cases stay breaking: an unrelated change made in the same bump (for example a public→internal visibility flip), and a version bump with an upcaster *gap* (a prior version with no path to the new one).
 
@@ -86660,7 +86755,7 @@ The object differs from its source, or the build raises, in these cases:
 - **Optional `Reference` from a child entity to its parent:** `to_dict()` leaves out the link here too. A child entity rebuilt alone holds `None` in its link field, such as `order_id`. A child entity rebuilt as part of its aggregate gets the link from the aggregate.
 - **Required `Reference`:** The build raises `ValidationError` keyed by the field, on an aggregate and on a child entity.
 - **Required value object that holds `None` after a load:** On an aggregate or an entity, `to_dict()` leaves out the key, and the build raises `ValidationError` keyed by the field.
-- **Field that no event has set:** The replay of an event-sourced aggregate ignores the default of a field. A `timestamp()` field that no event sets stays unset in the new object. A list of child entities is empty, and the build raises `ValidationError` keyed by the field when a [check of the field](https://docs.proteanhq.com/dev/reference/fields/association-fields/#options) refuses an empty list. Any other field holds `None`, and the build raises `ValidationError` keyed by the field when the field does not accept `None`.
+- **Field that no event has set yet:** An event-sourced aggregate from `_create_new()` has no events. The new object holds its identifier. A `timestamp()` field stays unset. A list of child entities is empty, and the build raises `ValidationError` keyed by the field when a [check of the field](https://docs.proteanhq.com/dev/reference/fields/association-fields/#options) refuses an empty list. A field with a constant default, or with a `list`, `set` or `dict` factory, holds that value. Any other field holds `None`, and the build raises `ValidationError` keyed by the field when the field does not accept `None`.
 
 Add the link to the dict, as in `{**order.to_dict(), "customer_id": "c-1"}`, to keep it. A repository load reads the link from the stored row.
 
@@ -87667,7 +87762,7 @@ Before an entity first joins an aggregate, a change to it runs these four checks
 
 Assigning a whole list replaces the children, so the checks count only the children in the assigned list. An `Order` with `max_length=2` that holds two items accepts `order.items = [item_c]` and removes the two.
 
-A repository load builds the aggregate through its constructor, so a stored list that breaks a check raises `ValidationError` on load. A rebuild from events runs no checks, as it runs no `@invariant.post` method. A rebuild from an event store snapshot also goes through the constructor and runs the checks. When the snapshot breaks a check, the event store discards the snapshot and replays the events.
+A repository load builds the aggregate through its constructor, so a stored list that breaks a check raises `ValidationError` on load. A rebuild from events runs the checks once, after the last event. A rebuild from an event store snapshot runs them on the snapshot too. When the snapshot breaks a check, the event store discards the snapshot and replays the events.
 
 A child sits in one field of its parent, once. When a list given to the constructor holds one child twice, an annotated field raises `ValidationError` under the field. A `HasMany("Item")` field accepts that list. An assignment, `append`, `extend` or `+=` that would put a child in the list twice raises `IncorrectUsageError`. The checks raise `ValidationError` under the field when a child is in a second field of the parent. Moving a child from one field to another keeps its row and updates its link on save.
 
@@ -87774,7 +87869,7 @@ When both fields are annotations, assigning a parent object writes the link of t
 1. An annotated field with no `via`
 1. The `HasMany` or `HasOne` field declared first
 
-Assigning `None` to the `Reference`, or deleting it with `del`, clears each link that holds an identifier. Both raise `ValidationError` when one of those links is a declared field that is frozen or takes no `None`. They also raise when the link that a parent assignment writes is such a field. A refused change leaves every link as it was.
+Assigning `None` to the `Reference`, or deleting it with `del`, clears each link that holds an identifier. Both raise `ValidationError` when one of those links is a declared field that is frozen or takes no `None`. They also raise when the link that a parent assignment writes is such a field. On an event-sourced aggregate and its entities, clearing the last link of a required `Reference` raises too when `raise_()` runs the `@apply` method. A replay accepts `None` in the link field, because a later event can set the link again. A refused change leaves every link as it was.
 
 # Container Fields
 
@@ -94424,6 +94519,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [A Unit of Work refuses the work of another domain](#a-unit-of-work-refuses-the-work-of-another-domain)
    - [A load checks every stored value](#a-load-checks-every-stored-value)
    - [A child with `via` stores one link to its parent](#a-child-with-via-stores-one-link-to-its-parent)
+   - [An event-sourced rebuild checks the state after the last event](#an-event-sourced-rebuild-checks-the-state-after-the-last-event)
 
 1. **Check the change tables.** Each row under [Changes](#changes) names what changed, the error or symptom you see, and the fix.
 
@@ -95975,10 +96071,10 @@ aggregate, the identifier can still be the number.
 [An event-sourced aggregate cannot declare a unique field](#an-event-sourced-aggregate-cannot-declare-a-unique-field)
 has the details.
 
-`_create_new()` calls the `default_factory` of the identifier only, and leaves
-any other number `None`. In the factory method of an event-sourced aggregate,
-call the function yourself and put the number in the creation event. Set the
-field from the event in the `@apply` handler.
+`_create_new()` calls a function such as `next_invoice_number` only for the
+identifier, and leaves any other number `None`. In the factory method of an
+event-sourced aggregate, call the function yourself and put the number in the
+creation event. Set the field from the event in the `@apply` handler.
 
 The function must return a number higher than every stored one. Read the number
 from a source every process shares, such as a database sequence.
@@ -98743,10 +98839,197 @@ copy = Order(\*\*order.to_dict())
 
 copy = Order.from_dict(order.to_dict(), rebuild=True)
 
-````
+```
 
 See [rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode) for the keys
 it takes.
+
+---
+
+## An event-sourced rebuild checks the state after the last event
+
+In 0.18, every field of an event-sourced aggregate started a rebuild with `None`.
+Now each field starts with one of these values:
+
+- **Identifier:** `None`, even when it has a constant default.
+- **Field with a constant default:** That default. A `ValueObjectList` field starts
+  with `None`, as in the constructor.
+- **Field with `default_factory=list`, `set` or `dict`:** An empty collection.
+- **Any other field:** `None`. Protean does not call its factory.
+
+After the last event, Protean runs every field check and every `post` invariant
+once, on the aggregate and its child entities. A field that refuses `None` and
+still holds `None` raises `ValidationError`:
+
+```
+
+{'placed_on': \['holds `None` after the last event, and the field does not accept `None`. The creation event must carry it, and its `@apply` method must set it'\]}
+
+```
+
+`raise_()` refuses the same field at the first event of a new aggregate, with
+"after the first event" in the message. It then runs every field check and every `post`
+invariant on the state that the event gives a blank aggregate. When a check fails,
+Protean saves no event. Protean sets a `timestamp()` field from the event's time, so no
+event needs to carry it.
+
+### Who is affected
+
+- **Unset required field:** The creation event or its `@apply` method leaves out a
+  field that refuses `None`, or leaves out the identifier, even one with a constant
+  default.
+- **Field filled by a factory:** A field that refuses `None` takes its value from a
+  generator or from a `default_factory` other than `list`, `set` or `dict`, and no
+  `@apply` method sets it.
+- **Stored state that breaks a rule:** The state after the last event breaks a
+  `post` invariant or a field check.
+- **Load at a past version:** `at_version` and `as_of` check the state after the last
+  event they apply. A past state that breaks a rule raises, even when the latest
+  version passes.
+- **Invariant that reads the clock:** A `post` invariant such as "`until` is in the
+  future" passes on one day and fails on a later one, with no new event. Move the rule
+  to the method that raises the event, or to a `pre` invariant.
+- **Event that clears a required link:** An `@apply` method sets the link of a required
+  `Reference`, such as `customer_id`, to `None`. `raise_()` now raises
+  `ValidationError`, and so does a load of a stream that ends with the link cleared.
+  Make the `Reference` optional, or keep the link.
+- **New field with a factory on a pruned stream:** A stored snapshot lacks a field whose
+  factory is not `list`, `set` or `dict`. Protean discards the snapshot, and the load
+  raises `ObjectNotFoundError` because the early events are gone. Give the field a
+  constant default, or make it optional with no factory, and set its value from an event.
+- **Test that gives incomplete events:** `given(Order, event).process(command)` loads
+  the aggregate from the given events. It raises `ValidationError` when they leave a
+  required field unset or break a rule. Give events that carry every required field.
+- **Value that only the constructor holds:** The constructor gets a value that a `post`
+  invariant needs, and the creation event leaves the value out. `raise_()` raises the
+  invariant's error at the creation event. Carry the value on the event.
+- **Default that fails its own field's check:** A field such as
+  `Integer(default=0, min_value=1)` fails when the creation event does not set it.
+  Change the default, or carry the value on the creation event. The check reads the
+  default in the form `to_dict()` gives it, so `Dict(default=OrderedDict(a=1))` passes.
+- **State that needs two events:** An aggregate that is valid only after its second
+  event raises at the first one, inside an `atomic_change` block too. Carry the values
+  of both events on the creation event.
+- **Handler that expects `None`:** An `@apply` method treats `None` in a field with
+  a default as "not set yet".
+- **Creation handler with a side effect:** `raise_()` runs the first event's `@apply`
+  method twice when the aggregate already holds other values, such as an identifier
+  passed to its constructor. The first run is on a blank aggregate. Move a side effect,
+  such as a counter or a log line, out of the `@apply` method. An event enricher also
+  runs twice for an event that this method raises.
+- **Creation handler that reads the identifier:** The identifier reads as `None` in
+  the first event's `@apply` method until the method assigns it, as on a load. Read
+  the identifier from the event.
+- **Creation event that sets a status:** On an aggregate from `_create_new()`, the
+  status field starts with its default. A creation event that sets a state with no
+  transition from the default raises `ValidationError`. Add the transition to the map,
+  or remove the default and set the first state in the creation event.
+- **Validator that reads other fields:** A `@field_validator` runs on a default with
+  no other field in `info.data`, so its result can differ from the constructor's.
+  A load from a snapshot runs the validator with the other fields present, so it can
+  also differ from a full replay. Carry the value on the creation event.
+- **Code that the final check cannot run:** The final check builds a copy of the
+  aggregate from its `to_dict()` values and its links. A load and the creation event
+  raise when code of the class fails on that copy. The table lists the cases.
+
+| Code of the class | Why the copy fails | Fix |
+| --- | --- | --- |
+| A `post` invariant that compares an optional field, such as `self.limit < 0` | The field holds `None` and Python raises `TypeError` | Test for `None` first |
+| A child entity's `post` invariant that reads a field of `self._root` | `_root` is `None` when the check runs, and Python raises `AttributeError` | Move the rule to an invariant of the aggregate |
+| A `post` invariant that reads `_version`, `_events` or a private attribute | The copy holds no events and no private attributes | Read declared fields only |
+| An `__init__` with named parameters | The copy passes the stored fields by name, and Python raises `TypeError` for one the signature leaves out | Accept `**kwargs` and pass them to `super().__init__()` |
+| A `to_dict()` override that adds a key, or drops a required field or the identifier | The copy refuses the added key or lacks the dropped field. A dropped `HasMany` or `HasOne` field passes | Return the keys of `super().to_dict()` |
+| A validator that refuses its own result | The check runs the validator on the value it returned | Accept the result as input |
+
+[Issue 2569](https://github.com/proteanhq/protean/issues/2569) tracks a finding for
+the first two in `protean upgrade`, named `EVENT_SOURCED_FIELD_NOT_APPLIED`. It is
+planned to list each field that no `@apply` method sets.
+
+### Carry the field on the creation event
+
+Before, the event left out `placed_on`, and a rebuilt order held `None` in it:
+
+```
+
+# fragment
+
+class OrderPlaced(Event, part_of="Order"): order_id: Identifier(required=True) customer_name: str
+
+class Order(Aggregate, event_sourced=True): customer_name: str placed_on: datetime.date = field(default_factory=datetime.date.today) retries: int = 3
+
+```
+@apply
+def placed(self, event: OrderPlaced) -> None:
+    self.customer_name = event.customer_name
+```
+
+```
+
+After, the event carries `placed_on`, and the `@apply` method sets it and the
+identifier. No event needs to carry `retries`, because its default is a constant:
+
+```
+
+import datetime
+
+from protean import Aggregate, Domain, Event, apply from protean.fields import Identifier, field
+
+domain = Domain(name="Shop")
+
+class OrderPlaced(Event, part_of="Order"): order_id: Identifier(required=True) customer_name: str placed_on: datetime.date
+
+class Order(Aggregate, event_sourced=True): customer_name: str placed_on: datetime.date = field(default_factory=datetime.date.today) retries: int = 3
+
+```
+@classmethod
+def place(cls, customer_name: str, placed_on: datetime.date) -> "Order":
+    order = cls._create_new()
+    order.raise_(
+        OrderPlaced(
+            order_id=order.id, customer_name=customer_name, placed_on=placed_on
+        )
+    )
+    return order
+
+@apply
+def placed(self, event: OrderPlaced) -> None:
+    self.id = event.order_id
+    self.customer_name = event.customer_name
+    self.placed_on = event.placed_on
+```
+
+````
+
+### Fix the events already stored
+
+A stored event does not hold the new field. Bump the event's `__version__` and
+register an [upcaster](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/#scenario-1-adding-a-new-required-field)
+that adds the field to the older version. When a stored event carries the value
+and the `@apply` method leaves it out, change only the `@apply` method.
+
+`protean snapshot create --aggregate=Order` replays every stored order. It logs a
+warning for each stream that fails the check, with the identifier and the fields.
+
+### Rebuild the snapshots written by 0.18
+
+A snapshot now stores the link of each `Reference`, except a child entity's optional
+link to its parent. A snapshot written by 0.18 holds no links. A load from it gives
+`None` in an optional link, unless a later event sets it. Protean discards such a
+snapshot when the link is required, and replays the stream.
+
+A 0.18 snapshot also holds `None` in an optional field with a default, such as
+`limit: int | None = 10`, when no event set the field. A load from it gives `None`,
+and a replay of the events gives 10. When a later event's `@apply` method or an
+invariant needs the missing value, the load raises.
+
+Run `protean snapshot create --aggregate=Order` for each event-sourced aggregate
+that has an optional link or an optional field with a default. The new snapshots
+hold the values of a full replay.
+
+### Read an unset `ValueObjectList` as `None`
+
+`to_dict()` returns `None` for a `ValueObjectList` field that holds no value. In 0.18,
+it raised `TypeError`. Update code that catches the `TypeError`.
 
 ---
 
@@ -102154,7 +102437,18 @@ Raise a domain event on this aggregate.
 
 Enriches the event with metadata (identity, stream, sequence, checksum) and appends it to `self._events`.
 
-On an event-sourced aggregate, the event's `@apply` handler then runs. If any step raises (an enricher, the handler, or an invariant check around it), `_events`, `_version` and `_event_position` go back to their values from before the call and the error propagates. When an invariant check fails, `atomic_change` also undoes the field changes the handler made. When the handler raises its own error, its field changes stay.
+On an event-sourced aggregate, the event's `@apply` handler then runs. If any step raises (an enricher, the handler, or an invariant check around it), `_events`, `_version` and `_event_position` go back to their values from before the call and the error propagates. When an invariant check fails, `atomic_change` also undoes the field changes the handler made. When the handler raises its own error while it runs on this aggregate, its field changes stay, except a change of the identifier by the first event's handler.
+
+The first event on an event-sourced aggregate must set the identifier, whatever its default. It must also set every other field that refuses `None` and has no constant default and no `list`, `set` or `dict` factory. A time field takes the event's time. The state the event gives a blank aggregate must also pass every field check and every `post` invariant, as on a load. A second `raise_()` call after the first one returns cannot repair that state. A fact event is not checked.
+
+The first event's handler runs once when each value of the aggregate has the type of a blank aggregate's value and equals (`==`) it, the aggregate holds no child entity, and the constructor received no identifier. An identifier that Protean generated or that `_create_new()` set does not count as a difference. In every other case the handler runs twice, first on a blank aggregate. An error in that first run leaves this aggregate's fields unchanged. The identifier, even one with a constant default, reads as `None` in the handler until the handler assigns it. A load starts it with `None` too.
+
+| RAISES                  | DESCRIPTION                                                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `ConfigurationError`    | The event belongs to another aggregate.                                                                                 |
+| `IncorrectUsageError`   | The aggregate was loaded at a version or a time, or the event has no @apply handler.                                    |
+| `InvalidOperationError` | The handler assigns an identifier other than the one the aggregate holds.                                               |
+| `ValidationError`       | The first event leaves such a field unset or gives a state that a load refuses, or an invariant or a field check fails. |
 
 Source code in `src/protean/core/aggregate.py`
 
@@ -102172,7 +102466,36 @@ def raise_(self, event: Any) -> None:
     go back to their values from before the call and the error
     propagates. When an invariant check fails, ``atomic_change`` also
     undoes the field changes the handler made. When the handler raises
-    its own error, its field changes stay.
+    its own error while it runs on this aggregate, its field changes stay,
+    except a change of the identifier by the first event's handler.
+
+    The first event on an event-sourced aggregate must set the identifier,
+    whatever its default. It must also set every other field that refuses
+    ``None`` and has no constant default and no ``list``, ``set`` or ``dict``
+    factory. A time field takes the event's time. The state the event gives a blank aggregate must also
+    pass every field check and every ``post`` invariant, as on a load. A
+    second ``raise_()`` call after the first one returns cannot repair that
+    state. A fact event is not checked.
+
+    The first event's handler runs once when each value of the aggregate has
+    the type of a blank aggregate's value and equals (``==``) it, the
+    aggregate holds no child entity, and the constructor received no
+    identifier. An identifier that Protean generated or that
+    ``_create_new()`` set does not count as a difference. In every other case
+    the handler runs twice, first on a blank aggregate. An error in that
+    first run leaves this aggregate's fields unchanged. The identifier, even
+    one with a constant default, reads as ``None`` in the handler until the
+    handler assigns it. A load starts it with ``None`` too.
+
+    Raises:
+        ConfigurationError: The event belongs to another aggregate.
+        IncorrectUsageError: The aggregate was loaded at a version or a
+            time, or the event has no ``@apply`` handler.
+        InvalidOperationError: The handler assigns an identifier other than
+            the one the aggregate holds.
+        ValidationError: The first event leaves such a field unset or gives
+            a state that a load refuses, or an invariant or a field check
+            fails.
     """
     if self._is_temporal:
         raise IncorrectUsageError(
@@ -102190,6 +102513,10 @@ def raise_(self, event: Any) -> None:
 
     id_field_name = getattr(self.__class__, _ID_FIELD_NAME, None)
     identifier = getattr(self, id_field_name) if id_field_name else None
+    if identifier is None:
+        # The creation handler can raise this event before it assigns the
+        # identifier.
+        identifier = self._held_identity
 
     if event.__class__.meta_.is_fact_event:
         stream = f"{self.meta_.stream_category}-fact-{identifier}"
@@ -102214,11 +102541,14 @@ from_events(events: list[Any]) -> Self
 
 Rebuild an event-sourced aggregate from its events.
 
-The first event's `@apply` handler must set every field, including the identity.
+The aggregate starts with each constant default and an empty collection for each `list`, `set` or `dict` factory. Every other field starts with `None`. So does the identifier, whatever its default. A `timestamp()` field takes its value from the time of an event. After the last event, no field that refuses `None` may hold `None`.
 
-| RAISES                | DESCRIPTION      |
-| --------------------- | ---------------- |
-| `IncorrectUsageError` | events is empty. |
+Invariants are off while the events apply. After the last event, every field check and every `post` invariant of the aggregate and its child entities runs once. No `pre` invariant runs.
+
+| RAISES                | DESCRIPTION                                                                                                                                                                 |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | events is empty.                                                                                                                                                            |
+| `ValidationError`     | A field that refuses None holds None after the last event, the final state fails a field check or a post invariant, or an @apply handler assigns a value the field refuses. |
 
 Source code in `src/protean/core/aggregate.py`
 
@@ -102227,22 +102557,30 @@ Source code in `src/protean/core/aggregate.py`
 def from_events(cls, events: list[Any]) -> typing.Self:
     """Rebuild an event-sourced aggregate from its events.
 
-    The first event's ``@apply`` handler must set every field, including
-    the identity.
+    The aggregate starts with each constant default and an empty collection
+    for each ``list``, ``set`` or ``dict`` factory. Every other field
+    starts with ``None``. So does the identifier, whatever its default. A
+    ``timestamp()`` field takes its value from the time of an event. After
+    the last event, no field that refuses ``None`` may hold ``None``.
+
+    Invariants are off while the events apply. After the last event, every
+    field check and every ``post`` invariant of the aggregate and its child
+    entities runs once. No ``pre`` invariant runs.
 
     Raises:
         IncorrectUsageError: ``events`` is empty.
+        ValidationError: A field that refuses ``None`` holds ``None`` after
+            the last event, the final state fails a field check or a
+            ``post`` invariant, or an ``@apply`` handler assigns a value
+            the field refuses.
     """
     if not events:
         raise IncorrectUsageError(
             f"Cannot reconstitute `{cls.__name__}` from an empty event list"
         )
 
-    aggregate = cls._create_for_reconstitution()
-
-    for event in events:
-        aggregate._apply(event)
-
+    aggregate = cls._replay(events)
+    aggregate._check_replayed_state()
     aggregate._disable_invariant_checks = False
     return aggregate
 ```
@@ -109396,7 +109734,7 @@ as_dict(value: Any) -> Any
 
 Return the list in a JSON-compatible form.
 
-A value object item becomes a dict. A date or datetime item becomes a string. An empty date or datetime item becomes `None`.
+A value object item becomes a dict. A date or datetime item becomes a string. An empty date or datetime item becomes `None`. An unset field gives `None`.
 
 Source code in `src/protean/fields/basic.py`
 
@@ -109406,8 +109744,12 @@ def as_dict(self, value: Any) -> Any:
     """Return the list in a JSON-compatible form.
 
     A value object item becomes a dict. A date or datetime item becomes a string.
-    An empty date or datetime item becomes ``None``.
+    An empty date or datetime item becomes ``None``. An unset field gives
+    ``None``.
     """
+    if value is None:
+        return None
+
     if isinstance(self.content_type, ValueObject):
         return [self.content_type.as_dict(item) for item in value]
 
@@ -116465,7 +116807,7 @@ By default, rebuilds the aggregate in its current (latest) state. When `at_versi
 | RAISES                | DESCRIPTION                                                                                                                                                                                                     |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ObjectNotFoundError` | If at_version is past the aggregate's latest version, or no event was written on or before as_of. Also when the version asked for needs events that protean eventstore prune deleted and no snapshot covers it. |
-| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID.                                                                                                                                              |
+| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID, or the rebuilt aggregate fails a field check or a post invariant. The load then writes no snapshot.                                          |
 
 Source code in `src/protean/infra/event_store.py`
 
@@ -116501,7 +116843,9 @@ def load_aggregate(
             when the version asked for needs events that ``protean
             eventstore prune`` deleted and no snapshot covers it.
         ValidationError: If the identifier field holds a ``UUID`` and
-            ``identifier`` is not a UUID.
+            ``identifier`` is not a UUID, or the rebuilt aggregate fails a
+            field check or a ``post`` invariant. The load then writes no
+            snapshot.
     """
     # The stream name carries the identity's canonical text, so upper-case
     # UUID text finds the same stream.
@@ -116532,11 +116876,11 @@ Rebuilds the aggregate from its full event stream and writes its current state t
 | ------- | ------------------------------- |
 | `bool`  | True if a snapshot was created. |
 
-| RAISES                | DESCRIPTION                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------ |
-| `IncorrectUsageError` | If the aggregate is not event-sourced.                                                           |
-| `ObjectNotFoundError` | If no events exist for the given identifier, or protean eventstore prune has trimmed its stream. |
-| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID.                               |
+| RAISES                | DESCRIPTION                                                                                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | If the aggregate is not event-sourced.                                                                                                                            |
+| `ObjectNotFoundError` | If no events exist for the given identifier, or protean eventstore prune has trimmed its stream.                                                                  |
+| `ValidationError`     | If the identifier field holds a UUID and identifier is not a UUID, or the rebuilt aggregate fails a field check or a post invariant. No snapshot is then written. |
 
 Source code in `src/protean/infra/event_store.py`
 
@@ -116560,36 +116904,19 @@ def create_snapshot(self, part_of: type[BaseAggregate], identifier: str) -> bool
         ObjectNotFoundError: If no events exist for the given identifier,
             or ``protean eventstore prune`` has trimmed its stream.
         ValidationError: If the identifier field holds a ``UUID`` and
-            ``identifier`` is not a UUID.
+            ``identifier`` is not a UUID, or the rebuilt aggregate fails a
+            field check or a ``post`` invariant. No snapshot is then
+            written.
     """
-    adapter = self._require_adapter()
+    self._require_adapter()
     if not part_of.meta_.is_event_sourced:
         raise IncorrectUsageError(
             f"`{part_of.__name__}` is not an event-sourced aggregate"
         )
 
     identifier = identity_value(id_field(part_of), identifier)
-    # The rebuild reads only events and ignores any existing snapshot.
-    stream = f"{part_of.meta_.stream_category}-{identifier}"
-    event_stream = self._read_stream_fully(stream)
-
-    if not event_stream:
-        raise ObjectNotFoundError(
-            f"`{part_of.__name__}` object with identifier {identifier} "
-            f"does not exist."
-        )
-
-    # A rebuild of a pruned stream would overwrite the snapshot, the only
-    # record of the pruned events, with the wrong state.
-    _check_not_pruned(part_of, stream, event_stream)
-    events = [Message.deserialize(msg).to_domain_object() for msg in event_stream]
-    aggregate = part_of.from_events(events)
-
-    adapter.write_message(
-        f"{part_of.meta_.stream_category}:snapshot-{identifier}",
-        SNAPSHOT_TYPE,
-        aggregate.to_dict(),
-    )
+    aggregate = part_of.from_events(self._full_stream_events(part_of, identifier))
+    self._write_snapshot(part_of, identifier, aggregate)
 
     return True
 ```
@@ -116602,7 +116929,7 @@ create_snapshots(part_of: type[BaseAggregate]) -> int
 
 Create snapshots for all instances of an event-sourced aggregate.
 
-Discovers all unique aggregate identifiers in the stream category, then creates a snapshot for each. A stream that `protean eventstore prune` has trimmed keeps its snapshot, is logged as a warning, and is left out of the count.
+Discovers all unique aggregate identifiers in the stream category, then creates a snapshot for each. A stream that `protean eventstore prune` has trimmed keeps its snapshot, is logged as a warning, and is left out of the count. So is a stream whose rebuilt aggregate fails a field check or a `post` invariant, or whose invariant raises any other error in that check, and a stream whose `@apply` handler raises `ValidationError` or `ObjectNotFoundError`. Any other error that a handler raises ends the run.
 
 | PARAMETER | DESCRIPTION                                                      |
 | --------- | ---------------------------------------------------------------- |
@@ -116625,7 +116952,11 @@ def create_snapshots(self, part_of: type[BaseAggregate]) -> int:
     Discovers all unique aggregate identifiers in the stream category,
     then creates a snapshot for each. A stream that ``protean eventstore
     prune`` has trimmed keeps its snapshot, is logged as a warning, and is
-    left out of the count.
+    left out of the count. So is a stream whose rebuilt aggregate fails a
+    field check or a ``post`` invariant, or whose invariant raises any other
+    error in that check, and a stream whose ``@apply`` handler raises
+    ``ValidationError`` or ``ObjectNotFoundError``. Any other error that a
+    handler raises ends the run.
 
     Args:
         part_of: The EventSourced Aggregate class
@@ -116658,12 +116989,7 @@ def create_snapshots(self, part_of: type[BaseAggregate]) -> int:
 
     count = 0
     for identifier in identifiers:
-        try:
-            self.create_snapshot(part_of, identifier)
-        except ObjectNotFoundError as exc:
-            logger.warning("Snapshot not rebuilt: %s", exc.args[0])
-            continue
-        count += 1
+        count += self._create_snapshot_or_warn(part_of, identifier)
 
     return count
 ```
