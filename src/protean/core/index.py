@@ -443,8 +443,8 @@ def _refuse_unique_dict_indexes(element_cls: type) -> None:
 
 
 _UNIQUE_DICT_REASON = (
-    "No SQL database that Protean supports can enforce uniqueness over the "
-    "column that stores a dict."
+    "The column that Protean creates for a dict cannot enforce uniqueness by "
+    "the dict's value on any SQL database."
 )
 _UNIQUE_DICT_ADVICE = (
     "Hold the keys that must be unique in a value object with required fields, "

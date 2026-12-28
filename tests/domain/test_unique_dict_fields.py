@@ -89,10 +89,10 @@ class TestARefusedField:
 
         assert refusal(test_domain) == (
             f"{kind} `Shop` declares the dict field `opens` with `unique=True`. "
-            "No SQL database that Protean supports can enforce uniqueness over "
-            "the column that stores a dict. Hold the keys that must be unique in "
-            "a value object with required fields, and declare the value object "
-            "field with `unique=True`."
+            "The column that Protean creates for a dict cannot enforce uniqueness "
+            "by the dict's value on any SQL database. Hold the keys that must be "
+            "unique in a value object with required fields, and declare the value "
+            "object field with `unique=True`."
         )
 
     @on_each_element
@@ -152,9 +152,9 @@ class TestARefusedIndex:
 
         assert refusal(test_domain) == (
             f"Index `Index('opens')` on {kind} `Shop` sets `unique=True` and names "
-            "`opens`, a dict field. No SQL database that Protean supports can "
-            "enforce uniqueness over the column that stores a dict. Hold the keys "
-            "that must be unique in a value object with required fields, and "
+            "`opens`, a dict field. The column that Protean creates for a dict "
+            "cannot enforce uniqueness by the dict's value on any SQL database. Hold "
+            "the keys that must be unique in a value object with required fields, and "
             "declare the value object field with `unique=True`, or name its "
             "attributes in the index."
         )
