@@ -5,7 +5,17 @@ import pytest
 from protean.core.repository import BaseRepository
 from protean.utils.globals import current_domain
 
-from .child_entities import Comment, Member, Post, PostMeta, Team
+from .child_entities import (
+    Comment,
+    Member,
+    Post,
+    PostMeta,
+    Room,
+    Seat,
+    Team,
+    Wagon,
+    Wheel,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -15,6 +25,10 @@ def register_elements(test_domain):
     test_domain.register(Comment)
     test_domain.register(Team)
     test_domain.register(Member)
+    test_domain.register(Room)
+    test_domain.register(Seat)
+    test_domain.register(Wagon)
+    test_domain.register(Wheel)
     test_domain.init(traverse=False)
 
 
@@ -180,6 +194,21 @@ def _remove_then_edit_then_add(post, comment):
     post.add_comments(comment)
 
 
+def _writes_of_save(monkeypatch, repo, aggregate):
+    """Save ``aggregate``, and return the count of child writes per child identity."""
+    writes = Counter()
+    persist_child = BaseRepository._persist_child
+
+    def record(child_repo, child_cls, item):
+        writes[item.id] += 1
+        persist_child(child_repo, child_cls, item)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(BaseRepository, "_persist_child", record)
+        repo.add(aggregate)
+    return writes
+
+
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestHasManyWriteCount:
@@ -196,23 +225,78 @@ class TestHasManyWriteCount:
         post = post_repo.get(post.id)
         comment = post.comments[0]
 
-        writes = Counter()
-        persist_child = BaseRepository._persist_child
-
-        def record(repo, child_cls, item):
-            writes[item.id] += 1
-            persist_child(repo, child_cls, item)
-
-        with monkeypatch.context() as patch:
-            patch.setattr(BaseRepository, "_persist_child", record)
-            change(post, comment)
-            post_repo.add(post)
+        change(post, comment)
+        writes = _writes_of_save(monkeypatch, post_repo, post)
 
         assert writes == {comment.id: 1}
         reloaded = post_repo.get(post.id)
         assert [(c.id, c.content) for c in reloaded.comments] == [
             (comment.id, "changed")
         ]
+
+    def test_each_edited_child_is_written_once(self, test_domain, monkeypatch):
+        post_repo = test_domain.repository_for(Post)
+        post = Post(title="Test Post", slug="test-post", content="Do Re Mi Fa")
+        post.add_comments([Comment(content=name) for name in ("a", "b", "c")])
+        post_repo.add(post)
+
+        post = post_repo.get(post.id)
+        by_content = {comment.content: comment for comment in post.comments}
+        by_content["a"].content = "a2"
+        by_content["b"].content = "b2"
+        writes = _writes_of_save(monkeypatch, post_repo, post)
+
+        assert writes == {by_content["a"].id: 1, by_content["b"].id: 1}
+        reloaded = post_repo.get(post.id)
+        assert {c.id: c.content for c in reloaded.comments} == {
+            by_content["a"].id: "a2",
+            by_content["b"].id: "b2",
+            by_content["c"].id: "c",
+        }
+
+    def test_two_objects_of_a_child_moved_to_another_field_are_written_once(
+        self, test_domain, monkeypatch
+    ):
+        """The object given last is the one a save writes for an identity (#3062)."""
+        wagon_repo = test_domain.repository_for(Wagon)
+        wagon = Wagon(fitted=[Wheel(name="original")])
+        wagon_repo.add(wagon)
+
+        wagon = wagon_repo.get(wagon.id)
+        wheel = wagon.fitted[0]
+        copy = wagon_repo.get(wagon.id).fitted[0]
+        wagon.remove_fitted(wheel)
+        wheel.name = "first"
+        copy.name = "last"
+        wagon.add_spare([wheel, copy])
+        writes = _writes_of_save(monkeypatch, wagon_repo, wagon)
+
+        assert writes == {wheel.id: 1}
+        reloaded = wagon_repo.get(wagon.id)
+        assert reloaded.fitted == []
+        assert [(w.id, w.name) for w in reloaded.spare] == [(wheel.id, "last")]
+
+
+@pytest.mark.database
+@pytest.mark.usefixtures("db")
+class TestHasManyUniqueValue:
+    def test_an_edited_child_takes_the_unique_value_of_a_removed_child(
+        self, test_domain
+    ):
+        """The save deletes the removed child before it writes the edited one (#3062)."""
+        room_repo = test_domain.repository_for(Room)
+        room = Room(seats=[Seat(label="x"), Seat(label="y")])
+        room_repo.add(room)
+
+        room = room_repo.get(room.id)
+        seats = {seat.label: seat for seat in room.seats}
+        room.remove_seats(seats["x"])
+        seats["y"].label = "x"
+        room.add_seats(seats["y"])
+        room_repo.add(room)
+
+        reloaded = room_repo.get(room.id)
+        assert [(s.id, s.label) for s in reloaded.seats] == [(seats["y"].id, "x")]
 
 
 @pytest.mark.database

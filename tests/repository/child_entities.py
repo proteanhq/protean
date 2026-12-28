@@ -31,3 +31,22 @@ class Team(Aggregate):
 class Member(Entity, part_of=Team):
     name: str = field(max_length=100)
     score: int = 0
+
+
+class Room(Aggregate):
+    seats: list["Seat"] = field(default_factory=list)
+
+
+class Seat(Entity, part_of=Room):
+    label: str = field(max_length=10, unique=True)
+
+
+class Wagon(Aggregate):
+    fitted: list["Wheel"] = field(default_factory=list, via="fitted_to")
+    spare: list["Wheel"] = field(default_factory=list, via="spare_of")
+
+
+class Wheel(Entity, part_of=Wagon):
+    name: str = field(max_length=20)
+    fitted_to: str | None = None
+    spare_of: str | None = None

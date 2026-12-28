@@ -598,8 +598,9 @@ def _sync_has_many(
     cache = entity._temp_cache.get(field_name)
     if cache is None:
         cache = HasManyChanges()
+    cache.rekey()
 
-    for item in _changed_and_not_added(getattr(entity, field_name), cache):
+    for item in _changed_and_untracked(getattr(entity, field_name), cache):
         repo._persist_child(child_cls, item)
 
     for item in cache.removed.values():
@@ -607,7 +608,7 @@ def _sync_has_many(
             _remove_with_descendants(repo, child_cls, item, rows)
 
     for item in cache.updated.values():
-        # A child the field holds is already written, and has no change left.
+        # A stored child can be added back without an edit, and has nothing to write.
         if item.state_.is_changed and not item.state_.is_destroyed:
             repo._persist_child(child_cls, item)
 
@@ -644,12 +645,20 @@ def _write_added(
     repo._persist_child(child_cls, item)
 
 
-def _changed_and_not_added(children: list[Any], cache: HasManyChanges) -> Iterator[Any]:
-    """Yield each changed child in ``children`` that ``cache`` does not hold as added."""
-    # An added child can have no row to update.
-    added = {id(item) for item in cache.added.values()}
+def _changed_and_untracked(children: list[Any], cache: HasManyChanges) -> Iterator[Any]:
+    """Yield each changed child whose ``child_key`` is not in ``cache.added`` or ``cache.updated``.
+
+    The keys of ``cache`` must be current.
+    """
+    # The save writes a tracked child after the removals, because the child can take
+    # a unique value that a removed child still holds in storage.
     for item in children:
-        if item.state_.is_changed and id(item) not in added:
+        key = child_key(item)
+        if (
+            item.state_.is_changed
+            and key not in cache.added
+            and key not in cache.updated
+        ):
             yield item
 
 
