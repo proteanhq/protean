@@ -90,6 +90,10 @@ The command fails with an error when two elements would be written to the same
 file, for example two value objects with the same class name in one cluster, or
 two value objects with the same class name that belong to no cluster.
 
+`--format protobuf` and `--format all` also fail when [the items of a field accept
+`None`](#optional-fields), as in `tags: list[str | None]`. The command then writes no
+`.proto` file. `--format all` keeps the JSON and Avro files.
+
 `--format all` emits every format into one `schemas/` tree in a single pass.
 Each element gets its JSON, Avro, and Protobuf files with distinct extensions,
 so no format overwrites another. Together with
@@ -555,6 +559,21 @@ under `additionalProperties`. The schema of a `list[str]`, a `dict[str, str]` or
 a `dict[str, Address]` has no such branch and rejects a `null` item or value.
 An IR older than schema v0.5.0 does not record which items and values accept
 `None`, so a schema generated from it has no `null` branch for them.
+
+Avro writes the item type of such a list or set, and the value type of such a `Dict`,
+as `["null", <type>]`. This is the Avro type of a `tags: list[str | None]` field:
+
+```json
+{ "type": "array", "items": ["null", "string"] }
+```
+
+The first type of that union is `null`, so a default of the collection counts as a
+static default only when it is empty or every item in it is `None`. The default
+`["x"]` of a `list[str | None]` field is left out of the Avro schema.
+
+Protobuf has no `None` element in a `repeated` field or a `map` value. Protobuf
+generation raises `ValueError` for such a field, and the message names the element and
+the field. Remove `| None` from the item type to generate Protobuf schemas.
 
 An array schema has no `items` when Protean has no JSON Schema for the item
 type, such as a class whose serializer returns a `dict`. That array accepts any

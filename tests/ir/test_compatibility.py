@@ -4197,3 +4197,88 @@ class TestAvroSafetyOfAFieldThatIsNotRequired:
         (change,) = report.avro_type_changes
         assert """from '["null", "long"]' to 'long'""" in change.message
         assert report.avro_verdict == "FORWARD"
+
+
+@pytest.mark.no_test_domain
+class TestAvroNullBranchOfAnItemAgainstAnOlderIR:
+    """0.18 wrote a bare item type, and the newer schema adds its ``null`` branch."""
+
+    @staticmethod
+    def _tags(content_type: str = "String", **extra: object) -> dict:
+        return _std("List", content_type=content_type, required=True, **extra)
+
+    @pytest.mark.parametrize(
+        ("content_type", "old_items", "new_items"),
+        [
+            ("String", "string", '["null", "string"]'),
+            ("Date", "int", '["null", "int"]'),
+        ],
+    )
+    def test_an_unchanged_field_is_backward(self, content_type, old_items, new_items):
+        report = _run(
+            _with_event({"f": self._tags(content_type)}, ir_version="0.4.0"),
+            _with_event(
+                {"f": self._tags(content_type, content_nullable=True)},
+                ir_version="0.5.0",
+            ),
+        )
+        assert (report.breaking_changes, report.safe_changes) == ([], [])
+        (change,) = report.avro_type_changes
+        assert f'"items": "{old_items}"' in change.message
+        assert f'"items": {new_items}' in change.message
+        assert report.avro_verdict == "BACKWARD"
+
+    @pytest.mark.parametrize("kind", ["value_object_list", "value_object_dict"])
+    def test_an_unchanged_value_object_collection_is_backward(self, kind):
+        gems = {"kind": kind, "target": "app.Gem", "required": True}
+        report = _run(
+            _with_event({"f": gems}, ir_version="0.4.0"),
+            _with_event({"f": {**gems, "content_nullable": True}}, ir_version="0.5.0"),
+        )
+        assert len(report.avro_type_changes) == 1
+        assert report.avro_verdict == "BACKWARD"
+
+    def test_a_changed_item_type_is_unsafe_both_ways(self):
+        report = _run(
+            _with_event({"f": self._tags()}, ir_version="0.4.0"),
+            _with_event(
+                {"f": self._tags("Integer", content_nullable=True)}, ir_version="0.5.0"
+            ),
+        )
+        (change,) = report.breaking_changes
+        assert change.change_type == "field_type_changed"
+        assert report.avro_verdict == "NONE"
+
+    def test_a_field_that_loses_its_own_null_branch_is_unsafe_both_ways(self):
+        """The field's branch goes and the item's branch comes, so neither schema reads the other's data."""
+        tags = _std("List", content_type="String", default="<callable>")
+        report = _run(
+            _with_event({"f": tags}, ir_version="0.4.0"),
+            _with_event({"f": {**tags, "content_nullable": True}}, ir_version="0.5.0"),
+        )
+        assert len(report.avro_type_changes) == 1
+        assert report.avro_verdict == "NONE"
+
+    def test_an_older_right_ir_is_forward(self):
+        report = _run(
+            _with_event({"f": self._tags(content_nullable=True)}, ir_version="0.5.0"),
+            _with_event({"f": self._tags()}, ir_version="0.4.0"),
+        )
+        assert (report.breaking_changes, report.safe_changes) == ([], [])
+        (change,) = report.avro_type_changes
+        assert """"items": ["null", "string"]}' to '{""" in change.message
+        assert report.avro_verdict == "FORWARD"
+
+    @pytest.mark.parametrize("versions", [("0.4.0", "0.5.0"), ("0.5.0", "0.4.0")])
+    def test_a_collection_that_refuses_none_adds_no_entry(self, versions):
+        left, right = (_with_event({"f": self._tags()}, ir_version=v) for v in versions)
+        report = _run(left, right)
+        assert report.avro_type_changes == []
+        assert report.avro_verdict == "FULL"
+
+    def test_the_verdict_matches_fastavro(self):
+        resolves = TestVerdictMatchesFastavro()._resolves
+        old, new = {"f": self._tags()}, {"f": self._tags(content_nullable=True)}
+
+        assert resolves(old, new, {"f": ["x"]}) is True
+        assert resolves(new, old, {"f": ["x", None]}) is False

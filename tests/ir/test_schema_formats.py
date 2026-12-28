@@ -1896,6 +1896,35 @@ class TestAvroDefault:
         assert accepts == {"type": ["null", refuses["type"]], "default": None}
 
     @pytest.mark.parametrize(
+        ("spec", "kept"),
+        [
+            (_list_of("String", "x"), False),
+            (_list_of("String", "x", None), False),
+            (_list_of("String", None), True),
+            (_list_of("String"), True),
+            (_dict_of("Integer", a=1), False),
+            (_dict_of("Integer", a=None), True),
+            (_dict_of("Integer"), True),
+            (_money([FEE], "value_object_list"), False),
+            (_money([None], "value_object_list"), True),
+            (_money([], "value_object_list"), True),
+        ],
+    )
+    def test_a_default_whose_items_accept_none_keeps_only_none_items(self, spec, kept):
+        """Each item is a null-first union, and a default must match the first branch."""
+        spec = {**spec, "content_nullable": True}
+        refuses, accepts = self._entry(spec), self._entry({**spec, "nullable": True})
+
+        inner = refuses["type"]
+        assert (inner.get("items") or inner["values"])[0] == "null"
+        if kept:
+            assert refuses["default"] == accepts["default"] == spec["default"]
+            assert accepts["type"] == [inner, "null"]
+        else:
+            assert "default" not in refuses
+            assert accepts == {"type": ["null", inner], "default": None}
+
+    @pytest.mark.parametrize(
         "spec",
         [
             _list_of("Date", "2020-01-01"),

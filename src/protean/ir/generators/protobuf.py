@@ -86,12 +86,29 @@ def field_numbers(fields: dict[str, dict[str, Any]]) -> dict[str, int]:
     return {name: number for number, name in enumerate(sorted(fields), start=1)}
 
 
+def _check_items_refuse_none(fqn: str, fields: dict[str, dict[str, Any]]) -> None:
+    """Raise ``ValueError`` when a field of the element ``fqn`` has items that accept ``None``."""
+    for fname, fspec in sorted(fields.items()):
+        if fspec.get("content_nullable"):
+            raise ValueError(
+                f"Field {fname!r} of {fqn} accepts None as an item, and Protobuf "
+                f"cannot carry a None item. Remove '| None' from the item type."
+            )
+
+
 def _message_body(
     name: str,
+    fqn: str,
     fields: dict[str, dict[str, Any]],
     resolve: _Resolver,
     referenced: set[str],
 ) -> list[str]:
+    """Return the lines of the message ``name``, which holds the fields of the element ``fqn``.
+
+    Raises:
+        ValueError: When the items or values of a field accept ``None``.
+    """
+    _check_items_refuse_none(fqn, fields)
     lines = [f"message {name} {{"]
     numbers = field_numbers(fields)
     for fname, fspec in sorted(fields.items()):
@@ -174,7 +191,7 @@ def _referenced_blocks(
     Raises:
         ValueError: When two targets with different FQNs would be declared
             under one name, or a target other than the element itself has the
-            main message's name.
+            main message's name. It also raises as :func:`_message_body` does.
     """
     main_name, main_fqn = main
     ref_blocks: list[list[str]] = []
@@ -201,6 +218,7 @@ def _referenced_blocks(
         ref_blocks.append(
             _message_body(
                 local_name,
+                target_fqn,
                 target.get("fields", {}),
                 types._resolve,
                 nested_refs,
@@ -276,7 +294,10 @@ def generate_proto_schema(
     Raises:
         ValueError: When two targets defined in this file would be declared
             under one name, or a target other than the element itself has the
-            element's name. The message names both FQNs.
+            element's name. The message names both FQNs. It also raises when the
+            items or values of a field in this file accept ``None``, because
+            Protobuf cannot carry a ``None`` item. That message names the field
+            and the element that declares it.
     """
     if import_path is None:
         warn_from_registry(
@@ -313,7 +334,7 @@ def _generate_proto_schema(
 
     referenced: set[str] = set()
     main_block = _message_body(
-        name, element.get("fields", {}), types._resolve, referenced
+        name, own_fqn or name, element.get("fields", {}), types._resolve, referenced
     )
     ref_blocks = _referenced_blocks(referenced, (name, own_fqn or name), flat, types)
 
@@ -424,8 +445,8 @@ def generate_proto_schemas(ir: dict[str, Any]) -> dict[str, str]:
     imports another.
 
     Raises:
-        ValueError: On the same name clashes as :func:`generate_proto_schema`,
-            or as :func:`~protean.ir.shared_types.resolve_shared_types` raises.
+        ValueError: As :func:`generate_proto_schema` raises for any element, or
+            as :func:`~protean.ir.shared_types.resolve_shared_types` raises.
     """
     warn_from_registry("generate_proto_schemas", "generate_proto_schemas()")
     flat = _build_schema_elements(resolve_shared_types(ir))

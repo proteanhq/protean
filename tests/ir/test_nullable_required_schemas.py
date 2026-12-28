@@ -536,9 +536,11 @@ def test_a_renamed_field_that_stops_accepting_none(old_presence, verdict):
 
 @pytest.mark.no_test_domain
 @pytest.mark.parametrize(
-    ("default", "verdict"), [({"default": ["a"]}, "FORWARD"), ({}, "NONE")]
+    ("default", "verdict"),
+    [({"default": []}, "FORWARD"), ({"default": ["a"]}, "NONE"), ({}, "NONE")],
 )
 def test_a_renamed_list_whose_items_stop_accepting_none(default, verdict):
+    """The old Avro schema has no default ``["a"]``, because each item is null-first."""
     items = {**STRING_LIST, "required": True}
     old = {"f": {**items, "content_nullable": True, **default}}
     new = {"g": {**items, "renamed_from": ["f"]}}

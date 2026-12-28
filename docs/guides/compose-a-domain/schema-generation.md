@@ -80,6 +80,15 @@ no `@apply` method sets `count`, it holds `None`, and the aggregate's `to_dict()
 output does not match its schema. Set each field that has a default in the `@apply`
 method of the first event.
 
+The items of a list or set, and the values of a `Dict`, can accept `None` too, as in
+`tags: list[str | None]`:
+
+- JSON Schema accepts `null` for such an item or value.
+- Avro writes the item or value type as `["null", <type>]`.
+- Protobuf generation raises `ValueError`, because Protobuf cannot carry a `None`
+  item. The message names the element and the field. Remove `| None` from the item type
+  to generate Protobuf schemas.
+
 The CLI reference shows [how each format writes these
 fields](../../reference/cli/schema.md#optional-fields) and which default the Avro
 schema holds.

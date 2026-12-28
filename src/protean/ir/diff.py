@@ -1534,8 +1534,8 @@ def classify_changes(
         *left_ir* is older than schema v0.5.0 and *right_ir* is not,
         ``avro_type_changes`` holds each field whose Avro type or ``null``
         branch changed in a way that the other two lists do not report. When
-        only *right_ir* is older, it holds each field whose ``null`` branch
-        changed.
+        only *right_ir* is older, it holds each field whose own ``null`` branch,
+        or that of its items, changed.
 
     Raises:
         ConfigurationError: A ``deprecated`` block in either IR is malformed,
@@ -1981,23 +1981,27 @@ def _rate_avro_types_of_older_ir(
 def _rate_null_branches_against_older_ir(
     report: CompatibilityReport, comparison: _Comparison
 ) -> None:
-    """List each kept field whose ``null`` branch differs from an older right IR's.
+    """List each kept field whose ``null`` branches differ from an older right IR's.
 
     The schema generators read an optional field of an older IR as one that accepts
-    ``None``, and the comparison reports no ``None`` change against such an IR.
+    ``None``, and the items of a collection as refusing it. The comparison reports no
+    ``None`` change against such an IR.
     """
     rules = comparison.rules
     if rules.right_records_stored_form or not rules.left_records_stored_form:
         return
     for fqn, element_type, pair in _kept_field_pairs(comparison):
         old_null, new_null = has_null_branch(pair.old), has_null_branch(pair.new)
-        if old_null == new_null:
-            continue
         old_type, new_type = _avro_type(pair.old), _avro_type(pair.new)
+        old_nulls = old_null, _split_item_null(old_type)[1]
+        new_nulls = new_null, _split_item_null(new_type)[1]
+        if old_nulls == new_nulls:
+            continue
         text = _avro_types_text((old_type, old_null), (new_type, new_null))
         change = _avro_type_change(fqn, element_type, pair, text)
         # Any other difference in the type has its own entry.
-        change.backward_safe, change.forward_safe = new_null, old_null
+        change.backward_safe = _null_branches_fit(old_nulls, new_nulls)
+        change.forward_safe = _null_branches_fit(new_nulls, old_nulls)
         if pair.old_name != pair.new_name:
             change.forward_safe = comparison.left_absence_is_readable(pair.old)
         report.avro_type_changes.append(change)
@@ -2054,10 +2058,36 @@ def _older_field_avro_safety(
     old: dict[str, Any], new: dict[str, Any]
 ) -> tuple[bool, bool]:
     """Return ``(backward_safe, forward_safe)`` for a field of an older IR and its newer form."""
-    same_type = _older_avro_type(old) == _avro_type(new)
-    old_null, new_null = _older_has_null_branch(old), has_null_branch(new)
-    backward = same_type and (new_null or not old_null)
-    return backward, same_type and (old_null or not new_null)
+    old_type, old_item_null = _split_item_null(_older_avro_type(old))
+    new_type, new_item_null = _split_item_null(_avro_type(new))
+    if old_type != new_type:
+        return False, False
+    old_nulls = _older_has_null_branch(old), old_item_null
+    new_nulls = has_null_branch(new), new_item_null
+    return (
+        _null_branches_fit(old_nulls, new_nulls),
+        _null_branches_fit(new_nulls, old_nulls),
+    )
+
+
+def _null_branches_fit(writer: tuple[bool, bool], reader: tuple[bool, bool]) -> bool:
+    """Return whether the reader's schema has each ``null`` branch that the writer's has.
+
+    Each side says whether the field, and then its items, have the branch.
+    """
+    return all(
+        read or not written for written, read in zip(writer, reader, strict=True)
+    )
+
+
+def _split_item_null(avro_type: Any) -> tuple[Any, bool]:
+    """Return a type without the ``null`` branch of its items or values, and whether it had one."""
+    if isinstance(avro_type, dict):
+        for key in ("items", "values"):
+            if isinstance(avro_type.get(key), list):
+                _, content = avro_type[key]
+                return {**avro_type, key: content}, True
+    return avro_type, False
 
 
 def _kept_fields(left: dict[str, Any], right: dict[str, Any]) -> dict[str, str]:
@@ -2071,12 +2101,14 @@ def _avro_type(field: dict[str, Any]) -> Any:
     """Return the Avro type that decides whether a reader can decode the field.
 
     A reader ignores every logical type but ``decimal`` when it matches two types.
-    The type leaves out the ``null`` branch.
+    The type leaves out the field's own ``null`` branch and keeps the one of its items.
     """
     return _without_logical_type(_field_to_avro_type(field, {}, set()))
 
 
 def _without_logical_type(avro_type: Any) -> Any:
+    if isinstance(avro_type, list):
+        return [_without_logical_type(branch) for branch in avro_type]
     if not isinstance(avro_type, dict) or avro_type.get("logicalType") == "decimal":
         return avro_type
     if "logicalType" in avro_type:

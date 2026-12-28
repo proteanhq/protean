@@ -370,6 +370,10 @@ applies these rules:
   a field that accepts `None` and to a `Reference` field. So an unchanged field such
   as `count: int = 0`, and an unchanged `HasMany` field, give the Avro verdict
   `FORWARD`. Neither is breaking.
+- An older Avro schema gave the items of a collection no `null` branch. A newer schema
+  gives one to items that accept `None`. So an unchanged
+  <code>tags: list[str &#124; None]</code> gives the Avro verdict `BACKWARD` when the
+  older IR records the same type and item type. It is not breaking.
 - The check compares no validators. It reports an added or removed invariant by
   its name, and does not report a changed one.
 
@@ -377,7 +381,8 @@ When only the right IR is older than v0.5.0, the check compares no stored names,
 no table names, no `None` changes and no validators. It compares each type as
 recorded, so an unchanged field that the older IR records as `Auto`, `Text`,
 `Status` or `Identifier` reports a breaking `field_type_changed`. The Avro verdict
-still counts each field whose `null` branch differs between the two generated schemas.
+still counts each field whose `null` branch, or that of its items, differs between the
+two generated schemas.
 Pass the older IR as the left one.
 
 ### Decimal precision and scale
