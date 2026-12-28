@@ -122,8 +122,8 @@ def check_computed_methods(cls: type) -> None:
     """
     for held in cls.__mro__:
         for name, value in vars(held).items():
-            if isinstance(value, property) and isinstance(value.fget, computed):
-                raise _stacked_error(held, name, "@property")
+            if isinstance(_wrapped_by(value), computed):
+                raise _stacked_error(held, name, f"@{type(value).__name__}")
     for name, found in _computed_methods(cls).items():
         _check_method(found)
         if _declares_field(cls, name):
@@ -201,6 +201,17 @@ def refuse_computed_value_objects(event_cls: type) -> None:
             f"`@property` on `{holder.__name__}`, or give the event a value object "
             f"with no `@computed` method."
         )
+
+
+def _wrapped_by(value: Any) -> Any:
+    """Return what a built-in method decorator wraps, or ``None`` when ``value`` is not one."""
+    if isinstance(value, property):
+        return value.fget
+    if isinstance(value, cached_property):
+        return value.func
+    if isinstance(value, (classmethod, staticmethod)):
+        return value.__func__
+    return None
 
 
 def _check_method(found: _ComputedMethod) -> None:

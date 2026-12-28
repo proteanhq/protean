@@ -637,7 +637,9 @@ stays conservative in three ways. A construction whose field set it cannot read
 (a `**kwargs` splat, or a positional argument as in `Projection(data, key=...)`,
 which raises `TypeError` at runtime) disables the check for the whole projection. The
 check skips a projection with no observed write at all. The `identity_field` is
-exempt, because the framework fills it on write. These attribute writes are not
+exempt, because the framework fills it on write. A
+[`@computed` field](./fields/defining-fields.md#computed-fields) is exempt,
+because its method fills it. These attribute writes are not
 counted as filling a field: a `del record.field`, which unbinds rather than
 fills; a write on one of an `@on` handler's own parameters (`self.field = ...`,
 `event.field = ...`), which is not a write to the record; a write on the

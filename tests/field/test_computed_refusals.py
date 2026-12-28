@@ -96,17 +96,20 @@ class TestTheMethod:
         assert "`Cart.total`" in message
         assert shown in message
 
-    def test_stacked_inside_a_property(self):
+    @pytest.mark.parametrize(
+        "outer", [property, cached_property, classmethod, staticmethod]
+    )
+    def test_stacked_inside_another_decorator(self, outer):
         def build():
             class Cart(Aggregate):
-                @property
+                @outer
                 @computed
                 def total(self) -> int:
                     return 1
 
-        message = _refusal(build)
-        assert "`Cart.total`" in message
-        assert "`@property`" in message
+        assert f"`Cart.total` stacks `@computed` with `@{outer.__name__}`" in _refusal(
+            build
+        )
 
     def test_stacked_on_a_static_method(self):
         def build():

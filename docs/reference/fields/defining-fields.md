@@ -579,8 +579,8 @@ these methods:
   `@staticmethod`
 - a method whose name starts with an underscore
 - a method with the name of a declared field
-- a method that returns an entity, or a collection of entities. Return a value
-  object.
+- a method annotated to return an entity class that already exists, or a
+  collection of one. Return a value object.
 - a `@computed` method on an event
 - a method with Pydantic's `@computed_field`
 
@@ -590,8 +590,9 @@ reports. Declare the method on the value object with `@property`, or give the
 event a value object of its own.
 
 A return annotation can name a class declared later, as in `-> "Address"`.
-`domain.init()` resolves the name, and raises `ConfigurationError` when the name
-matches no class.
+`domain.init()` resolves the name and then checks the type. It raises
+`IncorrectUsageError` when the type is an entity or is not a legal field type,
+and `ConfigurationError` when the name matches no class.
 
 A subclass can override a `@computed` method. A plain mixin can declare one for
 the elements that extend it.

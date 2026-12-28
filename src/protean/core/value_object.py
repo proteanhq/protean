@@ -790,7 +790,6 @@ class BaseValueObject(
     def _field_values(self) -> tuple[Any, ...]:
         # Equality compares raw values. ``to_dict()`` keeps a Decimal's scale,
         # so ``9.99`` and ``9.9900`` would differ as strings.
-        # The method of a ``@computed`` field reads only these values.
         return tuple(
             getattr(self, fname, None) for fname in _stored_field_names(type(self))
         )

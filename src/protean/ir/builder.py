@@ -4105,7 +4105,7 @@ class IRBuilder:
         nothing for a projection that is ``externally_populated``, or that is
         constructed with a ``**kwargs`` splat or a positional argument. It also
         emits nothing when the projectors show no write to any of the fields.
-        The ``identity_field`` is never reported.
+        The ``identity_field`` and a ``@computed`` field are never reported.
         """
         registry = self._domain._domain_registry
         projector_cls_by_fqn = {
