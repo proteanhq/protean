@@ -5,7 +5,7 @@ from functools import cached_property, wraps
 from typing import Annotated
 
 import pytest
-from pydantic import computed_field
+from pydantic import BaseModel, computed_field
 
 from protean import (
     Aggregate,
@@ -715,7 +715,46 @@ class TestPydanticComputedField:
             def total(self) -> int:
                 return 2
 
+        class Discounted(Priced):
+            pass
+
+        for cls in (Priced, Discounted):
+            test_domain.register(cls)
+        test_domain.init(traverse=False)
+
+        assert Priced().total == 2
+        assert Discounted().total == 2
+
+    @pytest.mark.parametrize(
+        ("mixin_base", "replacement"), [(object, computed), (BaseModel, property)]
+    )
+    def test_a_method_replaced_on_one_side_of_a_diamond_is_legal(
+        self, test_domain, mixin_base, replacement
+    ):
+        class Totalled(mixin_base):
+            @computed_field
+            @property
+            def total(self) -> int:
+                return 1
+
+        class Left(Totalled):
+            pass
+
+        class Right(Totalled):
+            @replacement
+            def total(self) -> int:
+                return 2
+
+        class Priced(Left, Right, Aggregate):
+            pass
+
         test_domain.register(Priced)
         test_domain.init(traverse=False)
 
         assert Priced().total == 2
+
+        def build():
+            class Refused(Left, Aggregate):
+                pass
+
+        assert "`Refused` has a Pydantic `@computed_field`: `total`" in _refusal(build)

@@ -14,6 +14,8 @@ from protean.upgrade_rewrite.source import Edit
 
 _PYDANTIC_MODULES = {"pydantic", "pydantic.fields"}
 
+type _Method = ast.FunctionDef | ast.AsyncFunctionDef
+
 
 class ComputedFieldPass:
     """Find ``@computed_field`` methods in the element classes and mixins of a module.
@@ -43,7 +45,7 @@ def _forms(
     methods = [
         method
         for method in cls.body
-        if isinstance(method, ast.FunctionDef)
+        if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef))
         and any(_is_computed_field(module, each) for each in method.decorator_list)
     ]
     kinds = _kinds(classes, ClassRef(module, cls)) if methods else set()
@@ -75,11 +77,17 @@ def _kinds(classes: ProjectClasses, ref: ClassRef) -> set[str]:
     return {kind for kind in found if kind is not None}
 
 
-def _remediation(method: ast.FunctionDef, kinds: set[str]) -> str:
+def _remediation(method: _Method, kinds: set[str]) -> str:
     if "Event" in kinds:
         return (
             f"Left unchanged: an event takes no computed field. Declare "
             f"`{method.name}` with `@property` alone."
+        )
+    if isinstance(method, ast.AsyncFunctionDef):
+        return (
+            f"Left unchanged: `@computed` takes no `async def`. Keep "
+            f"`{method.name}` as an async method with no decorator, or write a "
+            f"plain `def` with `@computed` from `protean.fields`."
         )
     annotate = (
         "" if method.returns is not None else " Annotate the type the method returns."

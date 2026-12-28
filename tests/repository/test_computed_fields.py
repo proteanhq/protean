@@ -117,7 +117,7 @@ def _saved(repo, *prices: int) -> Order:
     return order
 
 
-@pytest.mark.database
+@pytest.mark.basic_storage
 @pytest.mark.usefixtures("db")
 class TestEveryDatabase:
     def test_a_query_reads_the_stored_values(self, test_domain, repo):
@@ -224,7 +224,7 @@ class TestEveryDatabase:
         assert found.balance == 7
 
 
-@pytest.mark.database
+@pytest.mark.basic_storage
 @pytest.mark.usefixtures("db")
 @pytest.mark.parametrize("write", ["update_all", "claim"])
 def test_a_write_of_named_fields_keeps_the_stored_value_until_a_save(

@@ -23,6 +23,7 @@ from pydantic._internal._decorators import (
     DecoratorInfos,
     ModelValidatorDecoratorInfo,
     PydanticDescriptorProxy,
+    mro_for_bases,
 )
 from pydantic._internal._model_construction import (
     ModelMetaclass,
@@ -989,7 +990,12 @@ def refuse_pydantic_computed_fields(
 def _own_computed_fields(body: Mapping[str, Any]) -> list[str]:
     built = body.get("__pydantic_decorators__")
     if built is not None:
-        return list(built.computed_fields)
+        # Pydantic also lists an inherited method that this body replaces.
+        return [
+            name
+            for name, found in built.computed_fields.items()
+            if body.get(name) is found.info.wrapped_property
+        ]
     return [
         name
         for name, value in body.items()
@@ -1142,7 +1148,7 @@ class _ElementModelMetaclass(ModelMetaclass):
         # builds the class, so this check comes first.
         refuse_pydantic_computed_fields(
             cls_name,
-            [namespace, *(vars(held) for base in bases for held in base.__mro__)],
+            [namespace, *(vars(held) for held in mro_for_bases(bases))],
             _element_kind(bases),
         )
         with _without_shadow_warnings(_reassigned_mixin_fields(bases)):

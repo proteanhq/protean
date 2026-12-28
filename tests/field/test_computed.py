@@ -629,6 +629,30 @@ class TestAFormulaThatFailsOnAnEventSourcedAggregate:
         assert snapshot["data"]["held"] == {"points": 6, "rounds": 0}
         assert repo.get(quiz.id).points == 6
 
+    def test_a_set_of_value_objects_loads(self, test_domain):
+        class Ranked(Event, part_of="League"):
+            league_id: str
+
+        class League(Aggregate, event_sourced=True):
+            id: str = auto(identifier=True)
+            averages: set[Average] = field(default_factory=set)
+
+            @apply
+            def ranked(self, event: Ranked) -> None:
+                self.id = event.league_id
+                self.averages = {
+                    Average(points=6, rounds=0),
+                    Average(points=4, rounds=2),
+                }
+
+        test_domain.register(League)
+        test_domain.register(Ranked)
+        test_domain.init(traverse=False)
+
+        loaded = League.from_events([Ranked(league_id="1")])
+
+        assert {held.points for held in loaded.averages} == {4, 6}
+
 
 class TestEventSourcing:
     def test_a_to_dict_override_can_read_the_value_during_a_load(self, test_domain):

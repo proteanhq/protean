@@ -804,7 +804,9 @@ The command reports each method with Pydantic's `@computed_field` in an element
 class, or in a mixin that an element class extends, as `OLD_COMPUTED_FIELD`. It
 leaves the method unchanged, so the run exits `1` until you replace the
 decorator. The finding names the replacement: `@computed` from `protean.fields`,
-or `@property` alone on an event. The command does not report a method nested in
+or `@property` alone on an event. `@computed` takes no `async def`, so the
+finding for an async method says to write a plain `def` or to remove the
+decorator. The command does not report a method nested in
 another statement of the class body, such as an `if` or `try` block. It does not
 report a call such as `total = computed_field(property(...))` either. Python
 raises `IncorrectUsageError` when it creates a class with one of these forms. See

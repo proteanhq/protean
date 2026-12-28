@@ -113,6 +113,24 @@ def test_the_fix_for_an_event_names_property(module):
     assert "@computed`" not in fix
 
 
+def test_an_async_method_is_reported_with_a_fix_that_loads(tmp_path):
+    path = tmp_path / "shop.py"
+    path.write_text(
+        ELEMENTS.replace("def total(self)", "async def total(self)").replace(
+            "def doubled(self)", "async def doubled(self)"
+        )
+    )
+
+    found = _reported(path)
+    fix = found["async def total(self) -> int:"]["remediation"]
+
+    assert "`@computed` takes no `async def`" in fix
+    assert "plain `def`" in fix
+    assert (
+        "`@property` alone" in found["async def doubled(self) -> int:"]["remediation"]
+    )
+
+
 def test_the_write_run_leaves_the_methods_and_lists_them(module):
     result = upgrade(module)
 

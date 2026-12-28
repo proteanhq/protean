@@ -262,7 +262,9 @@ def rebuild_values(entity: "BaseEntity") -> dict[str, Any]:
     required, because the parent sets it. A child that a ``to_dict()`` override
     leaves out or writes in another form is written with its own ``to_dict()``.
     ``@computed`` fields are left out at every depth, and a method that raises
-    does not fail the call, because rebuild mode ignores their values.
+    does not fail the call, because rebuild mode ignores their values. A
+    ``@computed`` field that only a subclass of a field's class declares stays,
+    so the field's class refuses the values and never replaces the subclass.
     """
     with ignoring_failed_methods():
         values = entity.to_dict()
@@ -322,7 +324,8 @@ def _build_subclass_items(nested: _Nested, held: Any, written: Any) -> Any:
         return written
     if isinstance(held, AbstractSet):
         # ``json_form()`` writes the items of a set in this order.
-        held = sorted(held, key=lambda item: canonical_json(json_form(item)))
+        with ignoring_failed_methods():
+            held = sorted(held, key=lambda item: canonical_json(json_form(item)))
     if isinstance(held, Mapping):
         pairs = zip(held.values(), written.items(), strict=True)
         return {
