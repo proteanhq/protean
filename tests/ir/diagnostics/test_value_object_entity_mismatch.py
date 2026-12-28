@@ -192,7 +192,7 @@ from enum import Enum
 from typing import Annotated
 
 from protean import Aggregate, Command, CommandHandler, Entity, ValueObject, handle
-from protean.fields import Auto, DateTime, Identifier, Reference, computed, field, timestamp
+from protean.fields import Auto, DateTime, Identifier, Reference, String, computed, field, timestamp
 
 
 class Order(Aggregate):
@@ -310,6 +310,15 @@ class TestTypeDifferences:
     )
     def test_choices_and_pattern_are_not_compared(self, shop, line, payload):
         assert shop(line, payload) == []
+
+    def test_an_enum_class_given_as_choices_is_compared(self, shop):
+        [finding] = shop(
+            "size = String(choices=Size, max_length=10)",
+            "size = String(max_length=10)",
+        )
+
+        assert finding["field"] == "size"
+        assert "`enum_type` is not set on `LinePayload`" in finding["message"]
 
 
 _BOUND_CASES = {

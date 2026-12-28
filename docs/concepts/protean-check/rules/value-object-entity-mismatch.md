@@ -43,8 +43,9 @@ The rule does not compare the limits of a collection's items, such as those that
 a shared type `Sku` with `max_length=5` sets in `list[Sku]`. A value object that
 declares `list[str]` for that field gives no finding.
 
-The rule compares no `choices`, `pattern`, validator, `converter` or
-`serializer`. On an identifier or unique field, the rule does not compare
+The rule compares no list of `choices`, `pattern`, validator, `converter` or
+`serializer`. An Enum class passed as `choices` counts as the field's Enum class,
+so the rule compares it. On an identifier or unique field, the rule does not compare
 `required` or the `None` type, because `from_value_object()` drops a `None`
 there.
 
