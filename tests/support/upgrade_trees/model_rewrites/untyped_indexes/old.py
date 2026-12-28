@@ -7,7 +7,7 @@ d = Domain()
 
 @d.aggregate
 class Customer:
-    name = String(referenced_as="full_name")
+    name = String(max_length=50, referenced_as="full_name")
 
 
 class CustomerModel(

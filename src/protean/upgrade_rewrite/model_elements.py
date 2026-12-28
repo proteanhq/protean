@@ -6,15 +6,17 @@ import ast
 from dataclasses import dataclass, field
 from functools import cached_property
 
-from protean.upgrade_rewrite.class_form import class_plans
+from protean.upgrade_rewrite.class_form import ModuleContext, class_plans
 from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses, literal_name
 from protean.upgrade_rewrite.forms import Form, Placement
+from protean.upgrade_rewrite.held_types import HeldTypes, Unsettled
 from protean.upgrade_rewrite.indexes import index_entries, is_raw
-from protean.upgrade_rewrite.project import Project
+from protean.upgrade_rewrite.project import DomainInfo, Project
 from protean.upgrade_rewrite.providers import Adapter, adapter
 from protean.upgrade_rewrite.scope import class_bindings, last_name
 from protean.upgrade_rewrite.source import SourceFile
-from protean.upgrade_rewrite.stored_places import STORED_KINDS, StoredPlaces
+from protean.upgrade_rewrite.stored_places import StoredPlaces
+from protean.upgrade_rewrite.value_object_uses import STORED_KINDS
 
 
 @dataclass(eq=False)
@@ -29,9 +31,9 @@ class Option:
 
 @dataclass(eq=False)
 class RawIndex:
-    """One ``Index.from_sql(...)`` entry of an ``indexes`` option."""
+    """An entry of an ``indexes`` option that is or holds a raw index."""
 
-    entry: ast.Call
+    entry: ast.expr
     option: Option
     # Every entry of the list or tuple. ``None`` when the option holds no such literal,
     # or one that unpacks another list.
@@ -39,7 +41,9 @@ class RawIndex:
 
     @property
     def dialect(self) -> str | None:
-        """Return the literal dialect of the entry."""
+        """Return the literal dialect of an ``Index.from_sql(...)`` entry."""
+        if not isinstance(self.entry, ast.Call) or not is_raw(self.entry):
+            return None
         named = {k.arg: k.value for k in self.entry.keywords}
         value = self.entry.args[0] if self.entry.args else named.get("dialect")
         return literal_name(value) or None
@@ -99,13 +103,27 @@ class ModelElements:
             value = option.keyword.value
             expression, entries = index_entries(module, value)
             literal = entries if expression is value else None
-            held = entries if entries is not None else ast.walk(expression)
+            if entries is None:
+                calls = [n for n in ast.walk(expression) if isinstance(n, ast.expr)]
+                entries = [call for call in calls if is_raw(call)] or [value]
             found.extend(
                 RawIndex(entry, option, literal)
-                for entry in held
-                if isinstance(entry, ast.Call) and is_raw(entry)
+                for entry in entries
+                if self._leads_to_raw(module, entry, ref)
             )
         return found
+
+    def _leads_to_raw(
+        self, module: ModuleContext, entry: ast.expr, ref: ClassRef
+    ) -> bool:
+        """Return whether ``entry`` is a raw index, or leads to one through other names."""
+        start = Unsettled(module, entry, ref.cls)
+        return is_raw(entry) or any(
+            (isinstance(node, ast.Attribute) and node.attr == "from_sql")
+            or (isinstance(node, ast.Name) and node.id == "RawIndex")
+            for step in HeldTypes(self.classes, [start]).steps()
+            for node in ast.walk(step.node)
+        )
 
     def stored(self) -> list[ClassRef]:
         """Return each class of the project whose element kind a database stores."""
@@ -226,38 +244,96 @@ class ModelElements:
     @cached_property
     def _models(self) -> dict[ClassRef, ModelSet]:
         found: dict[ClassRef, ModelSet] = {}
-        unresolved: dict[str, ClassRef] = {}
+        unresolved: list[tuple[ClassRef, ast.expr]] = []
         for model in self.model_classes:
-            elements = self.classes.elements(model.module)
-            part_of = elements.option(model.cls, "part_of")
+            part_of = self._part_of(model)
             if part_of is None:
                 continue
             element = self.classes.resolve(model.module, part_of, model.cls)
             if element is None:
-                unresolved[last_name(part_of)] = model
-                continue
-            models = found.setdefault(element, ModelSet())
-            database_type = self.database_type(model)
-            key = database_type or None
-            if database_type is None:
-                models.reason = (
-                    f"the `database_type` of `{model.name}` is not a string literal"
-                )
-            elif key in models.by_type:
-                models.reason = (
-                    f"`{models.by_type[key].name}` and `{model.name}` are both the "
-                    f"model of `{element.name}` for one database type"
-                )
+                unresolved.append((model, part_of))
             else:
-                models.by_type[key] = model
-        for ref in self.stored():
-            model_ref = unresolved.get(ref.name)
-            if model_ref is not None:
-                found.setdefault(ref, ModelSet()).reason = (
-                    f"the source does not settle which `{ref.name}` the model "
-                    f"`{model_ref.name}` belongs to"
+                self._add_model(found.setdefault(element, ModelSet()), element, model)
+        for model, part_of in unresolved:
+            for element in self._candidates(model, part_of):
+                found.setdefault(element, ModelSet()).reason = (
+                    f"the source does not settle whether the model `{model.name}` "
+                    f"belongs to `{element.name}`"
                 )
         return found
+
+    def _part_of(self, model: ClassRef) -> ast.expr | None:
+        """Return the value that names the element of ``model``, or the ``**`` value that can hold it."""
+        elements = self.classes.elements(model.module)
+        stated = elements.option(model.cls, "part_of")
+        if stated is not None:
+            return stated
+        keywords = list(model.cls.keywords)
+        for form in elements.declarations(model.cls):
+            if isinstance(form.call, ast.Call):
+                keywords.extend(form.call.keywords)
+        return next((k.value for k in keywords if k.arg is None), None)
+
+    def _add_model(self, models: ModelSet, element: ClassRef, model: ClassRef) -> None:
+        """Add ``model`` to the ``models`` of ``element``, or the reason that stops them."""
+        database_type = self.database_type(model)
+        key = database_type or None
+        if not self._registered_with(model, element):
+            models.reason = (
+                "the source does not settle whether the application registers the "
+                f"model `{model.name}`"
+            )
+        elif database_type is None:
+            models.reason = (
+                f"the `database_type` of `{model.name}` is not a string literal"
+            )
+        elif key in models.by_type:
+            models.reason = (
+                f"`{models.by_type[key].name}` and `{model.name}` are both the "
+                f"model of `{element.name}` for one database type"
+            )
+        else:
+            models.by_type[key] = model
+
+    def _registered_with(self, model: ClassRef, element: ClassRef) -> bool:
+        """Return whether the statement of ``model`` runs, and in a domain of ``element``."""
+        source = model.module.source
+        block = source.parents.get(model.cls)
+        beside = source is element.module.source and block is source.parents.get(
+            element.cls
+        )
+        if block is not source.tree and not beside:
+            return False
+        mine, theirs = self._domains(model), self._domains(element)
+        return not mine or not theirs or any(info in theirs for info in mine)
+
+    def _domains(self, ref: ClassRef) -> list[DomainInfo]:
+        """Return the domains that ``ref`` names, or else the ones of its folder."""
+        stated = [option.keyword.value for option in self.options(ref, "domain")]
+        forms = self.classes.elements(ref.module).declarations(ref.cls)
+        stated.extend(form.receiver for form in forms if form.source is None)
+        scope = ref.module.scope
+        traced = (scope.trace(receiver, ref.cls) for receiver in stated)
+        named = [info for info in traced if info is not None]
+        if stated:
+            return named
+        return self.project.folder_domains(ref.module.source.path)
+
+    def _candidates(self, model: ClassRef, part_of: ast.expr) -> list[ClassRef]:
+        """Return each stored element that ``part_of``, which names no single class, can name."""
+        stored = self.stored()
+        start = Unsettled(model.module, part_of, model.cls)
+        reached = {
+            step.node
+            for step in HeldTypes(self.classes, [start]).steps()
+            if isinstance(step.node, ast.ClassDef)
+        }
+        name = last_name(part_of)
+        found = [ref for ref in stored if ref.cls in reached or ref.name == name]
+        if found or isinstance(part_of, ast.Constant):
+            return found
+        path = model.module.scope.import_path(part_of, model.cls)
+        return [] if path is not None else stored
 
     def attributes(self, model: ClassRef) -> set[str]:
         """Return the names that the body of ``model`` or of a class it extends binds."""

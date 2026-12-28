@@ -51,3 +51,13 @@ class ModernDatabase(BaseProvider):
 
 class MyMemory(MemoryDatabase):
     pass
+
+
+@d.aggregate
+class Agent:
+    phone = String()
+
+
+class AgentModel(DatabaseModel, part_of=Agent):
+    schema_name = "agents"
+    colour = "red"

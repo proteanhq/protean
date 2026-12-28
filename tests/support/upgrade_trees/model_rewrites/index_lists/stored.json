@@ -1,0 +1,60 @@
+{
+  "Customer": {
+    "model": "CustomerSqliteModel",
+    "names": {
+      "email": "email",
+      "id": "id"
+    },
+    "schema_name": "customer",
+    "sql": [
+      "CREATE INDEX b ON customer (email)",
+      "CREATE INDEX a ON customer (email)"
+    ]
+  },
+  "Supplier": {
+    "model": "SupplierSqliteModel",
+    "names": {
+      "email": "email",
+      "id": "id"
+    },
+    "schema_name": "supplier",
+    "sql": [
+      "CREATE INDEX f ON supplier (email)",
+      "CREATE INDEX c ON supplier (email)"
+    ]
+  },
+  "Agent": {
+    "model": "AgentSqliteModel",
+    "names": {
+      "email": "email",
+      "id": "id"
+    },
+    "schema_name": "agent",
+    "sql": [
+      "CREATE INDEX d ON agent (email)"
+    ]
+  },
+  "Buyer": {
+    "model": "BuyerSqliteModel",
+    "names": {
+      "email": "email",
+      "id": "id"
+    },
+    "schema_name": "buyer",
+    "sql": [
+      "CREATE INDEX e ON buyer (email)"
+    ]
+  },
+  "Owner": {
+    "model": "OwnerSqliteModel",
+    "names": {
+      "email": "email",
+      "id": "id"
+    },
+    "schema_name": "owner",
+    "sql": [
+      "CREATE INDEX h ON owner (email)",
+      "CREATE INDEX g ON owner (email)"
+    ]
+  }
+}

@@ -25,6 +25,13 @@ _RENAMES = (
     "`{name}` now sets the stored name of the field `{name}` to `{stored}`. Delete the "
     "line when it was not meant as a rename."
 )
+_NO_FIELD = (
+    "`{name}` names no field of `{element}`, and a database model refuses such a line. "
+    "Remove the line."
+)
+_OPTION_LINE = " Write `{line}` in the class statement of `{model}` instead."
+# The options that a class statement of a database model takes.
+_OPTIONS = {"database_type", "part_of", "schema_name"}
 _MISSING_CLASS = (
     "Set `database_model_class` on `{name}` to the model class of the adapter, such as "
     "`MemoryModel` for a class that delegates to `MemoryDatabase`."
@@ -67,7 +74,38 @@ def _attribute_notes(elements: ModelElements, model: ClassRef) -> Iterator[OldFo
             else codes.MODEL_STRING_ATTRIBUTE_RENAMES
         )
         fix = form.format(name=name, model=model.name, stored=stored)
+        element = _element_without(elements, model, name)
+        if element is not None:
+            fix = _NO_FIELD.format(name=name, element=element.name)
+            if name in _OPTIONS and value is not None:
+                line = f"{name}={model.module.source.segment(value)}"
+                fix += _OPTION_LINE.format(line=line, model=model.name)
         yield _note(model, code, statement, fix)
+
+
+def _element_without(
+    elements: ModelElements, model: ClassRef, name: str
+) -> ClassRef | None:
+    """Return the element of ``model`` when the source shows that no field of it takes ``name``."""
+    classes = elements.classes
+    part_of = classes.elements(model.module).option(model.cls, "part_of")
+    if part_of is None:
+        return None
+    element = classes.resolve(model.module, part_of, model.cls)
+    if element is None:
+        return None
+    family = [element, *classes.ancestors(element)]
+    identifier = classes.identifier(element)
+    names = {
+        "id",
+        identifier.name if identifier is not None else "id",
+        *elements.places.embedded_names(element),
+        *(bound for each in family for bound in elements.attributes(each)),
+    }
+    settled = all(classes.bases(each)[1] for each in family)
+    # A model attribute of an embedded value starts with the name of its field.
+    embedded = any(name.startswith(f"{bound}_") for bound in names)
+    return element if settled and name not in names and not embedded else None
 
 
 def _rename_form(value: ast.expr | None, untyped: bool) -> tuple[str, str | None]:

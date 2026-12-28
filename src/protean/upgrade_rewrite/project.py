@@ -19,6 +19,7 @@ from protean.utils import folders
 
 if TYPE_CHECKING:
     from protean.upgrade_rewrite.associations import Links
+    from protean.upgrade_rewrite.config_writes import ConfigWrite
     from protean.upgrade_rewrite.database_models import Moves
     from protean.upgrade_rewrite.field_catalog import CatalogField, FieldCatalog
     from protean.upgrade_rewrite.forms import Form
@@ -83,9 +84,12 @@ class Project:
     unapplied: dict[Path, list[CatalogField]] | None = None
     # The database models the stored names move to. ``None`` until ``database_models`` plans them.
     moves: Moves | None = None
+    # The statements that change the config of a domain. ``None`` until ``config_writes`` reads them.
+    config_writes: list[ConfigWrite] | None = None
     # The files whose rewritten text would not parse, so no model may move there.
     blocked: set[Path] = field(default_factory=set)
     _parsed: dict[Path, ParseResult] = field(default_factory=dict)
+    _unparsed: dict[Path, str | None] | None = None
     _configs: dict[Path, dict[str, Any] | None] = field(default_factory=dict)
 
     def parse(self, path: Path) -> ParseResult:
@@ -97,6 +101,13 @@ class Project:
             except (SyntaxError, OSError) as exc:
                 self._parsed[path] = ParseResult(None, exc)
         return self._parsed[path]
+
+    def unparsed(self) -> dict[Path, str | None]:
+        """Return the text of each file that Python cannot parse, or ``None`` for one that does not read."""
+        if self._unparsed is None:
+            failed = [path for path, each in self._parsed.items() if each.error]
+            self._unparsed = {path: _text(path) for path in failed}
+        return self._unparsed
 
     def config(self, path: Path) -> dict[str, Any] | None:
         """Return the TOML tables of ``path``, reading it once.
@@ -233,6 +244,13 @@ class Project:
                 target = self.resolve_import(file, statement.module, statement.level)
                 if target is not None:
                     return target, alias.name
+        return None
+
+
+def _text(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
         return None
 
 

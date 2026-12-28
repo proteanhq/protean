@@ -1,0 +1,13 @@
+{
+  "Customer": {
+    "model": "CustomerModel",
+    "names": {
+      "email": "email",
+      "id": "id"
+    },
+    "schema_name": "customer",
+    "sql": [
+      "CREATE INDEX email_idx ON customer (email)"
+    ]
+  }
+}

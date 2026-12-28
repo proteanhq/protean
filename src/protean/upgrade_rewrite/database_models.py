@@ -40,7 +40,7 @@ from protean.upgrade_rewrite.module_moves import ModuleMoves, MoveFinding
 from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.scope import last_name
 from protean.upgrade_rewrite.source import SourceFile
-from protean.upgrade_rewrite.stored_places import Place, StoredPlaces
+from protean.upgrade_rewrite.stored_places import Place, StoredPlaces, Unstored
 
 _LINK_KINDS = {*ASSOCIATIONS, "Reference"}
 
@@ -56,6 +56,10 @@ class _Site:
     places: list[Place] = field(default_factory=list)
     # The rewrite drops the option because the name is already the stored one.
     same: bool = False
+    # A value object field that no scanned element holds.
+    unheld: bool = False
+    # No concrete element stores the field.
+    unstored: bool = False
 
 
 class Moves:
@@ -63,6 +67,7 @@ class Moves:
 
     def __init__(self, project: Project, links: Links, check: Check) -> None:
         self.links = links
+        self._root = project.root
         self.classes = links.classes
         self.places = StoredPlaces(links)
         self.elements = ModelElements(project, self.places)
@@ -98,7 +103,14 @@ class Moves:
             return f"{_write_text(written)} Then remove `referenced_as`."
         if site.same:
             return "Remove `referenced_as`. The field has this stored name by default."
-        return "Remove `referenced_as`. The option stored nothing on this field."
+        fix = "Remove `referenced_as`. The option stored nothing on this field."
+        if site.unheld and site.call.cls is not None:
+            fix += (
+                f" No aggregate, entity or projection in "
+                f"`{codes.display_path(self._root)}` holds `{site.call.cls.name}` in a "
+                "field of its own."
+            )
+        return fix
 
     def module(self, source: SourceFile) -> ModuleMoves:
         """Return what the class-form pass writes in ``source``."""
@@ -137,8 +149,10 @@ class Moves:
         owner = ClassRef(site.module, call.cls)
         places = self.places.of(owner, call.target)
         if isinstance(places, str):
+            site.unstored = isinstance(places, Unstored)
             return places
         if not places:
+            site.unheld = self.classes.kind(owner) == "ValueObject"
             return None
         if site.stored is None:
             return "the value of `referenced_as` is not a string literal"
@@ -386,6 +400,11 @@ class Moves:
 
     def _by_hand(self, site: _Site) -> str:
         """Return what to write for a field that keeps its ``referenced_as``."""
+        if site.unstored:
+            return (
+                "Remove `referenced_as`. When an element takes this field, declare the "
+                "stored name on its database model."
+            )
         if not site.places or not site.stored:
             return (
                 "Declare the stored name on a database model of each element that "

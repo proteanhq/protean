@@ -17,7 +17,12 @@ from typing import Protocol
 from protean.upgrade_rewrite.class_form import ClassFormPass, ModuleContext
 from protean.upgrade_rewrite.computed_fields import ComputedFieldPass
 from protean.upgrade_rewrite.field_form import FieldFormPass
-from protean.upgrade_rewrite.findings import OldForm, syntax_error, unreadable
+from protean.upgrade_rewrite.findings import (
+    OldForm,
+    display_path,
+    syntax_error,
+    unreadable,
+)
 from protean.upgrade_rewrite.imports import ImportChanges, import_edits
 from protean.upgrade_rewrite.model_report import model_notes
 from protean.upgrade_rewrite.project import Project
@@ -25,7 +30,15 @@ from protean.upgrade_rewrite.report_rules import ReportPass
 from protean.upgrade_rewrite.scope import load_project
 from protean.upgrade_rewrite.source import Edit, SourceFile, write_source
 
-__all__ = ["PASSES", "FileResult", "OldForm", "RewritePass", "scan", "write"]
+__all__ = [
+    "PASSES",
+    "FileResult",
+    "OldForm",
+    "RewritePass",
+    "WriteError",
+    "scan",
+    "write",
+]
 
 
 class RewritePass(Protocol):
@@ -147,12 +160,50 @@ def _check_parses(result: FileResult) -> None:
         ]
 
 
+class WriteError(Exception):
+    """A file that the command cannot write, with the state it left the project in."""
+
+
 def write(results: list[FileResult]) -> list[FileResult]:
-    """Write each changed file and return the results of the files written."""
-    written = []
-    for result in results:
-        if result.changed:
-            assert result.source is not None and result.rewritten is not None
+    """Write each changed file and return the results of the files written.
+
+    Raises:
+        WriteError: The command cannot write one of the files. Every file then has
+            its old text, except each one that the message names.
+    """
+    changed = [result for result in results if result.changed]
+    for result in changed:
+        try:
+            with result.path.open("r+b"):
+                pass
+        except OSError as exc:
+            raise WriteError(_unwritten(result, exc, [])) from exc
+    old: list[tuple[Path, bytes]] = []
+    for result in changed:
+        assert result.source is not None and result.rewritten is not None
+        try:
+            old.append((result.path, result.path.read_bytes()))
             write_source(result.source, result.rewritten)
-            written.append(result)
-    return written
+        except OSError as exc:
+            raise WriteError(_unwritten(result, exc, _restore(old))) from exc
+    return changed
+
+
+def _restore(old: list[tuple[Path, bytes]]) -> list[Path]:
+    """Write the old bytes back and return each file that does not take them."""
+    failed = []
+    for path, content in old:
+        try:
+            path.write_bytes(content)
+        except OSError:
+            failed.append(path)
+    return failed
+
+
+def _unwritten(result: FileResult, error: OSError, changed: list[Path]) -> str:
+    kept = "The project keeps its old text."
+    if changed:
+        names = ", ".join(display_path(path) for path in changed)
+        kept = f"Restore these files before you run the command again: {names}."
+    reason = error.strerror or error
+    return f"Cannot write {display_path(result.path)}: {reason}. {kept}"

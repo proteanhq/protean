@@ -1,12 +1,13 @@
 # isort: skip_file
 import sqlalchemy as sa
 from protean import Aggregate, DatabaseModel, Domain, Index
+from protean.fields import field
 
 d = Domain()
 
 
 class Customer(Aggregate):
-    name: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
 
 class CustomerSqliteModel(

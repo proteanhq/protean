@@ -1,0 +1,18 @@
+{
+  "Customer": {
+    "model": "CustomerModel",
+    "names": {
+      "name": "name",
+      "email": "email",
+      "id": "id"
+    },
+    "schema_name": "customer",
+    "sql": [
+      "CREATE INDEX a ON customer (email)",
+      "CREATE INDEX b ON customer (email)",
+      "CREATE INDEX c ON customer (email)",
+      "CREATE INDEX e ON customer (email)",
+      "CREATE INDEX f ON customer (email)"
+    ]
+  }
+}

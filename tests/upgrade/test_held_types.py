@@ -52,7 +52,7 @@ class TestOneModule:
         )
 
     def test_a_value_object_that_no_field_reaches_loses_the_option(self, result):
-        assert result.at("free = ")["OLD_REFERENCED_AS"] == STORED_NOTHING
+        assert result.at("free = ")["OLD_REFERENCED_AS"].startswith(STORED_NOTHING)
 
     def test_a_field_of_known_type_still_moves(self, result):
         assert result.has('name = sa.Column("full_name")')
@@ -81,7 +81,7 @@ class TestSeveralModules:
     def test_an_alias_that_no_field_names_reaches_nothing(self, result):
         found = result.at("free = ", "shop/addresses.py")["OLD_REFERENCED_AS"]
 
-        assert found == STORED_NOTHING
+        assert found.startswith(STORED_NOTHING)
 
 
 def _planning_memory(root: Path, fields: int) -> int:

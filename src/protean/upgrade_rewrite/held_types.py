@@ -43,6 +43,7 @@ class HeldTypes:
     def __init__(self, classes: ProjectClasses, fields: Iterable[Unsettled]) -> None:
         self.classes = classes
         self._fields = list(fields)
+        self._changed: dict[SourceFile, dict[str, list[ast.stmt]]] = {}
 
     def holder(self, ref: ClassRef) -> Unsettled | None:
         """Return a field whose type leads to ``ref`` through other names, or ``None``."""
@@ -50,25 +51,32 @@ class HeldTypes:
 
     @cached_property
     def _reached(self) -> dict[ast.ClassDef, Unsettled]:
-        reached: dict[ast.ClassDef, Unsettled] = {}
+        return {
+            step.node: step.origin
+            for step in self.steps()
+            if isinstance(step.node, ast.ClassDef)
+        }
+
+    def steps(self) -> Iterator[_Step]:
+        """Yield each expression and each class statement that a field type leads to."""
         read: set[ast.AST] = set()
         waiting = [
             _Step(each.module, each.expression, each.at, each) for each in self._fields
         ]
         while waiting:
             step = waiting.pop()
+            yield step
             for module, statement in self._bindings(step):
                 if statement in read:
                     continue
                 read.add(statement)
                 if isinstance(statement, ast.ClassDef):
-                    reached[statement] = step.origin
+                    yield _Step(module, statement, statement, step.origin)
                     continue
                 waiting.extend(
                     _Step(module, value, value, step.origin)
                     for value in _values(statement)
                 )
-        return reached
 
     def _bindings(self, step: _Step) -> Iterator[tuple[ModuleContext, ast.stmt]]:
         """Yield each statement that gives a name in the expression of ``step`` its value."""
@@ -77,6 +85,34 @@ class HeldTypes:
                 yield from self._named(step.module, node.id, step.at)
             elif isinstance(node, ast.Attribute):
                 yield from self._attribute(step.module, node, step.at)
+            elif isinstance(node, ast.Constant) and node is not step.origin.expression:
+                yield from self._quoted(node.value)
+
+    def _quoted(self, text: object) -> Iterator[tuple[ModuleContext, ast.stmt]]:
+        """Yield each class of the project that ``text`` names."""
+        for ref in self._by_name.get(text, []) if isinstance(text, str) else []:
+            yield ref.module, ref.cls
+
+    @cached_property
+    def _by_name(self) -> dict[str, list[ClassRef]]:
+        found: dict[str, list[ClassRef]] = {}
+        for ref in self.classes.all_classes():
+            found.setdefault(ref.name, []).append(ref)
+        return found
+
+    def _changes(self, module: ModuleContext) -> dict[str, list[ast.stmt]]:
+        """Return the statements of ``module`` that change a value in place, by the name they change.
+
+        ``KINDS["home"] = Address`` and ``KINDS.update(home=Address)`` change ``KINDS``.
+        """
+        if module.source not in self._changed:
+            found: dict[str, list[ast.stmt]] = {}
+            for node in ast.walk(module.source.tree):
+                name = _changed_name(node)
+                if name is not None and isinstance(node, ast.stmt):
+                    found.setdefault(name, []).append(node)
+            self._changed[module.source] = found
+        return self._changed[module.source]
 
     def _named(
         self, module: ModuleContext, name: str, at: ast.AST
@@ -141,6 +177,8 @@ class HeldTypes:
         for statement in statements:
             if not isinstance(statement, (ast.Import, ast.ImportFrom)):
                 yield module, statement
+        for statement in self._changes(module).get(name, []):
+            yield module, statement
 
 
 def _origins(
@@ -190,3 +228,17 @@ def _values(statement: ast.stmt) -> list[ast.expr]:
         for child in ast.iter_child_nodes(statement)
         if isinstance(child, ast.expr)
     ]
+
+
+def _changed_name(node: ast.AST) -> str | None:
+    """Return the name whose value ``node`` changes in place."""
+    target: ast.AST | None = None
+    if isinstance(node, ast.Assign):
+        target = next((t for t in node.targets if not isinstance(t, ast.Name)), None)
+    elif isinstance(node, ast.AugAssign):
+        target = node.target
+    elif isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
+        target = node.value.func
+    while isinstance(target, (ast.Attribute, ast.Subscript, ast.Call)):
+        target = target.func if isinstance(target, ast.Call) else target.value
+    return target.id if isinstance(target, ast.Name) else None

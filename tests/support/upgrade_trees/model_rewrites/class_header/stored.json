@@ -1,0 +1,31 @@
+{
+  "Customer": {
+    "model": "CustomerModel",
+    "names": {
+      "email": "email",
+      "id": "id"
+    },
+    "schema_name": "crm_customers",
+    "sql": [
+      "CREATE INDEX a ON crm_customers (email)"
+    ]
+  },
+  "Contact": {
+    "model": "ContactSqliteModel",
+    "names": {
+      "phone": "number",
+      "id": "id",
+      "customer_id": "customer_id"
+    },
+    "schema_name": "crm_contacts",
+    "sql": []
+  },
+  "Report": {
+    "model": "ReportModel",
+    "names": {
+      "title": "title"
+    },
+    "schema_name": "crm_reports",
+    "sql": []
+  }
+}

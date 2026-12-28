@@ -11,6 +11,7 @@ from typing import Any
 
 from protean.domain.config import Config2, _find_config_file
 from protean.exceptions import ConfigurationError
+from protean.upgrade_rewrite.config_writes import config_writes
 from protean.upgrade_rewrite.project import DomainInfo, Project
 
 # The position of ``config`` in a ``Domain(...)`` call.
@@ -35,8 +36,25 @@ def adapter(project: Project, file: Path, database: str) -> Adapter:
     """Return the adapter that ``database`` uses in the domain that holds ``file``.
 
     A file outside every domain folder takes the config file found from its own
-    folder, together with the ``config=`` of each of its ``unowned_domains``.
+    folder, together with the ``config=`` of each of its ``unowned_domains``. The
+    adapter is unknown when a statement can change it in the config of the domain.
     """
+    found = _configured(project, file, database)
+    if found.name is None:
+        return found
+    domains = project.folder_domains(file) or project.unowned_domains(file)
+    for write in config_writes(project):
+        if any(write.info is info for info in domains) and write.changes(
+            database, found.name
+        ):
+            return Adapter(
+                None, f"`{write.place}` changes the config of `{write.info.name}`"
+            )
+    return found
+
+
+def _configured(project: Project, file: Path, database: str) -> Adapter:
+    """Return the adapter that the config file and each ``Domain(...)`` call state."""
     domains = project.folder_domains(file)
     if domains:
         found = {_of_domain(project, info, database) for info in domains}

@@ -1,0 +1,11 @@
+{
+  "Report": {
+    "model": "ReportSqliteModel",
+    "names": {
+      "report_id": "report_key",
+      "address__city": "town"
+    },
+    "schema_name": "report",
+    "sql": []
+  }
+}

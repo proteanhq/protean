@@ -1,0 +1,20 @@
+{
+  "Customer": {
+    "model": "CustomerSqliteModel",
+    "names": {
+      "name": "full_name",
+      "id": "id"
+    },
+    "schema_name": "customer",
+    "sql": []
+  },
+  "Supplier": {
+    "model": "SupplierSqliteModel",
+    "names": {
+      "name": "company",
+      "id": "id"
+    },
+    "schema_name": "supplier",
+    "sql": []
+  }
+}

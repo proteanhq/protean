@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -16,9 +17,11 @@ from protean.upgrade_rewrite.field_names import (
 )
 from protean.upgrade_rewrite.held_types import HeldTypes, Unsettled
 from protean.upgrade_rewrite.scope import assigned_names, class_bindings, last_name
+from protean.upgrade_rewrite.value_object_uses import STORED_KINDS, ValueObjectUses
 
-# The element kinds that a database stores.
-STORED_KINDS = {"Aggregate", "Entity", "Projection"}
+
+class Unstored(str):
+    """Say why no concrete element stores a field."""
 
 
 @dataclass(frozen=True)
@@ -60,26 +63,35 @@ class StoredPlaces:
         that no concrete element takes the field.
         """
         holders = [owner, *self.inheritors(owner, name)]
+        reason = self._hidden(owner) or self._rebound(owner, name, holders)
+        if reason is not None:
+            return reason
         found: dict[Place, None] = {}
         kinds = set()
         for holder in holders:
             kind = self.classes.kind(holder)
-            abstract = self.abstract(holder)
-            if kind in STORED_KINDS and abstract is None:
-                return f"the source does not settle whether `{holder.name}` is abstract"
-            if abstract and kind in STORED_KINDS:
+            if kind in STORED_KINDS and self.abstract(holder):
                 continue
             kinds.add(kind)
-            if kind in STORED_KINDS:
-                found[Place(holder, name)] = None
-            elif kind == "ValueObject":
-                places = self._embedded(holder, name)
-                if isinstance(places, str):
-                    return places
-                found.update(dict.fromkeys(places))
+            places = self._held_by(holder, kind, name)
+            if isinstance(places, str):
+                return places
+            found.update(dict.fromkeys(places))
         if kinds <= {None}:
-            return f"no element that extends `{owner.name}` stores this field"
+            return Unstored(f"no element that extends `{owner.name}` stores this field")
         return list(found)
+
+    def _held_by(
+        self, holder: ClassRef, kind: str | None, name: str
+    ) -> list[Place] | str:
+        """Return each attribute that stores the field ``name`` of the class ``holder``."""
+        if kind == "ValueObject":
+            return self._embedded(holder, name)
+        if kind not in STORED_KINDS:
+            return []
+        if self.abstract(holder) is None:
+            return f"the source does not settle whether `{holder.name}` is abstract"
+        return [Place(holder, name)]
 
     def inheritors(self, owner: ClassRef, name: str) -> list[ClassRef]:
         """Return each class that takes the field ``name`` from ``owner``."""
@@ -100,6 +112,33 @@ class StoredPlaces:
             found.extend(reached)
             waiting = [each for each in waiting if each not in reached]
 
+    def _hidden(self, owner: ClassRef) -> str | None:
+        """Return why a file that the command cannot read can hold a use of ``owner``."""
+        word = re.compile(rf"\b{re.escape(owner.name)}\b")
+        for path, text in self.classes.project.unparsed().items():
+            if text is None or word.search(text):
+                return (
+                    f"the command cannot read `{path.name}`, which can use "
+                    f"`{owner.name}`"
+                )
+        return None
+
+    def _rebound(
+        self, owner: ClassRef, name: str, holders: list[ClassRef]
+    ) -> str | None:
+        """Return why Python can take the field ``name`` from another statement than the one in ``owner``."""
+        if _bound(owner, name) > 1:
+            return f"`{owner.name}` declares `{name}` more than once"
+        above = [owner, *self.classes.ancestors(owner)]
+        for holder in holders[1:]:
+            if any(
+                _bound(each, name)
+                for each in self.classes.ancestors(holder)
+                if each not in above
+            ):
+                return f"`{holder.name}` takes `{name}` from more than one class"
+        return None
+
     def abstract(self, ref: ClassRef) -> bool | None:
         """Return whether ``ref`` is abstract, or ``None`` when no constant says."""
         elements = self.classes.elements(ref.module)
@@ -108,16 +147,20 @@ class StoredPlaces:
         value = elements.option(ref.cls, "abstract")
         return True if isinstance(value, ast.Constant) else None
 
-    def embedded_names(self, element: ClassRef) -> set[str]:
-        """Return the default stored name of each value object attribute of ``element``."""
+    def embedded_names(self, element: ClassRef) -> list[str]:
+        """Return the default stored name of each value object attribute of ``element``.
+
+        A name that two attributes share comes back twice.
+        """
         holders = [element, *self.classes.ancestors(element)]
-        return {
-            f"{embedding.name}_{name}"
+        attributes = {
+            (embedding.name, name)
             for embedding in self._embeddings
             if embedding.owner in holders and embedding.target is not None
             for each in [embedding.target, *self.classes.ancestors(embedding.target)]
             for name in assigned_names(each.cls)
         }
+        return [f"{field}_{name}" for field, name in attributes]
 
     def _embedded(self, value_object: ClassRef, name: str) -> list[Place] | str:
         """Return each attribute that stores ``name`` for an embedded ``value_object``."""
@@ -146,11 +189,20 @@ class StoredPlaces:
             if isinstance(elements, str):
                 return elements
             found.extend(Place(each, f"{embedding.name}_{name}") for each in elements)
+        unread = self._uses.unread(value_object)
+        if unread is not None:
+            return (
+                f"`{unread}` uses `{value_object.name}`, and the source does not "
+                "settle whether a field takes its type from there"
+            )
         return found
 
     def _embedders(self, owner: ClassRef, name: str) -> list[ClassRef] | str:
         """Return each element that has the value object field ``name`` of ``owner``."""
         holders = [owner, *self.inheritors(owner, name)]
+        rebound = self._rebound(owner, name, holders)
+        if rebound is not None:
+            return rebound
         elements = [e for e in holders if self.classes.kind(e) in STORED_KINDS]
         for each in elements:
             if self.abstract(each) is None:
@@ -159,8 +211,14 @@ class StoredPlaces:
         if not concrete and (
             elements or all(self.classes.kind(each) is None for each in holders)
         ):
-            return f"no element that extends `{owner.name}` stores its `{name}`"
+            return Unstored(
+                f"no element that extends `{owner.name}` stores its `{name}`"
+            )
         return concrete
+
+    @cached_property
+    def _uses(self) -> ValueObjectUses:
+        return ValueObjectUses(self.classes)
 
     @cached_property
     def _held(self) -> HeldTypes:
@@ -242,3 +300,12 @@ class StoredPlaces:
             ):
                 found.append(embedding)
         return found
+
+
+def _bound(ref: ClassRef, name: str) -> int:
+    """Count the statements in the body of ``ref`` that give ``name`` a type or a value."""
+    return sum(
+        name in names
+        and not (isinstance(statement, ast.AnnAssign) and statement.value is None)
+        for statement, names in class_bindings(ref.cls)
+    )

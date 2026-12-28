@@ -116,7 +116,20 @@ def without_entries(
     for cut_start, cut_end in cuts:
         parts.append(text[start:cut_start])
         start = cut_end
-    return "".join([*parts, text[start:end]])
+    result = "".join([*parts, text[start:end]])
+    if len(kept) == 1 and isinstance(option.value, ast.Tuple):
+        return _with_comma(result, source.segment(kept[0]))
+    return result
+
+
+def _with_comma(option: str, entry: str) -> str:
+    """Return ``option`` with a comma after its only entry, which Python needs in a tuple."""
+    call = ast.parse(f"f({option})", mode="eval").body
+    assert isinstance(call, ast.Call)
+    if isinstance(call.keywords[0].value, ast.Tuple):
+        return option
+    end = option.rindex(entry) + len(entry)
+    return f"{option[:end]},{option[end:]}"
 
 
 def with_entries(
@@ -154,8 +167,10 @@ def with_entries(
     return f"indexes=[{newline}{entries}{indent}]"
 
 
-def literal_call(source: SourceFile, entry: ast.Call) -> str | None:
+def literal_call(source: SourceFile, entry: ast.expr) -> str | None:
     """Return ``entry`` as text any module can hold, or ``None`` when an argument is not a constant."""
+    if not isinstance(entry, ast.Call):
+        return None
     values = [*entry.args, *(keyword.value for keyword in entry.keywords)]
     if not all(isinstance(value, ast.Constant) for value in values):
         return None

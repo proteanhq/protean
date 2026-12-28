@@ -37,6 +37,7 @@ URIS = {
 ADAPTERS = {
     "every_dialect": "memory",
     "mariadb": "mysql",
+    "mariadb_model_index": "mysql",
     "mixed_indexes": "memory",
     "models_by_type": "postgresql",
     "postgresql_index": "postgresql",
@@ -100,11 +101,23 @@ def _table(adapter: str, form: str) -> dict[str, str]:
     """Return the expected modules of ``form``, written for ``adapter``."""
     base = {"sql": "sqlite", "text": "memory"}[form]
     return {
-        name: text.replace(base.capitalize(), adapter.capitalize()).replace(
-            f'"{base}"', f'"{adapter}"'
+        name: "\n".join(
+            _wrapped(line)
+            for line in text.replace(base.capitalize(), adapter.capitalize())
+            .replace(f'"{base}"', f'"{adapter}"')
+            .split("\n")
         )
         for name, text in modules(STORED / form).items()
     }
+
+
+def _wrapped(line: str) -> str:
+    """Return ``line`` with one option on each line when a class header is too long."""
+    if not line.startswith("class ") or len(line) <= 88:
+        return line
+    name, _, options = line.removesuffix("):").partition("(")
+    rows = "".join(f"    {option},\n" for option in options.split(", "))
+    return f"{name}(\n{rows}):"
 
 
 class TestRewrites:
@@ -140,8 +153,7 @@ class TestRewrites:
 
         storage = _storage(root, "shop:d")
 
-        assert storage
-        assert all(each["names"] for each in storage.values())
+        assert storage == json.loads((REWRITES / name / "stored.json").read_text())
 
     @pytest.mark.parametrize(
         ("domain", "element", "stored"),
@@ -280,7 +292,7 @@ class TestFixTexts:
     def test_an_option_that_stored_nothing_goes_away(self, tmp_path, line):
         result = _case(tmp_path, "unstored")
 
-        assert result.at(line)["OLD_REFERENCED_AS"] == (
+        assert result.at(line)["OLD_REFERENCED_AS"].startswith(
             "Remove `referenced_as`. The option stored nothing on this field."
         )
         assert "DatabaseModel" not in result.after["shop.py"]
@@ -294,9 +306,19 @@ class TestFixTexts:
             if entry["code"] == "OLD_REFERENCED_AS"
         ]
         assert len(fixes) == result.before["shop.py"].count("referenced_as=")
-        assert set(fixes) == {
+        stored_nothing = (
             "Remove `referenced_as`. The option stored nothing on this field."
-        }
+        )
+        assert all(fix.startswith(stored_nothing) for fix in fixes)
+
+    def test_a_value_object_that_no_element_holds_names_the_folder_read(self, tmp_path):
+        result = _case(tmp_path, "unstored")
+
+        assert result.at("label = String(")["OLD_REFERENCED_AS"] == (
+            "Remove `referenced_as`. The option stored nothing on this field. No "
+            f"aggregate, entity or projection in `{tmp_path.resolve() / 'project'}` "
+            "holds `Tag` in a field of its own."
+        )
 
     def test_the_default_stored_name_needs_no_model(self, tmp_path):
         result = _case(tmp_path, "same_name")
@@ -324,9 +346,7 @@ class TestStoredNames:
         assert before["Agent"]["names"]["note"] == "remark"
         assert before["CustomerReport"]["names"]["address__city"] == "town"
         assert _by_field(after) == _by_field(before)
-        for name, text in _table(adapter, form).items():
-            if adapter in {"sqlite", "memory"}:
-                assert (tree / name).read_text() == text
+        assert modules(tree) == _table(adapter, form)
 
     @pytest.mark.sqlite
     def test_the_table_keeps_the_columns_of_a_list_and_a_dict(self, tmp_path):
@@ -490,6 +510,12 @@ class TestLeftFields:
         assert result.exit_code == 1
         assert _reason(found) == "no element that extends `Order` stores this field"
         assert result.has('name = String(max_length=10, referenced_as="nm")')
+
+    def test_the_fix_for_a_field_that_nothing_stores(self, fields):
+        assert fields.at("mixed = ")["OLD_REFERENCED_AS"].endswith(
+            "Remove `referenced_as`. When an element takes this field, declare the "
+            "stored name on its database model."
+        )
 
     def test_no_model_is_written(self, fields):
         assert "DatabaseModel" not in fields.after["shop.py"]
@@ -707,8 +733,8 @@ class TestLeftModels:
             (
                 "lost = ",
                 (
-                    "the source does not settle which `Lost` the model `LostModel` "
-                    "belongs to"
+                    "the source does not settle whether the model `LostModel` belongs "
+                    "to `Lost`"
                 ),
             ),
             ("options = ", "`OptionsSqliteModel` unpacks its options with `**`"),
@@ -761,16 +787,16 @@ class TestLeftOptions:
                 "RAW = ",
                 "OLD_ELEMENT_RAW_INDEX",
                 (
-                    "the value of `indexes` is not a list literal, or unpacks another "
-                    "list"
+                    "the value of `indexes` is not a list or tuple literal, or unpacks "
+                    "another list"
                 ),
             ),
             (
                 'Index.from_sql("sqlite", "CREATE INDEX spread',
                 "OLD_ELEMENT_RAW_INDEX",
                 (
-                    "the value of `indexes` is not a list literal, or unpacks another "
-                    "list"
+                    "the value of `indexes` is not a list or tuple literal, or unpacks "
+                    "another list"
                 ),
             ),
             (
@@ -806,7 +832,7 @@ class TestLeftOptions:
             (
                 'Index.from_sql("sqlite", "CREATE INDEX listed',
                 "OLD_ELEMENT_RAW_INDEX",
-                "the `indexes` of `ListedSqliteModel` is not a list literal",
+                "the `indexes` of `ListedSqliteModel` is not a list or tuple literal",
             ),
             (
                 'Index.from_sql("sqlite", f"CREATE INDEX',
@@ -1064,6 +1090,23 @@ class TestModelNotes:
                 ),
             ),
             (
+                'schema_name = "agents"',
+                "MODEL_RENAME_NEEDS_DATABASE_TYPE",
+                (
+                    "`schema_name` names no field of `Agent`, and a database model "
+                    'refuses such a line. Remove the line. Write `schema_name="agents"` '
+                    "in the class statement of `AgentModel` instead."
+                ),
+            ),
+            (
+                'colour = "red"',
+                "MODEL_RENAME_NEEDS_DATABASE_TYPE",
+                (
+                    "`colour` names no field of `Agent`, and a database model refuses "
+                    "such a line. Remove the line."
+                ),
+            ),
+            (
                 "class LegacyDatabase",
                 "DATABASE_MODEL_CLASS_MISSING",
                 (
@@ -1094,6 +1137,8 @@ class TestModelNotes:
         ]
         assert sorted(codes) == [
             "DATABASE_MODEL_CLASS_MISSING",
+            "MODEL_RENAME_NEEDS_DATABASE_TYPE",
+            "MODEL_RENAME_NEEDS_DATABASE_TYPE",
             "MODEL_RENAME_NEEDS_DATABASE_TYPE",
             "MODEL_RENAME_NEEDS_DATABASE_TYPE",
             "MODEL_STRING_ATTRIBUTE_RENAMES",

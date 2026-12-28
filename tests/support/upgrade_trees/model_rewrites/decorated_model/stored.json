@@ -1,0 +1,12 @@
+{
+  "Customer": {
+    "model": "CustomerCustomModel",
+    "names": {
+      "name": "full_name",
+      "nickname": "nickname",
+      "id": "id"
+    },
+    "schema_name": "crm_customers",
+    "sql": []
+  }
+}

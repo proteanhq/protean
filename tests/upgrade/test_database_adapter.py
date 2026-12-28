@@ -161,3 +161,40 @@ class TestDomainCall:
         assert _of_call(tmp_path, arguments, SQLITE) == Adapter(
             None, "the project's domains configure `default` differently"
         )
+
+
+class TestConfigWrites:
+    """A statement after the ``Domain(...)`` call changes the provider."""
+
+    @pytest.mark.parametrize(
+        ("statement", "known"),
+        [
+            ('shop.config["databases"]["default"]["provider"] = "memory"', False),
+            ('shop.config["databases"]["default"] = {"database_uri": "x"}', False),
+            ('shop.config["databases"] = load()', False),
+            ("shop.config = load()", False),
+            ("shop.config[KEY] = load()", False),
+            ("shop.config.update(load())", False),
+            ("shop.config.update(databases=load())", False),
+            ('shop.config["databases"].update(default=load())', False),
+            ('shop.config.get("databases").pop("default")', False),
+            ('shop.config["databases"].clear()', False),
+            ('del shop.config["databases"]["default"]', False),
+            ('shop.config["databases"] |= load()', False),
+            ('settings = shop.config\nsettings["databases"] = load()', False),
+            ('shop.config["databases"]["default"]["provider"] = "sqlite"', True),
+            ('shop.config["databases"]["default"]["database_uri"] = "x"', True),
+            ('shop.config["databases"]["search"] = load()', True),
+            ('shop.config["event_processing"] = "sync"', True),
+            ("shop.config.update({'identity_type': 'uuid'})", True),
+            ('other.config["databases"] = load()', True),
+        ],
+    )
+    def test_the_provider_after_the_statement(self, tmp_path, statement, known):
+        arguments = 'config={"databases": {"default": {"provider": "sqlite"}}})\n'
+        found = _of_call(tmp_path, f"{arguments}{statement}\nprint(")
+
+        reason = (
+            f"`domain.py:{4 + statement.count(chr(10))}` changes the config of `shop`"
+        )
+        assert found == (Adapter("sqlite") if known else Adapter(None, reason))

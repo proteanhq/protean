@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import ast
+import re
 from collections.abc import Iterable
 
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses
 from protean.upgrade_rewrite.field_types import single_top_level_bindings
-from protean.upgrade_rewrite.scope import dotted
+from protean.upgrade_rewrite.scope import class_bindings, dotted
 
 
 def indexed(
@@ -16,14 +17,45 @@ def indexed(
 ) -> bool | None:
     """Return whether an index names the field ``name``, or ``None`` when one may.
 
-    The indexes of ``holder`` and of each project class that extends it count.
-    With ``keys_only=False``, so do the ``include`` and ``where`` of an index.
+    The indexes of ``holder`` and of each project class that extends it count, and so
+    do the raw indexes of their database models. With ``keys_only=False``, so do the ``include`` and ``where`` of an index.
     """
-    return _any_mention(
+    family = [holder, *classes.descendants(holder)]
+    names = {name, *_stored_name(holder, name)}
+    mentions = [
         _index_mentions(module, trusted, value, name, frozenset(), keys_only)
-        for each in [holder, *classes.descendants(holder)]
+        for each in family
         for module, trusted, value in _index_values(classes, each)
+    ]
+    mentions.extend(
+        _sql_mentions(call, names)
+        for each in [*family, *(m for ref in family for m in classes.models(ref))]
+        for module, trusted, value in _index_values(classes, each)
+        for call in ast.walk(index_entries(module, value)[0])
+        if isinstance(call, ast.Call) and is_raw(call)
     )
+    return _any_mention(mentions)
+
+
+def _stored_name(holder: ClassRef, name: str) -> Iterable[str]:
+    """Yield the literal ``referenced_as`` of the field ``name``."""
+    for statement, names in class_bindings(holder.cls):
+        value = getattr(statement, "value", None)
+        if name in names and isinstance(value, ast.Call):
+            stated = {k.arg: k.value for k in value.keywords}.get("referenced_as")
+            if isinstance(stated, ast.Constant) and isinstance(stated.value, str):
+                yield stated.value
+
+
+def _sql_mentions(call: ast.Call, names: set[str]) -> bool | None:
+    """Return ``False`` when the literal SQL of ``call`` holds none of ``names``, else ``None``."""
+    texts = [*call.args, *(keyword.value for keyword in call.keywords)]
+    if not all(isinstance(t, ast.Constant) and isinstance(t.value, str) for t in texts):
+        return None
+    words = "|".join(map(re.escape, sorted(names)))
+    pattern = re.compile(rf"\b(?:{words})\b", re.IGNORECASE)
+    held = any(pattern.search(ast.literal_eval(text)) for text in texts)
+    return None if held else False
 
 
 def _index_values(
@@ -118,6 +150,9 @@ def _index_mentions(
             _index_mentions(module, trusted, element, field_name, seen, keys_only)
             for element in expression.elts
         )
+    if is_raw(expression):
+        # ``indexed`` reads the SQL of each raw index.
+        return False
     if isinstance(expression, ast.Call) and _name(expression.func) == "Index":
         return _index_call_mentions(expression, field_name, keys_only)
     return None

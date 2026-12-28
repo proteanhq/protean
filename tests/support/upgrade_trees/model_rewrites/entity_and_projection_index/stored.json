@@ -1,0 +1,34 @@
+{
+  "Customer": {
+    "model": "CustomerModel",
+    "names": {
+      "name": "name",
+      "id": "id"
+    },
+    "schema_name": "customer",
+    "sql": []
+  },
+  "Contact": {
+    "model": "ContactModel",
+    "names": {
+      "phone": "phone",
+      "id": "id",
+      "customer_id": "customer_id"
+    },
+    "schema_name": "contact",
+    "sql": [
+      "CREATE INDEX a ON contact (phone)"
+    ]
+  },
+  "Report": {
+    "model": "ReportModel",
+    "names": {
+      "key": "key",
+      "title": "title"
+    },
+    "schema_name": "report",
+    "sql": [
+      "CREATE INDEX b ON report (title)"
+    ]
+  }
+}

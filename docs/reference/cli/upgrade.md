@@ -354,8 +354,9 @@ reads a domain file only from the folder of `<path>` and the folders below. To u
 a `config=` in another domain file, pass the folder that holds that file.
 
 The section that `PROTEAN_ENV` names applies in a dictionary and in a config file.
-In a config file, the command replaces `${VAR}` in the two identity values only.
-When such a variable is unset and has no default, the run stops with an error
+In a config file, the command replaces `${VAR}` in the two identity values, and in
+the `provider` of a database that [a stored name needs](#the-adapter-of-each-element).
+When a variable in an identity value is unset and has no default, the run stops with an error
 before it writes a file.
 
 ### Identifiers and time fields left unchanged
@@ -819,8 +820,8 @@ raises `IncorrectUsageError` when it creates a class with one of these forms. Se
 
 ## Database models
 
-An element of this release states no stored name, table name or SQL index. The
-command moves each of these old forms to a
+An element of this release takes no `schema_name` and no `Index.from_sql(...)`. A
+field still accepts `referenced_as`. The command moves all three to a
 [database model](../../guides/change-state/database-models.md) of the element:
 
 | Old form | New form on the database model |
@@ -908,7 +909,8 @@ These rules decide what each model gets:
 The command drops `referenced_as` with no model entry where no database stores the
 field under that name. These are the fields of commands, events, queries and process
 managers, and a `ValueObject(...)` call. They are also the fields of a value object that no
-aggregate, entity or projection holds in a field of its own. An element stores a
+aggregate, entity or projection holds in a field of its own. The finding for a value
+object that none of them holds names the folder that the command read. An element stores a
 `List(...)` or `Dict(...)` of value objects as one value, and it stores a value object
 nested in another value object as one value. The rules in
 [Value objects, children and references](#value-objects-children-and-references)
@@ -922,6 +924,9 @@ called `<Element>Model` with no `database_type`, and `<Element><Adapter>Model` w
 one, such as `CustomerPostgresqlModel`. A new model with a `database_type` copies
 the `schema_name` and the matching SQL indexes of the model with none, because
 Protean reads only the model with the type once it exists.
+
+An event-sourced aggregate gets a model by the same rules, although no database table
+stores its fields.
 
 A new model states `domain=` or gets a `register()` line where its element does, by
 the rules in [Where each class gets its domain](#where-each-class-gets-its-domain).
@@ -962,6 +967,8 @@ The value is not readable:
 - `referenced_as` or `schema_name` is not a string literal, or `indexes` is not a
   list or tuple literal.
 - `indexes` unpacks another list with `*`.
+- An entry of `indexes` leads to an `Index.from_sql(...)` call without being one, such as
+  a name bound to the call.
 - The SQL index names no dialect that Protean supports, or uses a name that the
   model cannot read.
 
@@ -974,6 +981,8 @@ The command does not know the form of a stored name:
   can hold `config`.
 - A variable in `provider` is unset and has no default.
 - Another environment section of the config names another provider for the database.
+- A statement can change the provider after the `Domain(...)` call, such as
+  `shop.config["databases"]["default"] = {...}` in a test fixture.
 - The domains of the project configure the database differently.
 - The `database` option is not a string literal.
 - The source does not settle the aggregate of an entity.
@@ -989,7 +998,10 @@ The element cannot take a model:
 - The rewrite leaves the class in its old form, or the class is in a file outside
   `<path>`.
 - The rewritten file of the class would not parse.
-- The source does not settle which element an existing database model belongs to.
+- The source does not settle which element an existing database model belongs to, as in
+  `part_of=find_element()`.
+- The source does not settle whether the application registers an existing database
+  model.
 - The source does not show which domain registers the element, or the call that
   registers it shares its line with other code.
 
@@ -1002,7 +1014,12 @@ The field cannot lose its stored name:
   name of the identifier.
 - No element that extends the class stores the field, or the value object field that
   holds it.
+- The class declares the field more than once, or an element takes the field from more
+  than one class.
+- A file that the command cannot read or parse can use the class.
 - The source does not settle which class a value object field names.
+- The source uses the value object in a way that can give a field its type, such as
+  `make_field(Address)`. The finding names the file and line.
 - A `ValueObject(...)` call embeds the value object, and the source does not settle
   which field holds it, as in `prices = [ValueObject(Price)]` at module level.
 - A field can take the value object through another name, such as
@@ -1030,6 +1047,9 @@ A database model of the element cannot take the text:
 - The model unpacks its options with `**`, or another module sets them.
 - Two models of the element have one database type.
 - The model already declares the attribute.
+- Every database model already has an attribute with the name of the field.
+- Two fields of the element would have one name on the model, such as a `home_city` field
+  and the `city` of an embedded `home`.
 - The model with no `database_type`, or a class it extends, sets an attribute or a
   method that a new model would hide.
 - The module already binds the name of the new model, or another new model takes that
@@ -1037,7 +1057,7 @@ A database model of the element cannot take the text:
 - The module binds `DatabaseModel`, `Index` or the name it uses for SQLAlchemy, such as
   `sa`, to something else.
 - The module imports `DatabaseModel`, `Index` or `sa` inside a block such as `if` or
-  `try`.
+  `try`, or below the place of the model.
 - A renamed field has the name that the module uses for SQLAlchemy, such as `sa`. The
   field hides SQLAlchemy in the model.
 
@@ -1137,6 +1157,10 @@ it was:
 - A file or folder that the command cannot read.
 - The forms of a file whose rewritten text Python could not parse. The command
   checks each rewritten file before it writes it.
+
+When the command cannot write one of the changed files, it exits `2`. It puts back the
+old text of each file it had written, and the message names the file. The message also
+names each file whose old text the command could not put back.
 
 ## Old forms the command only reports
 
@@ -1422,7 +1446,7 @@ none, the note says that Python must be able to read and parse each listed file.
 |-----------|---------|
 | `0` | Nothing left to change: no old form, no form left unchanged, and only behaviour findings and advisory (`info`) readiness findings. |
 | `1` | An old form under `--check`, a form the rewrite left unchanged, a `SYNTAX_ERROR` or `UNREADABLE_PATH` line, or a `warning` readiness finding, including `CHECK_FAILED`. |
-| `2` | A usage or environment error: a missing path, a path that is neither a folder nor a `.py` file, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form and every file reads and parses. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
+| `2` | A usage or environment error: a missing path, a path that is neither a folder nor a `.py` file, a file that the rewrite cannot write, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form and every file reads and parses. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
 
 Behaviour findings do not add to either old-form count and do not change the
 exit code by themselves.

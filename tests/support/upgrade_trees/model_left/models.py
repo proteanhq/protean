@@ -41,7 +41,7 @@ class IndexedModel(DatabaseModel, part_of=Indexed, indexes=INDEXES):
 
 @d.aggregate
 class Dialect:
-    dialect = String(referenced_as="dialect_name")
+    dialect = String(max_length=50, referenced_as="dialect_name")
 
 
 class DialectModel(

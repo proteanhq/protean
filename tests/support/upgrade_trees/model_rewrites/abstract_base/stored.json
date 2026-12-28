@@ -1,0 +1,31 @@
+{
+  "Customer": {
+    "model": "CustomerSqliteModel",
+    "names": {
+      "name": "full_name",
+      "email": "email",
+      "id": "id"
+    },
+    "schema_name": "customer",
+    "sql": []
+  },
+  "Supplier": {
+    "model": "SupplierSqliteModel",
+    "names": {
+      "name": "full_name",
+      "email": "email",
+      "id": "id"
+    },
+    "schema_name": "supplier",
+    "sql": []
+  },
+  "Agent": {
+    "model": "AgentModel",
+    "names": {
+      "name": "name",
+      "id": "id"
+    },
+    "schema_name": "agent",
+    "sql": []
+  }
+}

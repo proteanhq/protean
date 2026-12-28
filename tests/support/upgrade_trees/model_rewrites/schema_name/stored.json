@@ -1,0 +1,29 @@
+{
+  "Customer": {
+    "model": "CustomerModel",
+    "names": {
+      "email": "email",
+      "id": "id"
+    },
+    "schema_name": "crm_customers",
+    "sql": []
+  },
+  "Contact": {
+    "model": "ContactModel",
+    "names": {
+      "phone": "phone",
+      "id": "id",
+      "customer_id": "customer_id"
+    },
+    "schema_name": "crm_contacts",
+    "sql": []
+  },
+  "Report": {
+    "model": "ReportModel",
+    "names": {
+      "title": "title"
+    },
+    "schema_name": "crm_reports",
+    "sql": []
+  }
+}

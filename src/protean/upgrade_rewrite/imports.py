@@ -168,6 +168,37 @@ def import_edits(source: SourceFile, changes: ImportChanges) -> list[Edit]:
     return edits
 
 
+def import_offset(source: SourceFile, module: str, name: str) -> int:
+    """Return where the top-level import of ``name`` starts, or where ``import_edits`` would add one from ``module``."""
+    tops = [s for s in source.tree.body if isinstance(s, (ast.Import, ast.ImportFrom))]
+    bound = [s for s in tops if any((a.asname or a.name) == name for a in s.names)]
+    if bound:
+        return source.start(bound[0])
+    writable = [
+        statement
+        for statement in tops
+        if isinstance(statement, ast.ImportFrom)
+        and statement.level == 0
+        and statement.module == module
+        and all(alias.name != "*" for alias in statement.names)
+    ]
+    if module == "protean" and writable:
+        return source.start(_merge_target(writable))
+    return insert_import(source, "").start
+
+
+def _merge_target(statements: list[ast.ImportFrom]) -> ast.ImportFrom:
+    """Return the import that gains each new name."""
+    return next(
+        (
+            statement
+            for statement in statements
+            if any(alias.asname is None for alias in statement.names)
+        ),
+        statements[0],
+    )
+
+
 def _merge_from(
     source: SourceFile,
     module: str,
@@ -179,14 +210,7 @@ def _merge_from(
     additions = [
         alias for alias in changes.add.get(module, []) if alias not in existing
     ]
-    target = next(
-        (
-            statement
-            for statement in statements
-            if any(alias.asname is None for alias in statement.names)
-        ),
-        statements[0],
-    )
+    target = _merge_target(statements)
     for statement in statements:
         kept = [alias for alias in _aliases(statement) if alias[0] not in removed]
         added = additions if statement is target else []

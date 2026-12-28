@@ -27,7 +27,7 @@ from protean.domain import Domain
 from protean.exceptions import NoDomainException
 from protean.upgrade import UpgradeFinding, run_upgrade_checks
 from protean.upgrade_opportunities import run_opportunity_checks
-from protean.upgrade_rewrite import OldForm, scan, write
+from protean.upgrade_rewrite import OldForm, WriteError, scan, write
 from protean.upgrade_rewrite.findings import display_path
 from protean.utils.domain_discovery import derive_domain
 from protean.utils.logging import get_logger
@@ -111,10 +111,11 @@ def upgrade(
     ``register_database_model()`` call, ``Base*`` name and supported type-named
     field function assigned directly in a class body. It moves
     ``referenced_as``, ``schema_name`` and ``Index.from_sql(...)`` from an
-    element to its database model, and writes the model when none exists. It
-    lists each form it leaves unchanged. It also lists each old form that needs a fix by hand, such
-    as a positional argument to an element class. Behaviour findings report
-    changes that the rewrite's exit code leaves out.
+    element to its database models. It writes a model when the element has none for
+    the database type that a stored name needs. It lists each form it leaves
+    unchanged. It also lists each old form that needs a fix by hand, such as a
+    positional argument to an element class. Behaviour findings report changes that
+    the rewrite's exit code leaves out.
 
     With --check, the command lists each old form with its fix, each
     behaviour finding, and each file it cannot parse or read, and writes no
@@ -181,7 +182,10 @@ def _validate_mode(
 
 def _rewrite(path: Path) -> None:
     results = scan(path)
-    written = write(results)
+    try:
+        written = write(results)
+    except WriteError as exc:
+        emit_usage_error(as_json=False, message=str(exc))
     left = [form for result in results for form in result.left]
     for result in written:
         typer.echo(f"rewrote {display_path(result.path)}")

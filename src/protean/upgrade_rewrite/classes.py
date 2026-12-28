@@ -67,6 +67,7 @@ class ProjectClasses:
         self._classes: list[ClassRef] | None = None
         self._bases: dict[ClassRef, tuple[list[ClassRef], bool]] = {}
         self._kinds: dict[ClassRef, str | None] = {}
+        self._models: dict[ClassRef, list[ClassRef]] | None = None
         self.fields = FieldReader(self)
 
     def sources(self) -> list[SourceFile]:
@@ -285,6 +286,21 @@ class ProjectClasses:
             if kind is not None:
                 return kind
         return None
+
+    def models(self, ref: ClassRef) -> list[ClassRef]:
+        """Return each database model whose ``part_of`` names ``ref``."""
+        if self._models is None:
+            self._models = {}
+            for each in self.all_classes():
+                if self.kind(each) != "DatabaseModel":
+                    continue
+                part_of = self.elements(each.module).option(each.cls, "part_of")
+                if part_of is None:
+                    continue
+                element = self.resolve(each.module, part_of, each.cls)
+                if element is not None:
+                    self._models.setdefault(element, []).append(each)
+        return self._models.get(ref, [])
 
     def abstract(self, ref: ClassRef) -> bool:
         """Return whether ``ref`` sets ``abstract``, or may set it in a way the source leaves open."""

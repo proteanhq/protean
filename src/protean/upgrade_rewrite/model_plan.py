@@ -7,8 +7,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TypeVar
 
-from protean.upgrade_rewrite.class_form import ModuleContext, _binds
+from protean.core.database_model import BaseDatabaseModel
+from protean.upgrade_rewrite.class_form import _binds
 from protean.upgrade_rewrite.classes import ClassRef, literal_name
+from protean.upgrade_rewrite.imports import import_offset
 from protean.upgrade_rewrite.indexes import is_raw
 from protean.upgrade_rewrite.model_elements import (
     ModelElements,
@@ -185,12 +187,13 @@ class ElementPlan:
         name = f"{self.element.name}{word}Model"
         if any(_binds(node, name) for node in ast.walk(self.module.source.tree)):
             raise _Left(f"the module already binds the name `{name}`")
-        self._check_name(self.module, "DatabaseModel", self.element.cls)
         if self.spot is None:
             spot = self.elements.spot(self.element)
             if isinstance(spot, str):
                 raise _Left(spot)
             self.spot = spot
+        end = self.module.source.end(self.spot.anchor)
+        self._check_name(self.element, "DatabaseModel", end)
         draft = Draft(name, database_type, None, names={"DatabaseModel"})
         if database_type is not None:
             self._copy_untyped(draft, self.spot)
@@ -241,6 +244,7 @@ class ElementPlan:
     # --- renames ------------------------------------------------------------
 
     def _rename(self, rename: Rename) -> None:
+        self._check_attribute(rename.attribute)
         adapter = self.elements.adapter(self.element)
         if adapter.name is None:
             raise _Left(adapter.reason)
@@ -262,6 +266,21 @@ class ElementPlan:
         for name in sorted(types):
             self._write_rename(rename, name)
 
+    def _check_attribute(self, attribute: str) -> None:
+        """Refuse an attribute that a database model cannot give one field."""
+        name = self.element.name
+        if hasattr(BaseDatabaseModel, attribute):
+            raise _Left(f"`{attribute}` is an attribute of every database model")
+        fields = [
+            *self._assigned_names(),
+            *self.elements.places.embedded_names(self.element),
+        ]
+        renames = [each.attribute for each in self.moves.renames]
+        if max(fields.count(attribute), renames.count(attribute)) > 1:
+            raise _Left(
+                f"two fields of `{name}` have the model attribute `{attribute}`"
+            )
+
     def _write_rename(self, rename: Rename, database_type: str) -> None:
         draft = self._draft(database_type)
         if draft.model is not None and rename.attribute in self.elements.attributes(
@@ -270,8 +289,7 @@ class ElementPlan:
             raise _Left(f"`{draft.name}` already declares `{rename.attribute}`")
         alias = "sa"
         if database_type in COLUMN_TYPES:
-            holder = draft.model or self.element
-            alias, added = self._sqlalchemy(holder, draft.model)
+            alias, added = self._sqlalchemy(draft)
             draft.alias = draft.alias or added
             if any(alias == each.attribute for each in self.moves.renames):
                 raise _Left(f"a field called `{alias}` hides SQLAlchemy in the model")
@@ -280,22 +298,42 @@ class ElementPlan:
         draft.lines.append(line)
         self._record(rename.statement, draft, line)
 
-    def _sqlalchemy(self, holder: ClassRef, model: ClassRef | None) -> tuple[str, bool]:
-        """Return the name that SQLAlchemy has at ``holder``, and whether to import it."""
-        scope = holder.module.scope
-        bound = [
-            name
-            for name, module in scope.modules.items()
-            if module == "sqlalchemy" and name not in scope.conditional_imports
-        ]
+    def _sqlalchemy(self, draft: Draft) -> tuple[str, bool]:
+        """Return the name that SQLAlchemy has in the model of ``draft``, and whether to import it."""
+        holder, before = self._position(draft)
+        scope, source = holder.module.scope, holder.module.source
+        imported = [n for n, m in scope.modules.items() if m == "sqlalchemy"]
+        bound = [name for name in imported if name not in scope.conditional_imports]
+        if imported and not bound:
+            raise _Left(f"the module imports `{imported[0]}` inside a block")
         name = bound[0] if bound else "sa"
-        tree = holder.module.source.tree
         taken = scope.is_local(name, holder.cls) or (
-            model is not None and name in self.elements.attributes(model)
+            draft.model is not None and name in self.elements.attributes(draft.model)
         )
-        if taken or (not bound and any(_binds(node, name) for node in ast.walk(tree))):
+        if taken or (
+            not bound and any(_binds(node, name) for node in ast.walk(source.tree))
+        ):
             raise _Left(f"the module binds `{name}` to something other than SQLAlchemy")
+        self._check_import(holder, "sqlalchemy", name, before)
         return name, not bound
+
+    def _position(self, draft: Draft) -> tuple[ClassRef, int]:
+        """Return the class whose module holds the model of ``draft``, and where Python runs its header."""
+        if draft.model is not None:
+            source = draft.model.module.source
+            return draft.model, source.start(draft.model.cls)
+        assert self.spot is not None
+        return self.element, self.module.source.end(self.spot.anchor)
+
+    def _check_import(
+        self, holder: ClassRef, module: str, name: str, before: int
+    ) -> None:
+        """Refuse a model that Python runs before the module imports ``name``."""
+        source = holder.module.source
+        if not holder.module.scope.in_function(holder.cls) and (
+            import_offset(source, module, name) >= before
+        ):
+            raise _Left(f"the module imports `{name}` below the place of the model")
 
     def _check_stored_name(self, rename: Rename, database_type: str) -> None:
         """Refuse a stored name that Protean or the database refuses."""
@@ -320,17 +358,19 @@ class ElementPlan:
 
     def _plain_names(self) -> set[str]:
         """Return each assigned name of the element and its bases, its identifier and its embedded names, except a renamed one."""
-        classes = self.elements.classes
-        names = {
-            name
-            for each in [self.element, *classes.ancestors(self.element)]
-            for name in assigned_names(each.cls)
-        }
-        identifier = classes.identifier(self.element)
+        names = self._assigned_names()
+        identifier = self.elements.classes.identifier(self.element)
         if identifier is not None:
             names.add(identifier.name)
-        names |= self.elements.places.embedded_names(self.element)
+        names.update(self.elements.places.embedded_names(self.element))
         return names - {rename.attribute for rename in self.moves.renames}
+
+    def _assigned_names(self) -> set[str]:
+        """Return each name that the body of the element or of a base assigns."""
+        above = self.elements.classes.ancestors(self.element)
+        return {
+            name for each in [self.element, *above] for name in assigned_names(each.cls)
+        }
 
     # --- the table name -----------------------------------------------------
 
@@ -367,8 +407,11 @@ class ElementPlan:
             raise _Left(f"another module sets the options of `{self.element.name}`")
         if raw.entries is None:
             raise _Left(
-                "the value of `indexes` is not a list literal, or unpacks another list"
+                "the value of `indexes` is not a list or tuple literal, or unpacks "
+                "another list"
             )
+        if not is_raw(raw.entry):
+            raise _Left("the entry is not an `Index.from_sql(...)` call")
         dialect = raw.dialect
         if dialect not in DIALECT_TYPES:
             raise _Left(
@@ -394,7 +437,8 @@ class ElementPlan:
             for option in stated:
                 if with_entries(option.source, option.keyword, ["x"]) is None:
                     raise _Left(
-                        f"the `indexes` of `{draft.name}` is not a list literal"
+                        f"the `indexes` of `{draft.name}` is not a list or tuple "
+                        "literal"
                     )
             parents = source.parents
             readable = (
@@ -408,21 +452,22 @@ class ElementPlan:
         text = literal_call(source, raw.entry)
         if text is None:
             raise _Left(f"`{draft.name}` cannot read the names that this entry uses")
-        self._check_name(holder.module, "Index", holder.cls)
+        holder, before = self._position(draft)
+        self._check_name(holder, "Index", before)
         draft.names.add("Index")
         draft.indexes.append(text)
 
     # --- shared checks ------------------------------------------------------
 
-    def _check_name(self, module: ModuleContext, name: str, at: ast.ClassDef) -> None:
-        """Refuse a module where ``name`` may stand for a class other than Protean's."""
-        foreign = self.elements.classes.elements(module).bases.foreign(name)
-        if (
-            foreign
-            or name in module.scope.conditional_imports
-            or module.scope.is_local(name, at)
-        ):
+    def _check_name(self, holder: ClassRef, name: str, before: int) -> None:
+        """Refuse a module where ``name`` at ``before`` may stand for a class other than Protean's."""
+        scope = holder.module.scope
+        if name in scope.conditional_imports:
+            raise _Left(f"the module imports `{name}` inside a block")
+        foreign = self.elements.classes.elements(holder.module).bases.foreign(name)
+        if foreign or scope.is_local(name, holder.cls):
             raise _Left(f"the module binds `{name}` to something other than Protean's")
+        self._check_import(holder, "protean", name, before)
 
     def _record(self, node: ast.AST, draft: Draft, text: str) -> None:
         self.written.setdefault(node, []).append((draft.name, text))
