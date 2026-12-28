@@ -84,7 +84,7 @@ class AliasHeld(Event, part_of=Vault):
 
 
 class Archived(Event, part_of=Vault):
-    """It sorts before every other event with a nullable item."""
+    """It sorts before ``ListHeld``."""
 
     plain: list[str]
 

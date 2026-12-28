@@ -372,7 +372,8 @@ def has_emittable_default(
     A field that accepts ``None`` gets one unless it is required. A field that
     refuses ``None`` gets one when its IR default is static and fits its Avro type.
     A collection or value object default fits when each value inside it fits the
-    Avro type of its own item or field.
+    Avro type of its own item or field. When that type is a union with ``null``,
+    the value must fit the first branch.
 
     ``all_elements`` is the index that ``generate_avro_schema`` takes. A value
     object default counts only when the index holds the value object.

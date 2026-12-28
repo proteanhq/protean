@@ -256,8 +256,9 @@ case). In `--format json`, the `compatibility` block also carries
 per-subject), the full classified report, and `avro_type_changes`. When the left IR
 is older than schema v0.5.0 and the right IR is not, `avro_type_changes` lists each
 field whose Avro type or `null` branch changed in a way the classified report does
-not list. When only the right IR is older, it lists each field whose `null` branch
-changed. For any other pair of IRs, it is empty.
+not list. When only the right IR is older, it lists each field whose own `null`
+branch, or that of its items or values, changed. For any other pair of IRs, it is
+empty.
 The verdict covers the classified schema changes and `avro_type_changes`; it is
 informational. The exit code is still governed by
 `[compatibility] strictness` and the breaking-change classification.
