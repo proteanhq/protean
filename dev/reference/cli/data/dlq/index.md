@@ -135,7 +135,7 @@ In addition to the CLI, the [Observatory dashboard](https://docs.proteanhq.com/d
 - **Replay**: Replay individual messages or all messages for a subscription
 - **Purge**: Clear all DLQ messages for a subscription
 
-The tab and the REST API read the `default` broker only. For a subscriber on another broker, use the CLI.
+The tab and the REST API read each DLQ stream from the same broker as the CLI: the broker a subscriber names in `broker=`, and `default` for every other stream.
 
 The DLQ tab auto-refreshes every 5 seconds alongside other dashboard panels.
 

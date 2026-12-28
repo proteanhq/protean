@@ -6663,8 +6663,8 @@ provides a <strong>DLQ tab</strong> for visual management:</p>
 <li><strong>Replay</strong>: Replay individual messages or all messages for a subscription</li>
 <li><strong>Purge</strong>: Clear all DLQ messages for a subscription</li>
 </ul>
-<p>The tab and the REST API read the <code>default</code> broker only. For a subscriber on
-another broker, use the CLI.</p>
+<p>The tab and the REST API read each DLQ stream from the same broker as the CLI:
+the broker a subscriber names in <code>broker=</code>, and <code>default</code> for every other stream.</p>
 <p>The DLQ tab auto-refreshes every 5 seconds alongside other dashboard panels.</p>
 <h2 id="observatory-rest-api">Observatory REST API</h2>
 <p>The Observatory exposes the same operations under <code>/api/dlq</code>. See

@@ -6353,9 +6353,11 @@ each side's schema holds. On a domain whose <code>identity_type</code> is <code>
 wrote the <code>id</code> that Protean adds as a <code>string</code>, and 0.19 writes it as a <code>long</code>.
 So an unchanged <code>id</code> gives the verdict <code>NONE</code>, with no breaking or safe change
 in the report. An unchanged <code>dict[str, int]</code> field gives <code>NONE</code> too, because 0.18
-wrote its values as <code>string</code>. An <code>Auto(identifier=True, increment=True)</code> field
-that becomes an <code>int</code> identifier is a breaking <code>field_type_changed</code> with the
-verdict <code>FULL</code>, because both schemas hold a <code>long</code>.</p>
+wrote its values as <code>string</code>. An unchanged <code>datetime</code> or <code>list[datetime]</code> field
+also gives <code>NONE</code>, because 0.18 wrote each <code>datetime</code> there as a <code>long</code>. An
+<code>Auto(identifier=True, increment=True)</code> field that becomes an <code>int</code> identifier
+is a breaking <code>field_type_changed</code> with the verdict <code>FULL</code>, because both schemas
+hold a <code>long</code>.</p>
 <p>One rule is <strong>Protean-specific</strong>: an upcaster that covers the version bump
 makes an otherwise-incompatible change <code>BACKWARD</code>, because Protean rewrites old
 payloads to the new shape at read time. A plain schema registry has no

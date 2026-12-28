@@ -5112,9 +5112,10 @@ broker, use that name in place of <code>default</code>:</p>
 <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">domain</span><span class="o">.</span><span class="n">brokers</span><span class="p">[</span><span class="s2">"default"</span><span class="p">]</span><span class="o">.</span><span class="n">dlq_list</span><span class="p">([</span><span class="s2">"library::book:dlq"</span><span class="p">]):</span>
     <span class="nb">print</span><span class="p">(</span><span class="n">entry</span><span class="o">.</span><span class="n">dlq_id</span><span class="p">)</span>
 </code></pre></div>
-<p>For a stream on the <code>default</code> broker, the Observatory's
+<p>The Observatory's
 <a href="../../../reference/server/observability/#dlq-messages-get-apidlq"><code>GET /api/dlq</code></a>
-also returns the full ID.</p>
+also returns the full ID, for a stream on any broker that supports dead letter
+queues.</p>
 <p>Stream and broker subscriptions write no failure reason, so the column shows
 <code>unknown</code>. For a stream subscription, the exception text is in the
 <code>engine.message_failed</code> error log and the <code>handler.failed</code> trace event. For a
@@ -5287,8 +5288,9 @@ Purged<span class="w"> </span>position<span class="w"> </span><span class="m">1<
 <li>Replay a single message or all messages for a subscription.</li>
 <li>Purge messages for a subscription.</li>
 </ul>
-<p>The tab and the REST endpoints read the <code>default</code> broker only. For a subscriber
-that names another broker, use <code>protean dlq</code>.</p>
+<p>The tab and the REST endpoints read each DLQ stream from the same broker as
+<code>protean dlq</code>. For a subscriber, that is the broker its <code>broker=</code> option names.
+For every other handler, it is the <code>default</code> broker.</p>
 <p>The tab auto-refreshes every 5 seconds, so a long-running incident
 shows up in near-real-time without re-running <code>dlq list</code>.</p>
 <p>For programmatic access (scripting replays from an incident runbook, for

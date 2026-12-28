@@ -7200,8 +7200,7 @@ real-time message flow. Open <code>http://localhost:9000</code> in your browser.
 </table>
 <p>The DLQ tab has a filter and buttons to inspect, replay, or purge entries. These
 are the same operations available through the <a href="../../cli/data/dlq/"><code>protean dlq</code></a>
-CLI commands and the <code>/api/dlq/*</code> REST endpoints documented below. The tab and
-the endpoints read the <code>default</code> broker only.</p>
+CLI commands and the <code>/api/dlq/*</code> REST endpoints documented below.</p>
 <h4 id="sse-stream-get-stream">SSE stream: <code>GET /stream</code></h4>
 <p>Server-Sent Events endpoint for real-time trace streaming. Supports
 server-side filtering via query parameters:</p>
@@ -7642,8 +7641,21 @@ infrastructure directly, so it works without the engine running.</p>
 <span class="p">}</span>
 </code></pre></div>
 <h4 id="dlq-messages-get-apidlq">DLQ Messages: <code>GET /api/dlq</code></h4>
-<p>List the dead letter queue messages on the <code>default</code> broker, across
-subscriptions. Returns messages sorted by failure time (newest first).</p>
+<p>List the dead letter queue messages across subscriptions. Returns messages
+sorted by failure time (newest first).</p>
+<p>The <code>/api/dlq</code> endpoints cover the first domain passed to <code>Observatory</code>. They
+read and write each of its DLQ streams on the broker that holds the stream. A
+subscriber's DLQ stream is on the broker its <code>broker=</code> option names. Every other DLQ stream is on the <code>default</code> broker.</p>
+<p>When only some of the selected streams are on a broker with dead letter queue
+support, an endpoint serves those streams and leaves out the others. For each
+stream it leaves out, it logs a warning, <code>observatory.dlq_stream_skipped</code>, with
+the stream and the broker. When none of the selected streams is on a broker with
+support, <code>GET /api/dlq</code> returns status 501 and the other endpoints return 503.</p>
+<p>When a broker that a subscriber names fails, for example because it is
+unreachable, <code>GET /api/dlq</code> lists the entries of the other brokers. It logs a
+warning, <code>observatory.dlq_broker_failed</code>, with the broker and the error. It
+returns status 500 when the <code>default</code> broker fails, or when every broker it reads
+fails. The other endpoints return 500 when a broker they read fails.</p>
 <table>
 <thead>
 <tr>
@@ -7670,7 +7682,7 @@ subscriptions. Returns messages sorted by failure time (newest first).</p>
 </tr>
 </tbody>
 </table>
-<div class="highlight"><pre><span></span><code><span class="c1"># List the DLQ messages of every subscription on the default broker</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># List the DLQ messages of every subscription</span>
 curl<span class="w"> </span>http://localhost:9000/api/dlq
 
 <span class="c1"># Filter by subscription</span>
@@ -7683,15 +7695,13 @@ curl<span class="w"> </span><span class="s2">"http://localhost:9000/api/dlq?subs
 <span class="w">      </span><span class="nt">"original_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"abc-123"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"stream"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"consumer_group"</span><span class="p">:</span><span class="w"> </span><span class="s2">"tests.order_handler.OrderEventHandler"</span><span class="p">,</span>
-<span class="w">      </span><span class="nt">"payload"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"OrderPlaced"</span><span class="p">,</span><span class="w"> </span><span class="nt">"data"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"order_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"123"</span><span class="p">}},</span>
 <span class="w">      </span><span class="nt">"failure_reason"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ConnectionError: database unavailable"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"failed_at"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2025-01-15T10:30:00Z"</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"retry_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span>
 <span class="w">      </span><span class="nt">"dlq_stream"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order:dlq"</span>
 <span class="w">    </span><span class="p">}</span>
 <span class="w">  </span><span class="p">],</span>
-<span class="w">  </span><span class="nt">"total"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
-<span class="w">  </span><span class="nt">"subscriptions"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"order"</span><span class="p">,</span><span class="w"> </span><span class="s2">"payment"</span><span class="p">]</span>
+<span class="w">  </span><span class="nt">"total_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span>
 <span class="p">}</span>
 </code></pre></div>
 <h4 id="dlq-inspect-get-apidlqdlq_id">DLQ Inspect: <code>GET /api/dlq/{dlq_id}</code></h4>
@@ -7702,21 +7712,21 @@ curl<span class="w"> </span><span class="s2">"http://localhost:9000/api/dlq?subs
 <p>Replay a single DLQ message back to its original stream for reprocessing.</p>
 <div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://localhost:9000/api/dlq/1705312200000-0/replay
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ok"</span><span class="p">,</span><span class="w"> </span><span class="nt">"replayed"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"dlq_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1705312200000-0"</span><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ok"</span><span class="p">,</span><span class="w"> </span><span class="nt">"replayed"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"target_stream"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order"</span><span class="p">}</span>
 </code></pre></div>
 <h4 id="dlq-replay-all-post-apidlqreplay-all">DLQ Replay All: <code>POST /api/dlq/replay-all</code></h4>
 <p>Replay all DLQ messages for a subscription. The <code>subscription</code> query parameter
 is required.</p>
 <div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="s2">"http://localhost:9000/api/dlq/replay-all?subscription=order"</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ok"</span><span class="p">,</span><span class="w"> </span><span class="nt">"replayed_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="nt">"subscription"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order"</span><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ok"</span><span class="p">,</span><span class="w"> </span><span class="nt">"replayed"</span><span class="p">:</span><span class="w"> </span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="nt">"target_stream"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order"</span><span class="p">}</span>
 </code></pre></div>
 <h4 id="dlq-purge-delete-apidlq">DLQ Purge: <code>DELETE /api/dlq</code></h4>
 <p>Purge all DLQ messages for a subscription. The <code>subscription</code> query parameter
 is required.</p>
 <div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-X<span class="w"> </span>DELETE<span class="w"> </span><span class="s2">"http://localhost:9000/api/dlq?subscription=order"</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ok"</span><span class="p">,</span><span class="w"> </span><span class="nt">"purged_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">5</span><span class="p">,</span><span class="w"> </span><span class="nt">"subscription"</span><span class="p">:</span><span class="w"> </span><span class="s2">"order"</span><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ok"</span><span class="p">,</span><span class="w"> </span><span class="nt">"purged"</span><span class="p">:</span><span class="w"> </span><span class="mi">5</span><span class="p">}</span>
 </code></pre></div>
 <h4 id="queue-depth-get-apiqueue-depth">Queue Depth: <code>GET /api/queue-depth</code></h4>
 <p>Queue depth snapshot for backpressure visualization. Returns outbox pending
