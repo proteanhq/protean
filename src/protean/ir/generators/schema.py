@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 from urllib.parse import quote
 
-from protean.ir.generators.base import has_null_branch
+from protean.ir.generators.base import carried_fields, has_null_branch
 from protean.ir.schema_version import records_stored_form, with_nullable
 from protean.ir.shared_types import resolve_shared_types
 
@@ -203,6 +203,141 @@ def _wrap_optional(schema: dict[str, Any]) -> dict[str, Any]:
     return {"anyOf": [schema, {"type": "null"}]}
 
 
+# The field kinds whose schema refers to the definition of their ``target``.
+_DEFINITION_KINDS = frozenset({*_REF_KINDS, "value_object_dict"})
+
+
+def _references(
+    fields: Mapping[str, Mapping[str, Any]],
+) -> Iterator[Mapping[str, Any]]:
+    """Yield each entry of ``fields`` whose schema refers to a definition."""
+    for field in fields.values():
+        if field.get("target") and field.get("kind") in _DEFINITION_KINDS:
+            yield field
+
+
+class _LocalTargets:
+    """The targets that one schema defines itself, found one reference at a time.
+
+    A carried target makes the schema define the registered target of the same name
+    too, whichever comes first.
+    """
+
+    def __init__(self, file_of: Callable[[str], str | None] | None) -> None:
+        self._file_of = file_of
+        self._carried: set[str] = set()
+        self._registered: set[str] = set()
+        # The registered targets that only a file of their own defines so far.
+        self._in_other_files: dict[str, dict[str, Any]] = {}
+
+    def add(
+        self, target: str, fields: dict[str, Any], is_carried: bool
+    ) -> list[dict[str, Any]]:
+        """Return each field map that the schema now defines because of this reference."""
+        if is_carried:
+            self._carried.add(target)
+            registered = self._in_other_files.pop(target, None)
+            return [fields] if registered is None else [fields, registered]
+        if target in self._registered:
+            return []
+        self._registered.add(target)
+        if target in self._carried or not (self._file_of and self._file_of(target)):
+            return [fields]
+        self._in_other_files[target] = fields
+        return []
+
+
+def _iter_targets(
+    fields: Mapping[str, Mapping[str, Any]],
+    all_elements: Mapping[str, dict[str, Any]],
+    file_of: Callable[[str], str | None] | None,
+) -> Iterator[tuple[str, dict[str, Any], bool]]:
+    """Yield ``(target, target_fields, is_carried)`` for each reference in the schema of ``fields``.
+
+    ``is_carried`` tells that the field entry itself holds the target's fields.
+    The walk goes into each target that the same schema defines: a carried one,
+    one that ``file_of`` gives no file, or a registered one that shares its name
+    with a carried one. It goes into every carried target, because two of one name
+    can hold different fields.
+    """
+    local = _LocalTargets(file_of)
+    pending = [fields]
+    while pending:
+        for field in _references(pending.pop()):
+            target = field["target"]
+            carried = carried_fields(field)
+            is_carried = carried is not None
+            if carried is None:
+                carried = all_elements.get(target, {}).get("fields", {})
+            target_fields = dict(carried)
+            yield target, target_fields, is_carried
+            pending.extend(local.add(target, target_fields, is_carried))
+
+
+def _without_carried_fields(
+    fields: Mapping[str, Mapping[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Return ``fields`` with the fields that each entry carries left out."""
+    return {
+        name: {key: value for key, value in entry.items() if key != "fields"}
+        for name, entry in fields.items()
+    }
+
+
+def _with_carried_targets(
+    element: Mapping[str, Any],
+    all_elements: dict[str, dict[str, Any]] | None,
+    file_of: Callable[[str], str | None] | None,
+) -> tuple[dict[str, dict[str, Any]], Callable[[str], str | None] | None]:
+    """Return the index and the file lookup to generate the schema of ``element`` with.
+
+    The returned index also holds each target whose field entry carries its
+    fields. The returned lookup gives such a target no file, so the schema of
+    ``element`` defines it. Neither argument is changed.
+
+    Raises:
+        ValueError: The schema uses one name for two targets with different
+            fields, and a field entry carries the fields of one of them.
+    """
+    flat = all_elements or {}
+    fields = element.get("fields", {})
+    own_fqn = element.get("fqn", "")
+    definitions: dict[str, dict[str, Any]] = {own_fqn: fields} if own_fqn else {}
+    carried: set[str] = set()
+    clashing: set[str] = set()
+    for target, target_fields, is_carried in _iter_targets(fields, flat, file_of):
+        if is_carried:
+            carried.add(target)
+        elif target not in flat:
+            # A value object that holds itself carries its fields on the outer entry only.
+            continue
+        # The walk compares the nested targets on their own. Of two entries for one
+        # target in a cycle, each can end the cycle at another entry.
+        first = definitions.setdefault(target, target_fields)
+        if _without_carried_fields(first) != _without_carried_fields(target_fields):
+            clashing.add(target)
+
+    if clashes := sorted(carried & clashing):
+        raise ValueError(
+            f"The schema of {own_fqn or element.get('name', '')} uses the name "
+            f"{', '.join(clashes)} for value objects with different fields, so one "
+            f"would replace the other. Protean names a value object it builds from "
+            f"an entity after that entity. Give two entities distinct names. Give two "
+            f"copies of one entity distinct names with the `name` argument of "
+            f"`value_object_from_entity`."
+        )
+    if not carried:
+        return flat, file_of
+
+    index = {
+        **flat,
+        **{fqn: {"fqn": fqn, "fields": definitions[fqn]} for fqn in carried},
+    }
+    if file_of is None:
+        return index, None
+    return index, lambda target: None if target in carried else file_of(target)
+
+
 def _collect_defs(
     fields: dict[str, dict[str, Any]],
     all_elements: dict[str, dict[str, Any]],
@@ -221,18 +356,9 @@ def _collect_defs(
         _visited = set()
 
     defs: dict[str, dict[str, Any]] = {}
-    ref_kinds = (
-        "value_object",
-        "value_object_list",
-        "value_object_set",
-        "value_object_dict",
-        "has_one",
-        "has_many",
-    )
 
     for field in fields.values():
-        kind = field.get("kind")
-        if kind not in ref_kinds:
+        if field.get("kind") not in _DEFINITION_KINDS:
             continue
 
         target_fqn = field.get("target", "")
@@ -410,7 +536,7 @@ _DATA_ELEMENT_TYPES = frozenset(
 
 
 def iter_data_elements(
-    flat: dict[str, dict[str, Any]],
+    flat: Mapping[str, dict[str, Any]],
 ) -> Iterator[tuple[str, dict[str, Any]]]:
     """Yield ``(fqn, element)`` for each data-carrying element that has a ``fields`` key.
 
@@ -454,13 +580,21 @@ def generate_element_schema(
             ``$defs`` of referenced value objects and entities. Take these
             from the same resolved IR. Without it,
             each referenced element gets the placeholder
-            ``{"type": "object"}``.
+            ``{"type": "object"}``, unless the field entry carries the
+            element's fields.
         ref_path: A lookup from a target FQN to the ``$ref`` URI of the file
             that defines it, such as ``"../value_objects/Address.v1.json"``.
             When the lookup returns a URI, the field refers to that file and
             the target gets no ``$defs`` entry. When it returns ``None`` or
-            ``""``, or no lookup is given, the target goes in ``$defs``.
+            ``""``, or no lookup is given, the target goes in ``$defs``. A
+            target whose fields the field entry carries always goes in
+            ``$defs``.
+
+    Raises:
+        ValueError: Two value objects with one FQN and different fields would
+            share a ``$defs`` entry.
     """
+    flat, ref_path = _with_carried_targets(element, all_elements, ref_path)
     fields = element.get("fields", {})
     properties, required = _build_properties(fields, ref_path)
 
@@ -481,7 +615,6 @@ def generate_element_schema(
     if description:
         schema["description"] = description
 
-    flat = all_elements or {}
     defs = _collect_defs(fields, flat, ref_path=ref_path)
     if defs:
         schema["$defs"] = dict(sorted(defs.items()))
@@ -499,6 +632,10 @@ def generate_schemas(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
         ir: The full IR, as ``IRBuilder.build()`` returns it. In an IR older
             than v0.5.0, an optional field reads as one that accepts ``None``,
             unless it is a ``has_many`` field.
+
+    Raises:
+        ValueError: On the same name clash as :func:`generate_element_schema`,
+            or as :func:`~protean.ir.shared_types.resolve_shared_types` raises.
     """
     flat = _build_schema_elements(resolve_shared_types(ir))
     schemas = {

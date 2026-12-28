@@ -499,6 +499,7 @@ All possible keys (no single field has all of them):
 | `transitions` | Map of each value to the values it may change to, on a field declared with `Status(...)` and `transitions` |
 | `auto_generated` | `true` for framework-injected fields |
 | `target` | FQN of the associated element (associations), or of the value object a `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` field holds |
+| `fields` | Map of field name to field entry, for the value object in `target`. A `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` entry carries it when Protean built the value object from an entity or another value object and the domain does not register it. A fact event's child entity fields, its fields that hold a value object with a [`@computed`](fields/defining-fields.md#computed-fields) method and a `ValueObjectFromEntity` field give such entries, and the fields of a grandchild nest inside them. When the field entry has a `shared_type` that holds such a value object, the `shared_types` entry holds the map and the field entry leaves it out. A value object that holds itself has no `fields` on the inner entry. The entry of a registered value object has no `fields` (added in v0.5.0) |
 | `via` | FK field name on the child entity |
 | `linked_attribute` | Identity field on the reference target |
 
@@ -946,10 +947,9 @@ A field annotated with a shared type names it in `shared_type`:
 
 A consumer that needs a field's type or options reads the field together with
 its shared type. `resolve_shared_types()` in `protean.ir.shared_types` returns a
-copy of an IR in which each field also carries the keys of its shared type, with
-one exception. Only a value object field, or a collection of value objects, gets
-`target`. A process manager field that holds a value object through a shared type
-keeps its own `type` and gets no `target`.
+copy of an IR in which each field also carries the keys of its shared type. Only a
+value object field, or a collection of value objects, gets `target` and `fields`. A process manager field that holds a value object
+through a shared type keeps its own `type` and gets neither key.
 
 The function combines the keys in this order:
 

@@ -82,6 +82,7 @@ from protean.utils import (
     _callable_qualname,
     fqn,
 )
+from protean.utils.class_form import COPIED_FROM
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.reflection import (
     _ID_FIELD_NAME,
@@ -1165,6 +1166,8 @@ class IRBuilder:
         # shared type, by qualified name.
         self._shared_aliases: dict[str, typing.TypeAliasType] = {}
         self._shared_types: dict[str, dict[str, Any]] = {}
+        # The unlisted copies whose fields are being extracted, outermost first.
+        self._open_copies: list[type] = []
 
     @property
     def source(self) -> SourceProvider:
@@ -1610,12 +1613,29 @@ class IRBuilder:
 
         A collection kind also carries the value object's short name as
         ``content_type``. ``target`` holds the FQN, because two value objects in
-        different modules can share a short name.
+        different modules can share a short name. ``fields`` holds the fields of
+        a value object that no other section of the IR lists, because Protean
+        built it from an entity or another value object. A copy that holds itself
+        gets no ``fields`` inside its own, so the entry ends.
         """
         entry: dict[str, Any] = {"kind": kind, "target": self._resolved_fqn(vo_cls)}
         if kind != "value_object":
             entry["content_type"] = vo_cls.__name__
+        if self._is_unlisted_copy(vo_cls) and vo_cls not in self._open_copies:
+            self._open_copies.append(vo_cls)
+            entry["fields"] = self._extract_fields(vo_cls)
+            self._open_copies.pop()
         return entry
+
+    def _is_unlisted_copy(self, vo_cls: type) -> bool:
+        """Return whether Protean built ``vo_cls`` from another class and no domain element registers it."""
+        # A subclass inherits the attribute and can declare fields of its own.
+        if COPIED_FROM not in vars(vo_cls):
+            return False
+        # Every built class has the module ``abc``, so a registered one and an
+        # unregistered one can share an FQN.
+        records = self._domain._domain_registry._elements.get("VALUE_OBJECT", {})
+        return all(record.cls is not vo_cls for record in records.values())
 
     def _standard_collection_entry(self, origin: type, item: Any) -> dict[str, Any]:
         """Return the type keys of a list, set or dict of anything but a value object.

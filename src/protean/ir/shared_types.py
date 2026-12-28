@@ -26,7 +26,7 @@ def resolve_shared_types(ir: Mapping[str, Any]) -> dict[str, Any]:
     The shared type's validators come first. ``error_messages`` merge by key,
     and the field's text wins. The field keeps its own value of any other key.
     Only a value object field, or a collection of value objects, gets
-    ``target``. The ``shared_types`` section and
+    ``target`` and ``fields``. The ``shared_types`` section and
     each ``content_shared_type`` stay as written.
 
     Pass each IR once. A second pass repeats every shared validator.
@@ -135,6 +135,7 @@ def _resolve_field(field: Any, section: Mapping[str, Any]) -> Any:
     kind = field.get("kind")
     if kind not in _VALUE_OBJECT_KINDS:
         shared.pop("target", None)
+        shared.pop("fields", None)
     return dict(sorted(_combine(shared, field).items()))
 
 

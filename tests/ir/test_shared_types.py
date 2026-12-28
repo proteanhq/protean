@@ -9,8 +9,17 @@ from typing import Annotated
 import pytest
 from jsonschema import validate
 
-from protean import Aggregate, Event, Index, ProcessManager, Projection, handle
+from protean import (
+    Aggregate,
+    Entity,
+    Event,
+    Index,
+    ProcessManager,
+    Projection,
+    handle,
+)
 from protean._deprecation import RemovedInProtean021Warning
+from protean.core.value_object import value_object_from_entity
 from protean.fields import auto, field
 from protean.ir import load_schema
 from protean.ir.generators.avro import generate_avro_schemas
@@ -469,6 +478,20 @@ class TestWholeIr:
         field_entry = shared_pm["fields"]["ship_to"]
         assert field_entry.pop("shared_type") == fqn(ShipTo)
         assert field_entry == bare_pm["fields"]["ship_to"]
+
+    def test_a_process_manager_field_gets_no_fields_of_a_copy(self):
+        class Parcel(Entity):
+            weight: int
+
+        type ParcelData = value_object_from_entity(Parcel)
+
+        ir = _process_manager_ir(ParcelData)
+        (manager,) = ir["flows"]["process_managers"].values()
+        shared = ir["shared_types"][manager["fields"]["ship_to"]["shared_type"]]
+        assert "weight" in shared["fields"]
+        (resolved,) = resolve_shared_types(ir)["flows"]["process_managers"].values()
+        assert "fields" not in resolved["fields"]["ship_to"]
+        assert "target" not in resolved["fields"]["ship_to"]
 
 
 def _process_manager_ir(annotation) -> dict:

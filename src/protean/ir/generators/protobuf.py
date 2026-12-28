@@ -7,7 +7,11 @@ from typing import Any
 
 from protean._deprecation import warn_from_registry
 from protean.ir.generators.base import has_null_branch, module_path, short_name
-from protean.ir.generators.schema import _build_schema_elements, iter_data_elements
+from protean.ir.generators.schema import (
+    _build_schema_elements,
+    _with_carried_targets,
+    iter_data_elements,
+)
 from protean.ir.shared_types import resolve_shared_types
 
 _TIMESTAMP = ".google.protobuf.Timestamp"
@@ -258,7 +262,8 @@ def generate_proto_schema(
     ``a.a.a`` cannot shadow it. An imported type never collides with a local
     name.
 
-    When the lookup returns ``None`` or ``""``, the file defines the target as
+    When the lookup returns ``None`` or ``""``, or the field entry carries the
+    target's fields, the file defines the target as
     a message nested inside the main message. The nested message's full name
     includes the main message's name, so two files in one package never define
     it twice.
@@ -294,10 +299,12 @@ def generate_proto_schema(
     Raises:
         ValueError: When two targets defined in this file would be declared
             under one name, or a target other than the element itself has the
-            element's name. The message names both FQNs. It also raises when the
-            item or value type of a field in this file is a union with ``None``, because
-            Protobuf cannot carry a ``None`` item. That message names the field
-            and the element that declares it.
+            element's name. The message names both FQNs. It also raises when
+            this file uses two value objects with one FQN and different fields,
+            and a field entry carries the fields of one of them. It also raises
+            when the item or value type of a field in this file is a union with
+            ``None``, because Protobuf cannot carry a ``None`` item. That message
+            names the field and the element that declares it.
     """
     if import_path is None:
         warn_from_registry(
@@ -316,7 +323,7 @@ def _generate_proto_schema(
     import_path: Callable[[str], str | None] | None,
 ) -> str:
     """:func:`generate_proto_schema` without the deprecation warning."""
-    flat = all_elements or {}
+    flat, import_path = _with_carried_targets(element, all_elements, import_path)
     own_fqn = element.get("fqn", "")
     name = element.get("name", "") or short_name(own_fqn)
     namespace = module_path(own_fqn) or "protean"

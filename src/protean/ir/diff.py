@@ -23,7 +23,7 @@ from protean.fields.resolved import GENERATED_UUID_TEXT_LENGTH
 from protean.ir.constants import IDENTITY_IR_TYPES
 from protean.ir.field_checks import FieldCheck, compare_field_checks
 from protean.ir.generators.avro import _field_to_avro_type, has_emittable_default
-from protean.ir.generators.base import has_null_branch
+from protean.ir.generators.base import ElementScope, carried_fields, has_null_branch
 from protean.ir.generators.protobuf import field_numbers
 from protean.ir.generators.schema import (
     _build_schema_elements,
@@ -2103,7 +2103,10 @@ def _avro_type(field: dict[str, Any]) -> Any:
     A reader ignores every logical type but ``decimal`` when it matches two types.
     The type leaves out the field's own ``null`` branch and keeps the one of its items.
     """
-    return _without_logical_type(_field_to_avro_type(field, {}, set()))
+    # 0.18 listed no fields for a value object built from an entity, so the fields
+    # that a newer entry carries are left out of the comparison.
+    own = {key: value for key, value in field.items() if key != "fields"}
+    return _without_logical_type(_field_to_avro_type(own, ElementScope(), set()))
 
 
 def _without_logical_type(avro_type: Any) -> Any:
@@ -2377,8 +2380,8 @@ class _Comparison:
     left_value_objects: dict[str, Any]
     right_value_objects: dict[str, Any]
     # The elements as the schema generators read them.
-    left_elements: dict[str, dict[str, Any]]
-    right_elements: dict[str, dict[str, Any]]
+    left_elements: ElementScope
+    right_elements: ElementScope
 
     @classmethod
     def of(
@@ -2399,8 +2402,8 @@ class _Comparison:
             right_models=_models_by_element(right_ir),
             left_value_objects=_value_objects_by_fqn(left_ir),
             right_value_objects=_value_objects_by_fqn(right_ir),
-            left_elements=_build_schema_elements(left_ir),
-            right_elements=_build_schema_elements(right_ir),
+            left_elements=ElementScope(_build_schema_elements(left_ir)),
+            right_elements=ElementScope(_build_schema_elements(right_ir)),
         )
 
     def left_absence_is_readable(self, field: Mapping[str, Any]) -> bool:
@@ -2736,6 +2739,7 @@ def _classify_renamed_fields(
             )
         pair = _FieldPair(old_name, new_name, old_field, new_field)
         _classify_field_checks(pair, subject, report, comparison)
+        _classify_carried_fields(pair, subject, report, comparison)
     return renames
 
 
@@ -2766,6 +2770,58 @@ def _classify_common_fields(
         if field_name not in swapped:
             pair = _FieldPair(field_name, field_name, old_field, new_field)
             _classify_field_checks(pair, subject, report, comparison)
+            _classify_carried_fields(pair, subject, report, comparison)
+
+
+def _classify_carried_fields(
+    pair: _FieldPair,
+    subject: _Subject,
+    report: CompatibilityReport,
+    comparison: _Comparison,
+) -> None:
+    """Classify the fields of a value object that has no IR entry of its own.
+
+    The changes go on the element that holds it, under a path such as
+    ``items.quantity``. When only one side carries the fields, the other side's come
+    from the registered value object, and a side without either gives no entry.
+    """
+    if carried_fields(pair.old) is None and carried_fields(pair.new) is None:
+        return
+    if _field_change_kind(pair.old, pair.new) == "type":
+        return
+    old = _held_fields(pair.old, comparison.left_elements)
+    new = _held_fields(pair.new, comparison.right_elements)
+    if old is None or new is None:
+        return
+    fields = _under_path(pair.new_name, old), _under_path(pair.new_name, new)
+    inside = replace(
+        comparison,
+        left_elements=comparison.left_elements.enter(pair.old),
+        right_elements=comparison.right_elements.enter(pair.new),
+    )
+    _classify_field_changes(fields, subject, None, report, inside)
+
+
+def _held_fields(
+    holder: Mapping[str, Any], elements: Mapping[str, dict[str, Any]]
+) -> Mapping[str, Any] | None:
+    """Return the fields of the value object that a field entry holds, or ``None`` when the IR lists none."""
+    carried = carried_fields(holder)
+    if carried is not None:
+        return carried
+    return elements.get(holder.get("target", ""), {}).get("fields")
+
+
+def _under_path(
+    path: str, fields: Mapping[str, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """Return *fields* with *path* before each name, the names in ``renamed_from`` included."""
+    placed = {}
+    for name, entry in fields.items():
+        old_names = [f"{path}.{old}" for old in entry.get("renamed_from") or []]
+        renamed = {**entry, "renamed_from": old_names} if old_names else entry
+        placed[f"{path}.{name}"] = renamed
+    return placed
 
 
 # A projection is left out because it is rebuilt from events.

@@ -25,6 +25,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Rename a field of a [saved element](#stored-names) and keep its stored name | Safe (`field_renamed`), unless a row below rates another change to the field as breaking |
 | Change the stored name of a saved element's field, by a rename or in its database model | **Breaking** (`stored_name_changed`) |
 | Change the table name of a saved element | **Breaking** (`stored_name_changed`) |
+| Rename a field of an entity, other than a `ValueObject` field, when another aggregate, entity, value object, command, event or projection holds an unregistered [value object built from the entity](#value-objects-built-from-an-entity) | **Breaking** (`field_removed`) on the element that holds the value object, with or without `renamed_from` |
 | Rename a field *and* change its type | **Breaking** (`field_type_changed`) |
 | Change field type | **Breaking** |
 | Raise a `Decimal` field's `precision`, same `scale`, or remove the `precision` of a field that has no `scale` in an IR built before Protean 0.19 | Safe (`field_precision_widened`) |
@@ -71,6 +72,33 @@ schemas. A field added, removed or renamed on a command, aggregate,
 entity, value object or projection can still move that element's Protobuf field
 numbers, and the check does not report it.
 
+### Value objects built from an entity
+
+Protean builds a value object from each child entity for a fact event, and from
+the entity in a `ValueObjectFromEntity` field. It also builds one for a fact event
+field that holds a value object with a
+[`@computed`](../fields/defining-fields.md#computed-fields) method. When the domain does not register
+that value object, the IR records its fields on the field that holds it. The
+report then rates a change to those fields on the element that holds the field,
+under a path such as `items.quantity`. That element is an aggregate, an entity, a
+value object, a command, an event or a projection. The report rates no field of a
+query or a process manager. A required field added to `Item` is a
+breaking `required_field_added` for `items.<field>` on the fact event, and one on
+the `Item` entity.
+
+The built value object keeps `renamed_from` and `deprecated` only on the entity's
+`ValueObject` fields. Any other field renamed on the entity with `renamed_from` is a
+removed field and an added field there, and the removal is breaking.
+
+When a field gets another value object class, and at least one of the two classes
+is such an unregistered value object, the report compares the fields of the two
+classes on the same six kinds of element. It does so for a list, set or dict too.
+A field that only the old class has is a breaking `field_removed`, such as
+`address.zip` on a command.
+
+The report compares these fields only when both IRs record them. An IR from
+Protean 0.18 does not.
+
 ### Stored names
 
 A saved element is an aggregate, an entity of an aggregate, or a projection.
@@ -107,22 +135,27 @@ without `renamed_from` is also a breaking `field_removed` on the value object.
 When two attributes of one value object swap names, the check does not report
 that their stored names changed.
 
-When a single value object field gets another value object class, the check
-compares the attributes of the two classes on the element. It reports a lost attribute as a breaking
+When a single value object field of a saved element gets another value object
+class, and the domain registers both classes, the check compares the attributes
+of the two classes on the element. It reports a lost attribute as a breaking
 `field_removed`, such as `address__zip`. It rates an added attribute, or one that
 changes its type or a [field check](#field-checks-validators-and-invariants), as
 it rates a field. A renamed field that loses an attribute this way gets no safe
 `field_renamed`.
 
-The check compares the two classes on saved elements only. On an event, a
+The check compares two registered classes on saved elements only. On an event, a
 command, a value object or an event-sourced aggregate, it reports no attribute
-that the new class drops or changes. So an attribute with a lower `max_length` in
-the new class gives no entry there.
+that the new registered class drops or changes. So an attribute with a lower
+`max_length` in the new class gives no entry there. When either class is an
+unregistered one built from an entity, the rule in
+[Value objects built from an entity](#value-objects-built-from-an-entity)
+applies.
 
 When a list, set or dict of value objects gets a class with another class name,
-the check reports a breaking `field_type_changed` for the field. The check
-compares only the class name there. So it reports no `field_type_changed` when
-the new class has the same name and comes from another module.
+the check reports a breaking `field_type_changed` for the field. For two
+registered classes, the check compares only the class name there. So it reports
+no `field_type_changed` when the new class has the same name and comes from
+another module.
 
 Two fields can swap names, each with the other's name in `renamed_from`. Three
 or more fields can swap in a circle. When at least one of those `renamed_from`
@@ -490,7 +523,10 @@ exceptions:
   only events published on both sides, so a field break in that diff is in the
   report alone.
 - A field inside a value object the event holds: the report flags it on the
-  value object, and the contract check compares only the event's own fields.
+  value object. For a
+  [value object built from an entity](#value-objects-built-from-an-entity) that
+  the domain does not register, the report flags it on the event. The contract
+  check compares only the event's own fields.
 - `exclude` in `.protean/config.toml` filters the compatibility report only. A
   contract break on an excluded published event still counts as breaking.
   `protean ir diff` and the `protean-check-compat` hook still print it.
