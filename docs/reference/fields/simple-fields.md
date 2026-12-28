@@ -228,7 +228,9 @@ declares it. So does a `List()` field whose `content_type` is a `Literal` of
 
 A fact event class and a value object class from `value_object_from_entity()` copy
 the fields of an aggregate or entity. The copy of a declared field follows the
-rule of that field. The copy of a
+rule of that field. One copy differs. When a Pydantic model types a field with a
+[shared field type](./defining-fields.md#shared-field-types), the field skips the
+rule and its copy follows it. The copy of a
 [`@computed`](./defining-fields.md#computed-fields) field follows the rule of a
 field declared with the method's return type.
 

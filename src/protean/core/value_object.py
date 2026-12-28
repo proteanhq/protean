@@ -1077,7 +1077,7 @@ def _copied_metadata(
 def _copied_readers(
     entity_cls: type[Any], key: str, value: ResolvedField, finfo: FieldInfo
 ) -> list[Any]:
-    """Return the validators that make the copy of ``value`` read its input as the source does."""
+    """Return the text readers, UTC validators and time reader that the copy of ``value`` takes."""
     # Without the text readers, the base64 text of the source's ``to_dict()``
     # reads as UTF-8 bytes, Pydantic refuses datetime text with seconds in the
     # offset, and the ``Literal`` of a ``choices`` field refuses the text of a
@@ -1102,9 +1102,7 @@ def _copied_readers(
 
 
 def _refuses_choice_text(entity_cls: type[Any], key: str, value: ResolvedField) -> bool:
-    """Return whether ``value`` is a ``Status`` field, or a list of ``Status`` items, that refuses the text of a choice."""
-    # The ``datetime`` reader would also make a naive value of a ``Status`` field
-    # UTC-aware, and it would match no naive choice.
+    """Return whether ``value`` is a ``Status`` field, or a list of ``Status`` items that takes no text for a value that is no ``str``."""
     if value.field_kind == "status":
         return True
     spec: FieldSpec | None = (

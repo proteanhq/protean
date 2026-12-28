@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from enum import Enum
 from typing import Literal
 
@@ -141,10 +141,13 @@ class Visit(PlainTimes, Aggregate, fact_events=True):
     maybe_seen: set[datetime | None] = field(default_factory=set)
     maybe_named: dict[str, datetime | None] = field(default_factory=dict)
     pair: set[datetime] | None = field(default=None, min_length=2)
+    rounds = List(content_type=set[datetime])
     checked_at = DateTime(unique=True)
     opened_at: datetime = timestamp(on="create")
     phases = List(content_type=Status(Phase))
     choices = List(content_type=Literal[AT_OFFSET])
+    naive_choices = List(content_type=Literal[NAIVE] | None)
+    offset_choices = List(content_type=Literal[AT_OFFSET] | None)
     span = ValueObjectField(Span)
     badge = HasOne(Badge)
     stops = HasMany(Stop)
@@ -164,6 +167,14 @@ class Loan(Aggregate, fact_events=True):
     @computed
     def reminders(self) -> list[datetime]:
         return [NAIVE, AT_OFFSET]
+
+
+class Pass(Aggregate, fact_events=True):
+    title: str
+
+    @computed
+    def expires(self) -> datetime:
+        return datetime(9999, 12, 31, 23, 59, 59, tzinfo=timezone(timedelta(hours=-5)))
 
 
 @pytest.fixture
@@ -198,16 +209,19 @@ class TestDatetimesInUTC:
             moments=[value],
             seen={value},
             named={"a": value},
+            rounds=[[value]],
             checked_at=value,
             opened_at=value,
         )
 
         [seen] = fact.seen
         [moment] = fact.moments
+        [[in_round]] = fact.rounds
         for held in (
             fact.at,
             moment,
             seen,
+            in_round,
             fact.named["a"],
             fact.checked_at,
             fact.opened_at,
@@ -237,10 +251,13 @@ class TestDatetimesInUTC:
         assert (fact.at, fact.checked_at, fact.opened_at) == (None, None, None)
 
     def test_text_with_seconds_in_the_offset_holds_utc(self, visit_fact):
-        at = visit_fact(id="1", at="1900-01-01T10:00:00+05:53:28").at
+        text = "1900-01-01T10:00:00+05:53:28"
 
-        assert at == datetime(1900, 1, 1, 4, 6, 32, tzinfo=UTC)
-        assert at.utcoffset() == timedelta(0)
+        fact = visit_fact(id="1", at=text, named={"a": text}, maybe_moments=[text])
+
+        for held in (fact.at, fact.named["a"], fact.maybe_moments[0]):
+            assert held == datetime(1900, 1, 1, 4, 6, 32, tzinfo=UTC)
+            assert held.utcoffset() == timedelta(0)
 
     def test_children_hold_utc(self, visit_fact):
         badge_cls = _held_class(visit_fact, "badge")
@@ -285,6 +302,45 @@ class TestDatetimesInUTC:
         ):
             _assert_in_utc(held)
 
+    def test_a_save_fails_when_a_computed_datetime_is_outside_the_range_in_utc(
+        self, test_domain
+    ):
+        test_domain.register(Pass)
+        test_domain.init(traverse=False)
+        repository = test_domain.repository_for(Pass)
+
+        with pytest.raises(ValidationError) as exc:
+            repository.add(Pass(title="Museum"))
+
+        assert list(exc.value.messages) == ["expires"]
+        assert repository.query.all().total == 0
+
+    @pytest.mark.parametrize(
+        ("name", "value"), [("naive_choices", NAIVE), ("offset_choices", AT_OFFSET)]
+    )
+    def test_a_raised_fact_event_keeps_choices_that_skip_the_rule(
+        self, test_domain, visit_fact, name, value
+    ):
+        visit = Visit(**{name: [value, None]})
+        test_domain.repository_for(Visit).add(visit)
+
+        [message] = test_domain.event_store.read(f"test::visit-fact-{visit.id}")
+        fact = message.to_domain_object()
+
+        assert type(fact) is visit_fact
+        [held, no_choice] = getattr(fact, name)
+        assert no_choice is None
+        assert held == value
+        assert held.utcoffset() == value.utcoffset()
+
+    def test_a_copy_of_choices_that_skip_the_rule_refuses_a_naive_value(
+        self, visit_fact
+    ):
+        for build in (Visit, visit_fact):
+            with pytest.raises(ValidationError) as exc:
+                build(id="1", offset_choices=[NAIVE])
+            assert list(exc.value.messages) == ["offset_choices"]
+
     @pytest.mark.parametrize("name", ["phases", "choices"])
     def test_choice_items_hold_the_value_of_the_aggregate(self, visit_fact, name):
         values = {name: [AT_OFFSET]}
@@ -295,10 +351,19 @@ class TestDatetimesInUTC:
         _assert_in_utc(in_aggregate)
         _assert_in_utc(in_fact)
 
-    def test_equal_instants_in_a_set_count_once_toward_min_length(self, visit_fact):
+    @pytest.mark.parametrize(
+        "pair",
+        [
+            [TEXT, "2024-01-02T08:34:05+05:30"],
+            [date(2024, 1, 2), "2024-01-02T00:00:00"],
+        ],
+    )
+    def test_equal_instants_in_a_set_count_once_toward_min_length(
+        self, visit_fact, pair
+    ):
         for build in (Visit, visit_fact):
             with pytest.raises(ValidationError) as exc:
-                build(id="1", pair=[TEXT, "2024-01-02T08:34:05+05:30"])
+                build(id="1", pair=pair)
             assert list(exc.value.messages) == ["pair"]
 
     def test_a_stored_payload_with_naive_text_reads_as_utc(
@@ -332,6 +397,12 @@ class TestDatetimesInUTC:
 
         assert noted == value
         assert noted.utcoffset() == value.utcoffset()
+
+    def test_a_copy_of_a_bare_mixin_field_reads_seconds_in_the_offset(self, visit_fact):
+        noted = visit_fact(id="1", noted="1900-01-01T10:00:00+05:53:28").noted
+
+        assert noted.replace(tzinfo=None) == datetime(1900, 1, 1, 10)
+        assert noted.utcoffset() == timedelta(hours=5, minutes=53, seconds=28)
 
     def test_text_that_is_no_datetime_raises_on_the_field(self, visit_fact):
         with pytest.raises(ValidationError) as exc:
