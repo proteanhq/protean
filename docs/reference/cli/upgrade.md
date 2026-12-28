@@ -248,7 +248,8 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
   key has no check on the rewritten field.
 - A `String`, a `Text`, or an `Identifier` without `identifier=True` has no
   maximum, and it has `unique=True`, is a key column of an `Index`, or has an
-  `indexes` value the pass cannot read. Add `field(max_length=..., unique=True)` after
+  `indexes` value the pass cannot read. A field that the SQL of an `Index.from_sql(...)`
+  names stays too, on the element or on its database model. Add `field(max_length=..., unique=True)` after
   choosing the length. The same rule covers an `Auto` without `identifier=True`
   on a `string` domain, which takes `auto(max_length=..., unique=True)`.
 - Another binding in the class body, a function around the class or the module
@@ -637,7 +638,7 @@ such field raises when Protean builds it. A value object from
 - An `Index` names a `Reference` to another aggregate, or the command cannot read
   the `indexes`. A name in `include=` or `where=` counts too. The command reads the
   indexes of the class that holds the `Reference`, and those of each project class
-  that extends it.
+  that extends it. It also reads the SQL indexes of their database models.
 - A `Reference` to another aggregate sets `choices`, `renamed_from`, or a `default`
   other than `None`.
 - A `Reference` that becomes a `str` has `unique=True`, or its link is a key
@@ -820,13 +821,15 @@ raises `IncorrectUsageError` when it creates a class with one of these forms. Se
 
 ## Database models
 
-An element of this release takes no `schema_name` and no `Index.from_sql(...)`. A
-field still accepts `referenced_as`. The command moves all three to a
+An element of this release takes no `schema_name` and no `Index.from_sql(...)`. The
+field functions, such as `String`, accept `referenced_as`, and `field()` refuses it. The
+command moves `schema_name`, `Index.from_sql(...)` and the `referenced_as` of a field
+function to a
 [database model](../../guides/change-state/database-models.md) of the element:
 
 | Old form | New form on the database model |
 |----------|-------------------------------|
-| `referenced_as="full_name"` on a field | `name = sa.Column("full_name")` or `name = "full_name"`, by [adapter](#the-adapter-of-each-element) |
+| `referenced_as="full_name"` in a field function, such as `String(...)` | `name = sa.Column("full_name")` or `name = "full_name"`, by [adapter](#the-adapter-of-each-element) |
 | `schema_name="crm_customers"` on an aggregate, entity or projection | The same option on the model |
 | `Index.from_sql(...)` in the `indexes` of an aggregate, entity or projection | The same entry in the `indexes` of the model |
 
@@ -946,8 +949,9 @@ the rules in [Where each class gets its domain](#where-each-class-gets-its-domai
 
 When the module imports the `sqlalchemy` package at module level, outside every block
 such as `if` or `try`, the command uses the name from that import. A module with
-`import sqlalchemy` gets `name = sqlalchemy.Column("full_name")`. Any other module
-gets `import sqlalchemy as sa`.
+`import sqlalchemy` gets `name = sqlalchemy.Column("full_name")`. A module that imports
+the package nowhere gets `import sqlalchemy as sa`. A module that imports it only inside
+a block keeps the stored name on the field.
 
 A stored name needs the adapter. A table name or an SQL index moves without it. The
 command reads the `provider` of the element's `database` from the source. An
@@ -983,7 +987,7 @@ The command does not know the form of a stored name:
 - Another environment section of the config names another provider for the database.
 - A statement can change the provider after the `Domain(...)` call, such as
   `shop.config["databases"]["default"] = {...}` in a test fixture.
-- The domains of the project configure the database differently.
+- The domains that can hold the element configure the database differently.
 - The `database` option is not a string literal.
 - The source does not settle the aggregate of an entity.
 
@@ -1019,7 +1023,8 @@ The field cannot lose its stored name:
 - A file that the command cannot read or parse can use the class.
 - The source does not settle which class a value object field names.
 - The source uses the value object in a way that can give a field its type, such as
-  `make_field(Address)`. The finding names the file and line.
+  `make_field(Address)`. The finding quotes the type of the field, or names the file and
+  line of the use.
 - A `ValueObject(...)` call embeds the value object, and the source does not settle
   which field holds it, as in `prices = [ValueObject(Price)]` at module level.
 - A field can take the value object through another name, such as

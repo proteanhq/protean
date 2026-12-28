@@ -177,7 +177,7 @@ class ModelElements:
         )
 
     def tableless(self, ref: ClassRef) -> bool:
-        """Return whether no database keeps a table for the element ``ref``."""
+        """Return whether ``ref`` is abstract or a projection that sets a cache."""
         return self.cached(ref) or self.places.abstract(ref) is True
 
     def _plan(self, ref: ClassRef) -> object:
