@@ -13,7 +13,7 @@ import typing
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Any, cast, override
+from typing import Any, NamedTuple, override
 
 from annotated_types import MinLen
 from pydantic import BaseModel
@@ -46,6 +46,7 @@ from protean.fields.spec import (
     evaluate_annotation,
     holds_forward_reference,
 )
+from protean.utils import DomainObjects, computed_id_message
 from protean.utils.reflection import (
     _FIELDS,
     _is_computed,
@@ -63,13 +64,6 @@ def refuse_computed_assignment(instance: object, name: str) -> None:
     """
     if _is_computed(type(instance), name):
         raise assignment_error(type(instance), name)
-
-
-def without_computed(cls: type, values: Mapping[str, Any]) -> dict[str, Any]:
-    """Return ``values`` with the keys of the ``@computed`` fields of ``cls`` left out."""
-    return {
-        name: value for name, value in values.items() if not _is_computed(cls, name)
-    }
 
 
 def refuse_computed_values(cls: type, values: Mapping[str, Any]) -> None:
@@ -118,14 +112,16 @@ def check_computed_methods(cls: type) -> None:
         IncorrectUsageError: ``@computed`` wraps something other than a
             function, or ``@property``, ``@cached_property``, ``@classmethod``
             or ``@staticmethod`` wraps ``@computed``. Also raised when the
-            method takes no ``self`` or takes another parameter, has no return
-            annotation, has a name that starts with an underscore, or has the
-            name of a declared field.
+            method takes no ``self`` or takes another parameter, is a coroutine
+            or generator function, has no return annotation, has a name that
+            starts with an underscore, or has the name of a declared field. An
+            aggregate, an entity and a projection refuse a method named ``id``.
     """
     for held in cls.__mro__:
         for name, value in vars(held).items():
             if isinstance(_wrapped_by(value), computed):
                 raise _stacked_error(held, name, f"@{type(value).__name__}")
+    _refuse_computed_id(cls)
     for name, found in _computed_methods(cls).items():
         _check_method(found)
         if _declares_field(cls, name):
@@ -135,6 +131,22 @@ def check_computed_methods(cls: type) -> None:
             )
 
 
+_IDENTIFIED_KINDS = (
+    DomainObjects.AGGREGATE,
+    DomainObjects.ENTITY,
+    DomainObjects.PROJECTION,
+)
+
+
+def _refuse_computed_id(cls: type) -> None:
+    # Protean adds an ``id`` field to these kinds after this check, and the
+    # added field would replace the method.
+    if getattr(cls, "element_type", None) in _IDENTIFIED_KINDS and any(
+        isinstance(vars(held).get("id"), computed) for held in cls.__mro__
+    ):
+        raise IncorrectUsageError(computed_id_message(cls.__name__))
+
+
 def refuse_computed_methods(event_cls: type) -> None:
     """Raise when the event class ``event_cls`` has a ``@computed`` method.
 
@@ -142,7 +154,13 @@ def refuse_computed_methods(event_cls: type) -> None:
         IncorrectUsageError: The message names the event, the method and
             ``@property``.
     """
-    for name in _computed_methods(event_cls):
+    wrapped = (
+        name
+        for held in event_cls.__mro__
+        for name, value in vars(held).items()
+        if isinstance(_wrapped_by(value), computed)
+    )
+    for name in (*_computed_methods(event_cls), *wrapped):
         raise IncorrectUsageError(
             f"The event `{event_cls.__name__}` declares `{name}` with `@computed`. "
             f"An event records what happened, so it stores only the values it was "
@@ -223,18 +241,26 @@ def _check_method(found: _ComputedMethod) -> None:
     if not isinstance(method, types.FunctionType):
         raise _stacked_error(owner, name, f"a `{type(method).__name__}`")
     if name.startswith("_"):
+        bare = name.lstrip("_")
+        rename = f"Rename it to `{bare}`" if bare.isidentifier() else "Rename it"
         raise IncorrectUsageError(
             f"`{owner.__name__}.{name}` is a `@computed` method whose name starts "
-            f"with an underscore. Rename it to `{name.lstrip('_')}`, because a "
-            f"field name starts with a letter."
+            f"with an underscore. {rename}, because a field name starts with a "
+            f"letter."
         )
-    parameters = _parameter_names(method)
-    if not parameters:
+    if _returns_unfinished(method):
+        raise IncorrectUsageError(
+            f"`{owner.__name__}.{name}` is a `@computed` method declared with "
+            f"`async def` or `yield`, so a call returns no value. Write a plain "
+            f"`def {name}(self)` that returns the value."
+        )
+    parameters = _parameters_met(method)
+    if not parameters.positional:
         raise IncorrectUsageError(
             f"`{owner.__name__}.{name}` is a `@computed` method that takes no "
             f"`self`. Write it as `def {name}(self)`."
         )
-    extra = parameters[1:]
+    extra = (*parameters.positional[1:], *parameters.others)
     if extra:
         listed = ", ".join(f"`{parameter}`" for parameter in extra)
         raise IncorrectUsageError(
@@ -250,14 +276,44 @@ def _check_method(found: _ComputedMethod) -> None:
         )
 
 
-def _parameter_names(method: Callable[..., Any]) -> tuple[str, ...]:
+def _returns_unfinished(method: Callable[..., Any]) -> bool:
+    """Return whether a call of ``method`` gives a coroutine or a generator."""
+    return (
+        inspect.iscoroutinefunction(method)
+        or inspect.isgeneratorfunction(method)
+        or inspect.isasyncgenfunction(method)
+    )
+
+
+class _Parameters(NamedTuple):
+    """The parameter names of a function."""
+
+    positional: tuple[str, ...]
+    others: tuple[str, ...]
+
+
+def _parameters_met(method: types.FunctionType) -> _Parameters:
+    """Return the parameters that a call of ``method`` has to fit.
+
+    A wrapper that ``functools.wraps`` made and that passes ``*args`` on takes
+    the parameters of the function it wraps.
+    """
     # ``inspect.signature`` evaluates the annotations, which can fail before the
     # classes they name exist.
-    code: types.CodeType = cast(Any, inspect.unwrap(method)).__code__
+    code = method.__code__
     count = code.co_argcount + code.co_kwonlyargcount
-    count += bool(code.co_flags & inspect.CO_VARARGS)
-    count += bool(code.co_flags & inspect.CO_VARKEYWORDS)
-    return code.co_varnames[:count]
+    has_args = bool(code.co_flags & inspect.CO_VARARGS)
+    wrapped = getattr(method, "__wrapped__", None)
+    if (
+        has_args
+        and code.co_argcount <= 1
+        and not code.co_kwonlyargcount
+        and isinstance(wrapped, types.FunctionType)
+    ):
+        return _parameters_met(wrapped)
+    total = count + has_args + bool(code.co_flags & inspect.CO_VARKEYWORDS)
+    names = code.co_varnames
+    return _Parameters(names[: code.co_argcount], names[code.co_argcount : total])
 
 
 def _stacked_error(owner: type, name: str, on: str) -> IncorrectUsageError:
@@ -320,18 +376,12 @@ def computed_fields(cls: type) -> dict[str, ResolvedField]:
     the annotation as written, and :func:`resolve_computed_field` completes it.
 
     Raises:
-        IncorrectUsageError: ``cls`` declares the name as a field too, or the
-            return annotation is not a legal field type or names an entity.
+        IncorrectUsageError: The return annotation is not a legal field type or
+            names an entity.
     """
     methods = _computed_methods(cls)
     fields: dict[str, ResolvedField] = {}
     for name, found in methods.items():
-        if name in getattr(cls, "model_fields", {}):
-            # Protean adds ``id`` to a class after the check on its methods.
-            raise IncorrectUsageError(
-                f"`{cls.__name__}` has the field `{name}`, and `@computed` "
-                f"declares it too. Rename the method."
-            )
         hidden = {**inspect.get_annotations(found.owner), **methods}
         reader = _AnnotationReader(found.owner, hidden)
         raw = _annotations_of(found.declared.method)["return"]
@@ -394,7 +444,7 @@ def _bind_annotation(cls: type, field: ComputedField, annotation: Any) -> None:
     _refuse_entities(owner, name, expanded)
     options = use.option_names() if use is not None else set()
     item_options = use.item_option_names() if use is not None else set()
-    check_annotation(owner, name, expanded, options, item_options)
+    check_annotation(owner, name, expanded, options, item_options, returned=True)
     if use is not None and use.declares_options():
         spec: FieldSpec | None = _spec_from_shared_use(
             owner, name, use, _UNSET, expanded

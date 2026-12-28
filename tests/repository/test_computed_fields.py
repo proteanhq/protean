@@ -1,9 +1,12 @@
 """Each database stores a ``@computed`` value, and a load computes it again."""
 
+from decimal import Decimal
+
 import pytest
 
 from protean import Aggregate, Entity, Projection, Q, ValueObject
-from protean.exceptions import ObjectNotFoundError
+from protean.exceptions import ObjectNotFoundError, ValidationError
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields import computed, field
 
 
@@ -38,12 +41,28 @@ class Order(Aggregate):
         return sum(item.price for item in self.items)
 
     @computed
+    def average(self) -> Decimal:
+        return Decimal(self.total) / max(len(self.items), 1)
+
+    @computed
     def biggest(self) -> int | None:
         return max((item.price for item in self.items), default=None)
 
     @computed
     def ship_to(self) -> Address:
         return Address(city=self.city, line=f"{len(self.items)} items")
+
+
+class Plate(ValueObject):
+    number: int
+
+    @computed
+    def shown(self) -> int:
+        return self.number * 10
+
+
+class Car(Aggregate):
+    plate = ValueObjectField(Plate, unique=True)
 
 
 class OrderSummary(Projection):
@@ -58,7 +77,7 @@ class OrderSummary(Projection):
 
 @pytest.fixture(autouse=True)
 def register(test_domain):
-    for element in (Money, Address, Order, OrderItem, OrderSummary):
+    for element in (Money, Address, Order, OrderItem, Plate, Car, OrderSummary):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -132,13 +151,28 @@ class TestEveryDatabase:
 
     def test_a_stored_value_never_reaches_the_object(self, repo):
         order = _saved(repo, 10)
-        repo._dao.update_all(Q(id=order.id), {"total": 999, "price__doubled": 999})
+        repo._dao.update_all(
+            Q(id=order.id),
+            {"total": 999, "price__doubled": 999, "ship_to__city": "Delhi"},
+        )
         assert repo.query.filter(total=999).all().total == 1
 
         loaded = repo.get(order.id)
 
         assert loaded.total == 10
         assert loaded.price.doubled == 10
+        assert loaded.ship_to.city == "Pune"
+
+    def test_a_unique_value_object_ignores_its_stored_computed_value(self, test_domain):
+        plates = test_domain.repository_for(Car)
+        plates.add(Car(plate=Plate(number=7)))
+        plates._dao.update_all(Q(plate__number=7), {"plate__shown": 999})
+
+        with pytest.raises(ValidationError) as exc:
+            plates.add(Car(plate=Plate(number=7)))
+
+        assert "plate" in str(exc.value.messages)
+        assert plates.query.all().total == 1
 
     def test_an_absent_value_object_loads_as_none(self, repo):
         order = Order(city="Pune")
@@ -148,6 +182,7 @@ class TestEveryDatabase:
 
         assert loaded.price is None
         assert loaded.biggest is None
+        assert repo.query.filter(biggest__isnull=True).all().total == 1
 
     def test_a_failing_formula_saves_nothing(self, repo, monkeypatch):
         monkeypatch.setattr(Order.total, "method", lambda self: self.missing)
@@ -198,6 +233,8 @@ def test_a_write_of_named_fields_keeps_the_stored_value_until_a_save(
 @pytest.mark.sqlite
 @pytest.mark.usefixtures("db")
 def test_a_sql_column_has_the_return_type(repo):
+    from protean.adapters.database.sqlalchemy import _DecimalText
+
     columns = repo._dao.database_model_cls.__table__.columns
     types = {
         name: (columns[name].type.python_type, columns[name].nullable)
@@ -210,3 +247,4 @@ def test_a_sql_column_has_the_return_type(repo):
         "ship_to_city": (str, True),
         "price_doubled": (int, True),
     }
+    assert isinstance(columns["average"].type, _DecimalText)

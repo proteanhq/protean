@@ -26,6 +26,13 @@ def test_mypy(config: Path) -> None:
     assert revealed == ["Decimal", "str | None", "int"]
 
 
+def test_pyright_reports_an_assignment() -> None:
+    _, errors = _run_pyright("computed_assignment.py")
+
+    assert len(errors) == 1
+    assert 'Cannot assign to attribute "total" for class "Order"' in errors[0]
+
+
 def test_pyright() -> None:
     revealed, errors = _run_pyright(FIXTURE)
 

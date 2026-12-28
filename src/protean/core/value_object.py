@@ -44,7 +44,6 @@ from protean.fields.computed_fields import (
     find_computed_value_object,
     refuse_computed_assignment,
     refuse_computed_values,
-    without_computed,
 )
 from protean.fields.conversion import Conversion
 from protean.fields.embedded import ValueObject as ValueObjectDescriptor
@@ -586,9 +585,7 @@ class BaseValueObject(
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
-        if is_rebuilding_instance(self):
-            kwargs = without_computed(type(self), kwargs)
-        else:
+        if not is_rebuilding_instance(self):
             refuse_init_false(type(self), kwargs)
             fill_time_roles(type(self), kwargs)
         try:
@@ -629,7 +626,7 @@ class BaseValueObject(
             TypeError: ``data`` is not a dict.
             ValidationError: A value fails a check. Create mode also refuses a
                 key that starts with an underscore or names an ``init=False``
-                field. Rebuild mode refuses every underscore key, and an absent
+                or ``@computed`` field. Rebuild mode refuses every underscore key, and an absent
                 value that it does not generate. One error
                 holds the failures of the whole tree. It leaves out the field
                 checks of the outer class when code of that class, such as a
@@ -1122,6 +1119,27 @@ def _make_identity_fields_optional(
             namespace[key] = PydanticField(
                 default=None, json_schema_extra=_copied_marker(field_obj)
             )
+
+
+def project_resolved_names(cls: type[BaseValueObject]) -> bool:
+    """Project the fields of ``cls`` whose value object was still a name when Protean made ``cls`` from an entity.
+
+    Returns whether a field changed. The caller then rebuilds ``cls``.
+    """
+    if COPIED_FROM not in vars(cls):
+        return False
+    projection = _Projection()
+    changed = {
+        name: projected
+        for name, finfo in cls.model_fields.items()
+        if (projected := projection.field(finfo)) is not finfo
+    }
+    cls.model_fields.update(changed)
+    declared = getattr(cls, _FIELDS)
+    for name in changed:
+        if isinstance(declared[name], ValueObjectField):
+            declared[name] = projection.descriptor(declared[name])
+    return bool(changed)
 
 
 def value_object_from_entity(

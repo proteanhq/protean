@@ -42,6 +42,7 @@ def flagged_ir() -> Iterator[dict]:
         catalog.IdentityOnlyProjection,
         catalog.MultiProjection,
         catalog.CompleteProjection,
+        catalog.ComputedProjection,
         catalog.ReceiverProjection,
         catalog.DeleteProjection,
         catalog.BulkProjection,
@@ -64,6 +65,7 @@ def flagged_ir() -> Iterator[dict]:
     domain.register(catalog.MultiProjectorB)
     domain.register(catalog.ExternalProjector)
     domain.register(catalog.CompleteProjector)
+    domain.register(catalog.ComputedProjector)
     domain.register(catalog.ReceiverProjector)
     domain.register(catalog.DeleteProjector)
     domain.register(catalog.BulkProjector)
@@ -139,6 +141,10 @@ class TestUnsourcedProjectionField:
         """
         assert fqn(catalog.CompleteProjection) in flagged_ir["projections"]
         assert _fields_for(flagged_ir, catalog.CompleteProjection) == []
+
+    def test_a_computed_field_is_never_flagged(self, flagged_ir):
+        """``ComputedProjector`` writes ``size`` alone, and ``doubled`` gets its value from the method."""
+        assert _fields_for(flagged_ir, catalog.ComputedProjection) == ["colour"]
 
     def test_a_write_on_a_handler_parameter_is_not_evidence(self, flagged_ir):
         """``ReceiverProjector`` assigns ``byline`` on ``self``, a parameter of the handler, so the write provably misses the record.

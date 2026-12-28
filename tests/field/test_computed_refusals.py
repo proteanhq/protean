@@ -1,7 +1,8 @@
 """The forms of ``@computed`` that raise, and where each kind of element refuses it."""
 
 from decimal import Decimal
-from functools import cached_property
+from functools import cached_property, wraps
+from typing import Annotated
 
 import pytest
 from pydantic import computed_field
@@ -17,9 +18,11 @@ from protean import (
     ValueObject,
     value_object_from_entity,
 )
+from protean.core.index import Index
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields import computed, field
+from protean.utils.reflection import attributes
 
 
 class Order(Aggregate):
@@ -143,6 +146,143 @@ class TestTheMethod:
 
         assert "Write it as `def total(self)`" in _refusal(build)
 
+    @pytest.mark.parametrize("kind", ["keyword_only", "keywords"])
+    def test_no_positional_self(self, kind):
+        def keyword_only(*, me) -> int:
+            return 1
+
+        def keywords(**values) -> int:
+            return 1
+
+        method = {"keyword_only": keyword_only, "keywords": keywords}[kind]
+
+        def build():
+            class Cart(Aggregate):
+                total = computed(method)
+
+        assert "Write it as `def total(self)`" in _refusal(build)
+
+    def test_a_coroutine_or_generator_function(self):
+        async def coroutine(self) -> int:
+            return 1
+
+        def generator(self) -> int:
+            yield 1
+
+        async def async_generator(self) -> int:
+            yield 1
+
+        for method in (coroutine, generator, async_generator):
+
+            def build(method=method):
+                class Cart(Aggregate):
+                    total = computed(method)
+
+            message = _refusal(build)
+            assert "`Cart.total`" in message
+            assert "`async def` or `yield`" in message
+
+    def test_a_wrapper_with_a_second_parameter(self):
+        def one_parameter(self) -> int:
+            return 1
+
+        @wraps(one_parameter)
+        def wrapper(self, rate):
+            return rate
+
+        def build():
+            class Cart(Aggregate):
+                total = computed(wrapper)
+
+        assert "takes `rate`" in _refusal(build)
+
+    def test_a_wrapper_that_passes_its_arguments_on(self):
+        def two_parameters(self, rate) -> int:
+            return rate
+
+        @wraps(two_parameters)
+        def wrapper(*args, **kwargs):
+            return two_parameters(*args, **kwargs)
+
+        def build():
+            class Cart(Aggregate):
+                total = computed(wrapper)
+
+        assert "takes `rate`" in _refusal(build)
+
+    def test_a_legal_wrapper(self):
+        def two_parameters(self, rate) -> int:
+            return self.price * rate
+
+        @wraps(two_parameters)
+        def fills_the_rate(self):
+            return two_parameters(self, 3)
+
+        def one_parameter(self) -> int:
+            return self.price
+
+        @wraps(one_parameter)
+        def passes_on(*args, **kwargs):
+            return one_parameter(*args, **kwargs)
+
+        class Cart(ValueObject):
+            price: int
+            total = computed(fills_the_rate)
+            same = computed(passes_on)
+
+        assert Cart(price=2).to_dict() == {"price": 2, "total": 6, "same": 2}
+
+    @pytest.mark.parametrize("base", [Aggregate, Entity, Projection])
+    def test_a_method_named_id(self, base):
+        options = {"part_of": Order} if base is Entity else {}
+
+        class Identified:
+            @computed
+            def id(self) -> str:
+                return "1"
+
+        def in_the_body():
+            class Cart(base, **options):
+                @computed
+                def id(self) -> str:
+                    return "1"
+
+        def in_a_mixin():
+            class Cart(Identified, base, **options):
+                pass
+
+        for build in (in_the_body, in_a_mixin):
+            assert "`Cart` has a `@computed` method named `id`" in _refusal(build)
+
+    def test_a_method_named_id_on_a_decorated_class(self, test_domain):
+        def build():
+            @test_domain.aggregate
+            class Cart:
+                @computed
+                def id(self) -> str:
+                    return "1"
+
+        assert "`Cart` has a `@computed` method named `id`" in _refusal(build)
+
+    def test_a_method_named_id_is_legal_on_a_value_object(self):
+        class Tag(ValueObject):
+            text: str
+
+            @computed
+            def id(self) -> str:
+                return self.text
+
+        assert Tag(text="a").to_dict() == {"text": "a", "id": "a"}
+
+    def test_an_underscore_alone_gets_no_suggested_name(self):
+        def build():
+            class Cart(Aggregate):
+                @computed
+                def _(self) -> int:
+                    return 1
+
+        assert "Rename it, because a field name starts" in _refusal(build)
+
     def test_a_name_that_starts_with_an_underscore(self):
         def build():
             class Cart(Aggregate):
@@ -177,7 +317,68 @@ class TestTheMethod:
         assert "`Totalled.total`" in _refusal(build)
 
 
+class Point:
+    def __init__(self, x: int) -> None:
+        self.x = x
+
+
+def _read_point(value) -> Point:
+    return value if isinstance(value, Point) else Point(int(value))
+
+
+def _write_point(point: Point) -> str:
+    return str(point.x)
+
+
+type StoredPoint = Annotated[
+    Point, field(converter=_read_point, serializer=_write_point)
+]
+type Label = Annotated[str, field(max_length=20)]
+
+
 class TestTheReturnType:
+    def test_the_advice_for_a_plain_class_can_be_followed(self):
+        def build():
+            class Pin(ValueObject):
+                @computed
+                def at(self) -> Point:
+                    return Point(1)
+
+        message = _refusal(build)
+        assert "annotate the method with a shared type" in message
+        assert "declare the field with" not in message
+
+        class Pin(ValueObject):
+            x: int
+
+            @computed
+            def at(self) -> StoredPoint:
+                return Point(self.x)
+
+        assert Pin(x=3).to_dict() == {"x": 3, "at": "3"}
+
+    def test_the_advice_for_an_index_key_can_be_followed(self, test_domain):
+        class Unbounded(Aggregate, indexes=[Index("label")]):
+            @computed
+            def label(self) -> str:
+                return "a"
+
+        class Bounded(Aggregate, indexes=[Index("label")]):
+            @computed
+            def label(self) -> Label:
+                return "a"
+
+        test_domain.register(Bounded)
+        test_domain.init(traverse=False)
+        assert attributes(Bounded)["label"].max_length == 20
+
+        def initialize():
+            test_domain.register(Unbounded)
+            test_domain.init(traverse=False)
+
+        message = _refusal(initialize)
+        assert "Annotate the `@computed` method `label` with a shared type" in message
+
     def test_an_illegal_type_raises_the_error_of_a_field(self):
         def declare_field():
             class Cart(Aggregate):
@@ -291,6 +492,18 @@ class TestEvents:
         assert "`total`" in message
         assert "`@property`" in message
 
+    def test_a_property_above_a_computed_method(self):
+        def build():
+            class OrderPlaced(Event, part_of=Order):
+                @property
+                @computed
+                def total(self) -> int:
+                    return 1
+
+        message = _refusal(build)
+        assert "The event `OrderPlaced` declares `total` with `@computed`" in message
+        assert "`@property`" in message
+
     def test_a_property_is_legal(self, test_domain):
         class OrderPlaced(Event, part_of=Order):
             price: int
@@ -328,6 +541,23 @@ class TestEvents:
                 price = ValueObjectField(Money)
 
         assert "`price`" in _refusal(build)
+
+    @pytest.mark.parametrize(
+        "nested",
+        [Money | None, list[Money], set[Money], dict[str, Money]],
+        ids=["optional", "list", "set", "dict"],
+    )
+    def test_a_nested_value_object_in_each_shape(self, nested):
+        class Quote(ValueObject):
+            price: nested
+
+        def build():
+            class Quoted(Event, part_of=Order):
+                quote: Quote
+
+        message = _refusal(build)
+        for name in ("`Quoted`", "`quote`", "`Money`", "`with_tax`"):
+            assert name in message
 
     def test_a_nested_value_object(self):
         def build():
@@ -370,6 +600,41 @@ class TestEvents:
         for name in ("`PriceChanged`", "`price`", "`Money`", "`with_tax`"):
             assert name in message
         assert "`@property`" in message
+
+    def test_a_late_name_in_a_nested_value_object_raises_at_init(self, test_domain):
+        from tests.field import computed_late_names as late
+
+        for element in (late.Product, late.Shipped, late.Address, late.Money):
+            test_domain.register(element)
+
+        message = _refusal(lambda: test_domain.init(traverse=False))
+        for name in ("`Shipped`", "`address`", "`Money`", "`with_tax`"):
+            assert name in message
+
+    def test_an_entity_projected_before_its_value_object_exists(self, test_domain):
+        from tests.field import computed_late_names as late
+
+        for element in (
+            late.Product,
+            late.Line,
+            late.LineAdded,
+            late.Address,
+            late.Money,
+        ):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+        event = late.LineAdded(
+            line=late.LineValue.from_dict(
+                {
+                    "price": {"amount": 2, "with_tax": 4},
+                    "address": {"price": {"amount": 3, "with_tax": 6}},
+                }
+            )
+        )
+        assert event.line.price.with_tax == Decimal(4)
+        assert event.line.address.price.with_tax == Decimal(6)
+        assert not isinstance(event.line.price, late.Money)
 
 
 ELEMENT_KINDS = {

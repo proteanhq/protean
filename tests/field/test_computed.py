@@ -2,6 +2,8 @@
 
 from datetime import date
 from decimal import Decimal
+from typing import override
+from uuid import uuid4
 
 import pytest
 
@@ -14,8 +16,11 @@ from protean import (
     Query,
     ValueObject,
     apply,
+    current_uow,
+    invariant,
     value_object_from_entity,
 )
+from protean.core._replay import unstored_factory_fields
 from protean.exceptions import InvalidOperationError, ValidationError
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields import auto, computed, field
@@ -121,6 +126,8 @@ class TestReads:
 
     def test_the_value_follows_an_assignment(self):
         order = _order("10")
+        assert (order.items[0].subtotal, order.total) == (Decimal(10), Decimal(10))
+
         order.items[0].quantity = 4
 
         assert order.items[0].subtotal == Decimal(40)
@@ -233,6 +240,21 @@ class TestWrites:
 
 
 class TestFromDict:
+    @kinds
+    def test_create_mode_refuses_the_key_on_each_kind(self, kind):
+        cls, values, name = LEGAL_KINDS[kind]
+
+        with pytest.raises(ValidationError) as exc:
+            cls.from_dict({**values, name: 5})
+
+        assert list(exc.value.messages) == [name]
+
+    def test_create_mode_refuses_a_nested_key(self):
+        with pytest.raises(ValidationError) as exc:
+            Order.from_dict({"shipping": {"amount": 1, "with_tax": 5}})
+
+        assert list(exc.value.messages) == ["with_tax"]
+
     def test_create_mode_refuses_the_key(self):
         with pytest.raises(ValidationError) as exc:
             Order.from_dict({"items": [], "total": 5})
@@ -262,6 +284,24 @@ class TestFromDict:
 
         assert rebuilt.items[0].subtotal == Decimal(10)
         assert rebuilt.shipping.with_tax == Decimal("6.0")
+
+    def test_a_keyword_that_an_invariant_passes_during_a_rebuild_raises(
+        self, test_domain
+    ):
+        class Basket(Aggregate):
+            amount: int
+
+            @invariant.post
+            def compares_with_a_price(self):
+                Money(amount=Decimal(self.amount), with_tax=Decimal(1))
+
+        test_domain.register(Basket)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Basket.from_dict({"id": "1", "amount": 1}, rebuild=True)
+
+        assert list(exc.value.messages) == ["with_tax"]
 
     def test_the_input_dict_stays_unchanged(self):
         stored = {**_order("10").to_dict(), "total": 999}
@@ -293,7 +333,8 @@ class TestValueObjects:
 
         assert Reading(value=1) == Reading(value=1)
         assert hash(Reading(value=1)) == hash(Reading(value=1))
-        assert bool(Reading(value=1)) is True
+        # ``bool()`` stops at the first truthy field, so ``0`` makes it read all.
+        assert bool(Reading(value=0)) is False
 
 
 class TestProjectedEntity:
@@ -318,6 +359,63 @@ class TestProjectedEntity:
         assert money_cls is not Money
         assert fields(money_cls)["with_tax"].computed is False
         assert money_cls.model_fields["with_tax"].annotation is Decimal
+
+    def test_a_name_inside_a_returned_unregistered_value_object_resolves(
+        self, test_domain
+    ):
+        class Outer(ValueObject):
+            inner: "Inner"
+
+        class Holder(Aggregate):
+            size: int
+
+            @computed
+            def outer(self) -> Outer:
+                return Outer(inner=Inner(size=self.size))
+
+        class Inner(ValueObject):
+            size: int
+
+        test_domain.register(Inner)
+        test_domain.register(Holder)
+        test_domain.init(traverse=False)
+
+        assert Holder(size=3).outer.inner == Inner(size=3)
+
+    def test_a_default_value_object_is_projected_too(self, test_domain):
+        class Fee(Entity, part_of=Order):
+            price: Money = Money(amount=Decimal(5))
+            extras: list[Money] = field(
+                default_factory=lambda: [Money(amount=Decimal(10))]
+            )
+
+        test_domain.register(Fee)
+        test_domain.init(traverse=False)
+
+        fee = value_object_from_entity(Fee)()
+
+        assert not isinstance(fee.price, Money)
+        assert fee.price.with_tax == Decimal("6.0")
+        assert [extra.with_tax for extra in fee.extras] == [Decimal("12.0")]
+
+    def test_a_projected_string_and_list_can_be_empty(self, test_domain):
+        class Note(Entity, part_of=Order):
+            text: str | None = None
+
+            @computed
+            def title(self) -> str:
+                return self.text or ""
+
+            @computed
+            def words(self) -> list[str]:
+                return self.title.split()
+
+        test_domain.register(Note)
+        test_domain.init(traverse=False)
+
+        note = value_object_from_entity(Note)(title="", words=[])
+
+        assert (note.title, note.words) == ("", [])
 
     def test_a_value_object_that_holds_itself_is_projected(self, test_domain):
         class Section(ValueObject):
@@ -455,7 +553,211 @@ class TestReturnAnnotations:
         assert bill.to_dict()["price"]["with_tax"] == "6.0"
 
 
+class Scored(Event, part_of="Quiz"):
+    quiz_id: str
+    points: int
+    rounds: int
+
+
+class Average(ValueObject):
+    points: int
+    rounds: int
+
+    @computed
+    def value(self) -> int:
+        return self.points // self.rounds
+
+
+class Quiz(Aggregate, event_sourced=True):
+    id: str = auto(identifier=True)
+    points: int = 0
+    rounds: int = 0
+    held: Average | None = None
+
+    @computed
+    def average(self) -> int:
+        return self.points // self.rounds
+
+    @classmethod
+    def score(cls, points: int, rounds: int) -> "Quiz":
+        quiz = cls._create_new()
+        quiz.raise_(Scored(quiz_id=quiz.id, points=points, rounds=rounds))
+        return quiz
+
+    @apply
+    def scored(self, event: Scored) -> None:
+        self.id = event.quiz_id
+        self.points = event.points
+        self.rounds = event.rounds
+        self.held = Average(points=event.points, rounds=event.rounds)
+
+
+class TestAFormulaThatFailsOnAnEventSourcedAggregate:
+    @pytest.fixture(autouse=True)
+    def register_quiz(self, test_domain, register):
+        for element in (Average, Quiz, Scored):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+    def test_the_aggregate_loads(self, test_domain):
+        repo = test_domain.repository_for(Quiz)
+        quiz = Quiz.score(points=6, rounds=2)
+        repo.add(quiz)
+        quiz = repo.get(quiz.id)
+        quiz.raise_(Scored(quiz_id=quiz.id, points=6, rounds=0))
+        repo.add(quiz)
+
+        loaded = repo.get(quiz.id)
+
+        assert loaded.rounds == 0
+        with pytest.raises(ZeroDivisionError):
+            _ = loaded.average
+        with pytest.raises(ZeroDivisionError):
+            loaded.to_dict()
+
+    def test_a_snapshot_holds_no_computed_value_and_loads(self, test_domain):
+        repo = test_domain.repository_for(Quiz)
+        quiz = Quiz.score(points=6, rounds=0)
+        repo.add(quiz)
+
+        test_domain.create_snapshot(Quiz, quiz.id)
+
+        snapshot = test_domain.event_store._adapter.get_last_stream_message(
+            f"{Quiz.meta_.stream_category}:snapshot-{quiz.id}"
+        )
+        assert "average" not in snapshot["data"]
+        assert snapshot["data"]["held"] == {"points": 6, "rounds": 0}
+        assert repo.get(quiz.id).points == 6
+
+
 class TestEventSourcing:
+    def test_a_to_dict_override_can_read_the_value_during_a_load(self, test_domain):
+        class Counted(Event, part_of="Counter"):
+            counter_id: str
+            size: int
+
+        class Counter(Aggregate, event_sourced=True):
+            id: str = auto(identifier=True)
+            size: int = 0
+
+            @computed
+            def doubled(self) -> int:
+                return self.size * 2
+
+            @override
+            def to_dict(self):
+                values = super().to_dict()
+                values["doubled"] = values["doubled"] + 1
+                return values
+
+            @apply
+            def counted(self, event: Counted) -> None:
+                self.id = event.counter_id
+                self.size = event.size
+
+        test_domain.register(Counter)
+        test_domain.register(Counted)
+        test_domain.init(traverse=False)
+
+        rebuilt = Counter.from_events([Counted(counter_id="1", size=2)])
+
+        assert rebuilt.doubled == 4
+
+    def test_the_final_check_reads_the_formula(self, test_domain):
+        class Filled(Event, part_of="Tank"):
+            tank_id: str
+            litres: int
+
+        class Tank(Aggregate, event_sourced=True):
+            id: str = auto(identifier=True)
+            litres: int = 0
+
+            @computed
+            def room(self) -> int:
+                return 10 - self.litres
+
+            @invariant.post
+            def never_overflows(self):
+                if self.room < 0:
+                    raise ValidationError({"litres": ["is over the limit"]})
+
+            @apply
+            def filled(self, event: Filled) -> None:
+                self.id = event.tank_id
+                self.litres = event.litres
+
+        test_domain.register(Tank)
+        test_domain.register(Filled)
+        test_domain.init(traverse=False)
+
+        assert Tank.from_events([Filled(tank_id="1", litres=4)]).room == 6
+        with pytest.raises(ValidationError, match="is over the limit"):
+            Tank.from_events([Filled(tank_id="1", litres=11)])
+
+    def test_a_snapshot_with_an_older_computed_value_object_is_used(self, test_domain):
+        class Stamp(ValueObject):
+            text: str
+            code: str = field(default_factory=lambda: uuid4().hex)
+
+        class Stamped(Event, part_of="Parcel"):
+            parcel_id: str
+
+        class Parcel(Aggregate, event_sourced=True):
+            id: str = auto(identifier=True)
+
+            @computed
+            def stamp(self) -> Stamp:
+                return Stamp(text="a")
+
+            @apply
+            def stamped(self, event: Stamped) -> None:
+                self.id = event.parcel_id
+
+        for element in (Stamp, Parcel, Stamped):
+            test_domain.register(element)
+        test_domain.init(traverse=False)
+
+        stored = {"id": "1", "_version": 0, "stamp": {"text": "a"}}
+
+        assert unstored_factory_fields(Parcel, stored) == []
+
+    def test_a_failing_fact_event_leaves_no_unit_of_work_open(self, test_domain):
+        class Weighed(Event, part_of="Load"):
+            load_id: str
+            crates: int
+
+        class Load(Aggregate, event_sourced=True, fact_events=True):
+            id: str = auto(identifier=True)
+            crates: int = 0
+
+            @computed
+            def share(self) -> int:
+                return 100 // self.crates
+
+            @classmethod
+            def weigh(cls, crates: int) -> "Load":
+                load = cls._create_new()
+                load.raise_(Weighed(load_id=load.id, crates=crates))
+                return load
+
+            @apply
+            def weighed(self, event: Weighed) -> None:
+                self.id = event.load_id
+                self.crates = event.crates
+
+        test_domain.register(Load)
+        test_domain.register(Weighed)
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Load)
+
+        with pytest.raises(ZeroDivisionError):
+            repo.add(Load.weigh(0))
+        assert not current_uow
+
+        saved = Load.weigh(4)
+        repo.add(saved)
+        assert repo.get(saved.id).share == 25
+
     def test_from_events_and_create_new(self, test_domain):
         class Deposited(Event, part_of="Account"):
             account_id: str

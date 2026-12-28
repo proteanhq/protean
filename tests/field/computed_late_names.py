@@ -4,11 +4,31 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from protean import Aggregate, Event, ValueObject
+from protean import Aggregate, Entity, Event, ValueObject, value_object_from_entity
 from protean.fields import computed
 
 
 class PriceChanged(Event, part_of="Product"):
+    price: Money
+
+
+class Shipped(Event, part_of="Product"):
+    address: Address
+
+
+class Line(Entity, part_of="Product"):
+    price: Money
+    address: Address | None = None
+
+
+LineValue = value_object_from_entity(Line)
+
+
+class LineAdded(Event, part_of="Product"):
+    line: LineValue
+
+
+class Address(ValueObject):
     price: Money
 
 

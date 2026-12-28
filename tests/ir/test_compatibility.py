@@ -596,6 +596,13 @@ class TestClassifyNullability:
             "Field 'note' no longer accepts None in AGGREGATE 'app.Order'"
         )
 
+    def test_a_field_that_becomes_computed_keeps_its_nullable_column(self):
+        report = _run(
+            _with_order({"note": _std(nullable=True)}),
+            _with_order({"note": _std(computed=True)}),
+        )
+        assert report.breaking_changes == []
+
     def test_a_dropped_none_on_the_items_is_breaking(self):
         left = {"kind": "list", "content_type": "String", "content_nullable": True}
         right = {"kind": "list", "content_type": "String"}

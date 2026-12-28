@@ -26,8 +26,10 @@ from protean.utils.from_dict import (
 )
 from protean.utils.reflection import (
     _ID_FIELD_NAME,
+    _is_computed,
     association_fields,
     declared_fields,
+    ignoring_failed_methods,
     reference_fields,
 )
 
@@ -91,7 +93,8 @@ def unstored_factory_fields(
     """Return the fields absent from the data ``values`` that only a non-repeatable factory could fill.
 
     A field of a child or a value object is named by its path from
-    ``entity_cls``, such as ``items.placed_on``.
+    ``entity_cls``, such as ``items.placed_on``. A ``@computed`` field is
+    skipped, because a load ignores its stored value.
     """
     names = [
         name
@@ -101,6 +104,8 @@ def unstored_factory_fields(
         and _repeatable_default(entity_cls, name) is PydanticUndefined
     ]
     for name, stored in values.items():
+        if _is_computed(entity_cls, name):
+            continue
         nested = _nested_target(entity_cls, name)
         if nested is None:
             continue
@@ -182,7 +187,7 @@ def _stored_names(cls: type["BaseEntity"]) -> list[str]:
     names = [
         name
         for name, declared in declared_fields(cls).items()
-        if not isinstance(declared, (Association, Reference)) and not declared.computed
+        if not isinstance(declared, (Association, Reference))
     ]
     return names + [
         link
@@ -256,10 +261,23 @@ def rebuild_values(entity: "BaseEntity") -> dict[str, Any]:
     one. A child's link to the parent that holds it is left out unless it is
     required, because the parent sets it. A child that a ``to_dict()`` override
     leaves out or writes in another form is written with its own ``to_dict()``.
+    ``@computed`` fields are left out at every depth, and a method that raises
+    does not fail the call, because rebuild mode ignores their values.
     """
-    values = entity.to_dict()
-    _complete_values(entity, values, parent_link=None)
+    with ignoring_failed_methods():
+        values = entity.to_dict()
+        _complete_values(entity, values, parent_link=None)
+    _drop_computed_values(type(entity), values)
     return values
+
+
+def _drop_computed_values(cls: type, values: dict[str, Any]) -> None:
+    for name in list(values):
+        if _is_computed(cls, name):
+            del values[name]
+        elif (nested := _nested_target(cls, name)) is not None:
+            for item in _nested_dicts(nested, values[name]):
+                _drop_computed_values(nested.target, item)
 
 
 def checked_values(entity: "BaseEntity") -> dict[str, Any]:
@@ -324,7 +342,8 @@ def _build_subclass_item(nested: _Nested, held: Any, written: Any) -> Any:
     if type(held) is nested.target:
         return _build_subclass_values(held, written)
     # A ``ValueObject`` descriptor writes only the fields of its own class.
-    values = {**cast(Any, held).to_dict(), **written}
+    with ignoring_failed_methods():
+        values = {**cast(Any, held).to_dict(), **written}
     _drop_unset_lists(held, values)
     return build_from_dict(
         type(held), _build_subclass_values(held, values), rebuild=True

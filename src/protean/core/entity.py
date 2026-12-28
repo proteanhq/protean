@@ -73,7 +73,6 @@ from protean.fields.computed_fields import (
     check_computed_methods,
     computed_fields,
     refuse_computed_assignment,
-    without_computed,
 )
 from protean.fields.embedded import embedded_value_object_cls, is_flattened_name
 from protean.fields.resolved import (
@@ -847,8 +846,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
-        if is_rebuilding():
-            kwargs = without_computed(type(self), kwargs)
         _refuse_unresolved_part_of(type(self))
         event_sourced = _in_event_sourced_cluster(type(self))
         if not is_rebuilding():
@@ -972,7 +969,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             TypeError: ``data`` is not a dict.
             ValidationError: A value fails a check. Create mode also refuses a
                 key that starts with an underscore or names an ``init=False``
-                field. Rebuild mode refuses every underscore key but the
+                or ``@computed`` field. Rebuild mode refuses every underscore key but the
                 ``_version`` of an aggregate and the link name of a
                 ``Reference``, and an absent value that it does not generate. One error holds every failed key, field check and
                 nested value object invariant of the whole tree. After a refused

@@ -262,7 +262,9 @@ assert copy.to_dict() == data
 ```
 
 Rebuild mode takes the value of each field from the dict, `init=False` fields
-included. A string field with [`sanitize=True`](../fields/arguments.md#sanitize)
+included. It ignores the value of a
+[`@computed` field](../fields/defining-fields.md#computed-fields), which the
+method computes on each read. A string field with [`sanitize=True`](../fields/arguments.md#sanitize)
 sanitizes the stored text too. Rebuild mode also builds each nested dict in
 rebuild mode. The `post` invariants run as in create mode. No `pre` invariant
 runs. The field checks run, with these exceptions:

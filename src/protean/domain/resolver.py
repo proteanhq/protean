@@ -34,7 +34,7 @@ from protean.core.database_model import (
 )
 from protean.core.event_sourced_repository import check_event_sourced_part_of
 from protean.core.process_manager import BaseProcessManager
-from protean.core.value_object import BaseValueObject
+from protean.core.value_object import BaseValueObject, project_resolved_names
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
@@ -222,8 +222,28 @@ class ElementResolver:
                 rebuilt.add(cls)
             self._record_unbound_names(cls, unbound, ambiguous)
 
+        rebuilt |= self._project_resolved_value_objects(namespace)
         if rebuilt:
             _rebuild_elements_embedding(self._domain, rebuilt)
+
+    def _project_resolved_value_objects(
+        self, namespace: Mapping[str, type]
+    ) -> set[type[BaseValueObject]]:
+        """Finish each class that ``value_object_from_entity()`` made before a name in it resolved.
+
+        Such a class still holds the original value object. Returns every class
+        that was rebuilt.
+        """
+        rebuilt: set[type[BaseValueObject]] = set()
+        for cls in _value_object_classes(self._domain):
+            if not cls.__pydantic_complete__:
+                continue
+            if project_resolved_names(cls) or any(
+                embedded in rebuilt for embedded in _embedded_value_objects(cls)
+            ):
+                self._rebuild_value_object(cls, namespace, [], force=True)
+                rebuilt.add(cls)
+        return rebuilt
 
     def _bind_and_build_value_objects(
         self,

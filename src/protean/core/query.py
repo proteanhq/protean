@@ -20,7 +20,6 @@ from protean.fields.computed_fields import (
     check_computed_methods,
     computed_fields,
     refuse_computed_assignment,
-    without_computed,
 )
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.legal_types import refuse_association_field
@@ -254,9 +253,7 @@ class BaseQuery(
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args:
             _refuse_positional(type(self))
-        if is_rebuilding():
-            kwargs = without_computed(type(self), kwargs)
-        else:
+        if not is_rebuilding():
             refuse_init_false(type(self), kwargs)
             fill_time_roles(type(self), kwargs)
 
@@ -296,7 +293,7 @@ class BaseQuery(
             TypeError: ``data`` is not a dict.
             ValidationError: A value fails a check. Create mode also refuses a
                 key that starts with an underscore or names an ``init=False``
-                field. Rebuild mode refuses every underscore key
+                or ``@computed`` field. Rebuild mode refuses every underscore key
                 and an absent value that it does not generate. One error
                 holds the failures of the whole tree. It leaves out the field
                 checks of the outer class when code of that class, such as a

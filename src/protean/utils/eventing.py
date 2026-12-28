@@ -647,7 +647,7 @@ class BaseMessageType(
             TypeError: ``data`` is not a dict.
             ValidationError: A value fails a check. Create mode also refuses a
                 key that starts with an underscore or names an ``init=False``
-                field. Rebuild mode refuses every underscore key but
+                or ``@computed`` field. Rebuild mode refuses every underscore key but
                 ``_metadata``, and an absent value that it does not generate. One error
                 holds the failures of the whole tree. It leaves out the field
                 checks of the outer class when code of that class, such as a

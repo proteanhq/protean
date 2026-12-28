@@ -3149,8 +3149,12 @@ def _classify_nullability(left: dict[str, Any], right: dict[str, Any]) -> str | 
     """Compare ``nullable`` and ``content_nullable`` of two field dicts.
 
     Returns ``"non_nullable"`` when either key is dropped, else ``"nullable"``
-    when either is added, else ``None``.
+    when either is added, else ``None``. A ``@computed`` field on the right
+    gives ``None``, because its column accepts ``None`` and a load ignores the
+    stored value.
     """
+    if right.get("computed"):
+        return None
     keys = ("nullable", "content_nullable")
     if any(_drops_none(left, right, key) for key in keys):
         return "non_nullable"

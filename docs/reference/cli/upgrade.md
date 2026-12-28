@@ -804,7 +804,10 @@ The command reports each method with Pydantic's `@computed_field` in an element
 class, or in a mixin that an element class extends, as `OLD_COMPUTED_FIELD`. It
 leaves the method unchanged, so the run exits `1` until you replace the
 decorator. The finding names the replacement: `@computed` from `protean.fields`,
-or `@property` alone on an event. See
+or `@property` alone on an event. The command does not report a method inside an
+`if` block of the class body, or a call such as
+`total = computed_field(property(...))`. Python raises `IncorrectUsageError` when
+it creates such a class. See
 [Replace `@computed_field` with `@computed`](../migration/v0-19.md#replace-computed_field-with-computed).
 
 ## Where each class gets its domain

@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
+import contextlib
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 from protean.exceptions import IncorrectUsageError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from protean.fields.base import Field
     from protean.utils.container import Element
 
 _FIELDS = "__container_fields__"
 _ID_FIELD_NAME = "__container_id_field_name__"
+
+_ignores_failed_methods: ContextVar[bool] = ContextVar(
+    "ignores_failed_methods", default=False
+)
 
 
 def fields(class_or_instance: type[Element] | Element) -> dict[str, Field]:
@@ -195,14 +203,37 @@ def _stored_field_names(cls: type) -> list[str]:
     ]
 
 
+@contextlib.contextmanager
+def ignoring_failed_methods() -> Iterator[None]:
+    """Let ``to_dict()`` write ``None`` for a ``@computed`` field that cannot be written.
+
+    Only a caller that throws the computed values away may use it.
+    """
+    token = _ignores_failed_methods.set(True)
+    try:
+        yield
+    finally:
+        _ignores_failed_methods.reset(token)
+
+
 def _field_value(instance: Any, name: str) -> Any:
     """Return the value of field ``name``, or ``None`` when the instance holds none.
 
-    An ``AttributeError`` from the method of a ``@computed`` field propagates.
+    An exception from the method of a ``@computed`` field propagates, except
+    inside :func:`ignoring_failed_methods`.
     """
-    if _is_computed(type(instance), name):
+    field = getattr(type(instance), _FIELDS, {}).get(name)
+    if field is None or not field.computed:
+        return getattr(instance, name, None)
+    if not _ignores_failed_methods.get():
         return getattr(instance, name)
-    return getattr(instance, name, None)
+    try:
+        value = getattr(instance, name)
+        # The method can return a value that its type cannot write.
+        field.as_dict(value)
+    except Exception:  # noqa: BLE001 - the method can raise any error
+        return None
+    return value
 
 
 def _in_event_sourced_cluster(entity_cls: type) -> bool:

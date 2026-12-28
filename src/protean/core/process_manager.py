@@ -30,8 +30,8 @@ from protean.fields.computed import computed
 from protean.fields.computed_fields import (
     check_computed_methods,
     computed_fields,
+    find_computed_value_object,
     refuse_computed_assignment,
-    without_computed,
 )
 from protean.fields.legal_types import refuse_association_field
 from protean.fields.resolved import (
@@ -359,9 +359,7 @@ class BaseProcessManager(
                 f"{self.__class__.__name__} class has been marked abstract"
                 f" and cannot be instantiated"
             )
-        if is_rebuilding():
-            kwargs = without_computed(type(self), kwargs)
-        else:
+        if not is_rebuilding():
             refuse_init_false(type(self), kwargs)
             fill_time_roles(type(self), kwargs)
 
@@ -398,7 +396,7 @@ class BaseProcessManager(
             TypeError: ``data`` is not a dict.
             ValidationError: A value fails a check. Create mode also refuses a
                 key that starts with an underscore or names an ``init=False``
-                field. Rebuild mode refuses every underscore key
+                or ``@computed`` field. Rebuild mode refuses every underscore key
                 and an absent value that it does not generate. One error
                 holds the failures of the whole tree. It leaves out the field
                 checks of the outer class when code of that class, such as a
@@ -725,11 +723,7 @@ class BaseProcessManager(
         # computed over it, so every field value must be JSON-safe.
         fields = get_fields(cls)
         state: dict[str, Any] = {
-            fname: to_jsonable_python(
-                serialize_custom_value(
-                    fields.get(fname), _field_value(pm_instance, fname)
-                )
-            )
+            fname: _state_value(fields[fname], _field_value(pm_instance, fname))
             for fname in fields
             if fname in cls.model_fields or _is_computed(cls, fname)
         }
@@ -786,6 +780,15 @@ class BaseProcessManager(
         )
 
         current_domain.event_store.append(transition_event)
+
+
+def _state_value(field: Any, value: Any) -> Any:
+    """Return the JSON form in which a transition event stores ``value`` of ``field``."""
+    if find_computed_value_object(field._python_type) is not None:
+        # Pydantic writes the model fields of a value object, which leave out
+        # its ``@computed`` fields.
+        return field.as_dict(value)
+    return to_jsonable_python(serialize_custom_value(field, value))
 
 
 def process_manager_factory[T: OptionsMixin](

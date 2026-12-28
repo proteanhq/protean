@@ -40,7 +40,6 @@ from protean.fields.computed_fields import (
     check_computed_methods,
     computed_fields,
     refuse_computed_assignment,
-    without_computed,
 )
 from protean.fields.legal_types import refuse_association_field
 from protean.fields.resolved import (
@@ -336,9 +335,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
                 f" and cannot be instantiated"
             )
 
-        if is_rebuilding():
-            kwargs = without_computed(type(self), kwargs)
-        else:
+        if not is_rebuilding():
             refuse_init_false(type(self), kwargs)
             fill_time_roles(type(self), kwargs)
 
@@ -425,7 +422,7 @@ class BaseProjection(Element, BaseModel, OptionsMixin, metaclass=ElementModelMet
             TypeError: ``data`` is not a dict.
             ValidationError: A value fails a check. Create mode also refuses a
                 key that starts with an underscore or names an ``init=False``
-                field. Rebuild mode refuses every underscore key
+                or ``@computed`` field. Rebuild mode refuses every underscore key
                 and an absent value that it does not generate. One error
                 holds the failures of the whole tree. After a refused underscore
                 or ``init=False`` key, an absent value that rebuild mode does not

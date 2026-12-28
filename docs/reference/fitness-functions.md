@@ -629,12 +629,11 @@ if it is filled by a subscriber.
 | **Category** | `handler_completeness` |
 | **Level** | `info` |
 
-**Why.** A projection field that no projector method writes is a dead column,
-unless a `@computed` method fills it: it renders in the read model and carries a
-type, but nothing ever fills it. The
+**Why.** A projection field that no projector method writes is a dead column: it
+renders in the read model and carries a type, but nothing ever fills it. The
 check reads what a projection's projector methods write, either constructing the
 projection with the field as a keyword or writing it as an attribute. The check
-stays conservative in three ways. A construction whose field set it cannot read
+stays conservative in four ways. A construction whose field set it cannot read
 (a `**kwargs` splat, or a positional argument as in `Projection(data, key=...)`,
 which raises `TypeError` at runtime) disables the check for the whole projection. The
 check skips a projection with no observed write at all. The `identity_field` is

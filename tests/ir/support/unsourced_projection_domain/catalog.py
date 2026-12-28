@@ -8,7 +8,7 @@ element FQN. A projector method that constructs the projection gives a
 
 from protean import Aggregate, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Identifier, String
+from protean.fields import Identifier, String, computed, field
 
 
 class Thing(Aggregate):
@@ -189,6 +189,26 @@ class CompleteProjector(
             summary=event.email,
         )
         current_domain.repository_for(CompleteProjection).add(record)
+
+
+class ComputedProjection(Projection):
+    key: str = field(identifier=True, max_length=50)
+    size: int
+    colour: str | None = None
+
+    @computed
+    def doubled(self) -> int:
+        return self.size * 2
+
+
+class ComputedProjector(
+    Projector, projector_for=ComputedProjection, aggregates=[Thing]
+):
+    @on(ThingHappened)
+    def on_thing_happened(self, event: ThingHappened) -> None:
+        # The construction leaves ``colour`` unwritten, so the rule runs.
+        record = ComputedProjection(key=event.thing_id, size=len(event.name))
+        current_domain.repository_for(ComputedProjection).add(record)
 
 
 class ReceiverProjection(Projection):
