@@ -226,9 +226,11 @@ A `Status` field whose Enum has `datetime` values keeps each value as the Enum
 declares it. So does a `List()` field whose `content_type` is a `Literal` of
 `datetime` values with `| None`.
 
-In a fact event class, the copy of a declared field follows the rule of that
-field. The copy of a [`@computed`](./defining-fields.md#computed-fields) field
-follows the rule of a field declared with the method's return type.
+A fact event class and a value object class from `value_object_from_entity()` copy
+the fields of an aggregate or entity. The copy of a declared field follows the
+rule of that field. The copy of a
+[`@computed`](./defining-fields.md#computed-fields) field follows the rule of a
+field declared with the method's return type.
 
 Compare a field that follows the rule with an aware value, such as
 `datetime.now(UTC)`: Python raises `TypeError` when `<` compares a naive

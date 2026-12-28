@@ -577,9 +577,9 @@ computes the new one:
 The method takes `self` alone and has a return annotation, which is a
 [legal field type](#legal-field-types). Protean does not convert the returned
 value to that type. `sum()` over no items returns the `int` `0`, so pass a
-start value, as in `sum(prices, Decimal(0))`. A fact event holds each returned
-`datetime` in UTC and reads a naive one as UTC. The aggregate keeps it as
-returned.
+start value, as in `sum(prices, Decimal(0))`. A fact event and a value
+object class from `value_object_from_entity()` hold each returned `datetime` in
+UTC and read a naive one as UTC. The aggregate or entity keeps it as returned.
 
 MySQL, MariaDB and SQL Server refuse a `Decimal` column with no `precision` and
 `scale`. On these databases, return a
