@@ -182,6 +182,50 @@ class TestConfigWrites:
             ('del shop.config["databases"]["default"]', False),
             ('shop.config["databases"] |= load()', False),
             ('settings = shop.config\nsettings["databases"] = load()', False),
+            ('shop.config["databases"]: dict = load()', False),
+            (
+                (
+                    "cfg = shop.config\ndatabases = cfg['databases']\n"
+                    "databases['default']['provider'] = 'memory'"
+                ),
+                False,
+            ),
+            (
+                (
+                    "cfg: dict = shop.config\n"
+                    "cfg['databases']['default']['provider'] = 'memory'"
+                ),
+                False,
+            ),
+            (
+                "if (cfg := shop.config):\n    cfg['databases'] = load()",
+                False,
+            ),
+            (
+                (
+                    "cfg = shop.config\ncfg = cfg['databases']\n"
+                    "cfg['default']['provider'] = 'memory'"
+                ),
+                False,
+            ),
+            (
+                (
+                    "db = shop.config['databases']['search']\n"
+                    "db = shop.config['databases']['default']\n"
+                    "db['provider'] = 'memory'"
+                ),
+                False,
+            ),
+            ("databases = shop.config['databases']\ndatabases |= load()", False),
+            ("a = b\nb = a\nb['databases'] = load()", True),
+            ("node = shop.config\nnode = node['x']\nnode['y'] = 1", True),
+            (
+                (
+                    "db = shop.config['databases']\nother = db['search']\n"
+                    "other['provider'] = 'memory'"
+                ),
+                True,
+            ),
             ('shop.config["databases"]["default"]["provider"] = "sqlite"', True),
             ('shop.config["databases"]["default"]["database_uri"] = "x"', True),
             ('shop.config["databases"]["search"] = load()', True),

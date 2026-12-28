@@ -12,6 +12,8 @@ from protean.upgrade_rewrite.source import SourceFile
 
 _MUTATORS = {"clear", "pop", "popitem", "setdefault", "update"}
 _READERS = {"get", "setdefault"}
+# The keys from the config down to a provider: ``databases``, its name and ``provider``.
+_PROVIDER_DEPTH = 3
 
 
 @dataclass(frozen=True)
@@ -82,51 +84,39 @@ class _Reader:
     def writes(self) -> Iterator[ConfigWrite]:
         for node in ast.walk(self.source.tree):
             for target, value, merges in _changes(node):
-                place = self._place(target, node)
-                if place is not None:
-                    info, keys = place
+                for info, keys in self._places(target, node):
+                    given = value
                     if isinstance(node, ast.Call):
-                        keys, value = _called(node, keys, value)
+                        keys, given = _called(node, keys, value)
                     line = target.lineno
-                    yield ConfigWrite(info, self.source, line, keys, value, merges)
+                    yield ConfigWrite(info, self.source, line, keys, given, merges)
 
-    def _place(
-        self, target: ast.expr, at: ast.AST, *, aliases: bool = True
-    ) -> tuple[DomainInfo, tuple[str | None, ...]] | None:
-        """Return the domain whose config ``target`` is in, with the keys that lead there."""
-        keys: list[str | None] = []
-        while True:
-            if isinstance(target, ast.Subscript):
-                keys.append(_text(target.slice))
-                target = target.value
-            elif (
-                isinstance(target, ast.Call)
-                and isinstance(target.func, ast.Attribute)
-                and target.func.attr in _READERS
-                and target.args
-            ):
-                keys.append(_text(target.args[0]))
-                target = target.func.value
-            else:
-                break
-        found: tuple[DomainInfo, tuple[str | None, ...]] | None = None
-        if isinstance(target, ast.Attribute) and target.attr == "config":
-            info = self._domain(target.value, at)
-            found = (info, ()) if info is not None else None
-        elif isinstance(target, ast.Name) and aliases:
-            found = self._alias(target.id, at)
-        return (found[0], (*found[1], *reversed(keys))) if found is not None else None
-
-    def _alias(
-        self, name: str, at: ast.AST
-    ) -> tuple[DomainInfo, tuple[str | None, ...]] | None:
-        """Return the place that ``cfg = domain.config`` gives ``name``."""
-        places = (
-            self._place(statement.value, statement, aliases=False)
-            for statement in self.scope.bindings(name, at)
-            if isinstance(statement, ast.Assign)
-        )
-        return next((place for place in places if place is not None), None)
+    def _places(
+        self, target: ast.expr, at: ast.AST
+    ) -> Iterator[tuple[DomainInfo, tuple[str | None, ...]]]:
+        """Yield each domain whose config ``target`` can be in, with the keys that lead there."""
+        waiting: list[tuple[ast.expr, ast.AST, tuple[str | None, ...]]] = [
+            (target, at, ())
+        ]
+        seen = set()
+        while waiting:
+            expression, at, below = waiting.pop()
+            root, above = _root(expression)
+            keys = (*above, *below)
+            # The limit ends a cycle that adds a key, such as ``node = node["next"]``.
+            if (root, keys) in seen or len(keys) > _PROVIDER_DEPTH:
+                continue
+            seen.add((root, keys))
+            if isinstance(root, ast.Attribute) and root.attr == "config":
+                info = self._domain(root.value, at)
+                if info is not None:
+                    yield info, keys
+            elif isinstance(root, ast.Name):
+                waiting.extend(
+                    (value, statement, keys)
+                    for statement in self.scope.bindings(root.id, at)
+                    for value in _bound_values(statement, root.id)
+                )
 
     def _domain(self, receiver: ast.expr, at: ast.AST) -> DomainInfo | None:
         parts = dotted(receiver)
@@ -138,13 +128,43 @@ class _Reader:
         return self.scope.trace(receiver, at)
 
 
+def _root(expression: ast.expr) -> tuple[ast.expr, tuple[str | None, ...]]:
+    """Return the expression that ``expression`` reads keys from, with those keys."""
+    keys: list[str | None] = []
+    while True:
+        if isinstance(expression, ast.Subscript):
+            keys.append(_text(expression.slice))
+            expression = expression.value
+        elif (
+            isinstance(expression, ast.Call)
+            and isinstance(expression.func, ast.Attribute)
+            and expression.func.attr in _READERS
+            and expression.args
+        ):
+            keys.append(_text(expression.args[0]))
+            expression = expression.func.value
+        else:
+            return expression, tuple(reversed(keys))
+
+
+def _bound_values(statement: ast.stmt, name: str) -> Iterator[ast.expr]:
+    """Yield each value that an assignment in ``statement`` can give ``name``."""
+    if isinstance(statement, (ast.Assign, ast.AnnAssign)) and statement.value:
+        yield statement.value
+    for node in ast.walk(statement):
+        if isinstance(node, ast.NamedExpr) and node.target.id == name:
+            yield node.value
+
+
 def _changes(node: ast.AST) -> Iterator[tuple[ast.expr, ast.expr | None, bool]]:
     """Yield each expression that ``node`` changes, with its new value and whether that joins the old one."""
-    if isinstance(node, ast.Assign):
-        for target in node.targets:
-            if not isinstance(target, ast.Name):
+    if isinstance(node, (ast.Assign, ast.AnnAssign)):
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for target in targets:
+            if node.value is not None and not isinstance(target, ast.Name):
                 yield target, node.value, False
-    elif isinstance(node, ast.AugAssign) and not isinstance(node.target, ast.Name):
+    elif isinstance(node, ast.AugAssign):
+        # ``|=`` on a name changes the dict that the name shares with the config.
         yield node.target, node.value, True
     elif isinstance(node, ast.Delete):
         for target in node.targets:
