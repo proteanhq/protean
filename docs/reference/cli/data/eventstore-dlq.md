@@ -233,7 +233,7 @@ protean eventstore dlq purge 42 --domain=my_domain --yes
 | Code | Meaning |
 |------|---------|
 | `0` | Success, including "no exhausted positions", a `replay` that resolves, and a `purge`. |
-| `1` | Human mode (`--json` not set): the domain failed to load; `replay`/`purge` was not confirmed (Typer aborts, the same as every other `protean` command); or a `replay` that reopened the position (the handler failed again). |
+| `1` | Human mode (`--json` not set): the domain failed to load; `replay`/`purge` was not confirmed (Typer aborts, the same as every other `protean` command); a `replay` that reopened the position (the handler failed again); or a `replay` that could not build the engine. |
 | `2` | Usage or environment error: unknown `--subscription` or `--handler`, unknown position, an event that can no longer be re-read, an expired command, a command with no registered handler, a position another command cleared while the prompt was open, or a position exhausted in more than one subscription with no `--handler` to choose one. Under `--json`, a domain that failed to load also exits `2` and emits the error envelope. |
 
 ## Error handling
@@ -250,6 +250,7 @@ protean eventstore dlq purge 42 --domain=my_domain --yes
 | `replay`/`purge` position is exhausted in more than one subscription | "Position ... is exhausted in multiple subscriptions ...", exit `2` |
 | `replay`/`purge` position was cleared while the prompt was open | "Position ... is no longer exhausted ...", exit `2` |
 | `replay`/`purge` confirmation declined | Typer aborts with exit `1` |
+| `replay` cannot build the engine, for example because `[server.dlq]` is enabled and no broker supports dead-letter queues | The error is raised, exit `1`. The position stays exhausted. |
 | `replay` handler fails again | "... position reopened. A running server retries it after its next restart.", exit `1` |
 
 ## How positions get exhausted

@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 import pytest
 
@@ -496,8 +496,50 @@ class TestEngineDlqMaintenanceConfig:
             Engine(domain, test_mode=True)
 
         message = str(exc.value)
-        assert "[server.dlq]" in message
+        assert "[server.dlq] is enabled" in message
+        assert "no configured broker supports dead-letter queues" in message
         assert listed in message
+        assert "Set 'enabled = false' under [server.dlq]" in message
+        assert "such as 'inline' or 'redis'" in message
+        assert "not a boolean" not in message
+
+    @pytest.mark.no_test_domain
+    def test_the_error_shows_an_enabled_value_that_is_a_string(self):
+        domain = _domain_with_brokers("false", default="redis_pubsub")
+
+        with domain.domain_context(), pytest.raises(ConfigurationError) as exc:
+            Engine(domain, test_mode=True)
+
+        message = str(exc.value)
+        assert "The value of 'enabled' is 'false', which is not a boolean." in message
+        assert "Any non-empty string counts as enabled." in message
+
+    @pytest.mark.no_test_domain
+    def test_engine_asks_for_init_when_dlq_is_enabled_on_an_uninitialized_domain(self):
+        domain = Domain(name="DLQConfig")
+        domain.config["server"]["dlq"]["enabled"] = True
+
+        with (
+            domain.domain_context(),
+            pytest.raises(ConfigurationError, match=r"Call `domain\.init\(\)`"),
+        ):
+            Engine(domain, test_mode=True)
+
+    @pytest.mark.no_test_domain
+    def test_an_error_from_the_broker_capabilities_reaches_the_caller(self):
+        domain = _domain_with_brokers(True, default="inline")
+
+        with (
+            domain.domain_context(),
+            patch.object(
+                type(domain.brokers["default"]),
+                "capabilities",
+                new_callable=PropertyMock,
+                side_effect=RuntimeError("capabilities unavailable"),
+            ),
+            pytest.raises(RuntimeError, match="capabilities unavailable"),
+        ):
+            Engine(domain, test_mode=True)
 
     @pytest.mark.no_test_domain
     @pytest.mark.parametrize(

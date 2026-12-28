@@ -125,6 +125,9 @@ enabled = true
 alert_callback = "myapp.alerts.page_oncall"
 ```
 
+The task needs an inline or Redis Streams broker. When no configured broker
+supports dead-letter queues, the engine raises `ConfigurationError` at startup.
+
 See [Trim old entries and alert on
 depth](./dead-letter-queues.md#trim-old-entries-and-alert-on-depth) for the
 retention and threshold settings, the callback, and the overrides for one
