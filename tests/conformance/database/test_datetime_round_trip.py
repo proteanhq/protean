@@ -1,4 +1,4 @@
-"""A ``datetime`` value or item loads in UTC and matches a filter for its instant, on every provider."""
+"""A ``datetime`` value or item loads in UTC, and a filter the provider supports finds it by its instant."""
 
 from datetime import UTC, datetime, timedelta, timezone
 
