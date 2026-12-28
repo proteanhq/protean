@@ -9,6 +9,9 @@ from tests.ir.support.value_object_entity_mismatch_domain.elements import (
     OrderPlaced,
     PlaceOrder,
 )
+from tests.ir.support.value_object_entity_mismatch_domain.elements import (
+    OrderItem as RenamedItem,
+)
 
 
 class ListComprehension(CommandHandler, part_of=Order):
@@ -93,6 +96,19 @@ class MethodLocalImport(CommandHandler, part_of=Order):
         )
 
         return Line.from_value_object(command.item)
+
+
+class ModuleImportUnderAnotherName(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        return RenamedItem.from_value_object(command.item)
+
+
+class ConstructionInAnAsyncLoop(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    async def place(self, command: PlaceOrder):
+        async for _ in command.notes:
+            return OrderItem.from_value_object(OrderItemPayload(sku="A-1"))
 
 
 class ConditionOfAComprehension(CommandHandler, part_of=Order):

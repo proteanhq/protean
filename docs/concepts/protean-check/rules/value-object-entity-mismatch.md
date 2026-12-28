@@ -75,8 +75,9 @@ and one declared with `Identifier(identifier=True)`.
 
 The rule always reports these entity fields, apart from the link to the parent:
 
-- **`Reference`:** A value object cannot declare a `Reference`, so the rule
-  reports the field as missing. For `vendor = Reference(Vendor)`, a value object
+- **`Reference`:** A value object cannot declare a `Reference`. The rule reports
+  the field as missing, or as a different type when the value object declares
+  another field under that name. For `vendor = Reference(Vendor)`, a value object
   that declares `vendor_id` still sets the link on the entity.
 - **`HasMany` and `HasOne`:** A value object holds the children as value objects,
   such as `items: list[OrderItemPayload]`. The rule reports that field as a
@@ -98,41 +99,60 @@ one of these forms:
 | A local name that holds a value object built in the method | `payload = OrderItemPayload(sku="A-1", quantity=2)`, then `OrderItem.from_value_object(payload)` |
 
 The command or event parameter needs its class as the annotation, such as
-`command: PlaceOrder`. The rule reports nothing for these cases:
+`command: PlaceOrder`. An annotation in quotes gives no finding for the
+parameter's fields, and neither does a union such as `PlaceOrder | None`.
 
-- An aggregate or entity that defines or inherits its own `from_value_object()`,
-  or a value object that defines or inherits its own `to_dict()`.
-- An aggregate, entity, value object or message imported from a package that
-  re-exports it. The import must name the module that defines the class.
-- A class under another name, such as `Line = OrderItem`, or a method passed to a
-  function, such as `map(OrderItem.from_value_object, command.items)`.
-- A class whose name the module can bind again. The binding can be inside a
-  top-level block such as `if` or `try`, under a `global` declaration in a
-  function, or in a later `*` import.
-- A method that the class body defines more than once, or defines inside a block
-  such as `if`.
+The rule reports nothing for a conversion that involves one of these classes:
+
+- An aggregate or entity that defines or inherits its own `from_value_object()`.
+- A value object that defines or inherits its own `to_dict()`.
+- A value object that is not registered with the domain, such as the class that
+  a `ValueObjectFromEntity` field generates.
+
+The rule must also resolve each class that the code names: the class before
+`.from_value_object()`, the class that builds the value object, and the class in
+the parameter's annotation. It cannot resolve these names:
+
+- A name imported from a package that re-exports the class. The import must name
+  the module that defines the class.
+- A name that an assignment gives the class, such as `Line = OrderItem`. The rule
+  does resolve a name that an import gives, such as
+  `from app.orders import OrderItem as Line`.
+- A name that the module can bind again. The binding can be inside a top-level
+  block such as `if` or `try`, under a `global` declaration in a function, or in
+  a later `*` import.
+
+The rule reports nothing for these arguments:
+
 - A keyword argument, such as `OrderItem.from_value_object(vo=command.item)`, or
   a starred argument.
-- A command field, or a local name assigned outside the comprehension, that a
-  comprehension reads anywhere but in its first `for` clause. In
+- An item that an `async for` loop or clause yields.
+- An item of a command field that a comprehension reads anywhere but in its first
+  `for` clause. In
   `[OrderItem.from_value_object(item) for note in command.notes for item in command.items]`,
   the second `for` clause reads `command.items`.
-- A command field that an inner comprehension reads inside the element of another
-  comprehension, such as
+- A command field, or a local name assigned outside the comprehension, that a
+  comprehension passes to the call directly, such as
+  `[OrderItem.from_value_object(command.item) for note in command.notes]`.
+- An item of a command field that an inner comprehension reads inside the element
+  of another comprehension, such as
   `[[OrderItem.from_value_object(item) for item in command.items] for note in command.notes]`.
-- An `async for` loop or clause.
-- An annotation in quotes, or a union such as `PlaceOrder | None`.
 - A result of a function call, such as
   `OrderItem.from_value_object(self.payload_for(command))`.
 - A parameter that is the value object itself, such as `item: OrderItemPayload`.
 - A local name that holds value objects of two classes on two branches, or that
   `:=` assigns.
 - A local name assigned from a command field, such as `item = command.item`.
+
+The rule does not read these calls:
+
+- A call in a method that the class body defines more than once, or defines
+  inside a block such as `if`.
 - A call inside a nested function or a lambda.
 - A call in a method that the element inherits from a class that is not
   registered, such as a mixin.
-- A value object that is not registered with the domain, such as the class that
-  a `ValueObjectFromEntity` field generates.
+- A call that another function makes, such as
+  `map(OrderItem.from_value_object, command.items)`.
 
 ## Example
 
@@ -142,12 +162,15 @@ Flagged. The payload has a longer `max_length` for `sku` and no `quantity`:
 --8<-- "concepts/protean-check/rules/value-object-entity-mismatch/001/domain.py:flagged"
 ```
 
+The `from_value_object()` call is on line 37 of the example file, and
 `protean check` reports:
 
 ```text
-Value object `OrderItemPayload` does not declare field `quantity` of `OrderItem`. `app.PlaceOrderHandler.place, line 36` converts `OrderItemPayload` to `OrderItem`.
-Field `sku` of value object `OrderItemPayload` differs from the same field of `OrderItem`: `max_length` is `50` on `OrderItemPayload` and `20` on `OrderItem`. `app.PlaceOrderHandler.place, line 36` converts `OrderItemPayload` to `OrderItem`.
+Value object `OrderItemPayload` does not declare field `quantity` of `OrderItem`. `app.PlaceOrderHandler.place, line 37` converts `OrderItemPayload` to `OrderItem`.
+Field `sku` of value object `OrderItemPayload` differs from the same field of `OrderItem`: `max_length` is `50` on `OrderItemPayload` and `20` on `OrderItem`. `app.PlaceOrderHandler.place, line 37` converts `OrderItemPayload` to `OrderItem`.
 ```
+
+The code above leaves out the file's first line, so a copy of it reports line 36.
 
 Compliant. The payload declares both fields with the entity's types and limits:
 

@@ -183,6 +183,22 @@ def test_a_payload_that_differs_from_its_entity_is_flagged():
     )
 
 
+def test_the_mismatch_page_quotes_the_messages_of_its_example():
+    example = load_example(
+        "concepts/protean-check/rules/value-object-entity-mismatch/001/domain.py"
+    )
+    page = DOCS_SRC.parent.joinpath(
+        "docs/concepts/protean-check/rules/value-object-entity-mismatch.md"
+    ).read_text(encoding="utf-8")
+    handler = example.PlaceOrderHandler
+
+    findings = _findings(example, "VALUE_OBJECT_ENTITY_MISMATCH")
+
+    assert len(findings) == 2
+    for finding in findings:
+        assert finding["message"].replace(handler.__module__, "app") in page
+
+
 def test_a_payload_that_matches_its_entity_is_not_flagged():
     example = load_example(
         "concepts/protean-check/rules/value-object-entity-mismatch/002/domain.py"

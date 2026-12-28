@@ -460,6 +460,18 @@ class TestSkippedFields:
 
         assert [d["field"] for d in findings] == ["vendor"]
 
+    def test_a_reference_differs_from_another_field_of_the_same_name(self, shop):
+        [finding] = shop(
+            "vendor = Reference(Vendor)",
+            "vendor: str",
+            extra="class Vendor(Aggregate):\n    name: str\n",
+            also=("Vendor",),
+        )
+
+        assert finding["field"] == "vendor"
+        assert "differs from the same field" in finding["message"]
+        assert '`kind` is `"standard"` on `LinePayload`' in finding["message"]
+
     @pytest.mark.parametrize("option", ["identifier", "unique"])
     @pytest.mark.parametrize("default", ["", "default=None, "])
     def test_optionality_of_an_identity_field_is_not_compared(
