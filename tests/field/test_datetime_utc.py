@@ -6,7 +6,7 @@ from enum import Enum, StrEnum
 from typing import Annotated, Literal
 
 import pytest
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 
 from protean import Aggregate, Event, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -60,6 +60,26 @@ class Bare(Aggregate):
     at: datetime
     maybe: datetime | None = None
     moments: list[datetime] | None = None
+
+
+class PlainMixin:
+    ats: list[datetime] | None = None
+    aset: set[datetime] | None = None
+    by_key: dict[str, datetime] | None = None
+
+
+class PydanticMixin(BaseModel):
+    ats: list[datetime] | None = None
+    aset: set[datetime] | None = None
+    by_key: dict[str, datetime] | None = None
+
+
+class PlainMixed(PlainMixin, Aggregate):
+    pass
+
+
+class PydanticMixed(PydanticMixin, Aggregate):
+    pass
 
 
 class Rota(Aggregate):
@@ -553,6 +573,31 @@ class TestFiltersAndUpdatesInMemory:
         repo._dao.update_all(Q(id=updated.id), {"starts": [NAIVE_NINE]})
 
         assert repo.get(updated.id).starts == [NAIVE_NINE]
+
+    @pytest.mark.parametrize("aggregate_cls", [PlainMixed, PydanticMixed])
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [
+            ("ats", [NAIVE_NINE]),
+            ("aset", {NAIVE_NINE}),
+            ("by_key", {"k": NAIVE_NINE}),
+        ],
+    )
+    def test_a_filter_on_a_field_that_keeps_a_naive_datetime_keeps_it_too(
+        self, test_domain, aggregate_cls, name, value
+    ):
+        test_domain.register(aggregate_cls)
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(aggregate_cls)
+        saved, updated = aggregate_cls(**{name: value}), aggregate_cls()
+        repo.add(saved)
+        repo.add(updated)
+        assert getattr(saved, name) == value
+        assert self._ids(repo, **{name: value}) == [saved.id]
+
+        repo._dao.update_all(Q(id=updated.id), {name: value})
+
+        assert getattr(repo.get(updated.id), name) == value
 
     def test_an_enum_member_filters_by_its_datetime(self, repo):
         account = Account(ats=[NAIVE_NINE])

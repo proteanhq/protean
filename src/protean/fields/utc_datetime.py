@@ -1,19 +1,21 @@
 """The UTC rule of a collection field with ``datetime`` items, applied to filter and update values."""
 
+import functools
 import typing
 from collections.abc import Mapping
 from datetime import datetime
 from enum import Enum
 from typing import Any
 
+from pydantic import AfterValidator
+
 from protean.exceptions import ValidationError
 from protean.fields.resolved import ResolvedField, _sole_member
-from protean.fields.spec import _is_datetime_list, _is_datetime_literal
-from protean.utils import _utc_datetime
+from protean.utils import _utc_datetime, _utc_datetime_each
 
 
 def utc_collection_value(field_obj: Any, name: str, value: Any) -> Any:
-    """Return a filter or update value with each ``datetime`` in UTC, for a collection field of datetimes.
+    """Return a filter or update value with each ``datetime`` in UTC, for a collection field that converts its items.
 
     A naive ``datetime`` is read as UTC. An Enum member whose value is a
     ``datetime`` gives that value in UTC. Text and any other item stay as they
@@ -25,8 +27,11 @@ def utc_collection_value(field_obj: Any, name: str, value: Any) -> Any:
             converted to UTC. The error names ``name``.
     """
     source = getattr(field_obj, "field_obj", field_obj)
-    if not isinstance(source, ResolvedField) or not _holds_datetimes(
-        source._python_type
+    # Protean's own ``_version`` field has no ``FieldInfo``.
+    if (
+        not isinstance(source, ResolvedField)
+        or source._field_info is None
+        or not _converts_items(source)
     ):
         return value
     try:
@@ -35,23 +40,27 @@ def utc_collection_value(field_obj: Any, name: str, value: Any) -> Any:
         raise ValidationError({name: [str(exc)]}) from exc
 
 
-def _holds_datetimes(python_type: Any) -> bool:
-    """Return whether the type is a list, a set or a dict whose items a field converts to UTC."""
-    tp = _sole_member(python_type)
-    if _is_datetime_list(tp):
-        return True
+def _converts_items(source: ResolvedField) -> bool:
+    """Return whether the field is a list, a set or a dict that converts each ``datetime`` item to UTC."""
+    tp = _sole_member(source._python_type)
     args = typing.get_args(tp)
     if typing.get_origin(tp) not in (list, set, dict) or not args:
         return False
-    item = args[-1]
-    # A shared item type is ``Annotated`` and carries its own UTC conversion, so
-    # its choices count. The field does not convert the items of a bare
-    # ``Literal[...] | None``.
-    is_shared = typing.get_origin(item) is typing.Annotated
-    if is_shared:
-        item = typing.get_args(item)[0]
-    item = _sole_member(item)
-    return item is datetime or (is_shared and _is_datetime_literal(item))
+    # The declared type is not enough. A field that a plain mixin annotates
+    # without ``field()`` has the same type and keeps each item as given. A
+    # shared item type carries the validator on the item.
+    metadata = [*source._field_info.metadata, *getattr(args[-1], "__metadata__", ())]
+    return any(
+        isinstance(entry, AfterValidator) and _is_utc_converter(entry.func)
+        for entry in metadata
+    )
+
+
+def _is_utc_converter(func: Any) -> bool:
+    # Each collection around the ``datetime`` wraps the converter once.
+    while isinstance(func, functools.partial) and func.args:
+        func = func.args[0]
+    return func is _utc_datetime or func is _utc_datetime_each
 
 
 def _in_utc(value: Any) -> Any:
