@@ -35,7 +35,7 @@ A field that only the value object declares gives no finding.
 | Option | Compared |
 |---|---|
 | Type | The field's type, its Enum class, its value object class, and the type of a collection's items. For a field with a `serializer`, the type the serializer returns |
-| Optional or required | `required`, and whether the type accepts `None` |
+| Optional or required | `required`, except on an identifier, unique or `@computed` field. Whether the type accepts `None`, except on an identifier or unique field |
 | Text length | `max_length`, `min_length` |
 | Number limits | `min_value`, `max_value`, `greater_than`, `less_than`, `precision`, `scale` |
 
@@ -45,9 +45,13 @@ declares `list[str]` for that field gives no finding.
 
 The rule compares no list of `choices`, `pattern`, validator, `converter` or
 `serializer`. An Enum class passed as `choices` counts as the field's Enum class,
-so the rule compares it. On an identifier or unique field, the rule does not compare
-`required` or the `None` type, because `from_value_object()` drops a `None`
-there.
+so the rule compares it.
+
+The two exceptions for optional or required fields have these reasons:
+
+- **An identifier or unique field of the entity:** `from_value_object()` drops a
+  `None` there.
+- **A `@computed` field of the value object:** the field always has a value.
 
 The rule compares each type as the IR records it. The IR records only the first
 collection of `dict[str, Any] | list[Any]`. The rule therefore gives no finding

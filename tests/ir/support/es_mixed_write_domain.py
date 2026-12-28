@@ -1474,6 +1474,33 @@ class ProcessesNamedDeposit(Subscriber, stream="bank", idempotent=True):
         current_domain.process(cmd)
 
 
+class ProcessesDepositInComprehensionIterable(
+    Subscriber, stream="bank", idempotent=True
+):
+    """Processes a named Deposit in the outermost iterable of a comprehension."""
+
+    def __call__(self, payload):
+        cmd = Deposit(account_id=payload["id"])
+        return [str(result) for result in [current_domain.process(cmd)]]
+
+
+class ProcessesDepositNamedByWalrus(Subscriber, stream="bank", idempotent=True):
+    """Names the command with a walrus in the expression that processes it."""
+
+    def __call__(self, payload):
+        return (cmd := Deposit(account_id=payload["id"])) and current_domain.process(
+            cmd
+        )
+
+
+class ProcessesReboundCommand(Subscriber, stream="bank", idempotent=True):
+    """A walrus rebinds ``cmd`` in the expression that processes it."""
+
+    def __call__(self, payload):
+        cmd = Deposit(account_id=payload["id"])
+        return (cmd := payload["command"]) and current_domain.process(cmd)
+
+
 class ProcessesDepositSynchronously(Subscriber, stream="bank", idempotent=True):
     def __call__(self, payload):
         current_domain.process(Deposit(account_id=payload["id"]), asynchronous=False)

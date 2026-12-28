@@ -394,6 +394,8 @@ class TestIdempotentSubscriber:
         ("subscriber", "command_processing"),
         [
             (mod.ProcessesNamedDeposit, "sync"),
+            (mod.ProcessesDepositInComprehensionIterable, "sync"),
+            (mod.ProcessesDepositNamedByWalrus, "sync"),
             (mod.ProcessesDepositSynchronously, "async"),
             (mod.ProcessesDepositSynchronouslyByPosition, "async"),
             (mod.ProcessesDepositWithNone, "sync"),
@@ -401,6 +403,8 @@ class TestIdempotentSubscriber:
         ],
         ids=[
             "command-local-name",
+            "comprehension-iterable",
+            "walrus-in-the-same-expression",
             "asynchronous-false-keyword",
             "asynchronous-false-positional",
             "asynchronous-none",
@@ -431,6 +435,7 @@ class TestIdempotentSubscriber:
             (mod.ProcessesDepositThroughAttribute, "sync"),
             (mod.ProcessesUnhandledCommand, "sync"),
             (mod.ProcessesCommandFromPayload, "sync"),
+            (mod.ProcessesReboundCommand, "sync"),
             (mod.ProcessesNonElement, "sync"),
             (mod.ProcessesEvent, "sync"),
             (mod.ProcessesStateBasedCommand, "sync"),
@@ -446,6 +451,7 @@ class TestIdempotentSubscriber:
             "domain-on-self",
             "no-command-handler",
             "unresolved-command",
+            "command-rebound-by-walrus",
             "unregistered-class",
             "event-not-command",
             "state-based-command",
