@@ -308,7 +308,9 @@ When an exception is raised inside a UoW block:
   object then writes every change again. Field values the save wrote stay on
   the objects: the `auto_now`, `auto_now_add` and `timestamp(on="save")`
   stamps and the enricher writes. On a provider without transactions, the write is already stored,
-  and the objects keep the state the save gave them.
+  and the objects keep the state the save gave them. When `add()` fails while it
+  saves the child entities of a state-stored aggregate, the aggregate holds no
+  fact event for that save. A repeated `add()` that succeeds raises the fact event.
 
 ```python
 --8<-- "guides/change-state/unit-of-work/002/domain.py:rollback"

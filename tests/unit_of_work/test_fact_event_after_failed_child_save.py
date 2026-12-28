@@ -1,0 +1,312 @@
+"""An ``add`` that fails after the root save raises the fact event when it is repeated (#3070)."""
+
+from unittest.mock import PropertyMock, patch
+
+import pytest
+
+from protean import Aggregate, Entity, Event
+from protean.adapters.database.memory import MemorySession
+from protean.core.repository import BaseRepository
+from protean.core.unit_of_work import UnitOfWork
+from protean.fields import HasMany, HasOne, String
+from protean.port.database import DatabaseCapabilities
+from protean.utils.globals import current_domain
+
+_MODULE = "tests.unit_of_work.test_fact_event_after_failed_child_save"
+
+
+class Order(Aggregate, fact_events=True):
+    name: String(default="o")
+    lines = HasMany(f"{_MODULE}.Line")
+    note = HasOne(f"{_MODULE}.Note")
+
+
+class Line(Entity, part_of=Order):
+    name: String(default="l")
+    tag = HasOne(f"{_MODULE}.Tag")
+
+
+class Tag(Entity, part_of=Line):
+    text: String(default="t")
+
+
+class Note(Entity, part_of=Order):
+    text: String(default="n")
+
+
+class OrderTouched(Event, part_of=Order):
+    name: String()
+
+
+class Cart(Aggregate):
+    items = HasMany(f"{_MODULE}.Item")
+
+
+class Item(Entity, part_of=Cart):
+    name: String(default="i")
+
+
+@pytest.fixture(autouse=True)
+def register_elements(test_domain):
+    for element in (Order, Line, Tag, Note, OrderTouched, Cart, Item):
+        test_domain.register(element)
+    test_domain.init(traverse=False)
+
+
+@pytest.fixture
+def no_transactions(test_domain):
+    """Make the memory provider keep every write of a Unit of Work that rolls back."""
+    with (
+        patch.object(
+            type(test_domain.databases["default"]),
+            "capabilities",
+            new_callable=PropertyMock,
+            return_value=DatabaseCapabilities.BASIC_STORAGE,
+        ),
+        patch.object(MemorySession, "rollback", MemorySession.commit),
+    ):
+        yield
+
+
+def _repo(cls=Order):
+    return current_domain.repository_for(cls)
+
+
+def _facts(order):
+    messages = current_domain.event_store.read(
+        f"{Order.meta_.stream_category}-fact-{order.id}"
+    )
+    return [message.to_domain_object() for message in messages]
+
+
+def _children(order):
+    """Return the lines, their tags and the note of an order or of its fact event."""
+    lines = sorted(
+        (line.id, line.name, line.tag and (line.tag.id, line.tag.text))
+        for line in order.lines
+    )
+    return lines, order.note and (order.note.id, order.note.text)
+
+
+def _stored_order(*, line_tag=None, note=None):
+    order = Order(lines=[Line(name="a", tag=line_tag)], note=note)
+    _repo().add(order)
+    return _repo().get(order.id)
+
+
+def _fail_once(monkeypatch, method, child_cls):
+    """Make the first ``method`` call for ``child_cls`` raise before it writes."""
+    original = getattr(BaseRepository, method)
+    failures = []
+
+    def failing(self, cls, item):
+        if cls is child_cls and not failures:
+            failures.append(item)
+            raise RuntimeError("store down")
+        original(self, cls, item)
+
+    monkeypatch.setattr(BaseRepository, method, failing)
+
+
+def _added_line():
+    order = _stored_order()
+    order.add_lines(Line(name="b"))
+    return order
+
+
+def _removed_line():
+    order = _stored_order()
+    order.remove_lines(order.lines[0])
+    return order
+
+
+def _edited_line():
+    order = _stored_order()
+    order.lines[0].name = "a2"
+    return order
+
+
+def _set_note():
+    order = _stored_order()
+    order.note = Note(text="n1")
+    return order
+
+
+def _replaced_note():
+    order = _stored_order(note=Note(text="n1"))
+    order.note = Note(text="n2")
+    return order
+
+
+def _cleared_note():
+    order = _stored_order(note=Note(text="n1"))
+    order.note = None
+    return order
+
+
+def _set_tag():
+    order = _stored_order()
+    order.lines[0].tag = Tag(text="t1")
+    return order
+
+
+def _replaced_tag():
+    order = _stored_order(line_tag=Tag(text="t1"))
+    order.lines[0].tag = Tag(text="t2")
+    return order
+
+
+def _cleared_tag():
+    order = _stored_order(line_tag=Tag(text="t1"))
+    order.lines[0].tag = None
+    return order
+
+
+def _new_order_with_note():
+    return Order(note=Note(text="n1"))
+
+
+FAILED_CHILD_SAVES = [
+    pytest.param(_added_line, "_persist_child", Line, id="line-added"),
+    pytest.param(_removed_line, "_remove_child", Line, id="line-removed"),
+    pytest.param(_edited_line, "_persist_child", Line, id="line-edited"),
+    pytest.param(_set_note, "_persist_child", Note, id="note-set"),
+    pytest.param(_replaced_note, "_persist_child", Note, id="note-replaced"),
+    pytest.param(_replaced_note, "_remove_child", Note, id="replaced-note-deleted"),
+    pytest.param(_cleared_note, "_remove_child", Note, id="note-cleared"),
+    pytest.param(_set_tag, "_persist_child", Tag, id="tag-set"),
+    pytest.param(_replaced_tag, "_persist_child", Tag, id="tag-replaced"),
+    pytest.param(_cleared_tag, "_remove_child", Tag, id="tag-cleared"),
+    pytest.param(_new_order_with_note, "_persist_child", Note, id="new-order"),
+]
+
+
+def _assert_retry_stores_one_fact_event(order):
+    """Check a failed ``add``, a repeated one, and a third one with no change."""
+    before = len(_facts(order))
+
+    with pytest.raises(RuntimeError, match="store down"):
+        _repo().add(order)
+
+    assert order._events == []
+    assert len(_facts(order)) == before
+
+    _repo().add(order)
+
+    facts = _facts(order)
+    assert len(facts) == before + 1
+    assert _children(facts[-1]) == _children(order)
+    assert _children(facts[-1]) == _children(_repo().get(order.id))
+
+    _repo().add(order)
+
+    assert len(_facts(order)) == before + 1
+
+
+def _fail_first_enrichment(domain):
+    calls = []
+
+    def enricher(event, aggregate):
+        calls.append(event)
+        if len(calls) == 1:
+            raise RuntimeError("store down")
+        return {}
+
+    domain.register_event_enricher(enricher)
+
+
+@pytest.mark.usefixtures("no_transactions")
+class TestProviderWithoutTransactions:
+    @pytest.mark.parametrize(("change", "method", "child_cls"), FAILED_CHILD_SAVES)
+    def test_retry_after_a_failed_child_save(
+        self, monkeypatch, change, method, child_cls
+    ):
+        order = change()
+        _fail_once(monkeypatch, method, child_cls)
+
+        _assert_retry_stores_one_fact_event(order)
+
+    def test_retry_after_an_enricher_raises(self, test_domain):
+        order = _edited_line()
+        _fail_first_enrichment(test_domain)
+
+        _assert_retry_stores_one_fact_event(order)
+
+    def test_aggregate_without_fact_events_is_not_marked_changed(self, monkeypatch):
+        cart = Cart(items=[Item(name="a")])
+        _repo(Cart).add(cart)
+        cart = _repo(Cart).get(cart.id)
+        cart.items[0].name = "b"
+        _fail_once(monkeypatch, "_persist_child", Item)
+
+        with pytest.raises(RuntimeError, match="store down"):
+            _repo(Cart).add(cart)
+
+        assert not cart.state_.is_changed
+        assert cart._events == []
+
+
+class TestProviderThatUndoesWrites:
+    def test_retry_gives_the_version_of_a_first_save(self, monkeypatch):
+        order = _edited_line()
+        _fail_once(monkeypatch, "_persist_child", Line)
+
+        _assert_retry_stores_one_fact_event(order)
+
+        assert _repo().get(order.id)._version == 1
+        assert _facts(order)[-1]._metadata.domain.sequence_id == "1.1"
+
+    def test_new_order_is_new_again(self, monkeypatch):
+        order = _new_order_with_note()
+        _fail_once(monkeypatch, "_persist_child", Note)
+
+        with pytest.raises(RuntimeError, match="store down"):
+            _repo().add(order)
+
+        assert order.state_.is_new
+        assert not order.state_.is_changed
+
+        _repo().add(order)
+
+        [fact] = _facts(order)
+        assert fact._metadata.domain.sequence_id == "0.1"
+
+    def test_a_caller_that_catches_the_error_and_commits_stores_no_fact_event(
+        self, monkeypatch
+    ):
+        order = _added_line()
+        _fail_once(monkeypatch, "_persist_child", Line)
+
+        with UnitOfWork():
+            with pytest.raises(RuntimeError, match="store down"):
+                _repo().add(order)
+
+        assert len(_facts(order)) == 1
+
+    def test_a_save_with_only_pending_events_raises_no_fact_event(self, test_domain):
+        order = _stored_order()
+        order.raise_(OrderTouched(name="o"))
+
+        _repo().add(order)
+
+        assert len(_facts(order)) == 1
+        stream = f"{Order.meta_.stream_category}-{order.id}"
+        assert len(test_domain.event_store.read(stream)) == 1
+
+
+@pytest.mark.basic_storage
+class TestOnDatabase:
+    @pytest.mark.parametrize(("change", "method", "child_cls"), FAILED_CHILD_SAVES)
+    def test_retry_after_a_failed_child_save(
+        self, monkeypatch, change, method, child_cls
+    ):
+        order = change()
+        _fail_once(monkeypatch, method, child_cls)
+
+        _assert_retry_stores_one_fact_event(order)
+
+    def test_retry_after_an_enricher_raises(self, test_domain):
+        order = _edited_line()
+        _fail_first_enrichment(test_domain)
+
+        _assert_retry_stores_one_fact_event(order)

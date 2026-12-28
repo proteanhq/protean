@@ -12,7 +12,11 @@ from protean import Repository
 from protean.core import repository
 
 HELPERS = [
+    "_is_new_or_changed",
     "_save_root",
+    "_save_children",
+    "_save_children_and_raise_fact_event",
+    "_has_fact_events",
     "_raise_fact_event",
     "_direct_children",
     "_sync_has_many",

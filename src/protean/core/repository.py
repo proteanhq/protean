@@ -274,24 +274,22 @@ class BaseRepository(Element, OptionsMixin):
             own_current_uow.start()
 
         try:
-            # The fact event of the root save lists the child entities, so the ones
-            # that this save deletes leave the aggregate first.
+            # The invariants are checked without the child entities that this save
+            # deletes, before any row is written.
             if has_association_fields(item):
                 _drop_loaded_children(self, item)
 
+            # The root save clears the flags that ``changed`` is computed from.
+            changed = _is_new_or_changed(self, item)
             # The root is saved before its child entities, because MSSQL, MySQL
             # with InnoDB and SQLite with ``PRAGMA foreign_keys`` check a
             # child's foreign key on insert.
-            root_persisted = _save_root(self, item)
+            root_saved = _save_root(self, item, changed=changed)
 
-            if has_association_fields(item):
-                # Under an active Unit of Work the save above is only buffered.
-                # The flush writes the root row before the child inserts. The
-                # generated models carry no foreign-key metadata, so the ORM
-                # cannot order the inserts itself at commit.
-                if root_persisted:
-                    self._dao.flush()
-                self._sync_children(item)
+            if changed and _has_fact_events(item):
+                _save_children_and_raise_fact_event(self, item)
+            else:
+                _save_children(self, item, root_saved=root_saved)
 
             if own_current_uow:
                 own_current_uow.commit()
@@ -462,44 +460,69 @@ class _SavedRows:
     deleted: set[tuple[type[Any], Any]] = dataclass_field(default_factory=set)
 
 
-def _save_root(repo: BaseRepository, item: Any) -> bool:
+def _is_new_or_changed(repo: BaseRepository, item: Any) -> bool:
+    """Return whether ``item`` is new, or its own fields or child entities changed."""
+    return (
+        not item.state_.is_persisted
+        or item.state_.is_changed
+        or repo._has_changed_child(item)
+    )
+
+
+def _save_root(repo: BaseRepository, item: Any, *, changed: bool) -> bool:
     """Save ``item`` itself when it needs a write, and return whether it was saved.
 
-    A new item, or one whose own fields or child entities changed, is saved
-    and raises its fact event. An aggregate with only pending events is saved
-    too, without a fact event.
+    An item that is new or ``changed`` is saved, and so is an aggregate with
+    only pending events.
     """
-    if (not item.state_.is_persisted) or (
-        item.state_.is_persisted
-        and (item.state_.is_changed or repo._has_changed_child(item))
-    ):
-        repo._dao.save(item)
-        fact_event = _raise_fact_event(item)
-        if fact_event is not None:
-            current_uow._state_undo.record_fact_event(
-                repo._provider.name, item, fact_event
-            )
-        return True
-
-    if item.element_type == DomainObjects.AGGREGATE and item._events:
-        # Events raised by child entities leave the aggregate's own fields
-        # unchanged. The save increments ``_version`` and tracks the aggregate
-        # in the identity map. ``_gather_events`` collects its events from
-        # there on commit.
+    # Events raised by child entities leave the aggregate's own fields
+    # unchanged. The save increments ``_version`` and tracks the aggregate
+    # in the identity map. ``_gather_events`` collects its events from
+    # there on commit.
+    if changed or (item.element_type == DomainObjects.AGGREGATE and item._events):
         repo._dao.save(item)
         return True
 
     return False
 
 
-def _raise_fact_event(item: Any) -> Any:
-    """Raise the fact event of ``item`` when it is an aggregate that signed up for one.
+def _save_children(repo: BaseRepository, item: Any, *, root_saved: bool) -> None:
+    """Write the changes to the child entities of ``item``, after its own row."""
+    if not has_association_fields(item):
+        return
 
-    Returns the event raised, or ``None``.
+    # Under an active Unit of Work the root save is only buffered. The flush
+    # writes the root row before the child inserts. The generated models carry
+    # no foreign-key metadata, so the ORM cannot order the inserts itself at
+    # commit.
+    if root_saved:
+        repo._dao.flush()
+    repo._sync_children(item)
+
+
+def _save_children_and_raise_fact_event(repo: BaseRepository, item: Any) -> None:
+    """Write the child entities of a saved ``item``, then raise its fact event.
+
+    When either step raises, ``item`` is marked changed, so the next ``add``
+    raises the fact event.
     """
-    if not (item.element_type == DomainObjects.AGGREGATE and item.meta_.fact_events):
-        return None
+    try:
+        # The save of a child sets its timestamps, and the fact event holds them.
+        _save_children(repo, item, root_saved=True)
+        _raise_fact_event(repo, item)
+    except Exception:
+        # The root save cleared the changed flag. A provider without transactions
+        # keeps that save, so no rollback puts the flag back.
+        item.state_.mark_changed()
+        raise
 
+
+def _has_fact_events(item: Any) -> bool:
+    return bool(item.element_type == DomainObjects.AGGREGATE and item.meta_.fact_events)
+
+
+def _raise_fact_event(repo: BaseRepository, item: Any) -> None:
+    """Raise the fact event of ``item``, and record it so a rollback removes it."""
     payload = item.to_dict()
 
     payload.pop("state_", None)
@@ -508,7 +531,9 @@ def _raise_fact_event(item: Any) -> Any:
     fact_event = item._fact_event_cls.from_dict(payload, rebuild=True)
     item.raise_(fact_event)
     # ``raise_`` stores an enriched copy of the event.
-    return item._events[-1]
+    current_uow._state_undo.record_fact_event(
+        repo._provider.name, item, item._events[-1]
+    )
 
 
 def _has_pending_add_or_remove(entity: Any) -> bool:
