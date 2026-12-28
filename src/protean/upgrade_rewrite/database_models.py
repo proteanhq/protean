@@ -56,7 +56,8 @@ class _Site:
     places: list[Place] = field(default_factory=list)
     # The rewrite drops the option because the name is already the stored one.
     same: bool = False
-    # A value object field that no scanned element holds.
+    # The field of a value object that no scanned aggregate, entity or projection
+    # holds in a field of its own.
     unheld: bool = False
     # No concrete element stores the field.
     unstored: bool = False

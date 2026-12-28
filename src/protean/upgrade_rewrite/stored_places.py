@@ -303,7 +303,10 @@ class StoredPlaces:
 
 
 def _bound(ref: ClassRef, name: str) -> int:
-    """Count the statements in the body of ``ref`` that give ``name`` a type or a value."""
+    """Count the statements in the body of ``ref`` that bind ``name``.
+
+    An annotation with no value does not count.
+    """
     return sum(
         name in names
         and not (isinstance(statement, ast.AnnAssign) and statement.value is None)

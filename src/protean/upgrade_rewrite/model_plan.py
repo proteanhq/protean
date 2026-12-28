@@ -311,7 +311,11 @@ class ElementPlan:
             draft.model is not None and name in self.elements.attributes(draft.model)
         )
         if taken or (
-            not bound and any(_binds(node, name) for node in ast.walk(source.tree))
+            not bound
+            and any(
+                _binds(node, name) and not _imports_sqlalchemy(node, name)
+                for node in ast.walk(source.tree)
+            )
         ):
             raise _Left(f"the module binds `{name}` to something other than SQLAlchemy")
         self._check_import(holder, "sqlalchemy", name, before)
@@ -471,3 +475,10 @@ class ElementPlan:
 
     def _record(self, node: ast.AST, draft: Draft, text: str) -> None:
         self.written.setdefault(node, []).append((draft.name, text))
+
+
+def _imports_sqlalchemy(node: ast.AST, name: str) -> bool:
+    """Return whether ``node`` imports the ``sqlalchemy`` package as ``name``."""
+    return isinstance(node, ast.Import) and any(
+        alias.name == "sqlalchemy" and alias.asname == name for alias in node.names
+    )

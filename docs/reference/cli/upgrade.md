@@ -949,9 +949,10 @@ the rules in [Where each class gets its domain](#where-each-class-gets-its-domai
 
 When the module imports the `sqlalchemy` package at module level, outside every block
 such as `if` or `try`, the command uses the name from that import. A module with
-`import sqlalchemy` gets `name = sqlalchemy.Column("full_name")`. A module that imports
-the package nowhere gets `import sqlalchemy as sa`. A module that imports it only inside
-a block keeps the stored name on the field.
+`import sqlalchemy` gets `name = sqlalchemy.Column("full_name")`. A module whose only
+import of the package is in an `if`, `try` or other block at module level keeps the
+stored name on the field. In every other module, a rename for an SQL database adds
+`import sqlalchemy as sa`. An import inside a function does not count.
 
 A stored name needs the adapter. A table name or an SQL index moves without it. The
 command reads the `provider` of the element's `database` from the source. An
@@ -1061,8 +1062,8 @@ A database model of the element cannot take the text:
   name.
 - The module binds `DatabaseModel`, `Index` or the name it uses for SQLAlchemy, such as
   `sa`, to something else.
-- The module imports `DatabaseModel`, `Index` or `sa` inside a block such as `if` or
-  `try`, or below the place of the model.
+- The module imports `DatabaseModel`, `Index` or `sa` in a module-level block such as
+  `if` or `try`, or below the place of the model.
 - A renamed field has the name that the module uses for SQLAlchemy, such as `sa`. The
   field hides SQLAlchemy in the model.
 
@@ -1072,14 +1073,16 @@ The command also reports a database model or database class that this release
 reads differently. These are [behaviour findings](#output), and the source stays
 as it was:
 
-- A model with no `database_type` that declares `name = sa.Column("full_name")` or
-  `name = "full_name"`.
+- A model with no `database_type` that declares `name = sa.Column("full_name")`,
+  `name = mapped_column("full_name")` or `name = "full_name"`.
 - A `memory` or `elasticsearch` model that declares `name = "full_name"`. A second run
   also reports a model that the first run wrote. Keep a line that is meant as a
   rename.
 - A class that lists the 0.18 base class for database adapters as a base and sets no
   `database_model_class`. See
   [A database class names its model class](../migration/v0-19.md#a-database-class-names-its-model-class).
+
+The command does not list a rename on a model with `abstract=True`.
 
 ## Where each class gets its domain
 

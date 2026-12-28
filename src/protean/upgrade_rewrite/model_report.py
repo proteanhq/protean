@@ -32,6 +32,8 @@ _NO_FIELD = (
 _OPTION_LINE = " Write `{line}` in the class statement of `{model}` instead."
 # The options that a class statement of a database model takes.
 _OPTIONS = {"database_type", "part_of", "schema_name"}
+# The SQLAlchemy calls that can name the column of a model attribute.
+_COLUMN_CALLS = {"Column", "mapped_column"}
 _MISSING_CLASS = (
     "Set `database_model_class` on `{name}` to the model class of the adapter, such as "
     "`MemoryModel` for a class that delegates to `MemoryDatabase`."
@@ -39,7 +41,10 @@ _MISSING_CLASS = (
 
 
 def model_notes(module: ModuleContext) -> list[OldForm]:
-    """Return a behaviour note for each renaming attribute and incomplete database class."""
+    """Return a behaviour note for each model attribute or database class to review.
+
+    The attributes of an abstract model get no note.
+    """
     moves = module.project.moves
     if moves is None:
         return []
@@ -138,8 +143,8 @@ def _string(value: ast.expr | None) -> str | None:
 
 
 def _column_name(value: ast.expr | None) -> str | None:
-    """Return the literal name that a ``Column(...)`` call gives its column."""
-    if not isinstance(value, ast.Call) or last_name(value.func) != "Column":
+    """Return the literal name that a ``Column(...)`` or ``mapped_column(...)`` call gives its column."""
+    if not isinstance(value, ast.Call) or last_name(value.func) not in _COLUMN_CALLS:
         return None
     named = {keyword.arg: keyword.value for keyword in value.keywords}
     return _string(value.args[0] if value.args else named.get("name"))

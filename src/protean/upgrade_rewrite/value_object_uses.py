@@ -19,7 +19,7 @@ from protean.upgrade_rewrite.scope import (
 
 # The element kinds that a database stores.
 STORED_KINDS = {"Aggregate", "Entity", "Projection"}
-# An element stores a field of one of these types as one value.
+# A value object inside one of these types adds no stored name to the element.
 _ONE_VALUE = {
     "classvar",
     "dict",

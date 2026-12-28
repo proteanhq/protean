@@ -1074,6 +1074,14 @@ class TestModelNotes:
                 ),
             ),
             (
+                'nick = orm.mapped_column("untyped_nick"',
+                "MODEL_RENAME_NEEDS_DATABASE_TYPE",
+                (
+                    "`nick` renames a field, and a rename needs a database type. Set "
+                    "`database_type` on `UntypedModel`."
+                ),
+            ),
+            (
                 "email: str = ",
                 "MODEL_STRING_ATTRIBUTE_RENAMES",
                 (
@@ -1141,8 +1149,10 @@ class TestModelNotes:
             "MODEL_RENAME_NEEDS_DATABASE_TYPE",
             "MODEL_RENAME_NEEDS_DATABASE_TYPE",
             "MODEL_RENAME_NEEDS_DATABASE_TYPE",
+            "MODEL_RENAME_NEEDS_DATABASE_TYPE",
             "MODEL_STRING_ATTRIBUTE_RENAMES",
             "MODEL_STRING_ATTRIBUTE_RENAMES",
         ]
         assert "SupplierMemoryModel" in notes.after["shop.py"]
         assert "SupplierMemoryModel" not in notes.output
+        assert "shared_" not in notes.output

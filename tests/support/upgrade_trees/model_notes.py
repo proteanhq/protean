@@ -4,6 +4,7 @@ from protean import DatabaseModel, Domain
 from protean.adapters.database.memory import MemoryDatabase
 from protean.fields import String
 from protean.port.provider import BaseProvider
+from sqlalchemy import orm
 
 d = Domain()
 
@@ -13,13 +14,20 @@ class Customer:
     name = String()
     email = String()
     city = String()
+    nick = String()
 
 
 class UntypedModel(DatabaseModel, part_of=Customer):
     name = "untyped_name"
     email = sa.Column("untyped_email", sa.Text)
     city = sa.Column(sa.Text)
+    nick = orm.mapped_column("untyped_nick", sa.String)
     _private = "untyped_private"
+
+
+class SharedModel(DatabaseModel, abstract=True):
+    city = "shared_city"
+    nick = sa.Column("shared_nick", sa.Text)
 
 
 class CustomerMemoryModel(DatabaseModel, part_of=Customer, database_type="memory"):
