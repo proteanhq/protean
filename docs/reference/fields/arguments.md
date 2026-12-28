@@ -236,14 +236,14 @@ appears in only one aggregate. Protean raises `IncorrectUsageError` when you
 register an event-sourced aggregate with such a field. For a field on one of its
 entities, `domain.init()` raises the error.
 
-A field that can hold a dict cannot be unique. The column that Protean creates
-for a dict cannot enforce uniqueness by the dict's value on any SQL database.
-SQLite, for example, compares the stored JSON text, so it accepts a second dict
-with the same keys in another order.
-`domain.init()` raises `IncorrectUsageError` for `unique=True` on such a field
-of a concrete aggregate, entity or projection, and for an
-[`Index`](../domain-elements/indexes.md) with `unique=True` that names the field
-as a key. It raises the error on every database, the memory database included.
+A concrete aggregate, entity or projection cannot declare `unique=True` on a
+field that can hold a dict. `domain.init()` raises `IncorrectUsageError` for such
+a field, and for an [`Index`](../domain-elements/indexes.md) with `unique=True`
+that names one as a key. It raises the error on every database, the memory
+database included. The column that Protean creates for a dict cannot enforce
+uniqueness by the dict's value on any SQL database. SQLite, for example, compares
+the stored JSON text, so it accepts a second dict with the same keys in another
+order.
 
 Hold the keys that must be unique in a value object with required fields, and
 declare the value object field with `unique=True`:
