@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import override
 
+from protean.upgrade_rewrite.annotation_shapes import names_text
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses, is_false
 from protean.upgrade_rewrite.field_defaults import DefaultSorter
@@ -20,7 +21,6 @@ from protean.upgrade_rewrite.field_names import (
     bound_arguments,
     declared_name,
     error_messages_text,
-    quoted_expression,
     resolve_new,
 )
 from protean.upgrade_rewrite.field_roles import GENERATING, STORED
@@ -167,12 +167,18 @@ class _OldCall:
             states_false = name in _KEPT_WHEN_FALSE and _is_literal_false(value)
             if name in _REPLACED_OPTIONS or (is_false(value) and not states_false):
                 continue
-            text = self._option_text(name, value) if name in _TEXT_OPTIONS else None
+            text = self._option_text(name, value) if self._takes(name) else None
             if text is None:
                 refused.append(name)
             else:
                 kept.append(f"{name}={text}")
         return kept, refused
+
+    def _takes(self, name: str) -> bool:
+        """Return whether the new call takes the option ``name`` on this class."""
+        if name == "unique" and not _is_true(self.arguments.get("identifier")):
+            return not self.classes.refuses_unique(self.holder)
+        return name in _TEXT_OPTIONS
 
     def _option_text(self, name: str, value: ast.expr) -> str | None:
         """Return the new value of an option, or ``None`` for one the new call refuses."""
@@ -195,7 +201,7 @@ class _OldIdentifier(_OldCall):
         if kind is None or kind == "ValueObject":
             return None
         if not _stored(self.classes, self.holder, kind) and not (
-            self._unique_or_indexed()
+            kind == "Projection" and self._unique_or_indexed()
         ):
             return None
         if self.site.kind not in IDENTITY_FIELDS:
@@ -363,7 +369,7 @@ def _new_fix(
     classes: ProjectClasses, holder: ClassRef, statement: ast.AnnAssign
 ) -> str | None:
     module, call = holder.module, statement.value
-    if not isinstance(call, ast.Call) or not _is_text(statement.annotation):
+    if not isinstance(call, ast.Call):
         return None
     function = resolve_new(module, call.func)
     if function not in {"auto", "field"} or declared_name(statement) is None:
@@ -373,6 +379,7 @@ def _new_fix(
         arguments is None
         or not _is_true(arguments.get("identifier"))
         or _given(arguments, "max_length") is not None
+        or not names_text(classes, module, statement.annotation, statement)
     ):
         return None
     kind = classes.kind(holder)
@@ -420,11 +427,3 @@ def _is_true(expression: ast.expr | None) -> bool:
 
 def _is_literal_false(expression: ast.expr | None) -> bool:
     return isinstance(expression, ast.Constant) and expression.value is False
-
-
-def _is_text(annotation: ast.expr) -> bool:
-    """Return whether an annotation is ``str``, quoted or bare."""
-    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
-        parsed = quoted_expression(annotation.value)
-        return parsed is not None and _is_text(parsed)
-    return isinstance(annotation, ast.Name) and annotation.id == "str"

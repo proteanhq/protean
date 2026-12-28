@@ -42,6 +42,9 @@ _PLAIN_PACKAGES = {"builtins", "datetime", "decimal", "enum", "protean", "uuid"}
 # The arguments and functions of a shared type that fill a field.
 _FILLING_ARGUMENTS = {"default", "default_factory", "identifier"}
 _FILLING_FUNCTIONS = {"auto", "timestamp"}
+_ALIASES = (ast.TypeAlias, ast.Assign, ast.AnnAssign)
+# The names that a chain of aliases can pass through before the shape counts as unsettled.
+_LONGEST_CHAIN = 50
 
 
 @dataclass
@@ -185,6 +188,8 @@ class _Reading:
         module, node = binding.module, binding.node
         if module is None or node is None or node in self.seen:
             return Shape(settled=False)
+        if len(self.seen) > _LONGEST_CHAIN:
+            return Shape(settled=False)
         if isinstance(node, ast.ClassDef):
             return self._project_class(self.classes.ref(module, node))
         value = _alias_value(node)
@@ -200,6 +205,34 @@ class _Reading:
             return Shape(classes=[ref])
         scope = self.classes.elements(ref.module).scope
         return Shape(settled=is_enum(scope, ref.cls))
+
+
+def names_text(
+    classes: ProjectClasses, module: ModuleContext, annotation: ast.expr, at: ast.stmt
+) -> bool:
+    """Return whether ``annotation`` is ``str``, quoted, bare or through a plain alias."""
+    for _ in range(_LONGEST_CHAIN):
+        name = _unquoted(annotation)
+        if not isinstance(name, (ast.Name, ast.Attribute)):
+            return False
+        found = classes.fields.bindings(module, name, at)
+        if len(found) != 1:
+            return False
+        [binding] = found
+        if binding.external:
+            return binding.external == "builtins.str"
+        node = binding.node
+        if binding.module is None or not isinstance(node, _ALIASES) or not node.value:
+            return False
+        module, annotation, at = binding.module, node.value, node
+    return False
+
+
+def _unquoted(annotation: ast.expr) -> ast.expr | None:
+    """Return the expression inside a quoted annotation, and any other annotation as it is."""
+    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+        return quoted_expression(annotation.value)
+    return annotation
 
 
 def _alias_value(node: ast.AST) -> ast.expr | None:

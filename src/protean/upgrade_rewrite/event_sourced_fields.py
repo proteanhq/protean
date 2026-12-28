@@ -9,8 +9,7 @@ from pathlib import Path
 from protean.upgrade_rewrite.classes import ClassRef, is_false
 from protean.upgrade_rewrite.field_catalog import CatalogField, FieldCatalog, Role
 from protean.upgrade_rewrite.field_defaults import DefaultSorter
-from protean.upgrade_rewrite.field_values import FieldValue
-from protean.upgrade_rewrite.scope import FUNCTIONS
+from protean.upgrade_rewrite.scope import FUNCTIONS, class_bindings
 
 # The factories that Protean runs for a blank event-sourced aggregate.
 _RUN_FACTORIES = {"dict", "list", "set"}
@@ -60,8 +59,11 @@ def _unapplied(catalog: FieldCatalog, ref: ClassRef) -> Iterator[CatalogField]:
     for declared in catalog.fields(ref).values():
         names = {declared.name}
         if declared.role is Role.REFERENCE:
-            names.add(catalog.link(declared) or declared.name)
-        if names.isdisjoint(applied) and _starts_unset(declared):
+            link = catalog.link(declared)
+            if link is None:
+                continue
+            names.add(link)
+        if names.isdisjoint(applied) and _starts_unset(catalog, declared):
             yield declared
 
 
@@ -72,7 +74,7 @@ def _apply_methods(
     catalog: FieldCatalog, ref: ClassRef
 ) -> Iterator[ast.FunctionDef | ast.AsyncFunctionDef]:
     """Yield the methods of ``ref`` that Protean's ``apply`` decorates."""
-    for statement in ref.cls.body:
+    for statement, _ in class_bindings(ref.cls):
         if isinstance(statement, FUNCTIONS[:2]) and any(
             _is_apply(catalog, ref, decorator, statement)
             for decorator in statement.decorator_list
@@ -132,34 +134,40 @@ def _only_annotated(method: ast.AST, target: ast.Attribute) -> bool:
 # --- the value before the first event --------------------------------------------
 
 
-def _starts_unset(declared: CatalogField) -> bool:
-    """Return whether a blank aggregate holds ``None`` in a field that refuses ``None``."""
+def _starts_unset(catalog: FieldCatalog, declared: CatalogField) -> bool:
+    """Return whether a blank aggregate holds ``None`` in a field that refuses ``None``.
+
+    An old field with a filled list or dict for a default counts, because the rewrite
+    gives that default through a function.
+    """
     # A list of children starts empty, and ``HasOne`` accepts ``None`` when it is required.
     if declared.role is Role.CHILDREN or (declared.old and declared.role is Role.CHILD):
         return False
     if declared.old:
-        return _old_starts_unset(declared)
+        return _old_starts_unset(catalog, declared)
     shape = declared.shape
     if shape is None or not shape.settled:
         return False
     return not shape.accepts_none and _new_starts_unset(declared)
 
 
-def _old_starts_unset(declared: CatalogField) -> bool:
+def _old_starts_unset(catalog: FieldCatalog, declared: CatalogField) -> bool:
     value = declared.value
     assert value is not None
     arguments = declared.arguments
     written = len(value.call.args) + len(value.call.keywords)
     if len(arguments) != written or any(_on(arguments, o) for o in _TIME_OPTIONS):
         return False
-    if value.kind == "Auto" or _is_true(arguments.get("identifier")):
+    if _is_true(arguments.get("identifier")):
         return True
     factory = arguments.get("default_factory")
     if factory is not None and not is_false(factory):
         return not _run_factory(factory)
-    if "default" in arguments:
-        return _is_function(value, arguments["default"])
-    return _is_true(arguments.get("required"))
+    default = arguments.get("default")
+    generated = value.kind == "Auto"
+    if default is None or (generated and _is_none(default)):
+        return generated or _is_true(arguments.get("required"))
+    return _is_function(catalog, declared, default)
 
 
 def _new_starts_unset(declared: CatalogField) -> bool:
@@ -189,17 +197,46 @@ def _is_true(expression: ast.expr | None) -> bool:
     return isinstance(expression, ast.Constant) and expression.value is True
 
 
+def _is_none(expression: ast.expr) -> bool:
+    return isinstance(expression, ast.Constant) and expression.value is None
+
+
 def _run_factory(factory: ast.expr) -> bool:
     return isinstance(factory, ast.Name) and factory.id in _RUN_FACTORIES
 
 
-def _is_function(value: FieldValue, default: ast.expr) -> bool:
-    """Return whether an old ``default=`` is a function other than ``list``, ``set`` or ``dict``.
+def _is_function(
+    catalog: FieldCatalog, declared: CatalogField, default: ast.expr
+) -> bool:
+    """Return whether the new form gives ``default`` through a function that replay never runs.
 
     A default that the source does not settle gives ``False``.
     """
-    found = DefaultSorter(value.module).sort(default, None)
-    if found is None or not found[1] or _run_factory(default):
+    found = _sorted_default(declared, default)
+    if found is not None:
+        return found[1] and found[0] not in _RUN_FACTORIES
+    value = declared.value
+    assert value is not None
+    inside = value.module.source is declared.holder.module.source
+    at = declared.statement if inside else value.call
+    bindings = catalog.classes.fields.bindings(value.module, default, at)
+    return bool(bindings) and all(
+        isinstance(binding.node, (*FUNCTIONS[:2], ast.ClassDef)) for binding in bindings
+    )
+
+
+def _sorted_default(
+    declared: CatalogField, default: ast.expr
+) -> tuple[str, bool] | None:
+    """Return the text of an old default and whether it is a function, or ``None`` when unsettled."""
+    assert declared.value is not None
+    return DefaultSorter(declared.value.module).sort(default, None)
+
+
+def replays_until_rewritten(declared: CatalogField) -> bool:
+    """Return whether replay gives the old field a list, set or dict that the new form does not."""
+    default = declared.arguments.get("default") if declared.old else None
+    if default is None or isinstance(default, ast.Lambda):
         return False
-    # The sorter gives a list or a dict display a ``lambda`` of its own.
-    return isinstance(default, ast.Lambda) or not found[0].startswith("lambda")
+    found = _sorted_default(declared, default)
+    return found is not None and found[0].startswith("lambda")

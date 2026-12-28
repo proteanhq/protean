@@ -201,6 +201,12 @@ class ProjectClasses:
             origin = ".".join(module) if module and not level else None
         return origin.split(".")[0] if origin else None
 
+    def refuses_unique(self, ref: ClassRef) -> bool:
+        """Return whether a field of ``ref`` other than its identifier cannot set ``unique=True``."""
+        return self.kind(ref) == "ValueObject" or self.elements(
+            ref.module
+        ).event_sourced(ref.cls)
+
     def extends_only_protean(self, ref: ClassRef) -> bool:
         """Return whether each base of ``ref``, direct or not, is a Protean or a project class."""
         return all(

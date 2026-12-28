@@ -108,8 +108,7 @@ class OldForm:
     finding: UpgradeFinding
     left: bool
     behaviour: bool = False
-    # The finding describes source that no rewrite changes, so it also holds for a file
-    # that keeps its text.
+    # The finding stays in the report when the rewritten text of the file does not parse.
     unwritten: bool = False
 
     @property

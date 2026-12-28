@@ -308,7 +308,7 @@ def _add[T](index: dict[str, list[T]], name: str, value: T) -> None:
 
 
 def labels(fields: Iterable[CatalogField]) -> Iterator[CatalogField]:
-    """Yield the first of ``fields`` for each role and class name."""
+    """Yield the first of ``fields`` for each class name, lists of children apart from the rest."""
     seen = set()
     for each in fields:
         key = (each.role is Role.CHILDREN, each.label)

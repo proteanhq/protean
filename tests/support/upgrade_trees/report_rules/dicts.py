@@ -1,11 +1,14 @@
 from elsewhere import Invoice
-from models import Depot, Order
+from models import Address, Depot, Order, OrderItem
 
 payload = {"city": "Pune"}
 rows = [{"sku": "S1"}]
 
 Order(shipping_address={"city": "Pune"})  # DICT_FOR_OBJECT
 Order(shipping_address=payload)
+Order(shipping_address=Address(city="Pune"))
+Order(items=[OrderItem(sku="S1")])
+Order(items=({"sku": "S1"},))
 Order(shipping_address=dict(payload))  # DICT_FOR_OBJECT
 Order(shipping_address=payload or {"city": "Pune"})
 Order(shipping_address={"city": "Pune"} if rows else None)

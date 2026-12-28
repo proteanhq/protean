@@ -16,7 +16,7 @@ from typing import override
 from protean.upgrade_rewrite import findings as codes
 from protean.upgrade_rewrite.associations import Declaration, Links, read_of
 from protean.upgrade_rewrite.class_form import ModuleContext, _exported
-from protean.upgrade_rewrite.classes import ClassRef, is_false
+from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses, is_false
 from protean.upgrade_rewrite.custom_fields import (
     PLAIN_WRAPPERS,
     PYDANTIC_MODULES,
@@ -261,14 +261,15 @@ class _Rewriter:
         """Return the new statement of ``site``, or the reason its own module gives to leave it."""
         if site.kind == "Custom" and site.target is None:
             return _Result(reason=outside_field_reason())
+        if _database_assigned(site):
+            reason = _increment_fix(self.links.classes, self.module, site)
+            return _Result(reason=reason, code=codes.INCREMENT_REMOVED)
         if site.several:
             return _Result(reason=_several_calls_reason())
         if site.cls is None or site.target is None:
             return _Result(reason=_shared_type_reason(site.kind))
         if conditional_import(self.module, site.call.func):
             return _Result(reason=_conditional_import_reason())
-        if _database_assigned(site):
-            return _Result(reason=_increment_fix(site), code=codes.INCREMENT_REMOVED)
         result = self._new_statement(site, site.cls)
         if result.reason is not None:
             fix = length_fix(self.links.classes, self.module, site)
@@ -707,13 +708,12 @@ class _Statement:
         """Return why a text field with no length must stay, if a stored key needs one."""
         assert self.site.cls is not None
         if self.identifier:
-            element = self.elements.kind(self.site.cls)
-            required = element is None or element in STORED
+            if (self.elements.kind(self.site.cls) or "Aggregate") not in STORED:
+                return None
             fix = "Left unchanged: add `field(identifier=True, max_length=...)` and choose the length."
-        else:
-            required = False
+        elif self._unique_or_indexed():
             fix = "Left unchanged: add `field(max_length=..., unique=True)` and choose the length."
-        if not required and not self._unique_or_indexed():
+        else:
             return None
         if self.kind == "String":
             fix += " The stored column holds 255 characters on the old form."
@@ -1729,16 +1729,21 @@ def _database_assigned(site: FieldCall) -> bool:
     )
 
 
-def _increment_fix(site: FieldCall) -> str:
+def _increment_fix(
+    classes: ProjectClasses, module: ModuleContext, site: FieldCall
+) -> str:
     """Return the fix for a field whose value the database assigned."""
     flag = (bound_arguments(site.kind, site.call) or {}).get("identifier")
-    identifier = flag is not None and not is_false(flag)
-    form = (
-        "field(identifier=True, default_factory=...)"
-        if identifier
-        else "field(default_factory=..., unique=True)"
-    )
-    return f"Left unchanged: the new form has no `increment`, because no database assigns a field's value. Write `{form}` by hand, with a function that returns the next number. The `increment` entry of the migration guide gives the DDL step for each database. {guide('autoincrementtrue-is-removed')}"
+    if flag is not None and not is_false(flag):
+        form = "field(identifier=True, default_factory=...)"
+    elif site.owner is not None and classes.refuses_unique(
+        ClassRef(module, site.owner)
+    ):
+        form = "field(default_factory=...)"
+    else:
+        form = "field(default_factory=..., unique=True)"
+    place = "by hand" if site.owner else "on each class that declares the field"
+    return f"Left unchanged: the new form has no `increment`, because no database assigns a field's value. Write `{form}` {place}, with a function that returns the next number. The `increment` entry of the migration guide gives the DDL step for each database. {guide('autoincrementtrue-is-removed')}"
 
 
 def _shared_type_reason(kind: str) -> str:

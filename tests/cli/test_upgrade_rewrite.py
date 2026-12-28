@@ -1403,6 +1403,26 @@ class TestReadiness:
         else:
             assert "1 old form(s) found" in result.stdout
 
+    @pytest.mark.parametrize("rewritable", [False, True])
+    def test_the_note_names_the_forms_left_to_the_author(self, tmp_path, rewritable):
+        decorated = "@domain.aggregate\nclass Late:\n    name: str\n"
+        text = (
+            "from protean import Aggregate, Domain\n"
+            'domain = Domain(name="Shop")\n'
+            "class Order(Aggregate):\n    name: str\n"
+            'Order({"name": "x"})\n'
+        )
+        (tmp_path / "shop.py").write_text(text + (decorated if rewritable else ""))
+
+        result = _upgrade("--check", tmp_path, "-d", "missing/domain.py:domain")
+
+        assert result.exit_code == 1
+        by_hand = "you change each form that the fix leaves to you."
+        rewrite = f"`protean upgrade {tmp_path}` rewrites the old forms and "
+        assert result.stderr.splitlines()[-1] == (
+            f"The domain can load once {rewrite if rewritable else ''}{by_hand}"
+        )
+
 
 class TestModes:
     @pytest.mark.parametrize(

@@ -318,7 +318,10 @@ class TestUpgradeCheckExitCodes:
         # CI forces color, and the help panel wraps at the terminal width.
         plain = re.sub(r"\x1b\[[0-9;]*m|[\u2500-\u257f]", " ", result.stdout)
         text = " ".join(plain.split())
-        assert "0: nothing left to change, or info findings only" in text
+        assert (
+            "0: nothing left to change, or only behaviour findings and info findings"
+            in text
+        )
         assert (
             "1: an old form, a form left unchanged, a file that does not read or "
             "parse, a warning readiness finding"

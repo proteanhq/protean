@@ -226,9 +226,47 @@ class TestOldForm:
         text = element("x = String(identifier=True)", base)
         assert (CODE in last_line(tmp_path, text)) is reported
 
-    def test_a_unique_identifier_of_a_command(self, tmp_path):
-        text = element("x = String(identifier=True, unique=True)", "Command")
-        fix(last_line(tmp_path, text))
+    @pytest.mark.parametrize("kind", ["String", "Text", "Identifier"])
+    @pytest.mark.parametrize("base", ["Command", "Event"])
+    def test_a_unique_identifier_of_a_message_is_rewritten(self, tmp_path, base, kind):
+        text = element(f"x = {kind}(identifier=True, unique=True)", base)
+        root = write(tmp_path, text)
+        assert CODE not in findings(root)[len(text.splitlines())]
+        assert upgrade(root).exit_code == 0
+        written = (root / "shop.py").read_text()
+        assert "x: str = field(identifier=True, unique=True)" in written
+
+    def test_a_message_identifier_left_for_another_reason(self, tmp_path):
+        statement = "x = String(identifier=True, unique=True, default=unknown)"
+        assert set(last_line(tmp_path, element(statement, "Command"))) == {OLD}
+
+    def test_a_unique_identifier_of_a_cached_projection(self, tmp_path):
+        text = element(
+            "x = String(identifier=True, unique=True)", "Projection, cache='default'"
+        )
+        call = "field(identifier=True, max_length=..., unique=True)"
+        assert f"`{call}`" in fix(last_line(tmp_path, text))
+
+    @pytest.mark.parametrize(
+        "bases, unique",
+        [
+            ("Aggregate", True),
+            ("Aggregate, event_sourced=False", True),
+            ("Aggregate, event_sourced=True", False),
+            ("Aggregate, is_event_sourced=True", False),
+            ("Entity, part_of=Ledger", False),
+            ("Entity, part_of='Order'", True),
+            ("ValueObject", False),
+        ],
+    )
+    def test_a_class_that_refuses_unique(self, tmp_path, bases, unique):
+        ledger = "class Ledger(Aggregate, event_sourced=True): ...\n"
+        text = element("x = Identifier(unique=True)", bases)
+        text = text.replace("class Thing", f"{ledger}class Thing")
+        found = fix(last_line(tmp_path, text))
+        call = f"field(max_length=...{', unique=True' if unique else ''})"
+        assert f"`{call}`" in found
+        assert ("The new call leaves out `unique`" in found) is not unique
 
     def test_the_kind_of_a_base_in_another_module(self, tmp_path):
         text = f"{HEAD}from base import Base\nclass A(Base):\n    x = String(identifier=True)\n"
@@ -292,6 +330,10 @@ class TestSettings:
             (
                 "x = Auto(identifier=True, identity_strategy='function', identity_function=next_id)",
                 "field(identifier=True, max_length=..., default_factory=next_id)",
+            ),
+            (
+                "x = Identifier(identifier=True, default='7')",
+                "field(identifier=True, max_length=...)",
             ),
             (
                 "x = Auto(identifier=True, init=False)",
@@ -369,10 +411,43 @@ class TestNewForm:
             "x: str = auto()",
             "x: str = make(identifier=True)",
             "x: str",
+            "x: unknown = field(identifier=True)",
+            "x: Missing = field(identifier=True)",
+            "x: Size = field(identifier=True)",
+            "x: 'not a type' = field(identifier=True)",
         ],
     )
     def test_not_reported(self, tmp_path, statement):
         assert last_line(tmp_path, element(statement), domain=FUNCTION) == {}
+
+    @pytest.mark.parametrize(
+        "alias, reported",
+        [
+            ("type OrderId = str", True),
+            ("OrderId = str", True),
+            ("OrderId = 'str'", True),
+            ("type Text_ = str\ntype OrderId = Text_", True),
+            ("from ids import OrderId", True),
+            ("type OrderId = int", False),
+            ("type OrderId = OrderId", False),
+            ("type OrderId = Annotated[str, field(max_length=9)]", False),
+            ("OrderId: TypeAlias", False),
+            ("OrderId = str\nOrderId = int", False),
+        ],
+    )
+    def test_an_alias_of_text(self, tmp_path, alias, reported):
+        text = element("x: OrderId = field(identifier=True)")
+        text = text.replace("class Thing", f"{alias}\n\n\nclass Thing")
+        root = write(tmp_path, text)
+        (root / "ids.py").write_text("type OrderId = str\n")
+        found = findings(root / "shop.py").get(len(text.splitlines()), {})
+        assert (CODE in found) is reported
+
+    def test_a_long_chain_of_aliases_does_not_stop_the_scan(self, tmp_path):
+        chain = "\n".join(f"type Id{n} = Id{n - 1}" for n in range(1, 300))
+        text = element("x: Id299 = field(identifier=True)")
+        text = text.replace("class Thing", f"type Id0 = str\n{chain}\nclass Thing")
+        assert last_line(tmp_path, text) == {}
 
     def test_the_generated_uuid_needs_no_length(self, tmp_path):
         assert last_line(tmp_path, element("x: str = auto(identifier=True)")) == {}

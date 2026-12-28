@@ -517,8 +517,9 @@ gets `pass`.
 
 The parent's field and the child's lines change together. When the command cannot
 rewrite one of them, it leaves them all. The finding at a line that stops the
-rewrite gives the reason, and the other findings name each such line. A field in the
-new form has no finding of its own, so the other findings also give its reason.
+rewrite gives the reason, and the other findings name each such line. When the line
+that stops the rewrite is a field in the new form, the other findings also give its
+reason.
 
 When the new form of another child field would declare the link's name, the command
 leaves that field too while the parent's field stays.
@@ -898,26 +899,33 @@ it was:
 
 ## Old forms the command only reports
 
-The fix of each form here needs a choice or a value from you, so the command leaves
-the source as it was.
+The fix of each form here needs a choice or a value from you, so the command never
+writes it. The command can still rewrite an old field that
+`EVENT_SOURCED_FIELD_NOT_APPLIED` lists, and a later run lists the new field again.
 
 | Code | What it reports | Fix | Migration guide |
 |------|-----------------|-----|-----------------|
-| `INCREMENT_REMOVED` | A field declared with `Auto(increment=True)` | Write `field(default_factory=..., unique=True)` with a function that returns the next number. Then change the column. | [`Auto(increment=True)` is removed](../migration/v0-19.md#autoincrementtrue-is-removed) |
+| `INCREMENT_REMOVED` | Each `Auto(increment=True)` call | Write `field(default_factory=..., unique=True)` with a function that returns the next number. For an identifier, write `field(identifier=True, default_factory=...)`. Leave out `unique=True` on a value object, an event-sourced aggregate and its entities. The guide says which existing tables need a step. | [`Auto(increment=True)` is removed](../migration/v0-19.md#autoincrementtrue-is-removed) |
 | `IDENTIFIER_NEEDS_MAX_LENGTH` | A [`str` identifier with no length](#identifiers-that-need-a-length) | Choose the length and write the call that the finding names, such as `field(identifier=True, max_length=...)`. | [A key `str` field needs a `max_length`](../migration/v0-19.md#a-key-str-field-needs-a-max_length) |
 | `DEFAULTS_HOOK_REMOVED` | A `defaults` method on an aggregate, an entity, a value object or a projection | Write a class method that computes the value and passes it to the constructor. | [`defaults` removed](../migration/v0-19.md#defaults-removed) |
 | `POSITIONAL_CONSTRUCTION` | A positional argument to an aggregate, an entity, a value object, a command, an event, a query, a projection or a process manager, as in `Order({"name": "x"})`, `Order(data)` or `Order(*args)` | Pass keyword arguments, as in `Order(name="x")` or `Order(**data)`. | [Construction takes keyword arguments only](../migration/v0-19.md#construction-takes-keyword-arguments-only) |
 | `FLATTENED_VALUE_OBJECT_NAME` | A keyword or an attribute that names a value object's field on its owner, as in `Order(shipping_address_city="Pune")` or `order.shipping_address_city` | Pass `shipping_address=Address(...)`, and read `order.shipping_address.city`. | [A value object field takes only a value object](../migration/v0-19.md#a-value-object-field-takes-only-a-value-object) |
 | `DICT_FOR_OBJECT` | A dictionary, or a list of dictionaries, for a field that holds one value object, one child entity or a list of child entities, as in `Order(items=[{"sku": "S1"}])` | Build the object, as in `Order(items=[OrderItem(sku="S1")])`. | [A constructor refuses a dict where an object is expected](../migration/v0-19.md#a-constructor-refuses-a-dict-where-an-object-is-expected) |
-| `STORED_NAME_QUERY_KEY` | A query key that is a flattened name or a `referenced_as` name, as in `filter(shipping_address_city="Pune")` | Query by the domain name, as in `filter(shipping_address__city="Pune")`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
+| `STORED_NAME_QUERY_KEY` | A query key that is a [flattened name](#which-names-the-rules-read), or the `referenced_as` name of a field on an element other than a value object, as in `filter(shipping_address_city="Pune")` | Query by the domain name, as in `filter(shipping_address__city="Pune")`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
 | `ASSOCIATION_NAME_QUERY_KEY` | A query key that names a `Reference` field, as in `filter(order=order)` | Query by the link, as in `filter(order_id=order.id)`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
 | `EVENT_SOURCED_FIELD_NOT_APPLIED` | A declared field of an event-sourced aggregate that holds `None` during replay and refuses `None`, such as `owner: str` or a child entity `head: OrderItem`, when no `@apply` method assigns it | Carry the field on the creation event, and assign it in the `@apply` method of that event. | [Carry the field on the creation event](../migration/v0-19.md#carry-the-field-on-the-creation-event) |
 
 `EVENT_SOURCED_FIELD_NOT_APPLIED` covers a required field, an identifier, an `auto`
-field, and a field with a factory other than `list`, `set` or `dict`. The rule leaves out
-these fields:
+field, and a field with a factory other than `list`, `set` or `dict`. It also covers an
+old field with a filled list, set or dictionary as its default, as in
+`List(default=["red"])`. The rewrite turns that default into a factory, which Protean does
+not run during replay. The rule leaves out these fields:
 
-- a required field with a constant default
+- a field with a constant default that is not the identifier
+- an old field whose `default=` the command cannot sort as a value or a function, such as
+  a name imported from another package
+- a `Reference` whose link name the command cannot tell, such as one to a class from
+  another package with no `referenced_as`
 - a time field that Protean sets from events
 - the `id` that Protean adds to an aggregate with no declared identifier
 - a list of child entities, which starts empty
@@ -936,15 +944,16 @@ field function declares as one of these:
 
 - the identifier of an aggregate, an entity, or a projection with no `cache`
   option
-- a `String` or `Text` identifier of a command, an event or another element except a
-  value object, when it has `unique=True` or is a key column of an `Index`
-- an `Auto` or `Identifier` identifier of such an element, under the same condition, when
-  the command cannot rewrite its call
+- the identifier of a projection with a `cache` option, when it has `unique=True` or is a
+  key column of an `Index`
 - an `Identifier()` without `identifier=True` that has `unique=True` or is a key column
   of an `Index`
 
-An old `Auto` or `Identifier` field with `identifier=True` gets no finding in each of
-these cases:
+An event-sourced aggregate, its entities and a value object refuse `unique=True` on a
+field that is not the identifier. The fix for such a field leaves the option out.
+
+An old `Auto` or `Identifier` field with `identifier=True` gets no
+`IDENTIFIER_NEEDS_MAX_LENGTH` finding in each of these cases:
 
 - The field takes a generated value on the `uuid` strategy.
 - The identity type of the field is `integer` or `uuid`.
@@ -957,7 +966,8 @@ projection with no `cache` option. It reports two declarations with no `max_leng
 - `auto(identifier=True)` on a field annotated `str`, when the domain sets the
   `function` identity strategy
 
-It does not read a call inside `Annotated[str, ...]`.
+The rule follows an alias such as `type OrderId = str`. It does not read a call inside
+`Annotated[str, ...]`.
 
 ### Which names the rules read
 
@@ -973,6 +983,9 @@ a field other than a `Reference`. An assignment of a dictionary to an attribute,
 declares a field of that name as a dictionary or as a collection of values other than
 child entities. In the second, the command cannot read the type of a field of that name.
 
+The query rules do not read the `referenced_as` name of a `ValueObject`, `HasOne`,
+`HasMany` or `Reference` field.
+
 The flattened name of `city` in a field `shipping_address` is `shipping_address_city`, or
 the `referenced_as` name of `city` when it has one.
 
@@ -983,6 +996,10 @@ The rules do not report these sites:
 
 - a list of dictionaries for a field that holds a list of value objects, such as
   `list[Address]`
+- a tuple of dictionaries, as in `Order(items=({"sku": "S1"},))`
+- a dictionary passed to a method, as in `order.add_items({"sku": "S1"})` or
+  `order.items.append({"sku": "S1"})`
+- a dictionary in a tuple assignment, as in `order.name, order.address = "x", {}`
 - a name in another call, such as `update_all(address_city="Pune")`,
   `claim(address_city="Pune")` or `F("address_city")`
 - a dictionary held in a variable, as in `Order(shipping_address=payload)`
@@ -995,15 +1012,16 @@ An aggregate can also set a field through a method that its `@apply` method call
 The rule does not follow that call, so it reports the field.
 
 The source does not show the class of the object in `response.status_code` or the
-table in `select(orders).order_by("full_name")`. The rules compare the name alone, and
-leave out a name that is correct on some element:
+table in `select(orders).order_by("full_name")`. The rules compare the name alone. A name
+that some element uses for its own field, property, method or link gives no finding. Any
+other name follows these rules:
 
-- They report an attribute when an element has a flattened name with the same text. They
-  skip a method call such as `response.status_code()` and a name read from an imported
-  module. One example of a reported line is `status_code` on an HTTP response, in a
-  project with a value object field `status` that has a field `code`.
-- They report a query key when an element has a flattened name or a `referenced_as` name
-  with the same text.
+- An attribute gets a finding when it has the text of a flattened name. A method call such
+  as `response.status_code()` and a name read from an imported module get none. One
+  example of a reported line is `status_code` on an HTTP response, in a project with a
+  value object field `status` that has a field `code`.
+- A query key gets a finding when it has the text of a flattened name or of a
+  `referenced_as` name that `STORED_NAME_QUERY_KEY` covers.
 
 The command has no option that hides one of these findings.
 
@@ -1079,7 +1097,8 @@ When the domain given with `--domain` fails to load, to initialize or to run
 its checks and the tree holds an old form or a file that does not read or
 parse, the command prints those lines and a note on stderr, and exits `1`. An
 old form, or a file Python cannot read or parse, can be the reason the domain
-fails to load.
+fails to load. The note says whether the command rewrites the old forms or leaves them to
+you.
 
 | Code | Title |
 |------|-------|
@@ -1123,7 +1142,7 @@ fails to load.
 
 | Exit code | Meaning |
 |-----------|---------|
-| `0` | Nothing left to change: no old form, no form left unchanged, and only advisory (`info`) readiness findings. |
+| `0` | Nothing left to change: no old form, no form left unchanged, and only behaviour findings and advisory (`info`) readiness findings. |
 | `1` | An old form under `--check`, a form the rewrite left unchanged, a `SYNTAX_ERROR` or `UNREADABLE_PATH` line, or a `warning` readiness finding, including `CHECK_FAILED`. |
 | `2` | A usage or environment error: a missing path, a path that is neither a folder nor a `.py` file, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form and every file reads and parses. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
 

@@ -32,10 +32,12 @@ class Line(Entity, part_of="Ledger"):
 class Old(Aggregate, event_sourced=True):
     name = String(required=True)
     owner = String(required=True)  # EVENT_SOURCED_FIELD_NOT_APPLIED
-    nickname = String()
+    alias = String()
+    nickname = String(required=True)  # EVENT_SOURCED_FIELD_NOT_APPLIED
     status = String(required=True, default="open")
     label = String(default=lambda: "x")  # EVENT_SOURCED_FIELD_NOT_APPLIED
-    colours = List(default=["red"])
+    colours = List(default=["red"])  # EVENT_SOURCED_FIELD_NOT_APPLIED
+    shades = List(default=[])
     tags = List()
     codes = List(required=True)  # EVENT_SOURCED_FIELD_NOT_APPLIED
     serial = Auto()  # EVENT_SOURCED_FIELD_NOT_APPLIED

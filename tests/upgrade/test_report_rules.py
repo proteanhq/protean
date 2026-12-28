@@ -98,16 +98,22 @@ def marked(module: str) -> set[tuple[int, str]]:
     return {(number, mark[1]) for number, mark in marks if mark}
 
 
-def fixes(target: Path, module: str) -> dict[str, str]:
-    """Return the fix at each line of ``module``, by the text of the line without its mark."""
-    lines = (target / module).read_text().splitlines()
+def fixes(target: Path, module: str) -> dict[int, str]:
+    """Return the fix at each line number of ``module``, and refuse a line with two findings."""
     result = {}
     for entry in check(target):
         name, line = place(entry)
         if name == module:
-            text = MARK.sub("", lines[line - 1]).strip()
-            result[text] = entry["remediation"]
+            assert line not in result
+            result[line] = entry["remediation"]
     return result
+
+
+def fix_of(target: Path, module: str, text: str) -> str:
+    """Return the fix at the only line of ``module`` that reads ``text`` without its mark."""
+    lines = (target / module).read_text().splitlines()
+    [number] = [n for n, x in enumerate(lines, 1) if MARK.sub("", x).strip() == text]
+    return fixes(target, module)[number]
 
 
 def one(target: Path) -> dict:
@@ -317,20 +323,118 @@ class TestFixes:
             ('Order("x")', "Order(name=...)"),
             ('Order(["x"])', "Order(name=...)"),
             ("Order(data or extra)", "Order(**(data or extra))"),
+            ('Customer({"name": "x"})', 'Customer(name="x")'),
+            ("Customer(data)", "Customer(**data)"),
+            ("Customer(*args)", "Customer(name=...)"),
+            ('Address({"city": "x"})', 'Address(city="x")'),
+            ("Address(data)", "Address(**data)"),
+            ('PlaceOrder({"address": None})', "PlaceOrder(address=None)"),
+            ("PlaceOrder(data)", "PlaceOrder(**data)"),
+            ("PlaceOrder(*args)", "PlaceOrder(address=...)"),
+            ('OrderPlaced({"code": "x"})', 'OrderPlaced(code="x")'),
+            ("OrderPlaced(data)", "OrderPlaced(**data)"),
+            ("OrderPlaced(*args)", "OrderPlaced(code=...)"),
+            ('FindOrder({"code": "x"})', 'FindOrder(code="x")'),
+            ("FindOrder(data)", "FindOrder(**data)"),
+            ("FindOrder(*args)", "FindOrder(code=...)"),
+            ('OrderList({"code": "x"})', 'OrderList(code="x")'),
+            ("OrderList(data)", "OrderList(**data)"),
+            ("OrderList(*args)", "OrderList(code=...)"),
+            ('Fulfilment({"code": "x"})', 'Fulfilment(code="x")'),
             ("Fulfilment(data)", "Fulfilment(**data)"),
+            ("Fulfilment(*args)", "Fulfilment(code=...)"),
+            (
+                'Order({"shipping_address": {"city": "Pune"}})',
+                'Order(shipping_address=Address(city="Pune"))',
+            ),
         ],
     )
     def test_positional(self, tmp_path, line, call):
-        fix = fixes(copy(tmp_path, "models.py", "positional.py"), "positional.py")[line]
+        fix = fix_of(
+            copy(tmp_path, "models.py", "positional.py"), "positional.py", line
+        )
         assert f"`{call}`" in fix
         assert "keyword arguments" in fix
         assert fix.endswith(f"{GUIDE}construction-takes-keyword-arguments-only")
 
     def test_a_dict_beside_a_keyword_can_repeat_it(self, tmp_path):
-        found = fixes(copy(tmp_path, "models.py", "positional.py"), "positional.py")
+        root = copy(tmp_path, "models.py", "positional.py")
         repeat = "Remove each key of the dict that the call also passes by keyword."
-        assert repeat in found['Purchase(data, name="y")']
-        assert repeat not in found["Order(data)"]
+        assert repeat in fix_of(root, "positional.py", 'Purchase(data, name="y")')
+        assert repeat not in fix_of(root, "positional.py", "Order(data)")
+
+    @pytest.mark.parametrize(
+        "arguments, call",
+        [
+            ('{"address_city": "x"}', 'Order(address=Address(city="x"))'),
+            (
+                '{"address_city": "x", "address_zip": 1, "name": "y"}',
+                'Order(address=Address(city="x", zip=1), name="y")',
+            ),
+            (
+                '{"address_city": "x", "address": None}',
+                "Order(address=...)",
+            ),
+            ('{"town": "x"}', "Order(address=...)"),
+            (
+                '{"items": [first, {"sku": 2}]}',
+                "Order(items=[first, OrderItem(sku=2)])",
+            ),
+            (
+                '{"name": "y"}, address={"city": "x"}',
+                'Order(name="y", address=Address(city="x"))',
+            ),
+            ('{"class": 1}', 'Order(**{"class": 1})'),
+            ("{1: 2}", "Order(address=...)"),
+            ('{"name": "a", "name": "b"}', 'Order(name="b")'),
+            ('{"name": "a"}, **more', 'Order(name="a", **more)'),
+            ("await load()", "Order(**(await load()))"),
+        ],
+    )
+    def test_the_keywords_are_ones_that_protean_takes(self, tmp_path, arguments, call):
+        root = write(
+            tmp_path,
+            shop=models(
+                "class Place(ValueObject):",
+                "    city: str | None = None",
+                "    zip: int | None = None",
+                "    area = String(referenced_as='town')",
+                "    region = String(referenced_as='town')",
+                "class Order(Aggregate):",
+                "    address: Place | None = None",
+                "    name: str | None = None",
+                "    items: list[OrderItem] = field(default_factory=list)",
+                "async def build():",
+                f"    Order({arguments})",
+                fields="String, field",
+            )
+            .replace("class Address(ValueObject):\n    city: str | None = None\n", "")
+            .replace("Place", "Address"),
+        )
+        [fix] = [
+            entry["remediation"]
+            for entry in check(root)
+            if entry["code"] == "POSITIONAL_CONSTRUCTION"
+        ]
+        assert f"`{call}`" in fix
+        repeats = "Remove each keyword that the unpacked dict also holds." in fix
+        assert repeats is ("**more" in arguments)
+
+    @pytest.mark.parametrize(
+        "holder, text",
+        [
+            ("(await repo.get(1))", "(await repo.get(1)).address.city"),
+            ("(a or b)", "(a or b).address.city"),
+            ("rows[0]", "rows[0].address.city"),
+            ("repo.get(1)", "repo.get(1).address.city"),
+        ],
+    )
+    def test_an_attribute_keeps_the_parentheses_of_its_object(
+        self, tmp_path, holder, text
+    ):
+        lines = "async def show(repo, a, b, rows):", f"    {holder}.address_city"
+        root = write(tmp_path, shop=models(*TestCounts.ORDER, *lines))
+        assert f"use `{text}`." in one(root)["remediation"]
 
     @pytest.mark.parametrize(
         "line, text",
@@ -352,14 +456,13 @@ class TestFixes:
         ],
     )
     def test_flattened(self, tmp_path, line, text):
-        fix = fixes(copy(tmp_path, "models.py", "flattened.py"), "flattened.py")[line]
+        fix = fix_of(copy(tmp_path, "models.py", "flattened.py"), "flattened.py", line)
         assert text in fix
         assert fix.endswith(f"{GUIDE}a-value-object-field-takes-only-a-value-object")
 
     def test_a_name_of_several_fields_lists_each(self, tmp_path):
-        fix = fixes(copy(tmp_path, "models.py", "flattened.py"), "flattened.py")[
-            "print(order.town)"
-        ]
+        root = copy(tmp_path, "models.py", "flattened.py")
+        fix = fix_of(root, "flattened.py", "print(order.town)")
         assert "`order.shipping_address.area` or `order.location.area` or" in fix
         assert "`order.address.area`" in fix
 
@@ -375,14 +478,14 @@ class TestFixes:
             ('Order(items=[{"sku": "S1"}])', 'items=[OrderItem(sku="S1")]'),
             (
                 'Order(items=[rows[0], {"sku": "S1"}])',
-                'items=[OrderItem(sku="S1"), ...]',
+                'items=[rows[0], OrderItem(sku="S1")]',
             ),
             ('order.shipping_address = {"city": "Pune"}', 'Address(city="Pune")'),
             ('order.items = [{"sku": "S1"}]', '[OrderItem(sku="S1")]'),
         ],
     )
     def test_dict(self, tmp_path, line, text):
-        fix = fixes(copy(tmp_path, "models.py", "dicts.py"), "dicts.py")[line]
+        fix = fix_of(copy(tmp_path, "models.py", "dicts.py"), "dicts.py", line)
         assert f"`{text}`" in fix
         assert fix.endswith(
             f"{GUIDE}a-constructor-refuses-a-dict-where-an-object-is-expected"
@@ -394,6 +497,7 @@ class TestFixes:
             ('dict(city="Pune")', 'Address(city="Pune")'),
             ('{"a city": "Pune"}', "Address(...)"),
             ("{**payload}", "Address(...)"),
+            ('[{"city": "Pune"}]', 'Address(city="Pune")'),
             ('{\n    "city": "Pune",\n}', 'Address(city="Pune")'),
         ],
     )
@@ -427,48 +531,93 @@ class TestFixes:
         ],
     )
     def test_query_key(self, tmp_path, line, key):
-        fix = fixes(copy(tmp_path, "models.py", "queries.py"), "queries.py")[line]
+        fix = fix_of(copy(tmp_path, "models.py", "queries.py"), "queries.py", line)
         assert f": `{key}`." in fix
         assert fix.endswith(f"{GUIDE}queries-and-indexes-take-domain-names")
 
     def test_increment(self, tmp_path):
-        found = fixes(copy(tmp_path, "increments.py"), "increments.py")
-        assert (
-            "`field(default_factory=..., unique=True)`"
-            in (found["number = A(increment=True)"])
-        )
-        assert (
-            "`field(identifier=True, default_factory=...)`"
-            in (found["key = A(identifier=True, increment=True)"])
-        )
-        for fix in found.values():
+        root = copy(tmp_path, "increments.py")
+        unique = "`field(default_factory=..., unique=True)`"
+        for text, form in [
+            ("number = A(increment=True)", unique),
+            (
+                "key = A(identifier=True, increment=True)",
+                "`field(identifier=True, default_factory=...)`",
+            ),
+            ("NUMBER = A(increment=True)", f"{unique} on each class"),
+            ("nested = A(increment=True)", unique),
+            ("ledger_number = A(increment=True)", "`field(default_factory=...)`"),
+            ("line_number = A(increment=True)", "`field(default_factory=...)`"),
+            ("part = A(increment=True)", "`field(default_factory=...)`"),
+        ]:
+            assert form in fix_of(root, "increments.py", text)
+        for fix in fixes(root, "increments.py").values():
             assert "`increment` entry of the migration guide" in fix
             assert fix.endswith(f"{GUIDE}autoincrementtrue-is-removed")
 
     def test_an_increment_line_is_listed_once(self, tmp_path):
         root = copy(tmp_path, "increments.py")
         result = upgrade("--check", root, "--format", "json")
-        listed = [(place(e)[1], e["code"]) for e in json.loads(result.stdout)]
-        assert listed == sorted(marked("increments.py"))
+        listed = [
+            (place(e)[1], e["code"])
+            for e in json.loads(result.stdout)
+            if e["code"] in {"INCREMENT_REMOVED", "OLD_FIELD_FUNCTION"}
+        ]
+        marks = sorted(marked("increments.py"))
+        # The last line holds a ``String`` call too.
+        assert listed == [*marks, (marks[-1][0], "OLD_FIELD_FUNCTION")]
 
     def test_defaults(self, tmp_path):
         found = fixes(copy(tmp_path, "defaults.py"), "defaults.py")
-        assert set(found) == {"def defaults(self):", "async def defaults(self):"}
+        assert set(found) == {line for line, _code in marked("defaults.py")}
+        assert len(found) == 4
         for fix in found.values():
             assert "named factory method" in fix
             assert "Protean no longer calls this method" in fix
             assert fix.endswith(f"{GUIDE}defaults-removed")
 
     def test_event_sourced(self, tmp_path):
-        found = fixes(copy(tmp_path, "event_sourced.py"), "event_sourced.py")
-        fix = found["owner = String(required=True)"]
-        assert "Carry the field on the creation event, and assign `self.owner`" in fix
+        root = copy(tmp_path, "event_sourced.py")
+        fix = fix_of(root, "event_sourced.py", "nickname = String(required=True)")
+        assert (
+            "Carry the field on the creation event, and assign `self.nickname`" in fix
+        )
         assert 'the section "Carry the field on the creation event"' in fix
         assert fix.endswith(f"{GUIDE}carry-the-field-on-the-creation-event")
-        assert (
-            "`self.parent_id`"
-            in (found['parent = Reference("Account", required=True)'])
+        assert "so it holds `None`" in fix
+        line = 'parent = Reference("Account", required=True)'
+        assert "`self.parent_id`" in fix_of(root, "event_sourced.py", line)
+
+    def test_a_filled_list_that_only_the_old_form_replays(self, tmp_path):
+        """The run that writes the factory lists the field, and so does the next one."""
+        text = models(
+            "class Order(Aggregate, event_sourced=True):",
+            "    colours = List(default=['red'])",
+            fields="List",
         )
+        root = write(tmp_path, shop=text)
+        assert (
+            "so, once the new form gives its default through a function, it holds `None`"
+            in one(root)["remediation"]
+        )
+        assert "EVENT_SOURCED_FIELD_NOT_APPLIED" in upgrade(root).stdout
+        assert "default_factory=lambda: ['red']" in (root / "shop.py").read_text()
+        assert "so it holds `None`" in one(root)["remediation"]
+
+    def test_findings_are_in_line_order_and_listed_once(self, tmp_path):
+        root = write(
+            tmp_path,
+            shop=models(
+                *TestCounts.ORDER,
+                "def show(x, dao):",
+                "    print(x.address_city, x.address_city)",
+                "    dao.filter(address_city=1)",
+                "class Late(Aggregate):",
+                "    def defaults(self): ...",
+                "Order(address={})",
+            ),
+        )
+        assert [place(entry)[1] for entry in check(root)] == [18, 19, 21, 22]
 
 
 class TestNewForm:
@@ -513,7 +662,7 @@ class TestNewForm:
             ("list[OrderItem]", 'items=[OrderItem(sku="S1")]'),
             ('list["OrderItem"]', 'items=[OrderItem(sku="S1")]'),
             ('"list[OrderItem]"', 'items=[OrderItem(sku="S1")]'),
-            ("OrderItem | None", 'items=[OrderItem(sku="S1")]'),
+            ("OrderItem | None", 'items=OrderItem(sku="S1")'),
         ],
     )
     def test_children(self, tmp_path, annotation, fix):
@@ -558,12 +707,18 @@ class TestNewForm:
 
     @pytest.mark.parametrize(
         "custom, count",
-        [("Custom(dict)", 0), ("Custom(Payload)", 0), ("Custom(str)", 1)],
+        [
+            ("Custom(dict)", 0),
+            ("Custom(Payload)", 0),
+            ("Custom(str)", 1),
+            ("List()", 0),
+            ("ValueObjectList(content_type=Address)", 0),
+        ],
     )
-    def test_a_custom_field_can_hold_a_dict(self, tmp_path, custom, count):
+    def test_an_old_field_can_hold_a_dict(self, tmp_path, custom, count):
         root = write(
             tmp_path,
-            shop="from protean.fields import Custom\n"
+            shop="from protean.fields import Custom, List, ValueObjectList\n"
             + models(
                 *TestCounts.ORDER,
                 "class Payload: ...",
@@ -576,11 +731,14 @@ class TestNewForm:
         found = [entry["code"] for entry in check(root)]
         assert found.count("DICT_FOR_OBJECT") == count
 
-    @pytest.mark.parametrize("annotation", ["str", "Size", "datetime"])
+    @pytest.mark.parametrize(
+        "annotation", ["str", "Size", "datetime", "ClassVar[dict]"]
+    )
     def test_a_plain_field_does_not_clear_its_name(self, tmp_path, annotation):
         root = write(
             tmp_path,
             shop="from datetime import datetime\nfrom enum import Enum\n"
+            "from typing import ClassVar\n"
             + models(
                 *TestCounts.ORDER,
                 "class Size(Enum):",
@@ -592,6 +750,38 @@ class TestNewForm:
             ),
         )
         assert one(root)["code"] == "DICT_FOR_OBJECT"
+
+    @pytest.mark.parametrize(
+        "statement", ["b.address: Address = {}", "b.other = b.address = {}"]
+    )
+    def test_each_way_to_assign_a_dict(self, tmp_path, statement):
+        lines = "def change(b):", f"    {statement}"
+        root = write(tmp_path, shop=models(*TestCounts.ORDER, *lines))
+        assert one(root)["code"] == "DICT_FOR_OBJECT"
+
+    @pytest.mark.parametrize(
+        "aliases",
+        [
+            ["type Loop = Other", "type Other = Loop"],
+            [
+                "type Alias0 = Address",
+                *(f"type Alias{n} = Alias{n - 1}" for n in range(1, 300)),
+                "type Loop = Alias299",
+            ],
+        ],
+        ids=["cycle", "long chain"],
+    )
+    def test_an_alias_that_the_command_does_not_follow(self, tmp_path, aliases):
+        root = write(
+            tmp_path,
+            shop=models(
+                *aliases,
+                "class Order(Aggregate):",
+                "    address: Loop",
+                "Order(address={})",
+            ),
+        )
+        assert check(root) == []
 
 
 class TestCollisions:
@@ -643,6 +833,18 @@ class TestCollisions:
         )
         assert check(write(tmp_path, shop=text)) == []
 
+    def test_the_identifier_that_protean_adds_is_right(self, tmp_path):
+        text = models(
+            "class Header(ValueObject):",
+            "    code = String(referenced_as='id')",
+            "class Basket(Aggregate):",
+            "    header: Header | None = None",
+            "def show(x):",
+            "    x.id",
+            fields="String",
+        )
+        assert check(write(tmp_path, shop=text)) == []
+
     def test_a_stored_name_that_another_element_declares(self, tmp_path):
         text = models(
             "class Order(Aggregate):",
@@ -667,6 +869,38 @@ class TestCollisions:
             fields="Reference",
         )
         assert len(check(write(tmp_path, shop=text))) == len(codes)
+
+
+class TestQueries:
+    def test_a_link_takes_the_name_of_the_target_identifier(self, tmp_path):
+        text = models(
+            "class Customer(Aggregate):",
+            "    code: str = field(identifier=True, max_length=9)",
+            "class Order(Aggregate):",
+            "    buyer = Reference(Customer)",
+            "dao.filter(buyer=1)",
+            fields="Reference, field",
+        )
+        assert ": `buyer_code`." in one(write(tmp_path, shop=text))["remediation"]
+
+    @pytest.mark.parametrize(
+        "statement, count",
+        [
+            ("from protean import Q as Where", 1),
+            ("from protean import F as Where", 0),
+            ("from vendor import Q as Where", 0),
+            ("from .protean import Q as Where", 0),
+        ],
+    )
+    def test_an_alias_of_q(self, tmp_path, statement, count):
+        lines = statement, *TestCounts.ORDER, "Where(address_city=1)"
+        assert len(check(write(tmp_path, shop=models(*lines)))) == count
+
+    @pytest.mark.parametrize("parameter, count", [("other", 0), ("shop", 1)])
+    def test_an_attribute_of_a_module(self, tmp_path, parameter, count):
+        lines = "import shop", f"def show({parameter}):", "    shop.address_city"
+        root = write(tmp_path, shop=models(*TestCounts.ORDER), use="\n".join(lines))
+        assert len(check(root)) == count
 
 
 class TestNames:
@@ -775,6 +1009,26 @@ class TestEventSourced:
             ),
             ("class A(Aggregate, dict, event_sourced=True):\n    owner: str", 0),
             (
+                "from vendor import Mixin\nclass P(Mixin, Aggregate, abstract=True): ...\nclass A(P, event_sourced=True):\n    owner: str",
+                0,
+            ),
+            (
+                "class A(Entity, part_of='B', event_sourced=True):\n    owner: str",
+                0,
+            ),
+            (
+                "from vendor import apply as put\nclass A(Aggregate, event_sourced=True):\n    owner: str\n    @put\n    def f(self, e): self.owner = 1",
+                1,
+            ),
+            (
+                "class A(Aggregate, event_sourced=True):\n    owner: str\n    @on\n    def f(self, e): setattr(e, 'owner', 1)",
+                1,
+            ),
+            (
+                "class A(Aggregate, event_sourced=True):\n    if True:\n        owner: str\n        @on\n        def f(self, e): self.owner = 1",
+                0,
+            ),
+            (
                 "class P[T](Aggregate, abstract=True): ...\nclass A(P[int], event_sourced=True):\n    owner: str",
                 1,
             ),
@@ -797,7 +1051,24 @@ class TestEventSourced:
             ("x = String(default_factory=make)", 1),
             ("x = List(default_factory=list)", 0),
             ("x = String(required=FLAG)", 0),
-            ("x = String(**OPTIONS)", 0),
+            ("x = Auto(**OPTIONS)", 0),
+            ("x = Auto(default='web')", 0),
+            ("x = Auto(default=None)", 1),
+            ("x = Auto(default=make)", 1),
+            ("x = Dict(default={})", 0),
+            ("x = List(default=[])", 0),
+            ("x = String(default=set())", 0),
+            ("x = List(default=['red'])", 1),
+            ("x = Dict(default={'a': 1})", 1),
+            ("x = List(default=COLOURS)", 1),
+            ("x = String(default=lambda: 'a')", 1),
+            ("x = DateTime(auto_now=True, required=True)", 0),
+            ("x = DateTime(auto_now_add=True, required=True)", 0),
+            ("x = Reference('Missing', required=True)", 0),
+            ("x = Reference('Missing', referenced_as='y', required=True)", 1),
+            ("x: str = field(identifier=True, max_length=3, default='a')", 1),
+            ("x: dict[str, int] = field(default_factory=dict)", 0),
+            ("x: set[str] = field(default_factory=set)", 0),
             ("x = ValueObject(Address, required=True)", 1),
             ("x = make()", 0),
             ("x: str = field(**OPTIONS)", 0),
@@ -815,14 +1086,35 @@ class TestEventSourced:
     def test_the_value_before_the_first_event(self, tmp_path, statement, count):
         text = "from typing import Annotated\n" + models(
             "def make(): ...",
+            "COLOURS = ['red']",
             "Shared = Annotated[str, field(default_factory=make)]",
             "class A(Aggregate, event_sourced=True):",
             f"    {statement}",
-            fields="List, String, ValueObject, field",
+            fields="Auto, DateTime, Dict, List, Reference, String, ValueObject, field",
         ).replace("Entity, ValueObject,", "Entity, ValueObject as VO,").replace(
             "Address(ValueObject)", "Address(VO)"
         )
-        assert len(check(write(tmp_path, shop=text))) == count
+        found = [entry["code"] for entry in check(write(tmp_path, shop=text))]
+        assert found.count("EVENT_SOURCED_FIELD_NOT_APPLIED") == count
+
+    @pytest.mark.parametrize(
+        "default, count",
+        [("next_code", 1), ("Codes.next_code", 1), ("CODE", 0), ("vendor_code", 0)],
+    )
+    def test_a_default_from_another_module(self, tmp_path, default, count):
+        root = write(
+            tmp_path,
+            codes="CODE = 'a'\ndef next_code(): ...\n"
+            "class Codes:\n    @staticmethod\n    def next_code(): ...\n",
+            shop="from codes import CODE, Codes, next_code\n"
+            "from vendor import vendor_code\n"
+            + models(
+                "class A(Aggregate, event_sourced=True):",
+                f"    x = String(default={default})",
+                fields="String",
+            ),
+        )
+        assert len(check(root)) == count
 
     def test_an_inherited_field_and_method(self, tmp_path):
         root = write(

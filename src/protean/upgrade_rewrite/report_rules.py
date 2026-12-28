@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Callable, Iterator
+from keyword import iskeyword
 
 from protean.upgrade_rewrite import findings as codes
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import ClassRef
-from protean.upgrade_rewrite.event_sourced_fields import unapplied_fields
+from protean.upgrade_rewrite.event_sourced_fields import (
+    replays_until_rewritten,
+    unapplied_fields,
+)
 from protean.upgrade_rewrite.field_catalog import (
     FIELD_HOLDERS,
     OBJECTS,
@@ -98,6 +102,13 @@ def _text(module: ModuleContext, node: ast.expr) -> str:
     """Return the source of ``node`` on one line."""
     segment = module.source.segment(node)
     return ast.unparse(node) if "\n" in segment else segment
+
+
+def _operand(module: ModuleContext, node: ast.expr) -> str:
+    """Return the source of ``node``, in parentheses unless it is a name, an attribute, a call or an item."""
+    text = _text(module, node)
+    whole = isinstance(node, (ast.Name, ast.Attribute, ast.Call, ast.Subscript))
+    return text if whole else f"({text})"
 
 
 # --- ``defaults`` methods ----------------------------------------------------------
@@ -201,52 +212,93 @@ def _keyword_call(
 ) -> str:
     """Return the fix for a call that passes positional arguments."""
     name = _text(module, call.func)
-    written = [
-        f"{k.arg}={_text(module, k.value)}" if k.arg else f"**{_text(module, k.value)}"
-        for k in call.keywords
-    ]
-    arguments = _as_keywords(module, call)
-    if arguments is None:
+    named = {k.arg: k.value for k in call.keywords if k.arg is not None}
+    unpacked = [f"**{_text(module, k.value)}" for k in call.keywords if k.arg is None]
+    entries = _entries(call.args[0]) if len(call.args) == 1 else None
+    if entries is None:
+        spread = _spread(module, call)
+    else:
+        spread, named = [], {**entries, **named}
+    keywords = _keywords(module, catalog, ref, named)
+    if spread is None or keywords is None:
         first = next(iter(catalog.fields(ref)), "field")
         advice = f"pass keyword arguments, such as `{name}({first}=...)`."
     else:
-        advice = (
-            f"pass keyword arguments: `{name}({', '.join([*arguments, *written])})`."
-        )
-        if written and any(each.startswith("**") for each in arguments):
+        arguments = ", ".join([*spread, *keywords, *unpacked])
+        advice = f"pass keyword arguments: `{name}({arguments})`."
+        if spread and (keywords or unpacked):
             advice += (
                 " Remove each key of the dict that the call also passes by keyword."
             )
+        elif keywords and unpacked:
+            advice += " Remove each keyword that the unpacked dict also holds."
     return f"{advice} {guide('construction-takes-keyword-arguments-only')}"
 
 
-def _as_keywords(module: ModuleContext, call: ast.Call) -> list[str] | None:
-    """Return the keywords that hold the positional dicts of ``call``, or ``None`` when unknown."""
+def _spread(module: ModuleContext, call: ast.Call) -> list[str] | None:
+    """Return the ``**`` argument that holds the positional dicts of ``call``, or ``None`` when unknown."""
     if any(isinstance(each, _HOLD_NO_KEYS) for each in call.args):
         return None
     if len(call.args) > 1:
         return [f"**({' | '.join(_text(module, each) for each in call.args)})"]
     held = call.args[0]
     if isinstance(held, ast.Dict):
-        named = {keyword.arg for keyword in call.keywords}
-        entries = _entries(module, held)
-        if entries is not None:
-            return [f"{key}={value}" for key, value in entries if key not in named]
-    if isinstance(held, (ast.Dict, ast.Name, ast.Attribute, ast.Call, ast.Subscript)):
+        if any(
+            isinstance(key, ast.Constant) and not isinstance(key.value, str)
+            for key in held.keys
+        ):
+            return None
         return [f"**{_text(module, held)}"]
-    return [f"**({_text(module, held)})"]
+    return [f"**{_operand(module, held)}"]
 
 
-def _entries(module: ModuleContext, literal: ast.Dict) -> list[tuple[str, str]] | None:
-    """Return the keys and values of a dict literal, or ``None`` when a key is no field name."""
-    found = []
-    for key, value in zip(literal.keys, literal.values, strict=True):
+def _entries(value: ast.expr) -> dict[str, ast.expr] | None:
+    """Return the entries of a dict literal or a ``dict(...)`` call.
+
+    ``None`` means that a key cannot be written as a keyword, or that ``value`` is neither.
+    """
+    if isinstance(value, ast.Call):
+        if not _is_dict(value) or value.args or any(not k.arg for k in value.keywords):
+            return None
+        return {str(keyword.arg): keyword.value for keyword in value.keywords}
+    if not isinstance(value, ast.Dict):
+        return None
+    found = {}
+    for key, held in zip(value.keys, value.values, strict=True):
         if not isinstance(key, ast.Constant) or not isinstance(key.value, str):
             return None
-        if not key.value.isidentifier():
+        if not key.value.isidentifier() or iskeyword(key.value):
             return None
-        found.append((key.value, _text(module, value)))
+        found[key.value] = held
     return found
+
+
+def _keywords(
+    module: ModuleContext,
+    catalog: FieldCatalog,
+    ref: ClassRef,
+    entries: dict[str, ast.expr],
+) -> list[str] | None:
+    """Return the keywords that pass ``entries`` to ``ref``, with an object for each dict or flattened name.
+
+    ``None`` means that the source does not show which object takes an entry.
+    """
+    fields, flattened = catalog.fields(ref), catalog.flattened_on(ref)
+    texts: dict[str, str] = {}
+    parts: dict[str, list[str]] = {}
+    for name, value in entries.items():
+        found = flattened.get(name, []) if name not in catalog.correct else []
+        if not found:
+            texts[name] = _value(module, catalog, fields.get(name), value)
+            continue
+        if len(found) > 1 or found[0].field in entries:
+            return None
+        attribute = _attribute(catalog, fields[found[0].field], found[0].attribute)
+        text = _value(module, catalog, attribute, value)
+        held = parts.setdefault(found[0].field, [])
+        held.append(f"{found[0].attribute}={text}")
+        texts[found[0].field] = f"{found[0].label}({', '.join(held)})"
+    return [f"{name}={text}" for name, text in texts.items()]
 
 
 def _element_keyword(
@@ -266,52 +318,79 @@ def _element_keyword(
             f" {_FLATTENED_GUIDE}"
         )
         yield _left(module, codes.FLATTENED_VALUE_OBJECT_NAME, keyword, fix)
-    elif declared is not None and declared.role in OBJECTS:
-        held = _held_dicts(keyword.value)
-        if held:
-            built = _built(module, declared, keyword.value, held)
-            fix = f"build the object: `{name}={built}`. {_DICT_GUIDE}"
-            yield _left(module, codes.DICT_FOR_OBJECT, keyword, fix)
+    elif (
+        declared is not None and declared.role in OBJECTS and _held_dicts(keyword.value)
+    ):
+        built = _built(module, catalog, declared, keyword.value)
+        fix = f"build the object: `{name}={built}`. {_DICT_GUIDE}"
+        yield _left(module, codes.DICT_FOR_OBJECT, keyword, fix)
 
 
 # --- dicts in place of objects -----------------------------------------------------
 
 
-def _held_dicts(value: ast.expr) -> list[ast.Dict | ast.Call]:
-    """Return the dict that ``value`` writes, or each one that a list literal holds."""
-    if isinstance(value, ast.List):
-        return [each for element in value.elts for each in _held_dicts(element)]
-    if isinstance(value, ast.Dict) or (
+def _is_dict(value: ast.expr) -> bool:
+    """Return whether ``value`` is a dict literal or a ``dict(...)`` call."""
+    return isinstance(value, ast.Dict) or (
         isinstance(value, ast.Call) and dotted(value.func) == ["dict"]
-    ):
-        return [value]
-    return []
+    )
+
+
+def _held_dicts(value: ast.expr) -> list[ast.expr]:
+    """Return the dict that ``value`` writes, or each one that a list literal holds."""
+    elements = value.elts if isinstance(value, ast.List) else [value]
+    return [each for each in elements if _is_dict(each)]
+
+
+def _value(
+    module: ModuleContext,
+    catalog: FieldCatalog,
+    declared: CatalogField | None,
+    value: ast.expr,
+) -> str:
+    """Return the text of ``value``, with an object for each dict that ``declared`` refuses."""
+    if declared is None or declared.role not in OBJECTS or not _held_dicts(value):
+        return _text(module, value)
+    return _built(module, catalog, declared, value)
 
 
 def _built(
     module: ModuleContext,
+    catalog: FieldCatalog,
     declared: CatalogField,
     value: ast.expr,
-    held: list[ast.Dict | ast.Call],
 ) -> str:
-    """Return the call that builds the object of ``declared`` from the first dict it holds."""
-    built = f"{declared.label}({_arguments(module, held[0])})"
-    if not isinstance(value, ast.List):
-        return built
-    return f"[{built}{', ...' if len(value.elts) > 1 else ''}]"
+    """Return what ``declared`` takes in place of ``value``, which holds a dict."""
+    if declared.role is not Role.CHILDREN:
+        return _object(module, catalog, declared, _held_dicts(value)[0])
+    elements = value.elts if isinstance(value, ast.List) else [value]
+    texts = [
+        _object(module, catalog, declared, each)
+        if _is_dict(each)
+        else _text(module, each)
+        for each in elements
+    ]
+    return f"[{', '.join(texts)}]"
 
 
-def _arguments(module: ModuleContext, held: ast.Dict | ast.Call) -> str:
-    entries: list[tuple[str, str]] | None
-    if isinstance(held, ast.Dict):
-        entries = _entries(module, held)
-    elif held.args or any(keyword.arg is None for keyword in held.keywords):
-        entries = None
-    else:
-        entries = [(str(k.arg), _text(module, k.value)) for k in held.keywords]
-    if entries is None:
-        return "..."
-    return ", ".join(f"{key}={value}" for key, value in entries)
+def _object(
+    module: ModuleContext, catalog: FieldCatalog, declared: CatalogField, held: ast.expr
+) -> str:
+    """Return the call that builds one object of ``declared`` from the dict ``held``."""
+    entries, keywords = _entries(held), None
+    if entries is not None and declared.target is not None:
+        keywords = _keywords(module, catalog, declared.target, entries)
+    elif entries is not None:
+        keywords = [f"{name}={_text(module, each)}" for name, each in entries.items()]
+    return f"{declared.label}({'...' if keywords is None else ', '.join(keywords)})"
+
+
+def _attribute(
+    catalog: FieldCatalog, declared: CatalogField, name: str
+) -> CatalogField | None:
+    """Return the field ``name`` of the value object that ``declared`` holds."""
+    target = declared.target
+    return catalog.fields(target).get(name) if target is not None else None
 
 
 # --- attributes --------------------------------------------------------------------
@@ -335,7 +414,7 @@ def _flattened_attribute(
     called = isinstance(parent, ast.Call) and parent.func is node
     if called or _is_module(module, catalog, node.value):
         return
-    holder = _text(module, node.value)
+    holder = _operand(module, node.value)
     paths = _choices(f"{holder}.{each.field}.{each.attribute}" for each in found)
     if isinstance(node.ctx, ast.Store):
         objects = _choices(f"{holder}.{each.field}" for each in found)
@@ -369,8 +448,7 @@ def _assigned_dict(
 ) -> _Found:
     """Yield the finding of a dict that ``statement`` assigns to an object field."""
     value = statement.value
-    held = _held_dicts(value) if value is not None else []
-    if value is None or not held:
+    if value is None or not _held_dicts(value):
         return
     targets = (
         statement.targets if isinstance(statement, ast.Assign) else [statement.target]
@@ -380,7 +458,7 @@ def _assigned_dict(
             continue
         fields = list(labels(catalog.objects.get(target.attr, [])))
         if fields:
-            built = _choices(_built(module, each, value, held) for each in fields)
+            built = _choices(_built(module, catalog, each, value) for each in fields)
             fix = f"assign an object: {built}. {_DICT_GUIDE}"
             yield _left(module, codes.DICT_FOR_OBJECT, statement, fix)
 
@@ -420,7 +498,7 @@ def _query_function(module: ModuleContext, call: ast.Call) -> str:
 
 
 def _texts(call: ast.Call) -> Iterator[ast.Constant]:
-    """Yield each text that ``call`` passes, on its own or in a list or a tuple."""
+    """Yield each positional or ``order_by=`` text of ``call``, on its own or in a list or a tuple."""
     values = [
         *call.args,
         *(keyword.value for keyword in call.keywords if keyword.arg == "order_by"),
@@ -477,16 +555,20 @@ def _event_sourced_fields(module: ModuleContext, catalog: FieldCatalog) -> _Foun
     if project.unapplied is None:
         project.unapplied = unapplied_fields(catalog)
     for declared in project.unapplied.get(module.source.path.resolve(), []):
-        name = declared.name
-        if declared.role is Role.REFERENCE:
-            name = catalog.link(declared) or name
+        reference = declared.role is Role.REFERENCE
+        name = (catalog.link(declared) if reference else None) or declared.name
+        cause = (
+            "so, once the new form gives its default through a function, it holds"
+            if replays_until_rewritten(declared)
+            else "so it holds"
+        )
         yield old_form(
             codes.EVENT_SOURCED_FIELD_NOT_APPLIED,
             module.source.path,
             declared.statement.lineno,
             detail=module.source.segment(declared.statement),
             remediation=(
-                f"No `@apply` method sets `{name}`, so it holds `None` when Protean"
+                f"No `@apply` method sets `{name}`, {cause} `None` when Protean"
                 " replays the events. Carry the field on the creation event, and assign"
                 f" `self.{name}` in the `@apply` method of that event. See the section"
                 ' "Carry the field on the creation event":'
