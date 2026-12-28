@@ -38,9 +38,14 @@ from protean.fields.spec import (
 )
 from protean.utils import DomainObjects, _ensure_from_dict_input
 from protean.utils.class_form import COPIED_FROM
-from protean.utils.reflection import _FIELDS, _in_event_sourced_cluster
+from protean.utils.reflection import (
+    _FIELDS,
+    _in_event_sourced_cluster,
+    _is_computed,
+)
 
 UNDERSCORE_KEY_MESSAGE = "is an internal key, and from_dict does not take it"
+COMPUTED_KEY_MESSAGE = "is a `@computed` field, and from_dict does not take it"
 INIT_FALSE_KEY_MESSAGE = "is an `init=False` field, and from_dict does not take it"
 # No field can take this name, and every element kind refuses an undeclared key
 # at the field checks, before it links children or runs an invariant.
@@ -84,11 +89,12 @@ def build_from_dict[T](
 ) -> T:
     """Build ``cls`` from ``data`` through its constructor.
 
-    Create mode refuses underscore and ``init=False`` keys, and the constructor
-    fills what ``data`` leaves out. Rebuild mode also takes ``init=False``
-    keys, the underscore keys that ``to_dict()`` of ``cls`` writes and the link
-    name of a ``Reference`` that starts with an underscore. It generates no
-    identity and fills no time field from the clock.
+    Create mode refuses underscore, ``init=False`` and ``@computed`` keys, and
+    the constructor fills what ``data`` leaves out. Rebuild mode ignores a
+    ``@computed`` key. It also takes ``init=False`` keys, the underscore keys
+    that ``to_dict()`` of ``cls`` writes and the link name of a ``Reference``
+    that starts with an underscore. It generates no identity and fills no time
+    field from the clock.
 
     ``new_keys`` names the keys whose values are new input inside a rebuild of a
     value object. They reach the constructor as given, and it refuses a dict
@@ -274,8 +280,10 @@ def _refuse_keys(
 
     Create mode refuses every underscore key and ``init=False`` key. Rebuild
     mode refuses the underscore keys that are neither stored keys nor link names
-    of ``cls``.
+    of ``cls``. Both modes remove the key of a ``@computed`` field, and only
+    create mode adds an error for it.
     """
+    _drop_computed_keys(cls, values, errors, rebuild)
     specs: Mapping[str, Any] = getattr(cls, "__protean_field_meta__", {})
     stored = _stored_keys(cls) if rebuild else {}
     for key in list(values):
@@ -290,6 +298,15 @@ def _refuse_keys(
             continue
         del values[key]
         errors.setdefault(key, []).append(message)
+
+
+def _drop_computed_keys(
+    cls: type, values: dict[str, Any], errors: dict[str, list[str]], rebuild: bool
+) -> None:
+    for key in [name for name in values if _is_computed(cls, name)]:
+        del values[key]
+        if not rebuild:
+            errors.setdefault(key, []).append(COMPUTED_KEY_MESSAGE)
 
 
 def _refuse_stored_key_values(

@@ -12,12 +12,11 @@ from datetime import datetime
 from typing import get_args
 
 import pytest
-from pydantic import computed_field
 
 from protean import Aggregate, Event, ValueObject
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ConfigurationError, ValidationError
-from protean.fields import List, String
+from protean.fields import List, String, computed
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes, fields
 
@@ -125,8 +124,7 @@ class UnknownComputedField:
     class Address(ValueObject):
         city = String()
 
-        @computed_field
-        @property
+        @computed
         def geo(self) -> "Unknown":  # noqa: F821
             return None
 

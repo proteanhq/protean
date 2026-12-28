@@ -68,6 +68,11 @@ _VALUE_OBJECT_OR_CONVERSION = (
     "keep the class and declare the field with "
     "`field(converter=..., serializer=...)`."
 )
+_VALUE_OBJECT_OR_SHARED_TYPE = (
+    "Declare a value object that holds the parts, and use it as the type, or "
+    "keep the class and annotate the method with a shared type, as in "
+    "`type Point = Annotated[PointClass, field(converter=..., serializer=...)]`."
+)
 _ENUM_VALUES = "Write an Enum whose values are all `str` or all `int`."
 
 
@@ -77,6 +82,8 @@ def check_annotation(
     annotation: Any,
     options: Collection[str] = (),
     item_options: Collection[str] = (),
+    *,
+    returned: bool = False,
 ) -> None:
     """Raise when ``annotation`` is not a legal domain field type.
 
@@ -84,7 +91,8 @@ def check_annotation(
     ``options`` names the ``field()`` options of the field, and
     ``item_options`` those of the shared type of each item. ``converter`` and
     ``serializer`` together make a class that :func:`is_custom_class` accepts
-    legal at their position.
+    legal at their position. ``returned`` marks the return annotation of a
+    ``@computed`` method.
 
     Raises:
         IncorrectUsageError: The annotation is outside the legal list. The
@@ -93,6 +101,8 @@ def check_annotation(
     advice = _top_level_advice(annotation)
     if advice == _VALUE_OBJECT:
         advice = _custom_class_advice(annotation, options, item_options)
+    if returned and advice == _VALUE_OBJECT_OR_CONVERSION:
+        advice = _VALUE_OBJECT_OR_SHARED_TYPE
     if advice is not None:
         raise IncorrectUsageError(
             f"Field `{name}` of `{owner}` is annotated `{_shown(annotation)}`, "

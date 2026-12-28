@@ -15,6 +15,7 @@ OLD_REGISTER_OPTIONS = "OLD_REGISTER_OPTIONS"
 OLD_REGISTER_IN_FOLDER = "OLD_REGISTER_IN_FOLDER"
 OLD_REGISTER_DATABASE_MODEL = "OLD_REGISTER_DATABASE_MODEL"
 OLD_FIELD_FUNCTION = "OLD_FIELD_FUNCTION"
+OLD_COMPUTED_FIELD = "OLD_COMPUTED_FIELD"
 FIELD_LENGTH_LIMIT_DROPPED = "FIELD_LENGTH_LIMIT_DROPPED"
 FIELD_REFUSES_EMPTY = "FIELD_REFUSES_EMPTY"
 FIELD_HOLDS_ENUM_MEMBER = "FIELD_HOLDS_ENUM_MEMBER"
@@ -46,6 +47,7 @@ TITLES = {
         "Database model registered with the removed `register_database_model()`"
     ),
     OLD_FIELD_FUNCTION: "Field declared with a legacy field function",
+    OLD_COMPUTED_FIELD: "Computed value declared with Pydantic's `@computed_field`",
     FIELD_LENGTH_LIMIT_DROPPED: "String field loses the limit of 255 characters",
     FIELD_REFUSES_EMPTY: "Field now refuses an empty value",
     FIELD_HOLDS_ENUM_MEMBER: "Field now holds the Enum member",

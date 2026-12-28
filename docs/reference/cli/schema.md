@@ -323,10 +323,16 @@ qualified name:
 }
 ```
 
-A fact event's `HasOne` and `HasMany` fields are an exception. Protean builds a
-value object from each child entity for the fact event, and the IR does not
-list that value object. Its `$defs` entry is `{"type": "object"}`, so the schema
-does not describe the child's fields or the elements they reference.
+Two kinds of fact event field are an exception. Protean builds a value object
+class for each of them, and the IR does not list that class. Its `$defs` entry is
+`{"type": "object"}`, so the schema does not describe its fields or the elements
+they reference:
+
+- a `HasOne` or `HasMany` field, for which Protean builds the class from the
+  child entity
+- a field that holds a value object with a
+  [`@computed`](../fields/defining-fields.md#computed-fields) method at any
+  depth, for which Protean builds a class with plain fields
 
 A `Dict` field whose values are a value object, such as
 `Dict(value_type=ValueObject(Address))`, refers to the value object's `$defs`

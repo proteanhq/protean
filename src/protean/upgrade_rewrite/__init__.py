@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Protocol
 
 from protean.upgrade_rewrite.class_form import ClassFormPass, ModuleContext
+from protean.upgrade_rewrite.computed_fields import ComputedFieldPass
 from protean.upgrade_rewrite.field_form import FieldFormPass
 from protean.upgrade_rewrite.findings import OldForm, syntax_error, unreadable
 from protean.upgrade_rewrite.imports import ImportChanges, import_edits
@@ -33,7 +34,11 @@ class RewritePass(Protocol):
         ...
 
 
-PASSES: list[RewritePass] = [ClassFormPass(), FieldFormPass()]
+PASSES: list[RewritePass] = [
+    ClassFormPass(),
+    ComputedFieldPass(),
+    FieldFormPass(),
+]
 
 
 @dataclass

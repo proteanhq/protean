@@ -77,6 +77,10 @@ _MYPY_INPUT = (
     "parse-only: mypy.api type-checks the module to exercise the plugin, and "
     "nothing imports or runs it"
 )
+_COMPUTED_FIELD_INPUT = (
+    "parse-only: protean upgrade reads the source to find @computed_field "
+    "methods, and never imports it"
+)
 
 # A string stays a string only when a test parses it and never runs it, or when
 # it is broken on purpose. Each EXEMPT reason starts with one of these.
@@ -178,6 +182,9 @@ EXEMPT: dict[str, str] = {
         "parse-only: find_violations reads it with ast to find provider access, "
         "and never runs it"
     ),
+    "tests/upgrade/test_computed_field_pass.py::ELEMENTS": _COMPUTED_FIELD_INPUT,
+    "tests/upgrade/test_computed_field_pass.py::"
+    "test_a_method_named_computed_field_from_another_module_is_silent#1": _COMPUTED_FIELD_INPUT,
 }
 
 # Files whose code strings stay strings, keyed by path, with the reason.

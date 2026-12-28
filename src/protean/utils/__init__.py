@@ -713,12 +713,15 @@ def refuse_id_without_identifier_role(
 
     Raises:
         IncorrectUsageError: The class declares ``id``, and the declaration
-            does not set ``identifier=True``.
+            does not set ``identifier=True`` or is a ``@computed`` method.
     """
     from protean.fields.base import Field  # noqa: PLC0415
+    from protean.fields.computed import computed  # noqa: PLC0415
     from protean.fields.spec import FieldSpec, _FieldDeclaration  # noqa: PLC0415
 
     value = namespace.get("id")
+    if isinstance(value, computed):
+        raise IncorrectUsageError(computed_id_message(owner))
     annotation = annotations.get("id")
     if _is_class_var(annotation):
         return
@@ -743,6 +746,15 @@ def id_without_identifier_role_message(owner: str) -> str:
         f"`{owner}` declares a field named `id` that is not its identifier. "
         f"On an aggregate, an entity or a projection, `id` is the identifier. "
         f"Mark `id` with `identifier=True`, or rename the field."
+    )
+
+
+def computed_id_message(owner: str) -> str:
+    """Return the error text for class ``owner`` holding a ``@computed`` method named ``id``."""
+    return (
+        f"`{owner}` has a `@computed` method named `id`. On an aggregate, an "
+        f"entity or a projection, `id` is the identifier, and a method cannot "
+        f"compute it. Rename the method."
     )
 
 
@@ -1041,9 +1053,15 @@ def _derive_element_class[T](
             # ``class_form`` imports this module, so this import breaks the cycle.
             from protean.utils.class_form import (  # noqa: PLC0415
                 refuse_plain_class_model_validators,
+                refuse_pydantic_computed_fields,
             )
 
             refuse_plain_class_model_validators(element_cls)
+            refuse_pydantic_computed_fields(
+                element_cls.__name__,
+                [vars(held) for held in element_cls.__mro__],
+                getattr(base_cls, "element_type", None),
+            )
         element_cls = _rebuild_on_base(element_cls, base_cls, opts)
     else:
         _set_meta_on_subclass(element_cls, base_cls, opts)

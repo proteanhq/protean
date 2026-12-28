@@ -5,6 +5,7 @@ connection. The live round trip is in ``postgresql/``.
 """
 
 import decimal
+from typing import Annotated
 
 import pytest
 from sqlalchemy import Column, Numeric
@@ -34,6 +35,7 @@ from protean.fields import (
     Identifier,
     Reference,
     String,
+    computed,
     field,
 )
 from protean.fields import ValueObject as ValueObjectField
@@ -58,6 +60,25 @@ class Money(ValueObject):
 
 class Product(Aggregate):
     price: decimal.Decimal
+
+
+type Amount = Annotated[decimal.Decimal, field(precision=19, scale=4)]
+
+
+class ComputedPrice(Aggregate):
+    quantity: int
+
+    @computed
+    def price(self) -> decimal.Decimal:
+        return decimal.Decimal(self.quantity)
+
+
+class SizedComputedPrice(Aggregate):
+    quantity: int
+
+    @computed
+    def price(self) -> Amount:
+        return decimal.Decimal(self.quantity)
 
 
 class OptionalProduct(Aggregate):
@@ -295,6 +316,18 @@ class TestRefusal:
         message = str(exc.value)
         assert f"which takes its type from the field {source}, is a Decimal" in message
         assert f"Declare both on the field {source}" in message
+
+    @on(ROUNDING)
+    def test_a_computed_field_takes_both_from_a_shared_return_type(self, dialect):
+        with pytest.raises(IncorrectUsageError) as exc:
+            column_types(dialect, ComputedPrice)
+
+        assert str(exc.value).endswith(
+            "Annotate the `@computed` method 'price' of 'ComputedPrice' with a "
+            "shared type that sets both, as in `type Amount = "
+            "Annotated[Decimal, field(precision=19, scale=4)]`."
+        )
+        assert "NUMERIC(19, 4)" in str(column_types(dialect, SizedComputedPrice))
 
     @on(ROUNDING)
     def test_a_generated_value_object_is_written_by_hand(self, dialect):

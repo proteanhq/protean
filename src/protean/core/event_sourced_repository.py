@@ -24,18 +24,12 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _commit_or_roll_back(uow: UnitOfWork) -> None:
-    """Commit ``uow``, and roll it back when the commit fails.
-
-    A failed commit (an ``ExpectedVersionError`` on the append, for one) then
-    leaves no Unit of Work in progress and no session lock held.
-    """
-    try:
-        uow.commit()
-    except Exception:
-        if uow.in_progress:
-            uow.rollback()
-        raise
+def _raise_fact_event_if_enabled(aggregate: BaseAggregate) -> None:
+    if not aggregate.meta_.fact_events:
+        return
+    payload = aggregate.to_dict()
+    payload.pop("_version", None)
+    aggregate.raise_(aggregate._fact_event_cls.from_dict(payload, rebuild=True))
 
 
 class BaseEventSourcedRepository(Element, OptionsMixin):
@@ -139,20 +133,21 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
             uow = current_uow or own_current_uow
             assert uow is not None
 
-            if aggregate.meta_.fact_events:
-                payload = aggregate.to_dict()
+            try:
+                _raise_fact_event_if_enabled(aggregate)
 
-                payload.pop("_version", None)
+                uow._add_to_identity_map(aggregate, saved=True)
 
-                fact_event_obj = aggregate._fact_event_cls.from_dict(
-                    payload, rebuild=True
-                )
-                aggregate.raise_(fact_event_obj)
-
-            uow._add_to_identity_map(aggregate, saved=True)
-
-            if own_current_uow:
-                _commit_or_roll_back(own_current_uow)
+                if own_current_uow:
+                    own_current_uow.commit()
+            except Exception:
+                # A ``@computed`` method can raise while the fact event is
+                # built, and a commit can raise ``ExpectedVersionError``. The
+                # rollback leaves no Unit of Work in progress and no session
+                # lock held. A caller's Unit of Work is left to the caller.
+                if own_current_uow and own_current_uow.in_progress:
+                    own_current_uow.rollback()
+                raise
 
     def get(
         self,

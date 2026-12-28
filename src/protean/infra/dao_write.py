@@ -667,9 +667,16 @@ def _validate_unique_value_objects(
         value = getattr(entity_obj, field_name, None)
         if not field_obj.unique or value is None:
             continue
-        columns = value_object_to_columns(field_obj, value)
+        # A stored ``@computed`` value can come from an older formula, so only
+        # the other columns identify the value object.
+        stored = value_object_to_columns(field_obj, value)
+        columns = {
+            path: column_value
+            for path, column_value in stored.items()
+            if not dao.query_names.resolve(path).field.computed
+        }
         if loads_empty_as_none(field_obj) and all(
-            column_value is None for column_value in columns.values()
+            column_value is None for column_value in (columns or stored).values()
         ):
             continue
         if _value_object_is_stored(dao, field_name, value, columns, excludes):
@@ -706,7 +713,8 @@ def _value_object_is_stored(
         for column, column_value in columns.items()
         if column_value is not None and not isinstance(column_value, _STRUCTURED)
     }
-    if len(filters) == len(columns):
+    # A value object with only ``@computed`` fields has no column to filter on.
+    if columns and len(filters) == len(columns):
         return dao.exists(excludes, **filters)
     candidates = dao.query.filter(**filters).exclude(**excludes).limit(None).all()
     expected = json_form(value)

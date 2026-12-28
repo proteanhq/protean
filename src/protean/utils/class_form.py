@@ -12,28 +12,30 @@ import difflib
 import re
 import warnings
 import weakref
-from collections.abc import Collection, Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from types import FunctionType
-from typing import TYPE_CHECKING, Any, get_args
+from typing import TYPE_CHECKING, Any, get_args, override
 
 from pydantic import BaseModel, ConfigDict
 from pydantic._internal._decorators import (
     DecoratorInfos,
     ModelValidatorDecoratorInfo,
     PydanticDescriptorProxy,
+    mro_for_bases,
 )
 from pydantic._internal._model_construction import (
     ModelMetaclass,
     build_lenient_weakvaluedict,
 )
 from pydantic._internal._typing_extra import parent_frame_namespace
+from pydantic.fields import ComputedFieldInfo
 
 from protean._deprecation import external_stacklevel, warn_from_registry
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.ir.diagnostics import DiagnosticCode
-from protean.utils import _normalize_deprecated, folders
+from protean.utils import DomainObjects, _normalize_deprecated, folders
 from protean.utils.container import Options
 
 if TYPE_CHECKING:
@@ -954,6 +956,59 @@ def refuse_plain_class_model_validators(cls: type) -> None:
     _refuse_model_validators(cls, validators)
 
 
+def refuse_pydantic_computed_fields(
+    cls_name: str, bodies: Iterable[Mapping[str, Any]], kind: Any
+) -> None:
+    """Raise when one of the class namespaces ``bodies`` holds a Pydantic ``@computed_field``.
+
+    ``bodies`` is in MRO order, and a name that an earlier body replaces does not
+    count. ``kind`` is the element type of the class.
+
+    Raises:
+        IncorrectUsageError: The message names the class, each method and
+            ``@computed``.
+    """
+    methods: list[str] = []
+    replaced: set[str] = set()
+    for body in bodies:
+        methods += [name for name in _own_computed_fields(body) if name not in replaced]
+        replaced.update(body)
+    if not methods:
+        return
+    fix = (
+        "An event takes neither `@computed_field` nor Protean's `@computed`. "
+        "Declare the method with `@property` alone."
+        if kind == DomainObjects.EVENT
+        else "Declare the method with `@computed` from `protean.fields`, and "
+        "remove `@property`."
+    )
+    raise IncorrectUsageError(
+        f"`{cls_name}` has a Pydantic `@computed_field`: {_quoted(methods)}. {fix}"
+    )
+
+
+def _own_computed_fields(body: Mapping[str, Any]) -> list[str]:
+    built = body.get("__pydantic_decorators__")
+    if built is not None:
+        # Pydantic also lists an inherited method that this body replaces.
+        return [
+            name
+            for name, found in built.computed_fields.items()
+            if body.get(name) is found.info.wrapped_property
+        ]
+    return [
+        name
+        for name, value in body.items()
+        if isinstance(value, PydanticDescriptorProxy)
+        and isinstance(value.decorator_info, ComputedFieldInfo)
+    ]
+
+
+def _element_kind(bases: tuple[type[Any], ...]) -> Any:
+    kinds = (vars(held).get("element_type") for base in bases for held in base.__mro__)
+    return next((kind for kind in kinds if isinstance(kind, DomainObjects)), None)
+
+
 def _own_model_validators(cls: type) -> list[str]:
     """Return the model validators in the body of *cls*, and those it inherits if Pydantic built it."""
     built = vars(cls).get("__pydantic_decorators__")
@@ -1089,6 +1144,13 @@ class _ElementModelMetaclass(ModelMetaclass):
                 parent_frame_namespace()
             )
 
+        # Pydantic refuses a ``@computed_field`` with no return annotation while it
+        # builds the class, so this check comes first.
+        refuse_pydantic_computed_fields(
+            cls_name,
+            [namespace, *(vars(held) for held in mro_for_bases(bases))],
+            _element_kind(bases),
+        )
         with _without_shadow_warnings(_reassigned_mixin_fields(bases)):
             cls = super().__new__(
                 mcs,
@@ -1106,6 +1168,16 @@ class _ElementModelMetaclass(ModelMetaclass):
         _check_pydantic_hooks(cls)
         register_class_statement(cls)
         return cls
+
+    @override
+    def __setattr__(cls, name: str, value: Any) -> None:
+        # Pydantic also lists a mixin's ``@computed_field`` that the class replaces,
+        # and some versions then read the return type from the replacement and fail.
+        # Each one listed here is replaced, because ``__new__`` refuses any other.
+        # Pydantic gives no hook between listing them and building the schema.
+        if name == "__pydantic_decorators__":
+            value.computed_fields.clear()
+        super().__setattr__(name, value)
 
 
 # A type checker sees Pydantic's own metaclass. pyright reads a subclass of it

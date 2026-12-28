@@ -253,11 +253,14 @@ The final check has two steps:
    `from_dict` and discards the copy. The build runs every field check and every
    `post` invariant, child entities included.
 
-The copy holds the values of `to_dict()` and the link of each `Reference`, except a
-child entity's optional link to its parent. It holds no events and no private
-attributes. A child entity's invariant runs while the child's `_root` is `None`. A
-field can hold an object of a subclass of its declared class. The check builds that
-object as its own class.
+Protean builds the copy from the values of `to_dict()` and the link of each
+`Reference`. It leaves out a child entity's optional link to its parent. It also
+leaves out every
+[`@computed`](../../reference/fields/defining-fields.md#computed-fields) value. An
+invariant that reads one gets a newly computed value. The copy holds no events and
+no private attributes. A child entity's invariant runs while the child's `_root`
+is `None`. A field can hold an object of a subclass of its declared class. The
+check builds that object as its own class.
 
 The check runs once per rebuild. A state in the middle of the stream may break a
 rule, because a later event can repair it. No `pre` invariant runs, because a `pre`
@@ -333,8 +336,10 @@ architecture, chain building algorithm, and integration details.
 ### Automatic Snapshots
 
 Protean writes each snapshot to the snapshot stream,
-`{category}:snapshot-{identifier}`. A snapshot holds the aggregate's full state
-from `to_dict()` and the link of each `Reference`. It leaves out a child entity's
+`{category}:snapshot-{identifier}`. A snapshot holds the values of
+`to_dict()` and the link of each `Reference`. It leaves out every
+[`@computed`](../../reference/fields/defining-fields.md#computed-fields) value,
+because a load computes the value again. It also leaves out a child entity's
 optional link to its parent, because the parent sets that link on load. It has the
 type `"SNAPSHOT"`.
 

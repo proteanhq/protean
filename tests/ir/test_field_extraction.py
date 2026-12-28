@@ -4,12 +4,13 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal as PyDecimal
 from enum import Enum
 
+import jsonschema
 import pytest
 
 from protean import Aggregate, Domain, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
 from protean.fields import ValueObject as VOField
-from protean.fields import auto, field
+from protean.fields import auto, computed, field
 from protean.fields.basic import ValueObjectList
 from protean.fields.simple import (
     Auto,
@@ -22,7 +23,7 @@ from protean.fields.simple import (
     Status,
     String,
 )
-from protean.ir import SCHEMA_PATH
+from protean.ir import SCHEMA_PATH, load_schema
 from protean.ir.builder import IRBuilder
 from protean.ir.shared_types import resolve_shared_types
 from tests.field import shared_types_deferred
@@ -1071,3 +1072,101 @@ class TestSharedTypeFields:
         assert fact_event["is_fact_event"] is True
         assert "shared_type" not in fact_event["fields"]["email"]
         assert fact_event["fields"]["email"]["type"] == "String"
+
+
+class LedgerMoney(ValueObject):
+    amount: PyDecimal = PyDecimal(0)
+
+    @computed
+    def doubled(self) -> PyDecimal:
+        return self.amount * 2
+
+
+class Ledger(Aggregate):
+    name: str
+    price: LedgerMoney | None = None
+
+    @computed
+    def total(self) -> PyDecimal:
+        return PyDecimal(0)
+
+    @computed
+    def note(self) -> str | None:
+        return None
+
+    @computed
+    def tags(self) -> list[str]:
+        return []
+
+    @computed
+    def balance(self) -> LedgerMoney:
+        return LedgerMoney()
+
+
+class LedgerView(Projection):
+    ledger_id: str = field(identifier=True, max_length=36)
+    paid: int = 0
+
+    @computed
+    def owed(self) -> int:
+        return -self.paid
+
+
+@pytest.fixture
+def ledger_ir():
+    domain = Domain(name="Ledgers", root_path=".")
+    try:
+        for element in (LedgerMoney, Ledger, LedgerView):
+            domain.register(element)
+        domain.init(traverse=False)
+        yield domain.to_ir()
+    finally:
+        domain.close()
+
+
+@pytest.mark.no_test_domain
+class TestComputedFields:
+    @pytest.fixture
+    def fields(self, ledger_ir):
+        (cluster,) = ledger_ir["clusters"].values()
+        return cluster["aggregate"]["fields"]
+
+    def test_an_entry_holds_the_flag_and_the_return_type(self, fields):
+        assert fields["total"] == {
+            "computed": True,
+            "kind": "standard",
+            "type": "Decimal",
+        }
+
+    def test_an_optional_return_type_is_nullable(self, fields):
+        assert fields["note"]["nullable"] is True
+        assert "nullable" not in fields["total"]
+
+    def test_no_computed_entry_holds_the_required_key(self, fields):
+        flagged = {name for name, entry in fields.items() if "computed" in entry}
+
+        assert flagged == {"total", "note", "tags", "balance"}
+        assert [name for name in flagged if "required" in fields[name]] == []
+
+    def test_a_collection_and_a_value_object_return_keep_the_flag(self, fields):
+        assert fields["tags"]["type"] == "List"
+        assert fields["tags"]["computed"] is True
+        assert fields["balance"]["kind"] == "value_object"
+        assert fields["balance"]["computed"] is True
+
+    def test_value_objects_and_projections_record_the_flag(self, ledger_ir):
+        (cluster,) = ledger_ir["clusters"].values()
+        (money,) = cluster["value_objects"].values()
+        (view,) = ledger_ir["projections"].values()
+
+        assert money["fields"]["doubled"]["computed"] is True
+        assert view["projection"]["fields"]["owed"]["computed"] is True
+
+    def test_the_schema_accepts_true_and_refuses_false(self, ledger_ir, fields):
+        jsonschema.validate(ledger_ir, load_schema())
+
+        for name in ("total", "tags", "balance"):
+            fields[name]["computed"] = False
+            with pytest.raises(jsonschema.ValidationError):
+                jsonschema.validate(ledger_ir, load_schema())
+            fields[name]["computed"] = True

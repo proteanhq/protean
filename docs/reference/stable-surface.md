@@ -72,9 +72,9 @@ disappears.
 - **The element bases and their class keywords**: `Aggregate`, `Entity`,
   `Event`, `Command`, and the rest, together with the documented class keywords
   each takes.
-- **`protean.fields`**: The field factories, `field()`, the association fields,
-  and the `validators` module. Not every name in `protean.fields.__all__` is Stable:
-  see the index.
+- **`protean.fields`**: The field factories, `field()`, `computed`, the
+  association fields, and the `validators` module. Not every name in
+  `protean.fields.__all__` is Stable: see the index.
 - **`Custom`**: The factory that builds a field over a custom Python type from
   Pydantic validators and serializers. `field(converter=..., serializer=...)`
   also declares a field over such a type. The
@@ -259,6 +259,7 @@ or `protean.integrations.*`; see their own reference pages for those.
 | `ValueObjectFromEntity` | `protean.fields` | Stable |
 | `ValueObjectList` | `protean.fields` | Internal |
 | `auto` | `protean.fields` | Stable |
+| `computed` | `protean.fields` | Stable |
 | `field` | `protean.fields` | Stable |
 | `timestamp` | `protean.fields` | Stable |
 | `validators` | `protean.fields` | Stable |

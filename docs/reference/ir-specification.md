@@ -487,6 +487,7 @@ All possible keys (no single field has all of them):
 | `enum_type` | FQN of the `Enum` class the field is annotated with or takes as `choices`. A `choices` list on a field with no `Enum` annotation gives no `enum_type` (added in v0.5.0) |
 | `init` | `false` on a field declared with `init=False`. Any other field leaves the key out (added in v0.5.0) |
 | `frozen` | `true` on a field declared with `frozen=True`. Any other field leaves the key out (added in v0.5.0) |
+| `computed` | `true` on a field that a [`@computed`](fields/defining-fields.md#computed-fields) method declares. The entry has no `required` key. Any other field leaves `computed` out, and the schema rejects `false` (added in v0.5.0) |
 | `error_messages` | The `error_messages` the field declares, with its keys as written. A field declared with a descriptor class, such as `ValueObject(...)`, leaves out a message equal to its class default (added in v0.5.0) |
 | `validators` | One [validator entry](#validator-entries) per callable in `validators=`, in declared order (added in v0.5.0) |
 | `content_type` | IR type of the items of a `List` or `Set` field, or of the values of a typed `Dict` field. An item or value type the IR has no type name for gives its Python name, such as `dict` or `Any`. On a value-object collection, the short name of the value object, with its FQN in `target`. When the item type accepts `None`, `content_type` names it with `None` removed |

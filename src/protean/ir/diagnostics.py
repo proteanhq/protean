@@ -874,8 +874,9 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
         meaning="A projection field no observed projector write fills.",
         rationale=(
             "A projection field that no projector method writes is a dead "
-            "column: it renders in the read model and carries a type, but "
-            "nothing ever fills it. The check reads what projector methods "
+            "column, unless a `@computed` method fills it: it renders in the "
+            "read model and carries a type, but nothing ever fills it. The "
+            "check skips `@computed` fields. It reads what projector methods "
             "write. A construction whose field set it cannot read disables it "
             "for the whole projection (a `**kwargs` splat, or a positional "
             "argument, which raises `TypeError` at runtime), and when no "

@@ -167,7 +167,7 @@ class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[O
         )
 ```
 
-`check` reports `UNSOURCED_PROJECTION_FIELD` for such a field. It reads what projector methods write, so it is advisory: a field filled only through a helper or a dict splat the check cannot follow can still be flagged.
+`check` reports `UNSOURCED_PROJECTION_FIELD` for such a field. It reads what projector methods write, so it is advisory: a field filled only through a helper or a dict splat the check cannot follow can still be flagged. It never reports a `@computed` field, because its method fills it.
 
 ## 7. Reading a projection with the wrong accessor
 

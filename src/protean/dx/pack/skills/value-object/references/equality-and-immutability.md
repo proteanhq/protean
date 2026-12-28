@@ -48,9 +48,9 @@ class LineItem(Entity, part_of=Order):
 
 The [example at the end of this page](#a-runnable-example) initializes the domain and shows that two `LineItem` entities with the same attributes but different identities are not equal.
 
-### All Attributes Matter
+### Every Stored Attribute Matters
 
-Every attribute must match for two value objects to be equal:
+Every stored attribute must match for two value objects to be equal. Equality leaves out `@computed` values:
 
 ```python
 class Address(ValueObject):

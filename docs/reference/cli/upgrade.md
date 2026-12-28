@@ -14,6 +14,8 @@
   `Identifier`, `ValueObject`, `HasMany`, `HasOne`, `Reference` or `Custom`
 - a field of a child entity with the name of its [link](#the-link-of-a-child) to
   the parent, also in the new form, when a field of the parent now adds that link
+- a method with Pydantic's `@computed_field`, which the command
+  [reports and leaves unchanged](#computed-fields)
 
 The command reads the source and imports none of it, so it runs on code that
 no longer loads.
@@ -796,6 +798,20 @@ specific to `Custom`:
   `Custom(...)`, in a lambda, or in an `if` block of a class body. Write the new field
   in each class that declares it.
 
+## Computed fields
+
+The command reports each method with Pydantic's `@computed_field` in an element
+class, or in a mixin that an element class extends, as `OLD_COMPUTED_FIELD`. It
+leaves the method unchanged, so the run exits `1` until you replace the
+decorator. The finding names the replacement: `@computed` from `protean.fields`,
+or `@property` alone on an event. `@computed` takes no `async def`, so the
+finding for an async method says to write a plain `def` or to remove the
+decorator. The command does not report a method nested in
+another statement of the class body, such as an `if` or `try` block. It does not
+report a call such as `total = computed_field(property(...))` either. Python
+raises `IncorrectUsageError` when it creates a class with one of these forms. See
+[Replace `@computed_field` with `@computed`](../migration/v0-19.md#replace-computed_field-with-computed).
+
 ## Where each class gets its domain
 
 A decorated class states its domain only where the folder rule cannot give one:
@@ -953,6 +969,7 @@ fails to load.
 | `OLD_REGISTER_IN_FOLDER` | Element registered with `register()` inside its domain's folder |
 | `OLD_REGISTER_DATABASE_MODEL` | Database model registered with the removed `register_database_model()` |
 | `OLD_FIELD_FUNCTION` | Field declared with a legacy field function |
+| `OLD_COMPUTED_FIELD` | Computed value declared with Pydantic's `@computed_field` |
 | `FIELD_LENGTH_LIMIT_DROPPED` | String field loses the limit of 255 characters |
 | `FIELD_REFUSES_EMPTY` | Field now refuses an empty value |
 | `FIELD_HOLDS_ENUM_MEMBER` | Field now holds the Enum member |

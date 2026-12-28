@@ -68,6 +68,12 @@ from protean.fields.child import (
     hide_mixin_annotations,
     same_target,
 )
+from protean.fields.computed import computed
+from protean.fields.computed_fields import (
+    check_computed_methods,
+    computed_fields,
+    refuse_computed_assignment,
+)
 from protean.fields.embedded import embedded_value_object_cls, is_flattened_name
 from protean.fields.resolved import (
     ResolvedField,
@@ -129,6 +135,7 @@ from protean.utils.globals import g
 from protean.utils.reflection import (
     _FIELDS,
     _ID_FIELD_NAME,
+    _field_value,
     _in_event_sourced_cluster,
     association_fields,
     declared_fields,
@@ -616,6 +623,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         cls._invariants = defaultdict(dict)
         setattr(cls, _FIELDS, {})
 
+        check_computed_methods(cls)
         # ``_maybe_inject_auto_id()`` has to see FieldSpec identifiers such as
         # ``id = Identifier()``, so they resolve first.
         cls._resolve_fieldspecs()
@@ -644,6 +652,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             ValueObjectList,
             FieldSpec,
             _FieldDeclaration,
+            computed,
             # A plain class constant such as ``REGEXP = r"..."`` needs no
             # ``ClassVar`` annotation.
             str,
@@ -787,6 +796,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                     and name not in fields_dict
                 ):
                     fields_dict[name] = attr
+        fields_dict.update(computed_fields(cls))
 
         setattr(cls, _FIELDS, fields_dict)
 
@@ -959,7 +969,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             TypeError: ``data`` is not a dict.
             ValidationError: A value fails a check. Create mode also refuses a
                 key that starts with an underscore or names an ``init=False``
-                field. Rebuild mode refuses every underscore key but the
+                or ``@computed`` field. Rebuild mode refuses every underscore key but the
                 ``_version`` of an aggregate and the link name of a
                 ``Reference``, and an absent value that it does not generate. One error holds every failed key, field check and
                 nested value object invariant of the whole tree. After a refused
@@ -1336,6 +1346,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:
+        refuse_computed_assignment(self, name)
+
         # During event replay only, drop an assignment to a reserved (removed)
         # field name. A retained ``@apply`` handler for a retired event can
         # still target a removed field. The live ``raise_`` path never sets
@@ -1402,6 +1414,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
     @override
     def __delattr__(self, name: str) -> None:
+        refuse_computed_assignment(self, name)
         if getattr(self, "_initialized", False) and _is_field_name(self, name):
             refuse_event_sourced_assignment(self, name)
             _refuse_clearing_required_link(self, name, None)
@@ -1497,7 +1510,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             value = (
                 self.__dict__.get(fname)
                 if fname in time_roles
-                else getattr(self, fname, None)
+                else _field_value(self, fname)
             )
 
             if isinstance(field_obj, ValueObject):

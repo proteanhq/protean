@@ -223,7 +223,7 @@ A projection with no projector is never populated, so queries against it always 
 
 ### Field the projector never writes
 
-A projection field no projector handler ever writes renders as a dead column. `check` reports this as `UNSOURCED_PROJECTION_FIELD`. Write every field from the projector handler for the event that carries it, or drop the field.
+A projection field renders as a dead column when no projector handler writes it and it is not a `@computed` field. `check` reports this as `UNSOURCED_PROJECTION_FIELD`. Write the field from the projector handler for the event that carries it, or drop the field.
 
 ## Detailed references
 

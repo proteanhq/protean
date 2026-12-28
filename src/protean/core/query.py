@@ -15,6 +15,12 @@ from protean.exceptions import (
     NotSupportedError,
 )
 from protean.fields.base import FieldBase
+from protean.fields.computed import computed
+from protean.fields.computed_fields import (
+    check_computed_methods,
+    computed_fields,
+    refuse_computed_assignment,
+)
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.legal_types import refuse_association_field
 from protean.fields.resolved import ResolvedField, validation_error_from_pydantic
@@ -42,7 +48,10 @@ from protean.utils.class_form import ElementModelMetaclass, check_held
 from protean.utils.container import Element, OptionsMixin
 from protean.utils.eventing import _annotate_value_object_fields
 from protean.utils.from_dict import build_from_dict
-from protean.utils.reflection import _FIELDS
+from protean.utils.reflection import (
+    _FIELDS,
+    _field_value,
+)
 
 if TYPE_CHECKING:
     from protean.domain import Domain
@@ -131,6 +140,7 @@ class BaseQuery(
         setattr(cls, _FIELDS, {})
 
         adopt_mixin_declarations(cls)
+        check_computed_methods(cls)
         cls._convert_vo_descriptors()
 
         # Pydantic reads the annotations after this hook returns. The
@@ -151,6 +161,7 @@ class BaseQuery(
             FieldSpec,
             _FieldDeclaration,
             FieldBase,
+            computed,
             str,
             int,
             float,
@@ -236,6 +247,7 @@ class BaseQuery(
         fields_dict: dict[str, ResolvedField] = {}
         for fname, finfo in cls.model_fields.items():
             fields_dict[fname] = ResolvedField(fname, finfo, finfo.annotation)
+        fields_dict.update(computed_fields(cls))
         setattr(cls, _FIELDS, fields_dict)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -281,7 +293,7 @@ class BaseQuery(
             TypeError: ``data`` is not a dict.
             ValidationError: A value fails a check. Create mode also refuses a
                 key that starts with an underscore or names an ``init=False``
-                field. Rebuild mode refuses every underscore key
+                or ``@computed`` field. Rebuild mode refuses every underscore key
                 and an absent value that it does not generate. One error
                 holds the failures of the whole tree. It leaves out the field
                 checks of the outer class when code of that class, such as a
@@ -292,6 +304,7 @@ class BaseQuery(
 
     @override
     def __setattr__(self, name: str, value: Any) -> None:
+        refuse_computed_assignment(self, name)
         if not getattr(self, "_initialized", False):
             super().__setattr__(name, value)
         else:
@@ -301,7 +314,7 @@ class BaseQuery(
     def payload(self) -> dict[str, Any]:
         """Field values of the query in serialized form, keyed by field name."""
         return {
-            fname: shim.as_dict(getattr(self, fname, None))
+            fname: shim.as_dict(_field_value(self, fname))
             for fname, shim in getattr(self, _FIELDS, {}).items()
         }
 

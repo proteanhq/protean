@@ -237,6 +237,10 @@ invariant error keeps the key that the invariant raises.
   `init=False` raises `ValidationError` keyed by the field, with the message
   ``is an `init=False` field, and from_dict does not take it``. The constructor
   raises `TypeError` for the same key. Rebuild mode takes the key.
+- **Computed fields:** In create mode, a key that names a
+  [`@computed`](../fields/defining-fields.md#computed-fields) field raises
+  `ValidationError` keyed by the field. Rebuild mode ignores the key and
+  computes the value.
 - **Input that is not a dict:** A list, a string or `None` raises `TypeError`
   that names the class and the type, for example
   `Order.from_dict() takes a dict, but received list.`
@@ -258,7 +262,9 @@ assert copy.to_dict() == data
 ```
 
 Rebuild mode takes the value of each field from the dict, `init=False` fields
-included. A string field with [`sanitize=True`](../fields/arguments.md#sanitize)
+included. It ignores the value of a
+[`@computed` field](../fields/defining-fields.md#computed-fields), which the
+method computes on each read. A string field with [`sanitize=True`](../fields/arguments.md#sanitize)
 sanitizes the stored text too. Rebuild mode also builds each nested dict in
 rebuild mode. The `post` invariants run as in create mode. No `pre` invariant
 runs. The field checks run, with these exceptions:

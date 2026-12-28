@@ -489,6 +489,12 @@ def _converted_key_advice(field_obj: ResolvedField) -> str | None:
 
 
 def _length_advice(field_obj: ResolvedField, owner: type) -> str:
+    if field_obj.computed:
+        return (
+            f"Annotate the `@computed` method `{field_obj.field_name}` with a "
+            f"shared type that sets the length, as in "
+            f"`type Label = Annotated[str, field(max_length=...)]`."
+        )
     converted = _converted_key_advice(field_obj)
     if converted is not None:
         return converted
