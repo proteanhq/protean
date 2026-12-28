@@ -6818,6 +6818,26 @@ default, has these schemas:</p>
 <p>In Protobuf, a list or set field takes <code>repeated</code> and a <code>Dict</code> field is a <code>map</code>,
 and proto3 allows <code>optional</code> on neither. So <code>None</code> and an empty collection encode
 the same.</p>
+<p>When the item type of a list or set is a union with <code>None</code>, the JSON Schema under
+<code>items</code> has the <code>null</code> branch. This is the JSON Schema of a
+<code>tags: list[str | None]</code> field:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"tags"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"array"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"items"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"anyOf"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"string"</span><span class="w"> </span><span class="p">},</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"null"</span><span class="w"> </span><span class="p">}]</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"minItems"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>A <code>Dict</code> of value objects whose value type is a union with <code>None</code>, such as
+<code>dict[str, Address | None]</code>, gets the <code>null</code> branch under
+<code>additionalProperties</code>. The schema of a <code>list[str]</code> or a <code>dict[str, Address]</code>
+has no such branch and rejects a <code>null</code> item or value.</p>
+<p>An array schema has no <code>items</code> when Protean has no JSON Schema for the item
+type, such as a class whose serializer returns a <code>dict</code>. That array accepts any
+item, including <code>null</code>.</p>
 <h4 id="decimal-fields">Decimal fields</h4>
 <p>Protean writes a <code>Decimal</code> value as a string in a JSON payload, so a <code>Decimal</code>
 field becomes a string with a pattern that accepts decimal numbers. The field's

@@ -346,6 +346,24 @@ A required field that accepts `None`, such as `maybe: str | None` with no defaul
 
 In Protobuf, a list or set field takes `repeated` and a `Dict` field is a `map`, and proto3 allows `optional` on neither. So `None` and an empty collection encode the same.
 
+When the item type of a list or set is a union with `None`, the JSON Schema under `items` has the `null` branch. This is the JSON Schema of a `tags: list[str | None]` field:
+
+```
+{
+  "tags": {
+    "type": "array",
+    "items": {
+      "anyOf": [{ "type": "string" }, { "type": "null" }]
+    },
+    "minItems": 1
+  }
+}
+```
+
+A `Dict` of value objects whose value type is a union with `None`, such as `dict[str, Address | None]`, gets the `null` branch under `additionalProperties`. The schema of a `list[str]` or a `dict[str, Address]` has no such branch and rejects a `null` item or value.
+
+An array schema has no `items` when Protean has no JSON Schema for the item type, such as a class whose serializer returns a `dict`. That array accepts any item, including `null`.
+
 #### Decimal fields
 
 Protean writes a `Decimal` value as a string in a JSON payload, so a `Decimal` field becomes a string with a pattern that accepts decimal numbers. The field's `precision` and `scale`, when set, go into `x-precision` and `x-scale`:
