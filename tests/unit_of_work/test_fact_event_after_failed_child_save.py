@@ -8,6 +8,7 @@ from protean import Aggregate, Entity, Event
 from protean.adapters.database.memory import MemorySession
 from protean.core.repository import BaseRepository
 from protean.core.unit_of_work import UnitOfWork
+from protean.exceptions import ValidationError
 from protean.fields import HasMany, HasOne, String
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_domain
@@ -232,7 +233,7 @@ class TestProviderWithoutTransactions:
 
         _assert_retry_stores_one_fact_event(order)
 
-    def test_aggregate_without_fact_events_is_not_marked_changed(self, monkeypatch):
+    def test_aggregate_without_fact_events_is_due_none(self, monkeypatch):
         cart = Cart(items=[Item(name="a")])
         _repo(Cart).add(cart)
         cart = _repo(Cart).get(cart.id)
@@ -243,7 +244,36 @@ class TestProviderWithoutTransactions:
             _repo(Cart).add(cart)
 
         assert not cart.state_.is_changed
+        assert not cart.state_.fact_event_due
         assert cart._events == []
+
+    def test_a_partly_stored_save_needs_a_fresh_aggregate(self, monkeypatch):
+        order = _stored_order()
+        order.add_lines([Line(name="b"), Line(name="c")])
+        original = BaseRepository._persist_child
+        saved = []
+
+        def failing(self, cls, item):
+            if len(saved) == 1:
+                saved.append(item)
+                raise RuntimeError("store down")
+            saved.append(item)
+            original(self, cls, item)
+
+        monkeypatch.setattr(BaseRepository, "_persist_child", failing)
+        with pytest.raises(RuntimeError, match="store down"):
+            _repo().add(order)
+        with pytest.raises(ValidationError, match="already present"):
+            _repo().add(order)
+        assert len(_facts(order)) == 1
+
+        fresh = _repo().get(order.id)
+        [missing] = {"b", "c"} - {line.name for line in fresh.lines}
+        fresh.add_lines(Line(name=missing))
+        _repo().add(fresh)
+
+        assert len(_facts(order)) == 2
+        assert {line.name for line in _facts(order)[-1].lines} == {"a", "b", "c"}
 
 
 class TestProviderThatUndoesWrites:
@@ -270,6 +300,44 @@ class TestProviderThatUndoesWrites:
 
         [fact] = _facts(order)
         assert fact._metadata.domain.sequence_id == "0.1"
+
+    @pytest.mark.parametrize("in_caller_uow", [False, True])
+    def test_a_rollback_leaves_the_root_unchanged(self, monkeypatch, in_caller_uow):
+        order = _added_line()
+        added = next(line for line in order.lines if line.name == "b")
+        _fail_once(monkeypatch, "_persist_child", Line)
+
+        with pytest.raises(RuntimeError, match="store down"):
+            if in_caller_uow:
+                with UnitOfWork():
+                    _repo().add(order)
+            else:
+                _repo().add(order)
+
+        assert not order.state_.is_changed
+
+        order.remove_lines(added)
+        _repo().add(order)
+
+        assert len(_facts(order)) == 1
+        assert _repo().get(order.id)._version == 0
+
+    def test_a_rolled_back_retry_keeps_the_fact_event_due(self, monkeypatch):
+        order = _set_note()
+        _fail_once(monkeypatch, "_persist_child", Note)
+        with UnitOfWork():
+            with pytest.raises(RuntimeError, match="store down"):
+                _repo().add(order)
+
+        with pytest.raises(RuntimeError, match="caller failed"):
+            with UnitOfWork():
+                _repo().add(order)
+                raise RuntimeError("caller failed")
+        assert len(_facts(order)) == 1
+
+        _repo().add(order)
+
+        assert len(_facts(order)) == 2
 
     def test_a_caller_that_catches_the_error_and_commits_stores_no_fact_event(
         self, monkeypatch

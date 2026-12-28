@@ -488,6 +488,10 @@ class _EntityState:
         self._new = True
         self._changed = False
         self._destroyed = False
+        # True on an aggregate whose last save wrote its row and then failed
+        # before it raised the fact event. The changed flag cannot carry this,
+        # because a rollback keeps that flag as an edit made after the save.
+        self.fact_event_due = False
 
     @property
     def is_new(self) -> bool:
@@ -514,6 +518,7 @@ class _EntityState:
     def mark_saved(self) -> None:
         self._new = False
         self._changed = False
+        self.fact_event_due = False
 
     mark_retrieved = (
         mark_saved  # A separate name lets retrieval diverge from saving later.
@@ -536,6 +541,7 @@ class _EntityState:
         other._new = self._new
         other._changed = self._changed
         other._destroyed = self._destroyed
+        other.fact_event_due = self.fact_event_due
         cache = self.fields_cache
         assert isinstance(cache, dict)
         # ``_restore_entities`` writes into a cached list in place, so the copy

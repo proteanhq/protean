@@ -461,10 +461,11 @@ class _SavedRows:
 
 
 def _is_new_or_changed(repo: BaseRepository, item: Any) -> bool:
-    """Return whether ``item`` is new, or its own fields or child entities changed."""
+    """Return whether ``item`` is new, changed itself or in a child, or due a fact event."""
     return (
         not item.state_.is_persisted
         or item.state_.is_changed
+        or item.state_.fact_event_due
         or repo._has_changed_child(item)
     )
 
@@ -503,8 +504,8 @@ def _save_children(repo: BaseRepository, item: Any, *, root_saved: bool) -> None
 def _save_children_and_raise_fact_event(repo: BaseRepository, item: Any) -> None:
     """Write the child entities of a saved ``item``, then raise its fact event.
 
-    When either step raises, ``item`` is marked changed, so the next ``add``
-    raises the fact event.
+    When either step raises, ``item`` is marked as due a fact event, so the next
+    ``add`` raises it. A rollback that undoes the save clears the mark.
     """
     try:
         # The save of a child sets its timestamps, and the fact event holds them.
@@ -513,7 +514,7 @@ def _save_children_and_raise_fact_event(repo: BaseRepository, item: Any) -> None
     except Exception:
         # The root save cleared the changed flag. A provider without transactions
         # keeps that save, so no rollback puts the flag back.
-        item.state_.mark_changed()
+        item.state_.fact_event_due = True
         raise
 
 

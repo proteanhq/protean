@@ -311,6 +311,10 @@ When an exception is raised inside a UoW block:
   and the objects keep the state the save gave them. When `add()` fails while it
   saves the child entities of a state-stored aggregate, the aggregate holds no
   fact event for that save. A repeated `add()` that succeeds raises the fact event.
+  On a provider without transactions, the repeated `add()` raises
+  `ValidationError` when the failed save had already inserted an entity added to
+  a `HasMany` field. Load the aggregate again and repeat the changes that are
+  not stored.
 
 ```python
 --8<-- "guides/change-state/unit-of-work/002/domain.py:rollback"
