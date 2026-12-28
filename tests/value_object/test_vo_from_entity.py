@@ -750,7 +750,9 @@ class TestStatusItems:
                 element_cls(**{name: text})
             assert list(exc.value.messages) == [name]
 
-    def test_a_copy_keeps_naive_datetimes(self, test_domain):
+    def test_a_copy_refuses_the_naive_datetimes_that_the_aggregate_refuses(
+        self, test_domain
+    ):
         class Garden(Aggregate):
             seasons = List(content_type=Status(Season))
 
@@ -758,9 +760,10 @@ class TestStatusItems:
         test_domain.init(traverse=False)
         garden_vo = value_object_from_entity(Garden, exclude={"id"})
 
-        assert garden_vo(seasons=[Season.SPRING.value]).seasons == [
-            datetime(2024, 3, 1)
-        ]
+        for element_cls in (Garden, garden_vo):
+            with pytest.raises(ValidationError) as exc:
+                element_cls(seasons=[Season.SPRING.value])
+            assert list(exc.value.messages) == ["seasons"]
 
     def test_a_copy_reads_the_text_of_aware_datetimes_as_the_aggregate_does(
         self, test_domain

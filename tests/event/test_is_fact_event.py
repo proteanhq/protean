@@ -1,8 +1,26 @@
+from datetime import UTC, datetime, timedelta, timezone
+from enum import Enum
+from typing import Literal
+
 import pytest
 
-from protean import Aggregate, Event
+from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import element_to_fact_event
-from protean.fields import String
+from protean.exceptions import ValidationError
+from protean.fields import (
+    DateTime,
+    HasMany,
+    HasOne,
+    List,
+    Status,
+    String,
+    computed,
+    field,
+    timestamp,
+)
+from protean.fields import ValueObject as ValueObjectField
+from protean.utils.eventing import MessageEnvelope
+from protean.utils.reflection import fields
 
 
 class University(Aggregate, fact_events=True):
@@ -82,3 +100,212 @@ class TestIsFactEventInVersionDetermination:
                 result = Message._determine_expected_version(event)
                 assert result is not None
                 break
+
+
+NAIVE = datetime(2024, 1, 2, 3, 4, 5)
+IN_UTC = datetime(2024, 1, 2, 3, 4, 5, tzinfo=UTC)
+AT_OFFSET = datetime(2024, 1, 2, 8, 34, 5, tzinfo=timezone(timedelta(hours=5.5)))
+TEXT = "2024-01-02T03:04:05"
+
+
+class Phase(Enum):
+    OPENED = AT_OFFSET
+
+
+class Span(ValueObject):
+    starts: datetime
+
+    @computed
+    def ends(self) -> datetime:
+        return self.starts + timedelta(hours=1)
+
+
+class Badge(Entity):
+    issued: datetime
+
+
+class Stop(Entity):
+    reached: datetime
+
+
+class PlainTimes:
+    noted: datetime | None = None
+
+
+class Visit(PlainTimes, Aggregate, fact_events=True):
+    at: datetime | None = None
+    moments: list[datetime] = field(default_factory=list)
+    seen: set[datetime] = field(default_factory=set)
+    named: dict[str, datetime] = field(default_factory=dict)
+    maybe_moments: list[datetime | None] = field(default_factory=list)
+    maybe_seen: set[datetime | None] = field(default_factory=set)
+    maybe_named: dict[str, datetime | None] = field(default_factory=dict)
+    pair: set[datetime] | None = field(default=None, min_length=2)
+    checked_at = DateTime(unique=True)
+    opened_at: datetime = timestamp(on="create")
+    phases = List(content_type=Status(Phase))
+    choices = List(content_type=Literal[AT_OFFSET])
+    span = ValueObjectField(Span)
+    badge = HasOne(Badge)
+    stops = HasMany(Stop)
+
+
+@pytest.fixture
+def visit_fact(test_domain):
+    test_domain.register(Span)
+    test_domain.register(Visit)
+    test_domain.register(Badge, part_of=Visit)
+    test_domain.register(Stop, part_of=Visit)
+    test_domain.init(traverse=False)
+    return Visit._fact_event_cls
+
+
+def _assert_in_utc(value):
+    # ``==`` between aware values ignores the offset.
+    assert value == IN_UTC
+    assert value.utcoffset() == timedelta(0)
+
+
+def _held_class(fact_cls, name):
+    """Return the value object class that the fact event class holds for a field."""
+    descriptor = fields(fact_cls)[name]
+    held = getattr(descriptor, "content_type", descriptor)
+    return held.value_object_cls
+
+
+class TestDatetimesInUTC:
+    @pytest.mark.parametrize("value", [NAIVE, AT_OFFSET, TEXT])
+    def test_each_field_shape_holds_utc(self, visit_fact, value):
+        fact = visit_fact(
+            id="1",
+            at=value,
+            moments=[value],
+            seen={value},
+            named={"a": value},
+            checked_at=value,
+            opened_at=value,
+        )
+
+        [seen] = fact.seen
+        [moment] = fact.moments
+        for held in (
+            fact.at,
+            moment,
+            seen,
+            fact.named["a"],
+            fact.checked_at,
+            fact.opened_at,
+        ):
+            _assert_in_utc(held)
+
+    @pytest.mark.parametrize("value", [NAIVE, AT_OFFSET])
+    def test_items_that_accept_none_hold_utc_and_keep_none(self, visit_fact, value):
+        fact = visit_fact(
+            id="1",
+            maybe_moments=[value, None],
+            maybe_seen={value, None},
+            maybe_named={"a": value, "b": None},
+        )
+
+        [moment, no_moment] = fact.maybe_moments
+        assert no_moment is None
+        assert None in fact.maybe_seen
+        [seen] = fact.maybe_seen - {None}
+        assert fact.maybe_named["b"] is None
+        for held in (moment, seen, fact.maybe_named["a"]):
+            _assert_in_utc(held)
+
+    def test_unset_optional_fields_stay_none(self, visit_fact):
+        fact = visit_fact(id="1", at=None, checked_at=None, opened_at=None)
+
+        assert (fact.at, fact.checked_at, fact.opened_at) == (None, None, None)
+
+    def test_text_with_seconds_in_the_offset_holds_utc(self, visit_fact):
+        at = visit_fact(id="1", at="1900-01-01T10:00:00+05:53:28").at
+
+        assert at == datetime(1900, 1, 1, 4, 6, 32, tzinfo=UTC)
+        assert at.utcoffset() == timedelta(0)
+
+    def test_children_hold_utc(self, visit_fact):
+        badge_cls = _held_class(visit_fact, "badge")
+        stop_cls = _held_class(visit_fact, "stops")
+
+        fact = visit_fact(
+            id="1",
+            badge=badge_cls(id="b", issued=NAIVE),
+            stops=[stop_cls(id="s", reached=NAIVE)],
+        )
+
+        _assert_in_utc(fact.badge.issued)
+        [stop] = fact.stops
+        _assert_in_utc(stop.reached)
+
+    def test_a_projected_computed_field_holds_utc(self, visit_fact):
+        span_cls = _held_class(visit_fact, "span")
+        assert span_cls is not Span
+
+        span = visit_fact(id="1", span=span_cls(starts=NAIVE, ends=NAIVE)).span
+
+        _assert_in_utc(span.starts)
+        _assert_in_utc(span.ends)
+
+    @pytest.mark.parametrize("name", ["phases", "choices"])
+    def test_choice_items_hold_the_value_of_the_aggregate(self, visit_fact, name):
+        values = {name: [AT_OFFSET]}
+
+        [in_aggregate] = getattr(Visit(**values), name)
+        [in_fact] = getattr(visit_fact(id="1", **values), name)
+
+        _assert_in_utc(in_aggregate)
+        _assert_in_utc(in_fact)
+
+    def test_equal_instants_in_a_set_count_once_toward_min_length(self, visit_fact):
+        for build in (Visit, visit_fact):
+            with pytest.raises(ValidationError) as exc:
+                build(id="1", pair=[TEXT, "2024-01-02T08:34:05+05:30"])
+            assert list(exc.value.messages) == ["pair"]
+
+    def test_a_stored_payload_with_naive_text_reads_as_utc(
+        self, test_domain, visit_fact
+    ):
+        visit = Visit(at=AT_OFFSET)
+        test_domain.repository_for(Visit).add(visit)
+        store = test_domain.event_store._adapter
+        [raised] = store.get_stream_messages(f"test::visit-fact-{visit.id}")
+        stream = "test::visit-fact-old"
+        data = {**raised["data"], "at": TEXT}
+        envelope = {
+            **raised["metadata"]["envelope"],
+            "checksum": MessageEnvelope.compute_checksum(data),
+        }
+        store.write_message(
+            stream, raised["type"], data, {**raised["metadata"], "envelope": envelope}
+        )
+
+        [stored] = store.get_stream_messages(stream)
+        assert stored["data"]["at"] == TEXT
+        [message] = test_domain.event_store.read(stream)
+        event = message.to_domain_object()
+
+        assert type(event) is visit_fact
+        _assert_in_utc(event.at)
+
+    @pytest.mark.parametrize("value", [NAIVE, AT_OFFSET])
+    def test_a_copy_of_a_bare_mixin_field_keeps_the_value(self, visit_fact, value):
+        noted = visit_fact(id="1", noted=value).noted
+
+        assert noted == value
+        assert noted.utcoffset() == value.utcoffset()
+
+    def test_text_that_is_no_datetime_raises_on_the_field(self, visit_fact):
+        with pytest.raises(ValidationError) as exc:
+            visit_fact(id="1", at="hello")
+
+        assert list(exc.value.messages) == ["at"]
+
+    def test_a_value_outside_the_range_in_utc_raises_on_the_field(self, visit_fact):
+        with pytest.raises(ValidationError) as exc:
+            visit_fact(id="1", at="9999-12-31T23:59:59-05:00")
+
+        assert list(exc.value.messages) == ["at"]
+        assert "outside the supported datetime range" in exc.value.messages["at"][0]
