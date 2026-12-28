@@ -146,6 +146,34 @@ def content_type_name(python_type: Any) -> str:
     return str(python_type.__name__)
 
 
+def content_type_names(python_type: Any) -> list[str]:
+    """Return the sorted, distinct IR type names of the values an item or dict value can hold.
+
+    Each member of a union other than ``None`` gives a name, and so does each
+    type of value in a ``Literal`` or an Enum.
+    """
+    return sorted({content_type_name(member) for member in _member_types(python_type)})
+
+
+def _member_types(python_type: Any) -> list[Any]:
+    if isinstance(python_type, typing.TypeAliasType):
+        return _member_types(python_type.__value__)
+    origin = typing.get_origin(python_type)
+    args = typing.get_args(python_type)
+    if origin is typing.Annotated:
+        return _member_types(args[0])
+    if origin is _types.UnionType or origin is typing.Union:
+        members = [arg for arg in args if arg is not type(None)]
+        return [each for member in members for each in _member_types(member)]
+    if origin is typing.Literal:
+        return [each for arg in args for each in _member_types(type(arg))]
+    if isinstance(python_type, type) and issubclass(python_type, Enum):
+        value_types = {type(m.value) for m in python_type.__members__.values()}
+        if len(value_types) > 1:
+            return list(value_types)
+    return [python_type]
+
+
 def ir_bound(value: Any, ir_type: str) -> Any:
     """Return a JSON-encodable form of a numeric bound.
 

@@ -1,18 +1,27 @@
 from __future__ import annotations
 
+import enum
 import json
+import uuid
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 import jsonschema
 import pytest
+from pydantic import BaseModel
 
-from protean import Aggregate, Domain, Entity
+from protean import Aggregate, Domain, Entity, Event, ValueObject
 from protean.fields import HasMany, Reference, field
 from protean.fields.simple import Float, Integer
 from protean.ir.builder import IRBuilder
 from protean.ir.generators.schema import (
+    _TYPE_MAP,
+    DECIMAL_PATTERN,
     _collect_defs,
     _field_to_schema,
+    _item_schema,
     generate_element_schema,
     generate_schemas,
 )
@@ -177,6 +186,231 @@ class TestContainerFields:
 
     def test_dict_field(self):
         assert self.props["metadata_field"] == {"type": "object"}
+
+    @pytest.mark.parametrize("content_type", sorted(_TYPE_MAP))
+    def test_a_dict_value_and_a_list_item_get_the_same_schema(self, content_type):
+        dict_schema = _field_to_schema({"type": "Dict", "content_type": content_type})
+        list_schema = _field_to_schema({"type": "List", "content_type": content_type})
+
+        assert dict_schema == {
+            "additionalProperties": _item_schema(content_type),
+            "type": "object",
+        }
+        assert dict_schema["additionalProperties"] == list_schema["items"]
+
+
+class Priority(enum.IntEnum):
+    LOW = 1
+    HIGH = 2
+
+
+class Channel(enum.Enum):
+    EMAIL = "email"
+    SMS = "sms"
+
+
+class ParcelSize(ValueObject):
+    sides: dict[str, int]
+
+
+class Shipment(Aggregate):
+    name: str
+
+
+class ShipmentPacked(Event, part_of=Shipment):
+    ids: dict[str, uuid.UUID]
+    counts: dict[str, int]
+    priorities: dict[str, Priority]
+    channels: dict[str, Channel]
+    labels: dict[str, bytes]
+    prices: dict[str, Decimal]
+    scans: dict[str, datetime]
+    extras: dict[str, Any]
+    size: ParcelSize
+
+
+@pytest.mark.no_test_domain
+class TestScalarDictValues:
+    @pytest.fixture(scope="class")
+    def domain(self):
+        domain = Domain(name="Scalar Dicts")
+        try:
+            for cls in (ParcelSize, Shipment, ShipmentPacked):
+                domain.register(cls)
+            domain.init(traverse=False)
+            yield domain
+        finally:
+            domain.close()
+
+    @pytest.fixture(scope="class")
+    def schema(self, domain):
+        return generate_schemas(domain.to_ir())[fqn_of(ShipmentPacked)]
+
+    @pytest.fixture
+    def payload(self, domain):
+        with domain.domain_context():
+            payload = ShipmentPacked(
+                ids={"a": uuid.uuid4()},
+                counts={"a": 3},
+                priorities={"a": Priority.HIGH},
+                channels={"a": Channel.SMS},
+                labels={"a": b"\x00\xff"},
+                prices={"a": Decimal("1E+2"), "b": Decimal("9.50")},
+                scans={"a": datetime(2026, 1, 2, 3, 4, tzinfo=UTC)},
+                extras={"a": None, "b": [1], "c": "x"},
+                size=ParcelSize(sides={"a": 4}),
+            ).to_dict()
+        payload.pop("_metadata")
+        return payload
+
+    @staticmethod
+    def _error_paths(schema, payload):
+        validator = jsonschema.Draft202012Validator(
+            schema, format_checker=jsonschema.Draft202012Validator.FORMAT_CHECKER
+        )
+        return [list(error.path) for error in validator.iter_errors(payload)]
+
+    @pytest.mark.parametrize(
+        ("name", "values"),
+        [
+            ("ids", {"format": "uuid", "type": "string"}),
+            ("counts", {"type": "integer"}),
+            ("priorities", {"type": "integer"}),
+            ("channels", {"type": "string"}),
+            ("labels", {"contentEncoding": "base64", "type": "string"}),
+            ("prices", {"pattern": DECIMAL_PATTERN, "type": "string"}),
+            ("scans", {"format": "date-time", "type": "string"}),
+        ],
+    )
+    def test_the_value_type_is_written(self, schema, name, values):
+        assert schema["properties"][name]["additionalProperties"] == values
+
+    def test_a_dict_of_any_has_no_value_schema(self, schema):
+        assert schema["properties"]["extras"] == {"minProperties": 1, "type": "object"}
+
+    def test_a_dict_inside_a_value_object_has_a_value_schema(self, schema):
+        sides = schema["$defs"][fqn_of(ParcelSize)]["properties"]["sides"]
+        assert sides["additionalProperties"] == {"type": "integer"}
+
+    def test_an_event_payload_validates(self, schema, payload):
+        assert payload["priorities"] == {"a": 2}
+        assert payload["scans"] == {"a": "2026-01-02T03:04:00+00:00"}
+        assert self._error_paths(schema, payload) == []
+
+    @pytest.mark.parametrize(
+        ("name", "value"), [("ids", "not-a-uuid"), ("counts", "x")]
+    )
+    def test_a_value_of_another_type_is_rejected(self, schema, payload, name, value):
+        payload[name] = {"a": value}
+        assert self._error_paths(schema, payload) == [[name, "a"]]
+
+
+class Grade(enum.Enum):
+    FIRST = 1
+    OTHER = "other"
+
+
+type Code = int | str
+
+
+class Reading(BaseModel):
+    codes: dict[str, int | str]
+    maybe: dict[str, int | str | None]
+    aliased: dict[str, Annotated[Code, "code"]]
+    annotated: dict[str, Annotated[int, "count"] | str]
+    literals: dict[str, Literal[1, "x"]]
+    grades: dict[str, Grade]
+    items: list[int | str]
+    loose: dict[str, int | dict]
+
+
+class ReadingTaken(Event, Reading, part_of=Shipment):
+    counts: dict[str, int]
+
+
+INTEGER_OR_STRING = {"anyOf": [{"type": "integer"}, {"type": "string"}]}
+
+
+@pytest.mark.no_test_domain
+class TestInheritedValuesOfMoreThanOneType:
+    """A plain Pydantic base can declare item types that Protean refuses on an element."""
+
+    @pytest.fixture(scope="class")
+    def domain(self):
+        domain = Domain(name="Mixed Values")
+        try:
+            for cls in (Shipment, ReadingTaken):
+                domain.register(cls)
+            domain.init(traverse=False)
+            yield domain
+        finally:
+            domain.close()
+
+    @pytest.fixture(scope="class")
+    def ir(self, domain):
+        return domain.to_ir()
+
+    @pytest.fixture(scope="class")
+    def schema(self, ir):
+        return generate_schemas(ir)[fqn_of(ReadingTaken)]
+
+    @pytest.fixture
+    def payload(self, domain):
+        with domain.domain_context():
+            payload = ReadingTaken(
+                codes={"a": "x", "b": 1},
+                maybe={"a": "x", "b": None},
+                aliased={"a": "x"},
+                annotated={"a": "x", "b": 1},
+                literals={"a": "x"},
+                grades={"a": Grade.OTHER},
+                items=["x", 1],
+                loose={"a": {"b": 1}},
+                counts={"a": 1},
+            ).to_dict()
+        payload.pop("_metadata")
+        return payload
+
+    def test_the_ir_lists_every_type(self, ir):
+        fields = ir["clusters"][fqn_of(Shipment)]["events"][fqn_of(ReadingTaken)][
+            "fields"
+        ]
+        for name in (
+            "codes",
+            "maybe",
+            "aliased",
+            "annotated",
+            "literals",
+            "grades",
+            "items",
+        ):
+            assert fields[name]["content_types"] == ["Integer", "String"]
+        assert fields["loose"]["content_types"] == ["Integer", "dict"]
+        assert "content_types" not in fields["counts"]
+
+    @pytest.mark.parametrize(
+        "name", ["codes", "aliased", "annotated", "literals", "grades"]
+    )
+    def test_a_dict_value_matches_any_of_its_types(self, schema, name):
+        values = schema["properties"][name]["additionalProperties"]
+        assert values == INTEGER_OR_STRING
+
+    def test_a_list_item_matches_any_of_its_types(self, schema):
+        assert schema["properties"]["items"]["items"] == INTEGER_OR_STRING
+
+    def test_a_type_with_no_schema_leaves_the_values_open(self, schema):
+        assert "additionalProperties" not in schema["properties"]["loose"]
+
+    def test_the_serialized_payload_validates(self, schema, payload):
+        assert payload["codes"] == {"a": "x", "b": 1}
+        assert payload["grades"] == {"a": "other"}
+        jsonschema.Draft202012Validator(schema).validate(payload)
+
+    @pytest.mark.parametrize(("name", "value"), [("codes", None), ("maybe", 1.5)])
+    def test_a_value_of_no_listed_type_is_rejected(self, schema, payload, name, value):
+        payload[name] = {"a": value}
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.Draft202012Validator(schema).validate(payload)
 
 
 @pytest.mark.no_test_domain

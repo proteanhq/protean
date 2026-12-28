@@ -308,6 +308,7 @@
         },
         "target": { "type": "string", "minLength": 1, "description": "Fully qualified name of the value object the shared type holds, alone or as an item." },
         "content_type": { "type": "string", "description": "IR type of the items of a List or Set field, or of the values of a Dict field, with None removed. Set only when the field declares an item type." },
+        "content_types": { "type": "array", "items": { "type": "string" }, "minItems": 2, "uniqueItems": true, "description": "Sorted IR types of the items or values, with None removed. Set only when they can hold more than one type." },
         "content_nullable": { "const": true, "description": "Set only when the item annotation accepts None. content_type names the item type with None removed." },
         "content_choices": { "type": "array", "items": { "type": ["string", "integer", "number", "boolean"] }, "description": "The sorted member values of an Enum item type." },
         "content_enum_type": { "type": "string", "description": "Fully qualified name of an Enum item type." },
@@ -373,6 +374,7 @@
           ]
         },
         "content_type": { "type": "string", "description": "IR type of the items of a List or Set field, or of the values of a Dict field, with None removed. Set only when the field declares an item type." },
+        "content_types": { "type": "array", "items": { "type": "string" }, "minItems": 2, "uniqueItems": true, "description": "Sorted IR types of the items or values, with None removed. Set only when they can hold more than one type." },
         "content_nullable": { "const": true, "description": "Set only when the item annotation accepts None. content_type names the item type with None removed." },
         "content_choices": { "type": "array", "items": { "type": ["string", "integer", "number", "boolean"] }, "description": "The sorted member values of an Enum item type." },
         "content_enum_type": { "type": "string", "description": "Fully qualified name of an Enum item type." },

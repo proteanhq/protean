@@ -1,7 +1,8 @@
 """JSON Schema of a collection whose items or values accept ``None``."""
 
 import json
-from datetime import date
+import uuid
+from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 
@@ -93,6 +94,18 @@ class Counted(Event, part_of=Vault):
     counts: dict[str, int | None]
 
 
+class Labelled(Event, part_of=Vault):
+    maybe: dict[str, str | None]
+    strict: dict[str, str]
+
+
+class Tracked(Event, part_of=Vault):
+    ids: dict[str, uuid.UUID | None]
+    prices: dict[str, Decimal | None]
+    seals: dict[str, bytes | None]
+    scans: dict[str, datetime | None]
+
+
 NULL = {"type": "null"}
 MAYBE_STRING = {"anyOf": [{"type": "string"}, NULL]}
 MAYBE_GEM = {"anyOf": [{"$ref": f"#/$defs/{fqn(Gem)}"}, NULL]}
@@ -115,6 +128,8 @@ def domain():
             Spare,
             Capped,
             Counted,
+            Labelled,
+            Tracked,
         ):
             domain.register(cls)
         domain.init(traverse=False)
@@ -284,12 +299,16 @@ def test_a_shared_type_that_accepts_none_gets_a_null_branch(schemas, name):
     assert schemas[fqn(Noted)]["properties"][name]["items"] == MAYBE_STRING
 
 
-def test_a_nullable_item_with_no_json_form_writes_no_items():
+@pytest.mark.parametrize(
+    ("ir_type", "expected"),
+    [("List", {"type": "array"}), ("Dict", {"type": "object"})],
+)
+def test_a_nullable_item_with_no_json_form_writes_no_items(ir_type, expected):
     element = {
         "fields": {
             "blobs": {
                 "kind": "standard",
-                "type": "List",
+                "type": ir_type,
                 "content_type": "Mystery",
                 "content_nullable": True,
                 "required": True,
@@ -297,10 +316,51 @@ def test_a_nullable_item_with_no_json_form_writes_no_items():
         }
     }
     schema = generate_element_schema(element)
-    assert schema["properties"]["blobs"] == {"type": "array"}
+    assert schema["properties"]["blobs"] == expected
 
 
 def test_a_scalar_dict_payload_with_a_none_value_validates(domain, schemas):
     payload = _payload(domain, Counted, counts={"a": 1, "b": None})
     assert payload == {"counts": {"a": 1, "b": None}}
     assert _error_paths(schemas[fqn(Counted)], payload) == []
+
+
+def test_nullable_scalar_dict_values_get_a_null_branch(schemas):
+    counts = schemas[fqn(Counted)]["properties"]["counts"]
+    assert counts["additionalProperties"] == {"anyOf": [{"type": "integer"}, NULL]}
+
+    labelled = schemas[fqn(Labelled)]["properties"]
+    assert labelled["maybe"]["additionalProperties"] == MAYBE_STRING
+    assert labelled["strict"]["additionalProperties"] == {"type": "string"}
+
+
+@pytest.mark.parametrize(
+    ("name", "value_schema"),
+    [
+        ("ids", {"type": "string", "format": "uuid"}),
+        ("prices", {"type": "string", "pattern": DECIMAL_PATTERN}),
+        ("seals", {"type": "string", "contentEncoding": "base64"}),
+        ("scans", {"type": "string", "format": "date-time"}),
+    ],
+)
+def test_a_nullable_dict_value_keeps_the_schema_of_its_type(
+    schemas, name, value_schema
+):
+    tracked = schemas[fqn(Tracked)]["properties"]
+    assert tracked[name]["additionalProperties"] == {"anyOf": [value_schema, NULL]}
+
+
+def test_only_a_nullable_scalar_dict_accepts_a_null_value(domain, schemas):
+    schema = schemas[fqn(Labelled)]
+    payload = _payload(domain, Labelled, maybe={"a": None, "b": "x"}, strict={"a": "y"})
+    assert payload == {"maybe": {"a": None, "b": "x"}, "strict": {"a": "y"}}
+    assert _error_paths(schema, payload) == []
+
+    payload["strict"] = {"a": None}
+    assert _error_paths(schema, payload) == [["strict", "a"]]
+
+
+def test_a_nullable_scalar_dict_rejects_a_value_of_another_type(schemas):
+    assert _error_paths(schemas[fqn(Counted)], {"counts": {"a": "x", "b": None}}) == [
+        ["counts", "a"]
+    ]
