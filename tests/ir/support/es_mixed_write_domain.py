@@ -149,6 +149,17 @@ class NamedRepositoryMixHandler(EventHandler, part_of=Account):
         current_domain.repository_for(Customer).add(Customer(name=event.name))
 
 
+class ComprehensionIterableMixHandler(EventHandler, part_of=Account):
+    """Positive: adds Customer in the outermost iterable of a comprehension."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        accounts = current_domain.repository_for(Account)
+        customers = current_domain.repository_for(Customer)
+        accounts.add(Account(name=event.name))
+        return [str(added) for added in [customers.add(Customer(name=event.name))]]
+
+
 class ProjectionMixHandler(EventHandler, part_of=Account):
     """Positive: adds Account and a projection."""
 
@@ -252,6 +263,18 @@ class BranchedRepositoryHandler(EventHandler, part_of=Account):
         else:
             repo = current_domain.repository_for(Ledger)
         repo.add(Account(name=event.name))
+
+
+class ReboundRepositoryHandler(EventHandler, part_of=Account):
+    """Negative: a walrus rebinds ``repo`` in the expression that calls ``add``."""
+
+    @handle(AccountOpened)
+    def on_opened(self, event):
+        repo = current_domain.repository_for(Customer)
+        current_domain.repository_for(Account).add(Account(name=event.name))
+        return (repo := current_domain.repository_for(Ledger)) and repo.add(
+            Ledger(name=event.name)
+        )
 
 
 class NestedFunctionMixHandler(EventHandler, part_of=Account):
@@ -1449,6 +1472,43 @@ class ProcessesNamedDeposit(Subscriber, stream="bank", idempotent=True):
     def __call__(self, payload):
         cmd = Deposit(account_id=payload["id"])
         current_domain.process(cmd)
+
+
+class ProcessesDepositInComprehensionIterable(
+    Subscriber, stream="bank", idempotent=True
+):
+    """Processes a named Deposit in the outermost iterable of a comprehension."""
+
+    def __call__(self, payload):
+        cmd = Deposit(account_id=payload["id"])
+        return [str(result) for result in [current_domain.process(cmd)]]
+
+
+class ProcessesDepositNamedByWalrus(Subscriber, stream="bank", idempotent=True):
+    """Names the command with a walrus in the expression that processes it."""
+
+    def __call__(self, payload):
+        return (cmd := Deposit(account_id=payload["id"])) and current_domain.process(
+            cmd
+        )
+
+
+class ProcessesReboundCommand(Subscriber, stream="bank", idempotent=True):
+    """A walrus rebinds ``cmd`` in the expression that processes it."""
+
+    def __call__(self, payload):
+        cmd = Deposit(account_id=payload["id"])
+        return (cmd := payload["command"]) and current_domain.process(cmd)
+
+
+class ProcessesGlobalBeforeWalrus(Subscriber, stream="bank", idempotent=True):
+    """Processes the module's command, then may rebind it with a walrus."""
+
+    def __call__(self, payload):
+        global shared_command
+        return current_domain.process(shared_command) or (
+            shared_command := Deposit(account_id=payload["id"])
+        )
 
 
 class ProcessesDepositSynchronously(Subscriber, stream="bank", idempotent=True):

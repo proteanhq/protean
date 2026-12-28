@@ -96,7 +96,7 @@ combined with ``&`` or ``|``, is no static field set and adds nothing.
 from __future__ import annotations
 
 import ast
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import partial
 from typing import TYPE_CHECKING, override
@@ -182,6 +182,10 @@ class CallFact:
     #: set may be incomplete.
     dynamic_kwargs: bool
     location: SourceLocation
+    #: The call itself. It is a node of the provider's cached tree, so do not
+    #: mutate it. Equality and ``repr`` leave it out, so two catalogs over one
+    #: source return equal facts.
+    node: ast.Call = field(compare=False, repr=False)
     #: Receiver name when the receiver is a plain name (``self`` for
     #: ``self._release(...)``), or ``None`` for a bare-name call or a more
     #: complex receiver expression.
@@ -458,6 +462,7 @@ class FactCatalog:
                 field_names,
                 dynamic,
                 location,
+                node,
                 _receiver_name(node.func),
                 scope.binds_locally(node.func),
                 _receiver_name(node.func) is not None and scope.rebinds(node.func),

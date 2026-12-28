@@ -89,6 +89,7 @@ class DiagnosticCode(StrEnum):
         "USAGE_REPOSITORY_ON_EVENT_SOURCED_AGGREGATE"
     )
     USAGE_UNKNOWN_ELEMENT_TYPE = "USAGE_UNKNOWN_ELEMENT_TYPE"
+    VALUE_OBJECT_ENTITY_MISMATCH = "VALUE_OBJECT_ENTITY_MISMATCH"
     VALUE_OBJECT_INVARIANT_FAILED = "VALUE_OBJECT_INVARIANT_FAILED"
 
 
@@ -1030,6 +1031,25 @@ REGISTRY: dict[DiagnosticCode, CodeMeta] = {
             "type outside that set has no factory to build it."
         ),
         fix="Use one of the supported domain element types.",
+    ),
+    DiagnosticCode.VALUE_OBJECT_ENTITY_MISMATCH: CodeMeta(
+        category="aggregate_design",
+        level="warning",
+        meaning=(
+            "A value object lacks a field of the entity it is converted to, or "
+            "declares a different type or limit for one."
+        ),
+        rationale=(
+            "`from_value_object()` passes the value object's values to the "
+            "entity and compares no fields. The entity takes the default of a "
+            "field that gets no value, or raises `ValidationError` when the field "
+            "is required. A value that only the value object accepts raises "
+            "`ValidationError` when a handler runs."
+        ),
+        fix=(
+            "Declare the field on the value object with the entity's type and "
+            "limits, or suppress the finding when the difference is intended."
+        ),
     ),
     DiagnosticCode.VALUE_OBJECT_INVARIANT_FAILED: CodeMeta(
         category="invariants",

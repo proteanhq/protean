@@ -1,3 +1,5 @@
+import ast
+import dataclasses
 from pathlib import Path
 from textwrap import dedent, indent
 
@@ -1419,6 +1421,38 @@ class TestCallReceiver:
             ("go", None),
             ("make", None),
         ]
+
+
+class TestCallNode:
+    _SOURCE = """
+        class Service:
+            def run(self, command):
+                return [OrderItem.from_value_object(item) for item in command.items]
+        """
+
+    def _call(self, root):
+        catalog, index = _walked_catalog(root)
+        [call] = _method_facts(catalog, index, "pkg.mod", "Service", "run").calls
+        return call
+
+    def test_a_call_fact_holds_the_call(self, tmp_path):
+        call = self._call(_make_pkg(tmp_path, self._SOURCE))
+
+        assert isinstance(call.node, ast.Call)
+        assert isinstance(call.node.args[0], ast.Name)
+        assert call.node.args[0].id == "item"
+
+    def test_the_node_stays_out_of_equality_hash_and_repr(self, tmp_path):
+        root = _make_pkg(tmp_path, self._SOURCE)
+
+        first, second = self._call(root), self._call(root)
+
+        assert first.node is not second.node
+        assert first == second
+        assert hash(first) == hash(second)
+        assert repr(first) == "<CallFact from_value_object line 4>"
+        node = next(f for f in dataclasses.fields(first) if f.name == "node")
+        assert not node.repr
 
 
 class TestLocalCallee:

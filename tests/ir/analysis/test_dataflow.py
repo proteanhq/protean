@@ -687,6 +687,96 @@ class TestBindingForms:
         assert len(reaching) == 1
         assert reaching[0].kind == DefKind.WALRUS
 
+    def test_a_load_beside_a_walrus_reaches_both_definitions(self, tmp_path):
+        flow, node = _setup(
+            tmp_path,
+            """
+            def m(items):
+                n = 1
+                return (n := len(items)) and use(n)
+            """,
+        )
+
+        reaching = flow.reaching(_load(node, "n"))
+
+        assert [d.kind for d in reaching] == [DefKind.ASSIGN, DefKind.WALRUS]
+
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "(n := f()) and use(n)",
+            "flag and (n := f()) and use(n)",
+            "use(n) if (n := f()) else None",
+            "g((n := f()), n)",
+            "0 < (n := f()) < n",
+            "{(n := f()): n}",
+            "[x for x in g((n := f()), n)]",
+        ],
+    )
+    def test_a_load_that_always_follows_the_walrus_reaches_it(
+        self, tmp_path, expression
+    ):
+        flow, node = _setup(
+            tmp_path, f"def m(flag):\n    global n\n    return {expression}\n"
+        )
+
+        reaching = flow.reaching(_load(node, "n"))
+
+        assert [d.kind for d in reaching] == [DefKind.WALRUS]
+
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "use(n) or (n := f())",
+            "(flag and (n := f())) or use(n)",
+            "(n := f()) if flag else use(n)",
+            "g((n := f()) if flag else 0, n)",
+            "g(0 < flag < (n := f()), n)",
+            "{0: n, (n := f()): 1}",
+            "g(n, lambda: 0, (n := f()))",
+        ],
+    )
+    def test_a_load_that_may_run_without_the_walrus_is_unresolved(
+        self, tmp_path, expression
+    ):
+        flow, node = _setup(
+            tmp_path, f"def m(flag):\n    global n\n    return {expression}\n"
+        )
+
+        assert flow.reaching(_load(node, "n")) == ()
+
+    @pytest.mark.parametrize(
+        "binding",
+        [
+            "from library import n",
+            "def n(): pass",
+            "[n := x for x in flag]",
+        ],
+        ids=["import", "nested-def", "comprehension-walrus"],
+    )
+    def test_a_load_before_the_walrus_keeps_an_untracked_binding_unknown(
+        self, tmp_path, binding
+    ):
+        flow, node = _setup(
+            tmp_path,
+            f"def m(flag):\n    {binding}\n    return use(n) or (n := f())\n",
+        )
+
+        assert flow.reaching(_load(node.body[1], "n")) == ()
+
+    def test_a_loop_does_not_make_the_walrus_its_own_earlier_definition(self, tmp_path):
+        flow, node = _setup(
+            tmp_path,
+            """
+            def m(items):
+                global n
+                for item in items:
+                    use(n) or (n := f())
+            """,
+        )
+
+        assert flow.reaching(_load(node, "n")) == ()
+
     def test_tuple_unpacking_binds_each_name(self, tmp_path):
         flow, node = _setup(
             tmp_path,
@@ -1055,6 +1145,66 @@ class TestScopeBoundaries:
         binders = {definition.node for definition in flow.reaching(use)}
 
         assert binders == {outer}
+
+    @pytest.mark.parametrize(
+        "comprehension",
+        [
+            "[use(i) for i in command.items]",
+            "{use(i) for i in command.items}",
+            "{i: use(i) for i in command.items}",
+            "list(use(i) for i in command.items)",
+        ],
+        ids=["list", "set", "dict", "generator"],
+    )
+    def test_the_outermost_iterable_reads_the_parameter(self, tmp_path, comprehension):
+        flow, node = _setup(tmp_path, f"def m(command):\n    return {comprehension}\n")
+
+        assert flow.reaching(_load(node, "command")) == flow.parameters
+
+    def test_the_outermost_iterable_reads_a_rebinding_before_it(self, tmp_path):
+        flow, node = _setup(
+            tmp_path,
+            """
+            def m(command):
+                command = other()
+                return [use(i) for i in command.items]
+            """,
+        )
+
+        [definition] = flow.reaching(_load(node, "command"))
+
+        assert definition.node is node.body[0]
+
+    def test_a_comprehension_in_an_outermost_iterable_reads_its_own(self, tmp_path):
+        flow, node = _setup(
+            tmp_path,
+            """
+            def m(command):
+                return [use(i) for i in [j for j in command.items]]
+            """,
+        )
+
+        assert flow.reaching(_load(node, "command")) == flow.parameters
+
+    @pytest.mark.parametrize(
+        "comprehension",
+        [
+            "[command for i in items]",
+            "[i for i in items if command]",
+            "[j for i in items for j in command.items]",
+            "[[j for j in command.items] for i in items]",
+            "[i for i in (lambda: command)()]",
+        ],
+        ids=["element", "condition", "later iterable", "nested", "lambda"],
+    )
+    def test_a_load_in_the_comprehensions_own_scope_stays_empty(
+        self, tmp_path, comprehension
+    ):
+        flow, node = _setup(
+            tmp_path, f"def m(command, items):\n    return {comprehension}\n"
+        )
+
+        assert flow.reaching(_load(node, "command")) == ()
 
     def test_a_nested_functions_binding_does_not_leak(self, tmp_path):
         flow, node = _setup(

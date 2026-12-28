@@ -50,6 +50,11 @@ from protean.fields.spec import (
     read_shared_type,
 )
 from protean.ir import SCHEMA_URL, SCHEMA_VERSION
+from protean.ir._value_object_conversions import (
+    ConversionFinder,
+    describe_differences,
+    field_mismatches,
+)
 from protean.ir.analysis import (
     RAISE_METHOD,
     AsynchronousArgument,
@@ -71,7 +76,12 @@ from protean.ir.analysis.symbols import (
     names_bound_by,
     names_rebound_through_global,
 )
-from protean.ir.constants import IDENTITY_IR_TYPES, VOLATILE_IR_KEYS
+from protean.ir.constants import (
+    BOUND_KEYS,
+    IDENTITY_IR_TYPES,
+    VALUE_BOUND_KEYS,
+    VOLATILE_IR_KEYS,
+)
 from protean.ir.diagnostics import Diagnostic, DiagnosticCode, build_diagnostic
 from protean.ir.shared_types import resolve_shared_types, shared_type_keys
 from protean.ir.source_hash import source_hash, validator_entry
@@ -1870,25 +1880,16 @@ class IRBuilder:
 
     def _add_bounds(self, field: Any, entry: dict[str, Any]) -> None:
         """Add the sparse length, value, exclusive, precision and scale bounds, and the pattern."""
-        if field.max_length is not None:
-            entry["max_length"] = field.max_length
-        if field.min_length is not None:
-            entry["min_length"] = field.min_length
-        if field.min_value is not None:
-            entry["min_value"] = self._ir_bound(field.min_value, entry["type"])
-        if field.max_value is not None:
-            entry["max_value"] = self._ir_bound(field.max_value, entry["type"])
-        if field.greater_than is not None:
-            entry["greater_than"] = self._ir_bound(field.greater_than, entry["type"])
-        if field.less_than is not None:
-            entry["less_than"] = self._ir_bound(field.less_than, entry["type"])
+        for key in BOUND_KEYS:
+            # Only a Decimal field's spec carries precision and scale.
+            bound = getattr(field, key)
+            if bound is None:
+                continue
+            if key in VALUE_BOUND_KEYS:
+                bound = self._ir_bound(bound, entry["type"])
+            entry[key] = bound
         if field.pattern is not None:
             entry["pattern"] = field.pattern
-        # Only a Decimal field's spec carries precision and scale.
-        if field.precision is not None:
-            entry["precision"] = field.precision
-        if field.scale is not None:
-            entry["scale"] = field.scale
 
     @staticmethod
     def _add_behaviour_flags(field: Any, entry: dict[str, Any]) -> None:
@@ -3498,6 +3499,7 @@ class IRBuilder:
         self._diagnose_unindexed_filter_path(ir)
         self._diagnose_enum_compared_with_raw_value()
         self._diagnose_plain_alias_field_type()
+        self._diagnose_value_object_entity_mismatch(ir)
         self._diagnose_event_handler_foreign_event(ir)
         self._diagnose_post_init_never_called()
         # Error-level rules, for code the framework refuses at run time.
@@ -4733,6 +4735,85 @@ class IRBuilder:
                         suggestion="\n".join(lines),
                     )
                 )
+
+    def _diagnose_value_object_entity_mismatch(self, ir: dict[str, Any]) -> None:
+        """Report VALUE_OBJECT_ENTITY_MISMATCH for a value object that differs from the entity it is converted to.
+
+        The rule reads each ``from_value_object`` call in the methods of the
+        registered elements. It emits one diagnostic for each differing field of
+        each value object and entity pair, and names the pair's first call site
+        by element, method and line.
+        """
+        classes = dict(self._unique_registered_elements())
+        finder = ConversionFinder(self.view, self.source, ir, classes)
+        first_sites: dict[tuple[str, str], tuple[str, str, int]] = {}
+        for element_fqn, cls in self._registered_elements_by_key():
+            for conversion in finder.conversions_in(cls):
+                pair = (conversion.value_object, conversion.entity)
+                site = (element_fqn, conversion.method_name, conversion.line)
+                first_sites[pair] = min(site, first_sites.get(pair, site))
+
+        for (vo_fqn, entity_fqn), site in sorted(first_sites.items()):
+            value_object = finder.value_objects[vo_fqn]
+            entity = finder.entities[entity_fqn]
+            mismatches = field_mismatches(
+                value_object["fields"],
+                entity["fields"],
+                self._part_of_fqn(classes.get(entity_fqn)),
+            )
+            for field_name, differences in mismatches.items():
+                self._emit_value_object_entity_mismatch(
+                    value_object, entity, site, field_name, differences
+                )
+
+    def _part_of_fqn(self, cls: Any) -> str | None:
+        """Return the FQN of the class ``cls`` is ``part_of``, or ``None``.
+
+        The IR entry of an entity names only the aggregate at the root.
+        """
+        parent = getattr(getattr(cls, "meta_", None), "part_of", None)
+        return None if parent is None else self._resolved_fqn(parent)
+
+    def _emit_value_object_entity_mismatch(
+        self,
+        value_object: dict[str, Any],
+        entity: dict[str, Any],
+        site: tuple[str, str, int],
+        field_name: str,
+        differences: dict[str, tuple[Any, Any]] | None,
+    ) -> None:
+        """Append one VALUE_OBJECT_ENTITY_MISMATCH finding for a field.
+
+        ``differences`` is ``None`` when the value object lacks the field.
+        """
+        element_fqn, method_name, line = site
+        vo_name, entity_name = value_object["name"], entity["name"]
+        # The message is part of the checksummed IR, so it leaves out the file
+        # path, which differs between machines.
+        converted = (
+            f"`{element_fqn}.{method_name}, line {line}` converts `{vo_name}` "
+            f"to `{entity_name}`"
+        )
+        if differences is None:
+            message = (
+                f"Value object `{vo_name}` does not declare field `{field_name}` "
+                f"of `{entity_name}`. {converted}."
+            )
+        else:
+            message = (
+                f"Field `{field_name}` of value object `{vo_name}` differs from "
+                f"the same field of `{entity_name}`: "
+                f"{describe_differences(differences, vo_name, entity_name)}. "
+                f"{converted}."
+            )
+        self._diagnostics.append(
+            build_diagnostic(
+                DiagnosticCode.VALUE_OBJECT_ENTITY_MISMATCH,
+                element=value_object["fqn"],
+                field=field_name,
+                message=message,
+            )
+        )
 
     def _diagnose_upcaster_gap(self, ir: dict[str, Any]) -> None:
         """Report UPCASTER_GAP for an event with no upcaster path to its version.

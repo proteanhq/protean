@@ -282,6 +282,18 @@ class BehavioralView:
         """
         return self._dataflow.analyze(module, method)
 
+    def method_scope(self, module: str, method: FunctionNode) -> MethodScope:
+        """Return the scope that resolves the names one method body uses."""
+        return self._resolver.method_scope(module, method)
+
+    def resolve_in_module(self, module: str, node: ast.expr) -> str | None:
+        """Return the FQN that ``node`` names at the top level of ``module``, or ``None``.
+
+        A rule uses this for an expression outside every method body, such as a
+        parameter's annotation.
+        """
+        return self._resolver.resolve(module, node)
+
     def filter_call_sites(self, cls: type) -> tuple[FilterCallSite, ...]:
         """Return every repository ``filter`` call written in the methods of ``cls``.
 

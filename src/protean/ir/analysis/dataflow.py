@@ -55,12 +55,14 @@ name.
 The analysis never descends into a nested ``def``, ``async def``, ``lambda``,
 comprehension or ``class``. Each of these is a separate scope with its own names.
 A walrus inside a comprehension stays out of the outer body's def-use. The outer
-body's names do not resolve inside a nested scope. The analysis covers ``async
+body's names do not resolve inside a nested scope. A comprehension's outermost
+iterable is the exception. Python evaluates it in the enclosing scope, so its
+names resolve as any other load in the body does. The analysis covers ``async
 def`` bodies, ``async with`` and ``async for``. Protean handlers are often
 ``async``, and a walk that matches only the sync nodes would return empty answers
 for them. Some uses are written in a nested scope's header and evaluated in this
-scope: a decorator or default argument on a nested ``def``, a base class, and a
-comprehension's outermost iterable. Each such use is a conservative miss and
+scope: a decorator or default argument on a nested ``def``, a default argument
+on a ``lambda``, and a base class. Each such use is a conservative miss and
 resolves to the empty tuple.
 
 - A body that cannot be analyzed yields an empty :class:`MethodFlow` and never
@@ -84,7 +86,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, override
 
 from protean.ir.analysis.source_provider import SourceProvider
-from protean.ir.analysis.symbols import SymbolResolver
+from protean.ir.analysis.symbols import COMPREHENSIONS, SymbolResolver
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -99,17 +101,6 @@ FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 
 #: A loop that can enclose a statement in its coverage.
 LoopNode = ast.For | ast.AsyncFor | ast.While
-
-#: Expression nodes that open a new scope. The def-use walk stops at each one. A
-#: comprehension target, a lambda parameter and a walrus inside a comprehension
-#: belong to that scope.
-_SCOPE_NODES = (
-    ast.Lambda,
-    ast.ListComp,
-    ast.SetComp,
-    ast.DictComp,
-    ast.GeneratorExp,
-)
 
 #: Map from each name to the definitions that may reach the current point. The
 #: values are frozensets, so a merge is a union and a copy can be shallow.
@@ -236,7 +227,8 @@ class MethodFlow:
         holds every definition that could have bound the name on some path to
         this point, in document order. It is empty when the name is free (never
         bound in the body and not a parameter). It is also empty when ``use`` is
-        not a recorded load of this body.
+        not a recorded load of this body, or when only a walrus in the same
+        expression binds the name and ``use`` may run without it.
         """
         return self._reaching.get(id(use), ())
 
@@ -788,39 +780,39 @@ class _FlowBuilder:
     def _record_uses(self, expr: ast.expr, state: _State, order: int) -> None:
         """Record every local-name load in ``expr`` against ``state``.
 
-        The walk stops at a nested scope, so a name in a comprehension or a lambda
-        is not read as this body's. A walrus binding found on the way is applied
-        to ``state`` after the loads are recorded. Later statements then see it.
+        The walk stops at a nested scope, so a name in a lambda is not read as
+        this body's. Of a comprehension, it reads only the outermost iterable. A
+        walrus binding found on the way is applied to ``state``, so later
+        statements see it. A load of the same name in ``expr`` can run before or
+        after the walrus, so it gets the definitions of both. When the load may
+        run without the walrus and no earlier definition is known, the load gets
+        none, because the name may hold a value the analysis cannot see.
         """
-        loads: list[ast.Name] = []
-        walruses: list[ast.NamedExpr] = []
-        stack: list[ast.AST] = [expr]
-        while stack:
-            current = stack.pop()
-            if isinstance(current, _SCOPE_NODES):
-                # A nested scope has its own bindings and reads.
-                continue
-            if isinstance(current, ast.Name):
-                if isinstance(current.ctx, ast.Load):
-                    loads.append(current)
-                continue
-            if isinstance(current, ast.NamedExpr):
-                walruses.append(current)
-            stack.extend(ast.iter_child_nodes(current))
-
-        for load in loads:
-            self._record_name(load, state)
+        loads, walruses = _loads_and_walruses(expr)
+        before = _copy(state)
+        assigned: _State = {}
         for walrus in walruses:
             if isinstance(walrus.target, ast.Name):
+                name = walrus.target.id
                 definition = Definition(
-                    walrus.target.id,
-                    DefKind.WALRUS,
-                    walrus,
-                    walrus.target,
-                    walrus.value,
-                    order,
+                    name, DefKind.WALRUS, walrus, walrus.target, walrus.value, order
                 )
-                state[walrus.target.id] = frozenset({definition})
+                state[name] = frozenset({definition})
+                assigned[name] = assigned.get(name, frozenset()) | {definition}
+        after_walrus: set[int] = set()
+        if assigned:
+            _collect_loads_after_walrus(expr, set(), after_walrus)
+        both = _merge(before, assigned)
+        # A loop's second pass sees this expression's own walrus as an earlier
+        # definition, so it does not count as one.
+        unknown = {
+            name: frozenset[Definition]()
+            for name, definitions in assigned.items()
+            if not before.get(name, frozenset()) - definitions
+        }
+        for load in loads:
+            uncertain = load.id in unknown and id(load) not in after_walrus
+            self._record_name(load, unknown if uncertain else both)
 
     def _record_name(self, name: ast.Name, state: _State) -> None:
         """Record the reaching definitions of one name read, in document order."""
@@ -867,6 +859,82 @@ class _FlowBuilder:
                 self._kill(element, state)
         elif isinstance(target, ast.Starred):
             self._kill(target.value, state)
+
+
+def _loads_and_walruses(
+    expr: ast.expr,
+) -> tuple[list[ast.Name], list[ast.NamedExpr]]:
+    """Return the name loads and walruses of ``expr`` that run in the body's scope."""
+    loads: list[ast.Name] = []
+    walruses: list[ast.NamedExpr] = []
+    stack: list[ast.AST] = [expr]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, ast.Lambda):
+            # A nested scope has its own bindings and reads.
+            continue
+        if isinstance(current, COMPREHENSIONS):
+            # Python evaluates only this part in the enclosing scope.
+            stack.append(current.generators[0].iter)
+            continue
+        if isinstance(current, ast.Name):
+            if isinstance(current.ctx, ast.Load):
+                loads.append(current)
+            continue
+        if isinstance(current, ast.NamedExpr):
+            walruses.append(current)
+        stack.extend(ast.iter_child_nodes(current))
+    return loads, walruses
+
+
+def _collect_loads_after_walrus(
+    node: ast.AST, assigned: set[str], found: set[int]
+) -> None:
+    """Add to ``found`` the id of each load that always runs after a walrus on its name.
+
+    ``assigned`` holds the names a walrus has bound by the time ``node`` runs. The
+    function adds the names that ``node`` always binds.
+    """
+    if isinstance(node, ast.Name):
+        if node.id in assigned:
+            found.add(id(node))
+        return
+    if isinstance(node, ast.NamedExpr):
+        _collect_loads_after_walrus(node.value, assigned, found)
+        assigned.add(node.target.id)
+        return
+    always, branches = _evaluation_order(node)
+    for part in always:
+        _collect_loads_after_walrus(part, assigned, found)
+    for branch in branches:
+        branch_assigned = set(assigned)
+        for part in branch:
+            _collect_loads_after_walrus(part, branch_assigned, found)
+
+
+def _evaluation_order(
+    node: ast.AST,
+) -> tuple[list[ast.AST], list[list[ast.AST]]]:
+    """Return the parts of ``node`` that always run, then each branch that may run.
+
+    Every list is in the order Python evaluates it. In a branch, a part runs only
+    after the parts before it. A nested scope's body is left out.
+    """
+    if isinstance(node, ast.Lambda):
+        return [], []
+    if isinstance(node, COMPREHENSIONS):
+        return [node.generators[0].iter], []
+    if isinstance(node, ast.BoolOp):
+        return [node.values[0]], [[*node.values[1:]]]
+    if isinstance(node, ast.Compare):
+        # A chained comparison stops at the first false link.
+        return [node.left, node.comparators[0]], [[*node.comparators[1:]]]
+    if isinstance(node, ast.IfExp):
+        return [node.test], [[node.body], [node.orelse]]
+    if isinstance(node, ast.Dict):
+        pairs = zip(node.keys, node.values, strict=True)
+        return [part for pair in pairs for part in pair if part is not None], []
+    return list(ast.iter_child_nodes(node)), []
 
 
 def _step_import(stmt: ast.Import | ast.ImportFrom, state: _State) -> _State:

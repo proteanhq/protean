@@ -72,6 +72,7 @@ its full entry (rationale, fix, and configuration) in the
 | [`POST_INIT_NEVER_CALLED`](../reference/fitness-functions.md#post-init-never-called) | warning | Aggregate, entity, value object, command, event, query, projection or process manager that defines or inherits `__post_init__`, which Protean never calls. |
 | [`ENUM_COMPARED_WITH_RAW_VALUE`](../reference/fitness-functions.md#enum-compared-with-raw-value) | warning | Method that compares an Enum field with a raw value, such as `self.status == "shipped"`. |
 | [`PLAIN_ALIAS_FIELD_TYPE`](../reference/fitness-functions.md#plain-alias-field-type) | warning | Field whose type uses a plain alias such as `CustomerId = str`. Apart from `dict` keys, the alias is built only from simple types and collections. A module in the domain's folder assigns it. |
+| [`VALUE_OBJECT_ENTITY_MISMATCH`](../reference/fitness-functions.md#value-object-entity-mismatch) | warning | Value object passed to `from_value_object()` that lacks a field of the entity or declares a different type or limit for one. |
 | [`AGGREGATE_TOO_LARGE`](../reference/fitness-functions.md#aggregate-too-large) | info | Aggregate exceeding `[lint].aggregate_size_limit` entities. |
 | [`HANDLER_TOO_BROAD`](../reference/fitness-functions.md#handler-too-broad) | info | Handler exceeding `[lint].handler_breadth_limit` message types. |
 | [`EVENT_WITHOUT_DATA`](../reference/fitness-functions.md#event-without-data) | info | Event with no fields. |

@@ -168,6 +168,7 @@ class TestGoldenSnapshot:
             "USAGE_NOT_A_PROJECTION",
             "USAGE_REPOSITORY_ON_EVENT_SOURCED_AGGREGATE",
             "USAGE_UNKNOWN_ELEMENT_TYPE",
+            "VALUE_OBJECT_ENTITY_MISMATCH",
             "VALUE_OBJECT_INVARIANT_FAILED",
         }
     )
@@ -318,6 +319,7 @@ class TestMetadataSnapshot:
         "USAGE_NOT_A_PROJECTION": "854b5708a5ec40a5",
         "USAGE_REPOSITORY_ON_EVENT_SOURCED_AGGREGATE": "7fd7b2cc33e15ce9",
         "USAGE_UNKNOWN_ELEMENT_TYPE": "840400ec794f376d",
+        "VALUE_OBJECT_ENTITY_MISMATCH": "cadc206edc50697c",
         "VALUE_OBJECT_INVARIANT_FAILED": "147df7e5751ce7c2",
     }
 

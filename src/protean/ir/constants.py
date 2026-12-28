@@ -12,6 +12,14 @@ IDENTITY_IR_TYPES: Mapping[str, str] = MappingProxyType(
     {"string": "String", "integer": "Integer", "uuid": "UUID"}
 )
 
+#: The keys that hold a numeric bound on a field's value.
+VALUE_BOUND_KEYS = ("min_value", "max_value", "greater_than", "less_than")
+
+#: Every key that holds a length, value, precision or scale bound in a field's IR
+#: entry. The builder writes these keys, and the ``VALUE_OBJECT_ENTITY_MISMATCH``
+#: diagnostic compares them. ``pattern`` is no bound and stays out.
+BOUND_KEYS = ("max_length", "min_length", *VALUE_BOUND_KEYS, "precision", "scale")
+
 #: Libraries whose use marks a call as reaching outside the process. The
 #: ``IO_INSIDE_UNIT_OF_WORK`` upgrade check and the
 #: ``HANDLER_PERSISTS_AND_CALLS_OUT`` diagnostic both read this set. A client added

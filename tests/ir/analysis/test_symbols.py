@@ -9,7 +9,9 @@ from protean import Domain
 from protean.ir.analysis import SourceProvider, SymbolResolver
 from protean.ir.analysis.symbols import (
     _comprehension_parts,
+    last_definitions,
     names_bound_by,
+    names_def_use_cannot_follow,
     names_rebound_through_global,
 )
 from protean.ir.builder import IRBuilder
@@ -1038,6 +1040,51 @@ class TestNamesBoundBy:
     )
     def test_the_names_a_statement_binds_in_its_own_scope(self, source, names):
         assert names_bound_by(ast.parse(source).body[0]) == names
+
+
+class TestNamesDefUseCannotFollow:
+    @pytest.mark.parametrize(
+        ("statement", "names"),
+        [
+            ("import a.b", {"a"}),
+            ("type a = int", {"a"}),
+            ("b = (a := 1)", {"a"}),
+            ("[a := i for i in b]", {"a"}),
+            ("def a(): pass", {"a"}),
+            ("global a", {"a"}),
+            ("a = 1", set()),
+            ("for a in b: pass", set()),
+        ],
+    )
+    def test_the_names_that_def_use_leaves_out(self, statement, names):
+        [method] = ast.parse(f"def m():\n    {statement}").body
+
+        assert names_def_use_cannot_follow(method) == names
+
+
+class TestLastDefinitions:
+    @pytest.mark.parametrize(
+        ("source", "names"),
+        [
+            ("class A: pass", {"A"}),
+            ("import a.b\nfrom c import d as e", {"a", "e"}),
+            ("A = 1\nclass A: pass", {"A"}),
+            ("class A: pass\nA = 1", set()),
+            ("class A: pass\nif x:\n    A = 1", set()),
+            ("class A: pass\ntype A = int", set()),
+            ("class A: pass\ndel A", set()),
+            ("class A: pass\nclass B(A := C): pass", {"B"}),
+            ("class A: pass\nfrom m import *\nclass B: pass", {"B"}),
+            ("if x:\n    from m import A", set()),
+        ],
+    )
+    def test_the_names_a_definition_binds_last(self, source, names):
+        assert set(last_definitions(ast.parse(source).body)) == names
+
+    def test_the_last_of_two_definitions_is_kept(self):
+        body = ast.parse("def f(): pass\ndef f(): return 1").body
+
+        assert last_definitions(body) == {"f": body[1]}
 
 
 class TestNamesReboundThroughGlobal:

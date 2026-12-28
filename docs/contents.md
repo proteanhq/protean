@@ -385,6 +385,7 @@ Architectural theory and the building blocks of domain-driven systems.
 - [`UNBOUNDED_INDEXED_STRING`](./concepts/protean-check/rules/unbounded-indexed-string.md): An aggregate field that is both indexed and an unbounded string or `bytes` field.
 - [`UNINDEXED_FILTER_PATH`](./concepts/protean-check/rules/unindexed-filter-path.md): An aggregate field that a repository query filters on and no declared index covers.
 - [`ENUM_COMPARED_WITH_RAW_VALUE`](./concepts/protean-check/rules/enum-compared-with-raw-value.md): A method that compares an Enum field with a raw value, such as a text or an `int`.
+- [`VALUE_OBJECT_ENTITY_MISMATCH`](./concepts/protean-check/rules/value-object-entity-mismatch.md): A value object that lacks a field of the entity it is converted to, or declares a different type or limit for one.
 
 ---
 

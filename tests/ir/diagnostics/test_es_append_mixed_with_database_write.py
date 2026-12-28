@@ -112,8 +112,14 @@ class TestHandlerMix:
             mod.NamedRepositoryMixHandler,
             mod.GlobalsImportMixHandler,
             mod.RepeatedWriteMixHandler,
+            mod.ComprehensionIterableMixHandler,
         ],
-        ids=["repo-local-name", "protean-utils-globals-import", "repeated-write"],
+        ids=[
+            "repo-local-name",
+            "protean-utils-globals-import",
+            "repeated-write",
+            "comprehension-iterable",
+        ],
     )
     def test_other_spellings_of_the_mix_are_reported(self, handler):
         findings = _findings(
@@ -175,6 +181,7 @@ class TestHandlerMix:
             mod.TwoEventSourcedHandler,
             mod.HelperMixHandler,
             mod.BranchedRepositoryHandler,
+            mod.ReboundRepositoryHandler,
             mod.NestedFunctionMixHandler,
             mod.NonElementRepositoryHandler,
             mod.CommandRepositoryHandler,
@@ -184,6 +191,7 @@ class TestHandlerMix:
             "two-event-sourced",
             "write-in-helper",
             "two-reaching-definitions",
+            "walrus-in-the-same-expression",
             "write-in-nested-function",
             "unregistered-repository-class",
             "command-repository",
@@ -386,6 +394,8 @@ class TestIdempotentSubscriber:
         ("subscriber", "command_processing"),
         [
             (mod.ProcessesNamedDeposit, "sync"),
+            (mod.ProcessesDepositInComprehensionIterable, "sync"),
+            (mod.ProcessesDepositNamedByWalrus, "sync"),
             (mod.ProcessesDepositSynchronously, "async"),
             (mod.ProcessesDepositSynchronouslyByPosition, "async"),
             (mod.ProcessesDepositWithNone, "sync"),
@@ -393,6 +403,8 @@ class TestIdempotentSubscriber:
         ],
         ids=[
             "command-local-name",
+            "comprehension-iterable",
+            "walrus-in-the-same-expression",
             "asynchronous-false-keyword",
             "asynchronous-false-positional",
             "asynchronous-none",
@@ -423,6 +435,8 @@ class TestIdempotentSubscriber:
             (mod.ProcessesDepositThroughAttribute, "sync"),
             (mod.ProcessesUnhandledCommand, "sync"),
             (mod.ProcessesCommandFromPayload, "sync"),
+            (mod.ProcessesReboundCommand, "sync"),
+            (mod.ProcessesGlobalBeforeWalrus, "sync"),
             (mod.ProcessesNonElement, "sync"),
             (mod.ProcessesEvent, "sync"),
             (mod.ProcessesStateBasedCommand, "sync"),
@@ -438,6 +452,8 @@ class TestIdempotentSubscriber:
             "domain-on-self",
             "no-command-handler",
             "unresolved-command",
+            "command-rebound-by-walrus",
+            "global-command-before-walrus",
             "unregistered-class",
             "event-not-command",
             "state-based-command",
