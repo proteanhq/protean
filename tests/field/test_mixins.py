@@ -22,7 +22,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import HasMany, String, auto, field, timestamp
+from protean.fields import HasMany, Reference, String, auto, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.mixins import NOT_PROVIDED, FieldCacheMixin, FieldDescriptorMixin
 from protean.utils import DomainObjects
@@ -762,6 +762,9 @@ class TestWhichDeclarationAnElementTakes:
         assert Kinded(note="yo").element_type == "x"
 
 
+ClassVariable = ClassVar
+
+
 class LabelMixin:
     element_type: str = "ab"
 
@@ -843,6 +846,22 @@ class TestAFieldNamedElementType:
             class Book(base, LabelMixin):
                 pass
 
+    def test_a_field_on_the_base_of_a_mixin_raises(self):
+        class Middle(LabelMixin):
+            pass
+
+        with pytest.raises(IncorrectUsageError, match="a base class `LabelMixin`"):
+
+            class Book(Middle, Aggregate):
+                pass
+
+    @pytest.mark.parametrize("base", [Aggregate, Event])
+    def test_a_field_on_an_abstract_element_raises(self, base):
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(base, abstract=True):
+                element_type: str = "ab"
+
     def test_a_class_variable_does_not_hide_the_field_of_a_mixin(self):
         with pytest.raises(IncorrectUsageError, match="a base class `LabelMixin`"):
 
@@ -894,6 +913,33 @@ class TestAFieldNamedElementType:
             class Book:
                 element_type: str = "ab"
 
+    def test_a_decorated_plain_class_drops_the_field_of_its_mixin(self, test_domain):
+        @test_domain.aggregate
+        class Book(LabelMixin):
+            pass
+
+        assert "element_type" not in Book.model_fields
+        assert Book().element_type == DomainObjects.AGGREGATE
+
+    def test_a_subclass_of_a_class_with_a_link_of_that_name_is_created(
+        self, test_domain
+    ):
+        class Element(Aggregate):
+            type: str = field(identifier=True, max_length=9)
+
+        class Kid(Entity):
+            element = Reference("Element")
+
+        test_domain.register(Element)
+        test_domain.register(Kid, part_of=Element)
+        test_domain.init(traverse=False)
+        assert "element_type" in vars(Kid)
+
+        class Youngest(Kid):
+            pass
+
+        assert "element_type" in attributes(Youngest)
+
     def test_the_kind_as_a_class_variable_or_plain_value_is_accepted(self, register):
         class Typed(Aggregate):
             element_type: ClassVar[DomainObjects] = DomainObjects.AGGREGATE
@@ -901,10 +947,18 @@ class TestAFieldNamedElementType:
         class Quoted(Aggregate):
             element_type: "ClassVar[LaterKind]" = DomainObjects.AGGREGATE  # noqa: F821
 
+        class QuotedAlias(Aggregate):
+            element_type: "ClassVariable[DomainObjects]" = DomainObjects.AGGREGATE
+
+        class Marked(Aggregate):
+            element_type: Annotated[ClassVar[DomainObjects], "kind"] = (
+                DomainObjects.AGGREGATE
+            )
+
         class Plain(Aggregate):
             element_type = DomainObjects.AGGREGATE
 
-        for cls in (Typed, Quoted, Plain):
+        for cls in (Typed, Quoted, QuotedAlias, Marked, Plain):
             assert register(cls)().element_type == DomainObjects.AGGREGATE
             assert "element_type" not in cls.model_fields
 

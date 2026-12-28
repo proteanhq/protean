@@ -74,7 +74,7 @@ from pydantic_core import (
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.exceptions import ValidationError as ProteanValidationError
 from protean.fields import ir_mapping
-from protean.fields.association import Association, Reference
+from protean.fields.association import Association, Reference, _ReferenceField
 from protean.fields.base import (
     AWARE_TIME_MESSAGE,
     EMPTY_VALUES,
@@ -4297,7 +4297,11 @@ def refuse_reserved_field_name(cls: type) -> None:
     """Refuse a field named ``element_type`` that ``cls`` or a class in its MRO declares.
 
     ``cls.element_type`` holds the element's kind. A value that is not a field
-    passes when the name has a ``ClassVar`` annotation or none.
+    passes when the name has a ``ClassVar`` annotation or none. A string annotation
+    that does not evaluate passes only when it starts with ``ClassVar[`` or
+    ``Annotated[ClassVar[``, with or without a module prefix. A quoted ``ClassVar``
+    inside an unquoted ``Annotated`` counts as a field. The link that a
+    ``Reference`` stores under the name passes.
 
     Raises:
         IncorrectUsageError: ``cls`` or a base declares the field.
@@ -4315,7 +4319,12 @@ def refuse_reserved_field_name(cls: type) -> None:
 
 def _declares_field(cls: type, name: str) -> bool:
     """Return whether the body of ``cls`` declares ``name`` as a field."""
-    if isinstance(vars(cls).get(name), (FieldSpec, FieldBase, _FieldDeclaration)):
+    value = vars(cls).get(name)
+    # ``domain.init()`` sets the link of a ``Reference`` with a string target on
+    # the class, and a later subclass finds it there.
+    if isinstance(value, (FieldSpec, FieldBase, _FieldDeclaration)) and not isinstance(
+        value, _ReferenceField
+    ):
         return True
     annots = inspect.get_annotations(cls)
     if name not in annots:
