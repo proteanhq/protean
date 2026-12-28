@@ -574,6 +574,25 @@ class TestNameClash:
         with pytest.raises(ValueError, match="uses the name abc.Tag for"):
             generate(element)
 
+    @pytest.mark.parametrize("generate", GENERATORS)
+    @pytest.mark.parametrize("order", [("held", "copied"), ("copied", "held")])
+    def test_a_clash_with_the_child_of_a_registered_target_raises(
+        self, generate, order
+    ):
+        """The copy makes the registered target's own child part of this schema."""
+        registered = _element(
+            "VALUE_OBJECT", ITEM_VO, tag=_carried("abc.Tag", label=_integer())
+        )
+        entries = {
+            "held": _held(ITEM_VO),
+            "copied": _carried(ITEM_VO, tag=_carried("abc.Tag", code=_integer())),
+        }
+        event = _element(
+            "EVENT", "shop.Placed", **{name: entries[name] for name in order}
+        )
+        with pytest.raises(ValueError, match="uses the name abc.Tag for"):
+            generate(event, all_elements={ITEM_VO: registered}, lookup=lambda _: "f")
+
     @pytest.mark.parametrize("fmt", SUPPORTED_FORMATS)
     def test_two_entities_of_one_name_in_a_command_raise(self, fmt, tmp_path):
         class MoveItem(Command):

@@ -216,6 +216,37 @@ def _references(
             yield field
 
 
+class _LocalTargets:
+    """The targets that one schema defines itself, found one reference at a time.
+
+    A carried target makes the schema define the registered target of the same name
+    too, whichever comes first.
+    """
+
+    def __init__(self, file_of: Callable[[str], str | None] | None) -> None:
+        self._file_of = file_of
+        self._carried: set[str] = set()
+        self._registered: set[str] = set()
+        # The registered targets that only a file of their own defines so far.
+        self._in_other_files: dict[str, dict[str, Any]] = {}
+
+    def add(
+        self, target: str, fields: dict[str, Any], is_carried: bool
+    ) -> list[dict[str, Any]]:
+        """Return each field map that the schema now defines because of this reference."""
+        if is_carried:
+            self._carried.add(target)
+            registered = self._in_other_files.pop(target, None)
+            return [fields] if registered is None else [fields, registered]
+        if target in self._registered:
+            return []
+        self._registered.add(target)
+        if target in self._carried or not (self._file_of and self._file_of(target)):
+            return [fields]
+        self._in_other_files[target] = fields
+        return []
+
+
 def _iter_targets(
     fields: Mapping[str, Mapping[str, Any]],
     all_elements: Mapping[str, dict[str, Any]],
@@ -225,10 +256,11 @@ def _iter_targets(
 
     ``is_carried`` tells that the field entry itself holds the target's fields.
     The walk goes into each target that the same schema defines: a carried one,
-    or one that ``file_of`` gives no file. It goes into every carried target,
-    because two of one name can hold different fields.
+    one that ``file_of`` gives no file, or a registered one that shares its name
+    with a carried one. It goes into every carried target, because two of one name
+    can hold different fields.
     """
-    expanded: set[str] = set()
+    local = _LocalTargets(file_of)
     pending = [fields]
     while pending:
         for field in _references(pending.pop()):
@@ -239,11 +271,7 @@ def _iter_targets(
                 carried = all_elements.get(target, {}).get("fields", {})
             target_fields = dict(carried)
             yield target, target_fields, is_carried
-            if is_carried:
-                pending.append(target_fields)
-            elif target not in expanded and not (file_of and file_of(target)):
-                expanded.add(target)
-                pending.append(target_fields)
+            pending.extend(local.add(target, target_fields, is_carried))
 
 
 def _without_carried_fields(
@@ -508,7 +536,7 @@ _DATA_ELEMENT_TYPES = frozenset(
 
 
 def iter_data_elements(
-    flat: dict[str, dict[str, Any]],
+    flat: Mapping[str, dict[str, Any]],
 ) -> Iterator[tuple[str, dict[str, Any]]]:
     """Yield ``(fqn, element)`` for each data-carrying element that has a ``fields`` key.
 
