@@ -311,9 +311,10 @@ finding for this change.
 
 The command reads `event_sourced` and `cache` from the class statement, a
 decorator, or a call such as `domain.register(Order, event_sourced=True)` in any
-module it reads. A value that is not a constant counts as set. So does an
-option that `**options` can hold. A class does not take these options from its
-base class.
+module it reads. For the rewrite of a field, a value that is not a constant counts
+as set. So does an option that `**options` can hold.
+[`EVENT_SOURCED_FIELD_NOT_APPLIED`](#old-forms-the-command-only-reports) reads only a
+literal `True`. A class does not take these options from its base class.
 
 ### Identity settings
 
@@ -909,7 +910,7 @@ writes it. The command can still rewrite the declaration of an old field that
 | `POSITIONAL_CONSTRUCTION` | A positional argument to an aggregate, an entity, a value object, a command, an event, a query, a projection or a process manager, as in `Order({"name": "x"})`, `Order(data)` or `Order(*args)` | Pass keyword arguments, as in `Order(name="x")` or `Order(**data)`. | [Construction takes keyword arguments only](../migration/v0-19.md#construction-takes-keyword-arguments-only) |
 | `FLATTENED_VALUE_OBJECT_NAME` | A keyword or an attribute that names a value object's field on its owner, as in `Order(shipping_address_city="Pune")` or `order.shipping_address_city` | Pass `shipping_address=Address(...)`, and read `order.shipping_address.city`. | [A value object field takes only a value object](../migration/v0-19.md#a-value-object-field-takes-only-a-value-object) |
 | `DICT_FOR_OBJECT` | A dictionary, or a list of dictionaries, for a field that holds one value object, one child entity or a list of child entities, as in `Order(items=[{"sku": "S1"}])` | Build the object, as in `Order(items=[OrderItem(sku="S1")])`. | [A constructor refuses a dict where an object is expected](../migration/v0-19.md#a-constructor-refuses-a-dict-where-an-object-is-expected) |
-| `STORED_NAME_QUERY_KEY` | A query key that is a [flattened name](#which-names-the-rules-read), or the `referenced_as` name of a field on an element other than a value object, as in `filter(shipping_address_city="Pune")` | Query by the domain name, as in `filter(shipping_address__city="Pune")`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
+| `STORED_NAME_QUERY_KEY` | A query key that is a [flattened name or a `referenced_as` name that the query rules read](#which-names-the-rules-read), as in `filter(shipping_address_city="Pune")` | Query by the domain name, as in `filter(shipping_address__city="Pune")`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
 | `ASSOCIATION_NAME_QUERY_KEY` | A query key that names a `Reference` field, as in `filter(order=order)` | Query by the link, as in `filter(order_id=order.id)`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
 | `EVENT_SOURCED_FIELD_NOT_APPLIED` | A declared field of an event-sourced aggregate that holds `None` during replay and refuses `None`, such as `owner: str` or a child entity `head: OrderItem`, when no `@apply` method assigns it | Carry the field on the creation event, and assign it in the `@apply` method of that event. | [Carry the field on the creation event](../migration/v0-19.md#carry-the-field-on-the-creation-event) |
 
@@ -948,7 +949,8 @@ field function declares as one of these:
   of an `Index`
 
 An event-sourced aggregate, its entities and a value object refuse `unique=True` on a
-field that is not the identifier. The fix for such a field leaves the option out.
+field that is not the identifier. The fix leaves the option out when the source shows
+that the class, or a class that extends it, is one of these.
 
 An old `Auto` or `Identifier` field with `identifier=True` gets no
 `IDENTIFIER_NEEDS_MAX_LENGTH` finding in each of these cases:
@@ -973,9 +975,11 @@ A rule reads a class that the project declares as an element, through each impor
 that names it. It reads the fields of the old form and of the form that this
 command writes.
 
-One element can use the flattened name or the stored name of another for its own field,
-property, method or link. That name is correct somewhere, so the command reports no use
-of it. The command also reports no query by an association name in two cases. In the
+An aggregate, an entity, a value object, a command, an event, a query, a projection or a
+process manager can use the flattened name or the stored name of another element for its
+own field, property, method or link. That name is correct somewhere, so the command
+reports no use of it. A name on a base class of one of these counts too. A name on any
+other class, such as a repository method, does not count. The command also reports no query by an association name in two cases. In the
 first, an element gives that name to a field other than a `Reference`. In the second, the
 name is the link name of a `Reference`, such as `order_id`.
 
@@ -985,7 +989,8 @@ declares a field of that name as a dictionary or as a collection of values other
 child entities. In the second, the command cannot read the type of a field of that name.
 
 The query rules do not read the `referenced_as` name of a `ValueObject`, `HasOne`,
-`HasMany` or `Reference` field.
+`HasMany` or `Reference` field. They read the `referenced_as` name of a value object's
+own field only as a flattened name.
 
 The flattened name of `city` in a field `shipping_address` is `shipping_address_city`, or
 the `referenced_as` name of `city` when it has one.
@@ -1014,7 +1019,7 @@ The rule does not follow that call, so it reports the field.
 
 The source does not show the class of the object in `response.status_code` or the
 table in `select(orders).order_by("full_name")`. The rules compare the name alone. A name
-that some element uses for its own field, property, method or link gives no
+that is [correct somewhere](#which-names-the-rules-read) gives no
 `FLATTENED_VALUE_OBJECT_NAME` or `STORED_NAME_QUERY_KEY` finding. Any other name follows
 these rules:
 
@@ -1070,7 +1075,9 @@ form is an entry with `level` set to `warning`, `element` set to
 `SYNTAX_ERROR` entry holds the parser's message in `detail`, and an
 `UNREADABLE_PATH` entry holds the operating system's message. The readiness
 findings follow in the same list. A behaviour entry about a rewritten field
-follows the `OLD_FIELD_FUNCTION` entry of its statement. The text count excludes
+comes after the `OLD_FIELD_FUNCTION` entry of its statement.
+`EVENT_SOURCED_FIELD_NOT_APPLIED` comes after every `OLD_FIELD_FUNCTION` entry of
+its file. The text count excludes
 behaviour findings, and the JSON list includes them. `DEFAULTS_HOOK_REMOVED` has
 `level` set to `info`, and each other behaviour entry has `warning`.
 

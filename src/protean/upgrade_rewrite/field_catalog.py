@@ -119,7 +119,8 @@ class FieldCatalog:
             for ref in self.classes.all_classes()
             if self.classes.kind(ref) in FIELD_HOLDERS
         ]
-        # Each name that is right somewhere in the project, whatever class it is on.
+        # ``id``, the link names, and each name that a class in ``holders`` or one of its
+        # project bases binds.
         self.correct = {"id", *links.child_names()}
         # The names a query can use: links, and fields other than a ``Reference``.
         self.queryable: set[str] = set()

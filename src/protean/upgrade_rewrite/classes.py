@@ -202,10 +202,28 @@ class ProjectClasses:
         return origin.split(".")[0] if origin else None
 
     def refuses_unique(self, ref: ClassRef) -> bool:
-        """Return whether a field of ``ref`` other than its identifier cannot set ``unique=True``."""
-        return self.kind(ref) == "ValueObject" or self.elements(
-            ref.module
-        ).event_sourced(ref.cls)
+        """Return whether ``ref`` or a class that extends it refuses ``unique=True``.
+
+        The identifier is exempt.
+        """
+        return any(
+            self.kind(each) == "ValueObject" or self._event_sourced(each)
+            for each in [ref, *self.descendants(ref)]
+        )
+
+    def _event_sourced(
+        self, ref: ClassRef, seen: frozenset[ClassRef] = frozenset()
+    ) -> bool:
+        """Return whether ``ref`` is an event-sourced aggregate or an entity inside one."""
+        kind = self.kind(ref)
+        elements = self.elements(ref.module)
+        if kind == "Aggregate":
+            return elements.sets(ref.cls, "event_sourced", "is_event_sourced")
+        parent = elements.option(ref.cls, "part_of")
+        if kind != "Entity" or parent is None or ref in seen:
+            return False
+        owner = self.resolve(ref.module, parent, ref.cls)
+        return owner is not None and self._event_sourced(owner, seen | {ref})
 
     def extends_only_protean(self, ref: ClassRef) -> bool:
         """Return whether each base of ``ref``, direct or not, is a Protean or a project class."""

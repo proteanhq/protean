@@ -268,6 +268,62 @@ class TestOldForm:
         assert f"`{call}`" in found
         assert ("The new call leaves out `unique`" in found) is not unique
 
+    @pytest.mark.parametrize(
+        "statements, unique",
+        [
+            (["class Thing(Base, event_sourced=True):"], False),
+            (["class Thing(Base):"], True),
+            (
+                [
+                    "class Ledger(Base, event_sourced=True): ...",
+                    "class Thing(Part, part_of=Ledger):",
+                ],
+                False,
+            ),
+            (
+                ["class Order(Base): ...", "class Thing(Part, part_of='Order'):"],
+                True,
+            ),
+            (["class Thing(Address):"], False),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "field, options, code",
+        [
+            ("Identifier(unique=True)", "max_length=...", CODE),
+            ("Auto(increment=True)", "default_factory=...", "INCREMENT_REMOVED"),
+        ],
+    )
+    def test_a_base_in_another_module_refuses_unique(
+        self, tmp_path, statements, unique, field, options, code
+    ):
+        lines = [
+            "from base import Address, Base, Part",
+            *statements,
+            f"    x = {field}",
+        ]
+        text = HEAD + "\n".join(lines) + "\n"
+        root = write(tmp_path, text)
+        (root / "base.py").write_text(
+            "from protean import Aggregate, Entity, ValueObject\n"
+            "class Base(Aggregate, abstract=True): ...\n"
+            "class Part(Entity, abstract=True): ...\n"
+            "class Address(ValueObject, abstract=True): ...\n"
+        )
+        found = findings(root / "shop.py")[len(text.splitlines())][code]
+        assert f"`field({options}{', unique=True' if unique else ''})`" in found
+
+    @pytest.mark.parametrize(
+        "option, unique", [("", True), (", event_sourced=True", False)]
+    )
+    def test_a_subclass_refuses_unique(self, tmp_path, option, unique):
+        text = (
+            f"{HEAD}class Late(Thing{option}): ...\n"
+            "class Thing(Aggregate, abstract=True):\n    x = Identifier(unique=True)\n"
+        )
+        call = f"field(max_length=...{', unique=True' if unique else ''})"
+        assert f"`{call}`" in fix(last_line(tmp_path, text))
+
     def test_the_kind_of_a_base_in_another_module(self, tmp_path):
         text = f"{HEAD}from base import Base\nclass A(Base):\n    x = String(identifier=True)\n"
         root = write(tmp_path, text)
