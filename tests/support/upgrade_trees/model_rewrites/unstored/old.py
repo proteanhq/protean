@@ -22,7 +22,7 @@ class Price:
 @d.aggregate
 class Customer:
     home = ValueObject(Address, referenced_as="home_address")
-    names = List(String, referenced_as="all_names")
+    names = List(String)
     tags = List(ValueObject(Tag))
     marks = Dict(ValueObject(Tag))
 
@@ -31,6 +31,7 @@ class Customer:
 class Rename:
     name = String(referenced_as="full_name")
     price = ValueObject(Price)
+    aliases = List(String, referenced_as="all_aliases")
 
 
 @d.event(part_of=Customer)

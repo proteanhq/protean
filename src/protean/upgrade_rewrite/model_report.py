@@ -108,12 +108,12 @@ def _column_name(value: ast.expr | None) -> str | None:
 
 
 def _extends_database(module: ModuleContext, cls: ast.ClassDef) -> bool:
-    """Return whether a base of ``cls`` is the removed ``BaseDatabase``."""
+    """Return whether a base of ``cls`` is the removed ``BaseProvider``."""
     for base in cls.bases:
         parts = dotted(base) or [""]
         imported = module.scope.imported.get(parts[0])
         name = imported[2] if len(parts) == 1 and imported else parts[-1]
-        if name == "BaseDatabase":
+        if name == "BaseProvider":
             return True
     return False
 

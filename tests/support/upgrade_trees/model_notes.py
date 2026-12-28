@@ -3,7 +3,7 @@ import sqlalchemy as sa
 from protean import DatabaseModel, Domain
 from protean.adapters.database.memory import MemoryDatabase
 from protean.fields import String
-from protean.port.database import BaseDatabase
+from protean.port.provider import BaseProvider
 
 d = Domain()
 
@@ -41,11 +41,11 @@ class Supplier:
     title = String(referenced_as="heading")
 
 
-class LegacyDatabase(BaseDatabase):
+class LegacyDatabase(BaseProvider):
     pass
 
 
-class ModernDatabase(BaseDatabase):
+class ModernDatabase(BaseProvider):
     database_model_class = object
 
 

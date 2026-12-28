@@ -1,5 +1,13 @@
 # isort: skip_file
-from protean.fields import HasMany, Identifier, Reference, String, ValueObject
+from protean.fields import (
+    Dict,
+    HasMany,
+    Identifier,
+    List,
+    Reference,
+    String,
+    ValueObject,
+)
 from shop.addresses import Address
 from shop.domain import shop
 
@@ -10,6 +18,8 @@ class Customer:
     name = String(max_length=50, referenced_as="full_name")
     shipping_address = ValueObject(Address, referenced_as="ship_to")
     contacts = HasMany("Contact")
+    tags = List(String, referenced_as="labels")
+    meta = Dict(referenced_as="extra")
 
 
 @shop.entity(part_of=Customer)

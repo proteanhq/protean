@@ -26,6 +26,7 @@ class Customer(Aggregate):
 class Rename(Command, part_of=Customer):
     name: str | None = None
     price: Price | None = None
+    aliases: list[str] = field(default_factory=list)
 
 
 class Renamed(Event, part_of=Customer):

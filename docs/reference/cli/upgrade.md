@@ -907,8 +907,9 @@ These rules decide what each model gets:
 
 The command drops `referenced_as` with no model entry where no database stores the
 field under that name. These are the fields of commands, events and queries, the
-fields of a value object that no element embeds, and a `ValueObject(...)` or
-`List(...)` call. The rules in
+fields of a value object that no element embeds, and a `ValueObject(...)` call. A
+`List(...)` or `Dict(...)` of value objects does not embed them, because the element
+stores it as one value. The rules in
 [Value objects, children and references](#value-objects-children-and-references)
 cover `referenced_as` on `HasMany`, `HasOne` and `Reference`.
 
@@ -988,6 +989,9 @@ The field cannot lose its stored name:
   name of the identifier.
 - No element that extends the class stores the field.
 - The source does not settle which class a value object field names.
+- A field can take the value object through another name, such as
+  `home = ValueObject(Home)` after `Home = Address`. Write the class itself in the
+  field, then run the command again.
 - The database refuses the stored name, such as one that starts with `-`.
 - Another field of the element has the same stored name.
 
@@ -1021,7 +1025,9 @@ as it was:
 - A `memory` or `elasticsearch` model that declares `name = "full_name"`. A second run
   also reports a model that the first run wrote. Keep a line that is meant as a
   rename.
-- A class that lists `BaseDatabase` as a base and sets no `database_model_class`.
+- A class that lists the 0.18 base class for database adapters as a base and sets no
+  `database_model_class`. See
+  [A database class names its model class](../migration/v0-19.md#a-database-class-names-its-model-class).
 
 ## Where each class gets its domain
 

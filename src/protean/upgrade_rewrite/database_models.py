@@ -42,8 +42,6 @@ from protean.upgrade_rewrite.scope import last_name
 from protean.upgrade_rewrite.source import SourceFile
 from protean.upgrade_rewrite.stored_places import Place, StoredPlaces
 
-# The fields that keep `referenced_as` out of storage, whichever class declares them.
-_UNSTORED_KINDS = {"List", "ValueObject"}
 _LINK_KINDS = {*ASSOCIATIONS, "Reference"}
 
 
@@ -134,7 +132,7 @@ class Moves:
             or self._stays(site.module, call) is not None
         ):
             return "the command leaves this field statement"
-        if call.kind in _UNSTORED_KINDS:
+        if call.kind == "ValueObject":
             return None
         owner = ClassRef(site.module, call.cls)
         places = self.places.of(owner, call.target)

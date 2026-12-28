@@ -274,7 +274,7 @@ class TestFixTexts:
             "label = String(",
             "amount = String(",
             "home = ValueObject(",
-            "names = List(",
+            "aliases = List(",
         ],
     )
     def test_an_option_that_stored_nothing_goes_away(self, tmp_path, line):
@@ -318,6 +318,8 @@ class TestStoredNames:
         assert result.exit_code == 0, result.stdout
         after = _storage(tree, "shop.domain:shop")
         assert before["Customer"]["names"]["name"] == "full_name"
+        assert before["Customer"]["names"]["tags"] == "labels"
+        assert before["Customer"]["names"]["meta"] == "extra"
         assert before["Supplier"]["names"]["shipping_address__city"] == "locality"
         assert before["Agent"]["names"]["note"] == "remark"
         assert before["CustomerReport"]["names"]["address__city"] == "town"
@@ -325,6 +327,21 @@ class TestStoredNames:
         for name, text in _table(adapter, form).items():
             if adapter in {"sqlite", "memory"}:
                 assert (tree / name).read_text() == text
+
+    @pytest.mark.sqlite
+    def test_the_table_keeps_the_columns_of_a_list_and_a_dict(self, tmp_path):
+        root = tmp_path / "project"
+        old = (REWRITES / "collections" / "old.py").read_text()
+        config = _config("sqlite").replace("x.db", str(tmp_path / "x.db"))
+        write(root, {"shop.py": old}, config)
+
+        result = upgrade(root)
+
+        assert result.exit_code == 0, result.stdout
+        printed = python("table_columns.py", root, "shop:d", "Customer")
+        columns = json.loads(printed.splitlines()[-1])
+        assert {"labels", "extra", "branches", "street_lines"} <= set(columns)
+        assert not {"tags", "meta", "offices", "home_lines"} & set(columns)
 
     def test_a_domain_with_no_databases_keeps_its_stored_names(self, tmp_path):
         tree = _tree(tmp_path, None)
@@ -595,6 +612,16 @@ class TestLeftFields:
         assert result.exit_code == 1
         assert _reason(result.left("city = ")) == (
             f"the command knows no rename form for the adapter `{adapter}`"
+        )
+        assert "DatabaseModel" not in result.after["shop.py"]
+
+    @pytest.mark.parametrize("line", ["tags = List(", "meta = Dict("])
+    def test_another_adapter_keeps_the_name_of_a_list_or_dict(self, tmp_path, line):
+        result = _case(tmp_path, "collections", "warehouse")
+
+        assert result.exit_code == 1
+        assert _reason(result.left(line)) == (
+            "the command knows no rename form for the adapter `warehouse`"
         )
         assert "DatabaseModel" not in result.after["shop.py"]
 

@@ -9,7 +9,12 @@ from functools import cached_property
 from protean.upgrade_rewrite.associations import Links, plain_annotation
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import ClassRef
-from protean.upgrade_rewrite.field_names import declared_name, element_expression
+from protean.upgrade_rewrite.field_names import (
+    declared_name,
+    element_expression,
+    resolve_field,
+)
+from protean.upgrade_rewrite.held_types import HeldTypes, Unsettled
 from protean.upgrade_rewrite.scope import class_bindings, last_name
 
 # The element kinds that a database stores.
@@ -35,6 +40,8 @@ class _Embedding:
     target: ClassRef | None
     # The last part of the name that the field gives its value object.
     label: str
+    # The field's type, when ``target`` is ``None``.
+    unsettled: Unsettled | None = None
 
 
 class StoredPlaces:
@@ -115,6 +122,13 @@ class StoredPlaces:
     def _embedded(self, value_object: ClassRef, name: str) -> list[Place] | str:
         """Return each attribute that stores ``name`` for an embedded ``value_object``."""
         found: list[Place] = []
+        held = self._held.holder(value_object)
+        if held is not None:
+            expression = " ".join(ast.unparse(held.expression).split())
+            return (
+                f"a field takes its type from `{expression}`, which can be "
+                f"`{value_object.name}`, and the source does not settle it"
+            )
         for embedding in self._embeddings:
             if embedding.target is None and embedding.label == value_object.name:
                 return (
@@ -149,6 +163,11 @@ class StoredPlaces:
         return concrete
 
     @cached_property
+    def _held(self) -> HeldTypes:
+        fields = [each.unsettled for each in self._embeddings if each.unsettled]
+        return HeldTypes(self.classes, fields)
+
+    @cached_property
     def _embeddings(self) -> list[_Embedding]:
         found: dict[_Embedding, None] = {}
         for source in self.classes.sources():
@@ -156,8 +175,9 @@ class StoredPlaces:
             found.update(dict.fromkeys(self._called(module)))
             for node in ast.walk(source.tree):
                 if isinstance(node, ast.ClassDef):
-                    annotated = self._annotated(ClassRef(module, node))
-                    found.update(dict.fromkeys(annotated))
+                    ref = ClassRef(module, node)
+                    found.update(dict.fromkeys(self._annotated(ref)))
+                    found.update(dict.fromkeys(self._unread_calls(ref)))
         return list(found)
 
     def _called(self, module: ModuleContext) -> list[_Embedding]:
@@ -168,7 +188,9 @@ class StoredPlaces:
                 owner = ClassRef(module, site.cls) if site.cls is not None else None
                 named = element_expression(site.kind, site.call)
                 found.append(
-                    self._embedding(module, owner, site.target, named, site.statement)
+                    self._embedding(
+                        module, owner, site.target, named or site.call, site.statement
+                    )
                 )
         return found
 
@@ -177,11 +199,31 @@ class StoredPlaces:
         module: ModuleContext,
         owner: ClassRef | None,
         name: str | None,
-        named: ast.expr | None,
+        named: ast.expr,
         at: ast.stmt,
     ) -> _Embedding:
-        target = self.classes.resolve(module, named, at) if named is not None else None
-        return _Embedding(owner, name, target, last_name(named))
+        target = self.classes.resolve(module, named, at)
+        unsettled = Unsettled(module, named, at) if target is None else None
+        return _Embedding(owner, name, target, last_name(named), unsettled)
+
+    def _unread_calls(self, owner: ClassRef) -> list[_Embedding]:
+        """Return each attribute of an element that a call the command cannot read declares.
+
+        ``VO = ValueObject`` makes ``home = VO(Address)`` such an attribute.
+        """
+        if self.classes.kind(owner) is None:
+            return []
+        module = owner.module
+        return [
+            self._embedding(
+                module, owner, declared_name(statement), statement.value, statement
+            )
+            for statement, _ in class_bindings(owner.cls)
+            if isinstance(statement, ast.Assign)
+            and isinstance(statement.value, ast.Call)
+            and resolve_field(module, statement.value.func) is None
+            and self.classes.resolve(module, statement.value.func, statement) is None
+        ]
 
     def _annotated(self, owner: ClassRef) -> list[_Embedding]:
         """Return each field of ``owner`` whose annotation names a value object."""
