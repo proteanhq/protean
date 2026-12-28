@@ -2051,6 +2051,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#old-forms-the-command-only-reports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Old forms the command only reports
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Old forms the command only reports">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#identifiers-that-need-a-length" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identifiers that need a length
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#which-names-the-rules-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which names the rules read
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#files-the-command-reads" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6309,6 +6348,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#old-forms-the-command-only-reports" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Old forms the command only reports
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Old forms the command only reports">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#identifiers-that-need-a-length" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identifiers that need a length
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#which-names-the-rules-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which names the rules read
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#files-the-command-reads" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6519,6 +6597,8 @@
 </ul>
 <p>The command reads the source and imports none of it, so it runs on code that
 no longer loads.</p>
+<p>The command also lists the <a href="#old-forms-the-command-only-reports">old forms it only reports</a>,
+such as <code>Order({"name": "x"})</code>, with a fix to make by hand.</p>
 <p><code>protean upgrade --check &lt;path&gt;</code> lists each old form with its fix and writes no
 file. With <code>--domain</code>, it also loads the domain and runs the readiness checks.
 The readiness checks report what needs attention when a domain moves to a newer
@@ -6723,7 +6803,8 @@ add others.</p>
 <li>A quoted annotation holds the only field call of the statement, such as
   <code>name: "String(max_length=50)"</code> or <code>name: "String(max_length=50)" = None</code>. Remove the
   quotes, then run the command again. When the statement also assigns a field call, the
-  pass reads the assigned call.</li>
+  pass reads the assigned call. A quoted <code>Auto(increment=True)</code> gets
+  <a href="#old-forms-the-command-only-reports"><code>INCREMENT_REMOVED</code></a> instead.</li>
 <li>An argument spans lines in a way that the new statement cannot hold. Write it on one
   line, then run the command again.</li>
 <li>A conditional import binds the field function.</li>
@@ -6853,9 +6934,10 @@ save. The new field takes its value at construction. The command reports no
 finding for this change.</p>
 <p>The command reads <code>event_sourced</code> and <code>cache</code> from the class statement, a
 decorator, or a call such as <code>domain.register(Order, event_sourced=True)</code> in any
-module it reads. A value that is not a constant counts as set. So does an
-option that <code>**options</code> can hold. A class does not take these options from its
-base class.</p>
+module it reads. For the rewrite of a field, a value that is not a constant counts
+as set. So does an option that <code>**options</code> can hold.
+<a href="#old-forms-the-command-only-reports"><code>EVENT_SOURCED_FIELD_NOT_APPLIED</code></a> reads only a
+literal <code>True</code>. A class does not take these options from its base class.</p>
 <h3 id="identity-settings">Identity settings</h3>
 <p>The domain's <code>identity_type</code> gives the annotation of each rewritten <code>Auto</code>, and
 of each rewritten <code>Identifier</code> with <code>identifier=True</code>:</p>
@@ -6914,8 +6996,11 @@ before it writes a file.</p>
   Protean defines, or the domains of one folder disagree. A domain that owns no
   folder passes a <code>config=</code> whose identity settings differ from the config file,
   or unpacks <code>*args</code> or <code>**options</code> that may hold a <code>config</code>.</li>
-<li><code>Auto</code> sets <code>increment=True</code>. Write <code>field(default_factory=..., unique=True)</code>,
-  or <code>field(identifier=True, default_factory=...)</code> for an identifier.</li>
+<li>An identifier that needs a length has none. The command lists it as
+  <code>IDENTIFIER_NEEDS_MAX_LENGTH</code> when the
+  <a href="#identifiers-that-need-a-length">length rule</a> reads its call.</li>
+<li><code>Auto</code> sets <code>increment=True</code>. The command lists it as
+  <a href="#old-forms-the-command-only-reports"><code>INCREMENT_REMOVED</code></a>, with the call to write.</li>
 <li><code>identity_strategy</code> or <code>identity_type</code> on the call is not a string literal equal
   to the domain's setting.</li>
 <li>An identifier has a constant default, a <code>None</code> default, or a default the pass
@@ -6925,14 +7010,9 @@ before it writes a file.</p>
 <li><code>Auto()</code> without <code>identifier=True</code> has a default.</li>
 <li><code>Auto()</code> without <code>identifier=True</code> sets <code>identity_function</code> on a domain with
   the <code>function</code> strategy. Write <code>field(default_factory=...)</code> with the function.</li>
-<li>A function makes the <code>str</code> value of an <code>Auto</code> or <code>Identifier</code> with
-  <code>identifier=True</code> on an aggregate, an entity or a projection. The function is
-  the identifier's own, or the domain's under the <code>function</code> strategy.</li>
 <li><code>identity_function</code> is a string on a domain with the <code>function</code> strategy.</li>
 <li>A <code>String</code> or <code>Text</code> with <code>identifier=True</code> has no <code>max_length</code>, on an
-  aggregate, an entity, a projection or a class of unknown kind. On another
-  kind, the pass leaves the call only when it also has <code>unique=True</code>, is a key
-  column of an <code>Index</code>, or has an <code>indexes</code> value the pass cannot read.</li>
+  aggregate, an entity, a projection or a class of unknown kind.</li>
 <li>An <code>Auto</code>, or an <code>Identifier</code> with <code>identifier=True</code>, sets an option that the
   domain's identity type refuses. Every type refuses <code>precision</code>, <code>scale</code> and
   <code>transitions</code>. <code>str</code> and <code>uuid.UUID</code> refuse <code>min_value</code>, <code>max_value</code>,
@@ -7090,8 +7170,9 @@ line. The fix also names each option that the line set, such as <code>unique</co
 gets <code>pass</code>.</p>
 <p>The parent's field and the child's lines change together. When the command cannot
 rewrite one of them, it leaves them all. The finding at a line that stops the
-rewrite gives the reason, and the other findings name each such line. A field in the
-new form has no finding of its own, so the other findings also give its reason.</p>
+rewrite gives the reason, and the other findings name each such line. When the line
+that stops the rewrite is a field in the new form, the other findings also give its
+reason.</p>
 <p>When the new form of another child field would declare the link's name, the command
 leaves that field too while the parent's field stays.</p>
 <p>A run on one file still reads the rest of the project, and writes only that file.
@@ -7512,6 +7593,201 @@ it was:</p>
 <li>The forms of a file whose rewritten text Python could not parse. The command
   checks each rewritten file before it writes it.</li>
 </ul>
+<h2 id="old-forms-the-command-only-reports">Old forms the command only reports</h2>
+<p>The fix of each form here needs a choice or a value from you, so the command never
+writes it. The command can still rewrite the declaration of an old field that
+<code>EVENT_SOURCED_FIELD_NOT_APPLIED</code> lists. You still write the <code>@apply</code> assignment.</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>What it reports</th>
+<th>Fix</th>
+<th>Migration guide</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INCREMENT_REMOVED</code></td>
+<td>An <code>Auto(increment=True)</code> call, or a quoted annotation that is this call. A call passed to another field function is left out.</td>
+<td>Write <code>field(default_factory=..., unique=True)</code> with a function that returns the next number. For an identifier, write <code>field(identifier=True, default_factory=...)</code>. Leave out <code>unique=True</code> on a value object, an event-sourced aggregate and its entities. The guide says which existing tables need a step.</td>
+<td><a href="../../migration/v0-19/#autoincrementtrue-is-removed"><code>Auto(increment=True)</code> is removed</a></td>
+</tr>
+<tr>
+<td><code>IDENTIFIER_NEEDS_MAX_LENGTH</code></td>
+<td>A <a href="#identifiers-that-need-a-length"><code>str</code> identifier with no length</a></td>
+<td>Choose the length and write the call that the finding names, such as <code>field(identifier=True, max_length=...)</code>.</td>
+<td><a href="../../migration/v0-19/#a-key-str-field-needs-a-max_length">A key <code>str</code> field needs a <code>max_length</code></a></td>
+</tr>
+<tr>
+<td><code>DEFAULTS_HOOK_REMOVED</code></td>
+<td>A <code>defaults</code> method on an aggregate, an entity, a value object or a projection</td>
+<td>Write a class method that computes the value and passes it to the constructor.</td>
+<td><a href="../../migration/v0-19/#defaults-removed"><code>defaults</code> removed</a></td>
+</tr>
+<tr>
+<td><code>POSITIONAL_CONSTRUCTION</code></td>
+<td>A positional argument to an aggregate, an entity, a value object, a command, an event, a query, a projection or a process manager, as in <code>Order({"name": "x"})</code>, <code>Order(data)</code> or <code>Order(*args)</code></td>
+<td>Pass keyword arguments, as in <code>Order(name="x")</code> or <code>Order(**data)</code>.</td>
+<td><a href="../../migration/v0-19/#construction-takes-keyword-arguments-only">Construction takes keyword arguments only</a></td>
+</tr>
+<tr>
+<td><code>FLATTENED_VALUE_OBJECT_NAME</code></td>
+<td>A keyword or an attribute that names a value object's field on its owner, as in <code>Order(shipping_address_city="Pune")</code> or <code>order.shipping_address_city</code></td>
+<td>Pass <code>shipping_address=Address(...)</code>, and read <code>order.shipping_address.city</code>.</td>
+<td><a href="../../migration/v0-19/#a-value-object-field-takes-only-a-value-object">A value object field takes only a value object</a></td>
+</tr>
+<tr>
+<td><code>DICT_FOR_OBJECT</code></td>
+<td>A dictionary, or a list of dictionaries, for a field that holds one value object, one child entity or a list of child entities, as in <code>Order(items=[{"sku": "S1"}])</code></td>
+<td>Build the object, as in <code>Order(items=[OrderItem(sku="S1")])</code>.</td>
+<td><a href="../../migration/v0-19/#a-constructor-refuses-a-dict-where-an-object-is-expected">A constructor refuses a dict where an object is expected</a></td>
+</tr>
+<tr>
+<td><code>STORED_NAME_QUERY_KEY</code></td>
+<td>A query key that is a <a href="#which-names-the-rules-read">flattened name or a <code>referenced_as</code> name that the query rules read</a>, as in <code>filter(shipping_address_city="Pune")</code></td>
+<td>Query by the domain name, as in <code>filter(shipping_address__city="Pune")</code>.</td>
+<td><a href="../../migration/v0-19/#queries-and-indexes-take-domain-names">Queries and indexes take domain names</a></td>
+</tr>
+<tr>
+<td><code>ASSOCIATION_NAME_QUERY_KEY</code></td>
+<td>A query key that names a <code>Reference</code> field, as in <code>filter(order=order)</code></td>
+<td>Query by the link, as in <code>filter(order_id=order.id)</code>.</td>
+<td><a href="../../migration/v0-19/#queries-and-indexes-take-domain-names">Queries and indexes take domain names</a></td>
+</tr>
+<tr>
+<td><code>EVENT_SOURCED_FIELD_NOT_APPLIED</code></td>
+<td>A declared field of an event-sourced aggregate that holds <code>None</code> during replay and refuses <code>None</code>, such as <code>owner: str</code> or a child entity <code>head: OrderItem</code>, when no <code>@apply</code> method assigns it</td>
+<td>Carry the field on the creation event, and assign it in the <code>@apply</code> method of that event.</td>
+<td><a href="../../migration/v0-19/#carry-the-field-on-the-creation-event">Carry the field on the creation event</a></td>
+</tr>
+</tbody>
+</table>
+<p><code>EVENT_SOURCED_FIELD_NOT_APPLIED</code> covers a required field, an identifier, an <code>auto</code>
+field, and a field with a factory other than <code>list</code>, <code>set</code> or <code>dict</code>. It also covers an
+old field with a filled list, set or dictionary as its default, as in
+<code>List(default=["red"])</code>. The rewrite turns that default into a factory, which Protean does
+not run during replay. An assignment inside a function nested in the <code>@apply</code> method does
+not count as an assignment by that method. The rule leaves out these fields:</p>
+<ul>
+<li>a field with a constant default that is not the identifier</li>
+<li>an old field that is not the identifier and whose <code>default=</code> is an expression that the
+  command cannot read, such as a function call or a name imported from another package</li>
+<li>a <code>Reference</code> whose link name the command cannot tell, such as one to a class from
+  another package with no <code>referenced_as</code></li>
+<li>a time field that Protean sets from events</li>
+<li>the <code>id</code> that Protean adds to an aggregate with no declared identifier</li>
+<li>a list of child entities, which starts empty</li>
+<li>a <code>HasOne</code> field, which accepts <code>None</code> even with <code>required=True</code></li>
+<li>a field in the new form whose annotation names a type that the command cannot read,
+  such as a class from another package</li>
+<li>an old field or a <code>field()</code> whose call unpacks its options, as in <code>String(**options)</code></li>
+</ul>
+<p>It skips an abstract aggregate, and an aggregate with a base class from outside the
+project and Protean.</p>
+<h3 id="identifiers-that-need-a-length">Identifiers that need a length</h3>
+<p><code>IDENTIFIER_NEEDS_MAX_LENGTH</code> reports a text field with no <code>max_length</code>. In the old
+form, the rule covers these fields:</p>
+<ul>
+<li>the identifier of an aggregate, an entity, or a projection with no <code>cache</code>
+  option</li>
+<li>the identifier of a projection with a <code>cache</code> option, when it has <code>unique=True</code> or is a
+  key column of an <code>Index</code></li>
+<li>an <code>Identifier()</code> without <code>identifier=True</code> that has <code>unique=True</code> or is a key column
+  of an <code>Index</code>, and whose <code>choices</code>, if set, is a list or tuple literal</li>
+</ul>
+<p>The rule does not read an old call in these cases, and the command lists the call as
+<code>OLD_FIELD_FUNCTION</code>:</p>
+<ul>
+<li>The call is outside a class field statement, such as in an <code>if</code> block of a class body.</li>
+<li>A quoted annotation holds the call.</li>
+<li>The statement holds more than one field call.</li>
+<li>A conditional import binds the field function.</li>
+<li>The call unpacks arguments, passes too many positional arguments, repeats an
+  argument, or sets both <code>default=</code> and a non-<code>None</code> <code>default_factory=</code>.</li>
+<li>The call sets <code>identifier=</code> to a value other than <code>True</code>, <code>False</code> or <code>None</code>.</li>
+<li>The call has <code>identifier=True</code>, and the command cannot tell the element kind of the
+  class.</li>
+<li>The command <a href="#the-link-of-a-child">deletes the line</a>, because the parent's field adds
+  the link.</li>
+</ul>
+<p>An event-sourced aggregate, its entities and a value object refuse <code>unique=True</code> on a
+field that is not the identifier. The fix leaves the option out when the source shows
+that the class, or a class that extends it, is one of these.</p>
+<p>An old <code>Auto</code> or <code>Identifier</code> field with <code>identifier=True</code> gets no
+<code>IDENTIFIER_NEEDS_MAX_LENGTH</code> finding in each of these cases:</p>
+<ul>
+<li>The field takes a generated value on the <code>uuid</code> strategy.</li>
+<li>The identity type of the field is <code>integer</code> or <code>uuid</code>.</li>
+<li>The command cannot read the identity settings of the field.</li>
+</ul>
+<p>In the new form, the rule reads the identifier of an aggregate, an entity, or a
+projection with no <code>cache</code> option. It does not read a field inside a block, such as an
+<code>if</code> block of the class body. It reports two declarations with no <code>max_length</code>:</p>
+<ul>
+<li><code>field(identifier=True)</code> on a field annotated <code>str</code></li>
+<li><code>auto(identifier=True)</code> on a field annotated <code>str</code>, when the domain sets the
+  <code>function</code> identity strategy</li>
+</ul>
+<p>The rule follows an alias such as <code>type OrderId = str</code>. It does not read a call inside
+<code>Annotated[str, ...]</code>.</p>
+<h3 id="which-names-the-rules-read">Which names the rules read</h3>
+<p>A rule reads a class that the project declares as an element, through each import
+that names it. It reads the fields of the old form and of the form that this
+command writes.</p>
+<p>An aggregate, an entity, a value object, a command, an event, a query, a projection or a
+process manager can use the flattened name or the stored name of another element for its
+own field, property, method or link. That name is correct somewhere, so the command
+reports no use of it. A name on a base class of one of these counts too. A name on any
+other class, such as a repository method, does not count. The command also reports no query by an association name in two cases. In the
+first, an element gives that name to a field other than a <code>Reference</code>. In the second, the
+name is the link name of a <code>Reference</code>, such as <code>order_id</code>.</p>
+<p>An assignment of a dictionary to an attribute, as in
+<code>order.items = [{"sku": "S1"}]</code>, gets no finding in two cases. In the first, an element
+declares a field of that name as a dictionary or as a collection of values other than
+child entities. In the second, the command cannot read the type of a field of that name.</p>
+<p>The query rules do not read the <code>referenced_as</code> name of a <code>ValueObject</code>, <code>HasOne</code>,
+<code>HasMany</code> or <code>Reference</code> field. They read the <code>referenced_as</code> name of a value object's
+own field only as a flattened name.</p>
+<p>The flattened name of <code>city</code> in a field <code>shipping_address</code> is <code>shipping_address_city</code>, or
+the <code>referenced_as</code> name of <code>city</code> when it has one.</p>
+<p>The query rules read the keyword names of <code>filter</code>, <code>exclude</code>, <code>Q</code> and <code>find_by</code>
+calls, and the literal names in <code>order_by</code> and <code>only</code> calls.</p>
+<p>The rules do not report these sites:</p>
+<ul>
+<li>a list of dictionaries for a field that holds a list of value objects, such as
+  <code>list[Address]</code></li>
+<li>a tuple of dictionaries, as in <code>Order(items=({"sku": "S1"},))</code></li>
+<li>a dictionary passed to a method, as in <code>order.add_items({"sku": "S1"})</code> or
+  <code>order.items.append({"sku": "S1"})</code></li>
+<li>a dictionary in a tuple assignment, as in <code>order.name, order.address = "x", {}</code></li>
+<li>a name in another call, such as <code>update_all(address_city="Pune")</code>,
+  <code>claim(address_city="Pune")</code> or <code>F("address_city")</code></li>
+<li>a dictionary held in a variable, as in <code>Order(shipping_address=payload)</code></li>
+<li>a call through <code>cls(...)</code> or <code>type(self)(...)</code></li>
+<li>a key inside an unpacked dictionary, as in <code>Order(**data)</code> or <code>filter(**criteria)</code></li>
+<li>a class or a field that the source does not settle, such as a class from another
+  package</li>
+</ul>
+<p>An aggregate can also set a field through a method that its <code>@apply</code> method calls.
+The rule does not follow that call, so it reports the field.</p>
+<p>The source does not show the class of the object in <code>response.status_code</code> or the
+table in <code>select(orders).order_by("full_name")</code>. The rules compare the name alone. A name
+that is <a href="#which-names-the-rules-read">correct somewhere</a> gives no
+<code>FLATTENED_VALUE_OBJECT_NAME</code> or <code>STORED_NAME_QUERY_KEY</code> finding. Any other name follows
+these rules:</p>
+<ul>
+<li>An attribute gets a finding when it has the text of a flattened name. A method call such
+  as <code>response.status_code()</code> and a name read from an imported module get none. One
+  example of a reported line is <code>status_code</code> on an HTTP response, in a project with a
+  value object field <code>status</code> that has a field <code>code</code>.</li>
+<li>A query key gets a finding when it has the text of a flattened name or of a
+  <code>referenced_as</code> name that <code>STORED_NAME_QUERY_KEY</code> covers.</li>
+</ul>
+<p>The command has no option that hides one of these findings.</p>
+<p>The rules read <code>Reference</code> fields and <code>referenced_as</code> names from old declarations only.
+Once the command or you replace such a declaration, a later run does not list the
+queries that use its names. Run <code>--check</code> first and save its report.</p>
 <h2 id="files-the-command-reads">Files the command reads</h2>
 <p>The command reads the <code>.py</code> files under <code>&lt;path&gt;</code>. It skips the folders that
 <code>domain.init()</code> skips: <code>__pycache__</code>, a dot folder such as <code>.venv</code>, a folder
@@ -7529,7 +7805,8 @@ shop/refunds.py:6: OLD_DECORATOR Left unchanged: the call passes an argument by 
 </code></pre></div>
 <p>Behaviour findings follow the left-unchanged lines and precede the summary. The
 summary counts only forms left unchanged. A behaviour finding does not change
-the rewrite's exit code.</p>
+the rewrite's exit code. <code>DEFAULTS_HOOK_REMOVED</code> and
+<code>EVENT_SOURCED_FIELD_NOT_APPLIED</code> print among the behaviour findings.</p>
 <p><code>protean upgrade --check &lt;path&gt;</code> prints one <code>&lt;file&gt;:&lt;line&gt;: &lt;CODE&gt; &lt;fix&gt;</code> line
 for each old form, then <code>&lt;n&gt; old form(s) found</code> or <code>No old forms found.</code>. A
 <code>SYNTAX_ERROR</code> line carries the parser's message in place of the fix. An
@@ -7542,9 +7819,12 @@ form is an entry with <code>level</code> set to <code>warning</code>, <code>elem
 <code>&lt;file&gt;:&lt;line&gt;</code>, the old text in <code>detail</code> and the fix in <code>remediation</code>. A
 <code>SYNTAX_ERROR</code> entry holds the parser's message in <code>detail</code>, and an
 <code>UNREADABLE_PATH</code> entry holds the operating system's message. The readiness
-findings follow in the same list. Each behaviour entry follows the
-<code>OLD_FIELD_FUNCTION</code> entry of its statement. The text count excludes behaviour
-findings, and the JSON list includes them with <code>level</code> set to <code>warning</code>.</p>
+findings follow in the same list. A behaviour entry about a rewritten field
+comes after the <code>OLD_FIELD_FUNCTION</code> entry of its statement.
+<code>EVENT_SOURCED_FIELD_NOT_APPLIED</code> comes after every <code>OLD_FIELD_FUNCTION</code> entry of
+its file. The text count excludes
+behaviour findings, and the JSON list includes them. <code>DEFAULTS_HOOK_REMOVED</code> has
+<code>level</code> set to <code>info</code>, and each other behaviour entry has <code>warning</code>.</p>
 <table>
 <thead>
 <tr>
@@ -7634,13 +7914,25 @@ findings, and the JSON list includes them with <code>level</code> set to <code>w
 <td>Value object field now stored embedded</td>
 <td>Move the values from the one column that Protean 0.18 wrote to one column for each field of the value object. On a SQL database, the old column holds a pickled dictionary.</td>
 </tr>
+<tr>
+<td><code>DEFAULTS_HOOK_REMOVED</code></td>
+<td><code>defaults</code> method that Protean no longer calls</td>
+<td>Write a named factory method.</td>
+</tr>
+<tr>
+<td><code>EVENT_SOURCED_FIELD_NOT_APPLIED</code></td>
+<td>Field that no event sets on an event-sourced aggregate</td>
+<td>Carry the field on the creation event, and assign it in the <code>@apply</code> method of that event.</td>
+</tr>
 </tbody>
 </table>
 <p>When the domain given with <code>--domain</code> fails to load, to initialize or to run
 its checks and the tree holds an old form or a file that does not read or
 parse, the command prints those lines and a note on stderr, and exits <code>1</code>. An
 old form, or a file Python cannot read or parse, can be the reason the domain
-fails to load.</p>
+fails to load. When the tree holds an old form, the note says whether the command
+rewrites it, leaves it to you, or does each for some of the forms. When the tree holds
+none, the note says that Python must be able to read and parse each listed file.</p>
 <table>
 <thead>
 <tr>
@@ -7746,6 +8038,42 @@ fails to load.</p>
 <td>Value object field now stored embedded</td>
 </tr>
 <tr>
+<td><code>INCREMENT_REMOVED</code></td>
+<td>Database-assigned identifier</td>
+</tr>
+<tr>
+<td><code>IDENTIFIER_NEEDS_MAX_LENGTH</code></td>
+<td>Text identifier with no length</td>
+</tr>
+<tr>
+<td><code>DEFAULTS_HOOK_REMOVED</code></td>
+<td><code>defaults</code> method that Protean no longer calls</td>
+</tr>
+<tr>
+<td><code>POSITIONAL_CONSTRUCTION</code></td>
+<td>Positional argument to a domain element</td>
+</tr>
+<tr>
+<td><code>FLATTENED_VALUE_OBJECT_NAME</code></td>
+<td>Flattened value object name</td>
+</tr>
+<tr>
+<td><code>DICT_FOR_OBJECT</code></td>
+<td>Dict passed for an object</td>
+</tr>
+<tr>
+<td><code>STORED_NAME_QUERY_KEY</code></td>
+<td>Stored name used as a query key</td>
+</tr>
+<tr>
+<td><code>ASSOCIATION_NAME_QUERY_KEY</code></td>
+<td>Link queried by its association name</td>
+</tr>
+<tr>
+<td><code>EVENT_SOURCED_FIELD_NOT_APPLIED</code></td>
+<td>Field that no event sets on an event-sourced aggregate</td>
+</tr>
+<tr>
 <td><code>SYNTAX_ERROR</code></td>
 <td>File that Python cannot parse</td>
 </tr>
@@ -7766,7 +8094,7 @@ fails to load.</p>
 <tbody>
 <tr>
 <td><code>0</code></td>
-<td>Nothing left to change: no old form, no form left unchanged, and only advisory (<code>info</code>) readiness findings.</td>
+<td>Nothing left to change: no old form, no form left unchanged, and only behaviour findings and advisory (<code>info</code>) readiness findings.</td>
 </tr>
 <tr>
 <td><code>1</code></td>

@@ -9831,7 +9831,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="protean-upgrade-rewrites-field-functions"><code>protean upgrade</code> rewrites field functions</strong></td>
-<td><code>protean upgrade &lt;path&gt;</code> rewrites a field function in a class body as an annotation, with <code>field()</code>, <code>auto()</code> or <code>timestamp()</code> where needed. <code>protean upgrade --check &lt;path&gt;</code> reports <code>OLD_FIELD_FUNCTION</code> for each. A <code>ValueObject</code>, <code>HasMany</code> or <code>HasOne</code> becomes an annotation that names the class. A <code>Reference</code> to another aggregate becomes a field that holds the identifier. A <code>Custom</code> field becomes <a href="#custom-becomes-fieldconverter-serializer"><code>field(converter=..., serializer=...)</code></a>.</td>
+<td><code>protean upgrade &lt;path&gt;</code> rewrites a field function in a class body as an annotation, with <code>field()</code>, <code>auto()</code> or <code>timestamp()</code> where needed. It leaves some calls unchanged, such as <code>Auto(increment=True)</code>. <code>protean upgrade --check &lt;path&gt;</code> reports each field function as <code>OLD_FIELD_FUNCTION</code>, <code>INCREMENT_REMOVED</code> or <code>IDENTIFIER_NEEDS_MAX_LENGTH</code>. A <code>ValueObject</code>, <code>HasMany</code> or <code>HasOne</code> becomes an annotation that names the class. A <code>Reference</code> to another aggregate becomes a field that holds the identifier. A <code>Custom</code> field becomes <a href="#custom-becomes-fieldconverter-serializer"><code>field(converter=..., serializer=...)</code></a>.</td>
 <td>Review the <a href="../../cli/upgrade/#output">behaviour findings</a> after a rewrite. Replace each use of a removed <a href="../../cli/upgrade/#references-to-another-aggregate"><code>Reference</code> attribute</a> with the new field. Add <code>field(max_length=...)</code> to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.</td>
 </tr>
 <tr>
@@ -11995,8 +11995,8 @@ it gets <code>increment</code>, <code>increment=False</code> included, and the e
 replacement. <code>Auto()</code> takes keyword arguments only, so <code>Auto(True)</code> raises
 <code>TypeError</code>.</p>
 <h3 id="change-the-declaration">Change the declaration</h3>
-<p><code>protean upgrade --check</code> reports each <code>Auto(increment=True)</code> in a class body as
-<code>OLD_FIELD_FUNCTION</code>. The command leaves the declaration unchanged, so change it
+<p><code>protean upgrade --check</code> lists a field declared with <code>Auto(increment=True)</code> under
+<code>INCREMENT_REMOVED</code>. The command leaves the declaration unchanged, so change it
 by hand.</p>
 <p>Write a function that returns the next number, and pass it as the
 <code>default_factory</code>. The constructor calls the function when it gets no number. A
@@ -13955,8 +13955,16 @@ needs no change. When another attribute has the default stored name
 </table>
 <p>To keep the existing index, pass its name, as in
 <code>Index("reference", name="ix_shipment_ref")</code>.</p>
-<p><code>protean upgrade</code> has no rewrite for these names. Search the queries and indexes
-in the code for each of these names, then run the tests:</p>
+<p><code>protean upgrade --check</code> reads the literal keys of <code>filter</code>, <code>exclude</code>, <code>Q</code>, <code>find_by</code>,
+<code>order_by</code> and <code>only</code> calls. It reports a flattened name such as <code>destination_city</code> as
+<code>STORED_NAME_QUERY_KEY</code>. It gives the same code to the <code>referenced_as</code> name of a field,
+except on a <code>Reference</code>, <code>ValueObject</code>, <code>HasOne</code> or <code>HasMany</code> field. It reports the name of a <code>Reference</code>
+field as <code>ASSOCIATION_NAME_QUERY_KEY</code>. Run it before you rewrite the source, because it
+reads <code>referenced_as</code> names and <code>Reference</code> fields only from the old declarations. The
+command does not report
+<a href="../../cli/upgrade/#which-names-the-rules-read">a name that another element declares</a>,
+a name in another call such as <code>update_all()</code>, or a name in an <code>Index</code>. Search the
+queries and indexes in the code for each of these names, then run the tests:</p>
 <ul>
 <li>each value object field name followed by one underscore, such as
   <code>destination_</code>;</li>
@@ -14829,9 +14837,10 @@ event needs to carry it.</p>
 </tr>
 </tbody>
 </table>
-<p><a href="https://github.com/proteanhq/protean/issues/2569">Issue 2569</a> tracks a finding for
-the first two in <code>protean upgrade</code>, named <code>EVENT_SOURCED_FIELD_NOT_APPLIED</code>. It is
-planned to list each field that no <code>@apply</code> method sets.</p>
+<p><a href="../../cli/upgrade/#old-forms-the-command-only-reports"><code>protean upgrade --check</code></a>
+reports a declared field that refuses <code>None</code>, holds <code>None</code> during replay and has no
+<code>@apply</code> method that assigns it. A required child entity such as <code>head: OrderItem</code> is
+one such field. The finding has the code <code>EVENT_SOURCED_FIELD_NOT_APPLIED</code>.</p>
 <h3 id="carry-the-field-on-the-creation-event">Carry the field on the creation event</h3>
 <p>Before, the event left out <code>placed_on</code>, and a rebuilt order held <code>None</code> in it:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>

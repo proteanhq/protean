@@ -13,6 +13,8 @@
 
 The command reads the source and imports none of it, so it runs on code that no longer loads.
 
+The command also lists the [old forms it only reports](#old-forms-the-command-only-reports), such as `Order({"name": "x"})`, with a fix to make by hand.
+
 `protean upgrade --check <path>` lists each old form with its fix and writes no file. With `--domain`, it also loads the domain and runs the readiness checks. The readiness checks report what needs attention when a domain moves to a newer Protean, with remediation.
 
 ```
@@ -96,7 +98,7 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
 
 - The call sits outside a class field statement. A `ValueObject`, `HasMany`, `HasOne` or `Reference` there needs an annotation on each class that declares the field. A `Custom` call there needs an annotation with `field(...)` on each of those classes. Any other field call there needs a shared field type.
 - The statement holds more than one field call.
-- A quoted annotation holds the only field call of the statement, such as `name: "String(max_length=50)"` or `name: "String(max_length=50)" = None`. Remove the quotes, then run the command again. When the statement also assigns a field call, the pass reads the assigned call.
+- A quoted annotation holds the only field call of the statement, such as `name: "String(max_length=50)"` or `name: "String(max_length=50)" = None`. Remove the quotes, then run the command again. When the statement also assigns a field call, the pass reads the assigned call. A quoted `Auto(increment=True)` gets [`INCREMENT_REMOVED`](#old-forms-the-command-only-reports) instead.
 - An argument spans lines in a way that the new statement cannot hold. Write it on one line, then run the command again.
 - A conditional import binds the field function.
 - The call unpacks arguments, passes too many positional arguments, repeats an argument, or declares both `default=` and a non-`None` `default_factory=`.
@@ -155,7 +157,7 @@ The pass drops a false `identifier`, `increment`, `auto_now` or `auto_now_add`. 
 
 On an aggregate or an entity that is not event-sourced, and on a projection without `cache`, an old time field with no default had no value until the first save. The new field takes its value at construction. The command reports no finding for this change.
 
-The command reads `event_sourced` and `cache` from the class statement, a decorator, or a call such as `domain.register(Order, event_sourced=True)` in any module it reads. A value that is not a constant counts as set. So does an option that `**options` can hold. A class does not take these options from its base class.
+The command reads `event_sourced` and `cache` from the class statement, a decorator, or a call such as `domain.register(Order, event_sourced=True)` in any module it reads. For the rewrite of a field, a value that is not a constant counts as set. So does an option that `**options` can hold. [`EVENT_SOURCED_FIELD_NOT_APPLIED`](#old-forms-the-command-only-reports) reads only a literal `True`. A class does not take these options from its base class.
 
 ### Identity settings
 
@@ -181,15 +183,15 @@ The section that `PROTEAN_ENV` names applies in a dictionary and in a config fil
 
 - The module does not state the element kind of a class with `Auto(identifier=True)` or `Identifier(identifier=True)`.
 - The command cannot read the identity settings. `config=` is not a dictionary with literal identity values, the config file is not valid, a value is not one Protean defines, or the domains of one folder disagree. A domain that owns no folder passes a `config=` whose identity settings differ from the config file, or unpacks `*args` or `**options` that may hold a `config`.
-- `Auto` sets `increment=True`. Write `field(default_factory=..., unique=True)`, or `field(identifier=True, default_factory=...)` for an identifier.
+- An identifier that needs a length has none. The command lists it as `IDENTIFIER_NEEDS_MAX_LENGTH` when the [length rule](#identifiers-that-need-a-length) reads its call.
+- `Auto` sets `increment=True`. The command lists it as [`INCREMENT_REMOVED`](#old-forms-the-command-only-reports), with the call to write.
 - `identity_strategy` or `identity_type` on the call is not a string literal equal to the domain's setting.
 - An identifier has a constant default, a `None` default, or a default the pass cannot sort.
 - An identifier sets `init=False`, and the new form is a `field()` with no factory. Nothing would set its value.
 - `Auto()` without `identifier=True` has a default.
 - `Auto()` without `identifier=True` sets `identity_function` on a domain with the `function` strategy. Write `field(default_factory=...)` with the function.
-- A function makes the `str` value of an `Auto` or `Identifier` with `identifier=True` on an aggregate, an entity or a projection. The function is the identifier's own, or the domain's under the `function` strategy.
 - `identity_function` is a string on a domain with the `function` strategy.
-- A `String` or `Text` with `identifier=True` has no `max_length`, on an aggregate, an entity, a projection or a class of unknown kind. On another kind, the pass leaves the call only when it also has `unique=True`, is a key column of an `Index`, or has an `indexes` value the pass cannot read.
+- A `String` or `Text` with `identifier=True` has no `max_length`, on an aggregate, an entity, a projection or a class of unknown kind.
 - An `Auto`, or an `Identifier` with `identifier=True`, sets an option that the domain's identity type refuses. Every type refuses `precision`, `scale` and `transitions`. `str` and `uuid.UUID` refuse `min_value`, `max_value`, `greater_than` and `less_than`. `int` and `uuid.UUID` refuse `max_length`, `min_length`, `pattern` and `sanitize`.
 - An `Auto`, or an `Identifier` with `identifier=True`, sets `choices` on an `integer` or `uuid` domain.
 - An `Auto` or `Identifier` with `identifier=True` sets `choices` with no `max_length`, on an aggregate, an entity or a projection. Add `max_length=`.
@@ -277,7 +279,7 @@ The parent's field adds the link and the parent object to the child. The pass th
 
 Each deleted line gives an `OLD_FIELD_FUNCTION` finding whose fix says to delete the line. The fix also names each option that the line set, such as `unique` or `max_length`, because the new link does not apply it. A class with no statement left gets `pass`.
 
-The parent's field and the child's lines change together. When the command cannot rewrite one of them, it leaves them all. The finding at a line that stops the rewrite gives the reason, and the other findings name each such line. A field in the new form has no finding of its own, so the other findings also give its reason.
+The parent's field and the child's lines change together. When the command cannot rewrite one of them, it leaves them all. The finding at a line that stops the rewrite gives the reason, and the other findings name each such line. When the line that stops the rewrite is a field in the new form, the other findings also give its reason.
 
 When the new form of another child field would declare the link's name, the command leaves that field too while the parent's field stays.
 
@@ -471,6 +473,107 @@ The command lists each of these forms with the reason, and leaves the source as 
 - A file or folder that the command cannot read.
 - The forms of a file whose rewritten text Python could not parse. The command checks each rewritten file before it writes it.
 
+## Old forms the command only reports
+
+The fix of each form here needs a choice or a value from you, so the command never writes it. The command can still rewrite the declaration of an old field that `EVENT_SOURCED_FIELD_NOT_APPLIED` lists. You still write the `@apply` assignment.
+
+| Code                              | What it reports                                                                                                                                                                                  | Fix                                                                                                                                                                                                                                                                                                             | Migration guide                                                                                                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `INCREMENT_REMOVED`               | An `Auto(increment=True)` call, or a quoted annotation that is this call. A call passed to another field function is left out.                                                                   | Write `field(default_factory=..., unique=True)` with a function that returns the next number. For an identifier, write `field(identifier=True, default_factory=...)`. Leave out `unique=True` on a value object, an event-sourced aggregate and its entities. The guide says which existing tables need a step. | [`Auto(increment=True)` is removed](https://docs.proteanhq.com/dev/reference/migration/v0-19/#autoincrementtrue-is-removed)                                                    |
+| `IDENTIFIER_NEEDS_MAX_LENGTH`     | A [`str` identifier with no length](#identifiers-that-need-a-length)                                                                                                                             | Choose the length and write the call that the finding names, such as `field(identifier=True, max_length=...)`.                                                                                                                                                                                                  | [A key `str` field needs a `max_length`](https://docs.proteanhq.com/dev/reference/migration/v0-19/#a-key-str-field-needs-a-max_length)                                         |
+| `DEFAULTS_HOOK_REMOVED`           | A `defaults` method on an aggregate, an entity, a value object or a projection                                                                                                                   | Write a class method that computes the value and passes it to the constructor.                                                                                                                                                                                                                                  | [`defaults` removed](https://docs.proteanhq.com/dev/reference/migration/v0-19/#defaults-removed)                                                                               |
+| `POSITIONAL_CONSTRUCTION`         | A positional argument to an aggregate, an entity, a value object, a command, an event, a query, a projection or a process manager, as in `Order({"name": "x"})`, `Order(data)` or `Order(*args)` | Pass keyword arguments, as in `Order(name="x")` or `Order(**data)`.                                                                                                                                                                                                                                             | [Construction takes keyword arguments only](https://docs.proteanhq.com/dev/reference/migration/v0-19/#construction-takes-keyword-arguments-only)                               |
+| `FLATTENED_VALUE_OBJECT_NAME`     | A keyword or an attribute that names a value object's field on its owner, as in `Order(shipping_address_city="Pune")` or `order.shipping_address_city`                                           | Pass `shipping_address=Address(...)`, and read `order.shipping_address.city`.                                                                                                                                                                                                                                   | [A value object field takes only a value object](https://docs.proteanhq.com/dev/reference/migration/v0-19/#a-value-object-field-takes-only-a-value-object)                     |
+| `DICT_FOR_OBJECT`                 | A dictionary, or a list of dictionaries, for a field that holds one value object, one child entity or a list of child entities, as in `Order(items=[{"sku": "S1"}])`                             | Build the object, as in `Order(items=[OrderItem(sku="S1")])`.                                                                                                                                                                                                                                                   | [A constructor refuses a dict where an object is expected](https://docs.proteanhq.com/dev/reference/migration/v0-19/#a-constructor-refuses-a-dict-where-an-object-is-expected) |
+| `STORED_NAME_QUERY_KEY`           | A query key that is a [flattened name or a `referenced_as` name that the query rules read](#which-names-the-rules-read), as in `filter(shipping_address_city="Pune")`                            | Query by the domain name, as in `filter(shipping_address__city="Pune")`.                                                                                                                                                                                                                                        | [Queries and indexes take domain names](https://docs.proteanhq.com/dev/reference/migration/v0-19/#queries-and-indexes-take-domain-names)                                       |
+| `ASSOCIATION_NAME_QUERY_KEY`      | A query key that names a `Reference` field, as in `filter(order=order)`                                                                                                                          | Query by the link, as in `filter(order_id=order.id)`.                                                                                                                                                                                                                                                           | [Queries and indexes take domain names](https://docs.proteanhq.com/dev/reference/migration/v0-19/#queries-and-indexes-take-domain-names)                                       |
+| `EVENT_SOURCED_FIELD_NOT_APPLIED` | A declared field of an event-sourced aggregate that holds `None` during replay and refuses `None`, such as `owner: str` or a child entity `head: OrderItem`, when no `@apply` method assigns it  | Carry the field on the creation event, and assign it in the `@apply` method of that event.                                                                                                                                                                                                                      | [Carry the field on the creation event](https://docs.proteanhq.com/dev/reference/migration/v0-19/#carry-the-field-on-the-creation-event)                                       |
+
+`EVENT_SOURCED_FIELD_NOT_APPLIED` covers a required field, an identifier, an `auto` field, and a field with a factory other than `list`, `set` or `dict`. It also covers an old field with a filled list, set or dictionary as its default, as in `List(default=["red"])`. The rewrite turns that default into a factory, which Protean does not run during replay. An assignment inside a function nested in the `@apply` method does not count as an assignment by that method. The rule leaves out these fields:
+
+- a field with a constant default that is not the identifier
+- an old field that is not the identifier and whose `default=` is an expression that the command cannot read, such as a function call or a name imported from another package
+- a `Reference` whose link name the command cannot tell, such as one to a class from another package with no `referenced_as`
+- a time field that Protean sets from events
+- the `id` that Protean adds to an aggregate with no declared identifier
+- a list of child entities, which starts empty
+- a `HasOne` field, which accepts `None` even with `required=True`
+- a field in the new form whose annotation names a type that the command cannot read, such as a class from another package
+- an old field or a `field()` whose call unpacks its options, as in `String(**options)`
+
+It skips an abstract aggregate, and an aggregate with a base class from outside the project and Protean.
+
+### Identifiers that need a length
+
+`IDENTIFIER_NEEDS_MAX_LENGTH` reports a text field with no `max_length`. In the old form, the rule covers these fields:
+
+- the identifier of an aggregate, an entity, or a projection with no `cache` option
+- the identifier of a projection with a `cache` option, when it has `unique=True` or is a key column of an `Index`
+- an `Identifier()` without `identifier=True` that has `unique=True` or is a key column of an `Index`, and whose `choices`, if set, is a list or tuple literal
+
+The rule does not read an old call in these cases, and the command lists the call as `OLD_FIELD_FUNCTION`:
+
+- The call is outside a class field statement, such as in an `if` block of a class body.
+- A quoted annotation holds the call.
+- The statement holds more than one field call.
+- A conditional import binds the field function.
+- The call unpacks arguments, passes too many positional arguments, repeats an argument, or sets both `default=` and a non-`None` `default_factory=`.
+- The call sets `identifier=` to a value other than `True`, `False` or `None`.
+- The call has `identifier=True`, and the command cannot tell the element kind of the class.
+- The command [deletes the line](#the-link-of-a-child), because the parent's field adds the link.
+
+An event-sourced aggregate, its entities and a value object refuse `unique=True` on a field that is not the identifier. The fix leaves the option out when the source shows that the class, or a class that extends it, is one of these.
+
+An old `Auto` or `Identifier` field with `identifier=True` gets no `IDENTIFIER_NEEDS_MAX_LENGTH` finding in each of these cases:
+
+- The field takes a generated value on the `uuid` strategy.
+- The identity type of the field is `integer` or `uuid`.
+- The command cannot read the identity settings of the field.
+
+In the new form, the rule reads the identifier of an aggregate, an entity, or a projection with no `cache` option. It does not read a field inside a block, such as an `if` block of the class body. It reports two declarations with no `max_length`:
+
+- `field(identifier=True)` on a field annotated `str`
+- `auto(identifier=True)` on a field annotated `str`, when the domain sets the `function` identity strategy
+
+The rule follows an alias such as `type OrderId = str`. It does not read a call inside `Annotated[str, ...]`.
+
+### Which names the rules read
+
+A rule reads a class that the project declares as an element, through each import that names it. It reads the fields of the old form and of the form that this command writes.
+
+An aggregate, an entity, a value object, a command, an event, a query, a projection or a process manager can use the flattened name or the stored name of another element for its own field, property, method or link. That name is correct somewhere, so the command reports no use of it. A name on a base class of one of these counts too. A name on any other class, such as a repository method, does not count. The command also reports no query by an association name in two cases. In the first, an element gives that name to a field other than a `Reference`. In the second, the name is the link name of a `Reference`, such as `order_id`.
+
+An assignment of a dictionary to an attribute, as in `order.items = [{"sku": "S1"}]`, gets no finding in two cases. In the first, an element declares a field of that name as a dictionary or as a collection of values other than child entities. In the second, the command cannot read the type of a field of that name.
+
+The query rules do not read the `referenced_as` name of a `ValueObject`, `HasOne`, `HasMany` or `Reference` field. They read the `referenced_as` name of a value object's own field only as a flattened name.
+
+The flattened name of `city` in a field `shipping_address` is `shipping_address_city`, or the `referenced_as` name of `city` when it has one.
+
+The query rules read the keyword names of `filter`, `exclude`, `Q` and `find_by` calls, and the literal names in `order_by` and `only` calls.
+
+The rules do not report these sites:
+
+- a list of dictionaries for a field that holds a list of value objects, such as `list[Address]`
+- a tuple of dictionaries, as in `Order(items=({"sku": "S1"},))`
+- a dictionary passed to a method, as in `order.add_items({"sku": "S1"})` or `order.items.append({"sku": "S1"})`
+- a dictionary in a tuple assignment, as in `order.name, order.address = "x", {}`
+- a name in another call, such as `update_all(address_city="Pune")`, `claim(address_city="Pune")` or `F("address_city")`
+- a dictionary held in a variable, as in `Order(shipping_address=payload)`
+- a call through `cls(...)` or `type(self)(...)`
+- a key inside an unpacked dictionary, as in `Order(**data)` or `filter(**criteria)`
+- a class or a field that the source does not settle, such as a class from another package
+
+An aggregate can also set a field through a method that its `@apply` method calls. The rule does not follow that call, so it reports the field.
+
+The source does not show the class of the object in `response.status_code` or the table in `select(orders).order_by("full_name")`. The rules compare the name alone. A name that is [correct somewhere](#which-names-the-rules-read) gives no `FLATTENED_VALUE_OBJECT_NAME` or `STORED_NAME_QUERY_KEY` finding. Any other name follows these rules:
+
+- An attribute gets a finding when it has the text of a flattened name. A method call such as `response.status_code()` and a name read from an imported module get none. One example of a reported line is `status_code` on an HTTP response, in a project with a value object field `status` that has a field `code`.
+- A query key gets a finding when it has the text of a flattened name or of a `referenced_as` name that `STORED_NAME_QUERY_KEY` covers.
+
+The command has no option that hides one of these findings.
+
+The rules read `Reference` fields and `referenced_as` names from old declarations only. Once the command or you replace such a declaration, a later run does not list the queries that use its names. Run `--check` first and save its report.
+
 ## Files the command reads
 
 The command reads the `.py` files under `<path>`. It skips the folders that `domain.init()` skips: `__pycache__`, a dot folder such as `.venv`, a folder that holds `pyvenv.cfg`, `alembic.ini` or `script.py.mako`, and a symlinked folder. It also skips `site-packages` and a symlinked file.
@@ -486,65 +589,76 @@ shop/refunds.py:6: OLD_DECORATOR Left unchanged: the call passes an argument by 
 2 file(s) rewritten, 1 form(s) left unchanged
 ```
 
-Behaviour findings follow the left-unchanged lines and precede the summary. The summary counts only forms left unchanged. A behaviour finding does not change the rewrite's exit code.
+Behaviour findings follow the left-unchanged lines and precede the summary. The summary counts only forms left unchanged. A behaviour finding does not change the rewrite's exit code. `DEFAULTS_HOOK_REMOVED` and `EVENT_SOURCED_FIELD_NOT_APPLIED` print among the behaviour findings.
 
-`protean upgrade --check <path>` prints one `<file>:<line>: <CODE> <fix>` line for each old form, then `<n> old form(s) found` or `No old forms found.`. A `SYNTAX_ERROR` line carries the parser's message in place of the fix. An `UNREADABLE_PATH` line carries the operating system's message, and the line of a folder gives the folder with no line number. The count includes each `SYNTAX_ERROR` and `UNREADABLE_PATH` line. With `--domain`, the report of the readiness checks follows. A line never wraps, and a fix that spans lines prints on one line. Under `--format json`, each old form is an entry with `level` set to `warning`, `element` set to `<file>:<line>`, the old text in `detail` and the fix in `remediation`. A `SYNTAX_ERROR` entry holds the parser's message in `detail`, and an `UNREADABLE_PATH` entry holds the operating system's message. The readiness findings follow in the same list. Each behaviour entry follows the `OLD_FIELD_FUNCTION` entry of its statement. The text count excludes behaviour findings, and the JSON list includes them with `level` set to `warning`.
+`protean upgrade --check <path>` prints one `<file>:<line>: <CODE> <fix>` line for each old form, then `<n> old form(s) found` or `No old forms found.`. A `SYNTAX_ERROR` line carries the parser's message in place of the fix. An `UNREADABLE_PATH` line carries the operating system's message, and the line of a folder gives the folder with no line number. The count includes each `SYNTAX_ERROR` and `UNREADABLE_PATH` line. With `--domain`, the report of the readiness checks follows. A line never wraps, and a fix that spans lines prints on one line. Under `--format json`, each old form is an entry with `level` set to `warning`, `element` set to `<file>:<line>`, the old text in `detail` and the fix in `remediation`. A `SYNTAX_ERROR` entry holds the parser's message in `detail`, and an `UNREADABLE_PATH` entry holds the operating system's message. The readiness findings follow in the same list. A behaviour entry about a rewritten field comes after the `OLD_FIELD_FUNCTION` entry of its statement. `EVENT_SOURCED_FIELD_NOT_APPLIED` comes after every `OLD_FIELD_FUNCTION` entry of its file. The text count excludes behaviour findings, and the JSON list includes them. `DEFAULTS_HOOK_REMOVED` has `level` set to `info`, and each other behaviour entry has `warning`.
 
-| Behaviour code                  | Title                                                   | Fix                                                                                                                                                                                                                                                                         |
-| ------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FIELD_LENGTH_LIMIT_DROPPED`    | String field loses the limit of 255 characters          | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it.                                                                                                                                                                       |
-| `FIELD_REFUSES_EMPTY`           | Field now refuses an empty value                        | Add `field(min_length=0)` for a field, or use a shared field type with `min_length=0` for an item. The finding names every empty value that the rewritten field newly refuses.                                                                                              |
-| `FIELD_HOLDS_ENUM_MEMBER`       | Field now holds the Enum member                         | Review the member default and each length or sanitize option that the rewrite drops.                                                                                                                                                                                        |
-| `FIELD_NO_LONGER_GENERATED`     | Identifier no longer generates a value                  | Pass the identifier to each new command, event or query.                                                                                                                                                                                                                    |
-| `FIELD_HOLDS_UUID`              | Field now holds a UUID object                           | Check each comparison of the field with text.                                                                                                                                                                                                                               |
-| `FIELD_HOLDS_INT`               | Field now holds an int                                  | Check each comparison of the field with text.                                                                                                                                                                                                                               |
-| `FIELD_GENERATOR_CHANGED`       | Field now generates from the domain's identity settings | Review the code that expects a UUID in text form.                                                                                                                                                                                                                           |
-| `FIELD_MAY_HOLD_IDENTITY`       | Field may hold another aggregate's identity             | When it does, annotate the field with that aggregate's identity type.                                                                                                                                                                                                       |
-| `FIELD_TIME_FROM_EVENTS`        | Time field now set from events                          | Remove each time value that code passes to the constructor or assigns outside an `@apply` method.                                                                                                                                                                           |
-| `FIELD_TIME_NOW_FILLED`         | Time field now filled at construction                   | Review code that expects no time in the field. The finding names a default that the rewrite drops.                                                                                                                                                                          |
-| `REFERENCE_ATTRIBUTE_REMOVED`   | Reference attribute and keyword removed                 | Use the new field, which holds the identifier. Declare a shared identifier type to state the aggregate it names.                                                                                                                                                            |
-| `CUSTOM_OPTION_MISSING`         | Custom type lacks a converter or a serializer           | Add the option that the finding names. A new serializer that returns what `to_dict()` returns keeps the stored form. On an Enum or a value object from another package, remove `converter=` and `serializer=` instead. Replace a type that [no field takes](#custom-types). |
-| `SERIALIZER_RETURN_UNANNOTATED` | Serializer has no return annotation                     | Replace the lambda with a function that has the return annotation.                                                                                                                                                                                                          |
-| `CONVERTER_ON_LEGAL_TYPE`       | Converter or serializer on a type that needs neither    | Remove `converter=` and `serializer=`, and check the value with `validators=[...]`.                                                                                                                                                                                         |
-| `SERIALIZER_FORM_CHANGED`       | Stored value now comes from the serializer              | Make the converter accept the old stored form, or convert the stored values.                                                                                                                                                                                                |
-| `CUSTOM_VALUE_OBJECT_EMBEDDED`  | Value object field now stored embedded                  | Move the values from the one column that Protean 0.18 wrote to one column for each field of the value object. On a SQL database, the old column holds a pickled dictionary.                                                                                                 |
+| Behaviour code                    | Title                                                   | Fix                                                                                                                                                                                                                                                                         |
+| --------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FIELD_LENGTH_LIMIT_DROPPED`      | String field loses the limit of 255 characters          | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it.                                                                                                                                                                       |
+| `FIELD_REFUSES_EMPTY`             | Field now refuses an empty value                        | Add `field(min_length=0)` for a field, or use a shared field type with `min_length=0` for an item. The finding names every empty value that the rewritten field newly refuses.                                                                                              |
+| `FIELD_HOLDS_ENUM_MEMBER`         | Field now holds the Enum member                         | Review the member default and each length or sanitize option that the rewrite drops.                                                                                                                                                                                        |
+| `FIELD_NO_LONGER_GENERATED`       | Identifier no longer generates a value                  | Pass the identifier to each new command, event or query.                                                                                                                                                                                                                    |
+| `FIELD_HOLDS_UUID`                | Field now holds a UUID object                           | Check each comparison of the field with text.                                                                                                                                                                                                                               |
+| `FIELD_HOLDS_INT`                 | Field now holds an int                                  | Check each comparison of the field with text.                                                                                                                                                                                                                               |
+| `FIELD_GENERATOR_CHANGED`         | Field now generates from the domain's identity settings | Review the code that expects a UUID in text form.                                                                                                                                                                                                                           |
+| `FIELD_MAY_HOLD_IDENTITY`         | Field may hold another aggregate's identity             | When it does, annotate the field with that aggregate's identity type.                                                                                                                                                                                                       |
+| `FIELD_TIME_FROM_EVENTS`          | Time field now set from events                          | Remove each time value that code passes to the constructor or assigns outside an `@apply` method.                                                                                                                                                                           |
+| `FIELD_TIME_NOW_FILLED`           | Time field now filled at construction                   | Review code that expects no time in the field. The finding names a default that the rewrite drops.                                                                                                                                                                          |
+| `REFERENCE_ATTRIBUTE_REMOVED`     | Reference attribute and keyword removed                 | Use the new field, which holds the identifier. Declare a shared identifier type to state the aggregate it names.                                                                                                                                                            |
+| `CUSTOM_OPTION_MISSING`           | Custom type lacks a converter or a serializer           | Add the option that the finding names. A new serializer that returns what `to_dict()` returns keeps the stored form. On an Enum or a value object from another package, remove `converter=` and `serializer=` instead. Replace a type that [no field takes](#custom-types). |
+| `SERIALIZER_RETURN_UNANNOTATED`   | Serializer has no return annotation                     | Replace the lambda with a function that has the return annotation.                                                                                                                                                                                                          |
+| `CONVERTER_ON_LEGAL_TYPE`         | Converter or serializer on a type that needs neither    | Remove `converter=` and `serializer=`, and check the value with `validators=[...]`.                                                                                                                                                                                         |
+| `SERIALIZER_FORM_CHANGED`         | Stored value now comes from the serializer              | Make the converter accept the old stored form, or convert the stored values.                                                                                                                                                                                                |
+| `CUSTOM_VALUE_OBJECT_EMBEDDED`    | Value object field now stored embedded                  | Move the values from the one column that Protean 0.18 wrote to one column for each field of the value object. On a SQL database, the old column holds a pickled dictionary.                                                                                                 |
+| `DEFAULTS_HOOK_REMOVED`           | `defaults` method that Protean no longer calls          | Write a named factory method.                                                                                                                                                                                                                                               |
+| `EVENT_SOURCED_FIELD_NOT_APPLIED` | Field that no event sets on an event-sourced aggregate  | Carry the field on the creation event, and assign it in the `@apply` method of that event.                                                                                                                                                                                  |
 
-When the domain given with `--domain` fails to load, to initialize or to run its checks and the tree holds an old form or a file that does not read or parse, the command prints those lines and a note on stderr, and exits `1`. An old form, or a file Python cannot read or parse, can be the reason the domain fails to load.
+When the domain given with `--domain` fails to load, to initialize or to run its checks and the tree holds an old form or a file that does not read or parse, the command prints those lines and a note on stderr, and exits `1`. An old form, or a file Python cannot read or parse, can be the reason the domain fails to load. When the tree holds an old form, the note says whether the command rewrites it, leaves it to you, or does each for some of the forms. When the tree holds none, the note says that Python must be able to read and parse each listed file.
 
-| Code                            | Title                                                                  |
-| ------------------------------- | ---------------------------------------------------------------------- |
-| `OLD_DECORATOR`                 | Element declared with a removed decorator                              |
-| `OLD_KIND_CALL`                 | Element registered by calling a removed decorator method               |
-| `OLD_BASE_NAME`                 | Removed `Base*` name in use                                            |
-| `OLD_REGISTER_OPTIONS`          | Element options passed to `register()`                                 |
-| `OLD_REGISTER_IN_FOLDER`        | Element registered with `register()` inside its domain's folder        |
-| `OLD_REGISTER_DATABASE_MODEL`   | Database model registered with the removed `register_database_model()` |
-| `OLD_FIELD_FUNCTION`            | Field declared with a legacy field function                            |
-| `OLD_COMPUTED_FIELD`            | Computed value declared with Pydantic's `@computed_field`              |
-| `FIELD_LENGTH_LIMIT_DROPPED`    | String field loses the limit of 255 characters                         |
-| `FIELD_REFUSES_EMPTY`           | Field now refuses an empty value                                       |
-| `FIELD_HOLDS_ENUM_MEMBER`       | Field now holds the Enum member                                        |
-| `FIELD_NO_LONGER_GENERATED`     | Identifier no longer generates a value                                 |
-| `FIELD_HOLDS_UUID`              | Field now holds a UUID object                                          |
-| `FIELD_HOLDS_INT`               | Field now holds an int                                                 |
-| `FIELD_GENERATOR_CHANGED`       | Field now generates from the domain's identity settings                |
-| `FIELD_MAY_HOLD_IDENTITY`       | Field may hold another aggregate's identity                            |
-| `FIELD_TIME_FROM_EVENTS`        | Time field now set from events                                         |
-| `FIELD_TIME_NOW_FILLED`         | Time field now filled at construction                                  |
-| `REFERENCE_ATTRIBUTE_REMOVED`   | Reference attribute and keyword removed                                |
-| `CUSTOM_OPTION_MISSING`         | Custom type lacks a converter or a serializer                          |
-| `SERIALIZER_RETURN_UNANNOTATED` | Serializer has no return annotation                                    |
-| `CONVERTER_ON_LEGAL_TYPE`       | Converter or serializer on a type that needs neither                   |
-| `SERIALIZER_FORM_CHANGED`       | Stored value now comes from the serializer                             |
-| `CUSTOM_VALUE_OBJECT_EMBEDDED`  | Value object field now stored embedded                                 |
-| `SYNTAX_ERROR`                  | File that Python cannot parse                                          |
-| `UNREADABLE_PATH`               | File or folder that the command cannot read                            |
+| Code                              | Title                                                                  |
+| --------------------------------- | ---------------------------------------------------------------------- |
+| `OLD_DECORATOR`                   | Element declared with a removed decorator                              |
+| `OLD_KIND_CALL`                   | Element registered by calling a removed decorator method               |
+| `OLD_BASE_NAME`                   | Removed `Base*` name in use                                            |
+| `OLD_REGISTER_OPTIONS`            | Element options passed to `register()`                                 |
+| `OLD_REGISTER_IN_FOLDER`          | Element registered with `register()` inside its domain's folder        |
+| `OLD_REGISTER_DATABASE_MODEL`     | Database model registered with the removed `register_database_model()` |
+| `OLD_FIELD_FUNCTION`              | Field declared with a legacy field function                            |
+| `OLD_COMPUTED_FIELD`              | Computed value declared with Pydantic's `@computed_field`              |
+| `FIELD_LENGTH_LIMIT_DROPPED`      | String field loses the limit of 255 characters                         |
+| `FIELD_REFUSES_EMPTY`             | Field now refuses an empty value                                       |
+| `FIELD_HOLDS_ENUM_MEMBER`         | Field now holds the Enum member                                        |
+| `FIELD_NO_LONGER_GENERATED`       | Identifier no longer generates a value                                 |
+| `FIELD_HOLDS_UUID`                | Field now holds a UUID object                                          |
+| `FIELD_HOLDS_INT`                 | Field now holds an int                                                 |
+| `FIELD_GENERATOR_CHANGED`         | Field now generates from the domain's identity settings                |
+| `FIELD_MAY_HOLD_IDENTITY`         | Field may hold another aggregate's identity                            |
+| `FIELD_TIME_FROM_EVENTS`          | Time field now set from events                                         |
+| `FIELD_TIME_NOW_FILLED`           | Time field now filled at construction                                  |
+| `REFERENCE_ATTRIBUTE_REMOVED`     | Reference attribute and keyword removed                                |
+| `CUSTOM_OPTION_MISSING`           | Custom type lacks a converter or a serializer                          |
+| `SERIALIZER_RETURN_UNANNOTATED`   | Serializer has no return annotation                                    |
+| `CONVERTER_ON_LEGAL_TYPE`         | Converter or serializer on a type that needs neither                   |
+| `SERIALIZER_FORM_CHANGED`         | Stored value now comes from the serializer                             |
+| `CUSTOM_VALUE_OBJECT_EMBEDDED`    | Value object field now stored embedded                                 |
+| `INCREMENT_REMOVED`               | Database-assigned identifier                                           |
+| `IDENTIFIER_NEEDS_MAX_LENGTH`     | Text identifier with no length                                         |
+| `DEFAULTS_HOOK_REMOVED`           | `defaults` method that Protean no longer calls                         |
+| `POSITIONAL_CONSTRUCTION`         | Positional argument to a domain element                                |
+| `FLATTENED_VALUE_OBJECT_NAME`     | Flattened value object name                                            |
+| `DICT_FOR_OBJECT`                 | Dict passed for an object                                              |
+| `STORED_NAME_QUERY_KEY`           | Stored name used as a query key                                        |
+| `ASSOCIATION_NAME_QUERY_KEY`      | Link queried by its association name                                   |
+| `EVENT_SOURCED_FIELD_NOT_APPLIED` | Field that no event sets on an event-sourced aggregate                 |
+| `SYNTAX_ERROR`                    | File that Python cannot parse                                          |
+| `UNREADABLE_PATH`                 | File or folder that the command cannot read                            |
 
 ## Exit codes
 
 | Exit code | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`       | Nothing left to change: no old form, no form left unchanged, and only advisory (`info`) readiness findings.                                                                                                                                                                                                                                                                                                                                                                                         |
+| `0`       | Nothing left to change: no old form, no form left unchanged, and only behaviour findings and advisory (`info`) readiness findings.                                                                                                                                                                                                                                                                                                                                                                  |
 | `1`       | An old form under `--check`, a form the rewrite left unchanged, a `SYNTAX_ERROR` or `UNREADABLE_PATH` line, or a `warning` readiness finding, including `CHECK_FAILED`.                                                                                                                                                                                                                                                                                                                             |
 | `2`       | A usage or environment error: a missing path, a path that is neither a folder nor a `.py` file, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form and every file reads and parses. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
 
