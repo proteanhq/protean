@@ -328,7 +328,7 @@ class TestClose:
 
 @pytest.fixture
 def fresh_domain() -> Iterator[Domain]:
-    """Yield a domain that is never initialized, and close it afterwards."""
+    """Yield an uninitialized domain, and close it after the test."""
     domain = Domain(name="Uninitialized")
     yield domain
     domain.close()
@@ -829,7 +829,7 @@ class TestRenamesOfAChildAreCheckedOnceItsLinksAreWired:
     ids=["memory", "search", "sqlite"],
 )
 class TestALinkThatInitAdds:
-    """A model of a child entity declares a link the child has only after ``domain.init()``."""
+    """A model declares a link that ``domain.init()`` adds, or a name that the checks refuse."""
 
     @staticmethod
     def _register(domain, database_type, *, with_backup=True, **declared):
@@ -900,6 +900,86 @@ class TestALinkThatInitAdds:
             "Database Model `WorkerModel` renames `person_id` to `x`, and "
             "`person_id` already stores as `chief_id` through `referenced_as` or "
             "`via`. Keep one of the two names."
+        )
+
+    def test_the_default_name_is_renamed_when_another_field_links_through_it(
+        self, fresh_domain, database_type, rename
+    ):
+        class Post(Entity):
+            title: str
+
+        class Author(Aggregate):
+            main: Post | None = None
+            draft: Post | None = field(default=None, via="writer_uuid")
+
+        PostModel = type(
+            "PostModel",
+            (DatabaseModel,),
+            {"author_id": rename("author_ref")},
+            part_of=Post,
+            database_type=database_type,
+        )
+        fresh_domain.register(Author)
+        fresh_domain.register(Post, part_of=Author)
+        fresh_domain.register(PostModel)
+
+        fresh_domain.init(traverse=False)
+
+        assert PostModel.stored_names() == {
+            "id": "id",
+            "title": "title",
+            "author_id": "author_ref",
+            "writer_uuid": "writer_uuid",
+        }
+
+    @staticmethod
+    def _register_with_undeclared_via(domain, database_type, association, **declared):
+        class Author(Aggregate):
+            posts = association("Post", via="writer_uuid")
+
+        class Post(Entity, part_of=Author):
+            title = String()
+
+        PostModel = type(
+            "PostModel",
+            (DatabaseModel,),
+            declared,
+            part_of=Post,
+            database_type=database_type,
+        )
+        for element in (Author, Post, PostModel):
+            domain.register(element)
+        return PostModel
+
+    @pytest.mark.parametrize("association", [HasMany, HasOne])
+    def test_a_descriptor_via_the_child_does_not_declare_keeps_the_default_name(
+        self, fresh_domain, database_type, rename, association
+    ):
+        model = self._register_with_undeclared_via(
+            fresh_domain, database_type, association, author_id=rename("author_ref")
+        )
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "title": "title",
+            "author_id": "author_ref",
+        }
+
+    @pytest.mark.parametrize("association", [HasMany, HasOne])
+    def test_a_descriptor_via_the_child_does_not_declare_is_no_link_name(
+        self, fresh_domain, database_type, rename, association
+    ):
+        self._register_with_undeclared_via(
+            fresh_domain, database_type, association, writer_uuid=rename("author_ref")
+        )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Database Model `PostModel` has field(s) {'writer_uuid'} not declared "
+            "in `Post`"
         )
 
     def test_a_rename_of_the_default_name_with_two_links_is_refused(

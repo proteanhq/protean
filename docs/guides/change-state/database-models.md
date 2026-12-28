@@ -151,8 +151,11 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
 - A model renames a link under the name that `via` gives it. When an annotated
   field of `Author` sets `field(via="writer_uuid")`, a model of the child
   renames `writer_uuid`. A rename of the default name `author_id` raises
-  `IncorrectUsageError`. A model can also rename a `via` field that the child
-  declares.
+  `IncorrectUsageError`, unless another field of `Author` links the child
+  through `author_id`.
+- The `via` of a `HasMany` or `HasOne` field names a link only when the child
+  declares a field of that name. With no such field, the link keeps its default
+  name, and a model renames `author_id`.
 - Registration raises `IncorrectUsageError` when a model renames a field that
   stores no attribute of its own name: a `HasMany`, `HasOne` or `Reference`
   field, or a value object field. Rename the attribute the field stores, such

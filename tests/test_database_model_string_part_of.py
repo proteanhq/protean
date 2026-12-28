@@ -219,7 +219,7 @@ class TestClassTargetIsUnchanged:
 
 @pytest.fixture
 def fresh_domain() -> Iterator[Domain]:
-    """Yield a domain that is never initialized, and close it afterwards."""
+    """Yield an uninitialized domain, and close it after the test."""
     domain = Domain(name="Uninitialized")
     yield domain
     domain.close()
