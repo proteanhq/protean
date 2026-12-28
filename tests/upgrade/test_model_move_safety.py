@@ -466,6 +466,23 @@ class TestFailedWrite:
         assert "Traceback" not in result.output
         assert modules(root) == before
 
+    def test_a_file_that_cannot_encode_its_new_text_stops_every_write(self, root):
+        # The attribute of the model is an identifier, which takes no escape.
+        addresses = root / "shop" / "addresses.py"
+        addresses.write_text(addresses.read_text().replace("street", "\u6f22"))
+        models = root / "shop" / "models.py"
+        models.write_text(f"# coding: latin-1\n{models.read_text()}")
+        before = modules(root)
+
+        result = upgrade(root)
+
+        assert result.exit_code == 2
+        message = " ".join(result.stderr.split())
+        assert "models.py" in message
+        assert "codec can't encode" in message
+        assert "Traceback" not in result.output
+        assert modules(root) == before
+
     @pytest.mark.parametrize("restored", [True, False])
     def test_a_write_that_fails_restores_the_files_before_it(
         self, root, monkeypatch, restored

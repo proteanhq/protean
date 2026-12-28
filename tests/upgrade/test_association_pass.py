@@ -351,6 +351,13 @@ class TestAssociations:
         assert set(result.at(old)) == {"OLD_FIELD_FUNCTION"}
         _imports(tmp_path, result.after["shop.py"])
 
+    def test_a_link_name_that_the_file_cannot_encode_is_escaped(self, tmp_path):
+        text = _case("child_first.py", field='a = HasOne("Item", via="\\u6f22")')
+
+        result = _run(tmp_path, {"shop.py": f"# coding: latin-1\n{text}"}, STRING)
+
+        assert result.has('a: "Item | None" = field(via="\\u6f22", default=None)')
+
     @pytest.mark.parametrize(
         ("old", "reason"),
         [

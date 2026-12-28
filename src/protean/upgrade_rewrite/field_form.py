@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import ast
 import builtins
-import json
 import tokenize
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -77,6 +76,7 @@ from protean.upgrade_rewrite.identifier_length import length_fix, new_identifier
 from protean.upgrade_rewrite.identity import identity_settings
 from protean.upgrade_rewrite.imports import ImportChanges
 from protean.upgrade_rewrite.indexes import indexed
+from protean.upgrade_rewrite.model_text import quoted
 from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.scope import dotted
 from protean.upgrade_rewrite.source import Edit
@@ -1335,7 +1335,7 @@ class _AssociationStatement(_ElementStatement):
         association = self.links.association(self.site.statement)
         via = self.links.via(association) if association is not None else None
         if via is not None:
-            self.trailing.append(f"via={json.dumps(via, ensure_ascii=False)}")
+            self.trailing.append(f"via={quoted(via, self.source.encoding)}")
         return None
 
     @override

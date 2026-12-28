@@ -902,6 +902,31 @@ class TestModules:
             "`referenced_as`."
         )
 
+    def test_a_model_escapes_a_name_that_its_file_cannot_encode(self, tmp_path):
+        files = modules(MODULES)
+        files["shop/models.py"] = f"# coding: latin-1\n{files['shop/models.py']}"
+        files["shop/customers.py"] = (
+            files["shop/customers.py"]
+            .replace('"full_name"', '"\u6f22"')
+            .replace("aggregate(\n", 'aggregate(\n    schema_name="crm_\u6f22",\n')
+        )
+
+        result = run(tmp_path, files, _config("sqlite"))
+
+        text = result.after["shop/models.py"]
+        assert 'name = sa.Column("\\u6f22")' in text
+        assert 'schema_name="crm_\\u6f22"' in text
+
+    def test_a_utf8_model_keeps_the_characters_of_a_name(self, tmp_path):
+        files = modules(MODULES)
+        files["shop/customers.py"] = files["shop/customers.py"].replace(
+            '"full_name"', '"\u6f22"'
+        )
+
+        result = run(tmp_path, files, _config("sqlite"))
+
+        assert 'name = sa.Column("\u6f22")' in result.after["shop/models.py"]
+
     def test_one_taken_attribute_leaves_the_name_everywhere(self, whole):
         assert whole.exit_code == 1
         assert _reason(whole.left("city = ", "shop/addresses.py")) == (

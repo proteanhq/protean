@@ -173,10 +173,12 @@ def write(results: list[FileResult]) -> list[FileResult]:
     """
     changed = [result for result in results if result.changed]
     for result in changed:
+        assert result.source is not None and result.rewritten is not None
         try:
+            result.rewritten.encode(result.source.encoding)
             with result.path.open("r+b"):
                 pass
-        except OSError as exc:
+        except (OSError, UnicodeEncodeError) as exc:
             raise WriteError(_unwritten(result, exc, [])) from exc
     old: list[tuple[Path, bytes]] = []
     for result in changed:
@@ -200,10 +202,12 @@ def _restore(old: list[tuple[Path, bytes]]) -> list[Path]:
     return failed
 
 
-def _unwritten(result: FileResult, error: OSError, changed: list[Path]) -> str:
+def _unwritten(
+    result: FileResult, error: OSError | UnicodeEncodeError, changed: list[Path]
+) -> str:
     kept = "The project keeps its old text."
     if changed:
         names = ", ".join(display_path(path) for path in changed)
         kept = f"Restore these files before you run the command again: {names}."
-    reason = error.strerror or error
+    reason = (error.strerror if isinstance(error, OSError) else None) or error
     return f"Cannot write {display_path(result.path)}: {reason}. {kept}"

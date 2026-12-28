@@ -43,8 +43,9 @@ class ModelText:
     indexes: list[str] = field(default_factory=list)
     lines: list[str] = field(default_factory=list)
 
-    def render(self, indent: str, newline: str) -> str:
-        """Return the class statement, each line indented by ``indent``."""
+    def render(self, indent: str, source: SourceFile) -> str:
+        """Return the class statement for ``source``, each line indented by ``indent``."""
+        newline = source.newline
         head = f"{indent}class {self.name}("
         parts = ["DatabaseModel"]
         if self.domain is not None:
@@ -53,7 +54,7 @@ class ModelText:
         if self.database_type is not None:
             parts.append(f"database_type={quoted(self.database_type)}")
         if self.schema_name is not None:
-            parts.append(f"schema_name={quoted(self.schema_name)}")
+            parts.append(f"schema_name={quoted(self.schema_name, source.encoding)}")
         if self.indexes:
             parts.append(f"indexes=[{', '.join(self.indexes)}]")
         line = f"{head}{', '.join(parts)}):"
@@ -72,16 +73,23 @@ class ModelText:
         )
 
 
-def quoted(text: str) -> str:
-    """Return ``text`` as a string literal in double quotes."""
-    return json.dumps(text, ensure_ascii=False)
+def quoted(text: str, encoding: str = "utf-8") -> str:
+    """Return ``text`` as a string literal in double quotes.
+
+    The literal escapes each character that ``encoding`` cannot hold.
+    """
+    literal = json.dumps(text, ensure_ascii=False)
+    return literal.encode(encoding, "backslashreplace").decode(encoding)
 
 
-def rename_value(database_type: str, stored: str, alias: str = "sa") -> str:
+def rename_value(
+    database_type: str, stored: str, alias: str = "sa", encoding: str = "utf-8"
+) -> str:
     """Return the value that renames a field on a model of ``database_type``."""
+    literal = quoted(stored, encoding)
     if database_type in COLUMN_TYPES:
-        return f"{alias}.Column({quoted(stored)})"
-    return quoted(stored)
+        return f"{alias}.Column({literal})"
+    return literal
 
 
 def without_entries(

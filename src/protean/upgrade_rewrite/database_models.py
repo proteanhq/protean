@@ -281,7 +281,8 @@ class Moves:
         if draft.lines:
             moves.lines[model.cls] = draft.lines
         if draft.schema_name is not None:
-            text = f"schema_name={quoted(draft.schema_name)}"
+            encoding = model.module.source.encoding
+            text = f"schema_name={quoted(draft.schema_name, encoding)}"
             self._set_option(moves, model, "schema_name", text)
         if draft.indexes:
             text = f"indexes=[{', '.join(draft.indexes)}]"
@@ -325,7 +326,7 @@ class Moves:
                 indexes=draft.indexes,
                 lines=draft.lines,
             )
-            texts.append(blank + model.render(indent, newline))
+            texts.append(blank + model.render(indent, source))
         if spot.receiver is not None:
             texts.append(blank)
             texts.extend(

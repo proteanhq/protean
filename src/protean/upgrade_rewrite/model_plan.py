@@ -298,7 +298,8 @@ class ElementPlan:
             draft.alias = draft.alias or added
             if any(alias == each.attribute for each in self.moves.renames):
                 raise _Left(f"a field called `{alias}` hides SQLAlchemy in the model")
-        value = rename_value(database_type, rename.stored, alias)
+        encoding = self._position(draft)[0].module.source.encoding
+        value = rename_value(database_type, rename.stored, alias, encoding)
         line = f"{rename.attribute} = {value}"
         draft.lines.append(line)
         self._record(rename.statement, draft, line)
