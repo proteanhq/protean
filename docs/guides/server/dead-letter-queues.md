@@ -356,6 +356,8 @@ inline or Redis Streams broker), the Engine runs a background task that:
    reaches `alert_threshold`.
 
 The task skips a DLQ stream when its broker does not support dead letter queues.
+When no configured broker supports them, the Engine raises `ConfigurationError`
+at startup.
 
 ### Route alerts to your paging system
 

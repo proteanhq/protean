@@ -28,6 +28,25 @@ def _register_aggregate(domain, provider="default"):
     domain.register(record_cls)
 
 
+def _domain_with_brokers(dlq_enabled, **providers):
+    """Return an initialized domain with one broker for each name in *providers*."""
+    domain = Domain(name="DLQConfig")
+    configs = {
+        "inline": {"provider": "inline"},
+        # No server listens on port 1, so these tests cannot reach a running Redis.
+        "redis_pubsub": {
+            "provider": "redis_pubsub",
+            "URI": "redis://127.0.0.1:1/0",
+        },
+    }
+    domain.config["brokers"] = {
+        name: configs[provider] for name, provider in providers.items()
+    }
+    domain.config["server"]["dlq"]["enabled"] = dlq_enabled
+    domain.init(traverse=False)
+    return domain
+
+
 def test_engine_initialized_from_a_domain_object_owns_an_idle_loop(test_domain):
     engine = Engine(test_domain)
     assert engine.domain == test_domain
@@ -448,14 +467,6 @@ class TestEngineDlqMaintenanceConfig:
         )
 
     @pytest.mark.usefixtures("broker_without_dlq_support")
-    def test_broker_without_dlq_support_gets_no_task(self, test_domain, caplog):
-        with caplog.at_level(logging.DEBUG, logger="protean.server.engine"):
-            engine = self._engine(test_domain)
-
-        assert engine._dlq_maintenance is None
-        assert _init_skipped_records(caplog) == []
-
-    @pytest.mark.usefixtures("broker_without_dlq_support")
     def test_invalid_value_raises_when_no_broker_supports_a_dlq(self, test_domain):
         with pytest.raises(ConfigurationError) as exc:
             self._engine(test_domain, retention_hours="7d")
@@ -464,3 +475,51 @@ class TestEngineDlqMaintenanceConfig:
             str(exc.value)
             == "server.dlq.retention_hours must be a positive whole number, got '7d'"
         )
+
+    @pytest.mark.no_test_domain
+    @pytest.mark.parametrize(
+        ("providers", "listed"),
+        [
+            ({"default": "redis_pubsub"}, "Configured brokers: 'default'."),
+            (
+                {"default": "redis_pubsub", "alerts": "redis_pubsub"},
+                "Configured brokers: 'default', 'alerts'.",
+            ),
+        ],
+    )
+    def test_engine_raises_when_dlq_is_enabled_and_no_broker_supports_it(
+        self, providers, listed
+    ):
+        domain = _domain_with_brokers(True, **providers)
+
+        with domain.domain_context(), pytest.raises(ConfigurationError) as exc:
+            Engine(domain, test_mode=True)
+
+        message = str(exc.value)
+        assert "[server.dlq]" in message
+        assert listed in message
+
+    @pytest.mark.no_test_domain
+    @pytest.mark.parametrize(
+        "providers",
+        [
+            {"default": "inline", "alerts": "redis_pubsub"},
+            {"default": "redis_pubsub", "alerts": "inline"},
+        ],
+    )
+    def test_engine_builds_dlq_upkeep_when_any_broker_supports_it(self, providers):
+        domain = _domain_with_brokers(True, **providers)
+
+        with domain.domain_context():
+            engine = Engine(domain, test_mode=True)
+
+        assert isinstance(engine._dlq_maintenance, DLQMaintenanceTask)
+
+    @pytest.mark.no_test_domain
+    def test_engine_starts_when_dlq_is_disabled_and_no_broker_supports_it(self):
+        domain = _domain_with_brokers(False, default="redis_pubsub")
+
+        with domain.domain_context():
+            engine = Engine(domain, test_mode=True)
+
+        assert engine._dlq_maintenance is None

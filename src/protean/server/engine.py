@@ -344,17 +344,36 @@ class Engine:
         else:
             logger.debug("engine.outbox_disabled")
 
-        self._dlq_maintenance: DLQMaintenanceTask | None = None
-        # This check stays outside the ``try``, so an invalid setting stops the
+        self._dlq_maintenance = self._build_dlq_maintenance()
+
+    def _build_dlq_maintenance(self) -> DLQMaintenanceTask | None:
+        """Return the DLQ maintenance task, or ``None`` when it is off or fails to build.
+
+        Raises:
+            ConfigurationError: ``[server.dlq]`` is invalid, or it is enabled and no
+                configured broker supports dead-letter queues.
+        """
+        # Both checks stay outside the ``try``, so an invalid setting stops the
         # engine.
-        dlq_enabled = _dlq_maintenance_enabled(self.domain)
+        if not _dlq_maintenance_enabled(self.domain):
+            return None
+
+        if not self._has_dlq_capable_broker():
+            broker_names = ", ".join(f"'{name}'" for name in self.domain.brokers)
+            raise ConfigurationError(
+                "[server.dlq] is enabled, but no configured broker supports "
+                f"dead-letter queues. Configured brokers: {broker_names}. "
+                "Set 'enabled = false' under [server.dlq], or configure a broker "
+                "that supports dead-letter queues, such as 'inline' or 'redis'."
+            )
+
         try:
-            if dlq_enabled and self._has_dlq_capable_broker():
-                self._dlq_maintenance = DLQMaintenanceTask(self)
+            return DLQMaintenanceTask(self)
         # The import of the callback's module can raise any error. DLQ
         # maintenance is optional, so the engine starts without it.
         except Exception:
             logger.exception("engine.dlq_maintenance_init_skipped")
+            return None
 
     def _has_dlq_capable_broker(self) -> bool:
         for broker in self.domain.brokers.values():

@@ -461,9 +461,10 @@ See [Transient retry](../../guides/server/error-handling.md#transient-retry).
 The `[server.dlq]` section configures a periodic maintenance task that
 trims old DLQ entries and alerts when DLQ streams grow deep. It is
 **disabled by default**, set `enabled = true` to activate it. Requires a broker that
-implements the DLQ contract (the inline and Redis Streams brokers). The Redis
-broker trims with `XTRIM MINID`. The inline broker reads the failure time stored
-on each entry.
+implements the DLQ contract (the inline and Redis Streams brokers). With
+`enabled = true`, the engine raises `ConfigurationError` at startup when no
+configured broker supports dead-letter queues. The Redis broker trims with
+`XTRIM MINID`. The inline broker reads the failure time stored on each entry.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
