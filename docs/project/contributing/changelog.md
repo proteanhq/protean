@@ -82,7 +82,7 @@ and check the anchors against the rendered guide:
 
 ```shell
 uv run mkdocs build
-grep -o 'id="[a-z0-9_-]*"' site/reference/migration/v0-18/index.html
+grep -o 'id="[a-z0-9_-]*"' site/guides/migration/v0-18/index.html
 ```
 
 An anchor strips backticks and punctuation and keeps underscores, so
