@@ -1205,6 +1205,19 @@ class TestALinkThatInitAdds:
 
         assert model.stored_names()["lead_id"] == "lead_ref"
 
+    def test_check_after_close_adds_the_links_again(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._late_model(
+            fresh_domain, database_type, lead_id=rename("lead_ref")
+        )
+        fresh_domain.close()
+        fresh_domain.register(model)
+
+        fresh_domain.check(traverse=False)
+
+        assert model.stored_names()["lead_id"] == "lead_ref"
+
     def test_a_model_registered_before_its_entity_waits_again_after_close(
         self, fresh_domain, database_type, rename
     ):

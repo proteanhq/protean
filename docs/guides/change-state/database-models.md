@@ -148,14 +148,14 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
   unknown name on a new model raises at registration when `part_of` is a class.
   The checks wait again after an aggregate or an entity registers, because its
   fields can add a link. They also wait after `domain.close()`, which removes
-  the links until the next `domain.init()`.
+  the links. The next `domain.init()` or `domain.check()` adds them again.
 - A model can have fewer fields than the aggregate (partial mapping).
 - Protean raises `IncorrectUsageError` when a model renames an attribute and
   leaves `database_type` unset.
 - Protean raises `IncorrectUsageError` when a model renames a field that sets
   `referenced_as`, gives two attributes one stored name, or renames an
-  attribute to an empty name. `domain.init()` runs the check again once each
-  child entity has its links.
+  attribute to an empty name. `domain.init()` and `domain.check()` run the
+  check again once each child entity has its links.
 - A model renames a link under the name the link has on the child. An annotated
   field of `Author` names the link `author_id`, or the name that `via` sets,
   such as `field(via="writer_uuid")`.
@@ -188,7 +188,7 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
 - A projection stored in a cache takes no database model. A model for
   one raises `IncorrectUsageError`. Registration raises when the model
   names the projection as a class and the projection already has its
-  cache. `domain.init()` raises in every other case.
+  cache. `domain.init()` or `domain.check()` raises in every other case.
 
 ---
 

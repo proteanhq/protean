@@ -943,14 +943,14 @@ def check_fields_and_register_stored_names(
     """Check the attributes ``model_cls`` declares against its target, and read its renames.
 
     A model whose renames are already read keeps them. They are checked for
-    conflicts again, because ``domain.init()`` adds and renames the links of a
-    child entity after the model registers. While the target names a value
-    object by a string, the value object's attributes are unknown, so both
-    steps wait for ``domain.init()`` to call this again. Both steps also wait
-    when a model of an entity declares a name the entity does not have, because
-    the name can be a link that ``domain.init()`` adds. ``links_wired`` says
-    that the links are added, which ends that wait. ``meta_.part_of`` must
-    already be a class.
+    conflicts again, because ``domain.init()`` and ``domain.check()`` add and
+    rename the links of a child entity after the model registers. While the
+    target names a value object by a string, the value object's attributes are
+    unknown, so both steps wait for ``domain.init()`` or ``domain.check()`` to
+    call this again. Both steps also wait when a model of an entity declares a
+    name the entity does not have, because the name can be a link that those
+    two methods add. ``links_wired`` says that the links are added, which ends
+    that wait. ``meta_.part_of`` must already be a class.
 
     Raises:
         IncorrectUsageError: ``check_database_model_fields`` or
