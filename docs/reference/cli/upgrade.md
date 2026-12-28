@@ -379,9 +379,7 @@ before it writes a file.
   the `function` strategy. Write `field(default_factory=...)` with the function.
 - `identity_function` is a string on a domain with the `function` strategy.
 - A `String` or `Text` with `identifier=True` has no `max_length`, on an
-  aggregate, an entity, a projection or a class of unknown kind. On another
-  kind, the pass leaves the call only when it also has `unique=True`, is a key
-  column of an `Index`, or has an `indexes` value the pass cannot read.
+  aggregate, an entity, a projection or a class of unknown kind.
 - An `Auto`, or an `Identifier` with `identifier=True`, sets an option that the
   domain's identity type refuses. Every type refuses `precision`, `scale` and
   `transitions`. `str` and `uuid.UUID` refuse `min_value`, `max_value`,
@@ -932,7 +930,7 @@ not run during replay. The rule leaves out these fields:
 - a `HasOne` field, which accepts `None` even with `required=True`
 - a field whose annotation names a type that the command cannot read, such as a class
   from another package
-- a field whose call unpacks its options, as in `String(**options)`
+- an old field or a `field()` whose call unpacks its options, as in `String(**options)`
 
 It skips an abstract aggregate, and an aggregate with a base class from outside the
 project and Protean.
@@ -977,8 +975,11 @@ command writes.
 
 One element can use the flattened name or the stored name of another for its own field,
 property, method or link. That name is correct somewhere, so the command reports no use
-of it. The command reports no query by an association name that another element gives to
-a field other than a `Reference`. An assignment of a dictionary to an attribute, as in
+of it. The command also reports no query by an association name in two cases. In the
+first, an element gives that name to a field other than a `Reference`. In the second, the
+name is the link name of a `Reference`, such as `order_id`.
+
+An assignment of a dictionary to an attribute, as in
 `order.items = [{"sku": "S1"}]`, gets no finding in two cases. In the first, an element
 declares a field of that name as a dictionary or as a collection of values other than
 child entities. In the second, the command cannot read the type of a field of that name.
@@ -1013,8 +1014,9 @@ The rule does not follow that call, so it reports the field.
 
 The source does not show the class of the object in `response.status_code` or the
 table in `select(orders).order_by("full_name")`. The rules compare the name alone. A name
-that some element uses for its own field, property, method or link gives no finding. Any
-other name follows these rules:
+that some element uses for its own field, property, method or link gives no
+`FLATTENED_VALUE_OBJECT_NAME` or `STORED_NAME_QUERY_KEY` finding. Any other name follows
+these rules:
 
 - An attribute gets a finding when it has the text of a flattened name. A method call such
   as `response.status_code()` and a name read from an imported module get none. One

@@ -121,8 +121,8 @@ class FieldCatalog:
         ]
         # Each name that is right somewhere in the project, whatever class it is on.
         self.correct = {"id", *links.child_names()}
-        # The names of fields other than a ``Reference``.
-        self.declared: set[str] = set()
+        # The names a query can use: links, and fields other than a ``Reference``.
+        self.queryable: set[str] = set()
         # The names of fields that can hold a dict.
         self.containers: set[str] = set()
         self.objects: dict[str, list[CatalogField]] = {}
@@ -257,7 +257,7 @@ class FieldCatalog:
             if declared.role is Role.REFERENCE:
                 self._index_link(declared)
                 continue
-            self.declared.add(declared.name)
+            self.queryable.add(declared.name)
             if declared.role in {Role.CONTAINER, Role.UNSETTLED}:
                 self.containers.add(declared.name)
             elif declared.role in OBJECTS:
@@ -275,6 +275,7 @@ class FieldCatalog:
         link = self.link(reference)
         if link:
             self.correct.add(link)
+            self.queryable.add(link)
             _add(self.links_of, reference.name, link)
 
     def link(self, reference: CatalogField) -> str | None:

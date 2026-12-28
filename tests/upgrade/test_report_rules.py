@@ -785,7 +785,7 @@ class TestNewForm:
 
 
 class TestCollisions:
-    """A name that is right for some element is never reported."""
+    """A name that some element uses is no flattened or stored name, and a queryable one no association name."""
 
     READS = "def show(x, dao):\n    x.customer_id\n    dao.filter(customer_id=1)\n"
     HOLDER = (
@@ -819,6 +819,28 @@ class TestCollisions:
         )
         codes = [e["code"] for e in check(root)]
         assert codes == []
+
+    @pytest.mark.parametrize(
+        ("body", "found"),
+        [
+            ("    customer_id: str", []),
+            ("    buyer = Reference('Buyer', referenced_as='customer_id')", []),
+            (
+                "    @property\n    def customer_id(self): ...",
+                ["ASSOCIATION_NAME_QUERY_KEY"],
+            ),
+        ],
+    )
+    def test_an_association_name_on_another_element(self, tmp_path, body, found):
+        root = write(
+            tmp_path,
+            shop="from protean import Aggregate\nfrom protean.fields import Reference\n"
+            "class Buyer(Aggregate): ...\n"
+            "class Order(Aggregate):\n    customer_id = Reference('Buyer')\n"
+            f"class Visit(Aggregate):\n{body}\n"
+            "def show(dao):\n    dao.filter(customer_id=1)\n",
+        )
+        assert [entry["code"] for entry in check(root)] == found
 
     def test_the_link_that_a_parent_adds_is_right(self, tmp_path):
         text = models(

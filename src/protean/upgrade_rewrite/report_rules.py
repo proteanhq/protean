@@ -529,7 +529,7 @@ def _query_key(
         keys = _choices(f"{prefix}{path}{suffix}" for path in paths)
         fix = f"query by the domain name: {keys}. {_QUERY_GUIDE}"
         yield _left(module, codes.STORED_NAME_QUERY_KEY, node, fix)
-    elif name in catalog.links_of and name not in catalog.declared:
+    elif name in catalog.links_of and name not in catalog.queryable:
         keys = _choices(f"{prefix}{link}" for link in catalog.links_of[name])
         fix = (
             f"query by the attribute that holds the link: {keys}. Its value is an"
