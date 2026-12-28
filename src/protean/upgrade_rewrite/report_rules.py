@@ -516,7 +516,7 @@ def _query_key(
     node: ast.keyword | ast.Constant,
     key: str,
 ) -> _Found:
-    """Yield the finding of a key that names no field."""
+    """Yield the finding of a key that is a flattened, stored or association name."""
     prefix = "-" if key.startswith("-") else ""
     name, separator, lookup = key.removeprefix("-").partition("__")
     suffix = f"{separator}{lookup}"

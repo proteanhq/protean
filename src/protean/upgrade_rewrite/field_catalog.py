@@ -128,6 +128,7 @@ class FieldCatalog:
         self.objects: dict[str, list[CatalogField]] = {}
         self.flattened: dict[str, list[Flattened]] = {}
         # The declared names of the fields that ``referenced_as`` stores under a name.
+        # Fields of a value object, ``Reference`` fields and ``OBJECTS`` are left out.
         self.stored: dict[str, list[str]] = {}
         # The link names of the ``Reference`` fields of a name.
         self.links_of: dict[str, list[str]] = {}

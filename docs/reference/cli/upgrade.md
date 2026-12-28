@@ -366,8 +366,8 @@ before it writes a file.
   or unpacks `*args` or `**options` that may hold a `config`.
 - An identifier that needs a length has none. The command lists it as
   [`IDENTIFIER_NEEDS_MAX_LENGTH`](#identifiers-that-need-a-length).
-- `Auto` sets `increment=True`. The command lists it as `INCREMENT_REMOVED`. Write `field(default_factory=..., unique=True)`,
-  or `field(identifier=True, default_factory=...)` for an identifier.
+- `Auto` sets `increment=True`. The command lists it as
+  [`INCREMENT_REMOVED`](#old-forms-the-command-only-reports), with the call to write.
 - `identity_strategy` or `identity_type` on the call is not a string literal equal
   to the domain's setting.
 - An identifier has a constant default, a `None` default, or a default the pass
@@ -898,8 +898,8 @@ it was:
 ## Old forms the command only reports
 
 The fix of each form here needs a choice or a value from you, so the command never
-writes it. The command can still rewrite an old field that
-`EVENT_SOURCED_FIELD_NOT_APPLIED` lists, and a later run lists the new field again.
+writes it. The command can still rewrite the declaration of an old field that
+`EVENT_SOURCED_FIELD_NOT_APPLIED` lists. You still write the `@apply` assignment.
 
 | Code | What it reports | Fix | Migration guide |
 |------|-----------------|-----|-----------------|
@@ -920,16 +920,16 @@ old field with a filled list, set or dictionary as its default, as in
 not run during replay. The rule leaves out these fields:
 
 - a field with a constant default that is not the identifier
-- an old field whose `default=` the command cannot sort as a value or a function, such as
-  a name imported from another package
+- an old field that is not the identifier and whose `default=` is an expression that the
+  command cannot read, such as a function call or a name imported from another package
 - a `Reference` whose link name the command cannot tell, such as one to a class from
   another package with no `referenced_as`
 - a time field that Protean sets from events
 - the `id` that Protean adds to an aggregate with no declared identifier
 - a list of child entities, which starts empty
 - a `HasOne` field, which accepts `None` even with `required=True`
-- a field whose annotation names a type that the command cannot read, such as a class
-  from another package
+- a field in the new form whose annotation names a type that the command cannot read,
+  such as a class from another package
 - an old field or a `field()` whose call unpacks its options, as in `String(**options)`
 
 It skips an abstract aggregate, and an aggregate with a base class from outside the
@@ -1099,8 +1099,9 @@ When the domain given with `--domain` fails to load, to initialize or to run
 its checks and the tree holds an old form or a file that does not read or
 parse, the command prints those lines and a note on stderr, and exits `1`. An
 old form, or a file Python cannot read or parse, can be the reason the domain
-fails to load. The note says whether the command rewrites the old forms or leaves them to
-you.
+fails to load. When the tree holds an old form, the note says whether the command
+rewrites it, leaves it to you, or does each for some of the forms. When the tree holds
+none, the note says that Python must be able to read and parse each listed file.
 
 | Code | Title |
 |------|-------|
