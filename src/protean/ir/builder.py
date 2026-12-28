@@ -1612,7 +1612,8 @@ class IRBuilder:
         """Return the type keys of a list, set or dict of anything but a value object.
 
         ``item`` is the item annotation, or a dict's value annotation. An item
-        that accepts ``None`` adds ``content_nullable``, and an Enum item adds
+        that can hold more than one type adds their names as ``content_types``. An
+        item that accepts ``None`` adds ``content_nullable``, and an Enum item adds
         its sorted values as ``content_choices`` and its FQN as
         ``content_enum_type``.
         """
@@ -1620,6 +1621,9 @@ class IRBuilder:
         if item is None:
             return entry
         entry["content_type"] = self._python_type_name(item)
+        names = ir_mapping.content_type_names(item)
+        if len(names) > 1:
+            entry["content_types"] = names
         if self._accepts_none(item):
             entry["content_nullable"] = True
         enum_cls = self._enum_class(item)

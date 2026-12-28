@@ -98,10 +98,10 @@ def _field_to_schema(
         return _dict_schema(field, {"$ref": _target_ref(field["target"], ref_path)})
 
     if ir_type in ("List", "Set"):
-        return _array_schema(field, _item_schema(field.get("content_type")))
+        return _array_schema(field, _field_item_schema(field))
 
     if ir_type == "Dict":
-        return _dict_schema(field, _item_schema(field.get("content_type")))
+        return _dict_schema(field, _field_item_schema(field))
 
     return _scalar_schema(field, ir_type)
 
@@ -131,6 +131,18 @@ def _item_schema(content_type: str | None) -> dict[str, Any] | None:
     if content_type not in _TYPE_MAP:
         return None
     return dict(sorted(_TYPE_MAP[content_type].items()))
+
+
+def _field_item_schema(field: dict[str, Any]) -> dict[str, Any] | None:
+    """Return the schema of a List or Set field's item, or a Dict field's value.
+
+    An item of more than one type matches any of them. Returns ``None`` when
+    Protean has no schema for one of its types.
+    """
+    if "content_types" not in field:
+        return _item_schema(field.get("content_type"))
+    schemas = [_item_schema(name) for name in field["content_types"]]
+    return None if None in schemas else {"anyOf": schemas}
 
 
 def _array_schema(
