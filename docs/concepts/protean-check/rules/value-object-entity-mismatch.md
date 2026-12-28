@@ -30,27 +30,32 @@ A field that only the value object declares gives no finding.
 
 | Option | Compared |
 |---|---|
-| Type | The field's type, its Enum class, its value object class, and the type of a collection's items |
+| Type | The field's type, its Enum class, its value object class, and the type of a collection's items. For a field with a `serializer`, the type the serializer returns |
 | Optional or required | `required`, and whether the type accepts `None` |
 | Text length | `max_length`, `min_length` |
 | Number limits | `min_value`, `max_value`, `greater_than`, `less_than`, `precision`, `scale` |
 
-The rule compares no `choices`, `pattern` or validator. On an identifier or
-unique field, the rule does not compare `required` or the `None` type, because
-`from_value_object()` drops a `None` there.
+The rule compares no `choices`, `pattern`, validator, `converter` or
+`serializer`. On an identifier or unique field, the rule does not compare
+`required` or the `None` type, because `from_value_object()` drops a `None`
+there.
 
-A `str` field that does not accept `None` has a `min_length` of 1. A `str`
-field and a `str | None` field therefore differ in `min_length` too.
+A field annotated `str` has a `min_length` of 1 unless it declares its own. A
+field annotated `str | None` has none by default. `code: str` and
+`code: str | None` therefore differ in `min_length` too.
 
 ## Skipped entity fields
 
-The rule skips an entity field that Protean fills:
+The rule skips these entity fields:
 
-- an identifier that Protean generates, or an `auto()` field.
+- the `id` that Protean adds to a class with no identifier, or an `auto()` field.
 - a field with `auto_now` or `auto_now_add`.
 - a `timestamp()` field.
 - a [`@computed`](../../../guides/domain-definition/fields.md#storing-a-computed-value) field.
 - the link from a child entity to its parent.
+
+The rule still reports an identifier with a `default_factory` that the value
+object does not declare.
 
 ## Association fields
 
@@ -114,12 +119,12 @@ Compliant. The payload declares both fields with the entity's types and limits:
 
 ## How to fix
 
-- For a missing field, declare the field on the value object with the entity's
-  type and limits.
-- For a field that differs, change the declaration on the value object or the
-  entity so that both state the same type and limits.
+- For a missing field that is not an association, declare the field on the value
+  object with the entity's type and limits.
 - For an [association field](#association-fields), suppress the finding. No
   declaration on the value object clears it.
+- For any other field that differs, change the declaration on the value object
+  or the entity so that both state the same type and limits.
 
 ## Suppressing
 

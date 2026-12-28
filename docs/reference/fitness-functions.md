@@ -391,8 +391,8 @@ for a `Reference`, `HasMany` or `HasOne` field, because no declaration on the
 value object clears it.
 
 The check reports one finding for each field that is missing or differs. It
-skips a field that Protean fills, such as a generated identifier or a
-`timestamp()` field.
+skips the `id` that Protean adds, an `auto()` field and a `timestamp()` field,
+among others.
 
 See the [VALUE_OBJECT_ENTITY_MISMATCH reference](../concepts/protean-check/rules/value-object-entity-mismatch.md)
 for the options it compares and the calls it reads.

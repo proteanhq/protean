@@ -335,7 +335,7 @@ See [Anti-patterns](references/anti-patterns.md) for detailed examples of each m
 
 ### Diagnostic reported by `check`
 
-- `VALUE_OBJECT_ENTITY_MISMATCH`: a method converts the value object with `OrderItem.from_value_object(item)`, and the value object lacks a field of `OrderItem` or declares a different type or limit for one. The message names the field and the call. Declare the field on the value object with the entity's type and limits, such as `sku: str = field(max_length=20)` on both. The rule skips a field the framework fills, such as a generated identifier or a `timestamp()` field.
+- `VALUE_OBJECT_ENTITY_MISMATCH`: a method converts the value object with `OrderItem.from_value_object(item)`, and the value object lacks a field of `OrderItem` or declares a different type or limit for one. The message names the field and the call. Declare the field on the value object with the entity's type and limits, such as `sku: str = field(max_length=20)` on both. The rule skips the `id` that Protean adds, an `auto()` field and a `timestamp()` field, among others. No declaration clears the finding on a `Reference`, `HasMany` or `HasOne` field, so suppress it there.
 
 ### Diagnostic raised at run time
 

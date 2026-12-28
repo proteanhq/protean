@@ -376,6 +376,15 @@ class TestSkippedFields:
     def test_a_declared_auto_generated_identifier_is_not_compared(self, shop):
         assert shop("", "id: str | None = None") == []
 
+    def test_an_identifier_with_a_default_factory_is_reported(self, shop):
+        findings = shop(
+            "code: str = field("
+            "identifier=True, max_length=8, default_factory=lambda: 'A-1')",
+            "",
+        )
+
+        assert [d["field"] for d in findings] == ["code"]
+
     def test_a_reference_to_another_aggregate_is_reported(self, shop):
         findings = shop(
             "vendor = Reference(Vendor)",
