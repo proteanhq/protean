@@ -162,7 +162,9 @@ without the plugin. The plugin adds these members:
   raises `AttributeError` at runtime. The
   [identity types table](../domain-elements/identity.md#identity-types)
   shows the value it holds at runtime.
-- a keyword `__init__`, which also takes the `id` that the plugin adds
+- a keyword `__init__`, which also takes the `id` that the plugin adds. A
+  decorated class that extends its Protean base directly gets its `__init__` from
+  mypy, and that `__init__` takes no added `id`.
 - `add_<field>()` and `remove_<field>()` for each `HasMany` field
 
 Aggregates, entities, value objects, commands, events, projections and queries
@@ -173,7 +175,8 @@ accepted as a keyword of its annotated type.
 
 In the class form, two kinds of field are required keywords:
 
-- an annotation with no value, such as `note: str`
+- a public name annotated with a Python type and given no value, such as
+  `note: str`
 - an annotated `field()` call that passes none of `default`, `default_factory`
   and `init=False`
 
