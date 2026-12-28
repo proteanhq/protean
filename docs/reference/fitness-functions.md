@@ -248,7 +248,7 @@ The check reads `==`, `!=`, `in` and `not in` tests of `self.<field>` in an
 element's own methods. The other operand is a text or `int` literal, a
 `<Enum>.<MEMBER>.value` expression, or a list, tuple or set literal of those.
 
-See the [ENUM_COMPARED_WITH_RAW_VALUE reference](../concepts/protean-check/rules/enum-compared-with-raw-value.md)
+See the [ENUM_COMPARED_WITH_RAW_VALUE reference](check-rules/enum-compared-with-raw-value.md)
 for the exact scope and the cases the check skips.
 
 ### PLAIN_ALIAS_FIELD_TYPE { #plain-alias-field-type }
@@ -380,7 +380,7 @@ The check reports one finding for each field that is missing or differs. It
 skips the `id` that Protean adds, an `auto()` field and a `timestamp()` field,
 among others.
 
-See the [VALUE_OBJECT_ENTITY_MISMATCH reference](../concepts/protean-check/rules/value-object-entity-mismatch.md)
+See the [VALUE_OBJECT_ENTITY_MISMATCH reference](check-rules/value-object-entity-mismatch.md)
 for the options it compares and the calls it reads.
 
 ### AGGREGATE_TOO_LARGE { #aggregate-too-large }
@@ -518,7 +518,7 @@ a specific adapter at runtime and breaks the ports-and-adapters boundary.
 domain-layer abstractions and let the adapter be wired through the domain's
 provider configuration instead.
 
-See the [ADAPTER_CALL_IN_DOMAIN reference](../concepts/protean-check/rules/adapter-call-from-domain.md)
+See the [ADAPTER_CALL_IN_DOMAIN reference](check-rules/adapter-call-from-domain.md)
 for the exact scope and the receivers it resolves.
 
 ---
@@ -1007,7 +1007,7 @@ domain, or remove it from the index if it does not need to be indexed. A `bytes`
 field takes no `max_length`, so remove it from the index or declare a sized
 column for it in a custom database model.
 
-See the [UNBOUNDED_INDEXED_STRING reference](../concepts/protean-check/rules/unbounded-indexed-string.md)
+See the [UNBOUNDED_INDEXED_STRING reference](check-rules/unbounded-indexed-string.md)
 for the exact scope, limits, and per-engine behaviour.
 
 ### UNINDEXED_FILTER_PATH { #unindexed-filter-path }
@@ -1031,7 +1031,7 @@ is conservative: the builder skips a receiver it cannot resolve to an aggregate
 and does not guess. An unresolved query is therefore a silent miss instead of a
 false positive.
 
-See the [UNINDEXED_FILTER_PATH reference](../concepts/protean-check/rules/unindexed-filter-path.md)
+See the [UNINDEXED_FILTER_PATH reference](check-rules/unindexed-filter-path.md)
 for the recognized query surfaces and the resolution rules.
 
 ### LOW_POOL_SIZE { #low-pool-size }
@@ -1075,7 +1075,7 @@ the current version, Protean cannot deserialize it at read time.
 ## Deprecation
 
 Rules that report elements and fields scheduled for removal. See the
-[v0.17 migration guide](migration/v0-17.md) for the deprecation timeline.
+[v0.17 migration guide](../guides/migration/v0-17.md) for the deprecation timeline.
 
 !!! note "Deprecation coverage is a release gate"
 

@@ -59,9 +59,7 @@ from tests.support.migrations import (
 
 pytestmark = pytest.mark.no_test_domain
 
-PAGE = (
-    pathlib.Path(__file__).parents[4] / "docs" / "reference" / "migration" / "v0-19.md"
-)
+PAGE = pathlib.Path(__file__).parents[4] / "docs" / "guides" / "migration" / "v0-19.md"
 MIGRATION_MODELS = pathlib.Path(__file__).parents[3] / "support" / "migration_models"
 OLD_ANCHORS = pathlib.Path(__file__).with_name("v0_19_anchors.txt")
 

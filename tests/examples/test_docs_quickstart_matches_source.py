@@ -8,9 +8,7 @@ import sys
 import pytest
 
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-_DOC_PATH = os.path.join(
-    _REPO_ROOT, "docs", "guides", "getting-started", "quickstart.md"
-)
+_DOC_PATH = os.path.join(_REPO_ROOT, "docs", "tutorials", "quickstart.md")
 _BLOG_PATH = os.path.join(_REPO_ROOT, "examples", "reference_app", "blog.py")
 
 _REMOVED_SOURCE = "guides/getting-started/quickstart.py"

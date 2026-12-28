@@ -6,8 +6,8 @@
 [![Release](https://img.shields.io/pypi/v/protean?label=Release&style=flat-square)](https://pypi.org/project/protean/)
 [![Build Status](https://github.com/proteanhq/protean/actions/workflows/ci.yml/badge.svg)](https://github.com/proteanhq/protean/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/proteanhq/protean/graph/badge.svg?token=0sFuFdLBOx)](https://codecov.io/gh/proteanhq/protean)
-[![Tests](https://img.shields.io/badge/tests-20%2C000%2B-brightgreen)](https://docs.proteanhq.com/community/quality/)
-[![Maintainability](https://img.shields.io/badge/maintainability-A-brightgreen)](https://docs.proteanhq.com/community/quality/)
+[![Tests](https://img.shields.io/badge/tests-20%2C000%2B-brightgreen)](https://docs.proteanhq.com/overview/quality/)
+[![Maintainability](https://img.shields.io/badge/maintainability-A-brightgreen)](https://docs.proteanhq.com/overview/quality/)
 
 **🗺️ Roadmap:** [where Protean is headed next](https://github.com/proteanhq/protean/discussions/1356), and the [current milestone](https://github.com/proteanhq/protean/milestones) for the issue-by-issue detail.
 
@@ -153,17 +153,17 @@ for the full contract.
 
 ## Quality
 
-Every pull request runs the in-memory core suite on Python 3.12, 3.13, 3.14 and 3.15. It also runs the PostgreSQL and Redis adapters and each adapter it changes, on Python 3.15. A push to `main` runs every [CI backing service](https://docs.proteanhq.com/community/quality/#at-a-glance) on Python 3.15, and the nightly run covers them on every version.
+Every pull request runs the in-memory core suite on Python 3.12, 3.13, 3.14 and 3.15. It also runs the PostgreSQL and Redis adapters and each adapter it changes, on Python 3.15. A push to `main` runs every [CI backing service](https://docs.proteanhq.com/overview/quality/#at-a-glance) on Python 3.15, and the nightly run covers them on every version.
 
 | Metric | Value |
 |---|---|
-| Tests | 20,000+ ([quality report](https://docs.proteanhq.com/community/quality/)) |
+| Tests | 20,000+ ([quality report](https://docs.proteanhq.com/overview/quality/)) |
 | Linting | Zero violations (Ruff) |
 | Complexity | Avg 3.38 cyclomatic (A grade) |
 | Maintainability | A rank (95% of files) |
 | CI Matrix | Python 3.12-3.15; PostgreSQL and Redis on every PR, changed adapters per PR, full matrix nightly |
 
-See the full [Quality Report](https://docs.proteanhq.com/community/quality/) for details.
+See the full [Quality Report](https://docs.proteanhq.com/overview/quality/) for details.
 
 ## Contributing
 
@@ -176,10 +176,10 @@ packages** built against the public conformance suite.
 - Have a question, or a real-world use case to share? [Start a discussion](https://github.com/proteanhq/protean/discussions). Questions are answered there, and the thread stays searchable for the next person who hits the same thing.
 - Found a bug? [Open an issue](https://github.com/proteanhq/protean/issues). Clear, reproducible reports are the most valuable contribution you can make, and they are answered as a priority.
 - Planning a code or documentation change? Open an issue that describes it. Only collaborators can open pull requests.
-- Building an adapter? Adapters live in their own packages, certified against the conformance suite. See the [contributing guide](https://docs.proteanhq.com/community/contributing/setup/).
+- Building an adapter? Adapters live in their own packages, certified against the conformance suite. See the [contributing guide](https://docs.proteanhq.com/project/contributing/setup/).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the
-[community](https://docs.proteanhq.com/community/) section for the full picture.
+[community](https://docs.proteanhq.com/project/) section for the full picture.
 
 ## License
 

@@ -173,7 +173,7 @@ their commits against each other. A row written earlier can commit later,
 after a later row of the same key has already published. Rows written before
 0.19 have no stream category and are never held unless you fill the column; see
 the
-[0.19 migration notes](../migration/v0-19.md#outbox-rows-wait-for-their-partition-keys-earlier-rows).
+[0.19 migration notes](../../guides/migration/v0-19.md#outbox-rows-wait-for-their-partition-keys-earlier-rows).
 
 ## How the consumer enforces ordering
 

@@ -281,7 +281,7 @@ types = [
 # env is Python 3.12: Python 3.14 is too bleeding-edge for reliable mutation
 # testing of Protean's C-extension deps (mutmut 2.x pickle-crashes on 3.14;
 # mutmut 3.x segfaults ~20% of mutants there). See scripts/mutation.sh and
-# docs/community/contributing/mutation-testing.md for the full rationale.
+# docs/project/contributing/mutation-testing.md for the full rationale.
 mutation = [
     "mutmut>=3.6.0",
 ]
@@ -316,7 +316,7 @@ extend-select = [
     "RUF",     # Ruff-specific rules
     "TD003",   # a TODO links its issue: `# TODO(#123): reason`
     "ERA001",  # no commented-out code
-    "D",       # pydocstyle, Google convention: docs/community/contributing/docstrings.md
+    "D",       # pydocstyle, Google convention: docs/project/contributing/docstrings.md
     "D401",    # the summary is imperative (the Google convention leaves it off)
 ]
 ignore = [
@@ -447,7 +447,7 @@ markers = [
 # Cognitive complexity per function. A function over the limit fails the run
 # unless complexipy-snapshot.json lists it at its current complexity or higher. The
 # snapshot holds the functions that were over the limit when the check arrived.
-# docs/community/quality.md states the rule for a function that fails.
+# docs/overview/quality.md states the rule for a function that fails.
 paths = ["src", "tests", "scripts"]
 max-complexity-allowed = 15
 # Count functions marked `# noqa: complexipy` or `# complexipy: ignore`.

@@ -141,7 +141,7 @@ class:
 
 The [`Aggregate`](../../reference/domain-elements/element-bases.md#aggregate)
 reference lists each option the class statement accepts.
-[Removing a field from an event-sourced aggregate](../../reference/migration/v0-18.md#removing-a-field-from-an-event-sourced-aggregate-needs-reserved)
+[Removing a field from an event-sourced aggregate](../migration/v0-18.md#removing-a-field-from-an-event-sourced-aggregate-needs-reserved)
 covers `reserved`.
 
 ### `abstract`

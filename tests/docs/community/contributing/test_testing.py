@@ -113,7 +113,7 @@ def test_property_example_passes():
     _assert_passed(run_example_tests("community/contributing/testing/009/domain.py"), 1)
 
 
-PAGE = DOCS / "community/contributing/testing.md"
+PAGE = DOCS / "project/contributing/testing.md"
 
 
 def _page_lines():

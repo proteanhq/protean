@@ -22,7 +22,7 @@ REMOVED_NAME = re.compile(
 
 # Paths relative to the repository root that keep the old names.
 EXCLUDED = re.compile(
-    r"^(docs/adr/|docs/changelog\.md$|docs/reference/migration/|"
+    r"^(docs/adr/|docs/changelog\.md$|docs/guides/migration/|"
     r"docs_src/reference/migration/)"
 )
 
@@ -126,7 +126,7 @@ def test_pattern_skips_a_current_name(line):
     [
         "docs/adr/0049-adapter-ports-as-protocols.md",
         "docs/changelog.md",
-        "docs/reference/migration/v0-19.md",
+        "docs/guides/migration/v0-19.md",
         "docs_src/reference/migration/v0-19/001.py",
     ],
 )
@@ -138,7 +138,7 @@ def test_history_pages_are_excluded(path):
     "path",
     [
         "docs/concepts/ports-and-adapters/index.md",
-        "docs/glossary.md",
+        "docs/reference/glossary.md",
         "docs_src/adapters/eventstore/index/001.py",
     ],
 )

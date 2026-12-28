@@ -26,7 +26,7 @@ from protean.adapters.database.schema_migrator.autogenerate import (
 pytestmark = [pytest.mark.mysql, pytest.mark.no_test_domain]
 
 MIGRATION_GUIDE = (
-    pathlib.Path(__file__).parents[5] / "docs" / "reference" / "migration" / "v0-19.md"
+    pathlib.Path(__file__).parents[5] / "docs" / "guides" / "migration" / "v0-19.md"
 )
 
 CONVERT_TIME = """\

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recompute the numbers on `docs/community/quality.md`.
+"""Recompute the numbers on `docs/overview/quality.md`.
 
 That page declares itself the single source of truth for Protean's test metrics
 and commit counts,
@@ -131,7 +131,7 @@ def main() -> None:
     src_lines, test_lines = _lines(src_dir), _lines(tests_dir)
     core = collected - tally.integration
 
-    print("Paste these into docs/community/quality.md:\n")
+    print("Paste these into docs/overview/quality.md:\n")
     print(f"  Total Tests        {collected:,}")
     print(f"  Test Functions     {functions:,}")
     print(f"  Test Classes       {classes:,}")

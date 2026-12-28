@@ -3,9 +3,9 @@
 Goal-oriented guides for building applications with Protean. Each guide
 covers a specific task with practical code examples.
 
-If you haven't already, start with [Hello, Protean!](./getting-started/hello.md)
+If you haven't already, start with [Hello, Protean!](../tutorials/hello.md)
 for a short first example. Then work through the
-[Tutorial](./getting-started/tutorial/index.md) to build a complete application
+[Tutorial](../tutorials/bookshelf/index.md) to build a complete application
 from scratch. These guides cover each topic in more detail and serve as a
 reference you'll return to as your application grows.
 
@@ -95,11 +95,11 @@ the tutorial do.
 Want to see a complete application instead of isolated snippets?
 
 - [Reference application](https://github.com/proteanhq/protean/tree/main/examples/reference_app):
-  the blog domain from the [Quickstart](./getting-started/quickstart.md), running
+  the blog domain from the [Quickstart](../tutorials/quickstart.md), running
   behind a FastAPI app.
 - [ShopStream](https://github.com/proteanhq/shopstream): a larger, multi-context
   example built with Protean.
 
 ## How Do I...?
 
-For the full task index, see [How Do I...?](../how-do-i.md).
+For the full task index, see [How Do I...?](how-do-i.md).

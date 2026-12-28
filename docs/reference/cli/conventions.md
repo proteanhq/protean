@@ -145,4 +145,4 @@ that bypasses `sys.stdout`, such as `os.write(1, ...)`, still reaches stdout.
 
 - [`protean check`](check.md): The exemplar command.
 - [`protean verify`](verify.md): Init, check, and tests in one verdict.
-- [Migrating to 0.18](../migration/v0-18.md): The shape and exit-code changes.
+- [Migrating to 0.18](../../guides/migration/v0-18.md): The shape and exit-code changes.

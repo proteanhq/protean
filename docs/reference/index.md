@@ -112,7 +112,7 @@ For an explanation of *why* Protean works as it does, see
 
     Version migration guides.
 
-    [:material-arrow-right-box: Migration guides](migration/index.md)
+    [:material-arrow-right-box: Migration guides](../guides/migration/index.md)
 
 -   **:material-api: Python API Reference**
 
@@ -121,7 +121,7 @@ For an explanation of *why* Protean works as it does, see
     Auto-generated class signatures, method parameters, and return types
     from source code.
 
-    [:material-arrow-right-box: API Reference](../api/index.md)
+    [:material-arrow-right-box: API Reference](api/index.md)
 
 -   **:material-map-marker-check: Applicability Charter**
 
@@ -130,7 +130,7 @@ For an explanation of *why* Protean works as it does, see
     Which systems Protean fits and which it does not. Each case states the
     reason.
 
-    [:material-arrow-right-box: Applicability Charter](applicability.md)
+    [:material-arrow-right-box: Applicability Charter](../overview/applicability.md)
 
 -   **:material-shield-check: Guarantees**
 
@@ -166,6 +166,6 @@ For an explanation of *why* Protean works as it does, see
     persistence, secrets in configuration, the network services it ships, and
     what is left to the operator.
 
-    [:material-arrow-right-box: Security Considerations](security.md)
+    [:material-arrow-right-box: Security Considerations](../overview/security.md)
 
 </div>

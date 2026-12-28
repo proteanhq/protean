@@ -115,7 +115,7 @@ TITLES = {
 SYNTAX_ERROR_REMEDIATION = "Fix the syntax error, then run `protean upgrade` again."
 UNREADABLE_REMEDIATION = "Make the path readable, then run `protean upgrade` again."
 
-_MIGRATION_GUIDE = "https://docs.proteanhq.com/reference/migration/v0-19/"
+_MIGRATION_GUIDE = "https://docs.proteanhq.com/guides/migration/v0-19/"
 
 # The codes whose text line prints the message in ``detail`` in place of the fix.
 _MESSAGE_CODES = (SYNTAX_ERROR, UNREADABLE_PATH)

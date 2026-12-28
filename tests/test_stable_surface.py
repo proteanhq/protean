@@ -317,7 +317,8 @@ class TestPageStatesTheContract:
             assert f"**{tier}.**" in text, f"Tier {tier} has no definition section"
 
 
-API_PORTS = DOCS / "api" / "ports"
+API = DOCS / "reference" / "api"
+API_PORTS = API / "ports"
 
 
 class TestApiPagesRenderTheContract:
@@ -335,13 +336,15 @@ class TestApiPagesRenderTheContract:
 
     def test_no_separate_event_store_api_page(self):
         # The event store's records render on the port page.
-        assert not (DOCS / "api" / "event-store.md").exists()
+        assert not (API / "event-store.md").exists()
 
     def test_api_pages_name_no_base_class(self):
         pattern = re.compile(r"\bBase(Provider|Broker|EventStore|Cache|DAO|Lookup)\b")
+        pages = sorted(API.rglob("*.md"))
+        assert pages
         hits = [
             f"{path.relative_to(DOCS)}: {match.group(0)}"
-            for path in sorted((DOCS / "api").rglob("*.md"))
+            for path in pages
             for match in pattern.finditer(path.read_text(encoding="utf-8"))
         ]
         assert not hits, f"API pages name removed base classes: {hits}"

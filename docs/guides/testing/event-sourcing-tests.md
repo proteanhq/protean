@@ -294,5 +294,5 @@ Define reusable event fixtures for your aggregate's history in the same
 
 ## API Reference
 
-[Testing DSL](../../api/testing.md) documents `given()`, `AggregateResult`,
+[Testing DSL](../../reference/api/testing.md) documents `given()`, `AggregateResult`,
 `EventLog` and the other result objects.

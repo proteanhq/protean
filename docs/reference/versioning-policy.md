@@ -88,7 +88,7 @@ release notes and the migration guide give the replacement.
     The warnings reach you only if you run the versions that emit them. Going
     from 1.3 to 1.5 still shows you the warning for an API that 1.6 removes.
     Going from 1.3 to 1.6 can miss it. Each
-    [migration guide](migration/index.md) lists what its release deprecates
+    [migration guide](../guides/migration/index.md) lists what its release deprecates
     and removes.
 
 ### How this compares to SQLAlchemy
@@ -210,4 +210,4 @@ behind a flag.
 
 - [Stable surface](stable-surface.md): What is covered by the contract, tier by tier.
 - [Consistency & delivery guarantees](guarantees.md): The behavioral contract per port and adapter.
-- [Migration guides](migration/index.md): Version-specific upgrade steps.
+- [Migration guides](../guides/migration/index.md): Version-specific upgrade steps.

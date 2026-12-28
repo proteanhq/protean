@@ -3,8 +3,8 @@
 !!! info "Uses the shared domain model"
     This path adds commands, command handlers and projections to the
     aggregates, entities and value objects that every path shares. The
-    [quickstart](../getting-started/quickstart.md) and the
-    [tutorial](../getting-started/tutorial/index.md) follow this path: they
+    [quickstart](../../tutorials/quickstart.md) and the
+    [tutorial](../../tutorials/bookshelf/index.md) follow this path: they
     start with an aggregate, then add commands and handlers.
 
 ## Overview

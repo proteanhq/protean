@@ -38,7 +38,7 @@ def _needs_services(cls):
 
 
 CHAPTERS = DOCS_SRC / "guides" / "getting-started" / "es-tutorial"
-PAGES = DOCS / "guides" / "getting-started" / "es-tutorial"
+PAGES = DOCS / "tutorials" / "fidelis"
 
 # The chapter 8 configuration, with the retry delay at zero so that
 # ``protean server --test-mode`` moves a failing message to the DLQ before it

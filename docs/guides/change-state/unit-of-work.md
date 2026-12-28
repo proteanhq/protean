@@ -229,7 +229,7 @@ sequenceDiagram
    its events, are already saved by then, so a handler's failure,
    `ExpectedVersionError` included, is raised as a `TransactionError` with the
    handler's exception as its `__cause__`. See
-   [the 0.18 migration note](../../reference/migration/v0-18.md#a-synchronous-event-handlers-version-conflict-no-longer-reruns-the-command).
+   [the 0.18 migration note](../migration/v0-18.md#a-synchronous-event-handlers-version-conflict-no-longer-reruns-the-command).
 
 7. **Clear events**: The UoW clears the events gathered in step 1 from their
    aggregates, so those events are not re-processed. An aggregate that was only

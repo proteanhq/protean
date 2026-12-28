@@ -270,7 +270,7 @@ rebuild mode. The `post` invariants run as in create mode. No `pre` invariant
 runs. The field checks run, with these exceptions:
 
 - **Length of a UUID identifier:** The
-  [36-character limit](../migration/v0-19.md#an-identifier-stored-as-uuid-text-holds-36-characters)
+  [36-character limit](../../guides/migration/v0-19.md#an-identifier-stored-as-uuid-text-holds-36-characters)
   on an identifier with no `max_length` does not apply.
 - **Time field that no event has set:** Rebuild mode accepts a stored `None` in a
   `timestamp()` field of an event-sourced aggregate or its entity. It also accepts

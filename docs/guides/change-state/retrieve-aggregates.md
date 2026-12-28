@@ -709,7 +709,7 @@ full entities.
 
 Calling `only()` again replaces the projection (projections do not compose);
 calling it with no arguments clears the projection and restores full-entity
-loading. See the [QuerySet API reference](../../api/queryset.md) for every
+loading. See the [QuerySet API reference](../../reference/api/queryset.md) for every
 attribute and method of `Record`.
 
 ## Bulk operations
@@ -724,7 +724,7 @@ QuerySets provide methods for updating and deleting multiple records at once.
     change should raise never fire. Calling it emits a
     `RemovedInProtean020Warning`. Load each match, invoke a behaviour method on
     it, and persist it with `repository.add()`. See the
-    [migration note](../../reference/migration/v0-18.md#daoupdate-and-querysetupdate-are-deprecated).
+    [migration note](../migration/v0-18.md#daoupdate-and-querysetupdate-are-deprecated).
 
 Updates each matching object individually: it loads every entity and triggers
 callbacks and validations:
@@ -749,7 +749,7 @@ Returns the number of objects deleted.
 
 The `.all()` method returns a `ResultSet` instance. This class prevents
 DAO-specific data structures from leaking into the domain layer.
-[`ResultSet`](../../api/queryset.md#resultset) in the API reference lists its
+[`ResultSet`](../../reference/api/queryset.md#resultset) in the API reference lists its
 attributes, properties and methods.
 
 ```shell

@@ -4,8 +4,8 @@
     This path suits an application that needs no commands: application
     services call the aggregates directly. If you are new to Protean, start
     with an aggregate, then commands and handlers, in the order the
-    [quickstart](../getting-started/quickstart.md) and the
-    [tutorial](../getting-started/tutorial/index.md) follow. The
+    [quickstart](../../tutorials/quickstart.md) and the
+    [tutorial](../../tutorials/bookshelf/index.md) follow. The
     [CQRS path](./cqrs.md) covers commands and handlers.
 
 ## Overview

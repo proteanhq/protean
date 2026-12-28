@@ -65,5 +65,5 @@ core will not be relicensed to a proprietary or source-available license.
 ## Setting up locally
 
 If you are a collaborator, are building an adapter, or want to run Protean from
-source, the [local setup guide](https://docs.proteanhq.com/community/contributing/setup/)
+source, the [local setup guide](https://docs.proteanhq.com/project/contributing/setup/)
 walks through getting Protean running for development.

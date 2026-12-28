@@ -25,8 +25,8 @@ handlers can run side by side, and each aggregate chooses its own storage.
 
 !!! tip "New to Protean"
     Start with an aggregate, then add commands and command handlers. The
-    [quickstart](../getting-started/quickstart.md) and the
-    [tutorial](../getting-started/tutorial/index.md) follow that order. Add
+    [quickstart](../../tutorials/quickstart.md) and the
+    [tutorial](../../tutorials/bookshelf/index.md) follow that order. Add
     projections when reads need their own model. The DDD path calls the
     aggregate from application services and suits an application that needs no
     commands. The [Architecture

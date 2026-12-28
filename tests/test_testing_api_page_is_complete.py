@@ -18,7 +18,7 @@ import protean.testing
 # The tests read only a markdown file and static metadata, so they skip the domain fixture.
 pytestmark = pytest.mark.no_test_domain
 
-PAGE = Path(__file__).resolve().parents[1] / "docs" / "api" / "testing.md"
+PAGE = Path(__file__).resolve().parents[1] / "docs" / "reference" / "api" / "testing.md"
 
 
 def _documented_members() -> list[str]:
@@ -51,7 +51,7 @@ class TestTheTestingPageMatchesTheModule:
         documented = set(_documented_members())
         missing = sorted(set(protean.testing.__all__) - documented)
         assert not missing, (
-            "`protean.testing` exports these, but docs/api/testing.md does not "
+            "`protean.testing` exports these, but docs/reference/api/testing.md does not "
             f"list them, so they render nowhere: {missing}. Add each to a "
             "`members:` block on the page."
         )
@@ -60,6 +60,6 @@ class TestTheTestingPageMatchesTheModule:
         # A stale entry makes mkdocstrings fail the strict build.
         extra = sorted(set(_documented_members()) - set(protean.testing.__all__))
         assert not extra, (
-            "docs/api/testing.md lists names `protean.testing` does not export: "
+            "docs/reference/api/testing.md lists names `protean.testing` does not export: "
             f"{extra}"
         )

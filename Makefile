@@ -50,7 +50,7 @@ typecheck:
 # for this; the project .venv is left untouched. Override the module with
 # TARGET=... (the targets are the `case` block in scripts/mutation.sh) and optionally focus the survivor
 # report with MUT_FILTER="<grep on mutant names>" (e.g. a method name). See
-# docs/community/contributing/mutation-testing.md.
+# docs/project/contributing/mutation-testing.md.
 TARGET ?= outbox
 mutation:
 	./scripts/mutation.sh $(TARGET)
@@ -64,13 +64,13 @@ verify-specs:
 # Rank duplicate, private-state, slow and order-dependent tests. The suite
 # runs are the core lane; the static scan reads all of tests/ except
 # tests/support/. Writes only under .test-audit/ and changes no test. See
-# docs/community/contributing/testing.md.
+# docs/project/contributing/testing.md.
 test-audit:
 	uv run python scripts/test_audit.py
 
 # Build the maps that `protean test --affected <base>` reads: the functions each
 # core test ran and the files it opened. Runs the core suite once under coverage and
 # keeps its output in .test-map/. Needs a clean working tree. See
-# docs/community/contributing/testing.md.
+# docs/project/contributing/testing.md.
 test-map:
 	uv run python scripts/test_map.py

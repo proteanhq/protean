@@ -48,4 +48,4 @@ miscommunication that compounds over time.
 
 - [Bounded Contexts](./bounded-contexts.md): How language scope is defined
 - [Analysis Model](./analysis-model.md): How the language becomes a model
-- [Glossary](../../glossary.md): Protean-specific terms and definitions
+- [Glossary](../../reference/glossary.md): Protean-specific terms and definitions

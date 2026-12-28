@@ -11,7 +11,7 @@ from protean.utils import DomainObjects
 
 _ROOT = Path(__file__).resolve().parents[1]
 _BUILDING_BLOCKS = _ROOT / "docs" / "concepts" / "building-blocks"
-_API = _ROOT / "docs" / "api"
+_API = _ROOT / "docs" / "reference" / "api"
 
 # The maintainer removes an entry once its element type has a page.
 ALLOWLIST = {
@@ -48,7 +48,7 @@ def test_every_element_type_is_documented_or_allowlisted():
     assert not missing, (
         "Protean element type(s) with no building-block or API doc page: "
         f"{sorted(missing)}.\nAdd docs/concepts/building-blocks/<plural>.md or "
-        "docs/api/<singular>.md, or add the element to ALLOWLIST with a reason."
+        "docs/reference/api/<singular>.md, or add the element to ALLOWLIST with a reason."
     )
 
 

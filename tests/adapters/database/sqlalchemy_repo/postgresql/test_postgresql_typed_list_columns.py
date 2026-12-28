@@ -233,7 +233,7 @@ class Shift(Aggregate):
 
 
 MIGRATION_GUIDE = (
-    pathlib.Path(__file__).parents[5] / "docs" / "reference" / "migration" / "v0-19.md"
+    pathlib.Path(__file__).parents[5] / "docs" / "guides" / "migration" / "v0-19.md"
 )
 
 CONVERT_INT = """\

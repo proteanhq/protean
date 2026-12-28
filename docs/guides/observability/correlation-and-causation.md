@@ -199,7 +199,7 @@ string, such as `"myapp::order-abc123-0.1"`. `trace_causation()` returns the
 root command first and the message you passed last. `trace_effects()` orders
 the effects by `global_position` and leaves out the message you passed.
 `build_causation_tree()` returns the root
-[`CausationNode`](../../api/ports/event-store.md#causationnode), or `None` when
+[`CausationNode`](../../reference/api/ports/event-store.md#causationnode), or `None` when
 no message has that correlation ID.
 
 To get the whole chain in causal order, call `domain.correlation_trace()`. It

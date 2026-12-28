@@ -7,7 +7,7 @@ from tests.docs.support import DOCS
 # Pages that keep the old forms as written: ADRs, the released migration
 # guides, the changelog and the forms `protean upgrade` rewrites.
 EXCLUDED = re.compile(
-    r"^(adr/|changelog\.md$|reference/migration/v0-1[5-8]\.md$|"
+    r"^(adr/|changelog\.md$|guides/migration/v0-1[5-8]\.md$|"
     r"reference/cli/upgrade\.md$)"
 )
 
@@ -53,7 +53,7 @@ KEPT_IN_V0_19 = (
 )
 
 KEPT_LINES = {
-    "reference/migration/v0-19.md": (KEPT_IN_V0_19,),
+    "guides/migration/v0-19.md": (KEPT_IN_V0_19,),
     "reference/type-checking/index.md": (KEPT_IN_TYPE_CHECKING,),
 }
 

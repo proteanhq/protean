@@ -15,7 +15,7 @@ from tests.docs.support import DOCS_SRC, REPO_ROOT, load_example
 
 pytestmark = pytest.mark.no_test_domain
 
-PAGE = REPO_ROOT / "docs" / "why-protean.md"
+PAGE = REPO_ROOT / "docs" / "overview" / "why-protean.md"
 
 
 def test_to_ir_returns_a_json_ready_description_of_the_domain():

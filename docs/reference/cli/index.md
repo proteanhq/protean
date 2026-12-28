@@ -57,5 +57,5 @@ follow the standard today.
     | Command                        |                                    |
     | :----------------------------- | :----------------------------------|
     | [`protean docs`](project/docs.md)      | Documentation helpers              |
-    | [`protean test`](../../community/contributing/testing.md) | Framework test runner |
-    | [`protean test test-adapter`](../../community/contributing/testing.md) | Adapter conformance runner for every port |
+    | [`protean test`](../../project/contributing/testing.md) | Framework test runner |
+    | [`protean test test-adapter`](../../project/contributing/testing.md) | Adapter conformance runner for every port |

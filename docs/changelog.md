@@ -18,11 +18,11 @@ Run `protean --version` to check your installed version.
 
 <p class="pt-changelog-group">Upgrade Notes</p>
 
-Read the [0.18 migration guide](https://docs.proteanhq.com/reference/migration/v0-18/) before you upgrade. These changes can need action, in the order the guide covers them:
+Read the [0.18 migration guide](https://docs.proteanhq.com/guides/migration/v0-18/) before you upgrade. These changes can need action, in the order the guide covers them:
 
-- [A stream subscription keeps one retry count per stream](https://docs.proteanhq.com/reference/migration/v0-18/#a-stream-subscription-keeps-one-retry-count-per-stream) (#2113)
-- [A negated `Q` excludes the whole expression](https://docs.proteanhq.com/reference/migration/v0-18/#a-negated-q-excludes-the-whole-expression) (#2020)
-- [A failing after-commit callback no longer fails the commit](https://docs.proteanhq.com/reference/migration/v0-18/#a-failing-after-commit-callback-no-longer-fails-the-commit) (#2035)
+- [A stream subscription keeps one retry count per stream](https://docs.proteanhq.com/guides/migration/v0-18/#a-stream-subscription-keeps-one-retry-count-per-stream) (#2113)
+- [A negated `Q` excludes the whole expression](https://docs.proteanhq.com/guides/migration/v0-18/#a-negated-q-excludes-the-whole-expression) (#2020)
+- [A failing after-commit callback no longer fails the commit](https://docs.proteanhq.com/guides/migration/v0-18/#a-failing-after-commit-callback-no-longer-fails-the-commit) (#2035)
 
 <p class="pt-changelog-group">Changed</p>
 
@@ -51,19 +51,19 @@ Read the [0.18 migration guide](https://docs.proteanhq.com/reference/migration/v
 
 <p class="pt-changelog-group">Upgrade Notes</p>
 
-Read the [0.18 migration guide](https://docs.proteanhq.com/reference/migration/v0-18/) before you upgrade. These changes can need action, in the order the guide covers them:
+Read the [0.18 migration guide](https://docs.proteanhq.com/guides/migration/v0-18/) before you upgrade. These changes can need action, in the order the guide covers them:
 
-- [`eventstore verify` exits 2 when it cannot connect](https://docs.proteanhq.com/reference/migration/v0-18/#eventstore-verify-exits-2-when-it-cannot-connect) (#1910)
-- [Value objects compare their field values](https://docs.proteanhq.com/reference/migration/v0-18/#value-objects-compare-their-field-values) (#1928)
-- [`eventstore verify` reports a message whose body is not a JSON object](https://docs.proteanhq.com/reference/migration/v0-18/#eventstore-verify-reports-a-message-whose-body-is-not-a-json-object) (#1909)
-- [A nested handler's conflict reaches the enclosing handler or the caller](https://docs.proteanhq.com/reference/migration/v0-18/#a-nested-handlers-conflict-reaches-the-enclosing-handler-or-the-caller) (#1914)
-- [Event-store subscriptions report their exhausted positions as DLQ depth](https://docs.proteanhq.com/reference/migration/v0-18/#event-store-subscriptions-report-their-exhausted-positions-as-dlq-depth) (#1921)
-- [Outbox reconciliation repairs only event-sourced aggregates' events](https://docs.proteanhq.com/reference/migration/v0-18/#outbox-reconciliation-repairs-only-event-sourced-aggregates-events) (#1908)
-- [An outer commit after a nested failure raises](https://docs.proteanhq.com/reference/migration/v0-18/#an-outer-commit-after-a-nested-failure-raises) (#1631)
-- [A shutdown finishes the batch in hand, and a start claims what stopped workers left](https://docs.proteanhq.com/reference/migration/v0-18/#a-shutdown-finishes-the-batch-in-hand-and-a-start-claims-what-stopped-workers-left) (#1929)
-- [A process manager's dates, datetimes and decimals keep their type after a reload](https://docs.proteanhq.com/reference/migration/v0-18/#a-process-managers-dates-datetimes-and-decimals-keep-their-type-after-a-reload) (#1892)
-- [Outbox reconciliation repairs every lost row in its window](https://docs.proteanhq.com/reference/migration/v0-18/#outbox-reconciliation-repairs-every-lost-row-in-its-window) (#1907)
-- [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/reference/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) (#1900)
+- [`eventstore verify` exits 2 when it cannot connect](https://docs.proteanhq.com/guides/migration/v0-18/#eventstore-verify-exits-2-when-it-cannot-connect) (#1910)
+- [Value objects compare their field values](https://docs.proteanhq.com/guides/migration/v0-18/#value-objects-compare-their-field-values) (#1928)
+- [`eventstore verify` reports a message whose body is not a JSON object](https://docs.proteanhq.com/guides/migration/v0-18/#eventstore-verify-reports-a-message-whose-body-is-not-a-json-object) (#1909)
+- [A nested handler's conflict reaches the enclosing handler or the caller](https://docs.proteanhq.com/guides/migration/v0-18/#a-nested-handlers-conflict-reaches-the-enclosing-handler-or-the-caller) (#1914)
+- [Event-store subscriptions report their exhausted positions as DLQ depth](https://docs.proteanhq.com/guides/migration/v0-18/#event-store-subscriptions-report-their-exhausted-positions-as-dlq-depth) (#1921)
+- [Outbox reconciliation repairs only event-sourced aggregates' events](https://docs.proteanhq.com/guides/migration/v0-18/#outbox-reconciliation-repairs-only-event-sourced-aggregates-events) (#1908)
+- [An outer commit after a nested failure raises](https://docs.proteanhq.com/guides/migration/v0-18/#an-outer-commit-after-a-nested-failure-raises) (#1631)
+- [A shutdown finishes the batch in hand, and a start claims what stopped workers left](https://docs.proteanhq.com/guides/migration/v0-18/#a-shutdown-finishes-the-batch-in-hand-and-a-start-claims-what-stopped-workers-left) (#1929)
+- [A process manager's dates, datetimes and decimals keep their type after a reload](https://docs.proteanhq.com/guides/migration/v0-18/#a-process-managers-dates-datetimes-and-decimals-keep-their-type-after-a-reload) (#1892)
+- [Outbox reconciliation repairs every lost row in its window](https://docs.proteanhq.com/guides/migration/v0-18/#outbox-reconciliation-repairs-every-lost-row-in-its-window) (#1907)
+- [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/guides/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) (#1900)
 
 <p class="pt-changelog-group">Changed</p>
 
@@ -104,59 +104,59 @@ Read the [0.18 migration guide](https://docs.proteanhq.com/reference/migration/v
 
 <p class="pt-changelog-group">Upgrade Notes</p>
 
-Read the [0.18 migration guide](https://docs.proteanhq.com/reference/migration/v0-18/) before you upgrade. These changes can need action:
+Read the [0.18 migration guide](https://docs.proteanhq.com/guides/migration/v0-18/) before you upgrade. These changes can need action:
 
 <details markdown="1">
 <summary>48 breaking changes</summary>
 
-- [Right-size the runtime dependency surface](https://docs.proteanhq.com/reference/migration/v0-18/#what-moved-behind-extras) (#1000)
-- [cffi and greenlet left the core install](https://docs.proteanhq.com/reference/migration/v0-18/#cffi-and-greenlet-left-the-core-install) (#1376)
-- [PostgreSQL defaults to psycopg 3](https://docs.proteanhq.com/reference/migration/v0-18/#postgresql-defaults-to-psycopg-3) (#1689)
-- [werkzeug left the core install](https://docs.proteanhq.com/reference/migration/v0-18/#werkzeug-left-the-core-install) (#1375)
-- [`check` and `verify` machine output changed shape and exit codes](https://docs.proteanhq.com/reference/migration/v0-18/#check-and-verify-machine-output-changed-shape-and-exit-codes) (#1329)
-- [`events catalog`, `subscriptions status`, and `projection status` JSON moved onto the envelope](https://docs.proteanhq.com/reference/migration/v0-18/#events-catalog-subscriptions-status-and-projection-status-json-moved-onto-the-envelope) (#1394)
-- [The memory cache no longer raises on an absent key](https://docs.proteanhq.com/reference/migration/v0-18/#the-memory-cache-no-longer-raises-on-an-absent-key) (#1391)
-- [`get_ttl` returns None or math.inf instead of a raw sentinel](https://docs.proteanhq.com/reference/migration/v0-18/#get_ttl-returns-none-or-mathinf-instead-of-a-raw-sentinel) (#1392)
-- [Cache key patterns are a glob on every adapter](https://docs.proteanhq.com/reference/migration/v0-18/#cache-key-patterns-are-a-glob-on-every-adapter) (#1393)
-- [Cache `get_all` is now the private, unpaginated `_get_all`](https://docs.proteanhq.com/reference/migration/v0-18/#cache-get_all-is-now-the-private-unpaginated-_get_all) (#1401)
-- [`flush_all()` on a Redis cache clears only its database](https://docs.proteanhq.com/reference/migration/v0-18/#flush_all-on-a-redis-cache-clears-only-its-database) (#1880)
-- [The IR schema is now v0.2.0](https://docs.proteanhq.com/reference/migration/v0-18/#the-ir-schema-is-now-v020) (#1433)
-- [The IR schema is now v0.3.0](https://docs.proteanhq.com/reference/migration/v0-18/#the-ir-schema-is-now-v030) (#1723)
-- [`diff_ir()` checks every field of a published event](https://docs.proteanhq.com/reference/migration/v0-18/#diff_ir-checks-every-field-of-a-published-event) (#1781)
-- [Diagnostic and CLI messages no longer contain em-dashes](https://docs.proteanhq.com/reference/migration/v0-18/#diagnostic-and-cli-messages-no-longer-contain-em-dashes) (#1863)
-- [`protean ir` rejects an unknown format value](https://docs.proteanhq.com/reference/migration/v0-18/#protean-ir-rejects-an-unknown-format-value) (#1435)
-- [`protean new .` and `protean new ..` are rejected](https://docs.proteanhq.com/reference/migration/v0-18/#protean-new-and-protean-new-are-rejected) (#1466)
-- [`protean new` refuses a target symlinked out of the output directory](https://docs.proteanhq.com/reference/migration/v0-18/#protean-new-refuses-a-target-symlinked-out-of-the-output-directory) (#1466)
-- [String and Text no longer sanitize by default](https://docs.proteanhq.com/reference/migration/v0-18/#string-and-text-no-longer-sanitize-by-default) (#1455)
-- [`choices` fields map to their declared column type](https://docs.proteanhq.com/reference/migration/v0-18/#choices-fields-map-to-their-declared-column-type) (#1791)
-- [The InlineBroker no longer dead-letters a message its subscription owns](https://docs.proteanhq.com/reference/migration/v0-18/#the-inlinebroker-no-longer-dead-letters-a-message-its-subscription-owns) (#1265)
-- [Replay hazards on an event-sourced aggregate are now breaking](https://docs.proteanhq.com/reference/migration/v0-18/#replay-hazards-on-an-event-sourced-aggregate-are-now-breaking) (#841)
-- [Removing a field from an event-sourced aggregate needs `reserved`](https://docs.proteanhq.com/reference/migration/v0-18/#removing-a-field-from-an-event-sourced-aggregate-needs-reserved) (#1584)
-- [A RawIndex with an unknown dialect now raises](https://docs.proteanhq.com/reference/migration/v0-18/#a-rawindex-with-an-unknown-dialect-now-raises) (#1585)
-- [The test-mode engine stops as soon as it is idle](https://docs.proteanhq.com/reference/migration/v0-18/#the-test-mode-engine-stops-as-soon-as-it-is-idle) (#1617)
-- [`assert_valid` and `assert_invalid` are removed](https://docs.proteanhq.com/reference/migration/v0-18/#assert_valid-and-assert_invalid-are-removed) (#1622)
-- [`protean server` and `protean observatory` apply the logging section](https://docs.proteanhq.com/reference/migration/v0-18/#protean-server-and-protean-observatory-apply-logging) (#1635)
-- [The lint and observatory tables now load](https://docs.proteanhq.com/reference/migration/v0-18/#lint-and-observatory-tables-now-load) (#1629)
-- [A zero read timeout on Redis no longer waits](https://docs.proteanhq.com/reference/migration/v0-18/#a-zero-read-timeout-on-redis-no-longer-waits) (#1660)
-- [The memory provider's `raw()` raises `DatabaseError`, and some error logs drop the exception text](https://docs.proteanhq.com/reference/migration/v0-18/#the-memory-providers-raw-raises-databaseerror-and-some-error-logs-drop-the-exception-text) (#1714)
-- [Some internal fallbacks let unexpected errors through](https://docs.proteanhq.com/reference/migration/v0-18/#some-internal-fallbacks-let-unexpected-errors-through) (#1715, #1716, #1730)
-- [A `ValueError` at commit is no longer reported as a version conflict](https://docs.proteanhq.com/reference/migration/v0-18/#a-valueerror-at-commit-is-no-longer-reported-as-a-version-conflict) (#1682)
-- [A synchronous event handler's version conflict no longer reruns the command](https://docs.proteanhq.com/reference/migration/v0-18/#a-synchronous-event-handlers-version-conflict-no-longer-reruns-the-command) (#1883)
-- [An omitted value object argument gets the value object's default](https://docs.proteanhq.com/reference/migration/v0-18/#an-omitted-value-object-argument-gets-the-value-objects-default) (#1686)
-- [A domain with no environment set logs at INFO](https://docs.proteanhq.com/reference/migration/v0-18/#a-domain-with-no-environment-set-logs-at-info) (#1747)
-- [A non-dict positional argument raises `TypeError`](https://docs.proteanhq.com/reference/migration/v0-18/#a-non-dict-positional-argument-raises-typeerror) (#1717)
-- [`sequential_by` on a handler or projector must be a field name](https://docs.proteanhq.com/reference/migration/v0-18/#sequential_by-on-a-handler-or-projector-must-be-a-field-name) (#1649)
-- [A non-boolean `sequential_by` on a process manager is deprecated](https://docs.proteanhq.com/reference/migration/v0-18/#a-non-boolean-sequential_by-on-a-process-manager-is-deprecated) (#1787)
-- [An integer identity under the `uuid` strategy is refused on SQL](https://docs.proteanhq.com/reference/migration/v0-18/#an-integer-identity-under-the-uuid-strategy-is-refused-on-sql) (#1586)
-- [Saving the same aggregate instance again writes a new version](https://docs.proteanhq.com/reference/migration/v0-18/#saving-the-same-aggregate-instance-again-writes-a-new-version) (#1744)
-- [A failed IR build now fails `check`](https://docs.proteanhq.com/reference/migration/v0-18/#a-failed-ir-build-now-fails-check) (#1685)
-- [Domain traversal loads modules in name order](https://docs.proteanhq.com/reference/migration/v0-18/#domain-traversal-loads-modules-in-name-order) (#1664)
-- [The `database_model` element option is removed](https://docs.proteanhq.com/reference/migration/v0-18/#the-database_model-element-option-is-removed) (#1607)
-- [mypy sees decorated elements as subclasses of their base](https://docs.proteanhq.com/reference/migration/v0-18/#mypy-sees-decorated-elements-as-subclasses-of-their-base) (#1874)
-- [A value object's string `part_of` must name an aggregate](https://docs.proteanhq.com/reference/migration/v0-18/#a-value-objects-string-part_of-must-name-an-aggregate) (#1897)
-- [The multi-worker Supervisor waits for the drain window](https://docs.proteanhq.com/reference/migration/v0-18/#the-multi-worker-supervisor-waits-for-the-drain-window) (#1896)
-- [`protean new --pretend` is now `--dry-run`, and it writes nothing](https://docs.proteanhq.com/reference/migration/v0-18/#protean-new-pretend-is-now-dry-run-and-it-writes-nothing) (#1466, #1473)
-- [`protean schema render --indexes` rejects an unknown dialect](https://docs.proteanhq.com/reference/migration/v0-18/#protean-schema-render-indexes-rejects-an-unknown-dialect) (#1580)
+- [Right-size the runtime dependency surface](https://docs.proteanhq.com/guides/migration/v0-18/#what-moved-behind-extras) (#1000)
+- [cffi and greenlet left the core install](https://docs.proteanhq.com/guides/migration/v0-18/#cffi-and-greenlet-left-the-core-install) (#1376)
+- [PostgreSQL defaults to psycopg 3](https://docs.proteanhq.com/guides/migration/v0-18/#postgresql-defaults-to-psycopg-3) (#1689)
+- [werkzeug left the core install](https://docs.proteanhq.com/guides/migration/v0-18/#werkzeug-left-the-core-install) (#1375)
+- [`check` and `verify` machine output changed shape and exit codes](https://docs.proteanhq.com/guides/migration/v0-18/#check-and-verify-machine-output-changed-shape-and-exit-codes) (#1329)
+- [`events catalog`, `subscriptions status`, and `projection status` JSON moved onto the envelope](https://docs.proteanhq.com/guides/migration/v0-18/#events-catalog-subscriptions-status-and-projection-status-json-moved-onto-the-envelope) (#1394)
+- [The memory cache no longer raises on an absent key](https://docs.proteanhq.com/guides/migration/v0-18/#the-memory-cache-no-longer-raises-on-an-absent-key) (#1391)
+- [`get_ttl` returns None or math.inf instead of a raw sentinel](https://docs.proteanhq.com/guides/migration/v0-18/#get_ttl-returns-none-or-mathinf-instead-of-a-raw-sentinel) (#1392)
+- [Cache key patterns are a glob on every adapter](https://docs.proteanhq.com/guides/migration/v0-18/#cache-key-patterns-are-a-glob-on-every-adapter) (#1393)
+- [Cache `get_all` is now the private, unpaginated `_get_all`](https://docs.proteanhq.com/guides/migration/v0-18/#cache-get_all-is-now-the-private-unpaginated-_get_all) (#1401)
+- [`flush_all()` on a Redis cache clears only its database](https://docs.proteanhq.com/guides/migration/v0-18/#flush_all-on-a-redis-cache-clears-only-its-database) (#1880)
+- [The IR schema is now v0.2.0](https://docs.proteanhq.com/guides/migration/v0-18/#the-ir-schema-is-now-v020) (#1433)
+- [The IR schema is now v0.3.0](https://docs.proteanhq.com/guides/migration/v0-18/#the-ir-schema-is-now-v030) (#1723)
+- [`diff_ir()` checks every field of a published event](https://docs.proteanhq.com/guides/migration/v0-18/#diff_ir-checks-every-field-of-a-published-event) (#1781)
+- [Diagnostic and CLI messages no longer contain em-dashes](https://docs.proteanhq.com/guides/migration/v0-18/#diagnostic-and-cli-messages-no-longer-contain-em-dashes) (#1863)
+- [`protean ir` rejects an unknown format value](https://docs.proteanhq.com/guides/migration/v0-18/#protean-ir-rejects-an-unknown-format-value) (#1435)
+- [`protean new .` and `protean new ..` are rejected](https://docs.proteanhq.com/guides/migration/v0-18/#protean-new-and-protean-new-are-rejected) (#1466)
+- [`protean new` refuses a target symlinked out of the output directory](https://docs.proteanhq.com/guides/migration/v0-18/#protean-new-refuses-a-target-symlinked-out-of-the-output-directory) (#1466)
+- [String and Text no longer sanitize by default](https://docs.proteanhq.com/guides/migration/v0-18/#string-and-text-no-longer-sanitize-by-default) (#1455)
+- [`choices` fields map to their declared column type](https://docs.proteanhq.com/guides/migration/v0-18/#choices-fields-map-to-their-declared-column-type) (#1791)
+- [The InlineBroker no longer dead-letters a message its subscription owns](https://docs.proteanhq.com/guides/migration/v0-18/#the-inlinebroker-no-longer-dead-letters-a-message-its-subscription-owns) (#1265)
+- [Replay hazards on an event-sourced aggregate are now breaking](https://docs.proteanhq.com/guides/migration/v0-18/#replay-hazards-on-an-event-sourced-aggregate-are-now-breaking) (#841)
+- [Removing a field from an event-sourced aggregate needs `reserved`](https://docs.proteanhq.com/guides/migration/v0-18/#removing-a-field-from-an-event-sourced-aggregate-needs-reserved) (#1584)
+- [A RawIndex with an unknown dialect now raises](https://docs.proteanhq.com/guides/migration/v0-18/#a-rawindex-with-an-unknown-dialect-now-raises) (#1585)
+- [The test-mode engine stops as soon as it is idle](https://docs.proteanhq.com/guides/migration/v0-18/#the-test-mode-engine-stops-as-soon-as-it-is-idle) (#1617)
+- [`assert_valid` and `assert_invalid` are removed](https://docs.proteanhq.com/guides/migration/v0-18/#assert_valid-and-assert_invalid-are-removed) (#1622)
+- [`protean server` and `protean observatory` apply the logging section](https://docs.proteanhq.com/guides/migration/v0-18/#protean-server-and-protean-observatory-apply-logging) (#1635)
+- [The lint and observatory tables now load](https://docs.proteanhq.com/guides/migration/v0-18/#lint-and-observatory-tables-now-load) (#1629)
+- [A zero read timeout on Redis no longer waits](https://docs.proteanhq.com/guides/migration/v0-18/#a-zero-read-timeout-on-redis-no-longer-waits) (#1660)
+- [The memory provider's `raw()` raises `DatabaseError`, and some error logs drop the exception text](https://docs.proteanhq.com/guides/migration/v0-18/#the-memory-providers-raw-raises-databaseerror-and-some-error-logs-drop-the-exception-text) (#1714)
+- [Some internal fallbacks let unexpected errors through](https://docs.proteanhq.com/guides/migration/v0-18/#some-internal-fallbacks-let-unexpected-errors-through) (#1715, #1716, #1730)
+- [A `ValueError` at commit is no longer reported as a version conflict](https://docs.proteanhq.com/guides/migration/v0-18/#a-valueerror-at-commit-is-no-longer-reported-as-a-version-conflict) (#1682)
+- [A synchronous event handler's version conflict no longer reruns the command](https://docs.proteanhq.com/guides/migration/v0-18/#a-synchronous-event-handlers-version-conflict-no-longer-reruns-the-command) (#1883)
+- [An omitted value object argument gets the value object's default](https://docs.proteanhq.com/guides/migration/v0-18/#an-omitted-value-object-argument-gets-the-value-objects-default) (#1686)
+- [A domain with no environment set logs at INFO](https://docs.proteanhq.com/guides/migration/v0-18/#a-domain-with-no-environment-set-logs-at-info) (#1747)
+- [A non-dict positional argument raises `TypeError`](https://docs.proteanhq.com/guides/migration/v0-18/#a-non-dict-positional-argument-raises-typeerror) (#1717)
+- [`sequential_by` on a handler or projector must be a field name](https://docs.proteanhq.com/guides/migration/v0-18/#sequential_by-on-a-handler-or-projector-must-be-a-field-name) (#1649)
+- [A non-boolean `sequential_by` on a process manager is deprecated](https://docs.proteanhq.com/guides/migration/v0-18/#a-non-boolean-sequential_by-on-a-process-manager-is-deprecated) (#1787)
+- [An integer identity under the `uuid` strategy is refused on SQL](https://docs.proteanhq.com/guides/migration/v0-18/#an-integer-identity-under-the-uuid-strategy-is-refused-on-sql) (#1586)
+- [Saving the same aggregate instance again writes a new version](https://docs.proteanhq.com/guides/migration/v0-18/#saving-the-same-aggregate-instance-again-writes-a-new-version) (#1744)
+- [A failed IR build now fails `check`](https://docs.proteanhq.com/guides/migration/v0-18/#a-failed-ir-build-now-fails-check) (#1685)
+- [Domain traversal loads modules in name order](https://docs.proteanhq.com/guides/migration/v0-18/#domain-traversal-loads-modules-in-name-order) (#1664)
+- [The `database_model` element option is removed](https://docs.proteanhq.com/guides/migration/v0-18/#the-database_model-element-option-is-removed) (#1607)
+- [mypy sees decorated elements as subclasses of their base](https://docs.proteanhq.com/guides/migration/v0-18/#mypy-sees-decorated-elements-as-subclasses-of-their-base) (#1874)
+- [A value object's string `part_of` must name an aggregate](https://docs.proteanhq.com/guides/migration/v0-18/#a-value-objects-string-part_of-must-name-an-aggregate) (#1897)
+- [The multi-worker Supervisor waits for the drain window](https://docs.proteanhq.com/guides/migration/v0-18/#the-multi-worker-supervisor-waits-for-the-drain-window) (#1896)
+- [`protean new --pretend` is now `--dry-run`, and it writes nothing](https://docs.proteanhq.com/guides/migration/v0-18/#protean-new-pretend-is-now-dry-run-and-it-writes-nothing) (#1466, #1473)
+- [`protean schema render --indexes` rejects an unknown dialect](https://docs.proteanhq.com/guides/migration/v0-18/#protean-schema-render-indexes-rejects-an-unknown-dialect) (#1580)
 
 </details>
 
@@ -220,10 +220,10 @@ To find deprecated calls before the release that removes them, run `protean chec
 - <span class="pt-changelog-area">Types</span> A query can declare its handler's return type by subscripting the base (`class GetOrderSummary(BaseQuery[OrderSummary])`), so `domain.dispatch` resolves to that type instead of `Any` (ADR-0043). (#1118)
 - <span class="pt-changelog-area">Fields</span> Added `Custom`, a field factory over a custom Python type: pass the validators and serializers it needs, and it behaves like a built-in field, round-tripping through save, reload and event replay (ADR-0044). (#1119)
 - <span class="pt-changelog-area">CLI</span> Added `protean upgrade-check --opportunities`, which reports shipped capability the domain still hand-rolls, with three deterministic detectors each naming the release its capability arrived in. (#1294)
-- <span class="pt-changelog-area">Docs</span> Added an [Applicability Charter](https://docs.proteanhq.com/reference/applicability/) covering what Protean fits, what it does not, what you keep control of, and how it scales, so a prospective user can self-qualify. (#1354)
+- <span class="pt-changelog-area">Docs</span> Added an [Applicability Charter](https://docs.proteanhq.com/overview/applicability/) covering what Protean fits, what it does not, what you keep control of, and how it scales, so a prospective user can self-qualify. (#1354)
 - <span class="pt-changelog-area">Docs</span> ADR-0040 writes down the schema-evolution ladder: weak schema for additive and rename changes, versioning plus an upcaster for structural ones, and an operator migration for a long chain. (#1400)
 - <span class="pt-changelog-area">CI</span> Added Python 3.15 to the supported versions, in the PyPI classifiers, the Nox sessions and CI; both 3.15 legs are non-blocking while it is a prerelease. (#1426)
-- <span class="pt-changelog-area">Docs</span> Added a [Security Considerations](https://docs.proteanhq.com/reference/security/) reference: field validation is not an injection boundary, raw queries are the operator's boundary, and the four shipped network services do not authenticate the caller. (#1482)
+- <span class="pt-changelog-area">Docs</span> Added a [Security Considerations](https://docs.proteanhq.com/overview/security/) reference: field validation is not an injection boundary, raw queries are the operator's boundary, and the four shipped network services do not authenticate the caller. (#1482)
 - <span class="pt-changelog-area">Database</span> Added a `mysql` provider serving both MySQL and MariaDB through SQLAlchemy and PyMySQL, installed with `pip install "protean[mysql]"`. See the [MySQL reference](https://docs.proteanhq.com/reference/adapters/database/mysql/). (#1580)
 - <span class="pt-changelog-area">Projections</span> Projectors accept the `sequential_by` option, with the same meaning as on event handlers, so a category only a projector consumes can be processed in per-key order. (#1649)
 - <span class="pt-changelog-area">Event store</span> Added `get_or_none()` to the event-sourced repository, which takes the same arguments as `get()` and returns `None` where `get()` would raise `ObjectNotFoundError`. (#1659)
@@ -450,10 +450,10 @@ To find deprecated calls before the release that removes them, run `protean chec
 
 <p class="pt-changelog-group">Upgrade Notes</p>
 
-Read the [0.17 migration guide](https://docs.proteanhq.com/reference/migration/v0-17/) before you upgrade. These changes can need action:
+Read the [0.17 migration guide](https://docs.proteanhq.com/guides/migration/v0-17/) before you upgrade. These changes can need action:
 
-- [A failing handler method no longer stops its siblings](https://docs.proteanhq.com/reference/migration/v0-17/#a-failing-handler-method-no-longer-stops-its-siblings) (#1406)
-- [Sibling handler classes are independent in failure under synchronous dispatch](https://docs.proteanhq.com/reference/migration/v0-17/#sibling-handler-classes-are-independent-in-failure-under-synchronous-dispatch) (#1411)
+- [A failing handler method no longer stops its siblings](https://docs.proteanhq.com/guides/migration/v0-17/#a-failing-handler-method-no-longer-stops-its-siblings) (#1406)
+- [Sibling handler classes are independent in failure under synchronous dispatch](https://docs.proteanhq.com/guides/migration/v0-17/#sibling-handler-classes-are-independent-in-failure-under-synchronous-dispatch) (#1411)
 
 <p class="pt-changelog-group">Added</p>
 
@@ -476,25 +476,25 @@ Read the [0.17 migration guide](https://docs.proteanhq.com/reference/migration/v
 
 <p class="pt-changelog-group">Upgrade Notes</p>
 
-Read the [0.17 migration guide](https://docs.proteanhq.com/reference/migration/v0-17/) before you upgrade. These changes can need action:
+Read the [0.17 migration guide](https://docs.proteanhq.com/guides/migration/v0-17/) before you upgrade. These changes can need action:
 
 <details markdown="1">
 <summary>14 breaking changes</summary>
 
-- [The Unit of Work is a real transaction](https://docs.proteanhq.com/reference/migration/v0-17/#the-unit-of-work-is-a-real-transaction) (#1256)
-- [`event_sourced` replaces `is_event_sourced`](https://docs.proteanhq.com/reference/migration/v0-17/#event_sourced-replaces-is_event_sourced) (#1107)
-- [`is_fact_event` is now framework-internal](https://docs.proteanhq.com/reference/migration/v0-17/#is_fact_event-is-now-framework-internal) (#1107)
-- [Email subsystem deprecation](https://docs.proteanhq.com/reference/migration/v0-17/#email-subsystem-deprecation) (#1115)
-- [`identity_type = "uuid"` yields a string](https://docs.proteanhq.com/reference/migration/v0-17/#identity_type-uuid-yields-a-string) (#1235)
-- [Data that used to fit may now be rejected](https://docs.proteanhq.com/reference/migration/v0-17/#data-that-used-to-fit-may-now-be-rejected) (#1253)
-- [Streams are trimmed by default, and trimming can drop unread messages](https://docs.proteanhq.com/reference/migration/v0-17/#streams-are-trimmed-by-default-and-trimming-can-drop-unread-messages) (#1301)
-- [`/readyz` reports an object where it reported a number](https://docs.proteanhq.com/reference/migration/v0-17/#readyz-reports-an-object-where-it-reported-a-number) (#832, #1288)
-- [`update()` now goes through the same path as `save()`](https://docs.proteanhq.com/reference/migration/v0-17/#update-now-goes-through-the-same-path-as-save) (#1255)
-- [Config that was silently ignored now stops start-up](https://docs.proteanhq.com/reference/migration/v0-17/#config-that-was-silently-ignored-now-stops-start-up) (#1299)
-- [`protean check` reports more, so CI may go red](https://docs.proteanhq.com/reference/migration/v0-17/#protean-check-reports-more-so-ci-may-go-red) (#956)
-- [`cache.get_ttl()` returns seconds on Redis, not milliseconds](https://docs.proteanhq.com/reference/migration/v0-17/#cacheget_ttl-returns-seconds-on-redis-not-milliseconds) (#1307)
-- [Application services accept constructor arguments](https://docs.proteanhq.com/reference/migration/v0-17/#application-services-accept-constructor-arguments) (#1293)
-- [Smaller changes worth knowing](https://docs.proteanhq.com/reference/migration/v0-17/#smaller-changes-worth-knowing) (#1089, #1104, #1159)
+- [The Unit of Work is a real transaction](https://docs.proteanhq.com/guides/migration/v0-17/#the-unit-of-work-is-a-real-transaction) (#1256)
+- [`event_sourced` replaces `is_event_sourced`](https://docs.proteanhq.com/guides/migration/v0-17/#event_sourced-replaces-is_event_sourced) (#1107)
+- [`is_fact_event` is now framework-internal](https://docs.proteanhq.com/guides/migration/v0-17/#is_fact_event-is-now-framework-internal) (#1107)
+- [Email subsystem deprecation](https://docs.proteanhq.com/guides/migration/v0-17/#email-subsystem-deprecation) (#1115)
+- [`identity_type = "uuid"` yields a string](https://docs.proteanhq.com/guides/migration/v0-17/#identity_type-uuid-yields-a-string) (#1235)
+- [Data that used to fit may now be rejected](https://docs.proteanhq.com/guides/migration/v0-17/#data-that-used-to-fit-may-now-be-rejected) (#1253)
+- [Streams are trimmed by default, and trimming can drop unread messages](https://docs.proteanhq.com/guides/migration/v0-17/#streams-are-trimmed-by-default-and-trimming-can-drop-unread-messages) (#1301)
+- [`/readyz` reports an object where it reported a number](https://docs.proteanhq.com/guides/migration/v0-17/#readyz-reports-an-object-where-it-reported-a-number) (#832, #1288)
+- [`update()` now goes through the same path as `save()`](https://docs.proteanhq.com/guides/migration/v0-17/#update-now-goes-through-the-same-path-as-save) (#1255)
+- [Config that was silently ignored now stops start-up](https://docs.proteanhq.com/guides/migration/v0-17/#config-that-was-silently-ignored-now-stops-start-up) (#1299)
+- [`protean check` reports more, so CI may go red](https://docs.proteanhq.com/guides/migration/v0-17/#protean-check-reports-more-so-ci-may-go-red) (#956)
+- [`cache.get_ttl()` returns seconds on Redis, not milliseconds](https://docs.proteanhq.com/guides/migration/v0-17/#cacheget_ttl-returns-seconds-on-redis-not-milliseconds) (#1307)
+- [Application services accept constructor arguments](https://docs.proteanhq.com/guides/migration/v0-17/#application-services-accept-constructor-arguments) (#1293)
+- [Smaller changes worth knowing](https://docs.proteanhq.com/guides/migration/v0-17/#smaller-changes-worth-knowing) (#1089, #1104, #1159)
 
 </details>
 
@@ -674,9 +674,9 @@ Read the [0.17 migration guide](https://docs.proteanhq.com/reference/migration/v
 
 <p class="pt-changelog-group">Upgrade Notes</p>
 
-Read the [0.16 migration guide](https://docs.proteanhq.com/reference/migration/v0-16/) before you upgrade. This change can need action:
+Read the [0.16 migration guide](https://docs.proteanhq.com/guides/migration/v0-16/) before you upgrade. This change can need action:
 
-- [Outbox `target_broker` becomes NOT NULL](https://docs.proteanhq.com/reference/migration/v0-16/#outbox-target_broker-becomes-not-null) (#1041)
+- [Outbox `target_broker` becomes NOT NULL](https://docs.proteanhq.com/guides/migration/v0-16/#outbox-target_broker-becomes-not-null) (#1041)
 
 <p class="pt-changelog-group">Fixed</p>
 
@@ -710,9 +710,9 @@ Read the [0.16 migration guide](https://docs.proteanhq.com/reference/migration/v
 
 <p class="pt-changelog-group">Upgrade Notes</p>
 
-Read the [0.16 migration guide](https://docs.proteanhq.com/reference/migration/v0-16/) before you upgrade. This change can need action:
+Read the [0.16 migration guide](https://docs.proteanhq.com/guides/migration/v0-16/) before you upgrade. This change can need action:
 
-- [Outbox unique index becomes composite](https://docs.proteanhq.com/reference/migration/v0-16/#outbox-unique-index-becomes-composite) (#1009)
+- [Outbox unique index becomes composite](https://docs.proteanhq.com/guides/migration/v0-16/#outbox-unique-index-becomes-composite) (#1009)
 
 <p class="pt-changelog-group">Added</p>
 
@@ -745,14 +745,14 @@ Read the [0.16 migration guide](https://docs.proteanhq.com/reference/migration/v
 
 <p class="pt-changelog-group">Upgrade Notes</p>
 
-Read the [0.16 migration guide](https://docs.proteanhq.com/reference/migration/v0-16/) before you upgrade. These changes can need action:
+Read the [0.16 migration guide](https://docs.proteanhq.com/guides/migration/v0-16/) before you upgrade. These changes can need action:
 
-- [Outbox column bounds](https://docs.proteanhq.com/reference/migration/v0-16/#outbox-column-bounds)
-- [Elasticsearch 8.x client](https://docs.proteanhq.com/reference/migration/v0-16/#elasticsearch-8x-client)
-- [Connection pool defaults](https://docs.proteanhq.com/reference/migration/v0-16/#connection-pool-defaults)
-- [Health-check port](https://docs.proteanhq.com/reference/migration/v0-16/#health-check-port)
-- [Observatory binds localhost](https://docs.proteanhq.com/reference/migration/v0-16/#observatory-binds-localhost)
-- [Deprecations](https://docs.proteanhq.com/reference/migration/v0-16/#deprecations)
+- [Outbox column bounds](https://docs.proteanhq.com/guides/migration/v0-16/#outbox-column-bounds)
+- [Elasticsearch 8.x client](https://docs.proteanhq.com/guides/migration/v0-16/#elasticsearch-8x-client)
+- [Connection pool defaults](https://docs.proteanhq.com/guides/migration/v0-16/#connection-pool-defaults)
+- [Health-check port](https://docs.proteanhq.com/guides/migration/v0-16/#health-check-port)
+- [Observatory binds localhost](https://docs.proteanhq.com/guides/migration/v0-16/#observatory-binds-localhost)
+- [Deprecations](https://docs.proteanhq.com/guides/migration/v0-16/#deprecations)
 
 <p class="pt-changelog-group">Added</p>
 
@@ -872,20 +872,20 @@ Read the [0.16 migration guide](https://docs.proteanhq.com/reference/migration/v
 
 <p class="pt-changelog-group">Upgrade Notes</p>
 
-Read the [0.15 migration guide](https://docs.proteanhq.com/reference/migration/v0-15/) before you upgrade. These changes can need action:
+Read the [0.15 migration guide](https://docs.proteanhq.com/guides/migration/v0-15/) before you upgrade. These changes can need action:
 
-- [Install Pydantic v2](https://docs.proteanhq.com/reference/migration/v0-15/#1-install-pydantic-v2)
-- [Wrap value object lists in a `ValueObject` descriptor](https://docs.proteanhq.com/reference/migration/v0-15/#2-wrap-vo-lists-in-a-valueobject-descriptor)
-- [Remove extra keyword arguments from value object constructors](https://docs.proteanhq.com/reference/migration/v0-15/#3-remove-extra-kwargs-from-value-object-constructors)
-- [Replace `domain.publish` with broker access](https://docs.proteanhq.com/reference/migration/v0-15/#4-replace-domainpublish-with-broker-access)
-- [Update `Message` imports and method names](https://docs.proteanhq.com/reference/migration/v0-15/#5-update-message-class-imports-and-method-names)
-- [Update message metadata access](https://docs.proteanhq.com/reference/migration/v0-15/#6-update-message-metadata-access)
-- [Add `@apply` handlers for every event-sourced event](https://docs.proteanhq.com/reference/migration/v0-15/#7-add-apply-handlers-for-every-event-sourced-event)
-- [Handle `from __future__ import annotations`](https://docs.proteanhq.com/reference/migration/v0-15/#8-handle-from-__future__-import-annotations)
-- [`to_dict()` replaces `model_dump()`](https://docs.proteanhq.com/reference/migration/v0-15/#to_dict-vs-model_dump)
-- [Invariants skip when field validation fails](https://docs.proteanhq.com/reference/migration/v0-15/#invariants-skip-when-field-validation-fails)
-- [`HasMany` `add_` and `remove_` trigger pre-invariants](https://docs.proteanhq.com/reference/migration/v0-15/#hasmany-add_remove_-trigger-pre-invariants)
-- [Elasticsearch needs explicit field mappings and a re-index](https://docs.proteanhq.com/reference/migration/v0-15/#elasticsearch-explicit-field-mappings-and-re-indexing)
+- [Install Pydantic v2](https://docs.proteanhq.com/guides/migration/v0-15/#1-install-pydantic-v2)
+- [Wrap value object lists in a `ValueObject` descriptor](https://docs.proteanhq.com/guides/migration/v0-15/#2-wrap-vo-lists-in-a-valueobject-descriptor)
+- [Remove extra keyword arguments from value object constructors](https://docs.proteanhq.com/guides/migration/v0-15/#3-remove-extra-kwargs-from-value-object-constructors)
+- [Replace `domain.publish` with broker access](https://docs.proteanhq.com/guides/migration/v0-15/#4-replace-domainpublish-with-broker-access)
+- [Update `Message` imports and method names](https://docs.proteanhq.com/guides/migration/v0-15/#5-update-message-class-imports-and-method-names)
+- [Update message metadata access](https://docs.proteanhq.com/guides/migration/v0-15/#6-update-message-metadata-access)
+- [Add `@apply` handlers for every event-sourced event](https://docs.proteanhq.com/guides/migration/v0-15/#7-add-apply-handlers-for-every-event-sourced-event)
+- [Handle `from __future__ import annotations`](https://docs.proteanhq.com/guides/migration/v0-15/#8-handle-from-__future__-import-annotations)
+- [`to_dict()` replaces `model_dump()`](https://docs.proteanhq.com/guides/migration/v0-15/#to_dict-vs-model_dump)
+- [Invariants skip when field validation fails](https://docs.proteanhq.com/guides/migration/v0-15/#invariants-skip-when-field-validation-fails)
+- [`HasMany` `add_` and `remove_` trigger pre-invariants](https://docs.proteanhq.com/guides/migration/v0-15/#hasmany-add_remove_-trigger-pre-invariants)
+- [Elasticsearch needs explicit field mappings and a re-index](https://docs.proteanhq.com/guides/migration/v0-15/#elasticsearch-explicit-field-mappings-and-re-indexing)
 
 <p class="pt-changelog-group">Added</p>
 

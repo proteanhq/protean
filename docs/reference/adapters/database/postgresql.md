@@ -119,7 +119,7 @@ comparisons, whatever the session time zone. Protean reads a naive value as
 UTC. A load returns a UTC-aware `datetime`. A row written before 0.19 from an
 aware value, in a session outside UTC, holds that zone's local time. A row
 written from a naive value holds that value unchanged.
-[`datetime` fields hold UTC-aware values](../../migration/v0-19.md#datetime-fields-hold-utc-aware-values)
+[`datetime` fields hold UTC-aware values](../../../guides/migration/v0-19.md#datetime-fields-hold-utc-aware-values)
 shows how to convert the affected rows.
 
 ## Indexes

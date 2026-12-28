@@ -61,13 +61,14 @@ PYTHONPATH = (REPO_ROOT / "docs_src" / "guides" / "getting-started" / "tutorial"
 
 # Folders under docs/ whose pages are not run: the decision records keep their
 # code as it was when the decision was made, and the API pages are generated.
-EXCLUDED = frozenset({"adr", "api"})
+EXCLUDED = ("adr", "reference/api")
 
 expand = include_expander(SNIPPET_BASES)
 
 
 def in_scope(path: Path) -> bool:
-    return path.relative_to(DOCS).parts[0] not in EXCLUDED
+    page = path.relative_to(DOCS)
+    return not any(page.is_relative_to(folder) for folder in EXCLUDED)
 
 
 def discover_pages(docs: Path = DOCS) -> list[Path]:

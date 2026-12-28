@@ -41,7 +41,7 @@ class Attachment(Aggregate):
     content: bytes
 
 
-# The statements in docs/reference/migration/v0-19.md.
+# The statements in docs/guides/migration/v0-19.md.
 POSTGRESQL_RESTORE = r"""
 UPDATE attachment
 SET content = convert_from(content::bytea, 'UTF8')

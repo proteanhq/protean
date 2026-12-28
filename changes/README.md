@@ -28,7 +28,7 @@ assembles the release: one sentence of 75 to 300 characters, a scope tag such as
 command and flag names kept, and the mechanism cut. Writing the fragment that
 way already saves the rewrite. The style, the scope tags and the release-time
 rules are set out in
-[Writing the Changelog](https://docs.proteanhq.com/community/contributing/changelog/),
+[Writing the Changelog](https://docs.proteanhq.com/project/contributing/changelog/),
 and 0.18.0 in `CHANGELOG.md` is the worked example.
 
 ## Breaking changes
@@ -40,7 +40,7 @@ the migration row or section for that break:
 **Breaking.** `checks.subscriptions` in the `/readyz` response is now an object
 instead of an integer. Anything parsing it as a number needs updating.
 
-**Migration:** [/readyz reports an object](https://docs.proteanhq.com/reference/migration/v0-17/#readyz-reports-an-object-where-it-reported-a-number)
+**Migration:** [/readyz reports an object](https://docs.proteanhq.com/guides/migration/v0-17/#readyz-reports-an-object-where-it-reported-a-number)
 ```
 
 `tests/test_changelog_fragments.py` enforces both halves: a declared break needs

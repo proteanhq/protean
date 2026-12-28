@@ -271,7 +271,7 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
   `auto_now_add`, and cover `increment`, `identity_strategy`, `identity_type` and
   `identity_function` on `Auto`.
 - A `Decimal` call sets only one of `precision` and `scale`. Protean 0.19
-  [needs both or neither](../migration/v0-19.md#a-decimal-field-declares-precision-and-scale-together).
+  [needs both or neither](../../guides/migration/v0-19.md#a-decimal-field-declares-precision-and-scale-together).
   Add the missing one, then run the command again.
 - The `required` value is not one of the constants `True`, `False` and `None`.
   This rule does not cover `HasMany` or `HasOne`, because the pass ignores their
@@ -1024,7 +1024,7 @@ the value object. The generated class filled the field itself.
 
 After the rewrite, a change to the entity's fields needs the same change in the written
 class. The `protean check` rule
-[`VALUE_OBJECT_ENTITY_MISMATCH`](../../concepts/protean-check/rules/value-object-entity-mismatch.md)
+[`VALUE_OBJECT_ENTITY_MISMATCH`](../check-rules/value-object-entity-mismatch.md)
 compares the two where a method of a registered element calls `from_value_object()`. For an
 entity with a `HasMany` or `HasOne` field, the rule reports that field right after the
 rewrite, because the entity holds child entities and the written class holds value objects.
@@ -1264,7 +1264,7 @@ decorator. The command does not report a method nested in
 another statement of the class body, such as an `if` or `try` block. It does not
 report a call such as `total = computed_field(property(...))` either. Python
 raises `IncorrectUsageError` when it creates a class with one of these forms. See
-[Replace `@computed_field` with `@computed`](../migration/v0-19.md#replace-computed_field-with-computed).
+[Replace `@computed_field` with `@computed`](../../guides/migration/v0-19.md#replace-computed_field-with-computed).
 
 ## Database models
 
@@ -1536,7 +1536,7 @@ as it was:
   rename.
 - A class that lists the 0.18 base class for database adapters as a base and sets no
   `database_model_class`. See
-  [A database class names its model class](../migration/v0-19.md#a-database-class-names-its-model-class).
+  [A database class names its model class](../../guides/migration/v0-19.md#a-database-class-names-its-model-class).
 
 The command does not list a rename on a model with `abstract=True`.
 
@@ -1716,15 +1716,15 @@ writes it. The command can still rewrite the declaration of an old field that
 
 | Code | What it reports | Fix | Migration guide |
 |------|-----------------|-----|-----------------|
-| `INCREMENT_REMOVED` | An `Auto(increment=True)` call, or a quoted annotation that is this call. A call passed to another field function is left out. | Write `field(default_factory=..., unique=True)` with a function that returns the next number. For an identifier, write `field(identifier=True, default_factory=...)`. Leave out `unique=True` on a value object, an event-sourced aggregate and its entities. The guide says which existing tables need a step. | [`Auto(increment=True)` is removed](../migration/v0-19.md#autoincrementtrue-is-removed) |
-| `IDENTIFIER_NEEDS_MAX_LENGTH` | A [`str` identifier with no length](#identifiers-that-need-a-length) | Choose the length and write the call that the finding names, such as `field(identifier=True, max_length=...)`. | [A key `str` field needs a `max_length`](../migration/v0-19.md#a-key-str-field-needs-a-max_length) |
-| `DEFAULTS_HOOK_REMOVED` | A `defaults` method on an aggregate, an entity, a value object or a projection | Write a class method that computes the value and passes it to the constructor. | [`defaults` removed](../migration/v0-19.md#defaults-removed) |
-| `POSITIONAL_CONSTRUCTION` | A positional argument to an aggregate, an entity, a value object, a command, an event, a query, a projection or a process manager, as in `Order({"name": "x"})`, `Order(data)` or `Order(*args)` | Pass keyword arguments, as in `Order(name="x")` or `Order(**data)`. | [Construction takes keyword arguments only](../migration/v0-19.md#construction-takes-keyword-arguments-only) |
-| `FLATTENED_VALUE_OBJECT_NAME` | A keyword or an attribute that names a value object's field on its owner, as in `Order(shipping_address_city="Pune")` or `order.shipping_address_city` | Pass `shipping_address=Address(...)`, and read `order.shipping_address.city`. | [A value object field takes only a value object](../migration/v0-19.md#a-value-object-field-takes-only-a-value-object) |
-| `DICT_FOR_OBJECT` | A dictionary, or a list of dictionaries, for a field that holds one value object, one child entity or a list of child entities, as in `Order(items=[{"sku": "S1"}])` | Build the object, as in `Order(items=[OrderItem(sku="S1")])`. | [A constructor refuses a dict where an object is expected](../migration/v0-19.md#a-constructor-refuses-a-dict-where-an-object-is-expected) |
-| `STORED_NAME_QUERY_KEY` | A query key that is a [flattened name or a `referenced_as` name that the query rules read](#which-names-the-rules-read), as in `filter(shipping_address_city="Pune")` | Query by the domain name, as in `filter(shipping_address__city="Pune")`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
-| `ASSOCIATION_NAME_QUERY_KEY` | A query key that names a `Reference` field, as in `filter(order=order)` | Query by the link, as in `filter(order_id=order.id)`. | [Queries and indexes take domain names](../migration/v0-19.md#queries-and-indexes-take-domain-names) |
-| `EVENT_SOURCED_FIELD_NOT_APPLIED` | A declared field of an event-sourced aggregate that holds `None` during replay and refuses `None`, such as `owner: str` or a child entity `head: OrderItem`, when no `@apply` method assigns it | Carry the field on the creation event, and assign it in the `@apply` method of that event. | [Carry the field on the creation event](../migration/v0-19.md#carry-the-field-on-the-creation-event) |
+| `INCREMENT_REMOVED` | An `Auto(increment=True)` call, or a quoted annotation that is this call. A call passed to another field function is left out. | Write `field(default_factory=..., unique=True)` with a function that returns the next number. For an identifier, write `field(identifier=True, default_factory=...)`. Leave out `unique=True` on a value object, an event-sourced aggregate and its entities. The guide says which existing tables need a step. | [`Auto(increment=True)` is removed](../../guides/migration/v0-19.md#autoincrementtrue-is-removed) |
+| `IDENTIFIER_NEEDS_MAX_LENGTH` | A [`str` identifier with no length](#identifiers-that-need-a-length) | Choose the length and write the call that the finding names, such as `field(identifier=True, max_length=...)`. | [A key `str` field needs a `max_length`](../../guides/migration/v0-19.md#a-key-str-field-needs-a-max_length) |
+| `DEFAULTS_HOOK_REMOVED` | A `defaults` method on an aggregate, an entity, a value object or a projection | Write a class method that computes the value and passes it to the constructor. | [`defaults` removed](../../guides/migration/v0-19.md#defaults-removed) |
+| `POSITIONAL_CONSTRUCTION` | A positional argument to an aggregate, an entity, a value object, a command, an event, a query, a projection or a process manager, as in `Order({"name": "x"})`, `Order(data)` or `Order(*args)` | Pass keyword arguments, as in `Order(name="x")` or `Order(**data)`. | [Construction takes keyword arguments only](../../guides/migration/v0-19.md#construction-takes-keyword-arguments-only) |
+| `FLATTENED_VALUE_OBJECT_NAME` | A keyword or an attribute that names a value object's field on its owner, as in `Order(shipping_address_city="Pune")` or `order.shipping_address_city` | Pass `shipping_address=Address(...)`, and read `order.shipping_address.city`. | [A value object field takes only a value object](../../guides/migration/v0-19.md#a-value-object-field-takes-only-a-value-object) |
+| `DICT_FOR_OBJECT` | A dictionary, or a list of dictionaries, for a field that holds one value object, one child entity or a list of child entities, as in `Order(items=[{"sku": "S1"}])` | Build the object, as in `Order(items=[OrderItem(sku="S1")])`. | [A constructor refuses a dict where an object is expected](../../guides/migration/v0-19.md#a-constructor-refuses-a-dict-where-an-object-is-expected) |
+| `STORED_NAME_QUERY_KEY` | A query key that is a [flattened name or a `referenced_as` name that the query rules read](#which-names-the-rules-read), as in `filter(shipping_address_city="Pune")` | Query by the domain name, as in `filter(shipping_address__city="Pune")`. | [Queries and indexes take domain names](../../guides/migration/v0-19.md#queries-and-indexes-take-domain-names) |
+| `ASSOCIATION_NAME_QUERY_KEY` | A query key that names a `Reference` field, as in `filter(order=order)` | Query by the link, as in `filter(order_id=order.id)`. | [Queries and indexes take domain names](../../guides/migration/v0-19.md#queries-and-indexes-take-domain-names) |
+| `EVENT_SOURCED_FIELD_NOT_APPLIED` | A declared field of an event-sourced aggregate that holds `None` during replay and refuses `None`, such as `owner: str` or a child entity `head: OrderItem`, when no `@apply` method assigns it | Carry the field on the creation event, and assign it in the `@apply` method of that event. | [Carry the field on the creation event](../../guides/migration/v0-19.md#carry-the-field-on-the-creation-event) |
 
 `EVENT_SOURCED_FIELD_NOT_APPLIED` covers a required field, an identifier, an `auto`
 field, and a field with a factory other than `list`, `set` or `dict`. It also covers an
@@ -2024,7 +2024,7 @@ the SQL in the migration guide.
 | `NESTED_UNIT_OF_WORK` | warning | Source | A `with UnitOfWork()` block opened inside another. After ADR-0027 a nested block of the same domain joins the outer transaction with no savepoints, so a nested rollback rolls back the whole transaction. A nested block of another domain raises `TransactionError` from 0.19. |
 | `UNIT_OF_WORK_NESTING_REVIEW` | info | Source | No lexical nesting found, but nesting through a call cannot be seen statically. Reports how many blocks are worth walking. |
 | `IO_INSIDE_UNIT_OF_WORK` | warning | Source | An HTTP call, broker publish or email send inside a `with UnitOfWork()` block, which now holds database locks for the length of the call. |
-| `TEXT_ID_NEEDS_CONVERSION` | warning | Schema | A live `outbox` or `processed_message` table whose `id` column cannot hold a 36-character string, which 0.19 writes there. See [the conversion statements](../migration/v0-19.md#convert-the-id-columns). |
+| `TEXT_ID_NEEDS_CONVERSION` | warning | Schema | A live `outbox` or `processed_message` table whose `id` column cannot hold a 36-character string, which 0.19 writes there. See [the conversion statements](../../guides/migration/v0-19.md#convert-the-id-columns). |
 | `OUTBOX_TARGET_BROKER_NULLABLE` | warning | Schema | A live `outbox` table outside SQLite whose `target_broker` still allows NULL. Emits the backfill plus the `SET NOT NULL` for your dialect. Shipped in 0.16.2; reaches `main` in 0.17. |
 | `OUTBOX_UNIQUE_INDEX_LEGACY` | warning | Schema | A live `outbox` table still carrying the `message_id`-only unique index. Emits the swap to the composite `(message_id, target_broker)` index that the dual-write idempotency guard depends on. |
 | `CHECK_FAILED` | warning | — | A check could not complete (e.g. the database was unreachable); the report may be incomplete for that area. |
@@ -2085,7 +2085,7 @@ Review the output, confirm no existing value exceeds the new bounds, then run it
 Protean never applies the migration for you: schema changes are an
 adapter/operator concern (see [ADR-0004](../../adr/0004-release-workflow-and-breaking-change-policy.md)).
 
-See the [v0.16 migration guide](../migration/v0-16.md) for the full upgrade notes.
+See the [v0.16 migration guide](../../guides/migration/v0-16.md) for the full upgrade notes.
 
 ## Opportunities: what you hand-roll that the framework now ships
 
@@ -2136,7 +2136,7 @@ release tag: `0.16`, `0.16.3`, `0.16.0rc1`, `0.16.0.dev1`. Anything else exits
 | `OPPORTUNITY_QUERY_API` | info | Query API (0.16.0) | Raw `sqlalchemy.text(...)` SQL sites. The query API (`Q(field__isnull=)`, `F()`, `QuerySet.count()`, `.only()`, `.all(with_total=False)`, dispatched through `@domain.query_handler` and `domain.dispatch()`) covers most of what raw SQL is reached for. The `text` name is import-gated to `sqlalchemy`, so an unrelated `text(` call is not flagged. |
 | `OPPORTUNITY_DOMAIN_CONTEXT_MIDDLEWARE` | info | `DomainContextMiddleware` (0.15.0) | A custom ASGI middleware: a `BaseHTTPMiddleware` subclass, a class with `async def dispatch(self, request, call_next)`, or an `app.add_middleware(...)` of a class the framework does not ship. `DomainContextMiddleware` wires domain context plus correlation-id propagation, and registering it (or a standard Starlette/FastAPI middleware like `CORSMiddleware` or `GZipMiddleware`) is not flagged. |
 | `OPPORTUNITY_OUTBOX` | info | Outbox (0.14.0) | A status/state field whose choices cycle through queue states (pending / processing / done / failed). That is usually a hand-rolled work queue the outbox (retry, backoff, DLQ) now covers. The match needs a queue-like choice set, so a plain `status` with business choices does not fire. |
-| `SANITIZE_DEFAULT_CHANGED` | info | Sanitize default flip (0.18.0) | A `String`/`Text` field that leaves `sanitize` unset, either by not passing it or by passing `None`, and therefore relied on the pre-0.18 default of `sanitize=True`. Every site is listed by `module:line` so the finding works as a migration checklist. Not flagged: a field that declares `sanitize` by keyword or positionally (`Text(True)`), a field with a real `choices=` value (never sanitized), a container content spec (`List(String(...))`, never sanitized), a `String`/`Text` that is not Protean's, and a field whose arguments hide behind a splat (`String(**opts)`). The whole finding is suppressed when the domain sets `[field_defaults] sanitize = true`, which opts every unset field back into the old behaviour. See [the migration guide](../migration/v0-18.md#string-and-text-no-longer-sanitize-by-default). |
+| `SANITIZE_DEFAULT_CHANGED` | info | Sanitize default flip (0.18.0) | A `String`/`Text` field that leaves `sanitize` unset, either by not passing it or by passing `None`, and therefore relied on the pre-0.18 default of `sanitize=True`. Every site is listed by `module:line` so the finding works as a migration checklist. Not flagged: a field that declares `sanitize` by keyword or positionally (`Text(True)`), a field with a real `choices=` value (never sanitized), a container content spec (`List(String(...))`, never sanitized), a `String`/`Text` that is not Protean's, and a field whose arguments hide behind a splat (`String(**opts)`). The whole finding is suppressed when the domain sets `[field_defaults] sanitize = true`, which opts every unset field back into the old behaviour. See [the migration guide](../../guides/migration/v0-18.md#string-and-text-no-longer-sanitize-by-default). |
 | `CHECK_FAILED` | warning | n/a | A detector could not complete; the report may be incomplete for that area. |
 
 ### Where the line is
@@ -2157,6 +2157,6 @@ not deterministic.
     both read your source rather than your config. A domain that exited `0` on
     0.16 can exit non-zero on 0.17 with nothing changed. On 0.17 and 0.18 a
     warning exits `2`. From 0.19 a warning exits `1` and a failed run exits
-    `2`. See [`upgrade --check` exits 1 for warnings and 2 for errors](../migration/v0-19.md#upgrade-check-exits-1-for-warnings-and-2-for-errors).
-    See [the 0.17 migration guide](../migration/v0-17.md#the-unit-of-work-is-a-real-transaction)
+    `2`. See [`upgrade --check` exits 1 for warnings and 2 for errors](../../guides/migration/v0-19.md#upgrade-check-exits-1-for-warnings-and-2-for-errors).
+    See [the 0.17 migration guide](../../guides/migration/v0-17.md#the-unit-of-work-is-a-real-transaction)
     for what the two findings mean.
