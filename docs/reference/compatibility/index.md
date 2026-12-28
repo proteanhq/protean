@@ -81,9 +81,9 @@ under a path such as `items.quantity`. A required field added to `Item` is a
 breaking `required_field_added` for `items.<field>` on the fact event, and one on
 the `Item` entity.
 
-The built value object does not copy `renamed_from`, `deprecated`, field checks or
-validators. So a field renamed on the entity with `renamed_from` is a removed field
-and an added field there, and the removal is breaking.
+The built value object keeps `renamed_from` and `deprecated` only on the entity's
+`ValueObject` fields. Any other field renamed on the entity with `renamed_from` is a
+removed field and an added field there, and the removal is breaking.
 
 The report compares these fields only when both IRs record them. An IR from
 Protean 0.18 does not.
@@ -507,9 +507,10 @@ exceptions:
   only events published on both sides, so a field break in that diff is in the
   report alone.
 - A field inside a value object the event holds: the report flags it on the
-  value object, or on the event for a
-  [value object built from an entity](#value-objects-built-from-an-entity). The
-  contract check compares only the event's own fields.
+  value object. For a
+  [value object built from an entity](#value-objects-built-from-an-entity) that
+  the domain does not register, the report flags it on the event. The contract
+  check compares only the event's own fields.
 - `exclude` in `.protean/config.toml` filters the compatibility report only. A
   contract break on an excluded published event still counts as breaking.
   `protean ir diff` and the `protean-check-compat` hook still print it.

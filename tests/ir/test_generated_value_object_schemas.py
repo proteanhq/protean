@@ -854,6 +854,40 @@ class TestCompatibility:
         _, breaking, _ = _changes(older, _placed_ir(quantity=String()))
         assert breaking == [("field_type_changed", "item.quantity")]
 
+    def test_a_stricter_min_length_breaks_the_event(self):
+        older = _placed_ir(sku=String(required=True, min_length=2))
+        newer = _placed_ir(sku=String(required=True, min_length=3))
+        _, breaking, _ = _changes(older, newer)
+        assert breaking == [("field_check_tightened", "item.sku")]
+
+    def test_a_declared_rename_of_a_value_object_field_is_safe(self):
+        def ir(**attrs: Any) -> dict[str, Any]:
+            placed = type(
+                "OrderPlaced",
+                (Event,),
+                {
+                    "__module__": __name__,
+                    "item": ValueObjectFromEntity(_entity("Item", **attrs)),
+                },
+            )
+            return _domain({"name": String()}, money, placed).to_ir()
+
+        money = _money()
+        older = ir(cost=ValueObjectField(money))
+        newer = ir(price=ValueObjectField(money, renamed_from="cost"))
+        report, breaking, safe = _changes(older, newer)
+        assert breaking == []
+        assert [change_type for change_type, _ in safe] == ["field_renamed"]
+        assert "'item.cost' renamed to 'item.price'" in safe[0][1]
+        assert report.avro_verdict == "FULL"
+
+    def test_a_declared_rename_of_a_plain_field_is_a_removal(self):
+        older = _placed_ir(qty=Integer())
+        newer = _placed_ir(quantity=Integer(renamed_from="qty"))
+        _, breaking, safe = _changes(older, newer)
+        assert breaking == [("field_removed", "item.qty")]
+        assert [change_type for change_type, _ in safe] == ["optional_field_added"]
+
     def test_a_grandchild_is_compared(self):
         def ir(**attrs: Any) -> dict[str, Any]:
             part = _entity("Part", **attrs)

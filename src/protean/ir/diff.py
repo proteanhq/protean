@@ -2807,8 +2807,16 @@ def _held_fields(
     return elements.get(holder.get("target", ""), {}).get("fields")
 
 
-def _under_path(path: str, fields: Mapping[str, Any]) -> dict[str, Any]:
-    return {f"{path}.{name}": entry for name, entry in fields.items()}
+def _under_path(
+    path: str, fields: Mapping[str, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """Return *fields* with *path* before each name, the names in ``renamed_from`` included."""
+    placed = {}
+    for name, entry in fields.items():
+        old_names = [f"{path}.{old}" for old in entry.get("renamed_from") or []]
+        renamed = {**entry, "renamed_from": old_names} if old_names else entry
+        placed[f"{path}.{name}"] = renamed
+    return placed
 
 
 # A projection is left out because it is rebuilt from events.

@@ -114,11 +114,11 @@ def _file_references(
     flat: dict[str, dict[str, Any]],
     import_paths: dict[str, str],
 ) -> set[str]:
-    """Return the elements with a file that the file of ``fqn`` refers to.
+    """Return the elements whose own files the file of ``fqn`` refers to.
 
-    A target without a file is defined inside the referencing file, so its own
-    references count as the referencing file's. The same holds for a target
-    whose fields one of the field entries carries.
+    The result leaves out each target that the file defines itself: one without a
+    file, and one whose fields a field entry carries. The references of such a
+    target count as the file's own.
     """
     fields = flat.get(fqn, {}).get("fields", {})
     targets: set[str] = set()
