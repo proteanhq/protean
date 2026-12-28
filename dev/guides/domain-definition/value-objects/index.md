@@ -618,6 +618,52 @@ class PlaceOrderHandler(CommandHandler, part_of=Order):
 
 `from_value_object()` drops each `None` in an identifier, unique or `timestamp()` field of the value object and of its nested children. Protean then generates each identifier that has a default, such as the added `id`, fills the times and constructs the entity. An identifier with no default, such as `String(identifier=True)`, raises `ValidationError` when the value object holds `None` for it. An entity of an event-sourced aggregate, and each child in it, takes no time from the value object. An event sets those times. This is the inverse of `value_object_from_entity()`.
 
+### Payload written by hand
+
+You can also write the payload class yourself. Declare each entity field that the command carries, with the entity's type and limits:
+
+```
+# fragment
+class Order(Aggregate):
+    customer_id: str
+    items: list["OrderItem"]
+
+
+class OrderItem(Entity, part_of=Order):
+    product_name: str = field(max_length=100)
+    quantity: int = field(min_value=1)
+    gift_note: str | None = None
+
+
+class OrderItemPayload(ValueObject):
+    product_name: str = field(max_length=100)
+    quantity: int = field(min_value=1)
+
+
+class PlaceOrder(Command, part_of=Order):
+    customer_id: str
+    items: list[OrderItemPayload]
+```
+
+The handler converts each payload with the same `from_value_object()` call:
+
+```
+# fragment
+class PlaceOrderHandler(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder) -> Order:
+        items = [OrderItem.from_value_object(item) for item in command.items]
+        return Order(customer_id=command.customer_id, items=items)
+```
+
+`OrderItem` has a `gift_note` field that `OrderItemPayload` does not declare. The handler runs, and every item has `gift_note` set to `None`. `protean check` reports the missing field:
+
+```
+Value object `OrderItemPayload` does not declare field `gift_note` of `OrderItem`. `ordering.PlaceOrderHandler.place, line 44` converts `OrderItemPayload` to `OrderItem`.
+```
+
+Add `gift_note: str | None = None` to `OrderItemPayload` to clear the finding. [`VALUE_OBJECT_ENTITY_MISMATCH`](https://docs.proteanhq.com/dev/concepts/protean-check/rules/value-object-entity-mismatch/index.md) lists the options the rule compares and the calls it reads.
+
 ### Fact event refactoring
 
 Protean's fact event generation internally uses `value_object_from_entity()` to convert entity associations in aggregates. If your aggregate has `fact_events=True` and contains `HasOne`/`HasMany` entity associations, the generated fact event automatically includes value object projections of those entities.

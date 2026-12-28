@@ -5216,6 +5216,11 @@ its full entry (rationale, fix, and configuration) in the
 <td>Field whose type uses a plain alias such as <code>CustomerId = str</code>. Apart from <code>dict</code> keys, the alias is built only from simple types and collections. A module in the domain's folder assigns it.</td>
 </tr>
 <tr>
+<td><a href="../../reference/fitness-functions/#value-object-entity-mismatch"><code>VALUE_OBJECT_ENTITY_MISMATCH</code></a></td>
+<td>warning</td>
+<td>Value object passed to <code>from_value_object()</code> that lacks a field of the entity or declares a different type or limit for one.</td>
+</tr>
+<tr>
 <td><a href="../../reference/fitness-functions/#aggregate-too-large"><code>AGGREGATE_TOO_LARGE</code></a></td>
 <td>info</td>
 <td>Aggregate exceeding <code>[lint].aggregate_size_limit</code> entities.</td>

@@ -2390,6 +2390,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#value-object-entity-mismatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VALUE_OBJECT_ENTITY_MISMATCH
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#aggregate-too-large" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6469,6 +6480,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#value-object-entity-mismatch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        VALUE_OBJECT_ENTITY_MISMATCH
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#aggregate-too-large" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7419,6 +7441,39 @@ a custom class. The other main forms it skips are:</p>
   scope of the module,</li>
 <li>an alias or an element whose source file cannot be read or parsed.</li>
 </ul>
+<h3 id="value-object-entity-mismatch">VALUE_OBJECT_ENTITY_MISMATCH</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Category</strong></td>
+<td><code>aggregate_design</code></td>
+</tr>
+<tr>
+<td><strong>Level</strong></td>
+<td><code>warning</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Why.</strong> <code>OrderItem.from_value_object(item)</code> passes the value object's values to
+the entity and compares no fields. When no value reaches an entity field, the
+entity takes the default or raises <code>ValidationError</code>. When the value object
+accepts a value that the entity refuses, the error shows up only when a handler
+runs.</p>
+<p><strong>Fix.</strong> Declare the field on the value object with the entity's type and
+limits, such as <code>sku: str = field(max_length=20)</code> on both. Suppress the finding
+for a <code>Reference</code>, <code>HasMany</code> or <code>HasOne</code> field, because no declaration on the
+value object clears it.</p>
+<p>The check reports one finding for each field that is missing or differs. It
+skips the <code>id</code> that Protean adds, an <code>auto()</code> field and a <code>timestamp()</code> field,
+among others.</p>
+<p>See the <a href="../../concepts/protean-check/rules/value-object-entity-mismatch/">VALUE_OBJECT_ENTITY_MISMATCH reference</a>
+for the options it compares and the calls it reads.</p>
 <h3 id="aggregate-too-large">AGGREGATE_TOO_LARGE</h3>
 <table>
 <thead>

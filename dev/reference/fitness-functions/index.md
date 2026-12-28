@@ -243,6 +243,21 @@ The check reports nothing for an alias of an Enum, a value object, an entity or 
 - a field annotated in a class that shares its name with another class in the same scope of the module,
 - an alias or an element whose source file cannot be read or parsed.
 
+### VALUE_OBJECT_ENTITY_MISMATCH
+
+|              |                    |
+| ------------ | ------------------ |
+| **Category** | `aggregate_design` |
+| **Level**    | `warning`          |
+
+**Why.** `OrderItem.from_value_object(item)` passes the value object's values to the entity and compares no fields. When no value reaches an entity field, the entity takes the default or raises `ValidationError`. When the value object accepts a value that the entity refuses, the error shows up only when a handler runs.
+
+**Fix.** Declare the field on the value object with the entity's type and limits, such as `sku: str = field(max_length=20)` on both. Suppress the finding for a `Reference`, `HasMany` or `HasOne` field, because no declaration on the value object clears it.
+
+The check reports one finding for each field that is missing or differs. It skips the `id` that Protean adds, an `auto()` field and a `timestamp()` field, among others.
+
+See the [VALUE_OBJECT_ENTITY_MISMATCH reference](https://docs.proteanhq.com/dev/concepts/protean-check/rules/value-object-entity-mismatch/index.md) for the options it compares and the calls it reads.
+
 ### AGGREGATE_TOO_LARGE
 
 |              |                    |

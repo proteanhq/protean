@@ -1686,6 +1686,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#payload-written-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Payload written by hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#fact-event-refactoring" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5020,6 +5031,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#payload-written-by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Payload written by hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#fact-event-refactoring" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5759,6 +5781,46 @@ constructs the entity. An identifier with no default, such as
 <code>None</code> for it. An entity of an event-sourced aggregate, and each child in it,
 takes no time from the value object. An event sets those times. This is the
 inverse of <code>value_object_from_entity()</code>.</p>
+<h3 id="payload-written-by-hand">Payload written by hand</h3>
+<p>You can also write the payload class yourself. Declare each entity field that
+the command carries, with the entity's type and limits:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">product_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">gift_note</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItemPayload</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
+    <span class="n">product_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItemPayload</span><span class="p">]</span>
+</code></pre></div>
+<p>The handler converts each payload with the same <code>from_value_object()</code> call:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrderHandler</span><span class="p">(</span><span class="n">CommandHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="nd">@handle</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">)</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">place</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Order</span><span class="p">:</span>
+        <span class="n">items</span> <span class="o">=</span> <span class="p">[</span><span class="n">OrderItem</span><span class="o">.</span><span class="n">from_value_object</span><span class="p">(</span><span class="n">item</span><span class="p">)</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">command</span><span class="o">.</span><span class="n">items</span><span class="p">]</span>
+        <span class="k">return</span> <span class="n">Order</span><span class="p">(</span><span class="n">customer_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span> <span class="n">items</span><span class="o">=</span><span class="n">items</span><span class="p">)</span>
+</code></pre></div>
+<p><code>OrderItem</code> has a <code>gift_note</code> field that <code>OrderItemPayload</code> does not declare. The
+handler runs, and every item has <code>gift_note</code> set to <code>None</code>. <code>protean check</code>
+reports the missing field:</p>
+<div class="highlight"><pre><span></span><code>Value object `OrderItemPayload` does not declare field `gift_note` of `OrderItem`. `ordering.PlaceOrderHandler.place, line 44` converts `OrderItemPayload` to `OrderItem`.
+</code></pre></div>
+<p>Add <code>gift_note: str | None = None</code> to <code>OrderItemPayload</code> to clear the finding.
+<a href="../../../concepts/protean-check/rules/value-object-entity-mismatch/"><code>VALUE_OBJECT_ENTITY_MISMATCH</code></a>
+lists the options the rule compares and the calls it reads.</p>
 <h3 id="fact-event-refactoring">Fact event refactoring</h3>
 <p>Protean's fact event generation internally uses <code>value_object_from_entity()</code>
 to convert entity associations in aggregates. If your aggregate has
