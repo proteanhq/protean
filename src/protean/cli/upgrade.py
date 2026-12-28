@@ -109,8 +109,10 @@ def upgrade(
     element decorator, element call such as ``domain.aggregate(Order)``,
     ``register()`` call that passes options or sits in the domain's folder,
     ``register_database_model()`` call, ``Base*`` name and supported type-named
-    field function assigned directly in a class body, and lists each form it
-    leaves unchanged. It also lists each old form that needs a fix by hand, such
+    field function assigned directly in a class body. It moves
+    ``referenced_as``, ``schema_name`` and ``Index.from_sql(...)`` from an
+    element to its database model, and writes the model when none exists. It
+    lists each form it leaves unchanged. It also lists each old form that needs a fix by hand, such
     as a positional argument to an element class. Behaviour findings report
     changes that the rewrite's exit code leaves out.
 

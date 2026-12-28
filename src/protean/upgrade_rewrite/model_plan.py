@@ -116,7 +116,7 @@ class ElementPlan:
         # The text each move writes, with the models that take it.
         self.written: dict[ast.AST, list[tuple[str, str]]] = {}
         self.spot: Spot | None = None
-        # The renames whose stored name no database model of the element accepts.
+        # The renames whose stored name another field has, or an adapter refuses.
         self.refused: set[ast.AST] = set()
         self._existing = elements.models(self.element).by_type
         self._schema_name: str | None = None
@@ -224,7 +224,9 @@ class ElementPlan:
         """Give ``draft`` each raw index of ``untyped`` that is for its database."""
         unreadable = f"the source does not settle the `indexes` of `{untyped.name}`"
         for option in self.elements.options(untyped, "indexes"):
-            if not isinstance(option.keyword.value, (ast.List, ast.Tuple)):
+            value = option.keyword.value
+            empty = isinstance(value, ast.Constant) and value.value is None
+            if not empty and not isinstance(value, (ast.List, ast.Tuple)):
                 raise _Left(unreadable)
         for raw in self.elements.raw_indexes(untyped):
             if raw.entries is None or raw.dialect not in DIALECT_TYPES:

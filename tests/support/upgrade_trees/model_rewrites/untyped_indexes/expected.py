@@ -27,3 +27,15 @@ class CustomerModel(
     ],
 ):
     pass
+
+
+class Supplier(Aggregate):
+    name: str | None = None
+
+
+class SupplierSqliteModel(DatabaseModel, part_of=Supplier, database_type="sqlite"):
+    name = sa.Column("company")
+
+
+class SupplierModel(DatabaseModel, part_of=Supplier, indexes=None):
+    pass

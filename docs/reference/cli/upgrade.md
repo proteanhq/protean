@@ -906,10 +906,11 @@ These rules decide what each model gets:
   goes to a `mysql` model.
 
 The command drops `referenced_as` with no model entry where no database stores the
-field under that name. These are the fields of commands, events and queries, the
-fields of a value object that no element embeds, and a `ValueObject(...)` call. A
-`List(...)` or `Dict(...)` of value objects does not embed them, because the element
-stores it as one value. The rules in
+field under that name. These are the fields of commands, events and queries, and a
+`ValueObject(...)` call. They are also the fields of a value object that no
+aggregate, entity or projection holds in a field of its own. An element stores a
+`List(...)` or `Dict(...)` of value objects as one value, and it stores a value object
+nested in another value object as one value. The rules in
 [Value objects, children and references](#value-objects-children-and-references)
 cover `referenced_as` on `HasMany`, `HasOne` and `Reference`.
 
@@ -943,7 +944,8 @@ such as `if` or `try`, the command uses the name from that import. A module with
 `import sqlalchemy` gets `name = sqlalchemy.Column("full_name")`. Any other module
 gets `import sqlalchemy as sa`.
 
-The command reads the `provider` of the element's `database` from the source. An
+A stored name needs the adapter. A table name or an SQL index moves without it. The
+command reads the `provider` of the element's `database` from the source. An
 entity takes the `database` of its aggregate. A `config=` dict literal in the
 `Domain(...)` call replaces the config file. A project with no config file uses
 `memory`. The command applies the section that `PROTEAN_ENV` names, and replaces
@@ -962,10 +964,11 @@ The value is not readable:
 - The SQL index names no dialect that Protean supports, or uses a name that the
   model cannot read.
 
-The adapter is unknown:
+The command does not know the form of a stored name:
 
-- The `provider` is an adapter outside the table, or the config names no readable
-  provider.
+- The `provider`, or the `database_type` of an existing model, is an adapter outside
+  the table.
+- The config names no readable provider.
 - `config` is not a dict literal, or the `Domain(...)` call unpacks arguments that
   can hold `config`.
 - A variable in `provider` is unset and has no default.
@@ -1010,15 +1013,16 @@ The field cannot lose its stored name:
 
 A database model of the element cannot take the text:
 
-- The `database_type` of an existing model is not a string literal, or names an
-  adapter outside the table.
+- The `database_type` of an existing model is not a string literal.
 - An existing model is in a file outside `<path>`, stays in its old form, or is in a
   file whose rewritten text would not parse.
 - The `schema_name` of the element stays, and a new model needs it.
 - The `indexes` of a model that needs a SQL index is not `None`, a list literal or a
   tuple literal.
-- A new model has to copy the `schema_name` or `indexes` of the model with no
-  `database_type`, and that option is not a literal.
+- A new model has to copy the `schema_name` of the model with no `database_type`, and
+  that option is not `None` or a string literal.
+- A new model has to copy the `indexes` of the model with no `database_type`, and that
+  option is not `None`, a list literal or a tuple literal.
 - A new model has to copy the `indexes` of the model with no `database_type`, and an
   SQL index there names no dialect that Protean supports.
 - The model unpacks its options with `**`, or another module sets them.

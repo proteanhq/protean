@@ -19,3 +19,12 @@ class CustomerModel(
     ],
 ):
     pass
+
+
+@d.aggregate
+class Supplier:
+    name = String(referenced_as="company")
+
+
+class SupplierModel(DatabaseModel, part_of=Supplier, indexes=None):
+    pass

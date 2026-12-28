@@ -54,8 +54,8 @@ class StoredPlaces:
     def of(self, owner: ClassRef, name: str) -> list[Place] | str:
         """Return each attribute that stores the field ``name`` of ``owner``.
 
-        The list is empty for a field of a message or of a value object that no
-        element embeds. Text says why the source does not settle the attributes, or
+        The list is empty for a field of a message, or of a value object that no
+        aggregate, entity or projection holds in a field of its own. Text says why the source does not settle the attributes, or
         that no concrete element takes the field.
         """
         holders = [owner, *self.inheritors(owner, name)]
@@ -225,7 +225,7 @@ class StoredPlaces:
         ]
 
     def _annotated(self, owner: ClassRef) -> list[_Embedding]:
-        """Return each field of ``owner`` whose annotation names a value object."""
+        """Return each field of ``owner`` whose annotation names a value object, or a type that the source does not settle."""
         found = []
         for statement, _ in class_bindings(owner.cls):
             if not isinstance(statement, ast.AnnAssign):
