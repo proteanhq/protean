@@ -831,6 +831,29 @@ class TestParentInit:
         assert [name for name, _ in keywords] == ["extra"]
         assert excluded == {"name"}
 
+    def test_nearest_parent_taking_a_keyword_decides_if_it_is_required(self):
+        from mypy.nodes import ARG_NAMED, ARG_NAMED_OPT, ARG_POS, Var
+
+        from protean.ext.mypy_plugin import _generated_init_required_names
+
+        unreadable = self._entry("app.Unreadable", Var("__init__"), synthesized=True)
+        near = self._entry(
+            "app.Near",
+            self._init([ARG_POS, ARG_NAMED, ARG_NAMED_OPT], ["self", "name", "size"]),
+            synthesized=True,
+        )
+        far = self._entry(
+            "app.Far",
+            self._init(
+                [ARG_POS, ARG_NAMED_OPT, ARG_NAMED, ARG_NAMED],
+                ["self", "name", "size", "level"],
+            ),
+            synthesized=True,
+        )
+        info = MagicMock()
+        info.mro = [MagicMock(), unreadable, near, far]
+        assert _generated_init_required_names(info) == {"name", "level"}
+
     def test_keywords_follow_the_signature(self):
         from mypy.nodes import ARG_NAMED_OPT, ARG_POS
 

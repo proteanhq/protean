@@ -90,10 +90,10 @@ from protean.utils import (
 from protean.utils.class_form import (
     COPIED_FROM,
     FRAMEWORK_BUILT,
-    ElementModelMetaclass,
     check_held,
 )
 from protean.utils.container import Element, OptionsMixin
+from protean.utils.element_metaclass import ElementModelMetaclass
 from protean.utils.from_dict import build_from_dict
 from protean.utils.reflection import (
     _FIELDS,

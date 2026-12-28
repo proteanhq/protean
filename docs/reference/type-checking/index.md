@@ -1,11 +1,28 @@
 # Type Checking
 
-Protean ships a **mypy plugin** that tells static type checkers what the
-framework changes at runtime. The plugin resolves field factories to native
-Python types and adds the members that each element base adds at runtime.
-Without the plugin, mypy reports false errors on correct Protean code.
+pyright and mypy read the fields of a class-form element with no plugin. The
+fields are the annotations and the `field()` calls in the class body. Both
+checkers report a call that:
 
-The plugin handles three patterns:
+- leaves out a field with no default
+- passes a value of the wrong type
+- passes an argument by position
+- passes a field declared with `field(init=False)`
+
+```python
+# fragment
+class Order(Aggregate):
+    name: str = field(max_length=50)
+    note: str | None = None
+
+
+Order(name="Books")
+Order(note="Gift")  # error: name is missing
+Order(name=None)    # error: name takes a str
+```
+
+Protean also ships an optional **mypy plugin** for what a class body does not
+state. It handles three patterns:
 
 1. **Field factories**: `String()`, `Integer()`, and peers return
    `FieldSpec` at the class level but resolve to `str`, `int`, etc. at
@@ -145,14 +162,27 @@ without the plugin. The plugin adds these members:
   raises `AttributeError` at runtime. The
   [identity types table](../domain-elements/identity.md#identity-types)
   shows the value it holds at runtime.
-- a keyword `__init__`
+- a keyword `__init__`, which also takes the `id` that the plugin adds
 - `add_<field>()` and `remove_<field>()` for each `HasMany` field
 
 Aggregates, entities, value objects, commands, events, projections and queries
 get a keyword `__init__` built from their Protean field declarations and their
 plain annotations. A plain annotation such
 as `note: str` or `note: str = "draft"` is a pydantic field at runtime, and it is
-accepted as a keyword of its annotated type. The `__init__` leaves out a field
+accepted as a keyword of its annotated type.
+
+In the class form, two kinds of field are required keywords:
+
+- an annotation with no value, such as `note: str`
+- an annotated `field()` call with neither `default` nor `default_factory`
+
+Every other keyword is optional, including the added `id` and each field
+declared with a factory such as `String(required=True)`. A subclass keeps the
+required keywords of its parent, unless it redeclares the field. With two
+parents, the first parent that has the field decides. On a class with an element
+decorator, every keyword is optional.
+
+The `__init__` leaves out a field
 declared with `field(init=False)`, so mypy reports a call that passes it. A
 class that redeclares a parent's field with `init=False` leaves it out too,
 and so do its subclasses. With two parents, the first parent that declares
@@ -178,9 +208,9 @@ The plain-class kinds are application services, command handlers,
 database models, domain services, event handlers, event-sourced repositories,
 projectors, query handlers, repositories, subscribers and upcasters. The eight
 Pydantic kinds are aggregates, entities, value objects, commands, events,
-queries, projections and process managers. A checker sees Pydantic's
-`ModelMetaclass` as their metaclass. pyright and mypy skip the keyword check
-for a class with that metaclass.
+queries, projections and process managers. Their metaclass is a subclass of
+Pydantic's `ModelMetaclass`. pyright and mypy skip the keyword check for a class
+with that metaclass.
 
 | Checker | Plain-class kinds | Pydantic kinds |
 | --- | --- | --- |
@@ -253,10 +283,13 @@ Protean's own repository ships this configuration in its
 ## Known Limitations
 
 - **Process manager `__init__`**: The plugin does not build the keyword
-  `__init__` of a process manager. mypy builds one from the Pydantic base, with
-  or without the plugin. That `__init__` accepts a field declared with
-  `field(init=False)` as a keyword, and it types each keyword from the field's
-  annotation.
+  `__init__` of a process manager. mypy builds one from the class's annotations
+  and `field()` calls, with or without the plugin. That `__init__` types each
+  keyword from the field's annotation.
+
+- **The added `id` without the plugin**: When an aggregate, entity or projection
+  declares no identifier, mypy without the plugin and pyright report `id=` in a
+  constructor call as an unknown keyword.
 
 - **`abstract` and `auto_add_id_field` as a name**: The plugin reads only the
   literal `abstract=True` or `auto_add_id_field=False` in the class statement.

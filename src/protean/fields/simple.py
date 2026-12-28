@@ -7,7 +7,7 @@ from enum import Enum as _Enum
 from typing import TYPE_CHECKING, Any, Never
 
 from protean.exceptions import IncorrectUsageError
-from protean.fields.spec import _UNSET, FieldSpec, field
+from protean.fields.spec import _UNSET, ErrorMessages, FieldSpec, field
 
 
 def String(  # pyright: ignore[reportRedeclaration]
@@ -442,7 +442,7 @@ if TYPE_CHECKING:
         renamed_from: str | list[str] | tuple[str, ...] | None = None,
         init: bool = True,
         frozen: bool = False,
-        error_messages: dict[str, str] | None = None,
+        error_messages: ErrorMessages | None = None,
         transitions: Mapping[Any, Sequence[Any]] | None = None,
     ) -> Any:
         """Declare a field whose value comes from the domain's identity settings."""

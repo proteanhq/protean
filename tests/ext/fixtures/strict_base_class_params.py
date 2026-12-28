@@ -95,8 +95,9 @@ class Rename(Command, part_of=Thing, domain=domain):
     reason: str | None
 
 
-reveal_type(Rename(name="new").name)  # R: str
+reveal_type(Rename(name="new", reason=None).name)  # R: str
 Rename(name="new", reason="typo")
+Rename(name="new")  # E: call-arg
 Rename(nam="new")  # E: call-arg
 
 

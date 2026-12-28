@@ -33,6 +33,7 @@ from typing import (
     Optional,
     Self,
     TypeAliasType,
+    TypedDict,
     TypeGuard,
     Union,
     final,
@@ -1384,6 +1385,26 @@ class _FieldDeclaration(MixinDeclaration):
         return f"{factory}({', '.join(parts)})"
 
 
+class ErrorMessages(TypedDict, total=False):
+    """The texts a field may set, keyed by the check that each one replaces."""
+
+    required: str
+    type: str
+    max_length: str
+    min_length: str
+    min_value: str
+    max_value: str
+    greater_than: str
+    less_than: str
+    precision: str
+    scale: str
+    pattern: str
+    choices: str
+    unique: str
+    frozen: str
+    transitions: str
+
+
 def _records_passed_keywords[**P](
     declare: Callable[P, _FieldDeclaration],
 ) -> Callable[P, Any]:
@@ -1425,7 +1446,7 @@ def field[T](
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
     init: bool = True,
     frozen: bool = False,
-    error_messages: dict[str, str] | None = None,
+    error_messages: ErrorMessages | None = None,
     via: str | None = None,
     converter: Callable[[Any], Any] | None = None,
     serializer: Callable[[Any], Any] | None = None,
@@ -1434,10 +1455,10 @@ def field[T](
 
 
 @overload
-def field(
+def field[T](
     *,
-    default: Any = _UNSET,
-    default_factory: Callable[[], Any] | None = None,
+    default: T,
+    default_factory: None = None,
     max_length: int | None = None,
     min_length: int | None = None,
     min_value: float | decimal.Decimal | None = None,
@@ -1457,7 +1478,99 @@ def field(
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
     init: bool = True,
     frozen: bool = False,
-    error_messages: dict[str, str] | None = None,
+    error_messages: ErrorMessages | None = None,
+    via: str | None = None,
+    converter: Callable[[Any], Any] | None = None,
+    serializer: Callable[[Any], Any] | None = None,
+) -> T: ...  # pragma: no cover
+
+
+@overload
+def field[T](
+    *,
+    default_factory: Callable[[], T],
+    max_length: int | None = None,
+    min_length: int | None = None,
+    min_value: float | decimal.Decimal | None = None,
+    max_value: float | decimal.Decimal | None = None,
+    greater_than: float | decimal.Decimal | None = None,
+    less_than: float | decimal.Decimal | None = None,
+    precision: int | None = None,
+    scale: int | None = None,
+    pattern: str | None = None,
+    choices: list[Any] | None = None,
+    unique: bool = False,
+    identifier: bool = False,
+    sanitize: bool | None = None,
+    validators: Iterable[Callable[..., Any]] = (),
+    description: str = "",
+    deprecated: str | dict[str, Any] | None = None,
+    renamed_from: str | list[str] | tuple[str, ...] | None = None,
+    init: bool = True,
+    frozen: bool = False,
+    error_messages: ErrorMessages | None = None,
+    via: str | None = None,
+    converter: Callable[[Any], Any] | None = None,
+    serializer: Callable[[Any], Any] | None = None,
+) -> T: ...  # pragma: no cover
+
+
+@overload
+def field[T](
+    *,
+    default_factory: None = None,
+    max_length: int | None = None,
+    min_length: int | None = None,
+    min_value: float | decimal.Decimal | None = None,
+    max_value: float | decimal.Decimal | None = None,
+    greater_than: float | decimal.Decimal | None = None,
+    less_than: float | decimal.Decimal | None = None,
+    precision: int | None = None,
+    scale: int | None = None,
+    pattern: str | None = None,
+    choices: list[T],
+    unique: bool = False,
+    identifier: bool = False,
+    sanitize: bool | None = None,
+    validators: Iterable[Callable[..., Any]] = (),
+    description: str = "",
+    deprecated: str | dict[str, Any] | None = None,
+    renamed_from: str | list[str] | tuple[str, ...] | None = None,
+    init: bool = True,
+    frozen: bool = False,
+    error_messages: ErrorMessages | None = None,
+    via: str | None = None,
+    converter: Callable[[Any], Any] | None = None,
+    serializer: Callable[[Any], Any] | None = None,
+) -> T: ...  # pragma: no cover
+
+
+# ``choices: None`` keeps a mismatched ``choices`` list from matching here, where
+# the ``Any`` result would hide the error.
+@overload
+def field(
+    *,
+    default_factory: None = None,
+    max_length: int | None = None,
+    min_length: int | None = None,
+    min_value: float | decimal.Decimal | None = None,
+    max_value: float | decimal.Decimal | None = None,
+    greater_than: float | decimal.Decimal | None = None,
+    less_than: float | decimal.Decimal | None = None,
+    precision: int | None = None,
+    scale: int | None = None,
+    pattern: str | None = None,
+    choices: None = None,
+    unique: bool = False,
+    identifier: bool = False,
+    sanitize: bool | None = None,
+    validators: Iterable[Callable[..., Any]] = (),
+    description: str = "",
+    deprecated: str | dict[str, Any] | None = None,
+    renamed_from: str | list[str] | tuple[str, ...] | None = None,
+    init: bool = True,
+    frozen: bool = False,
+    error_messages: ErrorMessages | None = None,
     via: str | None = None,
     converter: Callable[[Any], Any] | None = None,
     serializer: Callable[[Any], Any] | None = None,
@@ -1490,7 +1603,7 @@ def field(
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
     init: bool = True,
     frozen: bool = False,
-    error_messages: dict[str, str] | None = None,
+    error_messages: ErrorMessages | None = None,
     transitions: Mapping[Any, Sequence[Any]] | None = None,
     via: str | None = None,
     converter: Callable[[Any], Any] | None = None,
@@ -1726,7 +1839,7 @@ def timestamp(
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
     init: bool = True,
     frozen: bool = False,
-    error_messages: dict[str, str] | None = None,
+    error_messages: ErrorMessages | None = None,
     transitions: Mapping[Any, Sequence[Any]] | None = None,
     **refused: Never,
 ) -> Any:

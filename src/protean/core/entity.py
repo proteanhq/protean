@@ -122,7 +122,6 @@ from protean.utils import (
 from protean.utils.class_form import (
     CLASS_KEYWORDS,
     STORED_WHOLE,
-    ElementModelMetaclass,
     check_held,
 )
 from protean.utils.container import (
@@ -131,6 +130,7 @@ from protean.utils.container import (
     Element,
     OptionsMixin,
 )
+from protean.utils.element_metaclass import ElementModelMetaclass
 from protean.utils.from_dict import build_from_dict, fill_generated_values
 from protean.utils.globals import g
 from protean.utils.reflection import (

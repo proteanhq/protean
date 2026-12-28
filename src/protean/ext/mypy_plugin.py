@@ -926,7 +926,9 @@ def _synthesize_init(
     An aggregate, entity or projection gets no ``id`` keyword unless it declares
     one when ``add_id`` is false, when it marks another field as its identifier,
     or when its decorator call skips the automatic ``id``. ``rebuilt`` is
-    described in ``_body_declares_identifier``.
+    described in ``_body_declares_identifier``. ``_required_field_names``
+    states which keywords the caller must pass. A class with an element decorator
+    requires none.
 
     Mypy does not support ``@dataclass_transform()`` on instance methods, so a class
     registered with a decorator such as ``@domain.aggregate`` gets no ``__init__``
@@ -966,6 +968,12 @@ def _synthesize_init(
         (name, field_type) for name, field_type in inherited if name not in own_names
     ] + fields
 
+    # mypy ignores the dataclass transform on an element decorator.
+    required: set[str] = set()
+    if not _has_element_decorator(ctx):
+        inherited_required = _generated_init_required_names(info) - own_names
+        required = _required_field_names(ctx) | inherited_required
+
     if (
         add_id
         and decorator_name in _AUTO_ID_DECORATORS
@@ -980,7 +988,47 @@ def _synthesize_init(
 
     # A subclass reads these to drop the names from the keywords it inherits.
     info.metadata.setdefault(_METADATA_KEY, {})[_INIT_FALSE_NAMES] = sorted(excluded)
-    _install_synthesized_init(ctx, info, fields)
+    _install_synthesized_init(ctx, info, fields, required)
+
+
+def _has_element_decorator(ctx: ClassDefContext) -> bool:
+    return any(
+        _extract_decorator_name_from_expr(decorator) is not None
+        for decorator in ctx.cls.decorators
+    )
+
+
+def _required_field_names(ctx: ClassDefContext) -> set[str]:
+    """Return the fields declared in the class body that the caller must pass.
+
+    These are the annotated fields with no value, or with a ``field()`` call that
+    has neither ``default`` nor ``default_factory``. mypy's dataclass transform
+    applies the same rule when the plugin is off.
+    """
+    calls_without_default = {
+        id(call)
+        for _, call in _field_calls(ctx)
+        if not {"default", "default_factory"} & set(call.arg_names)
+    }
+    required: set[str] = set()
+    for stmt in ctx.cls.defs.body:
+        if (
+            not isinstance(stmt, AssignmentStmt)
+            or len(stmt.lvalues) != 1
+            or not isinstance(stmt.lvalues[0], NameExpr)
+        ):
+            continue
+        name = stmt.lvalues[0].name
+        annotated = stmt.unanalyzed_type is not None and not isinstance(
+            stmt.unanalyzed_type, RawExpressionType
+        )
+        no_value = isinstance(stmt.rvalue, TempNode) and stmt.rvalue.no_rhs
+        if annotated and (no_value or id(stmt.rvalue) in calls_without_default):
+            required.add(name)
+        else:
+            # A later statement for the same name replaces the earlier one.
+            required.discard(name)
+    return required
 
 
 def _init_false_field_names(ctx: ClassDefContext) -> set[str]:
@@ -988,7 +1036,15 @@ def _init_false_field_names(ctx: ClassDefContext) -> set[str]:
 
     A non-literal ``init`` keeps the field, because the plugin cannot evaluate it.
     """
-    names: set[str] = set()
+    return {
+        name
+        for name, call in _field_calls(ctx)
+        if not _get_call_kwarg_bool(call, "init", default=True)
+    }
+
+
+def _field_calls(ctx: ClassDefContext) -> Iterator[tuple[str, CallExpr]]:
+    """Yield the name and the call of each ``field()`` declaration in the class body."""
     # Python evaluates each right-hand side before binding its target, so a
     # call sees only the class names bound by the statements above it.
     class_names: set[str] = set()
@@ -998,12 +1054,10 @@ def _init_false_field_names(ctx: ClassDefContext) -> set[str]:
             and len(stmt.lvalues) == 1
             and isinstance(stmt.lvalues[0], NameExpr)
             and isinstance(stmt.rvalue, CallExpr)
-            and not _get_call_kwarg_bool(stmt.rvalue, "init", default=True)
             and _is_field_function(ctx, stmt.rvalue.callee, class_names)
         ):
-            names.add(stmt.lvalues[0].name)
+            yield stmt.lvalues[0].name, stmt.rvalue
         class_names |= _statement_bindings(stmt)
-    return names
 
 
 def _statement_bindings(stmt: Statement) -> set[str]:
@@ -1199,9 +1253,15 @@ def _add_plain_annotation_fields(
 
 
 def _install_synthesized_init(
-    ctx: ClassDefContext, info: TypeInfo, fields: list[tuple[str, Type]]
+    ctx: ClassDefContext,
+    info: TypeInfo,
+    fields: list[tuple[str, Type]],
+    required: set[str],
 ) -> None:
-    """Add an ``__init__`` taking every field as an optional keyword to *info*."""
+    """Add an ``__init__`` taking every field as a keyword to *info*.
+
+    A keyword is optional unless *required* names it.
+    """
     # Even with no fields, the ``__init__`` makes an unknown keyword an error. A
     # subclass also reads the parent's fields from it.
     self_type = ctx.api.named_type(info.fullname, [])
@@ -1213,9 +1273,10 @@ def _install_synthesized_init(
 
     for field_name, field_type in fields:
         var = Var(field_name, field_type)
-        args.append(Argument(var, field_type, None, ARG_NAMED_OPT))
+        kind = ARG_NAMED if field_name in required else ARG_NAMED_OPT
+        args.append(Argument(var, field_type, None, kind))
         arg_names.append(field_name)
-        arg_kinds.append(ARG_NAMED_OPT)
+        arg_kinds.append(kind)
         arg_types.append(field_type)
 
     ret_type = NoneType()
@@ -1316,6 +1377,25 @@ def _generated_init_keywords(
     return list(keywords.items()), excluded
 
 
+def _generated_init_required_names(info: TypeInfo) -> set[str]:
+    """Return the keywords the caller must pass to a parent ``__init__`` built from fields.
+
+    The nearest parent whose ``__init__`` takes a keyword decides it, as at runtime.
+    """
+    seen: set[str] = set()
+    required: set[str] = set()
+    for _, init_sym in _generated_parent_inits(info):
+        signature = _init_signature(init_sym)
+        if signature is None:
+            continue
+        for name, kind in zip(signature.arg_names, signature.arg_kinds, strict=True):
+            if name is not None and name not in seen:
+                seen.add(name)
+                if kind == ARG_NAMED:
+                    required.add(name)
+    return required
+
+
 def _generated_parent_inits(
     info: TypeInfo,
 ) -> Iterator[tuple[TypeInfo, SymbolTableNode]]:
@@ -1328,10 +1408,15 @@ def _generated_parent_inits(
             yield entry, init_sym
 
 
+def _init_signature(init_sym: SymbolTableNode) -> CallableType | None:
+    signature = init_sym.node.type if isinstance(init_sym.node, FuncDef) else None
+    return signature if isinstance(signature, CallableType) else None
+
+
 def _init_keywords(init_sym: SymbolTableNode) -> list[tuple[str, Type]]:
     """Return the keywords of an ``__init__`` built from fields."""
-    signature = init_sym.node.type if isinstance(init_sym.node, FuncDef) else None
-    if not isinstance(signature, CallableType):
+    signature = _init_signature(init_sym)
+    if signature is None:
         return []
     return [
         (name, arg_type)

@@ -999,11 +999,6 @@ class TestInitFalseFieldsPyright:
             m for _, m in _pyright_init_false_errors() if "could not be resolved" in m
         ] == []
 
-    # TODO(#2559): pyright reads the transform on Pydantic's metaclass, which
-    # does not list ``field``, so it keeps the ``init=False`` field as a keyword.
-    @pytest.mark.xfail(
-        strict=True, raises=AssertionError, reason="pyright reads Pydantic's transform"
-    )
     def test_call_passing_the_field_is_reported(self) -> None:
         errors = _pyright_errors_on("# class form passes")
         assert errors == ['No parameter named "status"']
