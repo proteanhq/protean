@@ -404,7 +404,8 @@ class Domain:
         # The child entities that hold every link their parents' fields give
         # them. An aggregate or an entity that the application registers empties
         # the set, because its fields can add a link to any child in its
-        # cluster. The classes Protean registers itself leave the set as it is.
+        # cluster. ``close()`` empties it too, because it takes the links off the
+        # classes. The classes Protean registers itself leave the set as it is.
         self._wired_entities: set[type] = set()
 
         # The classes that a later class of the same element type and
@@ -1128,6 +1129,7 @@ class Domain:
             self._release_held(element_cls, holding)
         for event_cls in self._mapped_external:
             self._release_mapped(event_cls)
+        self._wired_entities.clear()
 
         self._held = {
             element_cls: holding

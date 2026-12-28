@@ -479,7 +479,7 @@ class _StoredName:
     """The name of the field of ``part_of`` that holds the attribute."""
 
     generated_link: bool = False
-    """Whether the attribute is a link of a ``Reference`` that Protean added."""
+    """Whether Protean added both the attribute and the ``Reference`` that holds it."""
 
 
 def unresolved_value_objects(part_of: Any) -> dict[str, str]:
@@ -680,8 +680,9 @@ def _model_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
     model's ``database_type`` reads them.
 
     Raises:
-        IncorrectUsageError: The model inherits a rename string, or renames
-            a name that its target entity does not have.
+        IncorrectUsageError: ``_refuse_inherited_renames`` or
+            ``_renames_by_key`` refuses the model, or a model of an entity
+            renames a name that the entity does not have.
         ConfigurationError: The model declares an attribute, and the adapter
             of its ``database_type`` fails to load.
     """
@@ -742,10 +743,9 @@ def register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
 
     Raises:
         IncorrectUsageError: The model renames an attribute and leaves
-            ``database_type`` unset, declares a form its adapter cannot store,
-            renames a name that stores no attribute, renames an attribute to
-            an empty name, or ``_check_rename_conflicts`` or
-            ``_refuse_inherited_renames`` refuses it.
+            ``database_type`` unset, or declares a form its adapter cannot
+            store. Also when ``_refuse_inherited_renames``,
+            ``_renames_by_key`` or ``_check_rename_conflicts`` refuses it.
     """
     # A second registration finds no rename string, because the first one
     # removed them, and would replace the map with an empty one.

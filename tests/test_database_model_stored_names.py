@@ -1205,6 +1205,35 @@ class TestALinkThatInitAdds:
 
         assert model.stored_names()["lead_id"] == "lead_ref"
 
+    def test_a_model_registered_before_its_entity_waits_again_after_close(
+        self, fresh_domain, database_type, rename
+    ):
+        class Worker(Entity):
+            name: str
+
+        class Person(Aggregate):
+            lead: Worker | None = field(default=None, via="chief_id")
+            backup: Worker | None = field(default=None, via="lead_id")
+
+        WorkerModel = type(
+            "WorkerModel",
+            (DatabaseModel,),
+            {"lead_id": rename("lead_ref")},
+            part_of=Worker,
+            database_type=database_type,
+        )
+        fresh_domain.register(WorkerModel)
+        fresh_domain.register(Person)
+        fresh_domain.register(Worker, part_of=Person)
+        fresh_domain.init(traverse=False)
+        first = WorkerModel.stored_names()
+        fresh_domain.close()
+
+        fresh_domain.init(traverse=False)
+
+        assert first["lead_id"] == "lead_ref"
+        assert WorkerModel.stored_names() == first
+
     def test_an_added_link_is_renamed_beside_a_known_field(
         self, fresh_domain, database_type, rename
     ):
