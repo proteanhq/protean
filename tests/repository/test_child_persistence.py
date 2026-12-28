@@ -1,5 +1,8 @@
+from collections import Counter
+
 import pytest
 
+from protean.core.repository import BaseRepository
 from protean.utils.globals import current_domain
 
 from .child_entities import Comment, Member, Post, PostMeta, Team
@@ -160,6 +163,56 @@ class TestHasManyPersistence:
         assert refreshed_post.comments is not None
         assert len(refreshed_post.comments) == 1
         assert comment2.id in [comment.id for comment in refreshed_post.comments]
+
+
+def _edit(post, comment):
+    comment.content = "changed"
+
+
+def _edit_then_add(post, comment):
+    comment.content = "changed"
+    post.add_comments(comment)
+
+
+def _remove_then_edit_then_add(post, comment):
+    post.remove_comments(comment)
+    comment.content = "changed"
+    post.add_comments(comment)
+
+
+@pytest.mark.database
+@pytest.mark.usefixtures("db")
+class TestHasManyWriteCount:
+    @pytest.mark.parametrize(
+        "change", [_edit, _edit_then_add, _remove_then_edit_then_add]
+    )
+    def test_an_edited_child_is_written_once(self, test_domain, monkeypatch, change):
+        """A save writes an edited stored child once, whether or not it is added again (#3062)."""
+        post_repo = test_domain.repository_for(Post)
+        post = Post(title="Test Post", slug="test-post", content="Do Re Mi Fa")
+        post.add_comments(Comment(content="original"))
+        post_repo.add(post)
+
+        post = post_repo.get(post.id)
+        comment = post.comments[0]
+
+        writes = Counter()
+        persist_child = BaseRepository._persist_child
+
+        def record(repo, child_cls, item):
+            writes[item.id] += 1
+            persist_child(repo, child_cls, item)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(BaseRepository, "_persist_child", record)
+            change(post, comment)
+            post_repo.add(post)
+
+        assert writes == {comment.id: 1}
+        reloaded = post_repo.get(post.id)
+        assert [(c.id, c.content) for c in reloaded.comments] == [
+            (comment.id, "changed")
+        ]
 
 
 @pytest.mark.database
