@@ -17,12 +17,15 @@ the two classes and reports each of these:
   The entity then takes the field's default, or raises `ValidationError` when
   the field is required. [Association fields](#association-fields) work
   differently.
-- A field that both classes declare with a different type or limit.
+- A field that both classes declare with a difference in one of the
+  [compared options](#compared-options).
 
 The rule reads each call to `from_value_object()` on an aggregate or entity, in
-the methods that a registered element's own class body defines. It reports one finding for each field and
-each pair of value object and entity. The message names the first call for the
-pair, in the order of element name, method name and line number.
+the methods that a registered element's own class body defines. It reports one
+finding for each field and each pair of value object and entity. The message
+names the first call for the pair. The rule orders the calls by the element's
+full name with its module, such as `app.PlaceOrderHandler`, then by method name
+and line number.
 
 A field that only the value object declares gives no finding.
 
@@ -39,6 +42,10 @@ The rule compares no `choices`, `pattern`, validator, `converter` or
 `serializer`. On an identifier or unique field, the rule does not compare
 `required` or the `None` type, because `from_value_object()` drops a `None`
 there.
+
+The rule compares each type as the IR records it. The IR records only the first
+collection of `dict[str, Any] | list[Any]`. The rule therefore gives no finding
+when the other class declares the field as `dict[str, Any]`.
 
 A field annotated `str` has a `min_length` of 1 unless it declares its own. A
 field annotated `str | None` has none by default. `code: str` and
@@ -72,19 +79,25 @@ The rule always reports these entity fields, apart from the link to the parent:
 
 ## Scope and limits
 
-The rule finds the value object's class when the argument has one of these
-forms:
+The rule finds the value object's class when the first positional argument has
+one of these forms:
 
 | Argument | Example |
 |---|---|
 | A field of a command or event parameter | `OrderItem.from_value_object(command.item)` |
-| An item of a list or set field, in a comprehension or a `for` loop | `[OrderItem.from_value_object(item) for item in command.items]` |
+| An item of a list or set field, from a `for` loop or the first `for` clause of a comprehension | `[OrderItem.from_value_object(item) for item in command.items]` |
 | A value object built in the call | `OrderItem.from_value_object(OrderItemPayload(sku="A-1", quantity=2))` |
 | A local name that holds a value object built in the method | `payload = OrderItemPayload(sku="A-1", quantity=2)`, then `OrderItem.from_value_object(payload)` |
 
 The command or event parameter needs its class as the annotation, such as
 `command: PlaceOrder`. The rule reports nothing for these cases:
 
+- A keyword argument, such as `OrderItem.from_value_object(vo=command.item)`, or
+  a starred argument.
+- A command field, or a local name assigned outside the comprehension, that a
+  comprehension reads anywhere but in its first `for` clause. In
+  `[OrderItem.from_value_object(item) for note in command.notes for item in command.items]`,
+  the second `for` clause reads `command.items`.
 - An annotation in quotes, or a union such as `PlaceOrder | None`.
 - A result of a function call, such as
   `OrderItem.from_value_object(self.payload_for(command))`.

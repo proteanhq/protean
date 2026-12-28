@@ -117,6 +117,17 @@ class TestCallSites:
             in findings[0]["message"]
         )
 
+    def test_the_module_name_orders_the_sites_before_the_class_name(self):
+        in_later_module = reported.AnnotatedLocalName
+        findings = _found(_build(*_ELEMENTS, in_later_module, call_sites.SecondHandler))
+
+        assert in_later_module.__name__ < call_sites.SecondHandler.__name__
+        assert len(findings) == 1
+        assert (
+            f"`{call_sites.__name__}.SecondHandler.accept, line "
+            in findings[0]["message"]
+        )
+
     def test_registration_order_does_not_change_the_diagnostics(self):
         forward = _build(*_ELEMENTS, *self._SITES)
         backward = _build(*_ELEMENTS, *reversed(self._SITES))
@@ -327,6 +338,16 @@ class TestLimitDifferences:
         [finding] = shop("code: str = field(max_length=20)", "code: str")
 
         assert "`max_length` is not set on `LinePayload` and `20`" in finding["message"]
+
+    def test_a_union_of_dict_and_list_equals_its_first_collection(self, shop):
+        assert (
+            shop(
+                "details: dict[str, Any] | list[Any]",
+                "details: dict[str, Any]",
+                extra="from typing import Any",
+            )
+            == []
+        )
 
     def test_one_decimal_limit_written_two_ways_gives_nothing(self, shop):
         assert (

@@ -1,7 +1,6 @@
-"""Handlers whose conversion the rule cannot tie to one value object class.
+"""Handlers that give no ``VALUE_OBJECT_ENTITY_MISMATCH`` finding.
 
-Each converts ``OrderItemPayload`` on some path, or appears to. The bodies are
-read as source and never run.
+The bodies are read as source and never run.
 """
 
 import contextlib
@@ -164,6 +163,28 @@ class LaterGenerator(CommandHandler, part_of=Order):
             for note in command.notes
             for item in command.items
         ]
+
+
+class InnerComprehension(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        return [
+            [OrderItem.from_value_object(item) for item in command.items]
+            for note in command.notes
+        ]
+
+
+class FieldReadInAComprehension(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        return [OrderItem.from_value_object(command.item) for note in command.notes]
+
+
+class LocalNameReadInAComprehension(CommandHandler, part_of=Order):
+    @handle(PlaceOrder)
+    def place(self, command: PlaceOrder):
+        payload = OrderItemPayload(sku="A-1")
+        return [OrderItem.from_value_object(payload) for note in command.notes]
 
 
 class LaterGeneratorRebinds(CommandHandler, part_of=Order):
