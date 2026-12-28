@@ -3044,6 +3044,12 @@ def _unsized_decimal_fix(type_field: ResolvedField, owner_cls: type) -> str:
             f"Write that value object by hand, and declare both on its field "
             f"'{name}' (e.g. precision=19, scale=4)."
         )
+    if type_field.computed:
+        return (
+            f"Annotate the `@computed` method '{name}' of '{owner}' with a shared "
+            f"type that sets both, as in "
+            f"`type Amount = Annotated[Decimal, field(precision=19, scale=4)]`."
+        )
     return (
         f"Declare both on the field '{name}' of '{owner}' (e.g. precision=19, scale=4)."
     )
