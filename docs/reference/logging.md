@@ -673,7 +673,7 @@ set to DEBUG. The other events are visible when the root logger is at INFO.
 | `engine.outbox_initializing` | DEBUG | |
 | `engine.creating_outbox_processor` | DEBUG | `processor` |
 | `engine.creating_external_outbox_processor` | DEBUG | `processor` |
-| `engine.dlq_maintenance_init_skipped` | DEBUG (exc) | |
+| `engine.dlq_maintenance_init_skipped` | ERROR (exc) | |
 | `engine.error_handler_failed` | ERROR (exc) | |
 | `engine.cleanup_failed` | ERROR (exc) | |
 

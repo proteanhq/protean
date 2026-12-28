@@ -47,7 +47,7 @@ from protean.utils.telemetry import (
     set_span_error,
 )
 
-from .dlq_maintenance import DLQMaintenanceTask
+from .dlq_maintenance import DLQMaintenanceTask, _dlq_maintenance_enabled
 from .health import HealthServer
 from .outbox_processor import OutboxProcessor
 from .subscription.broker_subscription import BrokerSubscription
@@ -345,18 +345,16 @@ class Engine:
             logger.debug("engine.outbox_disabled")
 
         self._dlq_maintenance: DLQMaintenanceTask | None = None
+        # This check stays outside the ``try``, so an invalid setting stops the
+        # engine.
+        dlq_enabled = _dlq_maintenance_enabled(self.domain)
         try:
-            dlq_enabled = (
-                self.domain.config.get("server", {})
-                .get("dlq", {})
-                .get("enabled", False)
-            )
             if dlq_enabled and self._has_dlq_capable_broker():
                 self._dlq_maintenance = DLQMaintenanceTask(self)
-        # DLQ maintenance is optional, so the engine logs the error and starts
-        # without it.
+        # The import of the callback's module can raise any error. DLQ
+        # maintenance is optional, so the engine starts without it.
         except Exception:
-            logger.debug("engine.dlq_maintenance_init_skipped", exc_info=True)
+            logger.exception("engine.dlq_maintenance_init_skipped")
 
     def _has_dlq_capable_broker(self) -> bool:
         for broker in self.domain.brokers.values():

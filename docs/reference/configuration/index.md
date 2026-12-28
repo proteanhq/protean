@@ -473,6 +473,23 @@ on each entry.
 | `check_interval_seconds` | int | `60` | How often the maintenance cycle runs. |
 | `alert_callback` | str \| None | `None` | Dotted import path to a callable invoked on threshold breach. Signature: `(dlq_stream: str, depth: int, threshold: int) -> None`. The task passes them as keyword arguments, so the parameter names must match. Exceptions raised by the callback are caught and logged. |
 
+With `enabled = true`, the engine raises `ConfigurationError` when it starts if:
+
+- `retention_hours`, `alert_threshold` or `check_interval_seconds` is not a
+  positive whole number. A string that holds a whole number, such as `"24"`, is
+  valid, so a `"${VAR}"` reference works. A boolean, a fraction, zero and a
+  negative number raise.
+- `alert_callback` is set to a value that is not a string.
+
+With `enabled = false`, the engine does not check these values. A `dlq` value
+that is not a table, such as `dlq = "on"`, always raises `ConfigurationError`.
+
+When the import of the `alert_callback` module raises `ImportError` or
+`AttributeError`, the task runs without a callback and logs
+`dlq.callback_import_failed` at `WARNING`. When the import raises any other
+error, the engine starts without the task and logs
+`engine.dlq_maintenance_init_skipped` at `ERROR` with the traceback.
+
 A handler's `[server.subscriptions.<HandlerName>]` block accepts
 `dlq_retention_hours` and `dlq_alert_threshold`, which override these values for
 its DLQ stream. See

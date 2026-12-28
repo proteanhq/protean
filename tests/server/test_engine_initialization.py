@@ -8,6 +8,7 @@ from protean import Aggregate, Engine
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
 from protean.fields import String
+from protean.port.broker import BrokerCapabilities
 
 
 def _register_aggregate(domain, provider="default"):
@@ -253,17 +254,166 @@ class TestEngineInitializationFailure:
         assert loops[0].is_closed() is True
 
 
-class TestEngineDlqMaintenanceConfig:
-    def test_engine_starts_without_dlq_upkeep_when_dlq_config_is_not_a_table(
-        self, test_domain, caplog
-    ):
-        # DLQ upkeep is optional, so a bad DLQ config never stops the engine.
-        test_domain.config["server"]["dlq"] = "on"
+def _init_skipped_records(caplog):
+    return [
+        r for r in caplog.records if r.message == "engine.dlq_maintenance_init_skipped"
+    ]
 
+
+class TestEngineDlqMaintenanceConfig:
+    @staticmethod
+    def _engine(domain, **dlq):
+        domain.config["server"]["dlq"] = {"enabled": True, **dlq}
+        return Engine(domain, test_mode=True)
+
+    @pytest.mark.parametrize(
+        "key", ["retention_hours", "alert_threshold", "check_interval_seconds"]
+    )
+    def test_text_that_is_not_a_number_raises(self, test_domain, key):
+        with pytest.raises(ConfigurationError) as exc:
+            self._engine(test_domain, **{key: "7d"})
+
+        assert (
+            str(exc.value)
+            == f"server.dlq.{key} must be a positive whole number, got '7d'"
+        )
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            0,
+            -5,
+            1.5,
+            0.0,
+            True,
+            False,
+            None,
+            "",
+            "0",
+            "-5",
+            "1.5",
+            float("inf"),
+            float("nan"),
+            [24],
+        ],
+        ids=repr,
+    )
+    def test_value_that_is_not_a_positive_whole_number_raises(self, test_domain, value):
+        with pytest.raises(ConfigurationError) as exc:
+            self._engine(test_domain, retention_hours=value)
+
+        assert (
+            str(exc.value) == "server.dlq.retention_hours must be a positive whole "
+            f"number, got {value!r}"
+        )
+
+    @pytest.mark.parametrize("value", [5, 0, False, ["myapp.alerts.notify"]], ids=repr)
+    def test_alert_callback_that_is_not_a_string_raises(self, test_domain, value):
+        with pytest.raises(ConfigurationError) as exc:
+            self._engine(test_domain, alert_callback=value)
+
+        assert (
+            str(exc.value) == "server.dlq.alert_callback must be a dotted import path, "
+            f"got {value!r}"
+        )
+
+    @pytest.mark.parametrize("value", ["on", "", True, False, None], ids=repr)
+    def test_dlq_config_that_is_not_a_table_raises(self, test_domain, value):
+        test_domain.config["server"]["dlq"] = value
+
+        with pytest.raises(ConfigurationError) as exc:
+            Engine(test_domain, test_mode=True)
+
+        assert str(exc.value) == f"[server.dlq] must be a table, got {value!r}"
+
+    def test_disabled_task_leaves_its_values_unchecked(self, test_domain, caplog):
         with caplog.at_level(logging.DEBUG, logger="protean.server.engine"):
-            engine = Engine(test_domain, test_mode=True)
+            engine = self._engine(
+                test_domain, enabled=False, retention_hours="7d", alert_callback=5
+            )
 
         assert engine._dlq_maintenance is None
-        assert any(
-            r.message == "engine.dlq_maintenance_init_skipped" for r in caplog.records
+        assert _init_skipped_records(caplog) == []
+
+    @pytest.mark.parametrize("error", [RuntimeError, ConfigurationError])
+    def test_callback_module_that_raises_on_import_logs_an_error(
+        self, test_domain, caplog, tmp_path, monkeypatch, error
+    ):
+        module = f"dlq_callback_raising_{error.__name__.lower()}"
+        (tmp_path / f"{module}.py").write_text(
+            "from protean.exceptions import ConfigurationError\n"
+            f"raise {error.__name__}('no pager token')\n",
+            encoding="utf-8",
         )
+        monkeypatch.syspath_prepend(tmp_path)
+
+        with caplog.at_level(logging.DEBUG, logger="protean.server.engine"):
+            engine = self._engine(test_domain, alert_callback=f"{module}.notify")
+
+        assert engine._dlq_maintenance is None
+        [record] = _init_skipped_records(caplog)
+        assert record.levelno == logging.ERROR
+        assert record.exc_info[0] is error
+        assert "no pager token" in str(record.exc_info[1])
+
+    @pytest.mark.parametrize("value", ["24", 24, 24.0], ids=repr)
+    def test_whole_number_sets_the_retention(self, test_domain, value):
+        engine = self._engine(test_domain, retention_hours=value)
+
+        assert engine._dlq_maintenance.retention_hours == 24
+        assert isinstance(engine._dlq_maintenance.retention_hours, int)
+
+    def test_missing_keys_take_the_defaults(self, test_domain):
+        task = self._engine(test_domain)._dlq_maintenance
+
+        assert task.retention_hours == 168
+        assert task.alert_threshold == 100
+        assert task.check_interval == 60
+        assert task.alert_callback is None
+
+    @pytest.mark.no_test_domain
+    def test_environment_variable_sets_the_retention(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("DLQ_HOURS", "24")
+        (tmp_path / "domain.toml").write_text(
+            '[server.dlq]\nenabled = true\nretention_hours = "${DLQ_HOURS}"\n',
+            encoding="utf-8",
+        )
+        domain = Domain(root_path=str(tmp_path), name="DlqFromEnv")
+        domain.init(traverse=False)
+        try:
+            with domain.domain_context():
+                assert domain.config["server"]["dlq"]["retention_hours"] == "24"
+                engine = Engine(domain, test_mode=True)
+                assert engine._dlq_maintenance.retention_hours == 24
+        finally:
+            domain.close()
+
+    def test_callback_that_cannot_be_imported_leaves_the_task_running(
+        self, test_domain, caplog
+    ):
+        with caplog.at_level(logging.DEBUG, logger="protean.server"):
+            engine = self._engine(test_domain, alert_callback="nope.nope")
+
+        assert engine._dlq_maintenance is not None
+        assert engine._dlq_maintenance.alert_callback is None
+        [record] = [
+            r for r in caplog.records if r.message == "dlq.callback_import_failed"
+        ]
+        assert record.levelno == logging.WARNING
+        assert _init_skipped_records(caplog) == []
+
+    def test_broker_without_dlq_support_gets_no_task(
+        self, test_domain, caplog, monkeypatch
+    ):
+        broker = test_domain.brokers["default"]
+        monkeypatch.setattr(
+            type(broker),
+            "capabilities",
+            property(lambda self: BrokerCapabilities.BASIC_PUBSUB),
+        )
+
+        with caplog.at_level(logging.DEBUG, logger="protean.server.engine"):
+            engine = self._engine(test_domain)
+
+        assert engine._dlq_maintenance is None
+        assert _init_skipped_records(caplog) == []

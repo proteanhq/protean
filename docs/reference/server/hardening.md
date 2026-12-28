@@ -385,6 +385,13 @@ See [DLQ Maintenance](../configuration/index.md#dlq-maintenance) for the
 depth](../../guides/server/dead-letter-queues.md#trim-old-entries-and-alert-on-depth)
 for the steps.
 
+With `enabled = true`, the engine raises `ConfigurationError` when it starts if
+`retention_hours`, `alert_threshold` or `check_interval_seconds` is not a
+positive whole number, or if `alert_callback` is set to a value that is not a
+string. A string that holds a whole number, such as `"24"`, is valid. With
+`enabled = false`, the engine does not check these values. A `dlq` value that is
+not a table always raises `ConfigurationError`.
+
 ## Subscription profiles
 
 See [Configuration Profiles](./configuration.md#configuration-profiles) for the
