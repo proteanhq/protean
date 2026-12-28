@@ -6,7 +6,7 @@ from enum import Enum, StrEnum
 from typing import Annotated, Literal
 
 import pytest
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -392,6 +392,7 @@ class Account(Aggregate):
     maybe_set: set[datetime | None] = field(default_factory=set)
     maybe_by_key: dict[str, datetime | None] = field(default_factory=dict)
     defaulted: set[datetime] = field(default_factory=lambda: {NAIVE_NINE})
+    one: set[datetime] | None = field(default=None, max_length=1)
     two: set[datetime] | None = field(default=None, min_length=2)
     hours = ValueObjectField(Hours)
     free = List()
@@ -512,6 +513,36 @@ class TestCollectionShapes:
             midnight,
             datetime(2026, 1, 2, tzinfo=UTC),
         }
+
+    @pytest.mark.parametrize(
+        "same", [date(2026, 1, 1), b"2026-01-01", "2026-01-01", datetime(2026, 1, 1)]
+    )
+    def test_max_length_counts_the_items_after_the_conversion(self, same):
+        midnight = datetime(2026, 1, 1, tzinfo=UTC)
+
+        assert Account(one={same, midnight}).one == {midnight}
+
+        with pytest.raises(ValidationError) as exc:
+            Account(one={same, NINE_UTC})
+
+        assert exc.value.messages == {
+            "one": ["Set should have at most 1 item after validation, not more"]
+        }
+
+    def test_a_strict_model_refuses_a_date_in_a_datetime_set(self, test_domain):
+        class Shift(ValueObject):
+            model_config = ConfigDict(strict=True)
+
+            times: set[datetime]
+
+        test_domain.register(Shift)
+        test_domain.init(traverse=False)
+
+        assert Shift(times={NAIVE_NINE}).times == {NINE_UTC}
+        with pytest.raises(ValidationError) as exc:
+            Shift(times={date(2026, 1, 1)})
+
+        assert list(exc.value.messages) == ["times"]
 
     @pytest.mark.parametrize(("name", "wrap", "items"), SHAPES)
     @pytest.mark.parametrize(

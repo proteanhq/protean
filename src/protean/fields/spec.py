@@ -1093,13 +1093,10 @@ def _datetime_validators(spec: FieldSpec) -> list[Any]:
         convert := _datetime_reader(spec.python_type, _utc_datetime)
     ):
         # A ``set``, a ``dict``, a ``list[datetime | None]``, or a ``List()`` of these.
+        if _is_set_type(spec.python_type):
+            validators.append(BeforeValidator(_merge_equal_instants))
         validators.append(BeforeValidator(parse))
         validators.append(AfterValidator(convert))
-        min_length = _effective_min_length(spec)
-        if min_length is not None and _is_set_type(spec.python_type):
-            validators.append(
-                AfterValidator(functools.partial(_check_set_length, min_length))
-            )
     return validators
 
 
@@ -1107,15 +1104,21 @@ def _is_set_type(python_type: Any) -> bool:
     return get_origin(_split_optional(python_type)[0]) is set
 
 
-def _check_set_length(min_length: int, v: Any) -> Any:
-    # Pydantic counts the items before the conversion to UTC, which can make two
-    # of them equal. The row would then save and fail to load.
-    if isinstance(v, set) and len(v) < min_length:
-        raise PydanticKnownError(
-            "too_short",
-            {"field_type": "Set", "min_length": min_length, "actual_length": len(v)},
-        )
-    return v
+def _merge_equal_instants(v: Any, info: ValidationInfo) -> Any:
+    # Pydantic counts a set's items before the after-validator converts them to
+    # UTC. It reads a ``date`` or ``bytes`` as a naive datetime, which would
+    # count apart from the same instant in UTC.
+    if _is_strict(info):
+        return v
+    return _read_set(_validated_utc_datetime, v)
+
+
+def _validated_utc_datetime(v: Any) -> Any:
+    """Return the UTC-aware datetime Pydantic reads from ``v``, or ``v`` when it reads none."""
+    try:
+        return _utc_datetime(_DATETIME_ADAPTER.validate_python(v))
+    except PydanticValidationError:
+        return v
 
 
 def _sanitize_after_validator(spec: FieldSpec) -> AfterValidator | None:
