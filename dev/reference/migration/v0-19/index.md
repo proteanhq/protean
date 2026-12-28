@@ -56,6 +56,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [`exact` and `in` on a list or set field compare the whole collection](#exact-and-in-on-a-list-or-set-field-compare-the-whole-collection)
    - [Optional value objects get nullable columns](#optional-value-objects-get-nullable-columns)
    - [A value object field takes only a value object](#a-value-object-field-takes-only-a-value-object)
+   - [Replace a unique dict field in an existing table](#replace-a-unique-dict-field-in-an-existing-table)
    - [A constructor refuses a dict where an object is expected](#a-constructor-refuses-a-dict-where-an-object-is-expected)
    - [`Custom` becomes `field(converter=..., serializer=...)`](#custom-becomes-fieldconverter-serializer)
    - [Queries and indexes take domain names](#queries-and-indexes-take-domain-names)
@@ -302,6 +303,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **`StdlibDatetime` and `OptionalStdlibDatetime` are removed**                                           | Importing `StdlibDatetime` or `OptionalStdlibDatetime` from `protean.utils` raises `ImportError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Annotate the field `datetime` or \`datetime                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **`Outbox`, `ProcessedMessage` and `MessageHeaders` store times in UTC**                                | A time given with another offset, such as `+05:30`, reads back as the same instant in UTC. A time given with no offset is taken as UTC and reads back with the UTC offset. Comparing it with a `datetime` that has no offset raises `TypeError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Compare the instant, and give the other `datetime` an offset. Code that read the original offset from one of these fields stores the offset in a field of its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **`Outbox` and `ProcessedMessage` refuse an empty string**                                              | Building an `Outbox` with `id`, `message_id`, `stream_name`, `type`, `status` or `target_broker` set to `""`, or a `ProcessedMessage` with `id`, `message_id` or `handler` set to `""`, raises `ValidationError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Pass the value. Where `[outbox] broker` is `""` or `external_brokers` holds `""`, name a configured broker. Protean fills the other fields of the rows it writes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **A dict field cannot be unique**                                                                       | `domain.init()` raises `IncorrectUsageError` for a field that can hold a dict and sets `unique=True`, on every database. It raises the same error for an `Index` with `unique=True` whose key is a dict field, or a nested value object with a dict field. The rule covers concrete aggregates, entities and projections. In 0.18, `domain.init()` accepted these declarations. For a `Dict()` or `dict[str, int]` field with `unique=True`, creating the column that Protean generates then failed on PostgreSQL, SQL Server, MySQL and MariaDB. SQLite and the memory database stored the field.                                                                                                                                                                                                                       | Hold the keys that must be unique in a [value object with required fields](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique), and declare the value object field on the aggregate, entity or projection itself with `unique=True`. When the keys are not known in advance, remove `unique=True`. For an existing table or a custom database model, see [Replace a unique dict field in an existing table](#replace-a-unique-dict-field-in-an-existing-table).                                                                                                                                                                                                                                                                                      |
 
 ### Server
 
@@ -3330,6 +3332,88 @@ The new storage changes these behaviours of an annotated value object:
 
 `protean upgrade` rewrites the `ValueObject(Address)` declaration. Change each
 keyword and attribute use by hand, as the example shows.
+
+---
+
+## Replace a unique dict field in an existing table
+
+[A dict field cannot be unique](#a-dict-field-cannot-be-unique) in 0.19. An
+existing table keeps the `UNIQUE` constraint or the unique index on the dict's
+column until you migrate it.
+
+- **New deployments**: Nothing to do.
+- **`unique=True` removed, and the dict field kept**: Run
+  `protean db migrate -m "drop the unique constraint"`, review the revision, and
+  run `protean db upgrade`. The generated revision drops the constraint or the
+  index, and the dict's column keeps its values.
+- **Dict field replaced by a value object**: Copy the stored values before the
+  upgrade drops the dict's column, as the steps below show.
+- **Custom database model with a unique `JSONB` column on PostgreSQL**: Remove
+  `unique=True` from the field, and keep it on the model's column, as in
+  `opens = sa.Column(JSONB, unique=True)`. PostgreSQL then still refuses an equal
+  dict, and the save raises `TransactionError`. The table needs no migration.
+
+A project with no `migrations/` folder runs `protean db init` first, as
+[Adopt migrations on an existing database](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/#adopt-migrations-on-an-existing-database)
+shows.
+
+These steps replace `opens: dict[str, int] = field(unique=True)` on a `Shop`
+aggregate with `opens: Hours = field(unique=True)`. `Hours` is a value object
+with the required fields `mon: int` and `tue: int`.
+
+1. Find the rows whose dict lacks one of the keys, and add the key. Then find the
+   rows that share the same `mon` and `tue` values, and change `mon` or `tue` in
+   all but one. The old constraint accepts such rows when their dicts differ in
+   another key, such as `wed`. On SQLite it also accepts them when only the order
+   of the keys differs.
+2. Run `protean db migrate -m "replace the unique dict"`. The generated revision
+   adds the new columns and drops the dict's column in one step, which loses the
+   stored values.
+3. Edit `upgrade()` in the revision. Add each new column as nullable, copy the
+   values, set `NOT NULL` on each column that the generated revision declares NOT
+   NULL, and then drop the dict's column:
+
+```
+
+# fragment
+
+def upgrade() -> None: with op.batch_alter_table("shop") as batch_op: batch_op.add_column(sa.Column("opens_mon", sa.Integer(), nullable=True)) batch_op.add_column(sa.Column("opens_tue", sa.Integer(), nullable=True))
+
+```
+   shop = sa.table(
+       "shop",
+       sa.column("id"),
+       sa.column("opens", sa.JSON),
+       sa.column("opens_mon"),
+       sa.column("opens_tue"),
+   )
+   connection = op.get_bind()
+   for row in connection.execute(sa.select(shop.c.id, shop.c.opens)).all():
+       if row.opens is not None:
+           connection.execute(
+               shop.update()
+               .where(shop.c.id == row.id)
+               .values(opens_mon=row.opens["mon"], opens_tue=row.opens["tue"])
+           )
+
+   naming = {"uq": "%(table_name)s_%(column_0_N_name)s_key"}
+   with op.batch_alter_table("shop", naming_convention=naming) as batch_op:
+       batch_op.alter_column(
+           "opens_mon", existing_type=sa.Integer(), nullable=False
+       )
+       batch_op.alter_column(
+           "opens_tue", existing_type=sa.Integer(), nullable=False
+       )
+       batch_op.drop_constraint("shop_opens_key", type_="unique")
+       batch_op.drop_column("opens")
+```
+
+```
+
+For an optional value object, such as `opens: Hours | None`, leave out the two
+`alter_column()` calls. Keep every other change that the generated revision
+makes to the table.
+4. Run `protean db upgrade`.
 
 ---
 

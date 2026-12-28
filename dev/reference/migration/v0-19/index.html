@@ -4626,6 +4626,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#replace-a-unique-dict-field-in-an-existing-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replace a unique dict field in an existing table
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-constructor-refuses-a-dict-where-an-object-is-expected" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8599,6 +8610,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#replace-a-unique-dict-field-in-an-existing-table" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replace a unique dict field in an existing table
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-constructor-refuses-a-dict-where-an-object-is-expected" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9222,6 +9244,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#exact-and-in-on-a-list-or-set-field-compare-the-whole-collection"><code>exact</code> and <code>in</code> on a list or set field compare the whole collection</a></li>
 <li><a href="#optional-value-objects-get-nullable-columns">Optional value objects get nullable columns</a></li>
 <li><a href="#a-value-object-field-takes-only-a-value-object">A value object field takes only a value object</a></li>
+<li><a href="#replace-a-unique-dict-field-in-an-existing-table">Replace a unique dict field in an existing table</a></li>
 <li><a href="#a-constructor-refuses-a-dict-where-an-object-is-expected">A constructor refuses a dict where an object is expected</a></li>
 <li><a href="#custom-becomes-fieldconverter-serializer"><code>Custom</code> becomes <code>field(converter=..., serializer=...)</code></a></li>
 <li><a href="#queries-and-indexes-take-domain-names">Queries and indexes take domain names</a></li>
@@ -10302,6 +10325,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><strong id="outbox-and-processedmessage-refuse-an-empty-string"><code>Outbox</code> and <code>ProcessedMessage</code> refuse an empty string</strong></td>
 <td>Building an <code>Outbox</code> with <code>id</code>, <code>message_id</code>, <code>stream_name</code>, <code>type</code>, <code>status</code> or <code>target_broker</code> set to <code>""</code>, or a <code>ProcessedMessage</code> with <code>id</code>, <code>message_id</code> or <code>handler</code> set to <code>""</code>, raises <code>ValidationError</code>.</td>
 <td>Pass the value. Where <code>[outbox] broker</code> is <code>""</code> or <code>external_brokers</code> holds <code>""</code>, name a configured broker. Protean fills the other fields of the rows it writes.</td>
+</tr>
+<tr>
+<td><strong id="a-dict-field-cannot-be-unique">A dict field cannot be unique</strong></td>
+<td><code>domain.init()</code> raises <code>IncorrectUsageError</code> for a field that can hold a dict and sets <code>unique=True</code>, on every database. It raises the same error for an <code>Index</code> with <code>unique=True</code> whose key is a dict field, or a nested value object with a dict field. The rule covers concrete aggregates, entities and projections. In 0.18, <code>domain.init()</code> accepted these declarations. For a <code>Dict()</code> or <code>dict[str, int]</code> field with <code>unique=True</code>, creating the column that Protean generates then failed on PostgreSQL, SQL Server, MySQL and MariaDB. SQLite and the memory database stored the field.</td>
+<td>Hold the keys that must be unique in a <a href="../../fields/arguments/#unique">value object with required fields</a>, and declare the value object field on the aggregate, entity or projection itself with <code>unique=True</code>. When the keys are not known in advance, remove <code>unique=True</code>. For an existing table or a custom database model, see <a href="#replace-a-unique-dict-field-in-an-existing-table">Replace a unique dict field in an existing table</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -13671,6 +13699,82 @@ it pickled in one column. The Elasticsearch adapter used to store it under one
 </ul>
 <p><code>protean upgrade</code> rewrites the <code>ValueObject(Address)</code> declaration. Change each
 keyword and attribute use by hand, as the example shows.</p>
+<hr />
+<h2 id="replace-a-unique-dict-field-in-an-existing-table">Replace a unique dict field in an existing table</h2>
+<p><a href="#a-dict-field-cannot-be-unique">A dict field cannot be unique</a> in 0.19. An
+existing table keeps the <code>UNIQUE</code> constraint or the unique index on the dict's
+column until you migrate it.</p>
+<ul>
+<li><strong>New deployments</strong>: Nothing to do.</li>
+<li><strong><code>unique=True</code> removed, and the dict field kept</strong>: Run
+  <code>protean db migrate -m "drop the unique constraint"</code>, review the revision, and
+  run <code>protean db upgrade</code>. The generated revision drops the constraint or the
+  index, and the dict's column keeps its values.</li>
+<li><strong>Dict field replaced by a value object</strong>: Copy the stored values before the
+  upgrade drops the dict's column, as the steps below show.</li>
+<li><strong>Custom database model with a unique <code>JSONB</code> column on PostgreSQL</strong>: Remove
+  <code>unique=True</code> from the field, and keep it on the model's column, as in
+  <code>opens = sa.Column(JSONB, unique=True)</code>. PostgreSQL then still refuses an equal
+  dict, and the save raises <code>TransactionError</code>. The table needs no migration.</li>
+</ul>
+<p>A project with no <code>migrations/</code> folder runs <code>protean db init</code> first, as
+<a href="../../../guides/compose-a-domain/schema-migrations/#adopt-migrations-on-an-existing-database">Adopt migrations on an existing database</a>
+shows.</p>
+<p>These steps replace <code>opens: dict[str, int] = field(unique=True)</code> on a <code>Shop</code>
+aggregate with <code>opens: Hours = field(unique=True)</code>. <code>Hours</code> is a value object
+with the required fields <code>mon: int</code> and <code>tue: int</code>.</p>
+<ol>
+<li>Find the rows whose dict lacks one of the keys, and add the key. Then find the
+   rows that share the same <code>mon</code> and <code>tue</code> values, and change <code>mon</code> or <code>tue</code> in
+   all but one. The old constraint accepts such rows when their dicts differ in
+   another key, such as <code>wed</code>. On SQLite it also accepts them when only the order
+   of the keys differs.</li>
+<li>Run <code>protean db migrate -m "replace the unique dict"</code>. The generated revision
+   adds the new columns and drops the dict's column in one step, which loses the
+   stored values.</li>
+<li>
+<p>Edit <code>upgrade()</code> in the revision. Add each new column as nullable, copy the
+   values, set <code>NOT NULL</code> on each column that the generated revision declares NOT
+   NULL, and then drop the dict's column:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">upgrade</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">with</span> <span class="n">op</span><span class="o">.</span><span class="n">batch_alter_table</span><span class="p">(</span><span class="s2">"shop"</span><span class="p">)</span> <span class="k">as</span> <span class="n">batch_op</span><span class="p">:</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">add_column</span><span class="p">(</span><span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"opens_mon"</span><span class="p">,</span> <span class="n">sa</span><span class="o">.</span><span class="n">Integer</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">add_column</span><span class="p">(</span><span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"opens_tue"</span><span class="p">,</span> <span class="n">sa</span><span class="o">.</span><span class="n">Integer</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+
+    <span class="n">shop</span> <span class="o">=</span> <span class="n">sa</span><span class="o">.</span><span class="n">table</span><span class="p">(</span>
+        <span class="s2">"shop"</span><span class="p">,</span>
+        <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"id"</span><span class="p">),</span>
+        <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"opens"</span><span class="p">,</span> <span class="n">sa</span><span class="o">.</span><span class="n">JSON</span><span class="p">),</span>
+        <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"opens_mon"</span><span class="p">),</span>
+        <span class="n">sa</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="s2">"opens_tue"</span><span class="p">),</span>
+    <span class="p">)</span>
+    <span class="n">connection</span> <span class="o">=</span> <span class="n">op</span><span class="o">.</span><span class="n">get_bind</span><span class="p">()</span>
+    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span><span class="n">sa</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">shop</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">shop</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">opens</span><span class="p">))</span><span class="o">.</span><span class="n">all</span><span class="p">():</span>
+        <span class="k">if</span> <span class="n">row</span><span class="o">.</span><span class="n">opens</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">connection</span><span class="o">.</span><span class="n">execute</span><span class="p">(</span>
+                <span class="n">shop</span><span class="o">.</span><span class="n">update</span><span class="p">()</span>
+                <span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">shop</span><span class="o">.</span><span class="n">c</span><span class="o">.</span><span class="n">id</span> <span class="o">==</span> <span class="n">row</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+                <span class="o">.</span><span class="n">values</span><span class="p">(</span><span class="n">opens_mon</span><span class="o">=</span><span class="n">row</span><span class="o">.</span><span class="n">opens</span><span class="p">[</span><span class="s2">"mon"</span><span class="p">],</span> <span class="n">opens_tue</span><span class="o">=</span><span class="n">row</span><span class="o">.</span><span class="n">opens</span><span class="p">[</span><span class="s2">"tue"</span><span class="p">])</span>
+            <span class="p">)</span>
+
+    <span class="n">naming</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"uq"</span><span class="p">:</span> <span class="s2">"</span><span class="si">%(table_name)s</span><span class="s2">_</span><span class="si">%(column_0_N_name)s</span><span class="s2">_key"</span><span class="p">}</span>
+    <span class="k">with</span> <span class="n">op</span><span class="o">.</span><span class="n">batch_alter_table</span><span class="p">(</span><span class="s2">"shop"</span><span class="p">,</span> <span class="n">naming_convention</span><span class="o">=</span><span class="n">naming</span><span class="p">)</span> <span class="k">as</span> <span class="n">batch_op</span><span class="p">:</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">alter_column</span><span class="p">(</span>
+            <span class="s2">"opens_mon"</span><span class="p">,</span> <span class="n">existing_type</span><span class="o">=</span><span class="n">sa</span><span class="o">.</span><span class="n">Integer</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span>
+        <span class="p">)</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">alter_column</span><span class="p">(</span>
+            <span class="s2">"opens_tue"</span><span class="p">,</span> <span class="n">existing_type</span><span class="o">=</span><span class="n">sa</span><span class="o">.</span><span class="n">Integer</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span>
+        <span class="p">)</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">drop_constraint</span><span class="p">(</span><span class="s2">"shop_opens_key"</span><span class="p">,</span> <span class="n">type_</span><span class="o">=</span><span class="s2">"unique"</span><span class="p">)</span>
+        <span class="n">batch_op</span><span class="o">.</span><span class="n">drop_column</span><span class="p">(</span><span class="s2">"opens"</span><span class="p">)</span>
+</code></pre></div>
+<p>For an optional value object, such as <code>opens: Hours | None</code>, leave out the two
+<code>alter_column()</code> calls. Keep every other change that the generated revision
+makes to the table.
+4. Run <code>protean db upgrade</code>.</p>
+</li>
+</ol>
 <hr />
 <h2 id="a-constructor-refuses-a-dict-where-an-object-is-expected">A constructor refuses a dict where an object is expected</h2>
 <p>In 0.18, a constructor or an assignment built a value object or a child entity

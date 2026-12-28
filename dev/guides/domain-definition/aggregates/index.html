@@ -5598,6 +5598,10 @@ Out<span class="o">[</span><span class="m">12</span><span class="o">]</span>:<sp
 <td><code>IncorrectUsageError</code></td>
 <td>Event-sourced aggregate, or one of its entities, declares <code>Index(..., unique=True)</code>. Raised at <code>domain.init()</code>.</td>
 </tr>
+<tr>
+<td><code>IncorrectUsageError</code></td>
+<td>A concrete aggregate, or one of its entities, declares <code>unique=True</code> on a field that can hold a dict, or names one as a key in <code>Index(..., unique=True)</code>. Raised at <code>domain.init()</code>. See <a href="../../../reference/fields/arguments/#unique"><code>unique</code></a>.</td>
+</tr>
 </tbody>
 </table>
 <hr />

@@ -470,15 +470,16 @@ The `Reference` field (`comment.post`) provides access to the full parent object
 
 ## Common Errors
 
-| Exception             | When it occurs                                                                                                                                                                     |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValidationError`     | Field validation fails during construction or mutation (e.g. missing `required` field, value exceeds `max_length`). Contains a `messages` dict mapping field names to error lists. |
-| `ValidationError`     | An `@invariant.post` or `@invariant.pre` check raises a validation error.                                                                                                          |
-| `NotSupportedError`   | Trying to instantiate an abstract aggregate directly.                                                                                                                              |
-| `ConfigurationError`  | Raising an event that is not associated with this aggregate (`part_of` mismatch).                                                                                                  |
-| `IncorrectUsageError` | Event-sourced aggregate raises or replays an event with no matching `@apply` handler.                                                                                              |
-| `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `unique=True` on a field other than the identifier.                                                                      |
-| `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `Index(..., unique=True)`. Raised at `domain.init()`.                                                                    |
+| Exception             | When it occurs                                                                                                                                                                                                                                                          |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValidationError`     | Field validation fails during construction or mutation (e.g. missing `required` field, value exceeds `max_length`). Contains a `messages` dict mapping field names to error lists.                                                                                      |
+| `ValidationError`     | An `@invariant.post` or `@invariant.pre` check raises a validation error.                                                                                                                                                                                               |
+| `NotSupportedError`   | Trying to instantiate an abstract aggregate directly.                                                                                                                                                                                                                   |
+| `ConfigurationError`  | Raising an event that is not associated with this aggregate (`part_of` mismatch).                                                                                                                                                                                       |
+| `IncorrectUsageError` | Event-sourced aggregate raises or replays an event with no matching `@apply` handler.                                                                                                                                                                                   |
+| `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `unique=True` on a field other than the identifier.                                                                                                                                                           |
+| `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `Index(..., unique=True)`. Raised at `domain.init()`.                                                                                                                                                         |
+| `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a field that can hold a dict, or names one as a key in `Index(..., unique=True)`. Raised at `domain.init()`. See [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique). |
 
 ______________________________________________________________________
 

@@ -35,14 +35,14 @@ ______________________________________________________________________
 Index(*fields, name=None, unique=False, desc=(), where=None, include=())
 ```
 
-| Parameter | Type                                                                              | Default | Description                                                                                                                                         |
-| --------- | --------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `*fields` | `str`                                                                             | —       | **Required.** One or more domain names, in index order. At least one.                                                                               |
-| `name`    | \`str                                                                             | None\`  | `None`                                                                                                                                              |
-| `unique`  | `bool`                                                                            | `False` | Enforce uniqueness across the indexed fields. Protean raises `IncorrectUsageError` for `unique=True` on an event-sourced aggregate or its entities. |
-| `desc`    | `tuple[str, ...]`                                                                 | `()`    | Subset of `fields` to index in descending order. Every entry must also appear in `fields`.                                                          |
-| `where`   | [`Q`](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md) \` | None\`  | `None`                                                                                                                                              |
-| `include` | `tuple[str, ...]`                                                                 | `()`    | Domain names of the covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere.                             |
+| Parameter | Type                                                                              | Default | Description                                                                                                                                                                                                                        |
+| --------- | --------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `*fields` | `str`                                                                             | —       | **Required.** One or more domain names, in index order. At least one.                                                                                                                                                              |
+| `name`    | \`str                                                                             | None\`  | `None`                                                                                                                                                                                                                             |
+| `unique`  | `bool`                                                                            | `False` | Enforce uniqueness across the indexed fields. Protean raises `IncorrectUsageError` for `unique=True` on an event-sourced aggregate or its entities, and for a dict field, or a nested value object with a dict field, in `fields`. |
+| `desc`    | `tuple[str, ...]`                                                                 | `()`    | Subset of `fields` to index in descending order. Every entry must also appear in `fields`.                                                                                                                                         |
+| `where`   | [`Q`](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md) \` | None\`  | `None`                                                                                                                                                                                                                             |
+| `include` | `tuple[str, ...]`                                                                 | `()`    | Domain names of the covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere.                                                                                                            |
 
 `Index` is a frozen value object. An index takes the names a query takes:
 
@@ -142,7 +142,8 @@ Registering an aggregate, entity or projection raises `IncorrectUsageError` on a
 - on a concrete element, a key field in `fields` annotated `str` with no `max_length`, including an attribute that a path names. An `auto()` identifier on the `uuid` strategy is exempt, because its column is `VARCHAR(36)`;
 - a `desc` entry not present in `fields`;
 - a list entry that is not an `Index`;
-- an `Index` with `unique=True` on an event-sourced aggregate or on an entity in its cluster.
+- an `Index` with `unique=True` on an event-sourced aggregate or on an entity in its cluster;
+- on a concrete element, an `Index` with `unique=True` that names a dict field in `fields`, including a dict inside a value object that a path names. A nested value object counts as a dict field when one of its fields, or a field of a value object nested in it, can hold a dict. A dict inside a list does not count. See [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique) for the replacement.
 
 Registering a database model raises `IncorrectUsageError` on:
 

@@ -14553,15 +14553,16 @@ The `Reference` field (`comment.post`) provides access to the full parent object
 
 ## Common Errors
 
-| Exception             | When it occurs                                                                                                                                                                     |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValidationError`     | Field validation fails during construction or mutation (e.g. missing `required` field, value exceeds `max_length`). Contains a `messages` dict mapping field names to error lists. |
-| `ValidationError`     | An `@invariant.post` or `@invariant.pre` check raises a validation error.                                                                                                          |
-| `NotSupportedError`   | Trying to instantiate an abstract aggregate directly.                                                                                                                              |
-| `ConfigurationError`  | Raising an event that is not associated with this aggregate (`part_of` mismatch).                                                                                                  |
-| `IncorrectUsageError` | Event-sourced aggregate raises or replays an event with no matching `@apply` handler.                                                                                              |
-| `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `unique=True` on a field other than the identifier.                                                                      |
-| `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `Index(..., unique=True)`. Raised at `domain.init()`.                                                                    |
+| Exception             | When it occurs                                                                                                                                                                                                                                                          |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValidationError`     | Field validation fails during construction or mutation (e.g. missing `required` field, value exceeds `max_length`). Contains a `messages` dict mapping field names to error lists.                                                                                      |
+| `ValidationError`     | An `@invariant.post` or `@invariant.pre` check raises a validation error.                                                                                                                                                                                               |
+| `NotSupportedError`   | Trying to instantiate an abstract aggregate directly.                                                                                                                                                                                                                   |
+| `ConfigurationError`  | Raising an event that is not associated with this aggregate (`part_of` mismatch).                                                                                                                                                                                       |
+| `IncorrectUsageError` | Event-sourced aggregate raises or replays an event with no matching `@apply` handler.                                                                                                                                                                                   |
+| `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `unique=True` on a field other than the identifier.                                                                                                                                                           |
+| `IncorrectUsageError` | Event-sourced aggregate, or one of its entities, declares `Index(..., unique=True)`. Raised at `domain.init()`.                                                                                                                                                         |
+| `IncorrectUsageError` | A concrete aggregate, or one of its entities, declares `unique=True` on a field that can hold a dict, or names one as a key in `Index(..., unique=True)`. Raised at `domain.init()`. See [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique). |
 
 ______________________________________________________________________
 
@@ -15714,6 +15715,8 @@ class User(Aggregate):
 
 An event-sourced aggregate cannot declare `unique=True` on a field other than its identifier. See [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique) for the reason.
 
+A concrete aggregate, entity or projection cannot declare `unique=True` on a field that can hold a dict. Hold the keys that must be unique in a value object, as [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique) shows.
+
 For multi-field uniqueness, conditional (partial) uniqueness, or non-unique indexes that speed up queries, declare an [index on the aggregate](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) instead. Protean raises `IncorrectUsageError` for `Index(..., unique=True)` on an event-sourced aggregate or its entities. See [Indexes on event-sourced aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/#indexes-on-event-sourced-aggregates).
 
 ______________________________________________________________________
@@ -15921,6 +15924,7 @@ ______________________________________________________________________
 | `ValidationError`     | A custom `validators` callable raises it. The message from the validator is preserved.                                                                                                                                                                                                                                                          |
 | `ValidationError`     | A `unique` field collides with an existing record at persistence time.                                                                                                                                                                                                                                                                          |
 | `IncorrectUsageError` | A value object field is marked `unique=True` or `identifier=True`, value objects have no concept of identity.                                                                                                                                                                                                                                   |
+| `IncorrectUsageError` | A concrete aggregate, entity or projection declares `unique=True` on a field that can hold a dict. Raised at `domain.init()`. See [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique).                                                                                                                                |
 | `IncorrectUsageError` | A `field()` call has no type annotation, or an annotation that takes no `field()`, such as an aggregate class. The message names the field. See [Defining Fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#plain-type-style).                                                                                           |
 | `ConfigurationError`  | `domain.init()` finds a field annotation that names a class it cannot find, such as `"Addres"`. The message names the element, the field and the class name.                                                                                                                                                                                    |
 | `IncorrectUsageError` | A `field()` rule keyword does not fit the annotated type, such as `max_value` on a `bool`. A field also raises it for `min_value` with `greater_than`, `max_value` with `less_than`, or a `pattern` that does not compile. See [Rule keywords on `field()`](https://docs.proteanhq.com/dev/reference/fields/arguments/#rule-keywords-on-field). |
@@ -79193,7 +79197,7 @@ MySQL supports some of the [`Index`](https://docs.proteanhq.com/dev/reference/do
 - Composite, descending (`desc=`), and unique (`unique=`) indexes.
 - Partial indexes (`where=Q(...)`) are **not** supported. The index is created without the predicate and a warning is logged.
 - Covering columns (`include=`) are **not** supported. The index is created without them and a warning is logged.
-- A `Dict` or `List` field maps to a `JSON` column, and MySQL indexes one only through a generated column on a JSON path. Protean does not emit generated columns, so an `Index` over such a field raises `IncorrectUsageError`, as does `unique=True` on one. Index a scalar field instead.
+- A `Dict` or `List` field maps to a `JSON` column, and MySQL indexes one only through a generated column on a JSON path. Protean does not emit generated columns, so an `Index` over such a field raises `IncorrectUsageError`, as does `unique=True` on a `List` field. Index a scalar field instead. On every database, `domain.init()` refuses [`unique=True` on a dict field](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique).
 
 `protean schema render --indexes --dialects mysql` (or `mariadb`) writes the `CREATE INDEX` statements to `.sql` files without touching a database.
 
@@ -87068,14 +87072,14 @@ ______________________________________________________________________
 Index(*fields, name=None, unique=False, desc=(), where=None, include=())
 ```
 
-| Parameter | Type                                                                              | Default | Description                                                                                                                                         |
-| --------- | --------------------------------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `*fields` | `str`                                                                             | —       | **Required.** One or more domain names, in index order. At least one.                                                                               |
-| `name`    | \`str                                                                             | None\`  | `None`                                                                                                                                              |
-| `unique`  | `bool`                                                                            | `False` | Enforce uniqueness across the indexed fields. Protean raises `IncorrectUsageError` for `unique=True` on an event-sourced aggregate or its entities. |
-| `desc`    | `tuple[str, ...]`                                                                 | `()`    | Subset of `fields` to index in descending order. Every entry must also appear in `fields`.                                                          |
-| `where`   | [`Q`](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md) \` | None\`  | `None`                                                                                                                                              |
-| `include` | `tuple[str, ...]`                                                                 | `()`    | Domain names of the covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere.                             |
+| Parameter | Type                                                                              | Default | Description                                                                                                                                                                                                                        |
+| --------- | --------------------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `*fields` | `str`                                                                             | —       | **Required.** One or more domain names, in index order. At least one.                                                                                                                                                              |
+| `name`    | \`str                                                                             | None\`  | `None`                                                                                                                                                                                                                             |
+| `unique`  | `bool`                                                                            | `False` | Enforce uniqueness across the indexed fields. Protean raises `IncorrectUsageError` for `unique=True` on an event-sourced aggregate or its entities, and for a dict field, or a nested value object with a dict field, in `fields`. |
+| `desc`    | `tuple[str, ...]`                                                                 | `()`    | Subset of `fields` to index in descending order. Every entry must also appear in `fields`.                                                                                                                                         |
+| `where`   | [`Q`](https://docs.proteanhq.com/dev/concepts/internals/query-system/index.md) \` | None\`  | `None`                                                                                                                                                                                                                             |
+| `include` | `tuple[str, ...]`                                                                 | `()`    | Domain names of the covering (non-key) columns. Honored on PostgreSQL and SQL Server; ignored with a warning elsewhere.                                                                                                            |
 
 `Index` is a frozen value object. An index takes the names a query takes:
 
@@ -87175,7 +87179,8 @@ Registering an aggregate, entity or projection raises `IncorrectUsageError` on a
 - on a concrete element, a key field in `fields` annotated `str` with no `max_length`, including an attribute that a path names. An `auto()` identifier on the `uuid` strategy is exempt, because its column is `VARCHAR(36)`;
 - a `desc` entry not present in `fields`;
 - a list entry that is not an `Index`;
-- an `Index` with `unique=True` on an event-sourced aggregate or on an entity in its cluster.
+- an `Index` with `unique=True` on an event-sourced aggregate or on an entity in its cluster;
+- on a concrete element, an `Index` with `unique=True` that names a dict field in `fields`, including a dict inside a value object that a path names. A nested value object counts as a dict field when one of its fields, or a field of a value object nested in it, can hold a dict. A dict inside a list does not count. See [`unique`](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique) for the replacement.
 
 Registering a database model raises `IncorrectUsageError` on:
 
@@ -87800,6 +87805,29 @@ ValidationError: {'email': ["Person with email 'john.doe@example.com' is already
 
 An event-sourced aggregate and its entities cannot declare `unique=True` on a field other than the identifier. The event store keeps one stream per aggregate. It has no lookup across streams, so it cannot check that a value appears in only one aggregate. Protean raises `IncorrectUsageError` when you register an event-sourced aggregate with such a field. For a field on one of its entities, `domain.init()` raises the error.
 
+A concrete aggregate, entity or projection cannot declare `unique=True` on a field that can hold a dict. `domain.init()` raises `IncorrectUsageError` for such a field, and for an [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) with `unique=True` that names one as a key. An index key that names a nested value object raises the same error when a field of that value object, or of a value object nested in it, can hold a dict. Protean stores a nested value object in one JSON column. The error is the same on every database, the memory database included. The rule does not cover a list, so a list of dicts or of value objects passes. The column that Protean creates for a dict cannot enforce uniqueness by the dict's value on any SQL database. SQLite, for example, compares the stored JSON text, so it accepts a second dict with the same keys in another order.
+
+Hold the keys that must be unique in a value object with required fields. Declare the value object field on the aggregate, entity or projection itself with `unique=True`:
+
+```
+from protean import Aggregate, Domain, ValueObject
+from protean.fields import field
+
+domain = Domain(name="Theatre")
+
+
+class Seat(ValueObject):
+    row: str = field(max_length=2)
+    number: int
+
+
+class Ticket(Aggregate):
+    holder: str = field(max_length=50)
+    seat: Seat = field(unique=True)
+```
+
+Two tickets can share a row or a number. Saving a second ticket with the same row and number raises `ValidationError`.
+
 [Persist Aggregates](https://docs.proteanhq.com/dev/guides/change-state/persist-aggregates/index.md) shows how a repository saves an aggregate.
 
 ## `choices`
@@ -88144,7 +88172,8 @@ class Product(Aggregate):
 | `transitions`                                                               | An Enum class                                                                                                                                                                                                                                  |
 | `converter`, `serializer`                                                   | A [plain class](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#legal-field-types), which needs both. See [Converter and serializer](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#converter-and-serializer) |
 | `identifier`                                                                | `str`, `int`, `UUID`                                                                                                                                                                                                                           |
-| `default`, `default_factory`, `unique`                                      | Any type except a child entity, which takes the narrower set below                                                                                                                                                                             |
+| `default`, `default_factory`                                                | Any type except a child entity, which takes the narrower set below                                                                                                                                                                             |
+| [`unique`](#unique)                                                         | Any type except a child entity. `domain.init()` refuses it later on a dict field of a concrete aggregate, entity or projection                                                                                                                 |
 | `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type                                                                                                                                                                                                                                       |
 | [`choices`](#choices)                                                       | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal`, a `NewType` and a class with a `converter` and a `serializer`                                                                                                         |
 
@@ -95229,6 +95258,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [`exact` and `in` on a list or set field compare the whole collection](#exact-and-in-on-a-list-or-set-field-compare-the-whole-collection)
    - [Optional value objects get nullable columns](#optional-value-objects-get-nullable-columns)
    - [A value object field takes only a value object](#a-value-object-field-takes-only-a-value-object)
+   - [Replace a unique dict field in an existing table](#replace-a-unique-dict-field-in-an-existing-table)
    - [A constructor refuses a dict where an object is expected](#a-constructor-refuses-a-dict-where-an-object-is-expected)
    - [`Custom` becomes `field(converter=..., serializer=...)`](#custom-becomes-fieldconverter-serializer)
    - [Queries and indexes take domain names](#queries-and-indexes-take-domain-names)
@@ -95475,6 +95505,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **`StdlibDatetime` and `OptionalStdlibDatetime` are removed**                                           | Importing `StdlibDatetime` or `OptionalStdlibDatetime` from `protean.utils` raises `ImportError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Annotate the field `datetime` or \`datetime                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | **`Outbox`, `ProcessedMessage` and `MessageHeaders` store times in UTC**                                | A time given with another offset, such as `+05:30`, reads back as the same instant in UTC. A time given with no offset is taken as UTC and reads back with the UTC offset. Comparing it with a `datetime` that has no offset raises `TypeError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Compare the instant, and give the other `datetime` an offset. Code that read the original offset from one of these fields stores the offset in a field of its own.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | **`Outbox` and `ProcessedMessage` refuse an empty string**                                              | Building an `Outbox` with `id`, `message_id`, `stream_name`, `type`, `status` or `target_broker` set to `""`, or a `ProcessedMessage` with `id`, `message_id` or `handler` set to `""`, raises `ValidationError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Pass the value. Where `[outbox] broker` is `""` or `external_brokers` holds `""`, name a configured broker. Protean fills the other fields of the rows it writes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| **A dict field cannot be unique**                                                                       | `domain.init()` raises `IncorrectUsageError` for a field that can hold a dict and sets `unique=True`, on every database. It raises the same error for an `Index` with `unique=True` whose key is a dict field, or a nested value object with a dict field. The rule covers concrete aggregates, entities and projections. In 0.18, `domain.init()` accepted these declarations. For a `Dict()` or `dict[str, int]` field with `unique=True`, creating the column that Protean generates then failed on PostgreSQL, SQL Server, MySQL and MariaDB. SQLite and the memory database stored the field.                                                                                                                                                                                                                       | Hold the keys that must be unique in a [value object with required fields](https://docs.proteanhq.com/dev/reference/fields/arguments/#unique), and declare the value object field on the aggregate, entity or projection itself with `unique=True`. When the keys are not known in advance, remove `unique=True`. For an existing table or a custom database model, see [Replace a unique dict field in an existing table](#replace-a-unique-dict-field-in-an-existing-table).                                                                                                                                                                                                                                                                                      |
 
 ### Server
 
@@ -98503,6 +98534,88 @@ The new storage changes these behaviours of an annotated value object:
 
 `protean upgrade` rewrites the `ValueObject(Address)` declaration. Change each
 keyword and attribute use by hand, as the example shows.
+
+---
+
+## Replace a unique dict field in an existing table
+
+[A dict field cannot be unique](#a-dict-field-cannot-be-unique) in 0.19. An
+existing table keeps the `UNIQUE` constraint or the unique index on the dict's
+column until you migrate it.
+
+- **New deployments**: Nothing to do.
+- **`unique=True` removed, and the dict field kept**: Run
+  `protean db migrate -m "drop the unique constraint"`, review the revision, and
+  run `protean db upgrade`. The generated revision drops the constraint or the
+  index, and the dict's column keeps its values.
+- **Dict field replaced by a value object**: Copy the stored values before the
+  upgrade drops the dict's column, as the steps below show.
+- **Custom database model with a unique `JSONB` column on PostgreSQL**: Remove
+  `unique=True` from the field, and keep it on the model's column, as in
+  `opens = sa.Column(JSONB, unique=True)`. PostgreSQL then still refuses an equal
+  dict, and the save raises `TransactionError`. The table needs no migration.
+
+A project with no `migrations/` folder runs `protean db init` first, as
+[Adopt migrations on an existing database](https://docs.proteanhq.com/dev/guides/compose-a-domain/schema-migrations/#adopt-migrations-on-an-existing-database)
+shows.
+
+These steps replace `opens: dict[str, int] = field(unique=True)` on a `Shop`
+aggregate with `opens: Hours = field(unique=True)`. `Hours` is a value object
+with the required fields `mon: int` and `tue: int`.
+
+1. Find the rows whose dict lacks one of the keys, and add the key. Then find the
+   rows that share the same `mon` and `tue` values, and change `mon` or `tue` in
+   all but one. The old constraint accepts such rows when their dicts differ in
+   another key, such as `wed`. On SQLite it also accepts them when only the order
+   of the keys differs.
+2. Run `protean db migrate -m "replace the unique dict"`. The generated revision
+   adds the new columns and drops the dict's column in one step, which loses the
+   stored values.
+3. Edit `upgrade()` in the revision. Add each new column as nullable, copy the
+   values, set `NOT NULL` on each column that the generated revision declares NOT
+   NULL, and then drop the dict's column:
+
+```
+
+# fragment
+
+def upgrade() -> None: with op.batch_alter_table("shop") as batch_op: batch_op.add_column(sa.Column("opens_mon", sa.Integer(), nullable=True)) batch_op.add_column(sa.Column("opens_tue", sa.Integer(), nullable=True))
+
+```
+   shop = sa.table(
+       "shop",
+       sa.column("id"),
+       sa.column("opens", sa.JSON),
+       sa.column("opens_mon"),
+       sa.column("opens_tue"),
+   )
+   connection = op.get_bind()
+   for row in connection.execute(sa.select(shop.c.id, shop.c.opens)).all():
+       if row.opens is not None:
+           connection.execute(
+               shop.update()
+               .where(shop.c.id == row.id)
+               .values(opens_mon=row.opens["mon"], opens_tue=row.opens["tue"])
+           )
+
+   naming = {"uq": "%(table_name)s_%(column_0_N_name)s_key"}
+   with op.batch_alter_table("shop", naming_convention=naming) as batch_op:
+       batch_op.alter_column(
+           "opens_mon", existing_type=sa.Integer(), nullable=False
+       )
+       batch_op.alter_column(
+           "opens_tue", existing_type=sa.Integer(), nullable=False
+       )
+       batch_op.drop_constraint("shop_opens_key", type_="unique")
+       batch_op.drop_column("opens")
+```
+
+```
+
+For an optional value object, such as `opens: Hours | None`, leave out the two
+`alter_column()` calls. Keep every other change that the generated revision
+makes to the table.
+4. Run `protean db upgrade`.
 
 ---
 

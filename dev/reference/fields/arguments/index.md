@@ -271,6 +271,29 @@ ValidationError: {'email': ["Person with email 'john.doe@example.com' is already
 
 An event-sourced aggregate and its entities cannot declare `unique=True` on a field other than the identifier. The event store keeps one stream per aggregate. It has no lookup across streams, so it cannot check that a value appears in only one aggregate. Protean raises `IncorrectUsageError` when you register an event-sourced aggregate with such a field. For a field on one of its entities, `domain.init()` raises the error.
 
+A concrete aggregate, entity or projection cannot declare `unique=True` on a field that can hold a dict. `domain.init()` raises `IncorrectUsageError` for such a field, and for an [`Index`](https://docs.proteanhq.com/dev/reference/domain-elements/indexes/index.md) with `unique=True` that names one as a key. An index key that names a nested value object raises the same error when a field of that value object, or of a value object nested in it, can hold a dict. Protean stores a nested value object in one JSON column. The error is the same on every database, the memory database included. The rule does not cover a list, so a list of dicts or of value objects passes. The column that Protean creates for a dict cannot enforce uniqueness by the dict's value on any SQL database. SQLite, for example, compares the stored JSON text, so it accepts a second dict with the same keys in another order.
+
+Hold the keys that must be unique in a value object with required fields. Declare the value object field on the aggregate, entity or projection itself with `unique=True`:
+
+```
+from protean import Aggregate, Domain, ValueObject
+from protean.fields import field
+
+domain = Domain(name="Theatre")
+
+
+class Seat(ValueObject):
+    row: str = field(max_length=2)
+    number: int
+
+
+class Ticket(Aggregate):
+    holder: str = field(max_length=50)
+    seat: Seat = field(unique=True)
+```
+
+Two tickets can share a row or a number. Saving a second ticket with the same row and number raises `ValidationError`.
+
 [Persist Aggregates](https://docs.proteanhq.com/dev/guides/change-state/persist-aggregates/index.md) shows how a repository saves an aggregate.
 
 ## `choices`
@@ -615,7 +638,8 @@ class Product(Aggregate):
 | `transitions`                                                               | An Enum class                                                                                                                                                                                                                                  |
 | `converter`, `serializer`                                                   | A [plain class](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#legal-field-types), which needs both. See [Converter and serializer](https://docs.proteanhq.com/dev/reference/fields/custom-fields/#converter-and-serializer) |
 | `identifier`                                                                | `str`, `int`, `UUID`                                                                                                                                                                                                                           |
-| `default`, `default_factory`, `unique`                                      | Any type except a child entity, which takes the narrower set below                                                                                                                                                                             |
+| `default`, `default_factory`                                                | Any type except a child entity, which takes the narrower set below                                                                                                                                                                             |
+| [`unique`](#unique)                                                         | Any type except a child entity. `domain.init()` refuses it later on a dict field of a concrete aggregate, entity or projection                                                                                                                 |
 | `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type                                                                                                                                                                                                                                       |
 | [`choices`](#choices)                                                       | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal`, a `NewType` and a class with a `converter` and a `serializer`                                                                                                         |
 

@@ -6847,7 +6847,9 @@ when <code>protean db setup</code> creates the indexes:</p>
 <li>A <code>Dict</code> or <code>List</code> field maps to a <code>JSON</code> column, and MySQL indexes one only
   through a generated column on a JSON path. Protean does not emit generated
   columns, so an <code>Index</code> over such a field raises <code>IncorrectUsageError</code>, as
-  does <code>unique=True</code> on one. Index a scalar field instead.</li>
+  does <code>unique=True</code> on a <code>List</code> field. Index a scalar field instead. On every
+  database, <code>domain.init()</code> refuses
+  <a href="../../../fields/arguments/#unique"><code>unique=True</code> on a dict field</a>.</li>
 </ul>
 <p><code>protean schema render --indexes --dialects mysql</code> (or <code>mariadb</code>) writes the
 <code>CREATE INDEX</code> statements to <code>.sql</code> files without touching a database.</p>
