@@ -9,6 +9,7 @@ from protean import Aggregate, Entity, Event
 from protean.adapters.database.memory import MemorySession
 from protean.core.repository import BaseRepository
 from protean.core.unit_of_work import UnitOfWork
+from protean.exceptions import ExpectedVersionError
 from protean.fields import HasMany, HasOne, String
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_domain
@@ -45,11 +46,16 @@ class Cart(Aggregate):
 
 class Item(Entity, part_of=Cart):
     name: String(default="i")
+    label = HasOne(f"{_MODULE}.Label")
+
+
+class Label(Entity, part_of=Item):
+    text: String(default="b")
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    for element in (Order, Line, Tag, Note, OrderTouched, Cart, Item):
+    for element in (Order, Line, Tag, Note, OrderTouched, Cart, Item, Label):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -303,6 +309,53 @@ class TestProviderWithoutTransactions:
         assert not cart.state_.is_changed
         assert not cart.state_.fact_event_due
         assert cart._events == []
+
+    def _cart_with_an_unstored_label(self, monkeypatch, *, new_cart):
+        """Return a cart whose failed save stored an added item and not its label."""
+        if new_cart:
+            cart = Cart(items=[Item(name="a", label=Label())])
+        else:
+            cart = Cart()
+            _repo(Cart).add(cart)
+            cart = _repo(Cart).get(cart.id)
+            cart.add_items(Item(name="a", label=Label()))
+        _fail_once(monkeypatch, "_persist_child", Label)
+        with pytest.raises(RuntimeError, match="store down"):
+            _repo(Cart).add(cart)
+        assert _repo(Cart).get(cart.id).items[0].label is None
+        return cart
+
+    @pytest.mark.parametrize("new_cart", [False, True])
+    def test_retry_without_fact_events_saves_the_root_with_the_grandchild(
+        self, monkeypatch, new_cart
+    ):
+        cart = self._cart_with_an_unstored_label(monkeypatch, new_cart=new_cart)
+        version = _repo(Cart).get(cart.id)._version
+
+        _repo(Cart).add(cart)
+
+        stored = _repo(Cart).get(cart.id)
+        assert stored.items[0].label.text == "b"
+        assert stored._version == version + 1
+
+        _repo(Cart).add(cart)
+
+        assert _repo(Cart).get(cart.id)._version == version + 1
+
+    @pytest.mark.parametrize("new_cart", [False, True])
+    def test_retry_without_fact_events_rejects_a_concurrent_update(
+        self, monkeypatch, new_cart
+    ):
+        cart = self._cart_with_an_unstored_label(monkeypatch, new_cart=new_cart)
+        other = _repo(Cart).get(cart.id)
+        other.add_items(Item(name="c"))
+        _repo(Cart).add(other)
+
+        with pytest.raises(ExpectedVersionError):
+            _repo(Cart).add(cart)
+
+        labels = [item.label for item in _repo(Cart).get(cart.id).items]
+        assert labels == [None, None]
 
     def test_a_replacement_removed_after_the_failed_save_is_deleted(self, monkeypatch):
         order = _replaced_line_with_the_same_id()

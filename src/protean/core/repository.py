@@ -315,17 +315,23 @@ class BaseRepository(Element, OptionsMixin):
     def _has_changed_child(self, entity: Any) -> bool:
         """Return whether the save has a child below ``entity`` to write or delete.
 
-        That is a child that was edited, added or removed, or a held child whose
-        row an earlier save deleted. The assignment of a ``HasOne`` child on
-        ``entity`` itself is not checked, because it marks ``entity`` changed.
-        The flags of the child it holds are checked.
+        That is a child that was edited, added or removed, or a held child that
+        has no row: a new one, or one whose row an earlier save deleted. The
+        assignment of a ``HasOne`` child on ``entity`` itself is not checked,
+        because it marks ``entity`` changed. The flags of the child it holds are
+        checked.
         """
         # The root carries the version for optimistic concurrency, so a change
         # confined to its children re-saves the root. Two adds loaded from one
         # version could otherwise both be stored and together break an
         # invariant that each one passed.
+        #
+        # A new ``HasOne`` child marks its parent changed, and the save of the parent
+        # clears that flag. When the insert of the child then fails on a provider that
+        # keeps the parent's row, only the child's own flag shows the pending insert.
         return _has_pending_add_or_remove(entity) or any(
-            child.state_.is_changed
+            child.state_.is_new
+            or child.state_.is_changed
             or child.state_.is_destroyed
             or self._has_changed_child(child)
             for child in _direct_children(entity)
@@ -545,8 +551,8 @@ def _raise_fact_event(repo: BaseRepository, item: Any) -> None:
 
 def _has_pending_add_or_remove(entity: Any) -> bool:
     """Return whether a ``HasMany`` field of ``entity`` has a child to insert or delete."""
-    # Neither change marks a flag the walk over the children can see: an added
-    # child is new, and a removed one has left the collection. A repository
+    # The flags of the held children do not show every such change. A removed child
+    # has left the collection, and an added one can be stored already. A repository
     # also saves projections, which have no association fields and no
     # ``_temp_cache``.
     return any(
