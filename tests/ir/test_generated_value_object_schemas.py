@@ -908,6 +908,74 @@ class TestAvroDefaultThroughARegisteredFile:
         assert not has_emittable_default({**entry, "default": {"quantity": 1}})
 
 
+NODE_VO = "abc.NodeValueObject"
+
+
+def _node(**children: Any) -> dict[str, Any]:
+    """Return a required entry that carries a node whose ``children`` are nodes."""
+    held = {"kind": "value_object_list", "target": NODE_VO, **children}
+    return {"kind": "value_object", "target": NODE_VO, "fields": {"children": held}}
+
+
+class TestAvroDefaultOfACarriedTargetThatHoldsItself:
+    def test_a_recursive_default_reaches_a_reader(self, tmp_path):
+        default = {"children": [{"children": []}]}
+        node = {**_node(), "default": default}
+        placed = _element("VALUE_OBJECT", "shop.Placed", node=node)
+        ir = {"ir_version": "0.5.0", "value_objects": {"shop.Placed": placed}}
+        assert has_emittable_default(node)
+        written = json.loads(_written(ir, tmp_path, "avro", "Placed"))
+        assert written["fields"][0]["default"] == default
+
+        fastavro = pytest.importorskip("fastavro")
+        empty = {"type": "record", "name": "shop.Placed", "fields": []}
+        buffer = io.BytesIO()
+        fastavro.schemaless_writer(buffer, empty, {})
+        buffer.seek(0)
+        assert fastavro.schemaless_reader(buffer, empty, written) == {"node": default}
+
+    def test_the_default_of_a_field_inside_the_target(self):
+        default = [{"children": []}]
+        event = _element("EVENT", "shop.Placed", node=_node(default=default))
+        record = generate_avro_schema(event)["fields"][0]["type"]
+        assert record["fields"][0]["default"] == default
+
+    def test_a_cycle_through_a_second_carried_target(self):
+        line = _carried("abc.LineValueObject", nodes=_node()["fields"]["children"])
+        del line["nullable"]
+        default = {"line": {"nodes": [{"line": {"nodes": []}}]}}
+        node = {**_carried(NODE_VO, line=line), "default": default}
+        event = _element("EVENT", "shop.Placed", node=node)
+        assert generate_avro_schema(event)["fields"][0]["default"] == default
+
+    def test_a_registered_target_does_not_see_the_carried_one_around_it(self):
+        """``Box`` refers to the registered ``Item``, and its default fits only that one."""
+        item = {"kind": "value_object", "target": ITEM_VO}
+        box = {"kind": "value_object", "target": "shop.Box"}
+        index = {
+            ITEM_VO: _element("VALUE_OBJECT", ITEM_VO, sku=_integer()),
+            "shop.Box": _element("VALUE_OBJECT", "shop.Box", item=item),
+        }
+        default = {"box": {"item": {"sku": None}}}
+        entry = {**_carried(ITEM_VO, box=box), "default": default}
+        event = _element("EVENT", "shop.Placed", item=entry)
+        schema = _generate_avro(event, all_elements=index, lookup=index.get)
+        assert schema["fields"][0]["default"] == default
+
+    def test_a_field_added_with_a_recursive_default_is_backward_safe(self):
+        def ir(**fields: Any) -> dict[str, Any]:
+            node = _node()
+            node["fields"] = {"size": _integer(), **fields}
+            placed = _element("VALUE_OBJECT", "shop.Placed", node=node)
+            return {"ir_version": "0.5.0", "value_objects": {"shop.Placed": placed}}
+
+        added = _node(default=[{"size": None, "children": []}])["fields"]
+        report, breaking, safe = _changes(ir(), ir(**added))
+        assert breaking == []
+        assert [change_type for change_type, _ in safe] == ["optional_field_added"]
+        assert report.avro_verdict == "FULL"
+
+
 def _placed_ir(make_field: Any = ValueObjectFromEntity, /, **attrs: Any) -> dict:
     """Return the IR of an event whose ``item`` holds a copy of an ``Item`` with ``attrs``."""
     placed = type(

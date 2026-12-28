@@ -23,7 +23,7 @@ from protean.fields.resolved import GENERATED_UUID_TEXT_LENGTH
 from protean.ir.constants import IDENTITY_IR_TYPES
 from protean.ir.field_checks import FieldCheck, compare_field_checks
 from protean.ir.generators.avro import _field_to_avro_type, has_emittable_default
-from protean.ir.generators.base import carried_fields, has_null_branch
+from protean.ir.generators.base import ElementScope, carried_fields, has_null_branch
 from protean.ir.generators.protobuf import field_numbers
 from protean.ir.generators.schema import (
     _build_schema_elements,
@@ -2106,7 +2106,7 @@ def _avro_type(field: dict[str, Any]) -> Any:
     # 0.18 listed no fields for a value object built from an entity, so the fields
     # that a newer entry carries are left out of the comparison.
     own = {key: value for key, value in field.items() if key != "fields"}
-    return _without_logical_type(_field_to_avro_type(own, {}, set()))
+    return _without_logical_type(_field_to_avro_type(own, ElementScope(), set()))
 
 
 def _without_logical_type(avro_type: Any) -> Any:
@@ -2380,8 +2380,8 @@ class _Comparison:
     left_value_objects: dict[str, Any]
     right_value_objects: dict[str, Any]
     # The elements as the schema generators read them.
-    left_elements: dict[str, dict[str, Any]]
-    right_elements: dict[str, dict[str, Any]]
+    left_elements: ElementScope
+    right_elements: ElementScope
 
     @classmethod
     def of(
@@ -2402,8 +2402,8 @@ class _Comparison:
             right_models=_models_by_element(right_ir),
             left_value_objects=_value_objects_by_fqn(left_ir),
             right_value_objects=_value_objects_by_fqn(right_ir),
-            left_elements=_build_schema_elements(left_ir),
-            right_elements=_build_schema_elements(right_ir),
+            left_elements=ElementScope(_build_schema_elements(left_ir)),
+            right_elements=ElementScope(_build_schema_elements(right_ir)),
         )
 
     def left_absence_is_readable(self, field: Mapping[str, Any]) -> bool:
@@ -2794,7 +2794,12 @@ def _classify_carried_fields(
     if old is None or new is None:
         return
     fields = _under_path(pair.new_name, old), _under_path(pair.new_name, new)
-    _classify_field_changes(fields, subject, None, report, comparison)
+    inside = replace(
+        comparison,
+        left_elements=comparison.left_elements.enter(pair.old),
+        right_elements=comparison.right_elements.enter(pair.new),
+    )
+    _classify_field_changes(fields, subject, None, report, inside)
 
 
 def _held_fields(

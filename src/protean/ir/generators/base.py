@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import ChainMap
 from collections.abc import Mapping
 from typing import Any
 
@@ -127,6 +128,31 @@ def carried_fields(field: Mapping[str, Any]) -> Mapping[str, Any] | None:
     """
     fields = field.get("fields")
     return fields if isinstance(fields, Mapping) else None
+
+
+class ElementScope(ChainMap[str, dict[str, Any]]):
+    """An index from FQN to IR element, as the field entries at one place in the IR see it.
+
+    The last map is the index of registered elements. Each map before it holds one
+    target whose field entry carries its fields, innermost first.
+    """
+
+    def enter(self, holder: Mapping[str, Any]) -> ElementScope:
+        """Return the scope for the fields of the target that ``holder`` refers to.
+
+        Fields that ``holder`` carries win over the index, because a registered value
+        object can have the same FQN and other fields.
+        """
+        target = holder.get("target", "")
+        fields = carried_fields(holder)
+        if fields is not None:
+            return ElementScope({target: {"fqn": target, "fields": fields}}, *self.maps)
+        # A value object that holds itself carries its fields on the outer entry
+        # only. A registered target sees none of the targets carried around it.
+        for depth, layer in enumerate(self.maps):
+            if target in layer:
+                return ElementScope(*self.maps[depth:])
+        return self
 
 
 def field_type_label(field: dict[str, Any]) -> str:
