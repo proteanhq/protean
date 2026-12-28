@@ -5847,8 +5847,10 @@ calls equal:</p>
   <code>Dict</code> field or inside a list. <code>[1, 2]</code> does not match a <code>list[float]</code> field
   that holds <code>[1.0, 2.0]</code>.</li>
 <li><strong>SQLite, MySQL, MariaDB and SQL Server</strong>: <code>Decimal("10.5")</code> does not match a
-  stored <code>Decimal("10.50")</code>. Inside a dict, a <code>datetime</code> does not match the same
-  instant stored with another UTC offset.</li>
+  stored <code>Decimal("10.50")</code>. In a dict inside a <code>List()</code> field with no
+  <code>content_type</code>, a <code>datetime</code> does not match the same instant stored with
+  another UTC offset. The same holds for a <code>dict[str, datetime]</code> field that
+  skips the <a href="../../../reference/fields/simple-fields/#datetime">UTC rule</a>.</li>
 </ul>
 <p><code>exact</code> and <code>in</code> on a list or set field raise <code>IncorrectUsageError</code> for a
 single item, such as <code>tags="a"</code> or <code>tags__in=["a", "b"]</code>. To match one item on

@@ -6679,13 +6679,28 @@ ValidationError:<span class="w"> </span><span class="o">{</span><span class="s1"
 </code></pre></div>
 <h2 id="datetime">DateTime</h2>
 <p>A date and time, represented in Python by a <code>datetime.datetime</code> instance.</p>
-<p>The field holds every value as a UTC-aware <code>datetime</code>. It reads a naive value,
+<p>A field that you declare on an element class, or with <code>field()</code> on a plain
+mixin, holds every value as a UTC-aware <code>datetime</code>. It reads a naive value,
 or a naive string, as UTC and converts an aware value to UTC. It converts its
 <code>choices</code> the same way when it is declared. It reads the values of an <code>Enum</code>
-class of choices the same way when it builds its type. Each element of a
-<code>List(content_type=DateTime())</code> field follows the same rule. Compare the field
-with an aware value, such as <code>datetime.now(UTC)</code>: Python raises <code>TypeError</code> when
-<code>&lt;</code> compares a naive <code>datetime</code> with an aware one.</p>
+class of choices the same way when it builds its type. Each item of a
+<code>List(content_type=DateTime())</code>, <code>list[datetime]</code> or <code>set[datetime]</code> field and
+each value of a <code>dict[str, datetime]</code> field, declared in one of these two places,
+follow the same rule.</p>
+<p>A field that the element takes from a Pydantic model that is not a Protean element
+skips the rule and keeps each <code>datetime</code> as given. So does a field that a plain
+mixin annotates without <code>field()</code>. To apply the rule, declare the field on the
+element class. An element that inherits the field can lose the rule when a plain
+mixin gives the same name a plain value, such as <code>at = datetime(2026, 1, 1)</code>.
+Remove the value from the mixin to keep the rule.</p>
+<p>A <code>Status</code> field whose Enum has <code>datetime</code> values keeps each value as the Enum
+declares it. So does a <code>List()</code> field whose <code>content_type</code> is a <code>Literal</code> of
+<code>datetime</code> values with <code>| None</code>. A fact event class and a value object class from
+<code>value_object_from_entity()</code> skip the rule for
+<a href="../../migration/v0-19/#datetime-fields-hold-utc-aware-values">most of their fields</a>.</p>
+<p>Compare a field that follows the rule with an aware value, such as
+<code>datetime.now(UTC)</code>: Python raises <code>TypeError</code> when <code>&lt;</code> compares a naive
+<code>datetime</code> with an aware one.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">UTC</span><span class="p">,</span> <span class="n">datetime</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span>

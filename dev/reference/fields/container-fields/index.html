@@ -6322,7 +6322,14 @@ so <code>List(content_type=String(max_length=2))</code> accepts <code>["abcdef"]
 <p>You provide the value as a <code>list</code>. Protean validates that each value in the
 <code>list</code> is of the right type.
 A <code>List(content_type=DateTime())</code> field holds each element as a UTC-aware
-<code>datetime</code>, with the rule of the <a href="../simple-fields/#datetime"><code>DateTime</code></a> field.</p>
+<code>datetime</code>, with the rule of the <a href="../simple-fields/#datetime"><code>DateTime</code></a> field.
+The same rule covers each item of a <code>set[datetime]</code> field and each value of a
+<code>dict[str, datetime]</code> field. In a <code>list[datetime | None]</code>, <code>set[datetime | None]</code>
+or <code>dict[str, datetime | None]</code> field, it covers each <code>datetime</code>, and <code>None</code>
+stays <code>None</code>. A <code>List()</code> field whose <code>content_type</code> is one of these types, such
+as <code>List(content_type=set[datetime])</code>, follows the rule too. Some fields skip the
+rule, such as one that a plain mixin annotates without <code>field()</code>. See
+<a href="../simple-fields/#datetime"><code>DateTime</code></a>.</p>
 <div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>User<span class="o">(</span><span class="nv">email</span><span class="o">=</span><span class="s2">"john.doe@gmail.com"</span>,<span class="w"> </span><span class="nv">roles</span><span class="o">=[</span><span class="s1">'ADMIN'</span>,<span class="w"> </span><span class="s1">'EDITOR'</span><span class="o">])</span>
 
 In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>user.to_dict<span class="o">()</span>

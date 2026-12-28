@@ -2407,9 +2407,11 @@ Until you convert a `VARCHAR[]` column whose type changes:
 - **Items of a `List()` whose `content_type` is a `Status`**: Every item fails to
   load, except a `datetime` item.
 - **Items of a `List()` whose `content_type` gets its `choices` from a
-  `Literal`**: Every item fails to load, except `None`. Two kinds of item also
-  fail to load from the converted column: a member of an Enum that is not a
-  subclass of `int`, and a `datetime` with no UTC offset.
+  `Literal`**: Every item fails to load, except `None` and one kind of
+  `datetime`. A `datetime` item loads when its choice has a UTC offset and the
+  `content_type` has no `| None`. Two kinds of item also fail to load from the
+  converted column: a member of an Enum that is not a subclass of `int`, and a
+  `datetime` with no UTC offset.
 - **`timedelta` items**: The item fails to load when its interval text has a
   negative day count and a time, such as `-1 days +23:00:00`.
 - **`time` items**: An item stored with a UTC offset, such as `09:30:00+00` or
@@ -2418,9 +2420,8 @@ Until you convert a `VARCHAR[]` column whose type changes:
   that rule loads `09:30:00+05:30` with its offset. It refuses an offset with no
   minutes, such as `09:30:00+00`.
 - **`datetime` items**: A new item is stored as UTC text with no offset, and
-  loads naive. An item whose `choices` come from a shared field type,
-  `DateTime(choices=[...])` or a `Status` loads UTC-aware. An item whose
-  `choices` come from a `Literal` fails to load.
+  loads UTC-aware. An item whose `choices` come from a `Literal` follows the
+  `Literal` rule above.
 - **Filters**: `exact`, `contains`, `overlap` and `any` fail with
   `operator does not exist`, for every item type.
 
@@ -2613,8 +2614,10 @@ an array that is already there inside another array. It converts a set of `str`,
 - **`bool`**: Replace `JSON_ARRAY(tags)` with
   `IF(tags = '1', '[true]', '[false]')`.
 - **`datetime`**: Replace `JSON_ARRAY(tags)` with
-  `JSON_ARRAY(REPLACE(tags, ' ', 'T'))`. The item loads naive, because 0.18
-  stored it with no UTC offset.
+  `JSON_ARRAY(CONCAT(REPLACE(tags, ' ', 'T'), '+00:00'))`. 0.18 stored the item
+  with no UTC offset, and the statement reads it as UTC. 0.18 dropped the offset
+  of an aware item and kept its local time. If the application saved items with
+  an offset other than UTC, write that offset in place of `+00:00`.
 - **`bytes`**: Replace `JSON_ARRAY(tags)` with
   `JSON_ARRAY(REPLACE(TO_BASE64(tags), '\n', ''))`.
 - **An Enum**: 0.18 stored the member's name, such as `Color.RED`, or its value,
@@ -3866,14 +3869,46 @@ load.
 A `DateTime` field now holds every value as a UTC-aware `datetime`. The field
 reads a naive value as UTC and converts an aware value to UTC. A naive string,
 such as `"2026-01-01T09:00:00"` in a stored event payload, is read as UTC too.
-The rule covers each element of a `List(content_type=DateTime())` field. It
-also covers a field declared with the `datetime` or `list[datetime]`
-annotation, with or without `| None`. Other annotations, such as
-`dict[str, datetime]` and `list[datetime | None]`, keep the value as given. On
-PostgreSQL, a `list[datetime | None]` field loads each `datetime` item UTC-aware
-from a `TIMESTAMP[]` column. A `VARCHAR[]` column that Protean 0.18 created
-loads each item as stored until you
-[convert the column](#convert-a-list-or-set-column-on-postgresql). `Date` fields are unchanged.
+`Date` fields are unchanged. Among the fields that an element class declares, or
+takes from a plain mixin's `field()`, the rule covers these, with or without
+`| None` on the field:
+
+- a field annotated `datetime`
+- each element of a `List(content_type=DateTime())` or `list[datetime]` field
+- each item of a `set[datetime]` field
+- each value of a `dict[str, datetime]` field
+- each item of a `list[datetime | None]` or `set[datetime | None]` field, and
+  each value of a `dict[str, datetime | None]` field, where `None` stays `None`
+- each `datetime` in a `List()` field whose `content_type` is one of the list,
+  set or dict types above, such as `List(content_type=set[datetime])`
+
+The rule skips a field that the element takes from a Pydantic model that is not a
+Protean element, and a field that a plain mixin annotates without `field()`. To
+apply the rule, declare the field on the element class. An element that inherits
+a field can lose the rule when a plain mixin gives the same name a plain value,
+such as `at = datetime(2026, 1, 1)`. Remove the value from the mixin to keep the
+rule.
+
+A `Status` field whose Enum has `datetime` values keeps each value as the Enum
+declares it. So does a `List()` field whose `content_type` is a `Literal` of
+`datetime` values with `| None`.
+
+A fact event class and a value object class from `value_object_from_entity()`
+copy the fields of an aggregate or entity. The rule skips an instance that you
+build from one of these classes, except in these fields, which convert to UTC:
+
+- a `DateTime` field with `choices`
+- a `List()` field whose `content_type` is `DateTime(choices=[...])`
+- a list, set or dict whose `datetime` items use a
+  [shared field type](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#shared-field-types)
+
+In both classes, a `List()` field whose `content_type` is a `Status`, a `Literal`
+or a `Literal` with `| None` holds each aware `datetime` choice with the UTC
+offset that the choice declares. This also holds for a fact event that an
+aggregate raises. For a `Status` or a `Literal` choice of `11:00+02:00`, the
+aggregate holds `09:00+00:00` and the copy holds `11:00+02:00`, the same instant.
+For a `Literal` with `| None`, both hold `11:00+02:00`. Every other `datetime` in
+a raised fact event is the value that the aggregate holds.
 
 ```
 
@@ -3888,6 +3923,62 @@ meeting = Meeting(slots=[datetime(2026, 1, 1, 11, tzinfo=timezone(timedelta(hour
 # [datetime.datetime(2026, 1, 1, 9, 0, tzinfo=datetime.timezone.utc)]
 
 ```
+
+`update_all()` and `claim()` convert each `datetime` in the list, set and dict
+fields above to UTC before they store it. A filter on one of these fields
+converts each `datetime` in its value the same way, and so does
+`filter_<children>()` on a parent. Each of them also parses text inside the
+collection, such as `["2026-01-01T09:00:00"]`, as the field does. On a scalar
+`DateTime` field, `filter_<children>()` compares with `==`, so pass it an aware
+value.
+
+SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON
+text. A row saved before the upgrade can hold a `datetime` there with no offset,
+or with an offset other than UTC. The row loads in UTC, but an `exact` or `in`
+filter on the list, set or dict field does not find it.
+
+The check of a `unique=True` field compares the same text, so it does not find
+the row either. A new row with the same instants then saves as a duplicate.
+Rewrite the rows of a unique field before the upgraded application writes to the
+table.
+
+A stored `datetime` that falls outside the supported range in UTC, such as
+`9999-12-31T23:59:59-05:00`, fails to load. Correct its text in the database
+before you rewrite the rows.
+
+To rewrite the text of a `slots` list:
+
+1. If the field is unique, list the rows that hold the same instants. The
+   database refuses the second row of such a group when the script in step 2
+   saves it. Change or delete the extra rows first.
+
+```
+
+# fragment
+
+from collections import defaultdict
+
+with domain.domain_context(): ids = defaultdict(list) for meeting in domain.repository_for(Meeting).query.limit(None): if meeting.slots is not None: ids[tuple(meeting.slots)].append(meeting.id) print([group for group in ids.values() if len(group) > 1])
+
+```
+
+For a set field, use `frozenset(meeting.slots)` as the key. For a dict
+field, use `frozenset(meeting.slots.items())`.
+2. Assign the field a copy of its value and save each row. The script skips a
+row that holds the JSON value `null`, which loads as `None`.
+
+```
+
+# fragment
+
+with domain.domain_context(): repository = domain.repository_for(Meeting) for meeting in repository.query.filter(slots\_\_isnull=False).limit(None): if meeting.slots is None: continue meeting.slots = list(meeting.slots) repository.add(meeting)
+
+```
+
+For a set field, use `set(meeting.slots)`. For a dict field, use
+`dict(meeting.slots)`. A value object is immutable, so for a collection
+inside one, build a new value object from its values and assign it to the
+aggregate's field.
 
 Python raises `TypeError` when it compares a naive `datetime` with an aware one
 using `<` or `>`. Code that compares a field with a naive value, such as

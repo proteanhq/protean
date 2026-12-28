@@ -330,12 +330,16 @@ filter(instance: Any, **kwargs: Any) -> list[Any]
 
 Return the children whose attributes equal `kwargs`.
 
-Available on the parent as `filter_<field name>`.
+Available on the parent as `filter_<field name>`. For a collection field that converts its datetimes to UTC, each `datetime` in the value to match is converted the same way.
 
 | PARAMETER  | DESCRIPTION                                                      |
 | ---------- | ---------------------------------------------------------------- |
 | `instance` | The parent entity. **TYPE:** `Any`                               |
 | `**kwargs` | The attribute values to match. **TYPE:** `Any` **DEFAULT:** `{}` |
+
+| RAISES            | DESCRIPTION                                                     |
+| ----------------- | --------------------------------------------------------------- |
+| `ValidationError` | A datetime in the value of such a field is out of range in UTC. |
 
 Source code in `src/protean/fields/association.py`
 
@@ -343,13 +347,27 @@ Source code in `src/protean/fields/association.py`
 def filter(self, instance: Any, **kwargs: Any) -> list[Any]:
     """Return the children whose attributes equal ``kwargs``.
 
-    Available on the parent as ``filter_<field name>``.
+    Available on the parent as ``filter_<field name>``. For a collection
+    field that converts its datetimes to UTC, each ``datetime`` in the value
+    to match is converted the same way.
 
     Args:
         instance: The parent entity.
         **kwargs: The attribute values to match.
+
+    Raises:
+        ValidationError: A ``datetime`` in the value of such a field is out
+            of range in UTC.
     """
+    # ``utc_datetime`` imports ``spec``, which imports this module.
+    from .utc_datetime import utc_collection_value  # noqa: PLC0415
+
     assert self.field_name is not None
+    child_fields = fields(self._target_cls)
+    kwargs = {
+        key: utc_collection_value(child_fields.get(key), key, value)
+        for key, value in kwargs.items()
+    }
     data = getattr(instance, self.field_name)
     return [
         item

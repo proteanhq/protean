@@ -3762,7 +3762,9 @@ child fields, after the change.</p>
     <div class="doc doc-contents ">
 
         <p>Return the children whose attributes equal <code>kwargs</code>.</p>
-<p>Available on the parent as <code>filter_&lt;field name&gt;</code>.</p>
+<p>Available on the parent as <code>filter_&lt;field name&gt;</code>. For a collection
+field that converts its datetimes to UTC, each <code>datetime</code> in the value
+to match is converted the same way.</p>
 
 
 <table>
@@ -3813,6 +3815,31 @@ child fields, after the change.</p>
     </table>
 
 
+<table>
+      <thead>
+        <tr>
+          <th><span class="doc-section-title">RAISES</span></th>
+          <th><span>DESCRIPTION</span></th>
+        </tr>
+      </thead>
+      <tbody>
+          <tr class="doc-section-item">
+            <td>
+              <span class="doc-raises-annotation">
+                  <code><a class="autorefs autorefs-internal" title="&lt;code&gt;protean.exceptions.ValidationError&lt;/code&gt;" href="../../exceptions/#protean.exceptions.ValidationError">ValidationError</a></code>
+              </span>
+            </td>
+            <td class="doc-raises-details">
+              <div class="doc-md-description">
+                <p>A <code>datetime</code> in the value of such a field is out
+of range in UTC.</p>
+              </div>
+            </td>
+          </tr>
+      </tbody>
+    </table>
+
+
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/fields/association.py</code></summary>
               <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1174</span>
@@ -3830,16 +3857,44 @@ child fields, after the change.</p>
 <span class="normal">1186</span>
 <span class="normal">1187</span>
 <span class="normal">1188</span>
-<span class="normal">1189</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">filter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
+<span class="normal">1189</span>
+<span class="normal">1190</span>
+<span class="normal">1191</span>
+<span class="normal">1192</span>
+<span class="normal">1193</span>
+<span class="normal">1194</span>
+<span class="normal">1195</span>
+<span class="normal">1196</span>
+<span class="normal">1197</span>
+<span class="normal">1198</span>
+<span class="normal">1199</span>
+<span class="normal">1200</span>
+<span class="normal">1201</span>
+<span class="normal">1202</span>
+<span class="normal">1203</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">filter</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">instance</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return the children whose attributes equal ``kwargs``.</span>
 
-<span class="sd">    Available on the parent as ``filter_&lt;field name&gt;``.</span>
+<span class="sd">    Available on the parent as ``filter_&lt;field name&gt;``. For a collection</span>
+<span class="sd">    field that converts its datetimes to UTC, each ``datetime`` in the value</span>
+<span class="sd">    to match is converted the same way.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        instance: The parent entity.</span>
 <span class="sd">        **kwargs: The attribute values to match.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        ValidationError: A ``datetime`` in the value of such a field is out</span>
+<span class="sd">            of range in UTC.</span>
 <span class="sd">    """</span>
+    <span class="c1"># ``utc_datetime`` imports ``spec``, which imports this module.</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">.utc_datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">utc_collection_value</span>  <span class="c1"># noqa: PLC0415</span>
+
     <span class="k">assert</span> <span class="bp">self</span><span class="o">.</span><span class="n">field_name</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+    <span class="n">child_fields</span> <span class="o">=</span> <span class="n">fields</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_target_cls</span><span class="p">)</span>
+    <span class="n">kwargs</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">key</span><span class="p">:</span> <span class="n">utc_collection_value</span><span class="p">(</span><span class="n">child_fields</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">),</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+    <span class="p">}</span>
     <span class="n">data</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">instance</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">field_name</span><span class="p">)</span>
     <span class="k">return</span> <span class="p">[</span>
         <span class="n">item</span>

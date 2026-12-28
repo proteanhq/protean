@@ -12729,9 +12729,11 @@ as <code>postgresql_using="headcounts::integer[]"</code>. Run the <code>CREATE F
 <li><strong>Items of a <code>List()</code> whose <code>content_type</code> is a <code>Status</code></strong>: Every item fails to
   load, except a <code>datetime</code> item.</li>
 <li><strong>Items of a <code>List()</code> whose <code>content_type</code> gets its <code>choices</code> from a
-  <code>Literal</code></strong>: Every item fails to load, except <code>None</code>. Two kinds of item also
-  fail to load from the converted column: a member of an Enum that is not a
-  subclass of <code>int</code>, and a <code>datetime</code> with no UTC offset.</li>
+  <code>Literal</code></strong>: Every item fails to load, except <code>None</code> and one kind of
+  <code>datetime</code>. A <code>datetime</code> item loads when its choice has a UTC offset and the
+  <code>content_type</code> has no <code>| None</code>. Two kinds of item also fail to load from the
+  converted column: a member of an Enum that is not a subclass of <code>int</code>, and a
+  <code>datetime</code> with no UTC offset.</li>
 <li><strong><code>timedelta</code> items</strong>: The item fails to load when its interval text has a
   negative day count and a time, such as <code>-1 days +23:00:00</code>.</li>
 <li><strong><code>time</code> items</strong>: An item stored with a UTC offset, such as <code>09:30:00+00</code> or
@@ -12740,9 +12742,8 @@ as <code>postgresql_using="headcounts::integer[]"</code>. Run the <code>CREATE F
   that rule loads <code>09:30:00+05:30</code> with its offset. It refuses an offset with no
   minutes, such as <code>09:30:00+00</code>.</li>
 <li><strong><code>datetime</code> items</strong>: A new item is stored as UTC text with no offset, and
-  loads naive. An item whose <code>choices</code> come from a shared field type,
-  <code>DateTime(choices=[...])</code> or a <code>Status</code> loads UTC-aware. An item whose
-  <code>choices</code> come from a <code>Literal</code> fails to load.</li>
+  loads UTC-aware. An item whose <code>choices</code> come from a <code>Literal</code> follows the
+  <code>Literal</code> rule above.</li>
 <li><strong>Filters</strong>: <code>exact</code>, <code>contains</code>, <code>overlap</code> and <code>any</code> fail with
   <code>operator does not exist</code>, for every item type.</li>
 </ul>
@@ -12999,8 +13000,10 @@ an array that is already there inside another array. It converts a set of <code>
 <li><strong><code>bool</code></strong>: Replace <code>JSON_ARRAY(tags)</code> with
   <code>IF(tags = '1', '[true]', '[false]')</code>.</li>
 <li><strong><code>datetime</code></strong>: Replace <code>JSON_ARRAY(tags)</code> with
-  <code>JSON_ARRAY(REPLACE(tags, ' ', 'T'))</code>. The item loads naive, because 0.18
-  stored it with no UTC offset.</li>
+  <code>JSON_ARRAY(CONCAT(REPLACE(tags, ' ', 'T'), '+00:00'))</code>. 0.18 stored the item
+  with no UTC offset, and the statement reads it as UTC. 0.18 dropped the offset
+  of an aware item and kept its local time. If the application saved items with
+  an offset other than UTC, write that offset in place of <code>+00:00</code>.</li>
 <li><strong><code>bytes</code></strong>: Replace <code>JSON_ARRAY(tags)</code> with
   <code>JSON_ARRAY(REPLACE(TO_BASE64(tags), '\n', ''))</code>.</li>
 <li><strong>An Enum</strong>: 0.18 stored the member's name, such as <code>Color.RED</code>, or its value,
@@ -14110,14 +14113,44 @@ load.</p>
 <p>A <code>DateTime</code> field now holds every value as a UTC-aware <code>datetime</code>. The field
 reads a naive value as UTC and converts an aware value to UTC. A naive string,
 such as <code>"2026-01-01T09:00:00"</code> in a stored event payload, is read as UTC too.
-The rule covers each element of a <code>List(content_type=DateTime())</code> field. It
-also covers a field declared with the <code>datetime</code> or <code>list[datetime]</code>
-annotation, with or without <code>| None</code>. Other annotations, such as
-<code>dict[str, datetime]</code> and <code>list[datetime | None]</code>, keep the value as given. On
-PostgreSQL, a <code>list[datetime | None]</code> field loads each <code>datetime</code> item UTC-aware
-from a <code>TIMESTAMP[]</code> column. A <code>VARCHAR[]</code> column that Protean 0.18 created
-loads each item as stored until you
-<a href="#convert-a-list-or-set-column-on-postgresql">convert the column</a>. <code>Date</code> fields are unchanged.</p>
+<code>Date</code> fields are unchanged. Among the fields that an element class declares, or
+takes from a plain mixin's <code>field()</code>, the rule covers these, with or without
+<code>| None</code> on the field:</p>
+<ul>
+<li>a field annotated <code>datetime</code></li>
+<li>each element of a <code>List(content_type=DateTime())</code> or <code>list[datetime]</code> field</li>
+<li>each item of a <code>set[datetime]</code> field</li>
+<li>each value of a <code>dict[str, datetime]</code> field</li>
+<li>each item of a <code>list[datetime | None]</code> or <code>set[datetime | None]</code> field, and
+  each value of a <code>dict[str, datetime | None]</code> field, where <code>None</code> stays <code>None</code></li>
+<li>each <code>datetime</code> in a <code>List()</code> field whose <code>content_type</code> is one of the list,
+  set or dict types above, such as <code>List(content_type=set[datetime])</code></li>
+</ul>
+<p>The rule skips a field that the element takes from a Pydantic model that is not a
+Protean element, and a field that a plain mixin annotates without <code>field()</code>. To
+apply the rule, declare the field on the element class. An element that inherits
+a field can lose the rule when a plain mixin gives the same name a plain value,
+such as <code>at = datetime(2026, 1, 1)</code>. Remove the value from the mixin to keep the
+rule.</p>
+<p>A <code>Status</code> field whose Enum has <code>datetime</code> values keeps each value as the Enum
+declares it. So does a <code>List()</code> field whose <code>content_type</code> is a <code>Literal</code> of
+<code>datetime</code> values with <code>| None</code>.</p>
+<p>A fact event class and a value object class from <code>value_object_from_entity()</code>
+copy the fields of an aggregate or entity. The rule skips an instance that you
+build from one of these classes, except in these fields, which convert to UTC:</p>
+<ul>
+<li>a <code>DateTime</code> field with <code>choices</code></li>
+<li>a <code>List()</code> field whose <code>content_type</code> is <code>DateTime(choices=[...])</code></li>
+<li>a list, set or dict whose <code>datetime</code> items use a
+  <a href="../../fields/defining-fields/#shared-field-types">shared field type</a></li>
+</ul>
+<p>In both classes, a <code>List()</code> field whose <code>content_type</code> is a <code>Status</code>, a <code>Literal</code>
+or a <code>Literal</code> with <code>| None</code> holds each aware <code>datetime</code> choice with the UTC
+offset that the choice declares. This also holds for a fact event that an
+aggregate raises. For a <code>Status</code> or a <code>Literal</code> choice of <code>11:00+02:00</code>, the
+aggregate holds <code>09:00+00:00</code> and the copy holds <code>11:00+02:00</code>, the same instant.
+For a <code>Literal</code> with <code>| None</code>, both hold <code>11:00+02:00</code>. Every other <code>datetime</code> in
+a raised fact event is the value that the aggregate holds.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="n">meeting</span> <span class="o">=</span> <span class="n">Meeting</span><span class="p">(</span><span class="n">at</span><span class="o">=</span><span class="n">datetime</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">9</span><span class="p">))</span>
 <span class="n">meeting</span><span class="o">.</span><span class="n">at</span>
@@ -14127,6 +14160,61 @@ loads each item as stored until you
 <span class="n">meeting</span><span class="o">.</span><span class="n">slots</span>
 <span class="c1"># [datetime.datetime(2026, 1, 1, 9, 0, tzinfo=datetime.timezone.utc)]</span>
 </code></pre></div>
+<p><code>update_all()</code> and <code>claim()</code> convert each <code>datetime</code> in the list, set and dict
+fields above to UTC before they store it. A filter on one of these fields
+converts each <code>datetime</code> in its value the same way, and so does
+<code>filter_&lt;children&gt;()</code> on a parent. Each of them also parses text inside the
+collection, such as <code>["2026-01-01T09:00:00"]</code>, as the field does. On a scalar
+<code>DateTime</code> field, <code>filter_&lt;children&gt;()</code> compares with <code>==</code>, so pass it an aware
+value.</p>
+<p>SQLite, MySQL, MariaDB and SQL Server store a list, a set or a dict as JSON
+text. A row saved before the upgrade can hold a <code>datetime</code> there with no offset,
+or with an offset other than UTC. The row loads in UTC, but an <code>exact</code> or <code>in</code>
+filter on the list, set or dict field does not find it.</p>
+<p>The check of a <code>unique=True</code> field compares the same text, so it does not find
+the row either. A new row with the same instants then saves as a duplicate.
+Rewrite the rows of a unique field before the upgraded application writes to the
+table.</p>
+<p>A stored <code>datetime</code> that falls outside the supported range in UTC, such as
+<code>9999-12-31T23:59:59-05:00</code>, fails to load. Correct its text in the database
+before you rewrite the rows.</p>
+<p>To rewrite the text of a <code>slots</code> list:</p>
+<ol>
+<li>
+<p>If the field is unique, list the rows that hold the same instants. The
+   database refuses the second row of such a group when the script in step 2
+   saves it. Change or delete the extra rows first.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
+
+<span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+    <span class="n">ids</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">list</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">meeting</span> <span class="ow">in</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Meeting</span><span class="p">)</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">limit</span><span class="p">(</span><span class="kc">None</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">meeting</span><span class="o">.</span><span class="n">slots</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">ids</span><span class="p">[</span><span class="nb">tuple</span><span class="p">(</span><span class="n">meeting</span><span class="o">.</span><span class="n">slots</span><span class="p">)]</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">meeting</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">([</span><span class="n">group</span> <span class="k">for</span> <span class="n">group</span> <span class="ow">in</span> <span class="n">ids</span><span class="o">.</span><span class="n">values</span><span class="p">()</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">group</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">])</span>
+</code></pre></div>
+<p>For a set field, use <code>frozenset(meeting.slots)</code> as the key. For a dict
+field, use <code>frozenset(meeting.slots.items())</code>.</p>
+</li>
+<li>
+<p>Assign the field a copy of its value and save each row. The script skips a
+   row that holds the JSON value <code>null</code>, which loads as <code>None</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">with</span> <span class="n">domain</span><span class="o">.</span><span class="n">domain_context</span><span class="p">():</span>
+    <span class="n">repository</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Meeting</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">meeting</span> <span class="ow">in</span> <span class="n">repository</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">filter</span><span class="p">(</span><span class="n">slots__isnull</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">limit</span><span class="p">(</span><span class="kc">None</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">meeting</span><span class="o">.</span><span class="n">slots</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">meeting</span><span class="o">.</span><span class="n">slots</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">meeting</span><span class="o">.</span><span class="n">slots</span><span class="p">)</span>
+        <span class="n">repository</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">meeting</span><span class="p">)</span>
+</code></pre></div>
+<p>For a set field, use <code>set(meeting.slots)</code>. For a dict field, use
+<code>dict(meeting.slots)</code>. A value object is immutable, so for a collection
+inside one, build a new value object from its values and assign it to the
+aggregate's field.</p>
+</li>
+</ol>
 <p>Python raises <code>TypeError</code> when it compares a naive <code>datetime</code> with an aware one
 using <code>&lt;</code> or <code>&gt;</code>. Code that compares a field with a naive value, such as
 <code>datetime.now()</code>, now raises:</p>

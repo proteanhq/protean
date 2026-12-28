@@ -184,7 +184,13 @@ ValidationError: {'published_on': ['Input should be a valid date or datetime, da
 
 A date and time, represented in Python by a `datetime.datetime` instance.
 
-The field holds every value as a UTC-aware `datetime`. It reads a naive value, or a naive string, as UTC and converts an aware value to UTC. It converts its `choices` the same way when it is declared. It reads the values of an `Enum` class of choices the same way when it builds its type. Each element of a `List(content_type=DateTime())` field follows the same rule. Compare the field with an aware value, such as `datetime.now(UTC)`: Python raises `TypeError` when `<` compares a naive `datetime` with an aware one.
+A field that you declare on an element class, or with `field()` on a plain mixin, holds every value as a UTC-aware `datetime`. It reads a naive value, or a naive string, as UTC and converts an aware value to UTC. It converts its `choices` the same way when it is declared. It reads the values of an `Enum` class of choices the same way when it builds its type. Each item of a `List(content_type=DateTime())`, `list[datetime]` or `set[datetime]` field and each value of a `dict[str, datetime]` field, declared in one of these two places, follow the same rule.
+
+A field that the element takes from a Pydantic model that is not a Protean element skips the rule and keeps each `datetime` as given. So does a field that a plain mixin annotates without `field()`. To apply the rule, declare the field on the element class. An element that inherits the field can lose the rule when a plain mixin gives the same name a plain value, such as `at = datetime(2026, 1, 1)`. Remove the value from the mixin to keep the rule.
+
+A `Status` field whose Enum has `datetime` values keeps each value as the Enum declares it. So does a `List()` field whose `content_type` is a `Literal` of `datetime` values with `| None`. A fact event class and a value object class from `value_object_from_entity()` skip the rule for [most of their fields](https://docs.proteanhq.com/dev/reference/migration/v0-19/#datetime-fields-hold-utc-aware-values).
+
+Compare a field that follows the rule with an aware value, such as `datetime.now(UTC)`: Python raises `TypeError` when `<` compares a naive `datetime` with an aware one.
 
 ```
 from datetime import UTC, datetime

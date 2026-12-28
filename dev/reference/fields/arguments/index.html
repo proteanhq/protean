@@ -6803,12 +6803,6 @@ without <code>choices</code>:</p>
 <ul>
 <li><strong><code>UUID</code>:</strong> the field reads the text of a choice.</li>
 <li><strong>An Enum with <code>str</code> values:</strong> the field reads the value of a choice.</li>
-<li><strong><code>datetime</code> as a set item, a dict value or an item of a
-  <code>list[datetime | None]</code>:</strong> the item reads all the text that a <code>datetime</code> field
-  reads on a model without <code>strict=True</code>, such as
-  <code>"2025-01-01T09:00:00Z"</code>, <code>"2025-01-01 09:00:00"</code>, <code>"2025-01-01"</code> and the Unix
-  timestamp <code>"1735689600"</code>. Without <code>choices</code>, the item reads only the text that
-  <code>isoformat()</code> writes.</li>
 </ul>
 <p>A list item, a set item and a dict value follow the same rules. See
 <a href="../container-fields/#items-with-choices">Items with <code>choices</code></a>.</p>
