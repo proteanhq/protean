@@ -94,8 +94,8 @@ name. It reads no database. For the model above it returns
 `{"id": "id", "name": "full_name", "email": "email"}`. A value object
 attribute takes the key `<field>__<attribute>`, such as
 `shipping_address__city`. A `HasMany` or `HasOne` field and `_version` have
-no entry. A model whose `part_of` is a class name answers after
-`domain.init()`.
+no entry. Call `stored_names()` after `domain.init()` when `part_of` is a class
+name, or when the model renames a link that `domain.init()` adds.
 
 ---
 
@@ -132,17 +132,27 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
 - Each name a model declares must be a field of the aggregate or a stored
   attribute, such as `shipping_address_city` or `order_id`. Any other name
   raises `IncorrectUsageError`.
+- A model of a child entity can also declare a link that `domain.init()` adds
+  to the child, such as the `lead_id` of an annotated parent field with
+  `field(via="lead_id")`.
+- An unknown name on a model of an entity raises at `domain.init()`, after
+  Protean adds the links. The checks on the renames of that model also run at
+  `domain.init()`. An unknown name on a model of an aggregate or a projection
+  raises at registration. It raises at `domain.init()` when `part_of`, or a
+  value object field of the aggregate or projection, names its class by a
+  string.
 - A model can have fewer fields than the aggregate (partial mapping).
 - Registration raises `IncorrectUsageError` when a model renames an attribute
   and leaves `database_type` unset.
 - Registration raises `IncorrectUsageError` when a model renames a field that
   sets `referenced_as`, gives two attributes one stored name, or renames an
-  attribute to an empty name. It also raises when a model renames the only link
-  of a `Reference`, if Protean added that link under a name other than
-  `<reference>_<linked attribute>`. An annotated child field with
-  `field(via="writer_uuid")` adds such a link. `domain.init()` runs the check
-  again once each child entity has its links. A model can rename a `via` field
-  that the child declares.
+  attribute to an empty name. `domain.init()` runs the check again once each
+  child entity has its links.
+- A model renames a link under the name that `via` gives it. When an annotated
+  field of `Author` sets `field(via="writer_uuid")`, a model of the child
+  renames `writer_uuid`. A rename of the default name `author_id` raises
+  `IncorrectUsageError`. A model can also rename a `via` field that the child
+  declares.
 - Registration raises `IncorrectUsageError` when a model renames a field that
   stores no attribute of its own name: a `HasMany`, `HasOne` or `Reference`
   field, or a value object field. Rename the attribute the field stores, such

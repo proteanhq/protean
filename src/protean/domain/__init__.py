@@ -653,8 +653,10 @@ class Domain:
         self._check_database_models_target_databases()
 
         # A model whose target names a value object by a string waited for
-        # the value object to resolve above. A model registered earlier was
-        # checked before ``wire_child_links`` named its target's links.
+        # the value object to resolve above. A model of an entity that
+        # declares a name the entity lacked waited for ``wire_child_links``
+        # to add the links. Any other model was checked before
+        # ``wire_child_links`` named its target's links.
         self._register_deferred_stored_names()
 
         self._assign_aggregate_clusters()
@@ -1576,10 +1578,13 @@ class Domain:
                 check_target_takes_database_model(model_cls, location="Domain.init")
 
     def _register_deferred_stored_names(self) -> None:
-        """Read the renames of each model that registration deferred, and recheck the others."""
+        """Check and read the renames of each model whose checks waited, and recheck the others.
+
+        The links of every child entity must already be wired.
+        """
         for models in self._database_models.values():
             for model_cls in models.values():
-                check_fields_and_register_stored_names(model_cls)
+                check_fields_and_register_stored_names(model_cls, links_wired=True)
         # A query before ``init()`` kept names that a later step renamed.
         forget_query_names()
 

@@ -1,8 +1,11 @@
-import pytest
+from collections.abc import Iterator
 
-from protean import Aggregate, DatabaseModel, Entity, Projection
+import pytest
+import sqlalchemy as sa
+
+from protean import Aggregate, DatabaseModel, Domain, Entity, Projection
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import HasMany, Identifier, String, Text
+from protean.fields import HasMany, Identifier, String, Text, field
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import fqn
 
@@ -212,3 +215,194 @@ class TestClassTargetIsUnchanged:
         assert (
             test_domain._database_models[fqn(Order)][None] is OrderModelWithClassTarget
         )
+
+
+@pytest.fixture
+def fresh_domain() -> Iterator[Domain]:
+    """Yield a domain that is never initialized, and close it afterwards."""
+    domain = Domain(name="Uninitialized")
+    yield domain
+    domain.close()
+
+
+@pytest.mark.no_test_domain
+@pytest.mark.parametrize(
+    "database_type, rename",
+    [("memory", str), ("elasticsearch", str), ("sqlite", sa.Column)],
+    ids=["memory", "search", "sqlite"],
+)
+class TestALinkThatInitAddsWithAStringTarget:
+    """A model of a child entity declares a link the child has only after ``domain.init()``."""
+
+    @staticmethod
+    def _register(domain, database_type, *, with_backup=True, **declared):
+        class Worker(Entity):
+            name: str
+
+        class Person(Aggregate):
+            lead: Worker | None = field(default=None, via="chief_id")
+            if with_backup:
+                backup: Worker | None = field(default=None, via="lead_id")
+
+        WorkerModel = type(
+            "WorkerModel",
+            (DatabaseModel,),
+            declared,
+            part_of="Worker",
+            database_type=database_type,
+        )
+        domain.register(Person)
+        domain.register(Worker, part_of=Person)
+        domain.register(WorkerModel)
+        return WorkerModel
+
+    def test_a_rename_of_an_added_link_is_kept_by_every_init(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._register(fresh_domain, database_type, lead_id=rename("lead_ref"))
+        expected = {
+            "id": "id",
+            "name": "name",
+            "chief_id": "chief_id",
+            "lead_id": "lead_ref",
+        }
+
+        fresh_domain.init(traverse=False)
+        assert model.stored_names() == expected
+
+        fresh_domain.init(traverse=False)
+        assert model.stored_names() == expected
+
+    def test_a_rename_of_the_only_link_under_its_via_name_is_kept_by_every_init(
+        self, fresh_domain, database_type, rename
+    ):
+        model = self._register(
+            fresh_domain,
+            database_type,
+            with_backup=False,
+            chief_id=rename("chief_ref"),
+        )
+        expected = {"id": "id", "name": "name", "person_id": "chief_ref"}
+
+        fresh_domain.init(traverse=False)
+        assert model.stored_names() == expected
+
+        fresh_domain.init(traverse=False)
+        assert model.stored_names() == expected
+
+    def test_a_rename_of_the_only_link_under_its_default_name_is_refused(
+        self, fresh_domain, database_type, rename
+    ):
+        self._register(
+            fresh_domain, database_type, with_backup=False, person_id=rename("x")
+        )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Database Model `WorkerModel` renames `person_id` to `x`, and "
+            "`person_id` already stores as `chief_id` through `referenced_as` or "
+            "`via`. Keep one of the two names."
+        )
+
+    def test_a_rename_of_the_default_name_with_two_links_is_refused(
+        self, fresh_domain, database_type, rename
+    ):
+        self._register(fresh_domain, database_type, person_id=rename("x"))
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Database Model `WorkerModel` renames `person_id` to `x`, and "
+            "`domain.init()` gave the links of `Worker` other names: `chief_id`, "
+            "`lead_id`. Remove the rename, or name the link with `via` on the "
+            "parent's field."
+        )
+
+    def test_a_link_declared_under_both_names_is_refused(
+        self, fresh_domain, database_type, rename
+    ):
+        self._register(
+            fresh_domain,
+            database_type,
+            with_backup=False,
+            chief_id=rename("chief_ref"),
+            person_id=rename("person_ref"),
+        )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Database Model `WorkerModel` has field(s) {'person_id'} not declared "
+            "in `Worker`"
+        )
+
+    def test_a_link_renamed_to_a_stored_name_in_use_is_refused(
+        self, fresh_domain, database_type, rename
+    ):
+        self._register(
+            fresh_domain, database_type, with_backup=False, chief_id=rename("name")
+        )
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Database Model `WorkerModel` stores `person_id` and `name` under the "
+            "same name `name`. Give each attribute its own stored name."
+        )
+
+    def test_a_misspelled_name_is_refused_at_init(
+        self, fresh_domain, database_type, rename
+    ):
+        self._register(fresh_domain, database_type, nmae=rename("x"))
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Database Model `WorkerModel` has field(s) {'nmae'} not declared in "
+            "`Worker`"
+        )
+
+    def test_a_link_named_for_the_parents_identifier_is_renamed(
+        self, fresh_domain, database_type, rename
+    ):
+        class Product(Aggregate):
+            sku = String(identifier=True)
+            parts = HasMany("Part")
+
+        class Part(Entity, part_of="Product"):
+            name = String()
+
+        PartModel = type(
+            "PartModel",
+            (DatabaseModel,),
+            {"product_sku": rename("ref")},
+            part_of="Part",
+            database_type=database_type,
+        )
+        for element in (Product, Part, PartModel):
+            fresh_domain.register(element)
+
+        fresh_domain.init(traverse=False)
+
+        assert PartModel.stored_names()["product_sku"] == "ref"
+
+
+@pytest.mark.no_test_domain
+def test_a_type_only_column_on_an_added_link_keeps_its_name(fresh_domain):
+    class Worker(Entity):
+        name: str
+
+    class Person(Aggregate):
+        lead: Worker | None = field(default=None, via="chief_id")
+        backup: Worker | None = field(default=None, via="lead_id")
+
+    class WorkerModel(DatabaseModel, part_of="Worker", database_type="sqlite"):
+        lead_id = sa.Column(sa.String(40))
+
+    fresh_domain.register(Person)
+    fresh_domain.register(Worker, part_of=Person)
+    fresh_domain.register(WorkerModel)
+    fresh_domain.init(traverse=False)
+
+    assert WorkerModel.stored_names()["lead_id"] == "lead_id"

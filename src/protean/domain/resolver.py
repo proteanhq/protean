@@ -781,7 +781,9 @@ class ElementResolver:
           sourced.
         - A database model's fields are checked against its target, an
           aggregate, an entity or a projection, its renames are read, and the
-          model is filed under that target.
+          model is filed under that target. The check and the renames wait for
+          the child links when a model of an entity declares a name the entity
+          does not have.
         """
         element_type = cls.element_type
         if element_type == DomainObjects.COMMAND_HANDLER:

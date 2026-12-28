@@ -154,7 +154,9 @@ class BaseDatabaseModel(Element, OptionsMixin):
         Raises:
             IncorrectUsageError: ``part_of``, or the value object of one of
                 its fields, is still a name, which ``domain.init()`` resolves,
-                or the model inherits a rename string.
+                or the model inherits a rename string. A model of an entity
+                also raises before ``domain.init()`` when it renames a link
+                that the entity does not have yet.
             ConfigurationError: The model declares an attribute, and the
                 adapter of its ``database_type`` fails to load or no
                 registered adapter provides that ``database_type``.
@@ -424,6 +426,26 @@ def declared_attribute_names(model_cls: type[BaseDatabaseModel]) -> set[str]:
     }
 
 
+def _undeclared_names(model_cls: type[BaseDatabaseModel]) -> set[str]:
+    """Return the names ``model_cls`` declares that its target does not have."""
+    part_of = model_cls.meta_.part_of
+    return (
+        declared_attribute_names(model_cls)
+        - set(declared_fields(part_of))
+        - set(attributes(part_of))
+    )
+
+
+def _may_name_a_later_link(model_cls: type[BaseDatabaseModel]) -> bool:
+    """Return whether ``model_cls`` declares a name that ``domain.init()`` can still add to its target.
+
+    ``domain.init()`` adds links to entities only.
+    """
+    return model_cls.meta_.part_of.element_type == DomainObjects.ENTITY and bool(
+        _undeclared_names(model_cls)
+    )
+
+
 def check_database_model_fields(model_cls: type[BaseDatabaseModel]) -> None:
     """Check that every attribute a database model declares exists on its target.
 
@@ -434,17 +456,11 @@ def check_database_model_fields(model_cls: type[BaseDatabaseModel]) -> None:
     Raises:
         IncorrectUsageError: When the model declares a name that is neither.
     """
-    part_of_cls = model_cls.meta_.part_of
-    entity_field_names = set(declared_fields(part_of_cls)) | set(
-        attributes(part_of_cls)
-    )
-    model_field_names = declared_attribute_names(model_cls)
-
-    extra = model_field_names - entity_field_names
+    extra = _undeclared_names(model_cls)
     if extra:
         raise IncorrectUsageError(
             f"Database Model `{model_cls.__name__}` has field(s) "
-            f"{extra} not declared in `{part_of_cls.__name__}`"
+            f"{extra} not declared in `{model_cls.meta_.part_of.__name__}`"
         )
 
 
@@ -460,6 +476,9 @@ class _StoredName:
 
     field: str
     """The name of the field of ``part_of`` that holds the attribute."""
+
+    generated_link: bool = False
+    """Whether the attribute is a link of a ``Reference`` that Protean added."""
 
 
 def unresolved_value_objects(part_of: Any) -> dict[str, str]:
@@ -504,11 +523,13 @@ def stored_name_pairs(part_of: Any) -> list[tuple[str, _StoredName]]:
         if attr_name == "_version":
             continue
         field = attr_obj.field_name or attr_name
+        generated_link = False
         if attr_name in columns:
             key, default, field = columns[attr_name]
         elif isinstance(attr_obj, _ReferenceField):
             reference = attr_obj.reference
             field = reference.field_name or attr_name
+            generated_link = reference._auto_generated
             # With two links, the order of the parent's fields decides which
             # one is the reference's own, so each goes by its own name.
             if reference.extra_links:
@@ -519,7 +540,12 @@ def stored_name_pairs(part_of: Any) -> list[tuple[str, _StoredName]]:
             key = default = field
         else:
             key = default = attr_name
-        names = _StoredName(attribute=attr_name, default=default, field=field)
+        names = _StoredName(
+            attribute=attr_name,
+            default=default,
+            field=field,
+            generated_link=generated_link,
+        )
         pairs.append((key, names))
     return pairs
 
@@ -653,7 +679,8 @@ def _model_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
     model's ``database_type`` reads them.
 
     Raises:
-        IncorrectUsageError: The model inherits a rename string.
+        IncorrectUsageError: The model inherits a rename string, or renames
+            a name that its target entity does not have.
         ConfigurationError: The model declares an attribute, and the adapter
             of its ``database_type`` fails to load.
     """
@@ -669,7 +696,17 @@ def _model_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
     if database_type is None or not declared_attribute_names(model_cls):
         return {}
     adapter_model = _adapter_model_or_error(model_cls, database_type)
-    return _renames_by_key(model_cls, adapter_model._declared_renames(model_cls))
+    declared = adapter_model._declared_renames(model_cls)
+    if _may_name_a_later_link(model_cls):
+        waiting = sorted(_undeclared_names(model_cls) & declared.keys())
+        if waiting:
+            raise IncorrectUsageError(
+                f"Database Model `{model_cls.__name__}` renames `{waiting[0]}`, "
+                f"which `{model_cls.meta_.part_of.__name__}` does not have. "
+                f"`domain.init()` adds the links of a child entity. Call "
+                f"`stored_names()` after `domain.init()`."
+            )
+    return _renames_by_key(model_cls, declared)
 
 
 def _adapter_model_or_error(
@@ -706,9 +743,8 @@ def register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
         IncorrectUsageError: The model renames an attribute and leaves
             ``database_type`` unset, declares a form its adapter cannot store,
             renames a name that stores no attribute, renames an attribute to
-            an empty name, renames a field that sets ``referenced_as``, stores
-            two attributes under one name, or ``_refuse_inherited_renames``
-            refuses it.
+            an empty name, or ``_check_rename_conflicts`` or
+            ``_refuse_inherited_renames`` refuses it.
     """
     # A second registration finds no rename string, because the first one
     # removed them, and would replace the map with an empty one.
@@ -732,7 +768,9 @@ def register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
     adapter_model._check_declarations(model_cls)
     declared = adapter_model._declared_renames(model_cls)
     renames = _renames_by_key(model_cls, declared)
-    _check_rename_conflicts(model_cls, renames, adapter_model._version_stored_name())
+    _check_rename_conflicts(
+        model_cls, renames, declared, adapter_model._version_stored_name()
+    )
     strings = {
         name: value
         for name, value in string_renames(model_cls).items()
@@ -754,7 +792,15 @@ def _recheck_registered_renames(model_cls: type[BaseDatabaseModel]) -> None:
     if not renames:
         return
     adapter_model = _adapter_model_or_error(model_cls, model_cls.meta_.database_type)
-    _check_rename_conflicts(model_cls, renames, adapter_model._version_stored_name())
+    # Registration removed the rename strings from the class, and a renaming
+    # column stays on it.
+    declared = {
+        **vars(model_cls).get(RENAME_STRINGS, {}),
+        **adapter_model._declared_renames(model_cls),
+    }
+    _check_rename_conflicts(
+        model_cls, renames, declared, adapter_model._version_stored_name()
+    )
 
 
 def _refuse_renames_without_database_type(model_cls: type[BaseDatabaseModel]) -> None:
@@ -808,11 +854,19 @@ def _refuse_replaced_link_renames(
 
 
 def _check_rename_conflicts(
-    model_cls: type[BaseDatabaseModel], renames: Mapping[str, str], version_name: str
+    model_cls: type[BaseDatabaseModel],
+    renames: Mapping[str, str],
+    declared: Mapping[str, str],
+    version_name: str,
 ) -> None:
     """Refuse a rename of a field or link that already has another stored name, and a stored name used twice.
 
-    ``version_name`` is the name the adapter stores ``_version`` under.
+    ``renames`` is keyed by domain name, and ``declared`` holds the same renames
+    keyed by the name the model declares. ``version_name`` is the name the
+    adapter stores ``_version`` under.
+
+    A link that ``via`` names on a ``Reference`` Protean added takes a rename
+    under the ``via`` name.
 
     Raises:
         IncorrectUsageError: ``referenced_as``, or ``via`` on the parent's
@@ -832,7 +886,8 @@ def _check_rename_conflicts(
                 f"`{stored}`, and the adapter stores `_version` under that "
                 f"name. Give `{key}` another stored name."
             )
-        if entry.attribute != entry.default:
+        renames_via_name = entry.generated_link and entry.default not in declared
+        if entry.attribute != entry.default and not renames_via_name:
             raise IncorrectUsageError(
                 f"Database Model `{model_cls.__name__}` renames `{key}` to "
                 f"`{stored}`, and `{key}` already stores as `{entry.attribute}` "
@@ -870,8 +925,8 @@ def database_model_factory[T](
     _check_part_of_kind(model_cls)
     validate_model_indexes(model_cls)
 
-    # A string target is resolved at ``domain.init()``, which runs this
-    # check once the target class is known.
+    # A string target is resolved at ``domain.init()``, which runs these
+    # checks once the target class is known.
     if not isinstance(model_cls.meta_.part_of, str):
         check_target_takes_database_model(model_cls, location="Domain.database_model")
         check_fields_and_register_stored_names(model_cls)
@@ -879,15 +934,20 @@ def database_model_factory[T](
     return element_cls
 
 
-def check_fields_and_register_stored_names(model_cls: type[BaseDatabaseModel]) -> None:
+def check_fields_and_register_stored_names(
+    model_cls: type[BaseDatabaseModel], *, links_wired: bool = False
+) -> None:
     """Check the attributes ``model_cls`` declares against its target, and read its renames.
 
     A model whose renames are already read keeps them. They are checked for
     conflicts again, because ``domain.init()`` adds and renames the links of a
     child entity after the model registers. While the target names a value
     object by a string, the value object's attributes are unknown, so both
-    steps wait for ``domain.init()`` to call this again. ``meta_.part_of``
-    must already be a class.
+    steps wait for ``domain.init()`` to call this again. Both steps also wait
+    when a model of an entity declares a name the entity does not have, because
+    the name can be a link that ``domain.init()`` adds. ``links_wired`` says
+    that the links are added, which ends that wait. ``meta_.part_of`` must
+    already be a class.
 
     Raises:
         IncorrectUsageError: ``check_database_model_fields`` or
@@ -897,6 +957,8 @@ def check_fields_and_register_stored_names(model_cls: type[BaseDatabaseModel]) -
         return
     if STORED_NAME_RENAMES in vars(model_cls):
         _recheck_registered_renames(model_cls)
+        return
+    if not links_wired and _may_name_a_later_link(model_cls):
         return
     check_database_model_fields(model_cls)
     register_stored_names(model_cls)
