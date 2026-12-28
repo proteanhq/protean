@@ -1913,6 +1913,10 @@ class TestAvroDefault:
         empty.seek(0)
 
         read = fastavro.schemaless_reader(empty, writer, reader)
+        # fastavro before 1.14 returns a ``bytes`` default as the schema's JSON
+        # text, which its writer refuses.
+        if "amount" in read["f"] and isinstance(read["f"]["amount"], str):
+            read["f"]["amount"] = read["f"]["amount"].encode("latin-1")
         fastavro.schemaless_writer(written, reader, read)
         written.seek(0)
 
