@@ -333,8 +333,10 @@ architecture, chain building algorithm, and integration details.
 ### Automatic Snapshots
 
 Protean writes each snapshot to the snapshot stream,
-`{category}:snapshot-{identifier}`. A snapshot holds the aggregate's full state
-from `to_dict()` and the link of each `Reference`. It leaves out a child entity's
+`{category}:snapshot-{identifier}`. A snapshot holds the values of
+`to_dict()` and the link of each `Reference`. It leaves out every
+[`@computed`](../../reference/fields/defining-fields.md#computed-fields) value,
+because a load computes the value again. It also leaves out a child entity's
 optional link to its parent, because the parent sets that link on load. It has the
 type `"SNAPSHOT"`.
 
