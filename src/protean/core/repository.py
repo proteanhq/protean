@@ -732,13 +732,11 @@ def _sync_has_one(
             repo._persist_child(child_cls, item)
             return False
 
-    # A child marked for insert above can still carry the changed flag. The child it
-    # replaces is deleted first, so the recorded change writes it.
-    if item is not None and item.state_.is_changed and not item.state_.is_new:
-        repo._persist_child(child_cls, item)
-        return False
-
+    # An assigned child can carry the changed flag, such as one that moved from another
+    # field. Its recorded change writes it after deleting the child it replaces.
     if not cache.change:
+        if item is not None and item.state_.is_changed and not item.state_.is_new:
+            repo._persist_child(child_cls, item)
         return False
 
     _sync_has_one_change(repo, child_cls, item, cache, rows)
