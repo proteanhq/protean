@@ -120,6 +120,15 @@ def has_null_branch(field: Mapping[str, Any]) -> bool:
     return bool(field.get("nullable")) or field.get("kind") == "reference"
 
 
+def carried_fields(field: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """Return the fields of the target that an IR field entry itself holds, or ``None``.
+
+    A ``fields`` value of any type but a mapping counts as absent.
+    """
+    fields = field.get("fields")
+    return fields if isinstance(fields, Mapping) else None
+
+
 def field_type_label(field: dict[str, Any]) -> str:
     """Build a human-readable type label for an IR field dict.
 

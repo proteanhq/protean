@@ -306,8 +306,7 @@ class TestProtobuf:
             generate_proto_schemas(_ir(ListHeld))
         _assert_names_the_field(exc.value, fqn(ListHeld), "held")
 
-    @pytest.mark.parametrize("earlier_run", [False, True])
-    def test_a_failure_leaves_no_proto_file(self, tmp_path, earlier_run):
+    def test_a_failure_writes_no_proto_file(self, tmp_path):
         ir = _ir(Archived, ListHeld)
         assert fqn(Archived) < fqn(ListHeld)
 
@@ -315,12 +314,24 @@ class TestProtobuf:
             lambda: write_schemas(ir, tmp_path, fmt="protobuf"),
             lambda: write_all_schemas(ir, tmp_path),
         ):
-            if earlier_run:
-                write_schemas(_ir(Archived), tmp_path, fmt="protobuf")
-                assert _proto_files(tmp_path)
             with pytest.raises(ValueError, match="cannot carry a None item"):
                 write()
             assert _proto_files(tmp_path) == []
+
+    def test_a_protobuf_failure_keeps_the_files_of_the_last_run(self, tmp_path):
+        write_schemas(_ir(Archived), tmp_path, fmt="protobuf")
+        kept = _proto_files(tmp_path)
+        assert kept
+        with pytest.raises(ValueError, match="cannot carry a None item"):
+            write_schemas(_ir(Archived, ListHeld), tmp_path, fmt="protobuf")
+        assert _proto_files(tmp_path) == kept
+
+    def test_write_all_schemas_removes_the_proto_files_of_the_last_run(self, tmp_path):
+        write_schemas(_ir(Archived), tmp_path, fmt="protobuf")
+        assert _proto_files(tmp_path)
+        with pytest.raises(ValueError, match="cannot carry a None item"):
+            write_all_schemas(_ir(Archived, ListHeld), tmp_path)
+        assert _proto_files(tmp_path) == []
 
     def test_write_all_schemas_keeps_the_other_formats_on_a_failure(self, tmp_path):
         with pytest.raises(ValueError, match="cannot carry a None item"):

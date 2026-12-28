@@ -23,7 +23,7 @@ from protean.fields.resolved import GENERATED_UUID_TEXT_LENGTH
 from protean.ir.constants import IDENTITY_IR_TYPES
 from protean.ir.field_checks import FieldCheck, compare_field_checks
 from protean.ir.generators.avro import _field_to_avro_type, has_emittable_default
-from protean.ir.generators.base import has_null_branch
+from protean.ir.generators.base import carried_fields, has_null_branch
 from protean.ir.generators.protobuf import field_numbers
 from protean.ir.generators.schema import (
     _build_schema_elements,
@@ -2103,7 +2103,10 @@ def _avro_type(field: dict[str, Any]) -> Any:
     A reader ignores every logical type but ``decimal`` when it matches two types.
     The type leaves out the field's own ``null`` branch and keeps the one of its items.
     """
-    return _without_logical_type(_field_to_avro_type(field, {}, set()))
+    # 0.18 listed no fields for a value object built from an entity, so the fields
+    # that a newer entry carries are left out of the comparison.
+    own = {key: value for key, value in field.items() if key != "fields"}
+    return _without_logical_type(_field_to_avro_type(own, {}, set()))
 
 
 def _without_logical_type(avro_type: Any) -> Any:
@@ -2736,6 +2739,7 @@ def _classify_renamed_fields(
             )
         pair = _FieldPair(old_name, new_name, old_field, new_field)
         _classify_field_checks(pair, subject, report, comparison)
+        _classify_carried_fields(pair, subject, report, comparison)
     return renames
 
 
@@ -2766,6 +2770,45 @@ def _classify_common_fields(
         if field_name not in swapped:
             pair = _FieldPair(field_name, field_name, old_field, new_field)
             _classify_field_checks(pair, subject, report, comparison)
+            _classify_carried_fields(pair, subject, report, comparison)
+
+
+def _classify_carried_fields(
+    pair: _FieldPair,
+    subject: _Subject,
+    report: CompatibilityReport,
+    comparison: _Comparison,
+) -> None:
+    """Classify the fields of a value object that has no IR entry of its own.
+
+    The changes go on the element that holds it, under a path such as
+    ``items.quantity``. When only one side carries the fields, the other side's come
+    from the registered value object, and a side without either gives no entry.
+    """
+    if carried_fields(pair.old) is None and carried_fields(pair.new) is None:
+        return
+    if _field_change_kind(pair.old, pair.new) == "type":
+        return
+    old = _held_fields(pair.old, comparison.left_elements)
+    new = _held_fields(pair.new, comparison.right_elements)
+    if old is None or new is None:
+        return
+    fields = _under_path(pair.new_name, old), _under_path(pair.new_name, new)
+    _classify_field_changes(fields, subject, None, report, comparison)
+
+
+def _held_fields(
+    holder: Mapping[str, Any], elements: Mapping[str, dict[str, Any]]
+) -> Mapping[str, Any] | None:
+    """Return the fields of the value object that a field entry holds, or ``None`` when the IR lists none."""
+    carried = carried_fields(holder)
+    if carried is not None:
+        return carried
+    return elements.get(holder.get("target", ""), {}).get("fields")
+
+
+def _under_path(path: str, fields: Mapping[str, Any]) -> dict[str, Any]:
+    return {f"{path}.{name}": entry for name, entry in fields.items()}
 
 
 # A projection is left out because it is rebuilt from events.

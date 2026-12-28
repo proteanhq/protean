@@ -35,10 +35,14 @@ from typing import Annotated, Any
 from pydantic import Field, FiniteFloat, TypeAdapter
 
 from protean.fields.spec import _parse_utc_datetime
-from protean.ir.generators.base import has_null_branch, module_path, short_name
+from protean.ir.generators.base import (
+    carried_fields,
+    has_null_branch,
+    module_path,
+    short_name,
+)
 from protean.ir.generators.schema import (
     _build_schema_elements,
-    _iter_targets,
     _with_carried_targets,
     iter_data_elements,
 )
@@ -214,15 +218,29 @@ def _single_value_default(field: Mapping[str, Any], value: Any) -> Any:
     return _scalar_avro_default(ir_type, value)
 
 
-def _record_default(
-    target_fqn: str, value: Any, all_elements: ElementIndex, pending: _Pending
-) -> Any:
-    """Encode a value object's IR form for its Avro record.
+def _record_target(
+    holder: Mapping[str, Any], all_elements: ElementIndex
+) -> Mapping[str, Any] | None:
+    """Return the element that the field entry ``holder`` refers to, or ``None``.
 
-    Returns ``_NO_DEFAULT`` when the index has no such element, or when the Avro
-    type of one of its fields cannot hold that field's value.
+    Fields that ``holder`` carries win over the index, because a registered value
+    object can have the same FQN and other fields.
     """
-    target = all_elements.get(target_fqn)
+    fields = carried_fields(holder)
+    if fields is not None:
+        return {"fqn": holder.get("target", ""), "fields": fields}
+    return all_elements.get(holder.get("target", ""))
+
+
+def _record_default(
+    holder: Mapping[str, Any], value: Any, all_elements: ElementIndex, pending: _Pending
+) -> Any:
+    """Encode a value object's IR form for the Avro record of ``holder``'s target.
+
+    Returns ``_NO_DEFAULT`` when neither ``holder`` nor the index has the target's
+    fields, or when the Avro type of one of its fields cannot hold that field's value.
+    """
+    target = _record_target(holder, all_elements)
     if target is None or not isinstance(value, Mapping):
         return _NO_DEFAULT
     record: dict[str, Any] = {}
@@ -255,7 +273,7 @@ def _item_default(
         # The item union has ``null`` first, and a default must match the first branch.
         return None if item is None else _NO_DEFAULT
     if "target" in field:
-        return _record_default(field["target"], item, all_elements, pending)
+        return _record_default(field, item, all_elements, pending)
     return _single_value_default({"type": field.get("content_type", "")}, item)
 
 
@@ -388,14 +406,7 @@ def has_emittable_default(
     The compatibility classifier calls this function. Its verdict then matches the
     schema this module generates.
     """
-    elements = dict(all_elements or {})
-    carried: dict[str, dict[str, Any]] = {}
-    # A name clash raises when the schema is generated. A comparison of two IRs
-    # still has to finish, so the first definition counts here.
-    for target, fields, is_carried in _iter_targets({"": field}, elements, None):
-        if is_carried:
-            carried.setdefault(target, {"fqn": target, "fields": fields})
-    _, default = _type_and_default(field, "value", {**elements, **carried})
+    _, default = _type_and_default(field, "value", all_elements or {})
     return default is not _NO_DEFAULT
 
 
@@ -422,18 +433,13 @@ def _field_to_avro_type(
     kind = field.get("kind", "standard")
 
     if kind in ("value_object", "has_one"):
-        return _named_record(
-            field.get("target", ""), all_elements, defined, import_path
-        )
+        return _named_record(field, all_elements, defined, import_path)
 
     if kind in ("value_object_list", "value_object_set", "has_many"):
         return {
             "type": "array",
             "items": _content_type(
-                field,
-                _named_record(
-                    field.get("target", ""), all_elements, defined, import_path
-                ),
+                field, _named_record(field, all_elements, defined, import_path)
             ),
         }
 
@@ -444,10 +450,7 @@ def _field_to_avro_type(
         return {
             "type": "map",
             "values": _content_type(
-                field,
-                _named_record(
-                    field.get("target", ""), all_elements, defined, import_path
-                ),
+                field, _named_record(field, all_elements, defined, import_path)
             ),
         }
 
@@ -463,12 +466,12 @@ def _field_to_avro_type(
 
 
 def _named_record(
-    target_fqn: str,
+    field: Mapping[str, Any],
     all_elements: dict[str, dict[str, Any]],
     defined: set[str],
     import_path: ImportPath | None = None,
 ) -> Any:
-    """Return a nested element's Avro record, or its fullname.
+    """Return the Avro record of a field's target, or its fullname.
 
     The fullname comes back once ``defined`` holds the record, or when
     ``import_path`` gives the target a file of its own.
@@ -479,12 +482,13 @@ def _named_record(
     the enclosing namespace. A shared-kernel value object reused across clusters
     would then resolve to a type that does not exist.
     """
+    target_fqn = field.get("target", "")
     if not short_name(target_fqn):
         return {"type": "map", "values": "string"}
 
     # A target missing from ``all_elements`` still takes its namespace from its
     # FQN, the namespace its own file declares.
-    target = all_elements.get(target_fqn) or {"fqn": target_fqn}
+    target = dict(_record_target(field, all_elements) or {"fqn": target_fqn})
     # The target's own file declares this name and namespace, so a reference to
     # that file resolves to the record it defines.
     ref_name = _avro_name(target, target_fqn)
@@ -561,7 +565,9 @@ def generate_avro_schema(
         ValueError: Two value objects with one FQN and different fields would
             share a record.
     """
-    flat, import_path = _with_carried_targets(element, all_elements, import_path)
+    # The defaults need the index as it is. A value object with a file of its own can
+    # hold a target that shares its FQN with one this schema defines.
+    _, import_path = _with_carried_targets(element, all_elements, import_path)
     name = _avro_name(element, element.get("fqn", ""))
     namespace = _avro_namespace(element)
     # ``defined`` starts with this record's fullname. The generator then emits a
@@ -573,7 +579,7 @@ def generate_avro_schema(
         "name": name,
         "namespace": namespace,
         "fields": _build_avro_fields(
-            element.get("fields", {}), flat, defined, import_path
+            element.get("fields", {}), all_elements or {}, defined, import_path
         ),
     }
     if element.get("description"):

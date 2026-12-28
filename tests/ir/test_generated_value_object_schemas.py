@@ -37,7 +37,11 @@ from protean.ir.generators.avro import (
 )
 from protean.ir.generators.protobuf import generate_proto_schema
 from protean.ir.generators.schema import generate_element_schema, generate_schemas
-from protean.ir.generators.schema_writer import SUPPORTED_FORMATS, write_schemas
+from protean.ir.generators.schema_writer import (
+    SUPPORTED_FORMATS,
+    write_all_schemas,
+    write_schemas,
+)
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -112,14 +116,18 @@ def _registered(domain: Domain, element_type: str, name: str) -> type:
 def _avro_records(node: Any) -> dict[str, set[str]]:
     """Return the field names of each record defined under ``node``, by record name."""
     records: dict[str, set[str]] = {}
+    children: list[Any] = []
     if isinstance(node, list):
-        for item in node:
-            records.update(_avro_records(item))
+        children = node
     elif isinstance(node, dict):
         if node.get("type") == "record":
+            assert node["name"] not in records, "defined twice"
             records[node["name"]] = {field["name"] for field in node["fields"]}
-        for value in node.values():
-            records.update(_avro_records(value))
+        children = list(node.values())
+    for child in children:
+        nested = _avro_records(child)
+        assert not nested.keys() & records.keys(), "defined twice"
+        records.update(nested)
     return records
 
 
@@ -129,6 +137,7 @@ def _proto_messages(text: str) -> dict[str, set[str]]:
     open_messages: list[str] = []
     for line in text.splitlines():
         if opened := re.match(r"\s*message (\w+) \{", line):
+            assert opened[1] not in messages, "defined twice"
             open_messages.append(opened[1])
             messages[opened[1]] = set()
         elif line.strip() == "}":
@@ -206,15 +215,16 @@ class TestFieldEntry:
         assert entry["target"] == ITEM_VO
         assert "fields" not in entry
 
-    def test_a_subclass_of_a_copy_carries_none(self):
+    def test_a_subclass_of_a_copy_is_registered_and_carries_none(self):
         class ItemData(value_object_from_entity(_item())):
             note = String()
 
         class AddItem(Command):
             item = ValueObjectField(ItemData)
 
-        ir = _domain({"name": String()}, AddItem).to_ir()
-        assert "fields" not in _message(ir, "AddItem")["fields"]["item"]
+        domain = _domain({"name": String()}, AddItem)
+        assert _registered(domain, "VALUE_OBJECT", "ItemData") is ItemData
+        assert "fields" not in _message(domain.to_ir(), "AddItem")["fields"]["item"]
 
     def test_a_published_contract_carries_the_fields_and_diffs_clean(self):
         class OrderPlaced(Event):
@@ -243,6 +253,18 @@ class TestFieldEntry:
         diff = diff_ir(older, ir)
         assert diff["summary"]["has_changes"]
         assert classify_changes(diff, older, ir).breaking_changes == []
+
+    def test_the_diagnostics_stay_as_they_were(self, shop):
+        """The key adds no finding to ``protean check`` (#2999)."""
+        order = f"{__name__}.Order"
+        found = [
+            (entry["code"], entry["level"], entry["element"])
+            for entry in shop.to_ir()["diagnostics"]
+        ]
+        assert found == [
+            ("AGGREGATE_NO_INVARIANTS", "info", order),
+            ("AGGREGATE_WITHOUT_COMMAND_HANDLER", "warning", order),
+        ]
 
 
 class TestIRSchema:
@@ -282,6 +304,19 @@ class TestGeneratedSchemas:
             ir, "OrderFactEvent", {"ItemValueObject": {"id", "quantity"}}, tmp_path
         )
 
+    def test_the_generated_names_are_the_fqn_of_the_copy(self, shop, tmp_path):
+        ir = shop.to_ir()
+        fqn = _message(ir, "OrderFactEvent")["fqn"]
+        written = json.loads(_written(ir, tmp_path, "json", "OrderFactEvent"))
+        for schema in (written, generate_schemas(ir)[fqn]):
+            assert list(schema["$defs"]) == [ITEM_VO]
+        written = json.loads(_written(ir, tmp_path, "avro", "OrderFactEvent"))
+        for schema in (written, generate_avro_schemas(ir)[fqn]):
+            items = next(f for f in schema["fields"] if f["name"] == "items")
+            (array,) = [branch for branch in items["type"] if branch != "null"]
+            assert array["items"]["namespace"] == "abc"
+            assert array["items"]["name"] == "ItemValueObject"
+
     def test_a_has_one_child(self, tmp_path):
         item = _item()
         ir = _domain({"item": HasOne(item)}, item).to_ir()
@@ -318,6 +353,17 @@ class TestGeneratedSchemas:
             "AddItem", (Command,), {"__module__": __name__, "item": make_field()}
         )
         ir = _domain({"name": String()}, add_item).to_ir()
+        _assert_lists(ir, "AddItem", {"ItemValueObject": {"id", "quantity"}}, tmp_path)
+
+    def test_a_command_field_that_holds_a_set(self, tmp_path):
+        held = set[value_object_from_entity(_item())]
+        add_item = type(
+            "AddItem",
+            (Command,),
+            {"__module__": __name__, "__annotations__": {"item": held}},
+        )
+        ir = _domain({"name": String()}, add_item).to_ir()
+        assert _message(ir, "AddItem")["fields"]["item"]["kind"] == "value_object_set"
         _assert_lists(ir, "AddItem", {"ItemValueObject": {"id", "quantity"}}, tmp_path)
 
     def test_a_shared_type_over_a_copy(self, tmp_path):
@@ -448,6 +494,50 @@ class TestNameClash:
         assert ITEM_VO in str(raised.value)
         assert "MoveItem" in str(raised.value)
 
+    @pytest.mark.parametrize("fmt", SUPPORTED_FORMATS)
+    def test_two_copies_of_one_entity_need_a_name_of_their_own(self, fmt, tmp_path):
+        item = _item()
+
+        def ir(**options: Any) -> dict[str, Any]:
+            lite = value_object_from_entity(item, exclude={"quantity"}, **options)
+            attrs = {
+                "full": ValueObjectFromEntity(item),
+                "lite": ValueObjectField(lite),
+            }
+            command = type("AddItem", (Command,), {"__module__": __name__, **attrs})
+            return _domain({"name": String()}, command).to_ir()
+
+        with pytest.raises(ValueError, match="with the `name` argument"):
+            write_schemas(ir(), tmp_path, fmt)
+        text = _written(ir(name="ItemLite"), tmp_path, fmt, "AddItem")
+        assert _definitions(text, fmt) == {
+            "ItemValueObject": {"id", "quantity"},
+            "ItemLite": {"id"},
+        }
+
+    @pytest.mark.parametrize("fmt", [*SUPPORTED_FORMATS, None])
+    def test_a_clash_leaves_the_files_of_the_last_run(self, fmt, tmp_path):
+        class MoveItem(Command):
+            ordered = ValueObjectFromEntity(_item())
+            carted = ValueObjectFromEntity(_cart_item())
+
+        ir = _domain({"name": String()}, MoveItem).to_ir()
+        kept = tmp_path / "schemas" / "old.json"
+        kept.parent.mkdir()
+        kept.write_text("{}")
+        with pytest.raises(ValueError, match="distinct names"):
+            if fmt is None:
+                write_all_schemas(ir, tmp_path)
+            else:
+                write_schemas(ir, tmp_path, fmt)
+        assert list((tmp_path / "schemas").rglob("*")) == [kept]
+
+    @pytest.mark.parametrize("generate", GENERATORS)
+    def test_a_target_with_the_name_of_the_element_raises(self, generate):
+        event = _element("EVENT", ITEM_VO, item=_carried(ITEM_VO, quantity=_integer()))
+        with pytest.raises(ValueError, match="different fields"):
+            generate(event)
+
     def test_two_fields_of_one_entity_share_a_definition(self, tmp_path):
         item = _item()
 
@@ -550,6 +640,19 @@ class TestCarriedTargets:
         assert index == {ITEM_VO: registered}
 
     @pytest.mark.parametrize("generate", GENERATORS)
+    @pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+    def test_a_grandchild_beside_a_registered_file_is_defined(self, generate, order):
+        fields = {"part": _carried("abc.PartValueObject", size=_integer())}
+        index = {ITEM_VO: _element("VALUE_OBJECT", ITEM_VO, **fields)}
+        names = dict(zip(order, ("held", "copied"), strict=True))
+        entries = {"held": _held(ITEM_VO), "copied": _carried(ITEM_VO, **fields)}
+        event = _element(
+            "EVENT", "shop.Placed", **{k: entries[names[k]] for k in sorted(names)}
+        )
+        text = json.dumps(generate(event, all_elements=index, lookup=lambda _: "f"))
+        assert "size" in text
+
+    @pytest.mark.parametrize("generate", GENERATORS)
     def test_a_call_without_the_index_defines_the_target(self, generate):
         event = _element(
             "EVENT", "shop.Placed", item=_carried(ITEM_VO, quantity=_integer())
@@ -621,3 +724,184 @@ class TestCarriedTargets:
         )
         messages = _proto_messages(_generate_proto(event))
         assert messages["LedgerEntry_"] == {"quantity"}
+
+
+def _box_ir(default: dict[str, Any]) -> dict[str, Any]:
+    """Return the IR of a ``Placed`` whose ``box`` has a default, and a registered ``Box`` with a carried ``item``."""
+    quantity = {"kind": "standard", "type": "Integer", "required": True}
+    item = {**_carried(ITEM_VO, quantity=quantity), "default": {"quantity": 7}}
+    box = _element("VALUE_OBJECT", "shop.Box", n=_integer(), item=item)
+    held = {"kind": "value_object", "target": "shop.Box", "default": default}
+    placed = _element("VALUE_OBJECT", "shop.Placed", box=held)
+    return {
+        "ir_version": "0.5.0",
+        "value_objects": {"shop.Box": box, "shop.Placed": placed},
+    }
+
+
+def _read_empty_record(ir: dict[str, Any], out: Path) -> dict[str, Any]:
+    """Read a ``Placed`` written without fields through the written files of ``ir``."""
+    fastavro = pytest.importorskip("fastavro")
+    empty = {"type": "record", "name": "shop.Placed", "fields": []}
+    buffer = io.BytesIO()
+    fastavro.schemaless_writer(buffer, empty, {})
+    buffer.seek(0)
+    names: dict[str, Any] = {}
+    fastavro.parse_schema(json.loads(_written(ir, out, "avro", "Box")), names)
+    placed = json.loads(_written(ir, out, "avro", "Placed"))
+    reader = fastavro.parse_schema(placed, names)
+    return fastavro.schemaless_reader(buffer, empty, reader)
+
+
+class TestAvroDefaultThroughARegisteredFile:
+    def test_a_default_that_sets_the_carried_target_reaches_a_reader(self, tmp_path):
+        default = {"n": None, "item": {"quantity": 2}}
+        ir = _box_ir(default)
+        placed = ir["value_objects"]["shop.Placed"]
+        assert has_emittable_default(placed["fields"]["box"], ir["value_objects"])
+        written = json.loads(_written(ir, tmp_path, "avro", "Placed"))
+        assert written["fields"][0]["default"] == default
+        in_memory = generate_avro_schemas(ir)["shop.Placed"]
+        assert in_memory["fields"][0]["default"] == default
+        assert _read_empty_record(ir, tmp_path) == {"box": default}
+
+    def test_a_default_that_misses_the_first_branch_is_left_out(self, tmp_path):
+        # ``item`` holds its record first, so a ``None`` there fits no default.
+        ir = _box_ir({"n": None, "item": None})
+        placed = ir["value_objects"]["shop.Placed"]
+        assert not has_emittable_default(placed["fields"]["box"], ir["value_objects"])
+        written = json.loads(_written(ir, tmp_path, "avro", "Placed"))
+        assert "default" not in written["fields"][0]
+
+    def test_a_registered_target_keeps_its_own_fields(self):
+        index = {
+            ITEM_VO: _element("VALUE_OBJECT", ITEM_VO, sku=_integer()),
+            "shop.Box": _element("VALUE_OBJECT", "shop.Box", item=_held(ITEM_VO)),
+        }
+        del index["shop.Box"]["fields"]["item"]["nullable"]
+        default = {"item": {"sku": None}}
+        box = {"kind": "value_object", "target": "shop.Box", "default": default}
+        event = _element(
+            "EVENT",
+            "shop.Placed",
+            box=box,
+            item=_carried(ITEM_VO, quantity=_integer()),
+        )
+        schema = _generate_avro(event, all_elements=index, lookup=index.get)
+        assert schema["fields"][0]["default"] == default
+
+    @pytest.mark.parametrize("fields", [None, "x", []])
+    def test_malformed_fields_count_as_absent(self, fields):
+        entry = {"kind": "value_object", "target": ITEM_VO, "fields": fields}
+        assert has_emittable_default({**entry, "nullable": True})
+        assert not has_emittable_default({**entry, "default": {"quantity": 1}})
+
+
+def _placed_ir(make_field: Any = ValueObjectFromEntity, /, **attrs: Any) -> dict:
+    """Return the IR of an event whose ``item`` holds a copy of an ``Item`` with ``attrs``."""
+    placed = type(
+        "OrderPlaced",
+        (Event,),
+        {"__module__": __name__, "item": make_field(_entity("Item", **attrs))},
+    )
+    return _domain({"name": String()}, placed).to_ir()
+
+
+def _changes(older: dict[str, Any], newer: dict[str, Any]) -> tuple[Any, list, list]:
+    """Return the report, and the ``(type, field)`` of its breaking and safe changes."""
+    report = classify_changes(diff_ir(older, newer), older, newer)
+    return (
+        report,
+        [(c.change_type, c.field_name) for c in report.breaking_changes],
+        [(c.change_type, c.message) for c in report.safe_changes],
+    )
+
+
+class TestCompatibility:
+    @pytest.mark.parametrize(
+        "make_field",
+        [
+            ValueObjectFromEntity,
+            lambda item: List(content_type=ValueObjectFromEntity(item)),
+            lambda item: Dict(value_type=ValueObjectFromEntity(item)),
+        ],
+        ids=["single", "list", "dict"],
+    )
+    def test_a_required_field_added_to_the_entity_breaks_the_event(self, make_field):
+        older = _placed_ir(make_field, quantity=Integer())
+        newer = _placed_ir(make_field, quantity=Integer(), size=Integer(required=True))
+        report, breaking, _ = _changes(older, newer)
+        assert breaking == [("required_field_added", "item.size")]
+        assert report.breaking_changes[0].element_fqn == f"{__name__}.OrderPlaced"
+        assert report.avro_verdict == "FORWARD"
+
+    def test_an_optional_field_added_to_the_entity_is_safe(self):
+        older = _placed_ir(quantity=Integer())
+        newer = _placed_ir(quantity=Integer(), size=Integer())
+        report, breaking, safe = _changes(older, newer)
+        assert breaking == []
+        assert [change_type for change_type, _ in safe] == ["optional_field_added"]
+        assert "'item.size'" in safe[0][1]
+        assert report.avro_verdict == "FULL"
+
+    def test_a_field_removed_from_the_entity_breaks_the_event(self):
+        older = _placed_ir(quantity=Integer(), size=Integer())
+        _, breaking, _ = _changes(older, _placed_ir(quantity=Integer()))
+        assert breaking == [("field_removed", "item.size")]
+
+    def test_a_changed_type_breaks_the_event(self):
+        older = _placed_ir(quantity=Integer())
+        _, breaking, _ = _changes(older, _placed_ir(quantity=String()))
+        assert breaking == [("field_type_changed", "item.quantity")]
+
+    def test_a_grandchild_is_compared(self):
+        def ir(**attrs: Any) -> dict[str, Any]:
+            part = _entity("Part", **attrs)
+            item = _entity("Item", parts=HasMany(part))
+            domain = Domain(name="Shop")
+            order = _aggregate("Order", items=HasMany(item))
+            domain.register(order, fact_events=True)
+            domain.register(item, part_of=order)
+            domain.register(part, part_of=item)
+            domain.init(traverse=False)
+            return domain.to_ir()
+
+        report, _, _ = _changes(ir(), ir(size=Integer(required=True)))
+        assert {
+            (c.change_type, c.field_name)
+            for c in report.breaking_changes
+            if c.element_fqn.endswith("OrderFactEvent")
+        } == {("required_field_added", "items.parts.size")}
+
+    def test_an_unchanged_entity_gives_no_change(self):
+        ir = _placed_ir(quantity=Integer())
+        _, breaking, safe = _changes(ir, copy.deepcopy(ir))
+        assert (breaking, safe) == ([], [])
+
+    @pytest.mark.parametrize("registered_first", [False, True])
+    def test_a_copy_that_becomes_registered_is_compared(self, registered_first):
+        def ir(entry: dict[str, Any], **fields: Any) -> dict[str, Any]:
+            holder = _element("VALUE_OBJECT", "shop.Order", item=entry)
+            objects = {"shop.Order": holder}
+            if fields:
+                objects[ITEM_VO] = _element("VALUE_OBJECT", ITEM_VO, **fields)
+            return {"ir_version": "0.5.0", "value_objects": objects}
+
+        carried = ir(_carried(ITEM_VO, quantity=_integer()))
+        registered = ir(_held(ITEM_VO), sku=_integer())
+        sides = (registered, carried) if registered_first else (carried, registered)
+        report, _, _ = _changes(*sides)
+        removed = "item.sku" if registered_first else "item.quantity"
+        assert ("field_removed", removed) in {
+            (c.change_type, c.field_name)
+            for c in report.breaking_changes
+            if c.element_fqn == "shop.Order"
+        }
+
+    @pytest.mark.parametrize("fields", [None, "x", []])
+    def test_malformed_fields_do_not_stop_the_comparison(self, fields):
+        older = _placed_ir(quantity=Integer())
+        newer = copy.deepcopy(older)
+        _message(newer, "OrderPlaced")["fields"]["item"]["fields"] = fields
+        _, breaking, _ = _changes(older, newer)
+        assert breaking == []

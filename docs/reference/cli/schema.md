@@ -96,12 +96,12 @@ file, for example two value objects with the same class name in one cluster, or
 two value objects with the same class name that belong to no cluster.
 
 `--format protobuf` and `--format all` also fail when [the item or value type of a
-field is a union with `None`](#optional-fields), as in `tags: list[str | None]`. The
-command clears `schemas/` before it generates the schemas. After this failure:
+field is a union with `None`](#optional-fields), as in `tags: list[str | None]`.
+After this failure:
 
-- `schemas/` holds no `.proto` file.
-- With `--format protobuf`, the JSON and Avro files of an earlier run are gone too.
-- With `--format all`, `schemas/` holds the JSON and Avro files of this run.
+- With `--format protobuf`, `schemas/` keeps the files of the last run.
+- With `--format all`, `schemas/` holds the JSON and Avro files of this run and no
+  `.proto` file.
 - The command has not written `ir.json`.
 
 `--format all` emits every format into one `schemas/` tree in a single pass.
@@ -339,18 +339,21 @@ qualified name:
 ```
 
 A fact event's schema lists the fields of each child entity that a `HasOne` or
-`HasMany` field holds, and the fields of that entity's own children. Protean
-builds a value object from each child entity, such as `ItemValueObject` from
-`Item`. The JSON Schema defines it in the event's `$defs`, the Avro schema in a
-nested record and the Protobuf schema in a nested message. A command or event
-field declared with `ValueObjectFromEntity` gets the same definitions.
+`HasMany` field holds, and the fields of that entity's own children. It leaves
+out the `Reference` fields of a child entity. Protean builds a value object from
+each child entity, such as `ItemValueObject` from `Item`. The JSON Schema
+defines it in the event's `$defs`, the Avro schema in a nested record and the
+Protobuf schema in a nested message. A command or event field declared with
+`ValueObjectFromEntity` gets the same definitions.
 
-Two entities with one class name give their value objects one name. When their
-fields differ and one schema would define both, the generator raises
-`ValueError`. When two written files each define one of them, the generator
-raises nothing. The Avro specification forbids two definitions of one name in a
-schema, so an Avro parser may refuse a schema that refers to both files. Give the
-entities distinct names.
+Two entities with one class name give their value objects one fully qualified
+name, such as `abc.ItemValueObject`. So do two copies of one entity, one of them
+with fields left out by `exclude`. When their fields differ and one schema would
+define both, the generator raises `ValueError`. When two written files each
+define one of them, the generator raises nothing. The Avro specification forbids
+two definitions of one name in a schema, so an Avro parser may refuse a schema
+that refers to both files. Give two entities distinct names. Give a copy a name
+of its own with the `name` argument of `value_object_from_entity()`.
 
 A `Dict` field whose values are a value object, such as
 `Dict(value_type=ValueObject(Address))`, refers to the value object's `$defs`
@@ -648,7 +651,7 @@ aggregate, so its schema has no `x-precision` or `x-scale` for that field.
 | Both `--domain` and `--ir` provided | Aborts with "mutually exclusive" error |
 | Invalid domain path | Aborts with "Error loading Protean domain" |
 | IR file not found or invalid JSON | Aborts with descriptive error |
-| One schema uses two value objects with the same name and different fields, each built from an entity | Fails with a `ValueError` that names the element and the shared name |
+| One schema would define two value objects with the same fully qualified name and different fields, and Protean built one of them from an entity | Fails with a `ValueError` that names the element and the shared name. The files of the last run stay in place |
 | Element not found (for `show`) | Lists all available elements and aborts |
 
 ---

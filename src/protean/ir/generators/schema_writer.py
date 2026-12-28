@@ -222,6 +222,20 @@ def _reset_schemas_dir(output_dir: str | Path) -> Path:
     return schemas_dir
 
 
+def _replace_schemas(
+    texts: dict[PurePosixPath, str], output_dir: str | Path
+) -> list[Path]:
+    """Replace the files under ``<output_dir>/schemas/`` with ``texts``, and return their sorted absolute paths."""
+    schemas_dir = _reset_schemas_dir(output_dir)
+    written: list[Path] = []
+    for path, text in texts.items():
+        file_path = schemas_dir.joinpath(*path.parts)
+        file_path.parent.mkdir(parents=True, exist_ok=True)
+        file_path.write_text(text, encoding="utf-8")
+        written.append(file_path.resolve())
+    return sorted(written)
+
+
 def write_schemas(
     ir: dict[str, Any],
     output_dir: str | Path,
@@ -229,8 +243,9 @@ def write_schemas(
 ) -> list[Path]:
     """Write one schema file per data-carrying element of ``ir``, named with its version.
 
-    The call clears ``<output_dir>/schemas/`` first, so no file from an earlier
-    run stays. The files go in this layout::
+    The call clears ``<output_dir>/schemas/`` before it writes, so no file from an
+    earlier run stays. When the call raises ``ValueError``, that directory keeps its
+    files. The files go in this layout::
 
         <output_dir>/schemas/
         ├── <aggregate_short_name>/
@@ -290,11 +305,7 @@ def write_schemas(
             f"Unknown schema format {fmt!r}; expected one of {sorted(_FORMATS)}."
         )
 
-    # The IR resolves first, so an IR that names a missing shared type leaves
-    # the files of the last run in place.
-    ir = resolve_shared_types(ir)
-    schemas_dir = _reset_schemas_dir(output_dir)
-    return sorted(_write_format(ir, schemas_dir, fmt))
+    return _replace_schemas(_schema_texts(resolve_shared_types(ir), fmt), output_dir)
 
 
 def write_all_schemas(
@@ -303,9 +314,10 @@ def write_all_schemas(
 ) -> list[Path]:
     """Write the JSON, Avro and Protobuf files side by side in one ``schemas/`` tree.
 
-    The call clears ``<output_dir>/schemas/`` once. Use it to get every
-    format. :func:`write_schemas` clears the tree on each call, so one call
-    per format keeps only the last format.
+    The call clears ``<output_dir>/schemas/`` once, and leaves it as it is when
+    a JSON or Avro schema raises ``ValueError``. Use it to get every format.
+    :func:`write_schemas` clears the tree on each call, so one call per format
+    keeps only the last format.
 
     Args:
         ir: The IR that ``IRBuilder.build()`` returns.
@@ -321,28 +333,27 @@ def write_all_schemas(
             ``None``, which Protobuf cannot carry. It also raises as
             :func:`~protean.ir.generators.protobuf.generate_proto_schema` and
             :func:`~protean.ir.shared_types.resolve_shared_types` do. When a
-            Protobuf schema cannot be generated, the call writes no ``.proto``
-            file and keeps the JSON and Avro files it wrote.
+            Protobuf schema cannot be generated, the call writes the JSON and Avro
+            files and no ``.proto`` file.
     """
     ir = resolve_shared_types(ir)
-    schemas_dir = _reset_schemas_dir(output_dir)
-
-    written: list[Path] = []
+    texts: dict[PurePosixPath, str] = {}
     for fmt in SUPPORTED_FORMATS:
-        written.extend(_write_format(ir, schemas_dir, fmt))
-    return sorted(written)
+        if fmt != "protobuf":
+            texts.update(_schema_texts(ir, fmt))
+    # Protobuf refuses some fields that the other formats accept. Its failure
+    # still leaves the files of the other formats.
+    try:
+        texts.update(_schema_texts(ir, "protobuf"))
+    finally:
+        written = _replace_schemas(texts, output_dir)
+    return written
 
 
-def _write_format(
-    ir: dict[str, Any],
-    schemas_dir: Path,
-    fmt: str,
-) -> list[Path]:
-    """Write each data element's schema in ``fmt`` under ``schemas_dir``, and return the paths unsorted.
+def _schema_texts(ir: dict[str, Any], fmt: str) -> dict[PurePosixPath, str]:
+    """Return each data element's schema in ``fmt``, keyed by its path under ``schemas/``.
 
-    The caller clears ``schemas_dir``, so several formats can share one tree.
-    The caller also resolves the shared types of ``ir``. An error in any schema
-    leaves no file of this format.
+    The caller resolves the shared types of ``ir``.
     """
     ext, generate_one, serialize = _FORMATS[fmt]
 
@@ -356,21 +367,12 @@ def _write_format(
     keyword, build_lookups = _REFERENCE_LOOKUPS[fmt]
     lookups = build_lookups(flat, paths)
 
-    texts = {
-        fqn: serialize(
+    return {
+        paths[fqn]: serialize(
             generate_one(element, all_elements=flat, **{keyword: lookups[fqn]})
         )
         for fqn, element in iter_data_elements(flat)
     }
-
-    written: list[Path] = []
-    for fqn, text in texts.items():
-        file_path = schemas_dir.joinpath(*paths[fqn].parts)
-        file_path.parent.mkdir(parents=True, exist_ok=True)
-        file_path.write_text(text, encoding="utf-8")
-        written.append(file_path.resolve())
-
-    return written
 
 
 def write_ir(

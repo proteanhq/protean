@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 from urllib.parse import quote
 
-from protean.ir.generators.base import has_null_branch
+from protean.ir.generators.base import carried_fields, has_null_branch
 from protean.ir.schema_version import records_stored_form, with_nullable
 from protean.ir.shared_types import resolve_shared_types
 
@@ -225,9 +225,11 @@ def _iter_targets(
             target = field.get("target", "")
             if not target or field.get("kind") not in _DEFINITION_KINDS:
                 continue
-            is_carried = "fields" in field
-            holder = field if is_carried else all_elements.get(target, {})
-            target_fields = holder.get("fields", {})
+            carried = carried_fields(field)
+            is_carried = carried is not None
+            if carried is None:
+                carried = all_elements.get(target, {}).get("fields", {})
+            target_fields = dict(carried)
             yield target, target_fields, is_carried
             has_file = not is_carried and file_of is not None and file_of(target)
             if target not in expanded and not has_file:
@@ -267,7 +269,9 @@ def _with_carried_targets(
             f"The schema of {own_fqn or element.get('name', '')} uses the name "
             f"{', '.join(clashes)} for value objects with different fields, so one "
             f"would replace the other. Protean names a value object it builds from "
-            f"an entity after that entity. Give the entities distinct names."
+            f"an entity after that entity. Give two entities distinct names. Give two "
+            f"copies of one entity distinct names with the `name` argument of "
+            f"`value_object_from_entity`."
         )
     if not carried:
         return flat, file_of

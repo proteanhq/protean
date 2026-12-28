@@ -71,6 +71,23 @@ schemas. A field added, removed or renamed on a command, aggregate,
 entity, value object or projection can still move that element's Protobuf field
 numbers, and the check does not report it.
 
+### Value objects built from an entity
+
+Protean builds a value object from each child entity for a fact event, and from
+the entity in a `ValueObjectFromEntity` field. When the domain does not register
+that value object, the IR records its fields on the field that holds it. The
+report then rates a change to those fields on the element that holds the field,
+under a path such as `items.quantity`. A required field added to `Item` is a
+breaking `required_field_added` for `items.<field>` on the fact event, and one on
+the `Item` entity.
+
+The built value object does not copy `renamed_from`, `deprecated`, field checks or
+validators. So a field renamed on the entity with `renamed_from` is a removed field
+and an added field there, and the removal is breaking.
+
+The report compares these fields only when both IRs record them. An IR from
+Protean 0.18 does not.
+
 ### Stored names
 
 A saved element is an aggregate, an entity of an aggregate, or a projection.
@@ -490,7 +507,9 @@ exceptions:
   only events published on both sides, so a field break in that diff is in the
   report alone.
 - A field inside a value object the event holds: the report flags it on the
-  value object, and the contract check compares only the event's own fields.
+  value object, or on the event for a
+  [value object built from an entity](#value-objects-built-from-an-entity). The
+  contract check compares only the event's own fields.
 - `exclude` in `.protean/config.toml` filters the compatibility report only. A
   contract break on an excluded published event still counts as breaking.
   `protean ir diff` and the `protean-check-compat` hook still print it.
