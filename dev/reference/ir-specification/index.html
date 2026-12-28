@@ -8108,6 +8108,10 @@ and the field function give the same kind. A list over a plain type, such as
 <td>FQN of the associated element (associations), or of the value object a <code>value_object</code>, <code>value_object_list</code>, <code>value_object_set</code> or <code>value_object_dict</code> field holds</td>
 </tr>
 <tr>
+<td><code>fields</code></td>
+<td>Map of field name to field entry, for the value object in <code>target</code>. A <code>value_object</code>, <code>value_object_list</code>, <code>value_object_set</code> or <code>value_object_dict</code> entry carries it when Protean built the value object from an entity or another value object and the domain does not register it. A fact event's child entity fields, its fields that hold a value object with a <a href="../fields/defining-fields/#computed-fields"><code>@computed</code></a> method and a <code>ValueObjectFromEntity</code> field give such entries, and the fields of a grandchild nest inside them. When the field entry has a <code>shared_type</code> that holds such a value object, the <code>shared_types</code> entry holds the map and the field entry leaves it out. A value object that holds itself has no <code>fields</code> on the inner entry. The entry of a registered value object has no <code>fields</code> (added in v0.5.0)</td>
+</tr>
+<tr>
 <td><code>via</code></td>
 <td>FK field name on the child entity</td>
 </tr>
@@ -8592,10 +8596,9 @@ its name. The section was added in v0.5.0.</p>
 <h3 id="resolving-a-field">Resolving a field</h3>
 <p>A consumer that needs a field's type or options reads the field together with
 its shared type. <code>resolve_shared_types()</code> in <code>protean.ir.shared_types</code> returns a
-copy of an IR in which each field also carries the keys of its shared type, with
-one exception. Only a value object field, or a collection of value objects, gets
-<code>target</code>. A process manager field that holds a value object through a shared type
-keeps its own <code>type</code> and gets no <code>target</code>.</p>
+copy of an IR in which each field also carries the keys of its shared type. Only a
+value object field, or a collection of value objects, gets <code>target</code> and <code>fields</code>. A process manager field that holds a value object
+through a shared type keeps its own <code>type</code> and gets neither key.</p>
 <p>The function combines the keys in this order:</p>
 <ol>
 <li>It starts from the innermost shared type and adds each outer one, then the

@@ -7054,10 +7054,16 @@ the value into <code>customer_name</code>. If a payload carries both keys, Prote
 the value under the current name. Protean drops any stale alias keys. Protean
 also writes the rename into the IR, so <code>protean ir diff</code> reports a safe
 <code>field_renamed</code> change instead of a breaking remove + add on a command, an
-event, a value object, or an event-sourced aggregate and its entities. On any
-other aggregate and its entities, and on a projection, a field with a column is
-safe to rename only when the element has a database model and each of its
-database models keeps the <a href="../../compatibility/#stored-names">stored name</a>.
+event, a value object, or an event-sourced aggregate and its entities. That entry
+is for the element that declares the field. When you rename an entity's field,
+other than a <code>ValueObject</code> field, the command also reports a breaking
+<code>field_removed</code> on each aggregate, entity, value object, command, event and
+projection that holds an unregistered
+<a href="../../compatibility/#value-objects-built-from-an-entity">value object built from the entity</a>.
+The aggregate's fact event is one example. On an
+aggregate that is not event-sourced and its entities, and on a projection, a
+field with a column is safe to rename only when the element has a database model
+and each of its database models keeps the <a href="../../compatibility/#stored-names">stored name</a>.
 The rename can still be breaking when only one of the two IRs holds one of the
 element's database models, because the check compares that model with the
 field's default stored name in the other IR.

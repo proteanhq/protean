@@ -2258,6 +2258,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#shared-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shared names
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cycles" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6133,6 +6144,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#shared-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shared names
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#cycles" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6372,10 +6394,12 @@ the <code>date</code> logical type for a <code>date</code> field, a plain <code>
 field and for a <code>String</code> identity field, the <code>uuid</code> logical type for a
 <code>uuid.UUID</code> field, and the <code>decimal</code> logical type for a <code>Decimal</code> field that
 sets a positive <code>precision</code> no smaller than its <code>scale</code>; a <code>Dict</code> of scalar
-values is a map of the value's Avro type; a value object or entity is
-named by fullname, so a reader loads its file first, except inside a cycle of
-elements that refer to each other, where each file nests every record of the
-cycle). <code>--format protobuf</code> emits proto3
+values is a map of the value's Avro type; a value object or entity with a file
+of its own is named by fullname, so a reader loads its file first, except inside
+a cycle of elements that refer to each other, where each file nests every record
+of the cycle; a value object that Protean built from an entity or
+another value object and the domain does not register is a nested record, and so is a registered value object
+that <a href="#shared-names">shares its name</a> in the same file). <code>--format protobuf</code> emits proto3
 <code>{name}.v{version}.proto</code> messages with <code>optional</code>/<code>repeated</code> labels,
 <code>string</code> for a <code>date</code> field, <code>.google.protobuf.Timestamp</code> for a <code>datetime</code>
 field, <code>string</code> for a <code>Decimal</code> field,
@@ -6392,11 +6416,14 @@ backends for schema <em>emission</em>, and runtime binary encode/decode is out o
 scope.
 Protean does not carry field-level constraints (choices/enums, min/max) into
 either format.</p>
-<p><strong>Protobuf imports.</strong> Each value object and entity is defined once, in its own
-file. A file that uses one imports that file by its path under <code>schemas/</code> and
-names the type by its full name with a leading dot, such as
-<code>.shared.kernel.Money</code>. The leading dot tells <code>protoc</code> to resolve the name from
-the root package. Compile the files with <code>-I &lt;output&gt;/schemas</code>, for example
+<p><strong>Protobuf imports.</strong> Each value object and entity that the domain registers has
+its own file. A value object that Protean built from an entity or another
+value object and the domain does not register is a nested message in each file that uses it. A registered
+value object that <a href="#shared-names">shares its name</a> in the same file is that same
+nested message. For any other registered value object or entity outside an import
+cycle, the file imports the type's file by its path under <code>schemas/</code>. It names
+the type by its full name with a leading dot, such as <code>.shared.kernel.Money</code>.
+The leading dot tells <code>protoc</code> to resolve the name from the root package. Compile the files with <code>-I &lt;output&gt;/schemas</code>, for example
 <code>protoc -I .protean/schemas --descriptor_set_out=out.pb $(find .protean/schemas -name '*.proto')</code>.
 A value object that belongs to no aggregate cluster, such as one with no
 <code>part_of</code> that only projections use, is written to <code>schemas/value_objects/</code>,
@@ -6408,12 +6435,12 @@ is defined as a nested message inside the file that uses it.</p>
 file, for example two value objects with the same class name in one cluster, or
 two value objects with the same class name that belong to no cluster.</p>
 <p><code>--format protobuf</code> and <code>--format all</code> also fail when <a href="#optional-fields">the item or value type of a
-field is a union with <code>None</code></a>, as in <code>tags: list[str | None]</code>. The
-command clears <code>schemas/</code> before it generates the schemas. After this failure:</p>
+field is a union with <code>None</code></a>, as in <code>tags: list[str | None]</code>.
+After this failure:</p>
 <ul>
-<li><code>schemas/</code> holds no <code>.proto</code> file.</li>
-<li>With <code>--format protobuf</code>, the JSON and Avro files of an earlier run are gone too.</li>
-<li>With <code>--format all</code>, <code>schemas/</code> holds the JSON and Avro files of this run.</li>
+<li>With <code>--format protobuf</code>, <code>schemas/</code> keeps the files of the last run.</li>
+<li>With <code>--format all</code>, <code>schemas/</code> holds the JSON and Avro files of this run and no
+  <code>.proto</code> file.</li>
 <li>The command has not written <code>ir.json</code>.</li>
 </ul>
 <p><code>--format all</code> emits every format into one <code>schemas/</code> tree in a single pass.
@@ -6698,17 +6725,25 @@ qualified name:</p>
 <span class="w">  </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>Two kinds of fact event field are an exception. Protean builds a value object
-class for each of them, and the IR does not list that class. Its <code>$defs</code> entry is
-<code>{"type": "object"}</code>, so the schema does not describe its fields or the elements
-they reference:</p>
-<ul>
-<li>a <code>HasOne</code> or <code>HasMany</code> field, for which Protean builds the class from the
-  child entity</li>
-<li>a field that holds a value object with a
-  <a href="../../fields/defining-fields/#computed-fields"><code>@computed</code></a> method at any
-  depth, for which Protean builds a class with plain fields</li>
-</ul>
+<p>A fact event's schema lists the fields of each child entity that a <code>HasOne</code> or
+<code>HasMany</code> field holds, and the fields of that entity's own children. It leaves
+out the <code>Reference</code> fields of a child entity. Protean builds a value object from
+each child entity, such as <code>ItemValueObject</code> from <code>Item</code>. The JSON Schema
+defines it in the event's <code>$defs</code>, the Avro schema in a nested record and the
+Protobuf schema in a nested message. A command or event field declared with
+<code>ValueObjectFromEntity</code> gets the same definitions.</p>
+<p>Protean also builds a value object for a fact event field that holds a value
+object with a <a href="../../fields/defining-fields/#computed-fields"><code>@computed</code></a> method
+at any depth, such as <code>MoneyValueObject</code> from <code>Money</code>. It lists each computed
+value as a plain field, and the schemas define it in the same places.</p>
+<p>Two entities with one class name give their value objects one fully qualified
+name, such as <code>abc.ItemValueObject</code>. So do two copies of one entity, one of them
+with fields left out by <code>exclude</code>. When their fields differ and one schema would
+define both, the generator raises <code>ValueError</code>. When two written files each
+define one of them, the generator raises nothing. The Avro specification forbids
+two definitions of one name in a schema, so an Avro parser may refuse a schema
+that refers to both files. Give two entities distinct names. Give a copy a name
+of its own with the <code>name</code> argument of <code>value_object_from_entity()</code>.</p>
 <p>A <code>Dict</code> field whose values are a value object, such as
 <code>Dict(value_type=ValueObject(Address))</code>, refers to the value object's <code>$defs</code>
 entry from <code>additionalProperties</code>:</p>
@@ -6772,11 +6807,13 @@ Protobuf schema writes a <code>Geo</code> message field. The files that
 value object can refer to itself, such as <code>parent: "Node | None" = None</code>. The
 field refers to the value object's own <code>$defs</code> entry, record or message.</p>
 <h4 id="references-between-written-files">References between written files</h4>
-<p><code>protean schema generate</code> writes each value object and entity to its own file.
-Every other file that holds one refers to that file. In Avro and Protobuf, a
-file inside a cycle defines the other members of its cycle instead, as
-<a href="#cycles">Cycles</a> describes. <code>protean schema show</code>, <code>generate_schemas</code> and
-<code>generate_avro_schemas</code> keep the self-contained form, with <code>$defs</code> and nested
+<p><code>protean schema generate</code> writes each value object and entity that the domain
+registers to its own file. Another file that holds one refers to that file,
+except in the cases under <a href="#shared-names">Shared names</a> and <a href="#cycles">Cycles</a>.
+A value object that Protean built from an entity or another value object and the
+domain does not register has no file. Each file that holds one defines it, as
+<a href="#nested-structures">Nested structures</a> shows. <code>protean schema show</code>,
+<code>generate_schemas</code> and <code>generate_avro_schemas</code> keep the self-contained form, with <code>$defs</code> and nested
 records.</p>
 <p>A written JSON Schema file holds a <code>$ref</code> to the referenced file's path,
 relative to the referencing file:</p>
@@ -6806,6 +6843,14 @@ the file that names its record. These loaders take the files in that order:</p>
 <li><strong>Confluent Schema Registry:</strong> register each referenced file first, and list
   it in the <code>references</code> of the schema that names its record.</li>
 </ul>
+<h5 id="shared-names">Shared names</h5>
+<p>A registered value object and an unregistered one that Protean built from an
+entity can have the same fully qualified name. An example is a domain that
+registers <code>value_object_from_entity(Item)</code> and also declares a
+<code>ValueObjectFromEntity(Item)</code> field. When one file uses both and their fields are
+the same, the file defines the type once. Both fields refer to that definition,
+and the file does not refer to the registered value object's own file. When their
+fields differ, the generator raises <code>ValueError</code>.</p>
 <h5 id="cycles">Cycles</h5>
 <p>Value objects or entities that refer to each other form a cycle, such as two
 entities that hold each other through <code>HasOne</code> or <code>HasMany</code>. A JSON Schema
@@ -6986,6 +7031,10 @@ aggregate, so its schema has no <code>x-precision</code> or <code>x-scale</code>
 <tr>
 <td>IR file not found or invalid JSON</td>
 <td>Aborts with descriptive error</td>
+</tr>
+<tr>
+<td>One schema would define two value objects with the same fully qualified name and different fields, and Protean built one of them from an entity or another value object</td>
+<td>Fails with a <code>ValueError</code> that names the element and the shared name. The files of the last run stay in place</td>
 </tr>
 <tr>
 <td>Element not found (for <code>show</code>)</td>

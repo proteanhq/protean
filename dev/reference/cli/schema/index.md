@@ -40,17 +40,16 @@ protean schema generate --domain=my_app.domain --output=build
 
 Either `--domain` or `--ir` is required; they are mutually exclusive.
 
-**Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (unions with `null` for fields that accept `None`, and the defaults in the [Avro types and defaults table](#optional-fields); the `date` logical type for a `date` field, a plain `string` for a `datetime` field and for a `String` identity field, the `uuid` logical type for a `uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that sets a positive `precision` no smaller than its `scale`; a `Dict` of scalar values is a map of the value's Avro type; a value object or entity is named by fullname, so a reader loads its file first, except inside a cycle of elements that refer to each other, where each file nests every record of the cycle). `--format protobuf` emits proto3 `{name}.v{version}.proto` messages with `optional`/`repeated` labels, `string` for a `date` field, `.google.protobuf.Timestamp` for a `datetime` field, `string` for a `Decimal` field, `bytes` for a `bytes` field, and a map of the value's Protobuf type for a `Dict` of scalar values. Protean assigns field numbers deterministically in sorted field-name order, so re-generating an *unchanged* schema is byte-identical. Adding or removing a field can move the numbers of the fields that sort after it. Renaming a field can move its own number and the numbers of the fields between its old and new name. `protean ir diff` checks an event's numbers, as [Breaking change rules](https://docs.proteanhq.com/dev/reference/compatibility/#breaking-change-rules) describes. The Avro and Protobuf formats are compiler backends for schema *emission*, and runtime binary encode/decode is out of scope. Protean does not carry field-level constraints (choices/enums, min/max) into either format.
+**Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (unions with `null` for fields that accept `None`, and the defaults in the [Avro types and defaults table](#optional-fields); the `date` logical type for a `date` field, a plain `string` for a `datetime` field and for a `String` identity field, the `uuid` logical type for a `uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that sets a positive `precision` no smaller than its `scale`; a `Dict` of scalar values is a map of the value's Avro type; a value object or entity with a file of its own is named by fullname, so a reader loads its file first, except inside a cycle of elements that refer to each other, where each file nests every record of the cycle; a value object that Protean built from an entity or another value object and the domain does not register is a nested record, and so is a registered value object that [shares its name](#shared-names) in the same file). `--format protobuf` emits proto3 `{name}.v{version}.proto` messages with `optional`/`repeated` labels, `string` for a `date` field, `.google.protobuf.Timestamp` for a `datetime` field, `string` for a `Decimal` field, `bytes` for a `bytes` field, and a map of the value's Protobuf type for a `Dict` of scalar values. Protean assigns field numbers deterministically in sorted field-name order, so re-generating an *unchanged* schema is byte-identical. Adding or removing a field can move the numbers of the fields that sort after it. Renaming a field can move its own number and the numbers of the fields between its old and new name. `protean ir diff` checks an event's numbers, as [Breaking change rules](https://docs.proteanhq.com/dev/reference/compatibility/#breaking-change-rules) describes. The Avro and Protobuf formats are compiler backends for schema *emission*, and runtime binary encode/decode is out of scope. Protean does not carry field-level constraints (choices/enums, min/max) into either format.
 
-**Protobuf imports.** Each value object and entity is defined once, in its own file. A file that uses one imports that file by its path under `schemas/` and names the type by its full name with a leading dot, such as `.shared.kernel.Money`. The leading dot tells `protoc` to resolve the name from the root package. Compile the files with `-I <output>/schemas`, for example `protoc -I .protean/schemas --descriptor_set_out=out.pb $(find .protean/schemas -name '*.proto')`. A value object that belongs to no aggregate cluster, such as one with no `part_of` that only projections use, is written to `schemas/value_objects/`, and a file that uses it imports it from there. Value objects or entities that refer to each other, such as entities that hold each other through `HasOne` or `HasMany`, would import each other in a cycle, which `protoc` rejects, so each is defined as a nested message inside the file that uses it.
+**Protobuf imports.** Each value object and entity that the domain registers has its own file. A value object that Protean built from an entity or another value object and the domain does not register is a nested message in each file that uses it. A registered value object that [shares its name](#shared-names) in the same file is that same nested message. For any other registered value object or entity outside an import cycle, the file imports the type's file by its path under `schemas/`. It names the type by its full name with a leading dot, such as `.shared.kernel.Money`. The leading dot tells `protoc` to resolve the name from the root package. Compile the files with `-I <output>/schemas`, for example `protoc -I .protean/schemas --descriptor_set_out=out.pb $(find .protean/schemas -name '*.proto')`. A value object that belongs to no aggregate cluster, such as one with no `part_of` that only projections use, is written to `schemas/value_objects/`, and a file that uses it imports it from there. Value objects or entities that refer to each other, such as entities that hold each other through `HasOne` or `HasMany`, would import each other in a cycle, which `protoc` rejects, so each is defined as a nested message inside the file that uses it.
 
 The command fails with an error when two elements would be written to the same file, for example two value objects with the same class name in one cluster, or two value objects with the same class name that belong to no cluster.
 
-`--format protobuf` and `--format all` also fail when [the item or value type of a field is a union with `None`](#optional-fields), as in `tags: list[str | None]`. The command clears `schemas/` before it generates the schemas. After this failure:
+`--format protobuf` and `--format all` also fail when [the item or value type of a field is a union with `None`](#optional-fields), as in `tags: list[str | None]`. After this failure:
 
-- `schemas/` holds no `.proto` file.
-- With `--format protobuf`, the JSON and Avro files of an earlier run are gone too.
-- With `--format all`, `schemas/` holds the JSON and Avro files of this run.
+- With `--format protobuf`, `schemas/` keeps the files of the last run.
+- With `--format all`, `schemas/` holds the JSON and Avro files of this run and no `.proto` file.
 - The command has not written `ir.json`.
 
 `--format all` emits every format into one `schemas/` tree in a single pass. Each element gets its JSON, Avro, and Protobuf files with distinct extensions, so no format overwrites another. Together with [`protean events catalog`](https://docs.proteanhq.com/dev/reference/cli/data/events/index.md), `--format all` is the first step toward a local schema registry.
@@ -247,10 +246,11 @@ Each generated schema is a standard JSON Schema object with Protean-specific met
 }
 ```
 
-Two kinds of fact event field are an exception. Protean builds a value object class for each of them, and the IR does not list that class. Its `$defs` entry is `{"type": "object"}`, so the schema does not describe its fields or the elements they reference:
+A fact event's schema lists the fields of each child entity that a `HasOne` or `HasMany` field holds, and the fields of that entity's own children. It leaves out the `Reference` fields of a child entity. Protean builds a value object from each child entity, such as `ItemValueObject` from `Item`. The JSON Schema defines it in the event's `$defs`, the Avro schema in a nested record and the Protobuf schema in a nested message. A command or event field declared with `ValueObjectFromEntity` gets the same definitions.
 
-- a `HasOne` or `HasMany` field, for which Protean builds the class from the child entity
-- a field that holds a value object with a [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) method at any depth, for which Protean builds a class with plain fields
+Protean also builds a value object for a fact event field that holds a value object with a [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) method at any depth, such as `MoneyValueObject` from `Money`. It lists each computed value as a plain field, and the schemas define it in the same places.
+
+Two entities with one class name give their value objects one fully qualified name, such as `abc.ItemValueObject`. So do two copies of one entity, one of them with fields left out by `exclude`. When their fields differ and one schema would define both, the generator raises `ValueError`. When two written files each define one of them, the generator raises nothing. The Avro specification forbids two definitions of one name in a schema, so an Avro parser may refuse a schema that refers to both files. Give two entities distinct names. Give a copy a name of its own with the `name` argument of `value_object_from_entity()`.
 
 A `Dict` field whose values are a value object, such as `Dict(value_type=ValueObject(Address))`, refers to the value object's `$defs` entry from `additionalProperties`:
 
@@ -311,7 +311,7 @@ The in-memory Avro schema writes `geo` as the `Geo` record, and the in-memory Pr
 
 #### References between written files
 
-`protean schema generate` writes each value object and entity to its own file. Every other file that holds one refers to that file. In Avro and Protobuf, a file inside a cycle defines the other members of its cycle instead, as [Cycles](#cycles) describes. `protean schema show`, `generate_schemas` and `generate_avro_schemas` keep the self-contained form, with `$defs` and nested records.
+`protean schema generate` writes each value object and entity that the domain registers to its own file. Another file that holds one refers to that file, except in the cases under [Shared names](#shared-names) and [Cycles](#cycles). A value object that Protean built from an entity or another value object and the domain does not register has no file. Each file that holds one defines it, as [Nested structures](#nested-structures) shows. `protean schema show`, `generate_schemas` and `generate_avro_schemas` keep the self-contained form, with `$defs` and nested records.
 
 A written JSON Schema file holds a `$ref` to the referenced file's path, relative to the referencing file:
 
@@ -336,6 +336,10 @@ Avro has no import between files. A reader parses each referenced file before th
 - **fastavro:** `fastavro.schema.load_schema_ordered()` takes a list of paths. Put each referenced file before the file that names its record. `fastavro.schema.load_schema()` looks for a named record only in a file called `<namespace>.<Name>.avsc`, so it does not find the written files.
 - **Avro IDL:** add an `import schema "<path>.avsc";` line for each referenced file.
 - **Confluent Schema Registry:** register each referenced file first, and list it in the `references` of the schema that names its record.
+
+##### Shared names
+
+A registered value object and an unregistered one that Protean built from an entity can have the same fully qualified name. An example is a domain that registers `value_object_from_entity(Item)` and also declares a `ValueObjectFromEntity(Item)` field. When one file uses both and their fields are the same, the file defines the type once. Both fields refer to that definition, and the file does not refer to the registered value object's own file. When their fields differ, the generator raises `ValueError`.
 
 ##### Cycles
 
@@ -437,13 +441,14 @@ ______________________________________________________________________
 
 ## Error handling
 
-| Condition                              | Behavior                                   |
-| -------------------------------------- | ------------------------------------------ |
-| Neither `--domain` nor `--ir` provided | Aborts with error message                  |
-| Both `--domain` and `--ir` provided    | Aborts with "mutually exclusive" error     |
-| Invalid domain path                    | Aborts with "Error loading Protean domain" |
-| IR file not found or invalid JSON      | Aborts with descriptive error              |
-| Element not found (for `show`)         | Lists all available elements and aborts    |
+| Condition                                                                                                                                                               | Behavior                                                                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Neither `--domain` nor `--ir` provided                                                                                                                                  | Aborts with error message                                                                                     |
+| Both `--domain` and `--ir` provided                                                                                                                                     | Aborts with "mutually exclusive" error                                                                        |
+| Invalid domain path                                                                                                                                                     | Aborts with "Error loading Protean domain"                                                                    |
+| IR file not found or invalid JSON                                                                                                                                       | Aborts with descriptive error                                                                                 |
+| One schema would define two value objects with the same fully qualified name and different fields, and Protean built one of them from an entity or another value object | Fails with a `ValueError` that names the element and the shared name. The files of the last run stay in place |
+| Element not found (for `show`)                                                                                                                                          | Lists all available elements and aborts                                                                       |
 
 ______________________________________________________________________
 
