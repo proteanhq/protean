@@ -68,6 +68,21 @@ class Car(Aggregate):
     plate = ValueObjectField(Plate, unique=True)
 
 
+class Badge(ValueObject):
+    @computed
+    def label(self) -> str:
+        return "member"
+
+
+class Member(Aggregate):
+    badge: Badge | None = None
+    pin = ValueObjectField(Badge)
+
+
+class Holder(Aggregate):
+    badge = ValueObjectField(Badge, unique=True)
+
+
 class Wallet(Aggregate):
     listed: list[Money] = field(default_factory=list)
     unique: set[Money] = field(default_factory=set)
@@ -97,7 +112,19 @@ def db_config(request, db_config, tmp_path):
 
 @pytest.fixture(autouse=True)
 def register(test_domain):
-    for element in (Money, Address, Order, OrderItem, Plate, Car, Wallet, OrderSummary):
+    for element in (
+        Money,
+        Address,
+        Order,
+        OrderItem,
+        Plate,
+        Car,
+        Badge,
+        Member,
+        Holder,
+        Wallet,
+        OrderSummary,
+    ):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -193,6 +220,30 @@ class TestEveryDatabase:
 
         assert "plate" in str(exc.value.messages)
         assert plates.query.all().total == 1
+
+    def test_a_value_object_with_only_computed_fields_loads(self, test_domain):
+        members = test_domain.repository_for(Member)
+        with_badges = Member(badge=Badge(), pin=Badge())
+        without = Member()
+        members.add(with_badges)
+        members.add(without)
+
+        loaded = members.get(with_badges.id)
+        assert (loaded.badge, loaded.pin) == (Badge(), Badge())
+        assert loaded.badge.label == "member"
+        absent = members.get(without.id)
+        assert (absent.badge, absent.pin) == (None, None)
+
+    def test_a_unique_value_object_with_only_computed_fields(self, test_domain):
+        holders = test_domain.repository_for(Holder)
+        holders.add(Holder())
+        holders.add(Holder(badge=Badge()))
+
+        with pytest.raises(ValidationError) as exc:
+            holders.add(Holder(badge=Badge()))
+
+        assert "badge" in str(exc.value.messages)
+        assert holders.query.all().total == 2
 
     def test_an_absent_value_object_loads_as_none(self, repo):
         order = Order(city="Pune")

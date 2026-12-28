@@ -353,18 +353,24 @@ def value_object_from_columns(
     ``read`` returns the stored value of one path, such as ``ship__city``. The
     result is keyed by the value object's field names, and holds every column as stored,
     ``None`` included, so a stored ``None`` does not take the field's default.
-    It leaves out the column of a ``@computed`` field. It is ``None`` when every
-    other column is ``None`` and :func:`loads_empty_as_none` holds for the field.
+    It leaves out the column of a ``@computed`` field. It is ``None`` when
+    :func:`loads_empty_as_none` holds for the field and every other column is
+    ``None``. When the value object has only ``@computed`` fields, their columns
+    decide.
     """
+    columns = stored_columns(field_obj)
     values = {
         inner_name: read(f"{field_obj.field_name}__{inner_name}")
-        for inner_name, column in stored_columns(field_obj).items()
+        for inner_name, column in columns.items()
         if not column.computed
     }
-    if loads_empty_as_none(field_obj) and all(
-        value is None for value in values.values()
-    ):
-        return None
+    if loads_empty_as_none(field_obj):
+        deciding = values or {
+            inner_name: read(f"{field_obj.field_name}__{inner_name}")
+            for inner_name in columns
+        }
+        if all(value is None for value in deciding.values()):
+            return None
     return values
 
 
