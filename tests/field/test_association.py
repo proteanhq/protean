@@ -73,6 +73,7 @@ class TestHasOneSetEdgeCases:
         meta = BlogMeta(description="About blog")
         blog = Blog(title="My Blog", meta=meta)
         meta.state_.mark_saved()
+        blog.state_.mark_saved()
         blog._temp_cache["meta"].change = None
 
         blog.meta = meta
@@ -348,6 +349,7 @@ class TestHasOneSetContract:
         stored = BlogMeta(description="Stored")
         blog = Blog(title="My Blog", meta=stored)
         stored.state_.mark_saved()
+        blog.state_.mark_saved()
         blog.meta = BlogMeta(description="Unsaved")
         blog.meta = stored
 

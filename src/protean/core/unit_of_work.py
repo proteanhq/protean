@@ -21,6 +21,7 @@ from protean.fields.tempdata import (
     _merge_has_many,
     _merge_has_one,
     _settle_has_many,
+    put_back_loaded,
 )
 from protean.port.database import DatabaseCapabilities
 from protean.utils import Processing
@@ -101,6 +102,7 @@ class _StateUndo:
             tuple[int, str], tuple[str, Any, list[HasManyChanges | HasOneChanges]]
         ] = {}
         self._fact_events: list[tuple[str, Any, Any]] = []
+        self._loaded: list[tuple[str, Any, str, dict[int, Any]]] = []
 
     def record_flags(self, provider_name: str, entity: Any) -> None:
         """Keep the new and destroyed flags of ``entity`` from before its first save.
@@ -137,6 +139,16 @@ class _StateUndo:
     def record_fact_event(self, provider_name: str, aggregate: Any, event: Any) -> None:
         self._fact_events.append((provider_name, aggregate, event))
 
+    def record_loaded(
+        self,
+        provider_name: str,
+        entity: Any,
+        field_name: str,
+        children: dict[int, Any],
+    ) -> None:
+        """Keep the ``children`` that ``take_loaded`` took out of a field."""
+        self._loaded.append((provider_name, entity, field_name, children))
+
     def drop(self, provider_name: str) -> None:
         """Forget the records of ``provider_name``, whose writes are committed."""
         self._flags = {
@@ -152,14 +164,25 @@ class _StateUndo:
         self._fact_events = [
             record for record in self._fact_events if record[0] != provider_name
         ]
+        self._loaded = [record for record in self._loaded if record[0] != provider_name]
 
     def restore(self, undone: Callable[[str], bool]) -> None:
         """Put back the recorded state of each provider for which ``undone`` is true.
 
-        The flags go back first, because merging a tracker reads them. Every
-        tracker is merged before one is settled, because settling a tracker reads
-        the trackers of the children.
+        The flags go back first, because merging a tracker reads them.
         """
+        self._restore_flags(undone)
+        self._restore_trackers(undone)
+
+        for provider_name, entity, field_name, children in self._loaded:
+            if undone(provider_name):
+                put_back_loaded(entity, field_name, children)
+
+        for provider_name, aggregate, event in self._fact_events:
+            if undone(provider_name):
+                aggregate._events[:] = [e for e in aggregate._events if e is not event]
+
+    def _restore_flags(self, undone: Callable[[str], bool]) -> None:
         for provider_name, entity, flags in self._flags.values():
             if undone(provider_name):
                 state = entity.state_
@@ -170,6 +193,9 @@ class _StateUndo:
                 ) and not new
                 state._new, state._destroyed = new, destroyed
 
+    def _restore_trackers(self, undone: Callable[[str], bool]) -> None:
+        # Every tracker is merged before one is settled, because settling a tracker
+        # reads the trackers of the children.
         for (_, field_name), (provider_name, entity, copies) in self._trackers.items():
             if undone(provider_name):
                 _restore_tracker(entity, field_name, copies)
@@ -178,10 +204,6 @@ class _StateUndo:
             changes = entity._temp_cache.get(field_name)
             if undone(provider_name) and isinstance(changes, HasManyChanges):
                 _settle_has_many(entity, field_name, changes)
-
-        for provider_name, aggregate, event in self._fact_events:
-            if undone(provider_name):
-                aggregate._events[:] = [e for e in aggregate._events if e is not event]
 
 
 def _can_hold_edits(state: Any, was_destroyed: bool) -> bool:

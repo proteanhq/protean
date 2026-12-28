@@ -323,11 +323,36 @@ stored or deleted replaces the stored entity, and the save stores what the copy
 holds.
 
 A new object with the same identity replaces the stored entity. The save then
-deletes the entities enclosed in the stored entity. Remove the new object before
-you add the stored entity back.
+deletes the entities enclosed in the stored entity, and stores the new object with
+the entities you gave it. Remove the new object before you add the stored entity
+back.
 
 When a save has already deleted the entity, adding the removed object back stores
 it again, together with the entities it holds.
+
+A new object assigned to a `HasOne` field replaces the stored entity when it
+carries the same identity, also when you set the field to `None` first. The save
+deletes the stored entity and the entities enclosed in it, and then stores the new
+object with the entities you gave it. To keep an entity enclosed in the stored
+entity, pass it when you build the new object.
+
+A `HasMany` or `HasOne` field that you pass when you build the new object shows only
+what you passed. Until the save, a field that you leave out shows the entities of the
+stored entity. The save drops them, together with any edit you made to them. To keep
+one, add it to the new object with `add_<field>`, or assign it to its `HasOne`
+field. The save checks the invariants without the dropped entities, and raises
+`ValidationError` when an invariant fails.
+
+Assigning the stored object back to a `HasOne` field before the save keeps its row
+and the entities enclosed in it. Assigning another loaded copy also keeps the row.
+The save writes the field values of the copy only when you edited the copy. An
+unedited copy with older values leaves the row as it is, and the aggregate in memory
+shows the older values.
+
+The save does not compare the entities in that copy with the stored ones. An entity
+stored after the copy was loaded stays stored, and the save does not restore an
+entity deleted since then. The save raises `ObjectNotFoundError` when you edited an
+entity in the copy and its row was deleted after the copy was loaded.
 
 ## Loading Behavior
 

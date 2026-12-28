@@ -51,8 +51,8 @@ class HasOneChanges:
     ``change`` holds one of these values:
 
     - ``"ADDED"``: a child was associated, and no stored child was replaced.
-    - ``"UPDATED"``: a stored child was replaced, or the associated child was
-      modified.
+    - ``"UPDATED"``: a stored child was replaced, the associated child was
+      modified, or a new parent was given a stored child that it had loaded.
     - ``"DELETED"``: a stored child was removed.
     - ``None``: no change is pending.
 
@@ -203,6 +203,61 @@ def stored_children(entity: Any, field_name: str) -> dict[Any, Any]:
     }
 
 
+def given_children(entity: Any, field_name: str) -> list[Any]:
+    """Return the children of a field that a pending change records as added or updated.
+
+    A read of the field records nothing, so a child that it loaded is left out.
+    """
+    changes = entity._temp_cache.get(field_name)
+    if isinstance(changes, HasManyChanges):
+        return [*changes.added.values(), *changes.updated.values()]
+    held = entity.state_.fields_cache.get(field_name)
+    return [held] if held is not None and changes and changes.change else []
+
+
+def take_loaded(entity: Any, field_name: str) -> dict[int, Any]:
+    """Take each stored child that no pending change records out of a field, and return them by position.
+
+    A field that is not loaded holds no such child.
+    """
+    cache = entity.state_.fields_cache
+    held = cache.get(field_name)
+    given_ids = {id(child) for child in given_children(entity, field_name)}
+    if isinstance(held, list):
+        loaded = {
+            position: child
+            for position, child in enumerate(held)
+            if has_row(child) and id(child) not in given_ids
+        }
+        # The list's own calls would record each child as removed.
+        list.__setitem__(
+            held,
+            slice(None),
+            [child for position, child in enumerate(held) if position not in loaded],
+        )
+        return loaded
+    if held is None or not has_row(held) or id(held) in given_ids:
+        return {}
+    entity.__dict__[field_name] = cache[field_name] = None
+    return {0: held}
+
+
+def put_back_loaded(entity: Any, field_name: str, children: dict[int, Any]) -> None:
+    """Put back the ``children`` that ``take_loaded`` returned, each at its position.
+
+    A child given to the field since then stays.
+    """
+    cache = entity.state_.fields_cache
+    held = cache.get(field_name)
+    if isinstance(held, list):
+        keys = {child_key(child) for child in held}
+        for position, child in children.items():
+            if child_key(child) not in keys:
+                list.insert(held, position, child)
+    elif held is None:
+        entity.__dict__[field_name] = cache[field_name] = children[0]
+
+
 def _by_key(children: dict[Any, Any]) -> dict[Any, Any]:
     return {child_key(child): child for child in children.values()}
 
@@ -225,7 +280,8 @@ def _merge_has_one(
     ``value`` is the child the field holds now. Each child must carry the
     flags it had before ``older`` was saved. The stored child is the first
     replaced child, of ``older`` and then ``newer``, that is persisted. An
-    update in place records no replaced child.
+    update in place records no replaced child. A ``value`` that has no row
+    replaces the stored child, also under the same identity.
     """
     if newer.change is None:
         return older.copy()
@@ -242,7 +298,9 @@ def _merge_has_one(
     if value is None:
         merged.change = "DELETED" if stored is not None else None
         merged.old_value = stored
-    elif stored is not None and _identity(stored) == _identity(value):
+    elif (
+        stored is not None and _identity(stored) == _identity(value) and has_row(value)
+    ):
         merged.change = "UPDATED" if value.state_.is_changed else None
     elif stored is not None:
         merged.change = "UPDATED"
