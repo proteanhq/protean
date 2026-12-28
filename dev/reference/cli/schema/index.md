@@ -256,7 +256,21 @@ A `Dict` field whose values are a value object, such as `Dict(value_type=ValueOb
 }
 ```
 
-A value object that a `Dict` field and a `ValueObject` field both use gets one `$defs` entry. The in-memory Avro schema writes the field as a `map` whose `values` is the `Address` record. The in-memory Protobuf schema writes a `map` whose value type is the `Address` message. An untyped `Dict()` stays a map of untyped values: `{"type": "object"}`, `{"type": "map", "values": "string"}` and `map<string, string>`. The Avro and Protobuf schemas write a `Dict` whose values are a scalar type as a map of that type's Avro or Protobuf type: `dict[str, int]` is `{"type": "map", "values": "long"}` in Avro and `map<string, int64>` in Protobuf.
+A value object that a `Dict` field and a `ValueObject` field both use gets one `$defs` entry. The in-memory Avro schema writes the field as a `map` whose `values` is the `Address` record. The in-memory Protobuf schema writes a `map` whose value type is the `Address` message. An untyped `Dict()` stays a map of untyped values: `{"type": "object"}`, `{"type": "map", "values": "string"}` and `map<string, string>`.
+
+A `Dict` whose values are a scalar type, such as `dict[str, int]`, writes its value type under `additionalProperties`:
+
+```
+{
+  "counts": {
+    "type": "object",
+    "additionalProperties": { "type": "integer" },
+    "minProperties": 1
+  }
+}
+```
+
+A dict value gets the same schema as a list item of that type. The Avro and Protobuf schemas write a `Dict` whose values are a scalar type as a map of that type's Avro or Protobuf type: `dict[str, int]` is `{"type": "map", "values": "long"}` in Avro and `map<string, int64>` in Protobuf.
 
 A value object can hold another value object, in a `ValueObject` field, a field annotated with the value object class, or a typed `Dict` field. When the holder is in an aggregate's cluster, the nested value object gets its own `$defs` entry, and the holder's field refers to it:
 
@@ -377,9 +391,9 @@ When the item type of a list or set is a union with `None`, the JSON Schema unde
 }
 ```
 
-A `Dict` of value objects whose value type is a union with `None`, such as `dict[str, Address | None]`, gets the `null` branch under `additionalProperties`. The schema of a `list[str]` or a `dict[str, Address]` has no such branch and rejects a `null` item or value.
+A `Dict` whose value type is a union with `None`, such as `dict[str, str | None]` or `dict[str, Address | None]`, gets the `null` branch under `additionalProperties`. The schema of a `list[str]`, a `dict[str, str]` or a `dict[str, Address]` has no such branch and rejects a `null` item or value. An IR older than schema v0.5.0 does not record which items and values accept `None`, so a schema generated from it has no `null` branch for them.
 
-An array schema has no `items` when Protean has no JSON Schema for the item type, such as a class whose serializer returns a `dict`. That array accepts any item, including `null`.
+An array schema has no `items` when Protean has no JSON Schema for the item type, such as a class whose serializer returns a `dict`. That array accepts any item, including `null`. An object schema has no `additionalProperties` when Protean has no JSON Schema for the value type, as with `dict[str, Any]`. That object accepts any value, including `null`.
 
 #### Decimal fields
 

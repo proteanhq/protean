@@ -6715,7 +6715,18 @@ entry from <code>additionalProperties</code>:</p>
 <code>values</code> is the <code>Address</code> record. The in-memory Protobuf schema writes a <code>map</code>
 whose value type is the <code>Address</code> message. An
 untyped <code>Dict()</code> stays a map of untyped values: <code>{"type": "object"}</code>,
-<code>{"type": "map", "values": "string"}</code> and <code>map&lt;string, string&gt;</code>. The Avro and
+<code>{"type": "map", "values": "string"}</code> and <code>map&lt;string, string&gt;</code>.</p>
+<p>A <code>Dict</code> whose values are a scalar type, such as <code>dict[str, int]</code>, writes its
+value type under <code>additionalProperties</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"counts"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"object"</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"additionalProperties"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"integer"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="nt">"minProperties"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>A dict value gets the same schema as a list item of that type. The Avro and
 Protobuf schemas write a <code>Dict</code> whose values are a scalar type as a map of that
 type's Avro or Protobuf type: <code>dict[str, int]</code> is
 <code>{"type": "map", "values": "long"}</code> in Avro and <code>map&lt;string, int64&gt;</code> in Protobuf.</p>
@@ -6895,13 +6906,17 @@ is not required, is not an identifier and is not a <code>HasMany</code> field.</
 <span class="w">  </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>A <code>Dict</code> of value objects whose value type is a union with <code>None</code>, such as
-<code>dict[str, Address | None]</code>, gets the <code>null</code> branch under
-<code>additionalProperties</code>. The schema of a <code>list[str]</code> or a <code>dict[str, Address]</code>
-has no such branch and rejects a <code>null</code> item or value.</p>
+<p>A <code>Dict</code> whose value type is a union with <code>None</code>, such as
+<code>dict[str, str | None]</code> or <code>dict[str, Address | None]</code>, gets the <code>null</code> branch
+under <code>additionalProperties</code>. The schema of a <code>list[str]</code>, a <code>dict[str, str]</code> or
+a <code>dict[str, Address]</code> has no such branch and rejects a <code>null</code> item or value.
+An IR older than schema v0.5.0 does not record which items and values accept
+<code>None</code>, so a schema generated from it has no <code>null</code> branch for them.</p>
 <p>An array schema has no <code>items</code> when Protean has no JSON Schema for the item
 type, such as a class whose serializer returns a <code>dict</code>. That array accepts any
-item, including <code>null</code>.</p>
+item, including <code>null</code>. An object schema has no <code>additionalProperties</code> when
+Protean has no JSON Schema for the value type, as with <code>dict[str, Any]</code>. That
+object accepts any value, including <code>null</code>.</p>
 <h4 id="decimal-fields">Decimal fields</h4>
 <p>Protean writes a <code>Decimal</code> value as a string in a JSON payload, so a <code>Decimal</code>
 field becomes a string with a pattern that accepts decimal numbers. The field's

@@ -8076,6 +8076,10 @@ and the field function give the same kind. A list over a plain type, such as
 <td>IR type of the items of a <code>List</code> or <code>Set</code> field, or of the values of a typed <code>Dict</code> field. An item or value type the IR has no type name for gives its Python name, such as <code>dict</code> or <code>Any</code>. On a value-object collection, the short name of the value object, with its FQN in <code>target</code>. When the item type accepts <code>None</code>, <code>content_type</code> names it with <code>None</code> removed</td>
 </tr>
 <tr>
+<td><code>content_types</code></td>
+<td>The sorted IR types of a collection's items or values when they can hold more than one type, such as <code>["Integer", "String"]</code> for <code>dict[str, int &#124; str]</code>. Only a field that an element inherits from a Pydantic model outside Protean can have such a type. <code>content_type</code> names the first type in the annotation (added in v0.5.0)</td>
+</tr>
+<tr>
 <td><code>content_nullable</code></td>
 <td><code>true</code> on a collection whose item or value annotation accepts <code>None</code>, such as <code>list[str &#124; None]</code> (added in v0.5.0)</td>
 </tr>
