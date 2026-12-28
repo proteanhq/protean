@@ -15,6 +15,7 @@ from protean.ir.generators.base import short_name
 from protean.ir.generators.protobuf import generate_proto_schema
 from protean.ir.generators.schema import (
     _build_schema_elements,
+    _iter_targets,
     generate_element_schema,
     iter_data_elements,
 )
@@ -108,45 +109,22 @@ def _check_unique_paths(paths: dict[str, PurePosixPath]) -> None:
         )
 
 
-_REFERENCE_KINDS = frozenset(
-    {
-        "value_object",
-        "value_object_list",
-        "value_object_set",
-        "value_object_dict",
-        "has_one",
-        "has_many",
-    }
-)
-
-
 def _file_references(
     fqn: str,
     flat: dict[str, dict[str, Any]],
-    paths: dict[str, PurePosixPath],
+    import_paths: dict[str, str],
 ) -> set[str]:
     """Return the elements with a file that the file of ``fqn`` refers to.
 
     A target without a file is defined inside the referencing file, so its own
     references count as the referencing file's.
     """
-    found: set[str] = set()
-    seen = {fqn}
-    pending = [fqn]
-    while pending:
-        current = pending.pop()
-        for field in flat.get(current, {}).get("fields", {}).values():
-            if field.get("kind") not in _REFERENCE_KINDS:
-                continue
-            target = field.get("target", "")
-            if not target or target in seen:
-                continue
-            seen.add(target)
-            if target in paths:
-                found.add(target)
-            else:
-                pending.append(target)
-    return found
+    fields = flat.get(fqn, {}).get("fields", {})
+    return {
+        target
+        for target, _, is_carried in _iter_targets(fields, flat, import_paths.get)
+        if not is_carried and target in import_paths and target != fqn
+    }
 
 
 def _reachable(start: str, graph: dict[str, set[str]]) -> set[str]:
@@ -175,7 +153,7 @@ def _import_lookups(
     records.
     """
     import_paths = {fqn: path.as_posix() for fqn, path in paths.items()}
-    graph = {fqn: _file_references(fqn, flat, paths) for fqn in paths}
+    graph = {fqn: _file_references(fqn, flat, import_paths) for fqn in paths}
     reachable = {fqn: _reachable(fqn, graph) for fqn in paths}
 
     def lookup_for(fqn: str) -> Callable[[str], str | None]:
@@ -292,9 +270,11 @@ def write_schemas(
         The absolute paths of the written files, sorted.
 
     Raises:
-        ValueError: *fmt* is not a supported format, or two elements map to
-            the same schema file. With ``"protobuf"``, also when the item or
-            value type of a field is a union with ``None``. It also raises as
+        ValueError: *fmt* is not a supported format, two elements map to
+            the same schema file, or two value objects with one FQN and
+            different fields would share a definition. With ``"protobuf"``, also
+            when the item or value type of a field is a union with ``None``. It
+            also raises as
             :func:`~protean.ir.generators.protobuf.generate_proto_schema` and
             :func:`~protean.ir.shared_types.resolve_shared_types` do. When a
             schema cannot be generated, the call writes no file.
@@ -329,9 +309,10 @@ def write_all_schemas(
         The absolute paths of the written files, sorted.
 
     Raises:
-        ValueError: When two elements map to the same schema file, or when the
-            item or value type of a field is a union with ``None``, which Protobuf
-            cannot carry. It also raises as
+        ValueError: When two elements map to the same schema file, when two
+            value objects with one FQN and different fields would share a
+            definition, or when the item or value type of a field is a union with
+            ``None``, which Protobuf cannot carry. It also raises as
             :func:`~protean.ir.generators.protobuf.generate_proto_schema` and
             :func:`~protean.ir.shared_types.resolve_shared_types` do. When a
             Protobuf schema cannot be generated, the call writes no ``.proto``

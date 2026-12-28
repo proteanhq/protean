@@ -333,16 +333,16 @@ qualified name:
 }
 ```
 
-Two kinds of fact event field are an exception. Protean builds a value object
-class for each of them, and the IR does not list that class. Its `$defs` entry is
-`{"type": "object"}`, so the schema does not describe its fields or the elements
-they reference:
+A fact event's schema lists the fields of each child entity that a `HasOne` or
+`HasMany` field holds, and the fields of that entity's own children. Protean
+builds a value object from each child entity, such as `ItemValueObject` from
+`Item`. The JSON Schema defines it in the event's `$defs`, the Avro schema in a
+nested record and the Protobuf schema in a nested message. A command or event
+field declared with `ValueObjectFromEntity` gets the same definitions.
 
-- a `HasOne` or `HasMany` field, for which Protean builds the class from the
-  child entity
-- a field that holds a value object with a
-  [`@computed`](../fields/defining-fields.md#computed-fields) method at any
-  depth, for which Protean builds a class with plain fields
+Two entities with one class name give their value objects one name. When both
+have different fields and one schema uses both, the generator raises
+`ValueError`. Give the entities distinct names.
 
 A `Dict` field whose values are a value object, such as
 `Dict(value_type=ValueObject(Address))`, refers to the value object's `$defs`
@@ -628,6 +628,7 @@ aggregate, so its schema has no `x-precision` or `x-scale` for that field.
 | Both `--domain` and `--ir` provided | Aborts with "mutually exclusive" error |
 | Invalid domain path | Aborts with "Error loading Protean domain" |
 | IR file not found or invalid JSON | Aborts with descriptive error |
+| One schema uses two value objects with the same name and different fields, each built from an entity | Fails with a `ValueError` that names the element and the shared name |
 | Element not found (for `show`) | Lists all available elements and aborts |
 
 ---

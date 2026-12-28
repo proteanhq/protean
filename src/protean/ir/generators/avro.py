@@ -35,7 +35,12 @@ from pydantic import Field, FiniteFloat, TypeAdapter
 
 from protean.fields.spec import _parse_utc_datetime
 from protean.ir.generators.base import has_null_branch, module_path, short_name
-from protean.ir.generators.schema import _build_schema_elements, iter_data_elements
+from protean.ir.generators.schema import (
+    _build_schema_elements,
+    _iter_targets,
+    _with_carried_targets,
+    iter_data_elements,
+)
 from protean.ir.shared_types import resolve_shared_types
 from protean.utils import _utc_datetime
 
@@ -376,12 +381,20 @@ def has_emittable_default(
     the value must fit the first branch.
 
     ``all_elements`` is the index that ``generate_avro_schema`` takes. A value
-    object default counts only when the index holds the value object.
+    object default counts only when the index or the field entry holds the value
+    object's fields.
 
     The compatibility classifier calls this function. Its verdict then matches the
     schema this module generates.
     """
-    _, default = _type_and_default(field, "value", all_elements or {})
+    elements = dict(all_elements or {})
+    carried: dict[str, dict[str, Any]] = {}
+    # A name clash raises when the schema is generated. A comparison of two IRs
+    # still has to finish, so the first definition counts here.
+    for target, fields, is_carried in _iter_targets({"": field}, elements, None):
+        if is_carried:
+            carried.setdefault(target, {"fqn": target, "fields": fields})
+    _, default = _type_and_default(field, "value", {**elements, **carried})
     return default is not _NO_DEFAULT
 
 
@@ -540,9 +553,14 @@ def generate_avro_schema(
             lookup returns a path, the schema names the target by its fullname
             and does not define it, so a reader loads that file first. When it
             returns ``None`` or ``""``, or no lookup is given, the schema
-            defines the target as a nested record.
+            defines the target as a nested record. A target whose fields the
+            field entry carries is always a nested record.
+
+    Raises:
+        ValueError: Two value objects with one FQN and different fields would
+            share a record.
     """
-    flat = all_elements or {}
+    flat, import_path = _with_carried_targets(element, all_elements, import_path)
     name = _avro_name(element, element.get("fqn", ""))
     namespace = _avro_namespace(element)
     # ``defined`` starts with this record's fullname. The generator then emits a
@@ -563,7 +581,12 @@ def generate_avro_schema(
 
 
 def generate_avro_schemas(ir: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Generate Avro schema dicts for every data-carrying element in the IR."""
+    """Generate Avro schema dicts for every data-carrying element in the IR.
+
+    Raises:
+        ValueError: On the same name clash as :func:`generate_avro_schema`, or
+            as :func:`~protean.ir.shared_types.resolve_shared_types` raises.
+    """
     flat = _build_schema_elements(resolve_shared_types(ir))
     return {
         fqn: generate_avro_schema(element, all_elements=flat)

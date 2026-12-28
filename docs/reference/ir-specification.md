@@ -499,6 +499,7 @@ All possible keys (no single field has all of them):
 | `transitions` | Map of each value to the values it may change to, on a field declared with `Status(...)` and `transitions` |
 | `auto_generated` | `true` for framework-injected fields |
 | `target` | FQN of the associated element (associations), or of the value object a `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` field holds |
+| `fields` | Map of field name to field entry, for the value object in `target`. A `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` entry carries it when Protean built the value object from an entity and the domain does not register it. A fact event's child entity fields and a `ValueObjectFromEntity` field give such entries, and the fields of a grandchild nest inside them. The entry of a registered value object leaves the key out (added in v0.5.0) |
 | `via` | FK field name on the child entity |
 | `linked_attribute` | Identity field on the reference target |
 
