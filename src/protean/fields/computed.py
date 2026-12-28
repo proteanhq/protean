@@ -41,11 +41,16 @@ class computed(Generic[_T]):  # noqa: UP046
     def __set_name__(self, owner: type, name: str) -> None:
         self.name = name
 
+    # The body of an ``@overload`` stub never runs.
     @overload
-    def __get__(self, instance: None, owner: type | None = None) -> Self: ...
+    def __get__(
+        self, instance: None, owner: type | None = None
+    ) -> Self: ...  # pragma: no cover
 
     @overload
-    def __get__(self, instance: object, owner: type | None = None) -> _T: ...
+    def __get__(
+        self, instance: object, owner: type | None = None
+    ) -> _T: ...  # pragma: no cover
 
     def __get__(self, instance: object | None, owner: type | None = None) -> Self | _T:
         if instance is None:

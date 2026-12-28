@@ -2,7 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
-from typing import override
+from typing import Annotated, override
 from uuid import uuid4
 
 import pytest
@@ -14,6 +14,7 @@ from protean import (
     Event,
     Projection,
     Query,
+    UnitOfWork,
     ValueObject,
     apply,
     current_uow,
@@ -27,6 +28,8 @@ from protean.fields import auto, computed, field
 from protean.utils.reflection import attributes, fields
 
 ZERO = Decimal(0)
+
+type Code = Annotated[str, field(min_length=2)]
 
 
 class Money(ValueObject):
@@ -132,6 +135,9 @@ class TestReads:
 
         assert order.items[0].subtotal == Decimal(40)
         assert order.total == Decimal(40)
+
+    def test_the_repr_names_the_method(self):
+        assert repr(Order.total) == "computed(total)"
 
     def test_the_class_attribute_is_the_decorator(self):
         assert isinstance(Order.total, computed)
@@ -388,6 +394,12 @@ class TestProjectedEntity:
             extras: list[Money] = field(
                 default_factory=lambda: [Money(amount=Decimal(10))]
             )
+            unique: set[Money] = field(
+                default_factory=lambda: {Money(amount=Decimal(20))}
+            )
+            named: dict[str, Money] = field(
+                default_factory=lambda: {"late": Money(amount=Decimal(30))}
+            )
 
         test_domain.register(Fee)
         test_domain.init(traverse=False)
@@ -397,6 +409,10 @@ class TestProjectedEntity:
         assert not isinstance(fee.price, Money)
         assert fee.price.with_tax == Decimal("6.0")
         assert [extra.with_tax for extra in fee.extras] == [Decimal("12.0")]
+        assert [extra.with_tax for extra in fee.unique] == [Decimal("24.0")]
+        assert fee.named["late"].with_tax == Decimal("36.0")
+        held = (*fee.extras, *fee.unique, *fee.named.values())
+        assert not any(isinstance(extra, Money) for extra in held)
 
     def test_a_projected_string_and_list_can_be_empty(self, test_domain):
         class Note(Entity, part_of=Order):
@@ -522,6 +538,37 @@ class TestReturnAnnotations:
                 return None
 
         assert fields(Invoice)["date"]._python_type == date | None
+
+    def test_a_method_can_return_only_the_type_it_shares_a_name_with(self):
+        class Invoice(ValueObject):
+            day: int
+
+            @computed
+            def date(self) -> date:
+                return date(2026, 1, self.day)
+
+        assert fields(Invoice)["date"]._python_type is date
+        assert Invoice(day=5).date == date(2026, 1, 5)
+
+    def test_a_shared_type_with_a_minimum_length_keeps_it(self):
+        class Tag(ValueObject):
+            text: str
+
+            @computed
+            def code(self) -> Code:
+                return self.text.upper()
+
+        class Label(Entity, part_of=Order):
+            text: str
+
+            @computed
+            def code(self) -> Code:
+                return self.text.upper()
+
+        assert fields(Tag)["code"].min_length == 2
+        with pytest.raises(ValidationError) as exc:
+            value_object_from_entity(Label)(text="a", code="A")
+        assert list(exc.value.messages) == ["code"]
 
     def test_a_string_naming_a_later_value_object_resolves_at_init(self, test_domain):
         class Customer(Aggregate):
@@ -777,6 +824,13 @@ class TestEventSourcing:
         with pytest.raises(ZeroDivisionError):
             repo.add(Load.weigh(0))
         assert not current_uow
+
+        uow = UnitOfWork()
+        uow.start()
+        with pytest.raises(ZeroDivisionError):
+            repo.add(Load.weigh(0))
+        assert uow.in_progress
+        uow.rollback()
 
         saved = Load.weigh(4)
         repo.add(saved)

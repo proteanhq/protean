@@ -52,7 +52,9 @@ from protean.utils.reflection import (
     _is_computed,
 )
 
-if sys.version_info >= (3, 14):
+# CI measures coverage on the ``.python-version`` Python alone, so a branch for
+# an earlier version carries a ``pragma``.
+if sys.version_info >= (3, 14):  # pragma: no branch
     import annotationlib
 
 
@@ -348,7 +350,7 @@ def _annotations_of(method: Callable[..., Any]) -> dict[str, Any]:
     except Exception:
         # Python 3.14 and later evaluate an annotation when code reads it. A
         # name can be undefined, or name another method of the class body.
-        if sys.version_info < (3, 14):
+        if sys.version_info < (3, 14):  # pragma: no cover
             raise
         return _annotation_texts(method)
     if sys.version_info >= (3, 14) and _holds_method(annotations.get("return")):
@@ -364,7 +366,7 @@ def _holds_method(annotation: Any) -> bool:
 
 
 def _annotation_texts(method: Callable[..., Any]) -> dict[str, Any]:
-    if sys.version_info < (3, 14):
+    if sys.version_info < (3, 14):  # pragma: no cover
         return inspect.get_annotations(method)
     return annotationlib.get_annotations(method, format=annotationlib.Format.STRING)
 

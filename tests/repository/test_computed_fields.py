@@ -266,6 +266,14 @@ class TestEveryDatabase:
         with pytest.raises(ObjectNotFoundError):
             repo.get(order.id)
 
+    def test_a_claim_computes_the_value_objects_again(self, repo):
+        order = _saved(repo, 10)
+
+        [claimed] = repo._dao.claim(Q(id=order.id), {"city": "Delhi"}, limit=1)
+
+        assert claimed.ship_to.city == "Delhi"
+        assert claimed.price == Money(amount=5)
+
     def test_a_projection(self, test_domain):
         summaries = test_domain.repository_for(OrderSummary)
         summaries.add(OrderSummary(order_id="1", paid=3, due=10))

@@ -29,6 +29,10 @@ class Invoice(Aggregate):
     def label(self) -> str:
         return f"Invoice from {self.city}"
 
+    @computed
+    def deposit(self) -> Money:
+        return Money(amount=self.price.amount * 3)
+
 
 @pytest.fixture
 def model_cls() -> Iterator[type]:
@@ -62,8 +66,11 @@ class TestComputedFields:
         assert document.price_doubled == 10
         assert document.label == "Invoice from Pune"
 
-        document.total = document.price_doubled = 999
+        assert document.deposit_amount == 15
+
+        document.total = document.price_doubled = document.deposit_amount = 999
         loaded = model_cls.to_entity(document)
 
         assert loaded.total == 6
         assert loaded.price.doubled == 10
+        assert loaded.deposit == Money(amount=15)

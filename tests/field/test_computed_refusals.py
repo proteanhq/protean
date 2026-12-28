@@ -19,10 +19,14 @@ from protean import (
     value_object_from_entity,
 )
 from protean.core.index import Index
-from protean.exceptions import ConfigurationError, IncorrectUsageError
+from protean.exceptions import (
+    ConfigurationError,
+    IncorrectUsageError,
+    InvalidOperationError,
+)
+from protean.fields import String, computed, field
 from protean.fields import ValueObject as ValueObjectField
-from protean.fields import computed, field
-from protean.utils.reflection import attributes
+from protean.utils.reflection import attributes, fields
 
 
 class Order(Aggregate):
@@ -303,6 +307,51 @@ class TestTheMethod:
                     return 1
 
         assert "`Cart` declares `total` both as a field" in _refusal(build)
+
+    def test_a_name_that_a_base_declares_as_a_value_object_field(self):
+        class Base(Aggregate, abstract=True):
+            total = ValueObjectField(Money)
+
+        def build():
+            class Cart(Base):
+                @computed
+                def total(self) -> int:
+                    return 1
+
+        assert "`Cart` declares `total` both as a field" in _refusal(build)
+
+    def test_a_name_that_the_class_annotates(self):
+        def build():
+            class Cart(Aggregate):
+                total: int
+
+                @computed
+                def total(self) -> int:
+                    return 1
+
+        assert "`Cart` declares `total` both as a field" in _refusal(build)
+
+    @pytest.mark.parametrize("declared", [String(), field(default=1)])
+    def test_a_name_that_a_plain_mixin_assigns_a_field_to(self, declared):
+        class Totalled:
+            total = declared
+
+        def build():
+            class Cart(Totalled, Aggregate):
+                @computed
+                def total(self) -> int:
+                    return 1
+
+        assert "`Cart` declares `total` both as a field" in _refusal(build)
+
+    def test_an_assignment_on_a_plain_class(self):
+        class Totalled:
+            @computed
+            def total(self) -> int:
+                return 1
+
+        with pytest.raises(InvalidOperationError, match="`Totalled.total`"):
+            Totalled().total = 5
 
     def test_a_plain_mixin_gets_the_same_check(self):
         class Totalled:
@@ -618,6 +667,8 @@ class TestEvents:
             late.Product,
             late.Line,
             late.LineAdded,
+            late.Parcel,
+            late.ParcelSent,
             late.Address,
             late.Money,
         ):
@@ -635,6 +686,16 @@ class TestEvents:
         assert event.line.price.with_tax == Decimal(4)
         assert event.line.address.price.with_tax == Decimal(6)
         assert not isinstance(event.line.price, late.Money)
+
+        sent = late.ParcelSent(
+            parcel=late.ParcelValue.from_dict(
+                {"address": {"price": {"amount": 3, "with_tax": 7}}}
+            )
+        )
+        assert sent.parcel.address.price.with_tax == Decimal(7)
+        held_cls = fields(late.ParcelValue)["address"].value_object_cls
+        assert held_cls is type(sent.parcel.address)
+        assert held_cls is not late.Address
 
 
 ELEMENT_KINDS = {
