@@ -458,6 +458,25 @@ class TestNameClash:
         ir = _domain({"name": String()}, SwapItem).to_ir()
         _assert_lists(ir, "SwapItem", {"ItemValueObject": {"id", "quantity"}}, tmp_path)
 
+    def test_a_registered_copy_shares_the_definition_of_an_unregistered_one(
+        self, tmp_path
+    ):
+        item = _item()
+        registered = value_object_from_entity(item)
+
+        class SwapItem(Command):
+            old = ValueObjectField(registered)
+            new = ValueObjectFromEntity(item)
+
+        ir = _domain({"name": String()}, registered, SwapItem).to_ir()
+        fields = _message(ir, "SwapItem")["fields"]
+        assert fields["old"]["target"] == fields["new"]["target"] == ITEM_VO
+        assert "fields" not in fields["old"]
+        _assert_lists(ir, "SwapItem", {"ItemValueObject": {"id", "quantity"}}, tmp_path)
+        for fmt in SUPPORTED_FORMATS:
+            text = _written(ir, tmp_path, fmt, "SwapItem")
+            assert "ItemValueObject.v1" not in text, fmt
+
     @pytest.mark.parametrize("generate", GENERATORS)
     @pytest.mark.parametrize("fields_in_order", [("copy", "item"), ("item", "copy")])
     def test_a_registered_value_object_of_the_same_name_raises(
@@ -473,6 +492,29 @@ class TestNameClash:
         )
         with pytest.raises(ValueError, match="different fields"):
             generate(event, all_elements={ITEM_VO: registered}, lookup=lambda _: "f")
+
+    def test_two_value_objects_of_one_name_in_two_files_do_not_raise(self, tmp_path):
+        ir = {
+            "ir_version": "0.5.0",
+            "value_objects": {
+                "shop.Box": _element(
+                    "VALUE_OBJECT", "shop.Box", item=_carried(ITEM_VO, sku=_integer())
+                ),
+                "shop.Bag": _element(
+                    "VALUE_OBJECT", "shop.Bag", item=_carried(ITEM_VO, size=_integer())
+                ),
+                "shop.Van": _element(
+                    "VALUE_OBJECT",
+                    "shop.Van",
+                    box=_held("shop.Box"),
+                    bag=_held("shop.Bag"),
+                ),
+            },
+        }
+        for fmt in SUPPORTED_FORMATS:
+            assert _definitions(_written(ir, tmp_path, fmt, "Van"), fmt) == {}, fmt
+        with pytest.raises(ValueError, match="different fields"):
+            generate_schemas(ir)
 
     @pytest.mark.parametrize("generate", GENERATORS)
     def test_a_clash_inside_another_file_does_not_raise(self, generate):
@@ -550,6 +592,25 @@ class TestCarriedTargets:
         }
         for name in ("First", "Second"):
             assert "import" not in _written(ir, tmp_path, "protobuf", name)
+
+    def test_a_file_that_defines_a_registered_target_does_not_refer_to_its_file(
+        self, tmp_path
+    ):
+        order = _element(
+            "VALUE_OBJECT",
+            "shop.Order",
+            held=_held(ITEM_VO),
+            copied=_carried(ITEM_VO, order=_held("shop.Order")),
+        )
+        item = _element("VALUE_OBJECT", ITEM_VO, order=_held("shop.Order"))
+        ir = {
+            "ir_version": "0.5.0",
+            "value_objects": {"shop.Order": order, ITEM_VO: item},
+        }
+        assert "import" not in _written(ir, tmp_path, "protobuf", "Order")
+        # ``Order`` imports nothing, so the two files form no cycle.
+        item_file = _written(ir, tmp_path, "protobuf", "ItemValueObject")
+        assert 'import "value_objects/Order.v1.proto";' in item_file
 
     def test_a_carried_name_like_a_map_entry_message(self):
         event = _element(

@@ -947,10 +947,9 @@ A field annotated with a shared type names it in `shared_type`:
 
 A consumer that needs a field's type or options reads the field together with
 its shared type. `resolve_shared_types()` in `protean.ir.shared_types` returns a
-copy of an IR in which each field also carries the keys of its shared type, with
-one exception. Only a value object field, or a collection of value objects, gets
-`target`. A process manager field that holds a value object through a shared type
-keeps its own `type` and gets no `target`.
+copy of an IR in which each field also carries the keys of its shared type. Only a
+value object field, or a collection of value objects, gets `target` and `fields`. A process manager field that holds a value object
+through a shared type keeps its own `type` and gets neither key.
 
 The function combines the keys in this order:
 

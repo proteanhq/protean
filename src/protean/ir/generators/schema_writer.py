@@ -117,14 +117,17 @@ def _file_references(
     """Return the elements with a file that the file of ``fqn`` refers to.
 
     A target without a file is defined inside the referencing file, so its own
-    references count as the referencing file's.
+    references count as the referencing file's. The same holds for a target
+    whose fields one of the field entries carries.
     """
     fields = flat.get(fqn, {}).get("fields", {})
-    return {
-        target
-        for target, _, is_carried in _iter_targets(fields, flat, import_paths.get)
-        if not is_carried and target in import_paths and target != fqn
-    }
+    targets: set[str] = set()
+    defined_here = {fqn}
+    for target, _, is_carried in _iter_targets(fields, flat, import_paths.get):
+        targets.add(target)
+        if is_carried:
+            defined_here.add(target)
+    return {target for target in targets - defined_here if target in import_paths}
 
 
 def _reachable(start: str, graph: dict[str, set[str]]) -> set[str]:
@@ -250,8 +253,9 @@ def write_schemas(
     ``value_objects/`` directory. A value object that only projections hold is
     one such case. A value object that Protean built from an entity and the
     domain does not register gets no file, so each file that uses it defines it.
-    Each file refers to the file of every other value object and entity it
-    uses, except in the cycle case below:
+    A registered value object with the same FQN and fields shares that
+    definition in a file that uses both. Each file refers to the file of every
+    other value object and entity it uses, except in the cycle case below:
 
     - A JSON Schema file holds a ``$ref`` to the file's path, relative to the
       referencing file.
