@@ -25,6 +25,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Rename a field of a [saved element](#stored-names) and keep its stored name | Safe (`field_renamed`), unless a row below rates another change to the field as breaking |
 | Change the stored name of a saved element's field, by a rename or in its database model | **Breaking** (`stored_name_changed`) |
 | Change the table name of a saved element | **Breaking** (`stored_name_changed`) |
+| Rename a field of an entity, other than a `ValueObject` field, when another element holds an unregistered [value object built from the entity](#value-objects-built-from-an-entity) | **Breaking** (`field_removed`) on the element that holds the value object, with or without `renamed_from` |
 | Rename a field *and* change its type | **Breaking** (`field_type_changed`) |
 | Change field type | **Breaking** |
 | Raise a `Decimal` field's `precision`, same `scale`, or remove the `precision` of a field that has no `scale` in an IR built before Protean 0.19 | Safe (`field_precision_widened`) |
@@ -85,6 +86,12 @@ The built value object keeps `renamed_from` and `deprecated` only on the entity'
 `ValueObject` fields. Any other field renamed on the entity with `renamed_from` is a
 removed field and an added field there, and the removal is breaking.
 
+When a field gets another value object class, and at least one of the two classes
+is such an unregistered value object, the report compares the fields of the two
+classes. It does so on every element that holds the field, except a process
+manager, and for a list, set or dict too. A field that only the old class has is a breaking `field_removed`, such
+as `address.zip` on a command.
+
 The report compares these fields only when both IRs record them. An IR from
 Protean 0.18 does not.
 
@@ -124,22 +131,27 @@ without `renamed_from` is also a breaking `field_removed` on the value object.
 When two attributes of one value object swap names, the check does not report
 that their stored names changed.
 
-When a single value object field gets another value object class, the check
-compares the attributes of the two classes on the element. It reports a lost attribute as a breaking
+When a single value object field of a saved element gets another value object
+class, and the domain registers both classes, the check compares the attributes
+of the two classes on the element. It reports a lost attribute as a breaking
 `field_removed`, such as `address__zip`. It rates an added attribute, or one that
 changes its type or a [field check](#field-checks-validators-and-invariants), as
 it rates a field. A renamed field that loses an attribute this way gets no safe
 `field_renamed`.
 
-The check compares the two classes on saved elements only. On an event, a
+The check compares two registered classes on saved elements only. On an event, a
 command, a value object or an event-sourced aggregate, it reports no attribute
-that the new class drops or changes. So an attribute with a lower `max_length` in
-the new class gives no entry there.
+that the new registered class drops or changes. So an attribute with a lower
+`max_length` in the new class gives no entry there. When either class is an
+unregistered one built from an entity, the rule in
+[Value objects built from an entity](#value-objects-built-from-an-entity)
+applies.
 
 When a list, set or dict of value objects gets a class with another class name,
-the check reports a breaking `field_type_changed` for the field. The check
-compares only the class name there. So it reports no `field_type_changed` when
-the new class has the same name and comes from another module.
+the check reports a breaking `field_type_changed` for the field. For two
+registered classes, the check compares only the class name there. So it reports
+no `field_type_changed` when the new class has the same name and comes from
+another module.
 
 Two fields can swap names, each with the other's name in `renamed_from`. Three
 or more fields can swap in a circle. When at least one of those `renamed_from`

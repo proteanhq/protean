@@ -888,6 +888,29 @@ class TestCompatibility:
         assert breaking == [("field_removed", "item.qty")]
         assert [change_type for change_type, _ in safe] == ["optional_field_added"]
 
+    @pytest.mark.parametrize("base", [Command, Event])
+    @pytest.mark.parametrize(
+        ("make_field", "extra"),
+        [
+            (ValueObjectFromEntity, []),
+            (
+                lambda entity: List(content_type=ValueObjectFromEntity(entity)),
+                [("field_type_changed", "address")],
+            ),
+        ],
+        ids=["single", "list"],
+    )
+    def test_a_swap_to_another_entity_is_compared(self, make_field, extra, base):
+        def ir(name: str, **attrs: Any) -> dict[str, Any]:
+            attrs = {"address": make_field(_entity(name, **attrs))}
+            holder = type("Ship", (base,), {"__module__": __name__, **attrs})
+            return _domain({"name": String()}, holder).to_ir()
+
+        older = ir("Home", street=String(), zip=String())
+        report, breaking, _ = _changes(older, ir("Office", street=String()))
+        assert breaking == [*extra, ("field_removed", "address.zip")]
+        assert {c.element_fqn for c in report.breaking_changes} == {f"{__name__}.Ship"}
+
     def test_a_grandchild_is_compared(self):
         def ir(**attrs: Any) -> dict[str, Any]:
             part = _entity("Part", **attrs)
