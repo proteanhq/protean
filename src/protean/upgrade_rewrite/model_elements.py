@@ -169,7 +169,7 @@ class ModelElements:
             return f"the module binds `{name}` more than once"
         if self.cached(ref):
             return f"`{name}` is stored in a cache, which takes no database model"
-        return self.locked(ref) or self.models(ref).reason
+        return self.locked(ref) or self.places.hidden(ref) or self.models(ref).reason
 
     def cached(self, ref: ClassRef) -> bool:
         """Return whether ``ref`` is a projection that sets a cache."""

@@ -63,7 +63,7 @@ class StoredPlaces:
         that no concrete element takes the field.
         """
         holders = [owner, *self.inheritors(owner, name)]
-        reason = self._hidden(owner) or self._rebound(owner, name, holders)
+        reason = self.hidden(owner) or self._rebound(owner, name, holders)
         if reason is not None:
             return reason
         found: dict[Place, None] = {}
@@ -112,8 +112,8 @@ class StoredPlaces:
             found.extend(reached)
             waiting = [each for each in waiting if each not in reached]
 
-    def _hidden(self, owner: ClassRef) -> str | None:
-        """Return why a file that the command cannot read can hold a use of ``owner``."""
+    def hidden(self, owner: ClassRef) -> str | None:
+        """Return why a file or folder that the command cannot read can hold a use of ``owner``."""
         word = re.compile(rf"\b{re.escape(owner.name)}\b")
         for path, text in self.classes.project.unparsed().items():
             if text is None or word.search(text):

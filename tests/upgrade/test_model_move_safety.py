@@ -1,5 +1,6 @@
 """``protean upgrade`` leaves a stored name, table name or SQL index that it cannot move safely."""
 
+import json
 import os
 from pathlib import Path
 
@@ -31,6 +32,15 @@ def _reason(remediation: str) -> str:
 
 def _stored_name(result: Result, line: str, module: str = "shop.py") -> str:
     return _reason(result.at(line, module)["OLD_REFERENCED_AS"])
+
+
+def _table_name(findings: list[dict[str, str]]) -> str:
+    """Return the fix of the first table name that the command lists."""
+    return next(
+        each["remediation"]
+        for each in findings
+        if each["code"] == "OLD_ELEMENT_SCHEMA_NAME"
+    )
 
 
 class TestValueObjectUses:
@@ -475,6 +485,80 @@ class TestOtherFiles:
             "the command cannot read `shop.py`, which can use `Address`"
         )
         assert result.has('city = String(referenced_as="town")', "addresses.py")
+
+    def test_a_file_that_does_not_parse_keeps_the_table_name(self, tmp_path):
+        files = {
+            "shop.py": (
+                TREES / "model_rewrites" / "schema_name" / "old.py"
+            ).read_text(),
+            "models.py": "class CustomerModel(DatabaseModel, part_of=Customer:\n",
+        }
+
+        result = run(tmp_path, files, SQLITE)
+
+        assert result.exit_code == 1
+        assert _reason(_table_name(result.findings)) == (
+            "the command cannot read `models.py`, which can use `Customer`"
+        )
+        assert "class CustomerModel(" not in result.after["shop.py"]
+
+
+@pytest.mark.skipif(
+    hasattr(os, "geteuid") and os.geteuid() == 0, reason="root reads any folder"
+)
+class TestUnreadableFolder:
+    """A folder that the command cannot list can hold a use of a class or a database model."""
+
+    @pytest.fixture
+    def locked(self, tmp_path):
+        root = tmp_path / "project"
+        folders = TREES / "model_folders"
+        files = {
+            f"src/{path}": text
+            for name in ("addresses", "customers")
+            for path, text in modules(folders / name).items()
+        }
+        schema_name = TREES / "model_rewrites" / "schema_name" / "old.py"
+        files["crm/shop.py"] = schema_name.read_text()
+        write(root, files, SQLITE)
+        folder = root / "locked"
+        folder.mkdir()
+        folder.chmod(0)
+        yield folder
+        folder.chmod(0o755)
+
+    @pytest.mark.parametrize("target", [".", "src"])
+    def test_the_stored_name_stays(self, locked, target):
+        root = locked.parent
+
+        check = upgrade("--check", root / target, "--format", "json")
+        result = upgrade(root / target)
+
+        [remediation] = [
+            each["remediation"]
+            for each in json.loads(check.stdout)
+            if each["code"] == "OLD_REFERENCED_AS"
+        ]
+        assert _reason(remediation) == (
+            "the command cannot read `locked`, which can use `Address`"
+        )
+        assert result.exit_code == 1
+        text = (root / "src" / "addresses.py").read_text()
+        assert 'city = String(referenced_as="town")' in text
+        assert "DatabaseModel" not in (root / "src" / "shop.py").read_text()
+
+    @pytest.mark.parametrize("target", [".", "crm"])
+    def test_the_table_name_stays(self, locked, target):
+        root = locked.parent
+
+        check = upgrade("--check", root / target, "--format", "json")
+        result = upgrade(root / target)
+
+        assert _reason(_table_name(json.loads(check.stdout))) == (
+            "the command cannot read `locked`, which can use `Customer`"
+        )
+        assert result.exit_code == 1
+        assert "class CustomerModel(" not in (root / "crm" / "shop.py").read_text()
 
 
 class TestFailedWrite:

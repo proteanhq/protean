@@ -71,6 +71,8 @@ class Project:
     domains: list[DomainInfo] = field(default_factory=list)
     # The folders under the target that the walk cannot read.
     unreadable: list[tuple[Path, OSError]] = field(default_factory=list)
+    # The folders of the whole project that the walk cannot read.
+    unlisted: list[tuple[Path, OSError]] = field(default_factory=list)
     # Each file of the project that parses.
     sources: list[SourceFile] = field(default_factory=list)
     # The calls on a class of another module, by the file and name of that class.
@@ -103,10 +105,12 @@ class Project:
         return self._parsed[path]
 
     def unparsed(self) -> dict[Path, str | None]:
-        """Return the text of each file that Python cannot parse, or ``None`` for one that does not read."""
+        """Return the text of each file that Python cannot parse, or ``None`` for a file or folder that does not read."""
         if self._unparsed is None:
             failed = [path for path, each in self._parsed.items() if each.error]
             self._unparsed = {path: _text(path) for path in failed}
+            folders_left = [*self.unreadable, *self.unlisted]
+            self._unparsed.update((folder, None) for folder, _ in folders_left)
         return self._unparsed
 
     def config(self, path: Path) -> dict[str, Any] | None:
@@ -336,7 +340,7 @@ def read_project(target: Path) -> Project:
     unreadable: list[tuple[Path, OSError]] = []
     project = Project(root=root, targets=python_files(target, unreadable))
     project.unreadable = unreadable
-    for path in python_files(root):
+    for path in python_files(root, project.unlisted):
         source = project.parse(path).source
         if source is not None:
             project.sources.append(source)

@@ -1007,6 +1007,8 @@ The element cannot take a model:
 - The rewrite leaves the class in its old form, or the class is in a file outside
   `<path>`.
 - The rewritten file of the class would not parse.
+- A file or folder that the command cannot read or parse can hold a database model of
+  the element.
 - The source does not settle which element an existing database model belongs to, as in
   `part_of=find_element()`.
 - The source does not settle whether the application registers an existing database
@@ -1025,7 +1027,7 @@ The field cannot lose its stored name:
   holds it.
 - The class declares the field more than once, or an element takes the field from more
   than one class.
-- A file that the command cannot read or parse can use the class.
+- A file or folder that the command cannot read or parse can use the class.
 - The source does not settle which class a value object field names.
 - The source uses the value object in a way that can give a field its type, such as
   `make_field(Address)`. The finding quotes the type of the field, or names the file and
