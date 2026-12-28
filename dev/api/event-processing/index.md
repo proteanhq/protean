@@ -201,10 +201,10 @@ Rebuild mode also takes `init=False` fields. It calls no `auto` generator and fi
 | ------- | ----------------- |
 | `Self`  | The new instance. |
 
-| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TypeError`       | data is not a dict.                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `ValidationError` | A value fails a check. Create mode also refuses a key that starts with an underscore or names an init=False field. Rebuild mode refuses every underscore key and an absent value that it does not generate. One error holds the failures of the whole tree. It leaves out the field checks of the outer class when code of that class, such as a validator, raises anything other than ValidationError on the incomplete values. |
+| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TypeError`       | data is not a dict.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `ValidationError` | A value fails a check. Create mode also refuses a key that starts with an underscore or names an init=False or @computed field. Rebuild mode refuses every underscore key and an absent value that it does not generate. One error holds the failures of the whole tree. It leaves out the field checks of the outer class when code of that class, such as a validator, raises anything other than ValidationError on the incomplete values. |
 
 Source code in `src/protean/core/process_manager.py`
 
@@ -237,7 +237,7 @@ def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
         TypeError: ``data`` is not a dict.
         ValidationError: A value fails a check. Create mode also refuses a
             key that starts with an underscore or names an ``init=False``
-            field. Rebuild mode refuses every underscore key
+            or ``@computed`` field. Rebuild mode refuses every underscore key
             and an absent value that it does not generate. One error
             holds the failures of the whole tree. It leaves out the field
             checks of the outer class when code of that class, such as a
@@ -280,7 +280,7 @@ def to_dict(self) -> dict[str, Any]:
     for fname, shim in getattr(self, _FIELDS, {}).items():
         if fname.startswith("_"):
             continue
-        result[fname] = shim.as_dict(getattr(self, fname, None))
+        result[fname] = shim.as_dict(_field_value(self, fname))
     return result
 ```
 

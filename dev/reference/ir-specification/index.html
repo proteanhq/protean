@@ -8060,6 +8060,10 @@ and the field function give the same kind. A list over a plain type, such as
 <td><code>true</code> on a field declared with <code>frozen=True</code>. Any other field leaves the key out (added in v0.5.0)</td>
 </tr>
 <tr>
+<td><code>computed</code></td>
+<td><code>true</code> on a field that a <a href="../fields/defining-fields/#computed-fields"><code>@computed</code></a> method declares. The entry has no <code>required</code> key. Any other field leaves <code>computed</code> out, and the schema rejects <code>false</code> (added in v0.5.0)</td>
+</tr>
+<tr>
 <td><code>error_messages</code></td>
 <td>The <code>error_messages</code> the field declares, with its keys as written. A field declared with a descriptor class, such as <code>ValueObject(...)</code>, leaves out a message equal to its class default (added in v0.5.0)</td>
 </tr>

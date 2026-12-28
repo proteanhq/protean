@@ -5548,8 +5548,9 @@ Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<spa
 In<span class="w"> </span><span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span><span class="nv">bal1</span><span class="w"> </span><span class="o">==</span><span class="w"> </span>bal3
 Out<span class="o">[</span><span class="m">5</span><span class="o">]</span>:<span class="w"> </span>False
 </code></pre></div>
-<p>Value objects compare and hash their field values, so <code>D('100.0')</code> and
-<code>D('100.00')</code> count as the same amount. A <code>Balance</code> holding one equals a
+<p>Value objects compare and hash the values of their fields, except
+<a href="../fields/#storing-a-computed-value"><code>@computed</code></a> fields. <code>D('100.0')</code> and
+<code>D('100.00')</code> therefore count as the same amount. A <code>Balance</code> holding one equals a
 <code>Balance</code> holding the other, and both hash the same. <code>to_dict()</code> still keeps
 each amount as it was given, so the two render as <code>"100.0"</code> and <code>"100.00"</code>.
 A value object never equals a value object of a different class, including a
@@ -5600,8 +5601,9 @@ changed, similar to <code>dataclasses.replace()</code>:</p>
 <span class="k">assert</span> <span class="n">updated</span><span class="o">.</span><span class="n">currency</span> <span class="o">==</span> <span class="s2">"USD"</span>  <span class="c1"># unchanged fields are preserved</span>
 <span class="k">assert</span> <span class="n">balance</span><span class="o">.</span><span class="n">amount</span> <span class="o">==</span> <span class="n">D</span><span class="p">(</span><span class="s2">"100.00"</span><span class="p">)</span>  <span class="c1"># original is not modified</span>
 </code></pre></div>
-<p><code>replace()</code> copies all current field values, overlays the provided keyword
-arguments, and constructs a new instance of the same class. Invariants are
+<p><code>replace()</code> copies the current field values, except those of <code>@computed</code> fields,
+overlays the provided keyword arguments, and constructs a new instance of the
+same class. The new instance computes its own <code>@computed</code> values. Invariants are
 re-validated on the new instance, so invalid replacements are rejected. Here
 <code>Balance</code> is the version from <a href="#invariants">Invariants</a>, which rejects negative
 USD amounts:</p>

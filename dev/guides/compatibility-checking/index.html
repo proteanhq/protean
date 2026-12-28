@@ -5414,7 +5414,9 @@ command reports it as <code>stored_name_changed</code> too.</p>
 <h4 id="stop-a-field-from-accepting-none">Stop a field from accepting <code>None</code></h4>
 <p>When you change a field from <code>str &#124; None</code> to <code>str</code>, a stored
 record or message that holds <code>None</code> no longer loads. The command reports a
-breaking <code>field_made_non_nullable</code>.</p>
+breaking <code>field_made_non_nullable</code>. It reports no <code>None</code> change for a
+<a href="../../reference/fields/defining-fields/#computed-fields"><code>@computed</code></a> field,
+because a load ignores the stored value.</p>
 <p>A field declared as <code>note: str</code> has a <code>min_length</code> of 1. So a change from
 <code>note: str &#124; None</code> to <code>note: str</code> also reports a breaking
 <code>field_check_tightened</code> on an aggregate, an entity, a value object or an event.

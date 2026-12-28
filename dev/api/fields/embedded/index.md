@@ -151,50 +151,10 @@ def value_object_from_entity(
             ``ValueObject`` field still names its target as a string, because
             the domain has not resolved it yet.
     """
-    exclude = exclude or set()
-    vo_name = name or f"{entity_cls.__name__}ValueObject"
-
-    annotations: dict[str, Any] = {}
-    namespace: dict[str, Any] = {}
-    # ValueObjectList is lazily imported above; use Any in the annotation
-    # to avoid referencing it at module-import time.
-    association_descriptors: dict[str, Any] = {}
-    model_field_info = getattr(entity_cls, "model_fields", {})
-    time_roles = set(time_role_fields(entity_cls))
-
-    for key, value in get_fields(entity_cls).items():
-        if key in exclude or isinstance(value, Reference) or key.startswith("_"):
-            continue
-
-        if isinstance(value, (HasOne, HasMany)):
-            association_descriptors[key] = _project_association(
-                entity_cls, key, value, annotations, namespace
-            )
-        elif isinstance(value, ValueObjectField):
-            _project_value_object_field(entity_cls, key, value, annotations, namespace)
-            association_descriptors[key] = value
-        elif isinstance(value, ResolvedField):
-            finfo = model_field_info.get(key)
-            if finfo:
-                _project_resolved_field(
-                    entity_cls,
-                    key,
-                    value,
-                    finfo,
-                    annotations,
-                    namespace,
-                    key in time_roles,
-                )
-
-    _make_identity_fields_optional(entity_cls, annotations, namespace)
-
-    ns = {"__annotations__": annotations, **namespace, FRAMEWORK_BUILT: True}
-    value_object_cls = type(vo_name, (BaseValueObject,), ns)
-    setattr(value_object_cls, COPIED_FROM, entity_cls)
-
-    cf = getattr(value_object_cls, _FIELDS, {})
-    cf.update(association_descriptors)
-    setattr(value_object_cls, _FIELDS, cf)
-
-    return value_object_cls
+    return _project(
+        entity_cls,
+        name or f"{entity_cls.__name__}ValueObject",
+        exclude or set(),
+        _Projection(),
+    )
 ```

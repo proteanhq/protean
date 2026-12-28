@@ -6601,6 +6601,10 @@ invariant error keeps the key that the invariant raises.</p>
   <code>init=False</code> raises <code>ValidationError</code> keyed by the field, with the message
   <code>is an `init=False` field, and from_dict does not take it</code>. The constructor
   raises <code>TypeError</code> for the same key. Rebuild mode takes the key.</li>
+<li><strong>Computed fields:</strong> In create mode, a key that names a
+  <a href="../../fields/defining-fields/#computed-fields"><code>@computed</code></a> field raises
+  <code>ValidationError</code> keyed by the field. Rebuild mode ignores the key and
+  computes the value.</li>
 <li><strong>Input that is not a dict:</strong> A list, a string or <code>None</code> raises <code>TypeError</code>
   that names the class and the type, for example
   <code>Order.from_dict() takes a dict, but received list.</code></li>
@@ -6618,7 +6622,9 @@ A load calls no <code>from_dict</code> that a class defines for itself.</p>
 <span class="k">assert</span> <span class="n">copy</span><span class="o">.</span><span class="n">to_dict</span><span class="p">()</span> <span class="o">==</span> <span class="n">data</span>
 </code></pre></div>
 <p>Rebuild mode takes the value of each field from the dict, <code>init=False</code> fields
-included. A string field with <a href="../../fields/arguments/#sanitize"><code>sanitize=True</code></a>
+included. It ignores the value of a
+<a href="../../fields/defining-fields/#computed-fields"><code>@computed</code> field</a>, which the
+method computes on each read. A string field with <a href="../../fields/arguments/#sanitize"><code>sanitize=True</code></a>
 sanitizes the stored text too. Rebuild mode also builds each nested dict in
 rebuild mode. The <code>post</code> invariants run as in create mode. No <code>pre</code> invariant
 runs. The field checks run, with these exceptions:</p>

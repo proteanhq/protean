@@ -1603,6 +1603,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#storing-a-computed-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Storing a computed value
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adding-custom-validation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4848,6 +4859,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#storing-a-computed-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Storing a computed value
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#adding-custom-validation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5247,6 +5269,56 @@ indexes that speed up queries, declare an
 <code>IncorrectUsageError</code> for <code>Index(..., unique=True)</code> on an event-sourced
 aggregate or its entities. See
 <a href="../indexes/#indexes-on-event-sourced-aggregates">Indexes on event-sourced aggregates</a>.</p>
+<hr />
+<h2 id="storing-a-computed-value">Storing a computed value</h2>
+<p>Use <code>@computed</code> when Protean should work a value out from other fields and also
+store it, so that you can query it. Annotate the type the method returns:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">decimal</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">computed</span><span class="p">,</span> <span class="n">field</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Store"</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
+    <span class="n">price</span><span class="p">:</span> <span class="n">Decimal</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+
+<span class="hll">    <span class="nd">@computed</span>
+</span><span class="hll">    <span class="k">def</span><span class="w"> </span><span class="nf">total</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decimal</span><span class="p">:</span>
+</span><span class="hll">        <span class="k">return</span> <span class="nb">sum</span><span class="p">((</span><span class="n">item</span><span class="o">.</span><span class="n">price</span> <span class="o">*</span> <span class="n">item</span><span class="o">.</span><span class="n">quantity</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="p">),</span> <span class="n">Decimal</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+</span></code></pre></div>
+<p>You read <code>order.total</code> with no call. Protean runs the method on every read, so
+the total changes as soon as you add an item:</p>
+<div class="highlight"><pre><span></span><code>In<span class="w"> </span><span class="o">[</span><span class="m">1</span><span class="o">]</span>:<span class="w"> </span><span class="nv">order</span><span class="w"> </span><span class="o">=</span><span class="w"> </span>Order<span class="o">(</span>
+<span class="w">   </span>...:<span class="w">     </span><span class="nv">customer</span><span class="o">=</span><span class="s2">"Ann"</span>,<span class="w"> </span><span class="nv">items</span><span class="o">=[</span>OrderItem<span class="o">(</span><span class="nv">price</span><span class="o">=</span>Decimal<span class="o">(</span><span class="s2">"5"</span><span class="o">)</span>,<span class="w"> </span><span class="nv">quantity</span><span class="o">=</span><span class="m">2</span><span class="o">)]</span>
+<span class="w">   </span>...:<span class="w"> </span><span class="o">)</span>
+
+In<span class="w"> </span><span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>order.total
+Out<span class="o">[</span><span class="m">2</span><span class="o">]</span>:<span class="w"> </span>Decimal<span class="o">(</span><span class="s1">'10'</span><span class="o">)</span>
+
+In<span class="w"> </span><span class="o">[</span><span class="m">3</span><span class="o">]</span>:<span class="w"> </span>order.add_items<span class="o">(</span>OrderItem<span class="o">(</span><span class="nv">price</span><span class="o">=</span>Decimal<span class="o">(</span><span class="s2">"7.50"</span><span class="o">)</span>,<span class="w"> </span><span class="nv">quantity</span><span class="o">=</span><span class="m">1</span><span class="o">))</span>
+
+In<span class="w"> </span><span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>order.total
+Out<span class="o">[</span><span class="m">4</span><span class="o">]</span>:<span class="w"> </span>Decimal<span class="o">(</span><span class="s1">'17.50'</span><span class="o">)</span>
+</code></pre></div>
+<p><code>to_dict()</code> includes the total. A save writes it to a column of its own, so you
+can filter on it, as in <code>repo.query.filter(total__gt=100)</code>. A load ignores the
+stored total and computes the value again.</p>
+<p>You cannot set a computed value. <code>Order(customer="Ann", total=10)</code> raises
+<code>ValidationError</code>, and <code>order.total = 10</code> raises <code>InvalidOperationError</code>.</p>
+<p>An event records what happened, so an event class refuses <code>@computed</code>. Declare
+the method with <code>@property</code> there, or give the event a field and fill it when
+you raise the event. When the value does not need a column, use <code>@property</code> on
+any element.</p>
+<p>See <a href="../../../reference/fields/defining-fields/#computed-fields">Computed fields</a>
+for the rules on the method and its return type.</p>
 <hr />
 <h2 id="adding-custom-validation">Adding custom validation</h2>
 <p>For single-field format checks that go beyond length or numeric bounds (email

@@ -153,14 +153,15 @@ def to_entity(cls, item: Any) -> "BaseEntity | BaseProjection":
     item_dict: dict[str, Any] = {}
     names = _query_names(cls)
     for name in names.names.values():
-        if not name.is_path:
+        if not name.is_path and not name.field.computed:
             item_dict[name.python_name] = cls._get_value(item, name.stored)
 
     def read(path: str) -> Any:
         return cls._get_value(item, names.stored_name(path))
 
     for field_name, field_obj in value_object_fields(cls.meta_.part_of).items():
-        item_dict[field_name] = value_object_from_columns(field_obj, read)
+        if not field_obj.computed:
+            item_dict[field_name] = value_object_from_columns(field_obj, read)
     return cast(
         "BaseEntity | BaseProjection",
         build_from_dict(cls.meta_.part_of, item_dict, rebuild=True),

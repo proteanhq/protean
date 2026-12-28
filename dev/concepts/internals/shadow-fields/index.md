@@ -194,7 +194,7 @@ When it loads an entity, the database model reads each value object's fields fro
 SELECT * FROM customers → {billing_address_street: "123 Main", ...} → build_from_dict(Customer, {"billing_address": {"street": "123 Main", ...}}, rebuild=True)
 ```
 
-When every column is empty, a `ValueObject` field loads as `None`. An annotation whose type accepts `None`, such as `phone: Phone | None`, also loads as `None`. An annotation whose type refuses `None`, such as `phone: Phone`, loads a `Phone` whose fields are `None`, with or without a default.
+When every column is empty, a `ValueObject` field loads as `None`. An annotation whose type accepts `None`, such as `phone: Phone | None`, also loads as `None`. An annotation whose type refuses `None`, such as `phone: Phone`, loads a `Phone` whose fields are `None`, with or without a default. The columns of `@computed` fields count only when the value object has no other field.
 
 A repository filter names an inner field by its path, as in `filter(billing_address__city="NYC")`. The query layer translates the path to the column.
 

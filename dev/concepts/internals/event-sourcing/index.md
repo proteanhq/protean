@@ -203,7 +203,7 @@ The final check has two steps:
 1. It raises one `ValidationError` that names every field that refuses `None` and still holds `None`.
 1. It builds a copy of the aggregate in the [rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode) of `from_dict` and discards the copy. The build runs every field check and every `post` invariant, child entities included.
 
-The copy holds the values of `to_dict()` and the link of each `Reference`, except a child entity's optional link to its parent. It holds no events and no private attributes. A child entity's invariant runs while the child's `_root` is `None`. A field can hold an object of a subclass of its declared class. The check builds that object as its own class.
+Protean builds the copy from the values of `to_dict()` and the link of each `Reference`. It leaves out a child entity's optional link to its parent. It also leaves out every [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) value. An invariant that reads one gets a newly computed value. The copy holds no events and no private attributes. A child entity's invariant runs while the child's `_root` is `None`. A field can hold an object of a subclass of its declared class. The check builds that object as its own class.
 
 The check runs once per rebuild. A state in the middle of the stream may break a rule, because a later event can repair it. No `pre` invariant runs, because a `pre` invariant guards a change and each stored change already passed it.
 
@@ -255,7 +255,7 @@ See [Event Upcasting Internals](https://docs.proteanhq.com/dev/concepts/internal
 
 ### Automatic Snapshots
 
-Protean writes each snapshot to the snapshot stream, `{category}:snapshot-{identifier}`. A snapshot holds the aggregate's full state from `to_dict()` and the link of each `Reference`. It leaves out a child entity's optional link to its parent, because the parent sets that link on load. It has the type `"SNAPSHOT"`.
+Protean writes each snapshot to the snapshot stream, `{category}:snapshot-{identifier}`. A snapshot holds the values of `to_dict()` and the link of each `Reference`. It leaves out every [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) value, because a load computes the value again. It also leaves out a child entity's optional link to its parent, because the parent sets that link on load. It has the type `"SNAPSHOT"`.
 
 A load that starts from a snapshot applies the later events and then runs the [final check](#from_eventsevents) once. When the snapshot has no later events, the load skips the final check, because the rebuild mode of `from_dict` already checked the snapshot's values. The [Snapshots guide](https://docs.proteanhq.com/dev/guides/change-state/snapshots/#how-snapshots-work) describes when a load reads or writes a snapshot, and [`snapshot_threshold`](https://docs.proteanhq.com/dev/reference/configuration/#snapshot_threshold) sets how often a load writes one.
 

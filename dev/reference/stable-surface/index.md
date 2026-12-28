@@ -37,7 +37,7 @@ ______________________________________________________________________
 
 - **Top-level `protean` exports**: Everything in `protean.__all__`, listed in the index below.
 - **The element bases and their class keywords**: `Aggregate`, `Entity`, `Event`, `Command`, and the rest, together with the documented class keywords each takes.
-- **`protean.fields`**: The field factories, `field()`, the association fields, and the `validators` module. Not every name in `protean.fields.__all__` is Stable: see the index.
+- **`protean.fields`**: The field factories, `field()`, `computed`, the association fields, and the `validators` module. Not every name in `protean.fields.__all__` is Stable: see the index.
 - **`Custom`**: The factory that builds a field over a custom Python type from Pydantic validators and serializers. `field(converter=..., serializer=...)` also declares a field over such a type. The [custom fields reference](https://docs.proteanhq.com/dev/reference/fields/custom-fields/index.md) covers both.
 - **`protean.exceptions`**: Every exception and warning class.
 - **`protean.testing`**: The public testing DSL.
@@ -167,6 +167,7 @@ This index does not cover `domain.toml` keys, CLI commands, `protean.testing`, o
 | `ValueObjectFromEntity`       | `protean.fields`           | Stable      |
 | `ValueObjectList`             | `protean.fields`           | Internal    |
 | `auto`                        | `protean.fields`           | Stable      |
+| `computed`                    | `protean.fields`           | Stable      |
 | `field`                       | `protean.fields`           | Stable      |
 | `timestamp`                   | `protean.fields`           | Stable      |
 | `validators`                  | `protean.fields`           | Stable      |

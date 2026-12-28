@@ -2018,6 +2018,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#computed-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Computed fields
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#where-each-class-gets-its-domain" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6265,6 +6276,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#computed-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Computed fields
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#where-each-class-gets-its-domain" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6492,6 +6514,8 @@
   <code>Identifier</code>, <code>ValueObject</code>, <code>HasMany</code>, <code>HasOne</code>, <code>Reference</code> or <code>Custom</code></li>
 <li>a field of a child entity with the name of its <a href="#the-link-of-a-child">link</a> to
   the parent, also in the new form, when a field of the parent now adds that link</li>
+<li>a method with Pydantic's <code>@computed_field</code>, which the command
+  <a href="#computed-fields">reports and leaves unchanged</a></li>
 </ul>
 <p>The command reads the source and imports none of it, so it runs on code that
 no longer loads.</p>
@@ -7381,6 +7405,18 @@ specific to <code>Custom</code>:</p>
   <code>Custom(...)</code>, in a lambda, or in an <code>if</code> block of a class body. Write the new field
   in each class that declares it.</li>
 </ul>
+<h2 id="computed-fields">Computed fields</h2>
+<p>The command reports each method with Pydantic's <code>@computed_field</code> in an element
+class, or in a mixin that an element class extends, as <code>OLD_COMPUTED_FIELD</code>. It
+leaves the method unchanged, so the run exits <code>1</code> until you replace the
+decorator. The finding names the replacement: <code>@computed</code> from <code>protean.fields</code>,
+or <code>@property</code> alone on an event. <code>@computed</code> takes no <code>async def</code>, so the
+finding for an async method says to write a plain <code>def</code> or to remove the
+decorator. The command does not report a method nested in
+another statement of the class body, such as an <code>if</code> or <code>try</code> block. It does not
+report a call such as <code>total = computed_field(property(...))</code> either. Python
+raises <code>IncorrectUsageError</code> when it creates a class with one of these forms. See
+<a href="../../migration/v0-19/#replace-computed_field-with-computed">Replace <code>@computed_field</code> with <code>@computed</code></a>.</p>
 <h2 id="where-each-class-gets-its-domain">Where each class gets its domain</h2>
 <p>A decorated class states its domain only where the folder rule cannot give one:</p>
 <table>
@@ -7640,6 +7676,10 @@ fails to load.</p>
 <tr>
 <td><code>OLD_FIELD_FUNCTION</code></td>
 <td>Field declared with a legacy field function</td>
+</tr>
+<tr>
+<td><code>OLD_COMPUTED_FIELD</code></td>
+<td>Computed value declared with Pydantic's <code>@computed_field</code></td>
 </tr>
 <tr>
 <td><code>FIELD_LENGTH_LIMIT_DROPPED</code></td>

@@ -416,7 +416,7 @@ In [5]: bal1 == bal3
 Out[5]: False
 ```
 
-Value objects compare and hash their field values, so `D('100.0')` and `D('100.00')` count as the same amount. A `Balance` holding one equals a `Balance` holding the other, and both hash the same. `to_dict()` still keeps each amount as it was given, so the two render as `"100.0"` and `"100.00"`. A value object never equals a value object of a different class, including a subclass, even when the field values match.
+Value objects compare and hash the values of their fields, except [`@computed`](https://docs.proteanhq.com/dev/guides/domain-definition/fields/#storing-a-computed-value) fields. `D('100.0')` and `D('100.00')` therefore count as the same amount. A `Balance` holding one equals a `Balance` holding the other, and both hash the same. `to_dict()` still keeps each amount as it was given, so the two render as `"100.0"` and `"100.00"`. A value object never equals a value object of a different class, including a subclass, even when the field values match.
 
 ## Identity
 
@@ -472,7 +472,7 @@ assert updated.currency == "USD"  # unchanged fields are preserved
 assert balance.amount == D("100.00")  # original is not modified
 ```
 
-`replace()` copies all current field values, overlays the provided keyword arguments, and constructs a new instance of the same class. Invariants are re-validated on the new instance, so invalid replacements are rejected. Here `Balance` is the version from [Invariants](#invariants), which rejects negative USD amounts:
+`replace()` copies the current field values, except those of `@computed` fields, overlays the provided keyword arguments, and constructs a new instance of the same class. The new instance computes its own `@computed` values. Invariants are re-validated on the new instance, so invalid replacements are rejected. Here `Balance` is the version from [Invariants](#invariants), which rejects negative USD amounts:
 
 ```
 # fragment

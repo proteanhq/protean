@@ -4109,6 +4109,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#replace-computed_field-with-computed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replace @computed_field with @computed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-key-str-field-needs-a-max_length" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8071,6 +8082,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#replace-computed_field-with-computed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replace @computed_field with @computed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-key-str-field-needs-a-max_length" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9188,6 +9210,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#a-database-models-schema_name-names-its-table">A database model's <code>schema_name</code> names its table</a></li>
 <li><a href="#a-declared-identifier-gets-a-column-of-its-own-type">A declared identifier gets a column of its own type</a></li>
 <li><a href="#autoincrementtrue-is-removed"><code>Auto(increment=True)</code> is removed</a></li>
+<li><a href="#replace-computed_field-with-computed">Replace <code>@computed_field</code> with <code>@computed</code></a></li>
 <li><a href="#a-key-str-field-needs-a-max_length">A key <code>str</code> field needs a <code>max_length</code></a></li>
 <li><a href="#a-decimal-field-declares-precision-and-scale-together">A <code>Decimal</code> field declares <code>precision</code> and <code>scale</code> together</a></li>
 <li><a href="#sqlite-stores-a-decimal-as-exact-text">SQLite stores a <code>Decimal</code> as exact text</a></li>
@@ -9601,7 +9624,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="new-in-ir-diff-stored-name-and-none-changes-are-breaking">New in <code>ir diff</code>: stored name and <code>None</code> changes are breaking</strong></td>
-<td>When both IRs are v0.5.0 or later, <code>ir diff</code> checks the stored names of an aggregate that is not event-sourced, of its entities and of a projection. It reports a breaking <code>stored_name_changed</code> when a field there keeps its name and gets another column or document key, or when the table gets another name. It reads <code>referenced_as</code> only on an element with a database model, so on any other element it does not report a <code>referenced_as</code> that you add or change. A rename there with <code>renamed_from</code> was a safe <code>field_renamed</code>. Between two such IRs, the rename of a field with a column is now breaking unless the element has a database model and each of its database models keeps the old stored name. <code>ir diff</code> compares a database model that only one IR holds with the field's default stored name in the other IR. So the rename can also be breaking when you remove a database model or rename its class, or when you add one and the baseline stored the old field under another name than its default, such as a <code>referenced_as</code>. Between two such IRs, when a single value object field of a saved element gets another value object class, <code>ir diff</code> compares the attributes of the two classes. It reports a lost attribute as a breaking <code>field_removed</code>, an added required attribute with no default as a breaking <code>required_field_added</code>, and an attribute of another type as a breaking <code>field_type_changed</code>. <code>ir diff</code> also reports a breaking <code>field_made_non_nullable</code> when a field other than a <code>Reference</code>, or the items of a collection, stop accepting <code>None</code> and the type, value type and <code>Decimal</code> shape stay the same. A published event gets a <code>contract_field_made_non_nullable</code> entry. When either IR is older than v0.5.0, <code>ir diff</code> compares no stored names and no table names, and it checks <code>None</code> by the rules in <a href="../../compatibility/#comparing-with-an-older-ir">Comparing with an older IR</a>. Under <code>strictness = "strict"</code>, <code>ir diff</code> exits 1 and the <code>protean-check-compat</code> hook fails.</td>
+<td>When both IRs are v0.5.0 or later, <code>ir diff</code> checks the stored names of an aggregate that is not event-sourced, of its entities and of a projection. It reports a breaking <code>stored_name_changed</code> when a field there keeps its name and gets another column or document key, or when the table gets another name. It reads <code>referenced_as</code> only on an element with a database model, so on any other element it does not report a <code>referenced_as</code> that you add or change. A rename there with <code>renamed_from</code> was a safe <code>field_renamed</code>. Between two such IRs, the rename of a field with a column is now breaking unless the element has a database model and each of its database models keeps the old stored name. <code>ir diff</code> compares a database model that only one IR holds with the field's default stored name in the other IR. So the rename can also be breaking when you remove a database model or rename its class, or when you add one and the baseline stored the old field under another name than its default, such as a <code>referenced_as</code>. Between two such IRs, when a single value object field of a saved element gets another value object class, <code>ir diff</code> compares the attributes of the two classes. It reports a lost attribute as a breaking <code>field_removed</code>, an added required attribute with no default as a breaking <code>required_field_added</code>, and an attribute of another type as a breaking <code>field_type_changed</code>. <code>ir diff</code> also reports a breaking <code>field_made_non_nullable</code> when a field other than a <code>Reference</code>, or the items of a collection, stop accepting <code>None</code> and the type, value type and <code>Decimal</code> shape stay the same. It makes no such report for a field that is <code>@computed</code> in the newer IR. A published event gets a <code>contract_field_made_non_nullable</code> entry. When either IR is older than v0.5.0, <code>ir diff</code> compares no stored names and no table names, and it checks <code>None</code> by the rules in <a href="../../compatibility/#comparing-with-an-older-ir">Comparing with an older IR</a>. Under <code>strictness = "strict"</code>, <code>ir diff</code> exits 1 and the <code>protean-check-compat</code> hook fails.</td>
 <td>Give the renamed field its old stored name in every <a href="../../../guides/change-state/database-models/#renaming-a-stored-column">database model</a> of the element, or rename the column in a database migration. Fill stored <code>None</code> values before you deploy a field that refuses them. See <a href="../../compatibility/#stored-names">Stored names</a> and <a href="../../compatibility/#fields-that-accept-none">Fields that accept <code>None</code></a>.</td>
 </tr>
 <tr>
@@ -9962,6 +9985,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><strong id="a-model_validator-on-a-domain-class-raises">A <code>@model_validator</code> on a domain class raises</strong></td>
 <td>An aggregate, entity, value object, command, event, query, projection or process manager that declares or inherits a Pydantic <code>@model_validator</code>, in any mode, raises <code>IncorrectUsageError</code> when Python creates the class. The message names the class and the validator.</td>
 <td>On an aggregate, an entity or a value object, state a rule across fields as an <a href="../../../guides/domain-behavior/invariants/"><code>@invariant</code></a>. For any other kind, check the rule in the aggregate or the handler. Reshape input in a factory method before you construct the object.</td>
+</tr>
+<tr>
+<td><strong id="a-computed_field-on-a-domain-class-raises">A <code>@computed_field</code> on a domain class raises</strong></td>
+<td>An aggregate, entity, value object, command, event, query, projection or process manager that declares or inherits a method with Pydantic's <code>@computed_field</code> raises <code>IncorrectUsageError</code> when Python creates the class. In 0.18, <code>to_dict()</code>, message payloads and stored rows left such a value out.</td>
+<td>Replace the decorator as <a href="#replace-computed_field-with-computed">Replace <code>@computed_field</code> with <code>@computed</code></a> shows.</td>
 </tr>
 <tr>
 <td><strong id="a-model_config-that-weakens-proteans-checks-raises">A <code>model_config</code> that weakens Protean's checks raises</strong></td>
@@ -12077,6 +12105,65 @@ table. Drop each such constraint before step 1:</p>
 <span class="w">    </span><span class="k">FOREIGN</span><span class="w"> </span><span class="k">KEY</span><span class="w"> </span><span class="p">(</span><span class="n">ticket_number</span><span class="p">)</span><span class="w"> </span><span class="k">REFERENCES</span><span class="w"> </span><span class="n">ticket</span><span class="w"> </span><span class="p">(</span><span class="nb">number</span><span class="p">);</span>
 </code></pre></div>
 <hr />
+<h2 id="replace-computed_field-with-computed">Replace <code>@computed_field</code> with <code>@computed</code></h2>
+<p>A Pydantic <code>@computed_field</code> on a domain class raises <code>IncorrectUsageError</code>.
+<code>@computed</code> from <code>protean.fields</code> replaces it, and takes the place of
+<code>@property</code> too.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">computed_field</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">price</span><span class="p">:</span> <span class="n">Decimal</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
+
+    <span class="nd">@computed_field</span>
+    <span class="nd">@property</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">total</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decimal</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">price</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">quantity</span>
+
+
+<span class="c1"># After</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">computed</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">price</span><span class="p">:</span> <span class="n">Decimal</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
+
+    <span class="nd">@computed</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">total</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decimal</span><span class="p">:</span>
+        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">price</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">quantity</span>
+</code></pre></div>
+<p><code>protean upgrade --check &lt;path&gt;</code> reports a <code>@computed_field</code> as
+<code>OLD_COMPUTED_FIELD</code>. <a href="../../cli/upgrade/#computed-fields">Computed fields</a> says
+which forms it does not report. The command leaves the method unchanged, so
+replace each one by hand:</p>
+<ol>
+<li>On an event, remove <code>@computed_field</code> and keep <code>@property</code>. An event refuses
+   <code>@computed</code>. It also refuses a value object that has a <code>@computed</code> method, so
+   keep <code>@property</code> on a value object that an event holds.</li>
+<li>On any other element, use <code>@property</code> when no code needs the value in
+   <code>to_dict()</code>, in a message or in the database. 0.18 left the value out of
+   those three too.</li>
+<li>Otherwise, use <code>@computed</code>, and annotate the return type. <code>to_dict()</code> and
+   message payloads now include the value.</li>
+<li>On a SQL database, add the new column with a migration. The column is empty in
+   the rows saved earlier, so a query on it misses them until a save writes the
+   row. A save writes the aggregate's row when a field of the aggregate or of a
+   child was assigned, and a child's row only when a field of that child was
+   assigned. To fill the column, compute the value in SQL in the migration, or
+   load each aggregate, assign a field to itself and save the aggregate. For the
+   column of a child entity, assign a field of each child to itself. Pick a plain
+   <code>str</code> or number field that has neither <code>frozen=True</code> nor <code>transitions</code>.</li>
+<li>Replace each <code>model_dump()</code> or <code>model_dump_json()</code> call that reads the value.
+   In 0.18, both included a <code>@computed_field</code>. In 0.19, both leave out a
+   <code>@computed</code> value and a <code>@property</code> value. <code>to_dict()</code> includes a <code>@computed</code>
+   value.</li>
+</ol>
+<p>See <a href="../../fields/defining-fields/#computed-fields">Computed fields</a> for the rules
+on the method.</p>
 <h2 id="a-key-str-field-needs-a-max_length">A key <code>str</code> field needs a <code>max_length</code></h2>
 <p>MySQL and SQL Server refuse a key over a whole string column that has no length,
 and MySQL counts four bytes for each character. Protean 0.19 keeps a domain

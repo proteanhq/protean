@@ -6127,12 +6127,16 @@ and CI integration, see
 <td><strong>Breaking</strong> (<code>field_type_changed</code>)</td>
 </tr>
 <tr>
-<td>Make a field, or the items of a collection field, accept <code>None</code></td>
+<td>Make a field, or the items of a collection field, accept <code>None</code>, unless the field is <code>@computed</code> in the newer IR</td>
 <td>Safe (<code>field_made_nullable</code>)</td>
 </tr>
 <tr>
-<td>Stop a field other than a <code>Reference</code>, or the items of a collection field, from accepting <code>None</code>, with no change to its type, value type or <code>Decimal</code> shape</td>
+<td>Stop a field other than a <code>Reference</code>, or the items of a collection field, from accepting <code>None</code>, with no change to its type, value type or <code>Decimal</code> shape, unless the field is <code>@computed</code> in the newer IR</td>
 <td><strong>Breaking</strong> (<code>field_made_non_nullable</code>)</td>
+</tr>
+<tr>
+<td>Turn a field into a <a href="../fields/defining-fields/#computed-fields"><code>@computed</code></a> field of the same type, or change whether a <code>@computed</code> field accepts <code>None</code></td>
+<td>No nullability entry: the column accepts <code>None</code>, and a load ignores the stored value</td>
 </tr>
 <tr>
 <td>Make a <a href="#field-checks-validators-and-invariants">field check</a> stricter: a length, bound, <code>pattern</code>, <code>choices</code> or <code>unique</code></td>
@@ -6350,7 +6354,8 @@ also renamed. The verdict then follows the rename. When fields swap names,
 <h3 id="fields-that-accept-none">Fields that accept <code>None</code></h3>
 <p>The check compares whether a field accepts <code>None</code>, and whether the items of a
 collection field accept <code>None</code>. The IR does not record whether a <code>Reference</code>
-field accepts <code>None</code>, so the check reports no <code>None</code> change for it.</p>
+field accepts <code>None</code>, so the check reports no <code>None</code> change for it. It also
+reports none for a field that is <code>@computed</code> in the newer IR.</p>
 <table>
 <thead>
 <tr>
@@ -6770,7 +6775,7 @@ names the key under <code>contracts</code> that holds each entry:</p>
 <tr>
 <td><code>contract_field_made_non_nullable</code></td>
 <td><code>breaking_changes</code></td>
-<td>A field, or the items of a collection field, stops accepting <code>None</code>, and the type, value type and <code>Decimal</code> shape stay the same. A field renamed with <code>renamed_from</code> carries <code>renamed_to</code>.</td>
+<td>A field, or the items of a collection field, stops accepting <code>None</code>, and the type, value type and <code>Decimal</code> shape stay the same. A field that is <code>@computed</code> in the newer IR gives no entry. A field renamed with <code>renamed_from</code> carries <code>renamed_to</code>.</td>
 <td><code>fqn</code>, <code>field</code>, <code>left</code>, <code>right</code>, <code>message</code>, and <code>renamed_to</code> on a rename</td>
 </tr>
 <tr>

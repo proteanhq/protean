@@ -75,10 +75,10 @@ Rebuild mode also takes `init=False` fields. It calls no `auto` generator and fi
 | ------- | ----------------- |
 | `Self`  | The new instance. |
 
-| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TypeError`       | data is not a dict.                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `ValidationError` | A value fails a check. Create mode also refuses a key that starts with an underscore or names an init=False field. Rebuild mode refuses every underscore key, and an absent value that it does not generate. One error holds the failures of the whole tree. It leaves out the field checks of the outer class when code of that class, such as a validator, raises anything other than ValidationError on the incomplete values. |
+| RAISES            | DESCRIPTION                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TypeError`       | data is not a dict.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `ValidationError` | A value fails a check. Create mode also refuses a key that starts with an underscore or names an init=False or @computed field. Rebuild mode refuses every underscore key, and an absent value that it does not generate. One error holds the failures of the whole tree. It leaves out the field checks of the outer class when code of that class, such as a validator, raises anything other than ValidationError on the incomplete values. |
 
 Source code in `src/protean/core/value_object.py`
 
@@ -113,7 +113,7 @@ def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
         TypeError: ``data`` is not a dict.
         ValidationError: A value fails a check. Create mode also refuses a
             key that starts with an underscore or names an ``init=False``
-            field. Rebuild mode refuses every underscore key, and an absent
+            or ``@computed`` field. Rebuild mode refuses every underscore key, and an absent
             value that it does not generate. One error
             holds the failures of the whole tree. It leaves out the field
             checks of the outer class when code of that class, such as a
@@ -131,7 +131,7 @@ replace(**kwargs: Any) -> Self
 
 Return a new value object with the given fields replaced.
 
-Like `dataclasses.replace()`, the method copies the current field values, overlays `kwargs` and builds a new instance of the same class. The invariants run again on the new instance. Passing `field=None` sets the field to `None`. Only omitted fields keep their values. A key in `kwargs` that is not a declared field raises `IncorrectUsageError`. A key that is an `init=False` field raises `TypeError`. A dict given for a value object field raises `ValidationError`. An omitted `init=False` field keeps its value.
+Like `dataclasses.replace()`, the method copies the current field values, overlays `kwargs` and builds a new instance of the same class. The invariants run again on the new instance. Passing `field=None` sets the field to `None`. Only omitted fields keep their values. A key in `kwargs` that is not a declared field raises `IncorrectUsageError`. A key that is an `init=False` field raises `TypeError`. A key that is a `@computed` field, or a dict given for a value object field, raises `ValidationError`. An omitted `init=False` field keeps its value.
 
 Source code in `src/protean/core/value_object.py`
 
@@ -145,8 +145,8 @@ def replace(self, **kwargs: Any) -> Self:
     sets the field to ``None``. Only omitted fields keep their values. A key
     in ``kwargs`` that is not a declared field raises
     ``IncorrectUsageError``. A key that is an ``init=False`` field raises
-    ``TypeError``. A dict given for a value object field raises
-    ``ValidationError``. An omitted ``init=False`` field keeps its
+    ``TypeError``. A key that is a ``@computed`` field, or a dict given for
+    a value object field, raises ``ValidationError``. An omitted ``init=False`` field keeps its
     value.
     """
     fields = getattr(self, _FIELDS, {})
@@ -158,9 +158,10 @@ def replace(self, **kwargs: Any) -> Self:
         )
 
     refuse_init_false(type(self), kwargs)
+    refuse_computed_values(type(self), kwargs)
 
     new_data: dict[str, Any] = {}
-    for fname in fields:
+    for fname in _stored_field_names(type(self)):
         new_data[fname] = kwargs.get(fname, getattr(self, fname))
 
     # ``from_dict`` would build a dict in ``kwargs``. As a new key it reaches
@@ -185,7 +186,7 @@ def to_dict(self) -> dict[str, Any]:
     """Return the field values as a dictionary."""
     result: dict[str, Any] = {}
     for fname, shim in getattr(self, _FIELDS, {}).items():
-        result[fname] = shim.as_dict(getattr(self, fname, None))
+        result[fname] = shim.as_dict(_field_value(self, fname))
     return result
 ```
 
@@ -230,50 +231,10 @@ def value_object_from_entity(
             ``ValueObject`` field still names its target as a string, because
             the domain has not resolved it yet.
     """
-    exclude = exclude or set()
-    vo_name = name or f"{entity_cls.__name__}ValueObject"
-
-    annotations: dict[str, Any] = {}
-    namespace: dict[str, Any] = {}
-    # ValueObjectList is lazily imported above; use Any in the annotation
-    # to avoid referencing it at module-import time.
-    association_descriptors: dict[str, Any] = {}
-    model_field_info = getattr(entity_cls, "model_fields", {})
-    time_roles = set(time_role_fields(entity_cls))
-
-    for key, value in get_fields(entity_cls).items():
-        if key in exclude or isinstance(value, Reference) or key.startswith("_"):
-            continue
-
-        if isinstance(value, (HasOne, HasMany)):
-            association_descriptors[key] = _project_association(
-                entity_cls, key, value, annotations, namespace
-            )
-        elif isinstance(value, ValueObjectField):
-            _project_value_object_field(entity_cls, key, value, annotations, namespace)
-            association_descriptors[key] = value
-        elif isinstance(value, ResolvedField):
-            finfo = model_field_info.get(key)
-            if finfo:
-                _project_resolved_field(
-                    entity_cls,
-                    key,
-                    value,
-                    finfo,
-                    annotations,
-                    namespace,
-                    key in time_roles,
-                )
-
-    _make_identity_fields_optional(entity_cls, annotations, namespace)
-
-    ns = {"__annotations__": annotations, **namespace, FRAMEWORK_BUILT: True}
-    value_object_cls = type(vo_name, (BaseValueObject,), ns)
-    setattr(value_object_cls, COPIED_FROM, entity_cls)
-
-    cf = getattr(value_object_cls, _FIELDS, {})
-    cf.update(association_descriptors)
-    setattr(value_object_cls, _FIELDS, cf)
-
-    return value_object_cls
+    return _project(
+        entity_cls,
+        name or f"{entity_cls.__name__}ValueObject",
+        exclude or set(),
+        _Projection(),
+    )
 ```

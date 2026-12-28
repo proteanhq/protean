@@ -1520,6 +1520,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#computed-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Computed fields
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mixing-styles" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6075,6 +6086,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#computed-fields" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Computed fields
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mixing-styles" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6872,6 +6894,143 @@ matches the same rows. A text lookup, such as <code>startswith</code> or <code>i
 with no length. Such a column cannot be unique or part of an <code>Index</code>, and an
 Enum field takes no <code>max_length</code>. To index the field, annotate it with <code>str</code>
 and list the values in <code>field(choices=[...], max_length=...)</code>.</p>
+<h2 id="computed-fields">Computed fields</h2>
+<p><code>@computed</code> declares a field whose value a method computes:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">decimal</span><span class="w"> </span><span class="kn">import</span> <span class="n">Decimal</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">computed</span><span class="p">,</span> <span class="n">field</span>
+
+<span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"Store"</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
+    <span class="n">price</span><span class="p">:</span> <span class="n">Decimal</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">customer</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItem</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+
+<span class="hll">    <span class="nd">@computed</span>
+</span><span class="hll">    <span class="k">def</span><span class="w"> </span><span class="nf">total</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Decimal</span><span class="p">:</span>
+</span><span class="hll">        <span class="k">return</span> <span class="nb">sum</span><span class="p">((</span><span class="n">item</span><span class="o">.</span><span class="n">price</span> <span class="o">*</span> <span class="n">item</span><span class="o">.</span><span class="n">quantity</span> <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="p">),</span> <span class="n">Decimal</span><span class="p">(</span><span class="mi">0</span><span class="p">))</span>
+</span></code></pre></div>
+<p>An aggregate, entity, value object, projection, command, query or process
+manager can declare one. <code>fields()</code> lists the field with <code>computed</code> set to
+<code>True</code> and <code>required</code> set to <code>False</code>. <code>attributes()</code> lists it the same way. When
+the method returns a value object, <code>attributes()</code> lists one column for each
+field of the value object instead.</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Read <code>order.total</code></td>
+<td>Runs the method. Protean keeps no copy of the result.</td>
+</tr>
+<tr>
+<td><code>Order(total=...)</code></td>
+<td>Raises <code>ValidationError</code> keyed on the field name.</td>
+</tr>
+<tr>
+<td><code>price.replace(total=...)</code> on a value object</td>
+<td>Raises <code>ValidationError</code> keyed on the field name.</td>
+</tr>
+<tr>
+<td><code>order.total = ...</code></td>
+<td>Raises <code>InvalidOperationError</code>.</td>
+</tr>
+<tr>
+<td><code>to_dict()</code> and a message payload</td>
+<td>Include the value.</td>
+</tr>
+<tr>
+<td><code>from_dict()</code></td>
+<td>Refuses the key. In <a href="../../domain-elements/object-model/#rebuild-mode">rebuild mode</a>, ignores it.</td>
+</tr>
+<tr>
+<td>Save</td>
+<td>Writes the value to a nullable column of the return type. A value object return type gets one column for each of its fields.</td>
+</tr>
+<tr>
+<td>Load</td>
+<td>Ignores the stored value.</td>
+</tr>
+<tr>
+<td>Query</td>
+<td>Filters and sorts on the stored value.</td>
+</tr>
+<tr>
+<td>Fact event</td>
+<td>Holds the value at the save, in a plain field of the return type.</td>
+</tr>
+<tr>
+<td>Equality of value objects</td>
+<td>Compares the other fields only.</td>
+</tr>
+</tbody>
+</table>
+<p>These changes leave an old computed value in the database until the next save
+that writes the row. A query can match the old value until then, and a load still
+computes the new one:</p>
+<ul>
+<li><code>update_all()</code> and <code>claim()</code> write the values you pass. They do not compute the
+  field again.</li>
+<li>An edit to the method's code updates no stored row.</li>
+<li>A save writes the row of a child entity only when a field of that child
+  changes. A change to its parent or to an entity below it does not count.</li>
+<li>SQLite, MySQL, MariaDB and SQL Server store a <code>list</code>, <code>set</code> or <code>dict</code> of value
+  objects as JSON that includes their computed values. After an edit to the
+  method's code, an <code>exact</code> or <code>in</code> filter on the collection misses the rows
+  saved before the edit.</li>
+</ul>
+<p>The method takes <code>self</code> alone and has a return annotation, which is a
+<a href="#legal-field-types">legal field type</a>. Protean does not convert the returned
+value to that type. <code>sum()</code> over no items returns the <code>int</code> <code>0</code>, so pass a
+start value, as in <code>sum(prices, Decimal(0))</code>.</p>
+<p>MySQL, MariaDB and SQL Server refuse a <code>Decimal</code> column with no <code>precision</code> and
+<code>scale</code>. On these databases, return a
+<a href="#shared-field-types">shared type</a> that sets both:
+<code>type Amount = Annotated[Decimal, field(precision=19, scale=4)]</code>.</p>
+<p>A shared return type can carry rules, such as <code>choices</code>. Protean checks the
+returned value against them only when it builds a
+<a href="../../../guides/domain-definition/events/#fact-events">fact event</a>. A save of an
+aggregate without fact events stores the value unchecked.</p>
+<p>Protean raises <code>IncorrectUsageError</code> when Python creates a class with one of
+these methods:</p>
+<ul>
+<li>a method with no return annotation, or one annotated <code>-&gt; None</code></li>
+<li>a method with a return annotation that is not a legal field type</li>
+<li>a method with no <code>self</code>, or with a parameter other than <code>self</code></li>
+<li>a method declared with <code>async def</code>, or one that uses <code>yield</code></li>
+<li>a method that also has <code>@property</code>, <code>@cached_property</code>, <code>@classmethod</code> or
+  <code>@staticmethod</code></li>
+<li>a method whose name starts with an underscore</li>
+<li>a method with the name of a declared field</li>
+<li>a method named <code>id</code> on an aggregate, entity or projection</li>
+<li>a method annotated to return an entity class that already exists, or a
+  collection of one. Return a value object.</li>
+<li>a <code>@computed</code> method on an event</li>
+<li>a method with Pydantic's <code>@computed_field</code></li>
+</ul>
+<p>An event also refuses a field that holds a value object with a <code>@computed</code>
+method, at any depth. A changed formula would change what a stored event
+reports. Declare the method on the value object with <code>@property</code>, or give the
+event a value object of its own.</p>
+<p>A return annotation can name a class declared later, as in <code>-&gt; "Address"</code>.
+<code>domain.init()</code> resolves the name and then checks the type. It raises
+<code>IncorrectUsageError</code> when the type is an entity or is not a legal field type,
+and <code>ConfigurationError</code> when the name matches no class or matches more than one
+value object.</p>
+<p>A subclass can override a <code>@computed</code> method. A plain mixin can declare one for
+the elements that extend it.</p>
+<hr />
 <h2 id="mixing-styles">Mixing styles</h2>
 <p>All three styles can coexist in a single class. Each field is processed
 according to its form:</p>

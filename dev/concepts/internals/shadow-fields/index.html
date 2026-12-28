@@ -3956,7 +3956,8 @@ defines does not run on a load:</p>
 <p>When every column is empty, a <code>ValueObject</code> field loads as <code>None</code>. An
 annotation whose type accepts <code>None</code>, such as <code>phone: Phone | None</code>, also loads
 as <code>None</code>. An annotation whose type refuses <code>None</code>, such as <code>phone: Phone</code>,
-loads a <code>Phone</code> whose fields are <code>None</code>, with or without a default.</p>
+loads a <code>Phone</code> whose fields are <code>None</code>, with or without a default. The columns
+of <code>@computed</code> fields count only when the value object has no other field.</p>
 <p>A repository filter names an inner field by its path, as in
 <code>filter(billing_address__city="NYC")</code>. The query layer translates the path to
 the column.</p>

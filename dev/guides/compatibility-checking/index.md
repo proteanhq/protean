@@ -244,7 +244,7 @@ A new `schema_name` on a database model gives the table a new name, and the comm
 
 #### Stop a field from accepting `None`
 
-When you change a field from `str | None` to `str`, a stored record or message that holds `None` no longer loads. The command reports a breaking `field_made_non_nullable`.
+When you change a field from `str | None` to `str`, a stored record or message that holds `None` no longer loads. The command reports a breaking `field_made_non_nullable`. It reports no `None` change for a [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) field, because a load ignores the stored value.
 
 A field declared as `note: str` has a `min_length` of 1. So a change from `note: str | None` to `note: str` also reports a breaking `field_check_tightened` on an aggregate, an entity, a value object or an event. The [field check rules](https://docs.proteanhq.com/dev/reference/compatibility/#field-checks-validators-and-invariants) list the other declarations that have this `min_length`.
 

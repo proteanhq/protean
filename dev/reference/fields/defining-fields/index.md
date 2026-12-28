@@ -402,6 +402,84 @@ A filter compares stored values. A member of another Enum with the same value ma
 
 On MySQL, MariaDB and SQL Server, an Enum field with `str` values has a column with no length. Such a column cannot be unique or part of an `Index`, and an Enum field takes no `max_length`. To index the field, annotate it with `str` and list the values in `field(choices=[...], max_length=...)`.
 
+## Computed fields
+
+`@computed` declares a field whose value a method computes:
+
+```
+from decimal import Decimal
+
+from protean import Aggregate, Domain, Entity
+from protean.fields import computed, field
+
+domain = Domain(name="Store")
+
+
+class OrderItem(Entity, part_of="Order"):
+    price: Decimal
+    quantity: int
+
+
+class Order(Aggregate):
+    customer: str = field(max_length=100)
+    items: list[OrderItem] = field(default_factory=list)
+
+    @computed
+    def total(self) -> Decimal:
+        return sum((item.price * item.quantity for item in self.items), Decimal(0))
+```
+
+An aggregate, entity, value object, projection, command, query or process manager can declare one. `fields()` lists the field with `computed` set to `True` and `required` set to `False`. `attributes()` lists it the same way. When the method returns a value object, `attributes()` lists one column for each field of the value object instead.
+
+| Operation                                    | Behaviour                                                                                                                            |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Read `order.total`                           | Runs the method. Protean keeps no copy of the result.                                                                                |
+| `Order(total=...)`                           | Raises `ValidationError` keyed on the field name.                                                                                    |
+| `price.replace(total=...)` on a value object | Raises `ValidationError` keyed on the field name.                                                                                    |
+| `order.total = ...`                          | Raises `InvalidOperationError`.                                                                                                      |
+| `to_dict()` and a message payload            | Include the value.                                                                                                                   |
+| `from_dict()`                                | Refuses the key. In [rebuild mode](https://docs.proteanhq.com/dev/reference/domain-elements/object-model/#rebuild-mode), ignores it. |
+| Save                                         | Writes the value to a nullable column of the return type. A value object return type gets one column for each of its fields.         |
+| Load                                         | Ignores the stored value.                                                                                                            |
+| Query                                        | Filters and sorts on the stored value.                                                                                               |
+| Fact event                                   | Holds the value at the save, in a plain field of the return type.                                                                    |
+| Equality of value objects                    | Compares the other fields only.                                                                                                      |
+
+These changes leave an old computed value in the database until the next save that writes the row. A query can match the old value until then, and a load still computes the new one:
+
+- `update_all()` and `claim()` write the values you pass. They do not compute the field again.
+- An edit to the method's code updates no stored row.
+- A save writes the row of a child entity only when a field of that child changes. A change to its parent or to an entity below it does not count.
+- SQLite, MySQL, MariaDB and SQL Server store a `list`, `set` or `dict` of value objects as JSON that includes their computed values. After an edit to the method's code, an `exact` or `in` filter on the collection misses the rows saved before the edit.
+
+The method takes `self` alone and has a return annotation, which is a [legal field type](#legal-field-types). Protean does not convert the returned value to that type. `sum()` over no items returns the `int` `0`, so pass a start value, as in `sum(prices, Decimal(0))`.
+
+MySQL, MariaDB and SQL Server refuse a `Decimal` column with no `precision` and `scale`. On these databases, return a [shared type](#shared-field-types) that sets both: `type Amount = Annotated[Decimal, field(precision=19, scale=4)]`.
+
+A shared return type can carry rules, such as `choices`. Protean checks the returned value against them only when it builds a [fact event](https://docs.proteanhq.com/dev/guides/domain-definition/events/#fact-events). A save of an aggregate without fact events stores the value unchecked.
+
+Protean raises `IncorrectUsageError` when Python creates a class with one of these methods:
+
+- a method with no return annotation, or one annotated `-> None`
+- a method with a return annotation that is not a legal field type
+- a method with no `self`, or with a parameter other than `self`
+- a method declared with `async def`, or one that uses `yield`
+- a method that also has `@property`, `@cached_property`, `@classmethod` or `@staticmethod`
+- a method whose name starts with an underscore
+- a method with the name of a declared field
+- a method named `id` on an aggregate, entity or projection
+- a method annotated to return an entity class that already exists, or a collection of one. Return a value object.
+- a `@computed` method on an event
+- a method with Pydantic's `@computed_field`
+
+An event also refuses a field that holds a value object with a `@computed` method, at any depth. A changed formula would change what a stored event reports. Declare the method on the value object with `@property`, or give the event a value object of its own.
+
+A return annotation can name a class declared later, as in `-> "Address"`. `domain.init()` resolves the name and then checks the type. It raises `IncorrectUsageError` when the type is an entity or is not a legal field type, and `ConfigurationError` when the name matches no class or matches more than one value object.
+
+A subclass can override a `@computed` method. A plain mixin can declare one for the elements that extend it.
+
+______________________________________________________________________
+
 ## Mixing styles
 
 All three styles can coexist in a single class. Each field is processed according to its form:

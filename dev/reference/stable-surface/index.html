@@ -6084,9 +6084,9 @@ disappears.</p>
 <li><strong>The element bases and their class keywords</strong>: <code>Aggregate</code>, <code>Entity</code>,
   <code>Event</code>, <code>Command</code>, and the rest, together with the documented class keywords
   each takes.</li>
-<li><strong><code>protean.fields</code></strong>: The field factories, <code>field()</code>, the association fields,
-  and the <code>validators</code> module. Not every name in <code>protean.fields.__all__</code> is Stable:
-  see the index.</li>
+<li><strong><code>protean.fields</code></strong>: The field factories, <code>field()</code>, <code>computed</code>, the
+  association fields, and the <code>validators</code> module. Not every name in
+  <code>protean.fields.__all__</code> is Stable: see the index.</li>
 <li><strong><code>Custom</code></strong>: The factory that builds a field over a custom Python type from
   Pydantic validators and serializers. <code>field(converter=..., serializer=...)</code>
   also declares a field over such a type. The
@@ -6543,6 +6543,11 @@ or <code>protean.integrations.*</code>; see their own reference pages for those.
 </tr>
 <tr>
 <td><code>auto</code></td>
+<td><code>protean.fields</code></td>
+<td>Stable</td>
+</tr>
+<tr>
+<td><code>computed</code></td>
 <td><code>protean.fields</code></td>
 <td>Stable</td>
 </tr>

@@ -225,6 +225,59 @@ For multi-field uniqueness, conditional (partial) uniqueness, or non-unique inde
 
 ______________________________________________________________________
 
+## Storing a computed value
+
+Use `@computed` when Protean should work a value out from other fields and also store it, so that you can query it. Annotate the type the method returns:
+
+```
+from decimal import Decimal
+
+from protean import Aggregate, Domain, Entity
+from protean.fields import computed, field
+
+domain = Domain(name="Store")
+
+
+class OrderItem(Entity, part_of="Order"):
+    price: Decimal
+    quantity: int
+
+
+class Order(Aggregate):
+    customer: str = field(max_length=100)
+    items: list[OrderItem] = field(default_factory=list)
+
+    @computed
+    def total(self) -> Decimal:
+        return sum((item.price * item.quantity for item in self.items), Decimal(0))
+```
+
+You read `order.total` with no call. Protean runs the method on every read, so the total changes as soon as you add an item:
+
+```
+In [1]: order = Order(
+   ...:     customer="Ann", items=[OrderItem(price=Decimal("5"), quantity=2)]
+   ...: )
+
+In [2]: order.total
+Out[2]: Decimal('10')
+
+In [3]: order.add_items(OrderItem(price=Decimal("7.50"), quantity=1))
+
+In [4]: order.total
+Out[4]: Decimal('17.50')
+```
+
+`to_dict()` includes the total. A save writes it to a column of its own, so you can filter on it, as in `repo.query.filter(total__gt=100)`. A load ignores the stored total and computes the value again.
+
+You cannot set a computed value. `Order(customer="Ann", total=10)` raises `ValidationError`, and `order.total = 10` raises `InvalidOperationError`.
+
+An event records what happened, so an event class refuses `@computed`. Declare the method with `@property` there, or give the event a field and fill it when you raise the event. When the value does not need a column, use `@property` on any element.
+
+See [Computed fields](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) for the rules on the method and its return type.
+
+______________________________________________________________________
+
 ## Adding custom validation
 
 For single-field format checks that go beyond length or numeric bounds (email addresses, phone numbers, SKUs) pass a callable to `validators`:

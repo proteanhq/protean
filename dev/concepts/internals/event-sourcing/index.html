@@ -4247,11 +4247,14 @@ calls <code>raise_()</code>:</p>
    <code>from_dict</code> and discards the copy. The build runs every field check and every
    <code>post</code> invariant, child entities included.</li>
 </ol>
-<p>The copy holds the values of <code>to_dict()</code> and the link of each <code>Reference</code>, except a
-child entity's optional link to its parent. It holds no events and no private
-attributes. A child entity's invariant runs while the child's <code>_root</code> is <code>None</code>. A
-field can hold an object of a subclass of its declared class. The check builds that
-object as its own class.</p>
+<p>Protean builds the copy from the values of <code>to_dict()</code> and the link of each
+<code>Reference</code>. It leaves out a child entity's optional link to its parent. It also
+leaves out every
+<a href="../../../reference/fields/defining-fields/#computed-fields"><code>@computed</code></a> value. An
+invariant that reads one gets a newly computed value. The copy holds no events and
+no private attributes. A child entity's invariant runs while the child's <code>_root</code>
+is <code>None</code>. A field can hold an object of a subclass of its declared class. The
+check builds that object as its own class.</p>
 <p>The check runs once per rebuild. A state in the middle of the stream may break a
 rule, because a later event can repair it. No <code>pre</code> invariant runs, because a <code>pre</code>
 invariant guards a change and each stored change already passed it.</p>
@@ -4325,8 +4328,10 @@ architecture, chain building algorithm, and integration details.</p>
 <h2 id="snapshots">Snapshots</h2>
 <h3 id="automatic-snapshots">Automatic Snapshots</h3>
 <p>Protean writes each snapshot to the snapshot stream,
-<code>{category}:snapshot-{identifier}</code>. A snapshot holds the aggregate's full state
-from <code>to_dict()</code> and the link of each <code>Reference</code>. It leaves out a child entity's
+<code>{category}:snapshot-{identifier}</code>. A snapshot holds the values of
+<code>to_dict()</code> and the link of each <code>Reference</code>. It leaves out every
+<a href="../../../reference/fields/defining-fields/#computed-fields"><code>@computed</code></a> value,
+because a load computes the value again. It also leaves out a child entity's
 optional link to its parent, because the parent sets that link on load. It has the
 type <code>"SNAPSHOT"</code>.</p>
 <p>A load that starts from a snapshot applies the later events and then runs the

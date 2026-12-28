@@ -7818,15 +7818,17 @@ if it is filled by a subscriber.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>Why.</strong> A projection field that no projector method writes is a dead column: it
-renders in the read model and carries a type, but nothing ever fills it. The
-check reads what a projection's projector methods write, either constructing the
-projection with the field as a keyword or writing it as an attribute. The check
-stays conservative in three ways. A construction whose field set it cannot read
-(a <code>**kwargs</code> splat, or a positional argument as in <code>Projection(data, key=...)</code>,
-which raises <code>TypeError</code> at runtime) disables the check for the whole projection. The
-check skips a projection with no observed write at all. The <code>identity_field</code> is
-exempt, because the framework fills it on write. These attribute writes are not
+<p><strong>Why.</strong> A projection field that no projector method writes is a dead column,
+unless a <a href="../fields/defining-fields/#computed-fields"><code>@computed</code></a> method fills
+it. A dead column renders in the read model and carries a type, but nothing ever
+fills it. The check reads what a projection's projector methods write, either
+constructing the projection with the field as a keyword or writing it as an
+attribute. The check stays conservative in four ways. A construction whose field
+set it cannot read (a <code>**kwargs</code> splat, or a positional argument as in
+<code>Projection(data, key=...)</code>, which raises <code>TypeError</code> at runtime) disables the
+check for the whole projection. The check skips a projection with no observed
+write at all. The <code>identity_field</code> is exempt, because the framework fills it on
+write. A <code>@computed</code> field is exempt. These attribute writes are not
 counted as filling a field: a <code>del record.field</code>, which unbinds rather than
 fills; a write on one of an <code>@on</code> handler's own parameters (<code>self.field = ...</code>,
 <code>event.field = ...</code>), which is not a write to the record; a write on the

@@ -165,6 +165,7 @@ A nested value object runs its `post` invariants when `from_dict` builds it, so 
 
 - **Underscore keys:** A key that starts with an underscore, such as `_version` or `_metadata`, raises `ValidationError` keyed by that key, with the message `is an internal key, and from_dict does not take it`. The rule holds in nested dicts too. An event or command dict from `to_dict()` carries `_metadata`, so create mode refuses it. Rebuild mode takes the `_version` of an aggregate, the `_metadata` of an event or command, and the link of a `Reference` whose `referenced_as` name starts with an underscore. It refuses every other underscore key.
 - **`init=False` fields:** In create mode, a key that names a field declared `init=False` raises `ValidationError` keyed by the field, with the message `` is an `init=False` field, and from_dict does not take it ``. The constructor raises `TypeError` for the same key. Rebuild mode takes the key.
+- **Computed fields:** In create mode, a key that names a [`@computed`](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields) field raises `ValidationError` keyed by the field. Rebuild mode ignores the key and computes the value.
 - **Input that is not a dict:** A list, a string or `None` raises `TypeError` that names the class and the type, for example `Order.from_dict() takes a dict, but received list.`
 
 ### Rebuild mode
@@ -179,7 +180,7 @@ copy = Order.from_dict(data, rebuild=True)
 assert copy.to_dict() == data
 ```
 
-Rebuild mode takes the value of each field from the dict, `init=False` fields included. A string field with [`sanitize=True`](https://docs.proteanhq.com/dev/reference/fields/arguments/#sanitize) sanitizes the stored text too. Rebuild mode also builds each nested dict in rebuild mode. The `post` invariants run as in create mode. No `pre` invariant runs. The field checks run, with these exceptions:
+Rebuild mode takes the value of each field from the dict, `init=False` fields included. It ignores the value of a [`@computed` field](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields), which the method computes on each read. A string field with [`sanitize=True`](https://docs.proteanhq.com/dev/reference/fields/arguments/#sanitize) sanitizes the stored text too. Rebuild mode also builds each nested dict in rebuild mode. The `post` invariants run as in create mode. No `pre` invariant runs. The field checks run, with these exceptions:
 
 - **Required value object:** Rebuild mode accepts a stored `None` in a field that an aggregate, entity or projection declares with `ValueObject(Address, required=True)`. A repository load passes `None` when every column of the value object is empty.
 - **Length of a UUID identifier:** The [36-character limit](https://docs.proteanhq.com/dev/reference/migration/v0-19/#an-identifier-stored-as-uuid-text-holds-36-characters) on an identifier with no `max_length` does not apply.
