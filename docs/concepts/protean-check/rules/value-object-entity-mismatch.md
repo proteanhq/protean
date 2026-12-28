@@ -13,13 +13,14 @@ to. `OrderItem.from_value_object(item)` passes the values of `item` to the
 `OrderItem` constructor and compares no fields. The rule compares the fields of
 the two classes and reports each of these:
 
-- An entity field that the value object does not declare. The entity then
-  always takes the field's default. A required field raises `ValidationError`
-  when the method runs.
+- An entity field that the value object does not declare under the same name.
+  The entity then takes the field's default, or raises `ValidationError` when
+  the field is required. [Association fields](#association-fields) work
+  differently.
 - A field that both classes declare with a different type or limit.
 
 The rule reads each call to `from_value_object()` on an aggregate or entity, in
-the methods of the domain's elements. It reports one finding for each field and
+the methods that a registered element's own class body defines. It reports one finding for each field and
 each pair of value object and entity. The message names the first call for the
 pair, in the order of element name, method name and line number.
 
@@ -51,6 +52,19 @@ The rule skips an entity field that Protean fills:
 - a [`@computed`](../../../guides/domain-definition/fields.md#storing-a-computed-value) field.
 - the link from a child entity to its parent.
 
+## Association fields
+
+The rule always reports these entity fields, apart from the link to the parent:
+
+- **`Reference`:** A value object cannot declare a `Reference`, so the rule
+  reports the field as missing. For `vendor = Reference(Vendor)`, a value object
+  that declares `vendor_id` still sets the link on the entity.
+- **`HasMany` and `HasOne`:** A value object holds the children as value objects,
+  such as `items: list[OrderItemPayload]`. The rule reports that field as a
+  different type, and `from_value_object()` still builds the children from it.
+
+[Suppress the rule](#suppressing) for a value object that carries these values.
+
 ## Scope and limits
 
 The rule finds the value object's class when the argument has one of these
@@ -72,6 +86,8 @@ The command or event parameter needs its class as the annotation, such as
 - A local name that holds value objects of two classes on two branches.
 - A local name assigned from a command field, such as `item = command.item`.
 - A call inside a nested function or a lambda.
+- A call in a method that the element inherits from a class that is not
+  registered, such as a mixin.
 - A value object that is not registered with the domain, such as the class that
   a `ValueObjectFromEntity` field generates.
 
@@ -102,6 +118,8 @@ Compliant. The payload declares both fields with the entity's types and limits:
   type and limits.
 - For a field that differs, change the declaration on the value object or the
   entity so that both state the same type and limits.
+- For an [association field](#association-fields), suppress the finding. No
+  declaration on the value object clears it.
 
 ## Suppressing
 

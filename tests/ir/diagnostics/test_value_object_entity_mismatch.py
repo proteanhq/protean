@@ -15,8 +15,12 @@ from protean.ir.constants import BOUND_KEYS
 from protean.ir.diagnostics import DiagnosticCode
 from tests.ir.support import value_object_entity_mismatch_domain as _pkg
 from tests.ir.support.value_object_entity_mismatch_domain import (
+    accounts,
+    associations,
     call_sites,
     elements,
+    generated,
+    inherited,
     reported,
     unresolved,
 )
@@ -422,100 +426,82 @@ class TestLineOrder:
 
 
 class TestAggregates:
-    def test_an_aggregate_receiver_is_checked(self, tmp_path, monkeypatch):
-        (tmp_path / "mismatch_accounts.py").write_text(
-            dedent(
-                """
-                from protean import Aggregate, Command, CommandHandler, ValueObject, handle
-
-
-                class Account(Aggregate):
-                    name: str
-                    credit_limit: int
-
-
-                class AccountPayload(ValueObject):
-                    name: str
-
-
-                class OpenAccount(Command, part_of=Account):
-                    account: AccountPayload
-
-
-                class Handler(CommandHandler, part_of=Account):
-                    @handle(OpenAccount)
-                    def open(self, command: OpenAccount):
-                        return Account.from_value_object(command.account)
-                """
-            ),
-            encoding="utf-8",
-        )
-        monkeypatch.syspath_prepend(str(tmp_path))
-        module = importlib.import_module("mismatch_accounts")
-        try:
-            names = ("Account", "AccountPayload", "OpenAccount", "Handler")
-            findings = _found(
-                _build(*(getattr(module, n) for n in names), root_path=str(tmp_path))
+    def test_an_aggregate_receiver_is_checked(self):
+        findings = _found(
+            _build(
+                accounts.Account,
+                accounts.AccountPayload,
+                accounts.OpenAccount,
+                accounts.Handler,
             )
-        finally:
-            del sys.modules["mismatch_accounts"]
+        )
 
         assert [d["field"] for d in findings] == ["credit_limit"]
-        assert findings[0]["element"] == "mismatch_accounts.AccountPayload"
+        assert findings[0]["element"] == f"{accounts.__name__}.AccountPayload"
         assert "`Account`" in findings[0]["message"]
 
 
 class TestGeneratedValueObject:
-    def test_a_generated_payload_drops_the_limit(self, tmp_path, monkeypatch):
-        (tmp_path / "mismatch_generated.py").write_text(
-            dedent(
-                """
-                from protean import (
-                    Aggregate,
-                    Command,
-                    CommandHandler,
-                    Entity,
-                    handle,
-                    value_object_from_entity,
-                )
-                from protean.fields import field
-
-
-                class Order(Aggregate):
-                    note: str | None = None
-
-
-                class OrderItem(Entity, part_of=Order):
-                    sku: str = field(max_length=20)
-
-
-                Payload = value_object_from_entity(OrderItem)
-
-
-                class PlaceOrder(Command, part_of=Order):
-                    item: Payload
-
-
-                class Handler(CommandHandler, part_of=Order):
-                    @handle(PlaceOrder)
-                    def place(self, command: PlaceOrder):
-                        return OrderItem.from_value_object(command.item)
-                """
-            ),
-            encoding="utf-8",
+    def test_a_generated_payload_drops_the_limit(self):
+        ir = _build(
+            generated.Order,
+            generated.OrderItem,
+            generated.Payload,
+            generated.PlaceOrder,
+            generated.Handler,
         )
-        monkeypatch.syspath_prepend(str(tmp_path))
-        module = importlib.import_module("mismatch_generated")
-        try:
-            names = ("Order", "OrderItem", "Payload", "PlaceOrder", "Handler")
-            ir = _build(*(getattr(module, n) for n in names), root_path=str(tmp_path))
-        finally:
-            del sys.modules["mismatch_generated"]
 
         findings = _found(ir)
-        command = ir["clusters"]["mismatch_generated.Order"]["commands"][
-            "mismatch_generated.PlaceOrder"
+        command = ir["clusters"][f"{generated.__name__}.Order"]["commands"][
+            f"{generated.__name__}.PlaceOrder"
         ]
         assert [d["field"] for d in findings] == ["sku"]
         assert findings[0]["element"] == command["fields"]["item"]["target"]
         assert "`max_length` is not set" in findings[0]["message"]
+
+
+class TestAssociations:
+    def test_matching_payload_fields_are_reported_and_still_fill_the_entity(self):
+        domain = Domain(name="Associations", root_path=ROOT)
+        for cls in (
+            associations.Vendor,
+            associations.Order,
+            associations.OrderItem,
+            associations.GiftWrap,
+            associations.OrderItemPayload,
+            associations.GiftWrapPayload,
+            associations.OrderPayload,
+            associations.PlaceOrder,
+            associations.Handler,
+        ):
+            domain.register(cls)
+        domain.init(traverse=False)
+        try:
+            findings = _found(IRBuilder(domain).build())
+            with domain.domain_context():
+                order = associations.Order.from_value_object(
+                    associations.OrderPayload(
+                        vendor_id="V-1",
+                        items=[associations.OrderItemPayload(sku="A-1")],
+                        gift_wrap=associations.GiftWrapPayload(colour="red"),
+                    )
+                )
+                assert order.vendor_id == "V-1"
+                assert [item.sku for item in order.items] == ["A-1"]
+                assert order.gift_wrap.colour == "red"
+        finally:
+            domain.close()
+
+        messages = {d["field"]: d["message"] for d in findings}
+        assert sorted(messages) == ["gift_wrap", "items", "vendor"]
+        assert "does not declare field `vendor`" in messages["vendor"]
+        assert '`"has_many"` on `Order`' in messages["items"]
+        assert '`"has_one"` on `Order`' in messages["gift_wrap"]
+
+
+class TestInheritedMethods:
+    def test_a_call_in_an_unregistered_mixin_gives_no_finding(self):
+        assert hasattr(inherited.InheritsTheCall, "place")
+        assert "place" not in vars(inherited.InheritsTheCall)
+
+        assert _found(_build(*_ELEMENTS, inherited.InheritsTheCall)) == []

@@ -380,13 +380,15 @@ a custom class. The other main forms it skips are:
 | **Level** | `warning` |
 
 **Why.** `OrderItem.from_value_object(item)` passes the value object's values to
-the entity and compares no fields. When the value object lacks a field, the
+the entity and compares no fields. When no value reaches an entity field, the
 entity takes the default or raises `ValidationError`. When the value object
 accepts a value that the entity refuses, the error shows up only when a handler
 runs.
 
 **Fix.** Declare the field on the value object with the entity's type and
-limits, such as `sku: str = field(max_length=20)` on both.
+limits, such as `sku: str = field(max_length=20)` on both. Suppress the finding
+for a `Reference`, `HasMany` or `HasOne` field, because no declaration on the
+value object clears it.
 
 The check reports one finding for each field that is missing or differs. It
 skips a field that Protean fills, such as a generated identifier or a
