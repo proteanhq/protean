@@ -17,7 +17,7 @@ order.shipping_address = None
 print(order.town)  # FLATTENED_VALUE_OBJECT_NAME
 print(order.contact_id)
 print(order.location_city)
-print(order.billing_city)
+billed_city = order.billing_city
 order.shipping_address_city()
 print(settings.shipping_address_city)
 print(order.address_city + order.address_city)  # FLATTENED_VALUE_OBJECT_NAME
