@@ -926,9 +926,9 @@ def _synthesize_init(
     An aggregate, entity or projection gets no ``id`` keyword unless it declares
     one when ``add_id`` is false, when it marks another field as its identifier,
     or when its decorator call skips the automatic ``id``. ``rebuilt`` is
-    described in ``_body_declares_identifier``. The caller must pass the keywords
-    that ``_required_field_names`` returns and the required keywords of a parent
-    that the class does not redeclare. A class with an element decorator requires
+    described in ``_body_declares_identifier``. A keyword is required when
+    ``_required_field_names`` returns its name, or when a parent requires it and
+    the class does not redeclare it. A class with an element decorator requires
     none.
 
     Mypy does not support ``@dataclass_transform()`` on instance methods, so a class
