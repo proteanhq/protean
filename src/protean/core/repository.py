@@ -274,8 +274,8 @@ class BaseRepository(Element, OptionsMixin):
             own_current_uow.start()
 
         try:
-            # The invariants are checked without the child entities that this save
-            # deletes, before any row is written.
+            # This can raise on a failed invariant, so it runs before any row is
+            # written.
             if has_association_fields(item):
                 _drop_loaded_children(self, item)
 
