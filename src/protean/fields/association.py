@@ -672,7 +672,8 @@ class HasOne(Association):
 
     The parent's ``_temp_cache`` records the change as ``ADDED``, ``UPDATED`` or
     ``DELETED``. The repository reads this record to decide what to persist. Replacing or
-    removing a stored child also records that child, so the save deletes it. A later
+    removing a stored child also records that child, so the save deletes it, unless a
+    save has stored the child under another parent and it is unchanged since. A later
     replacement keeps the recorded stored child.
     A new object that carries the stored child's identity replaces the stored child
     and the entities enclosed in it, also when ``None`` is assigned in between.

@@ -783,9 +783,12 @@ def _sync_has_one_change(
 def _saved_under_another_parent(
     entity: Any, field: HasMany | HasOne, child: Any
 ) -> bool:
-    """Return whether a save has stored ``child``, which ``field`` of ``entity`` let go, under another parent."""
-    # A new link marks the child changed until a save writes it. A child that no save
-    # has written yet is deleted here, and the save of its new parent inserts it.
+    """Return whether ``child`` is stored under another parent and unchanged since that save.
+
+    ``child`` left ``field`` of ``entity``.
+    """
+    # A changed child can have a new link that no save has written, or a later edit.
+    # The caller deletes its row, and the next save of its new parent inserts it.
     if child.state_.is_changed or not has_row(child):
         return False
     own = _identity_of(entity)
@@ -898,8 +901,8 @@ def _remove_with_descendants(
 def _descendants_of(entity: Any) -> Iterator[tuple[type[Any], Any]]:
     """Yield ``(class, child)`` for each child of ``entity``, current or removed.
 
-    A child that a save has stored under another parent is left out. A child held
-    in both the field and the temp cache is yielded twice.
+    A child stored under another parent and unchanged since that save is left out. A
+    child held in both the field and the temp cache is yielded twice.
     """
     for field_name, field in association_fields(entity).items():
         # ``HasOne`` and ``HasMany`` are the only association fields.

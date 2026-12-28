@@ -578,6 +578,21 @@ class TestMoveBetweenAggregates:
         assert _stored(Page) == sorted(["p", "p-front", kept])
         assert _stored(PageStamp, "name") == sorted(["p", "p-front", kept])
 
+    def test_taken_child_edited_after_its_save_is_stored_by_the_next_save(self):
+        one, other = self._binders()
+        replaced = one.front
+
+        _move(one, "back", "front")
+        other.front = replaced
+        _save(other)
+        replaced.city = "edited"
+        _save(one)
+        _save(other)
+
+        assert _load(other).front.city == "edited"
+        assert _load(other).front.stamp.name == "p-front"
+        assert _load(one).front.city == "p"
+
     def test_entity_of_the_replaced_child_taken_by_another_aggregate_stays(self):
         one, other = self._binders()
         stamp = one.front.stamp
