@@ -1030,6 +1030,8 @@ A database model of the element cannot take the text:
   name.
 - The module binds `DatabaseModel`, `Index` or the name it uses for SQLAlchemy, such as
   `sa`, to something else.
+- The module imports `DatabaseModel`, `Index` or `sa` inside a block such as `if` or
+  `try`.
 - A renamed field has the name that the module uses for SQLAlchemy, such as `sa`. The
   field hides SQLAlchemy in the model.
 
