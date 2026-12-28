@@ -1342,24 +1342,14 @@ class TestReplaceAUniqueDict:
         assert count == 2
         return code
 
-    def _project(self, tmp_path, monkeypatch, opens: str, *, not_null: bool = False):
+    def _project(self, tmp_path, monkeypatch, model: str, *, not_null: bool = False):
         url = f"sqlite:///{tmp_path / 'shop.db'}"
         project = make_project(
             tmp_path,
             monkeypatch,
             {"default": {"provider": "sqlite", "database_uri": url}},
         )
-        project.write(
-            "from protean import ValueObject\n"
-            "from protean.fields import field\n\n"
-            "@domain.value_object\n"
-            "class Hours(ValueObject):\n"
-            "    mon: int\n"
-            "    tue: int\n\n"
-            "@domain.aggregate\n"
-            "class Shop(Aggregate):\n"
-            f"    opens: {opens}\n"
-        )
+        project.copy_model(MIGRATION_MODELS / model)
         rows = ["('1', '{\"mon\": 9, \"tue\": 10}', 0)"]
         if not not_null:
             rows.append("('2', NULL, 0)")
@@ -1392,12 +1382,12 @@ class TestReplaceAUniqueDict:
     @pytest.mark.sqlite
     @pytest.mark.parametrize("required", [True, False])
     def test_the_steps_keep_the_stored_values(self, tmp_path, monkeypatch, required):
-        opens = (
-            "Hours = field(unique=True)"
+        model = (
+            "shop_with_unique_hours.py"
             if required
-            else "Hours | None = field(default=None, unique=True)"
+            else "shop_with_optional_unique_hours.py"
         )
-        project = self._project(tmp_path, monkeypatch, opens, not_null=required)
+        project = self._project(tmp_path, monkeypatch, model, not_null=required)
         project.run_ok(*self._migrate_command("replace the unique dict"))
         (revision,) = (tmp_path / "migrations" / "versions").glob("*.py")
         head, rest = revision.read_text().split("def upgrade() -> None:\n")
@@ -1416,7 +1406,7 @@ class TestReplaceAUniqueDict:
 
     @pytest.mark.sqlite
     def test_removing_unique_keeps_the_dict_values(self, tmp_path, monkeypatch):
-        project = self._project(tmp_path, monkeypatch, "dict[str, int] | None = None")
+        project = self._project(tmp_path, monkeypatch, "shop_with_dict_hours.py")
         project.run_ok(*self._migrate_command("drop the unique constraint"))
         project.run_ok("upgrade")
 
