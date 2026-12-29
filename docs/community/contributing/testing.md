@@ -213,7 +213,8 @@ selection can leave out a test in these cases:
   is in the repo root, or the test reads fewer than 50 files in its top folder.
 - A test file reads a non-Python file while pytest imports it, or a test checks that
   a file exists and never opens it.
-- Git ignores the changed file, so the command does not see the change.
+- Git ignores the changed file and `<base>` does not hold it, so the command does not
+  see the change.
 - A changed test file holds a helper that the tests of another file use.
 - The maps are newer than `<base>`, and the changed Python file was added in
   between.
