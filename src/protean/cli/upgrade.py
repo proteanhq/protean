@@ -112,7 +112,10 @@ def upgrade(
     field function assigned directly in a class body. It moves ``schema_name``,
     ``Index.from_sql(...)`` and the ``referenced_as`` of a field function from an
     element to its database models. It writes a model when the element has none for
-    the database type that a stored name needs. It lists each form it leaves
+    the database type that a stored name needs. It rewrites each call to a
+    generated child method, such as ``order.add_items(item)``, as list code, and
+    writes the class that ``ValueObjectFromEntity`` or
+    ``value_object_from_entity()`` built. It lists each form it leaves
     unchanged. It also lists each old form that needs a fix by hand, such as a
     positional argument to an element class. Behaviour findings report changes that
     the rewrite's exit code leaves out.

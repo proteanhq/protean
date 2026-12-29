@@ -55,17 +55,17 @@ class TypeNames:
         if kind in simple:
             return simple[kind]
         if kind == "Decimal":
-            return self._standard("decimal", "Decimal")
+            return self.standard("decimal", "Decimal")
         if kind == "Date":
-            return self._standard("datetime", "date")
+            return self.standard("datetime", "date")
         if kind == "DateTime":
-            return self._standard("datetime", "datetime")
+            return self.standard("datetime", "datetime")
         raise ValueError(f"no scalar annotation for {kind}")
 
     def identity(self, identity_type: str) -> str:
         """Return the annotation for a domain's ``identity_type`` setting."""
         if identity_type == "uuid":
-            return self._standard("uuid", "UUID")
+            return self.standard("uuid", "UUID")
         return {"string": "str", "integer": "int"}[identity_type]
 
     def any(self) -> str:
@@ -86,7 +86,8 @@ class TypeNames:
         self.changes.require("typing", "Any", alias)
         return alias
 
-    def _standard(self, module: str, name: str) -> str:
+    def standard(self, module: str, name: str) -> str:
+        """Return the spelling of ``name`` from the standard library's ``module``."""
         imported = self._direct(module, name)
         if imported is not None:
             return imported

@@ -1,0 +1,53 @@
+import datetime
+import decimal
+from typing import Any
+
+from catalog import LineItem, Price, Product, d, tomorrow
+
+from protean import Command, ValueObject
+from protean.fields import field
+from kinds import LIMIT, Size
+
+
+class ScrewValueObject(ValueObject, domain=d):
+    id: str | None = None
+    code: str | None = None
+    length: int | None = None
+
+
+class PartValueObject(ValueObject, domain=d):
+    id: str | None = None
+    count: int
+    screws: list[ScrewValueObject] = field(default_factory=list)
+
+
+class LabelValueObject(ValueObject, domain=d):
+    id: str | None = None
+    text: str | None = field(max_length=5, default=None)
+
+
+class LineItemValueObject(ValueObject, domain=d):
+    number: str | None = None
+    code: str | None = None
+    supplier: str | None = None
+    sku: str | None = field(max_length=20, default=None)
+    name: str = field(max_length=LIMIT)
+    note: str | None = None
+    size: Size | None = None
+    grade: str = field(max_length=1, choices=["a", "b"], default="a")
+    quantity: int = field(min_value=1, max_value=9, default=1)
+    weight: float | None = None
+    cost: decimal.Decimal | None = field(precision=8, scale=2, default=None)
+    ready: bool = False
+    due: datetime.date = field(default_factory=tomorrow)
+    made: datetime.datetime | None = None
+    seen: datetime.datetime | None = None
+    tags: list[str] = field(default_factory=list)
+    extra: dict[str, Any] | list[Any] = field(default_factory=dict)
+    price: Price | None = None
+    parts: list[PartValueObject] = field(default_factory=list)
+    label: LabelValueObject | None = None
+
+
+class AddLines(Command, domain=d, part_of=Product):
+    lines: list[LineItemValueObject] = field(default_factory=list)

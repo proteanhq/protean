@@ -53,6 +53,12 @@ class ModuleContext:
     scope: Scope = field(init=False)
     # The start and end of each field statement that the field pass replaces.
     rewritten_fields: list[tuple[int, int]] = field(default_factory=list)
+    # The names that become class statements in the place of an assignment.
+    assigned_classes: set[str] = field(default_factory=set)
+    # The field pass writes a class that extends ``ValueObject``.
+    writes_value_object: bool = False
+    # The names that leave an import whose ``Base*`` names the class-form pass moves.
+    unused_beside_base: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
         self.scope = Scope(self.source, self.project)
@@ -99,11 +105,25 @@ def class_plans(module: ModuleContext) -> dict[ast.ClassDef, _Plan | None]:
     return plans
 
 
+def deleted_registrations(module: ModuleContext, name: str) -> list[ast.stmt]:
+    """Return each ``register(<name>)`` statement that the pass deletes for a class written as ``name``."""
+    placer = Placer(module.scope, module.project)
+    return [
+        form.node
+        for form in collect(module.scope).unmatched
+        if form.class_name == name
+        and isinstance(form.node, ast.stmt)
+        and not (form.options or form.unpacked or form.kind)
+        and placer.place(form) is Placement.FOLDER
+    ]
+
+
 class _Rewriter:
     def __init__(self, module: ModuleContext) -> None:
         self.source = module.source
         self.scope = module.scope
         self.project = module.project
+        self.module = module
         self.rewritten_fields = module.rewritten_fields
         self.placer = Placer(self.scope, self.project)
         self.edits: list[Edit] = []
@@ -128,6 +148,8 @@ class _Rewriter:
         self._base_imports()
         plans = self._plans(forms)
         self._need_moved_names()
+        if self.module.writes_value_object:
+            self._need("ValueObject")
         self._field_alias()
         self._protean_import()
         for cls, lines in self.moves.lines.items():
@@ -329,6 +351,8 @@ class _Rewriter:
         """
         if form.unpacked:
             self._leave(form, left_unpacked(form.class_name))
+        elif form.class_name in self.module.assigned_classes:
+            self._assigned(form)
         elif form.options or form.kind is not None:
             self._leave(form, left_other_module(form))
         else:
@@ -344,6 +368,21 @@ class _Rewriter:
                 elif self.project.folder_domains(origin) == folder:
                     form.placement = Placement.FOLDER
                     self._delete_call(form)
+
+    def _assigned(self, form: Form) -> None:
+        """Rewrite a call on a class that the field pass writes in this run."""
+        if form.options or form.kind is not None:
+            self._leave(
+                form,
+                f"Left unchanged: `{form.class_name}` becomes a class statement in this run. Run the command again to move the options there.",
+            )
+            return
+        placement = self.placer.place(form)
+        if isinstance(placement, str):
+            self._leave_in_folder(form, placement)
+        elif placement is Placement.FOLDER:
+            form.placement = placement
+            self._delete_call(form)
 
     def _leave_in_folder(self, form: Form, reason: str) -> None:
         """List a ``register()`` call with no options that the command cannot place.
@@ -446,7 +485,8 @@ class _Rewriter:
         kept = [
             (alias.name, alias.asname)
             for alias in statement.names
-            if alias.name not in BASE_NAMES or alias in clashes
+            if (alias.name not in BASE_NAMES or alias in clashes)
+            and alias.name not in self.module.unused_beside_base
         ]
         moved = [
             self._move_base(statement, alias, within)

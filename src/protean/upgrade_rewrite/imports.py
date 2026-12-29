@@ -58,6 +58,8 @@ class ImportChanges:
     plain: set[str] = field(default_factory=set)
     # The local name of each module that ``import <module> as <name>`` binds.
     aliased: dict[str, str] = field(default_factory=dict)
+    # The modules of ``add`` that belong to the project.
+    project: set[str] = field(default_factory=set)
 
     def require(self, module: str, name: str, asname: str | None = None) -> None:
         """Add ``name`` to a ``from`` import unless another pass already added it."""
@@ -79,6 +81,7 @@ class ImportChanges:
             self.remove.setdefault(module, set()).update(names)
         self.plain.update(other.plain)
         self.aliased.update(other.aliased)
+        self.project.update(other.project)
 
 
 def alias_text(alias: Alias) -> str:
@@ -135,14 +138,14 @@ def import_edits(source: SourceFile, changes: ImportChanges) -> list[Edit]:
     new.extend(
         f"import {module} as {name}" for module, name in sorted(changes.aliased.items())
     )
+    project: list[str] = []
     modules = {*changes.add, *changes.remove}
     for module in sorted(modules):
         statements = [
             statement
             for statement in source.tree.body
             if isinstance(statement, ast.ImportFrom)
-            and statement.level == 0
-            and statement.module == module
+            and "." * statement.level + (statement.module or "") == module
         ]
         writable = [
             statement
@@ -150,14 +153,8 @@ def import_edits(source: SourceFile, changes: ImportChanges) -> list[Edit]:
             if all(alias.name != "*" for alias in statement.names)
         ]
         if not writable:
-            aliases = [
-                alias
-                for alias in changes.add.get(module, [])
-                if alias[0] not in changes.remove.get(module, set())
-                or alias[1] is not None
-            ]
-            if aliases:
-                new.append(render_from(module, merge([], aliases), "", source.newline))
+            block = project if module in changes.project else new
+            block.extend(_new_from(source, module, changes))
             continue
         edits.extend(_merge_from(source, module, writable, changes))
     standard = [text for text in new if _standard_text(text)]
@@ -165,7 +162,36 @@ def import_edits(source: SourceFile, changes: ImportChanges) -> list[Edit]:
     edits.extend(_standard_import_edits(source, standard))
     if other:
         edits.append(insert_import(source, source.newline.join(other)))
+    if project:
+        edits.append(_insert_project_imports(source, project))
     return edits
+
+
+def _new_from(source: SourceFile, module: str, changes: ImportChanges) -> list[str]:
+    """Return the ``from`` import that ``module`` needs, or nothing when it needs none."""
+    aliases = [
+        alias
+        for alias in changes.add.get(module, [])
+        if alias[0] not in changes.remove.get(module, set()) or alias[1] is not None
+    ]
+    if not aliases:
+        return []
+    return [render_from(module, merge([], aliases), "", source.newline)]
+
+
+def _insert_project_imports(source: SourceFile, imports: list[str]) -> Edit:
+    """Insert ``imports`` after the first run of top-level imports."""
+    last: ast.stmt | None = None
+    for statement in source.tree.body:
+        if isinstance(statement, (ast.Import, ast.ImportFrom)):
+            last = statement
+        elif last is not None:
+            break
+    newline = source.newline
+    if last is None:
+        return insert_import(source, newline.join(imports))
+    text = newline.join(imports) + newline
+    return insert_after(source, last.end_lineno or last.lineno, text)
 
 
 def import_offset(source: SourceFile, module: str, name: str) -> int:

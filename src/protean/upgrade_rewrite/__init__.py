@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Protocol
 
+from protean.upgrade_rewrite.child_methods import ChildMethodPass
 from protean.upgrade_rewrite.class_form import ClassFormPass, ModuleContext
 from protean.upgrade_rewrite.computed_fields import ComputedFieldPass
 from protean.upgrade_rewrite.field_form import FieldFormPass
@@ -55,6 +56,7 @@ PASSES: list[RewritePass] = [
     ClassFormPass(),
     ComputedFieldPass(),
     FieldFormPass(),
+    ChildMethodPass(),
     ReportPass(),
 ]
 
@@ -129,7 +131,8 @@ def _scan(project: Project) -> list[FileResult]:
             edits.extend(pass_edits)
             result.forms.extend(forms)
             changes.extend(pass_changes)
-        edits.extend(import_edits(parsed.source, changes))
+        # An import comes before a class that a pass inserts at the same place.
+        edits = [*import_edits(parsed.source, changes), *edits]
         result.forms.extend(model_notes(module))
         if edits:
             result.rewritten = parsed.source.apply(edits)

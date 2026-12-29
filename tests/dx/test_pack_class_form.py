@@ -37,6 +37,10 @@ _FIELD_FORM_CODES = {
     "CUSTOM_VALUE_OBJECT_EMBEDDED",
     "IDENTIFIER_NEEDS_MAX_LENGTH",
     "REFERENCE_ATTRIBUTE_REMOVED",
+    "OLD_CHILD_METHOD",
+    "CHILD_LOOKUP_RETURNS_FIRST",
+    "CHILD_REMOVE_RAISES_IF_ABSENT",
+    "OLD_VALUE_OBJECT_FROM_ENTITY",
 }
 
 # A sample that passes the flattened names on purpose, to show the error they raise.

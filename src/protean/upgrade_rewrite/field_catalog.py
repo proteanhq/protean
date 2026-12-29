@@ -307,6 +307,14 @@ class FieldCatalog:
         return found
 
 
+def links_catalog(links: Links) -> FieldCatalog:
+    """Return the field catalogue of the project of ``links``, building it once."""
+    project = links.classes.project
+    if project.catalog is None:
+        project.catalog = FieldCatalog(links)
+    return project.catalog
+
+
 def _add[T](index: dict[str, list[T]], name: str, value: T) -> None:
     values = index.setdefault(name, [])
     if value not in values:

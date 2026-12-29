@@ -32,8 +32,9 @@ SUPPORTED = {
     "List",
     "Dict",
     "Custom",
+    "ValueObjectFromEntity",
 }
-OTHER_FIELDS = {"ValueObjectFromEntity", "ValueObjectList"}
+OTHER_FIELDS = {"ValueObjectList"}
 FIELD_KINDS = SUPPORTED | OTHER_FIELDS
 FIELD_MODULES = {
     "protean.fields",
@@ -61,6 +62,7 @@ POSITIONAL = {
     "HasOne": ("to_cls",),
     "Reference": ("to_cls",),
     "ValueObject": ("value_object_cls",),
+    "ValueObjectFromEntity": ("entity_cls",),
     "Custom": ("python_type",),
 }
 
@@ -82,7 +84,10 @@ class FieldCall:
 
 
 def field_calls(module: ModuleContext) -> list[FieldCall]:
-    """Return each call of a ``SUPPORTED`` field in ``module`` that is no argument of a field call."""
+    """Return each call of a ``SUPPORTED`` field in ``module`` that is no argument of a field call.
+
+    A ``ValueObjectFromEntity`` inside a field that is not ``SUPPORTED`` counts too.
+    """
     found: list[FieldCall] = []
 
     def visit(node: ast.AST) -> None:
@@ -91,6 +96,11 @@ def field_calls(module: ModuleContext) -> list[FieldCall]:
             if kind is not None:
                 if kind in SUPPORTED:
                     found.append(_field_call(module, node, kind))
+                else:
+                    found.extend(
+                        _field_call(module, inner, "ValueObjectFromEntity")
+                        for inner in entity_projections(module, node)
+                    )
                 return
         for child in ast.iter_child_nodes(node):
             visit(child)
@@ -102,6 +112,16 @@ def field_calls(module: ModuleContext) -> list[FieldCall]:
     for site in found:
         site.several = counts[site.statement] > 1
     return found
+
+
+def entity_projections(module: ModuleContext, node: ast.AST) -> list[ast.Call]:
+    """Return each ``ValueObjectFromEntity`` call in ``node``."""
+    return [
+        inner
+        for inner in ast.walk(node)
+        if isinstance(inner, ast.Call)
+        and resolve_field(module, inner.func) == "ValueObjectFromEntity"
+    ]
 
 
 def _field_call(module: ModuleContext, call: ast.Call, kind: str) -> FieldCall:
