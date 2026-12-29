@@ -47,7 +47,8 @@ _VALUE_PATHS = {
 }
 
 
-# The methods of a list, dict or set that change nothing and return none of its lists.
+# The methods that `_only_read` accepts on a map or a list of targets. Each one changes
+# nothing and returns none of the lists in the map.
 _READING_METHODS = {"count", "index", "keys"}
 
 

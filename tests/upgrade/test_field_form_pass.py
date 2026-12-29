@@ -936,6 +936,36 @@ def test_a_map_changed_through_its_name_keeps_the_old_call(
     assert f"status = Status(OrderStatus, transitions={transitions}" in path.read_text()
 
 
+@pytest.mark.parametrize(
+    ("before_class", "in_class"),
+    [
+        ("", "    STEPS = {OrderStatus.DRAFT: [OrderStatus.PLACED]}\n"),
+        ("from steps import STEPS\n", ""),
+    ],
+    ids=["class body", "import"],
+)
+def test_a_map_of_members_bound_outside_the_module_level_keeps_the_old_call(
+    tmp_path, before_class, in_class
+):
+    path = _case(tmp_path, "status_map_values.py")
+    (path.parent / "steps.py").write_text(
+        path.read_text().partition("\n\nclass Order(")[0]
+        + "\n\nSTEPS = {OrderStatus.DRAFT: [OrderStatus.PLACED]}\n"
+    )
+    head, class_line, body = (
+        path.read_text()
+        .replace('{"DRAFT": ["PLACED"]}', "STEPS")
+        .partition("class Order(BaseAggregate):\n")
+    )
+    assert class_line
+    path.write_text(before_class + head + class_line + in_class + body)
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1, result.stdout
+    assert "status = Status(OrderStatus, transitions=STEPS," in path.read_text()
+
+
 LOCAL_NAMES = {
     "constant": """
 STATE = "DRAFT"
@@ -995,6 +1025,7 @@ def test_a_name_bound_around_the_field_is_not_the_module_name(tmp_path, name):
         ('__hidden = "PLACED"', "OLD"),
         ('_ignore_ = ["OLD"]', "PLACED"),
         ('_ignore_ = "OLD, OTHER"', "PLACED"),
+        ('_ignore_ = {"OLD"}', "PLACED"),
     ],
 )
 def test_an_enum_name_that_is_no_member_is_never_written(tmp_path, extra, member):

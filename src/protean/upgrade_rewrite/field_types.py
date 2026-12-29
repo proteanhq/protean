@@ -357,7 +357,8 @@ def enum_members(cls: ast.ClassDef) -> dict[str, object]:
 
     A computed value gives a marker that equals no literal. Other forms of
     assignment, such as ``A = B = 1``, are left out. So are the names that Python
-    makes no member: ``_name_``, ``__name`` and each name in ``_ignore_``.
+    makes no member: ``_name_``, ``__name`` and each name in a literal
+    ``_ignore_``.
     """
     members: dict[str, object] = {}
     for statement in cls.body:
@@ -378,7 +379,7 @@ def enum_members(cls: ast.ClassDef) -> dict[str, object]:
     ignored = members.get("_ignore_", ())
     if isinstance(ignored, str):
         ignored = ignored.replace(",", " ").split()
-    skipped = ignored if isinstance(ignored, (list, tuple)) else ()
+    skipped = ignored if isinstance(ignored, (list, tuple, set, dict)) else ()
     return {
         name: value
         for name, value in members.items()

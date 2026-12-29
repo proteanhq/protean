@@ -195,18 +195,25 @@ A default that the source cannot sort stays unchanged, and the fix names both
 
 Positional arguments become their parameter names. Other options keep their
 source order. A `via=` comes after them, and the default or factory comes last.
-A tuple of `choices` becomes a list. A
-`transitions` map names each state as a member of the Enum. In a map written in the
-call, the pass writes the member for each value, so `"DRAFT"` becomes
-`OrderStatus.DRAFT`. A map or a list of targets passed by name keeps its source when
-that map or list holds nothing but members and no statement changes it through that
-name. A call of `get()`, `items()`, `values()` or `copy()` on the name counts as a change,
-because the code can edit the lists it returns. The pass leaves a call with any other
-map unchanged.
-`pickled` on `List` goes away. `error_messages` renames `invalid`
+A tuple of `choices` becomes a list. `pickled` on `List` goes away. `error_messages` renames `invalid`
 to `type` and `invalid_choice` to `choices`. An optional text field with no
 `min_length` gets `min_length=0` when its default is `""`, a module constant that holds `""`,
 or the `str` factory.
+
+A `transitions` map names each state as a member of the Enum. In a map written in the
+call, the pass writes the member for each value, so `"DRAFT"` becomes
+`OrderStatus.DRAFT`. A map or a list of targets passed by name keeps its source when
+all of these are true:
+
+- One module-level statement assigns the map or the list to the name, and the name
+  meets the binding rule for a named default. The pass leaves the call unchanged when
+  the class body binds the name or an import provides it.
+- Each state that the assigned map or list holds is a member.
+- No statement changes the map or the list through that name. A call of `get()`,
+  `items()`, `values()` or `copy()` on the name counts as a change, because the code
+  can edit the lists it returns.
+
+The pass leaves a call with any other map unchanged.
 
 The pass adds `field`, `auto` or `timestamp` from `protean.fields` only when a
 statement needs it. It reuses an existing import of the same function, including
@@ -1681,10 +1688,10 @@ An aggregate can also set a field through a method that its `@apply` method call
 The rule does not follow that call, so it reports the field.
 
 The source does not show the class of the object in `response.status_code` or the
-table in `select(orders).order_by("full_name")`. The rules compare the name alone. A name
-that is [correct somewhere](#which-names-the-rules-read) gives no
-`FLATTENED_VALUE_OBJECT_NAME` or `STORED_NAME_QUERY_KEY` finding. Any other name follows
-these rules:
+table in `select(orders).order_by("full_name")`. The rules compare the name alone. Two
+kinds of name give no `FLATTENED_VALUE_OBJECT_NAME` or `STORED_NAME_QUERY_KEY` finding: a
+name that is [correct somewhere](#which-names-the-rules-read), and a private attribute
+that Protean gives an aggregate, such as `_version`. Any other name follows these rules:
 
 - An attribute gets a finding when it has the text of a flattened name. A method call such
   as `response.status_code()` and a name read from an imported module get none. One
