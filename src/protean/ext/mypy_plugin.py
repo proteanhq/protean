@@ -395,7 +395,7 @@ def _customize_class_mro_callback(ctx: ClassDefContext) -> None:
         _strip_rejected_field_annotations(ctx)
 
 
-# The bases whose metaclass is Pydantic's ``ModelMetaclass``. mypy checks the
+# The bases whose metaclass extends Pydantic's ``ModelMetaclass``. mypy checks the
 # class keywords of the other Protean bases itself.
 _PYDANTIC_BASE_FQNS: frozenset[str] = frozenset(
     {

@@ -1,10 +1,13 @@
 # Type Checking
 
-pyright and mypy read the fields of a class-form element with no plugin. The
-fields are the annotations and the `field()` calls in the class body. Both
-checkers report a call that:
+With no plugin, pyright and mypy read the annotations and the `field()` calls in
+the body of a class-form element and of its parent elements. They do not read the
+fields that a mixin declares, as [Known Limitations](#known-limitations)
+describes. For the fields they read, both checkers report a call that:
 
-- leaves out a field with no default
+- leaves out a public name annotated with no value, such as `note: str`
+- leaves out an annotated `field()` call that passes none of `default`,
+  `default_factory` and `init=False`
 - passes a value of the wrong type
 - passes an argument by position
 - passes a field declared with `field(init=False)`
@@ -305,6 +308,13 @@ Protean's own repository ships this configuration in its
   `__init__` of a process manager. mypy builds one from the class's annotations
   and `field()` calls, with or without the plugin. That `__init__` types each
   keyword from the field's annotation.
+
+- **Fields declared on a mixin**: When an element lists a plain class as a base,
+  the annotations and `field()` calls of that class are fields at runtime. pyright
+  and mypy, with or without the plugin, do not read them as constructor keywords.
+  Both accept a call that leaves out a required one, which raises
+  `ValidationError` at runtime. Both report a call that passes one as an unknown
+  keyword. Declare the field in the body of the element to have it checked.
 
 - **The added `id` without the plugin**: When an aggregate, entity or projection
   declares no identifier, mypy without the plugin and pyright report `id=` in a
