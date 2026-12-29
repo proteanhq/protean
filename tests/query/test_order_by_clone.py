@@ -3,12 +3,12 @@
 import pytest
 
 from protean import Projection
-from protean.fields import Identifier, Integer
+from protean.fields import auto
 
 
 class Score(Projection):
-    key = Identifier(identifier=True)
-    n = Integer()
+    key: str = auto(identifier=True)
+    n: int | None = None
 
 
 @pytest.fixture(autouse=True)

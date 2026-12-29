@@ -1,35 +1,35 @@
 from protean import Aggregate, Command, Event, ValueObject
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 from protean.utils.reflection import declared_fields, id_field
 
 
 class Balance(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Float(required=True)
+    currency: str = field(max_length=3)
+    amount: float
 
 
 class User(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class Account(Aggregate):
-    account_id: String(identifier=True)
+    account_id: str = field(identifier=True, max_length=255)
 
 
 class Register(Command):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class SendEmail(Command):
-    email: String()
+    email: str | None = None
 
 
 class Registered(Event):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class EmailSent(Event):
-    email: String()
+    email: str | None = None
 
 
 def test_id_field_values():

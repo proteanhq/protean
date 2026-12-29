@@ -5,7 +5,7 @@ import pytest
 
 from protean import Aggregate, Command, Event
 from protean.exceptions import DeserializationError
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils.eventing import (
     DomainMeta,
     EventStoreMeta,
@@ -18,33 +18,33 @@ from protean.utils.eventing import (
 
 
 class User(Aggregate, event_sourced=True):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class Register(Command, part_of=User):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Registered(Event, part_of=User):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class UserFactEvent(Event, part_of=User):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class UnregisteredCommand(Command):
     """A command that is never registered with the domain."""
 
-    id: Identifier(identifier=True)
-    data: String()
+    id: str = field(identifier=True)
+    data: str | None = None
 
 
 @pytest.fixture(autouse=True)

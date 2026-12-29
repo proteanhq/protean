@@ -10,7 +10,7 @@ import pytest
 from protean import Projection
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 CONFIGURED_TTL = 3600
 
@@ -32,8 +32,8 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class CacheEntry(Projection):
-    key: Identifier(identifier=True)
-    value: String(required=True)
+    key: str = auto(identifier=True)
+    value: str
 
 
 def _key(identifier: str) -> str:

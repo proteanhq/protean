@@ -1,7 +1,7 @@
 import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler, handle
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils import fqn
@@ -10,24 +10,24 @@ from protean.utils import fqn
 class User(Aggregate):
     """A user who registers and receives a welcome email."""
 
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class UserRegistered(Event, part_of=User):
     """A user completed registration."""
 
-    user_id: Identifier(required=True)
-    email: String()
-    name: String()
+    user_id: str
+    email: str | None = None
+    name: str | None = None
 
 
 class SendWelcomeEmail(Command, part_of=User):
     """Send a welcome email to a user."""
 
-    user_id: Identifier(required=True)
-    email: String()
+    user_id: str
+    email: str | None = None
 
 
 class UserEventHandler(EventHandler, part_of=User):

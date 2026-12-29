@@ -4,14 +4,14 @@ import pytest
 
 from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 from protean.testing import EventSequence, ProjectionResult, given
 from protean.utils.globals import current_domain
 
 
 class User(Aggregate):
-    email = String()
-    name = String()
+    email: str | None = None
+    name: str | None = None
 
     @classmethod
     def register(cls, email: str, name: str):
@@ -21,14 +21,14 @@ class User(Aggregate):
 
 
 class Registered(Event, part_of=User):
-    user_id = Identifier()
-    email = String()
-    name = String()
+    user_id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class Transaction(Aggregate):
-    user_id = Identifier()
-    amount = Float()
+    user_id: str | None = None
+    amount: float | None = None
 
     @classmethod
     def transact(cls, user_id: str, amount: float):
@@ -38,14 +38,14 @@ class Transaction(Aggregate):
 
 
 class Transacted(Event, part_of=Transaction):
-    user_id = Identifier()
-    amount = Float()
+    user_id: str | None = None
+    amount: float | None = None
 
 
 class Balances(Projection):
-    user_id = Identifier(identifier=True)
-    name = String()
-    balance = Float()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
+    balance: float | None = None
 
 
 class TransactionProjector(

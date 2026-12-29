@@ -15,7 +15,7 @@ from protean import (
     Projector,
     Subscriber,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.server.engine import Engine
 from protean.utils.dlq import (
     SubscriptionInfo,
@@ -92,8 +92,8 @@ class ProductCreated(Event, part_of=Product):
 
 
 class ProductListing(Projection):
-    product_id: Identifier(identifier=True)
-    name: String()
+    product_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class ProductProjector(Projector, projector_for=ProductListing, aggregates=[Product]):
@@ -240,8 +240,8 @@ class InvoiceEventHandler(EventHandler, part_of=InvoiceWithStringAmount):
 
 
 class InvoiceListing(Projection):
-    id = Identifier(identifier=True)
-    amount = String()
+    id: str = auto(identifier=True)
+    amount: str | None = None
 
 
 class InvoiceProjector(

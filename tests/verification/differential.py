@@ -40,7 +40,7 @@ from hypothesis import strategies as st
 from protean import Aggregate, Repository
 from protean.adapters.database.memory import DictDAO, MemoryDatabase
 from protean.domain import Domain
-from protean.fields import Integer, String
+from protean.fields import field
 from tests.shared import provider_adapter
 from tests.verification.strategies import _names, property_settings
 
@@ -86,8 +86,8 @@ def make_account_cls() -> type[Aggregate]:
 
     class Account(Aggregate):
         # 50 matches the ``max_size`` of the ``_names`` strategy.
-        name = String(max_length=50)
-        balance = Integer(default=0)
+        name: str | None = field(max_length=50, default=None)
+        balance: int = 0
 
     return Account
 

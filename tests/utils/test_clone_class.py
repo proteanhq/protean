@@ -3,16 +3,16 @@ from datetime import datetime
 import pytest
 
 from protean import Aggregate
-from protean.fields import DateTime, Integer, String
+from protean.fields import field
 from protean.utils import clone_class
 from protean.utils.container import Element
 
 
 class User(Aggregate):
-    name: String(max_length=50, required=True)
-    email: String(max_length=100, required=True, unique=True)
-    age: Integer(default=18)
-    created_at: DateTime(default=datetime.now)
+    name: str = field(max_length=50)
+    email: str = field(max_length=100, unique=True)
+    age: int = 18
+    created_at: datetime = field(default_factory=datetime.now)
 
     @classmethod
     def create_user(cls, name, email):

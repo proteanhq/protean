@@ -13,49 +13,48 @@ from protean import (
 )
 from protean.core.aggregate import apply
 from protean.exceptions import ValidationError
-from protean.fields import Float, HasMany, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from protean.testing import given
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id = Identifier(required=True)
-    holder = String(required=True)
-    balance = Float(required=True)
+    account_id: str
+    holder: str
+    balance: float
 
 
 class DepositMade(Event, part_of="Account"):
-    account_id = Identifier(required=True)
-    amount = Float(required=True)
+    account_id: str
+    amount: float
 
 
 class WithdrawalMade(Event, part_of="Account"):
-    account_id = Identifier(required=True)
-    amount = Float(required=True)
+    account_id: str
+    amount: float
 
 
 class OpenAccount(Command, part_of="Account"):
-    account_id = Identifier(identifier=True)
-    holder = String(required=True)
-    initial_balance = Float(required=True)
+    account_id: str = field(identifier=True)
+    holder: str
+    initial_balance: float
 
 
 class MakeDeposit(Command, part_of="Account"):
-    account_id = Identifier(identifier=True)
-    amount = Float(required=True)
+    account_id: str = field(identifier=True)
+    amount: float
 
 
 class MakeWithdrawal(Command, part_of="Account"):
-    account_id = Identifier(identifier=True)
-    amount = Float(required=True)
+    account_id: str = field(identifier=True)
+    amount: float
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id = Identifier(identifier=True)
-    holder = String(required=True)
-    balance = Float(default=0.0)
+    account_id: str = auto(identifier=True)
+    holder: str
+    balance: float = 0.0
 
     @classmethod
     def open(cls, account_id: str, holder: str, initial_balance: float) -> "Account":
@@ -130,34 +129,34 @@ class AccountEventHandler(EventHandler, part_of=Account):
 
 
 class Money(ValueObject):
-    amount = Float(required=True)
-    currency = String(default="USD")
+    amount: float
+    currency: str = "USD"
 
 
 class InvoiceCreated(Event, part_of="Invoice"):
-    invoice_id = Identifier(required=True)
-    total_amount = Float(required=True)
-    total_currency = String(default="USD")
+    invoice_id: str
+    total_amount: float
+    total_currency: str = "USD"
 
 
 class InvoicePaid(Event, part_of="Invoice"):
-    invoice_id = Identifier(required=True)
+    invoice_id: str
 
 
 class CreateInvoice(Command, part_of="Invoice"):
-    invoice_id = Identifier(identifier=True)
-    total_amount = Float(required=True)
-    total_currency = String(default="USD")
+    invoice_id: str = field(identifier=True)
+    total_amount: float
+    total_currency: str = "USD"
 
 
 class PayInvoice(Command, part_of="Invoice"):
-    invoice_id = Identifier(identifier=True)
+    invoice_id: str = field(identifier=True)
 
 
 class Invoice(Aggregate, event_sourced=True):
-    invoice_id = Identifier(identifier=True)
-    total = ValueObjectField(Money)
-    paid = String(default="NO")
+    invoice_id: str = auto(identifier=True)
+    total: Money | None = None
+    paid: str = "NO"
 
     @classmethod
     def create(
@@ -207,40 +206,40 @@ class InvoiceCommandHandler(CommandHandler, part_of=Invoice):
 
 
 class CartItem(Entity, part_of="Cart"):
-    product = String(required=True)
-    qty = Integer(default=1)
+    product: str
+    qty: int = 1
 
 
 class CartCreated(Event, part_of="Cart"):
-    cart_id = Identifier(required=True)
-    owner = String(required=True)
+    cart_id: str
+    owner: str
 
 
 class ItemAddedToCart(Event, part_of="Cart"):
-    cart_id = Identifier(required=True)
-    product = String(required=True)
-    qty = Integer(required=True)
+    cart_id: str
+    product: str
+    qty: int
 
 
 class CheckoutCart(Command, part_of="Cart"):
-    cart_id = Identifier(identifier=True)
+    cart_id: str = field(identifier=True)
 
 
 class AddItemToCart(Command, part_of="Cart"):
-    cart_id = Identifier(identifier=True)
-    product = String(required=True)
-    qty = Integer(required=True)
+    cart_id: str = field(identifier=True)
+    product: str
+    qty: int
 
 
 class CartCheckedOut(Event, part_of="Cart"):
-    cart_id = Identifier(required=True)
+    cart_id: str
 
 
 class Cart(Aggregate, event_sourced=True):
-    cart_id = Identifier(identifier=True)
-    owner = String(required=True)
-    items = HasMany(CartItem)
-    checked_out = String(default="NO")
+    cart_id: str = auto(identifier=True)
+    owner: str
+    items: list[CartItem] = field(via="cart_cart_id", default_factory=list)
+    checked_out: str = "NO"
 
     @classmethod
     def create(cls, cart_id: str, owner: str) -> "Cart":
@@ -263,7 +262,7 @@ class Cart(Aggregate, event_sourced=True):
 
     @apply
     def on_item_added(self, event: ItemAddedToCart) -> None:
-        self.add_items(CartItem(product=event.product, qty=event.qty))
+        self.items.append(CartItem(product=event.product, qty=event.qty))
 
     @apply
     def on_checked_out(self, event: CartCheckedOut) -> None:

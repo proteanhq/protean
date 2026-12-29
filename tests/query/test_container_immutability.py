@@ -8,7 +8,7 @@ import pytest
 
 from protean import Aggregate, Projection, Query
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, field
+from protean.fields import auto, field
 from tests.support.read_only_containers import (
     DICT_VALUE,
     FIELD_CHANGES,
@@ -21,7 +21,7 @@ MESSAGE = "Query objects are immutable and cannot be modified once created"
 
 
 class PersonView(Projection):
-    person_id: Identifier(identifier=True)
+    person_id: str = auto(identifier=True)
 
 
 class Person(Aggregate):

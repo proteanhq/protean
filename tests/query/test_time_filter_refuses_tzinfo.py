@@ -55,7 +55,7 @@ class Desk(CheckedMixin, Aggregate):
     checked_at: datetime | None = None
     named: dict[str, time] | None = None
     notes: dict[str, Any] | None = None
-    aliased = List(content_type=ClockTime)
+    aliased: list[ClockTime] = field(default_factory=list)
     nested = List(content_type=List(content_type=time))
     grid = List(content_type=List(content_type=int))
 

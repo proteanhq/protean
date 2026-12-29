@@ -1,14 +1,14 @@
 from protean import Aggregate, Event
-from protean.fields import String
+from protean.fields import field
 from protean.utils.eventing import Message, Metadata
 
 
 class Account(Aggregate):
-    name: String(required=True, max_length=100)
+    name: str = field(max_length=100)
 
 
 class AccountOpened(Event, part_of=Account):
-    name: String(required=True)
+    name: str
 
 
 class TestMessageDunderMethods:

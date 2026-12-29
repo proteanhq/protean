@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils import fqn
@@ -18,9 +18,9 @@ failed_count = 0
 
 
 class User(Aggregate):
-    email: String(identifier=True)
-    name: String()
-    password_hash: String()
+    email: str = field(identifier=True, max_length=255)
+    name: str | None = None
+    password_hash: str | None = None
 
     @classmethod
     def register(cls, email: str, name: str, password: str):
@@ -39,20 +39,20 @@ class User(Aggregate):
 
 
 class UserRegistered(Event, part_of=User):
-    email: String(required=True)
-    name: String(required=True)
+    email: str
+    name: str
 
 
 class SendWelcomeEmail(Command, part_of="Notification"):
-    email: String(required=True)
-    name: String(required=True)
+    email: str
+    name: str
 
 
 class Notification(Aggregate):
-    notification_id: Identifier(identifier=True)
-    user_email: String()
-    message: String()
-    sent_count: Integer(default=0)
+    notification_id: str = auto(identifier=True)
+    user_email: str | None = None
+    message: str | None = None
+    sent_count: int = 0
 
     @classmethod
     def create(cls, user_email: str, message: str):

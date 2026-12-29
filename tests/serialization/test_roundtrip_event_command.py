@@ -7,8 +7,7 @@ from datetime import datetime, time, timedelta, timezone
 import pytest
 from hypothesis import given
 
-from protean import Aggregate, Command, Domain, handle
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler, Domain, handle
 from protean.utils.eventing import Message
 from tests.serialization.strategies import (
     Schedule,
@@ -91,18 +90,18 @@ def test_processed_command_holds_a_utc_offset_with_seconds_in_utc():
     class Venue(Aggregate):
         seen: set[datetime] | None = None
 
-    class OpenVenue(Command):
+    class OpenVenue(Command, part_of=Venue):
         seen: set[datetime] | None = None
 
-    class VenueCommandHandler(BaseCommandHandler):
+    class VenueCommandHandler(CommandHandler, part_of=Venue):
         @handle(OpenVenue)
         def open_venue(self, command):
             received.append(command.seen)
 
     domain = Domain(name="Venues")
     domain.register(Venue)
-    domain.register(OpenVenue, part_of=Venue)
-    domain.register(VenueCommandHandler, part_of=Venue)
+    domain.register(OpenVenue)
+    domain.register(VenueCommandHandler)
     init_without_logging(domain)
 
     with domain.domain_context():

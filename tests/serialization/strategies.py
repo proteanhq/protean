@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import UTC, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from enum import Enum
 from typing import Any
@@ -44,26 +44,7 @@ from hypothesis import strategies as st
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean.domain import Domain
-from protean.fields import (
-    Boolean,
-    Date,
-    DateTime,
-    Dict,
-    Float,
-    HasMany,
-    HasOne,
-    Identifier,
-    Integer,
-    List,
-    Status,
-    String,
-    Text,
-    field,
-)
-from protean.fields import (
-    Decimal as DecimalField,
-)
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from tests.shared import init_without_logging
 
 serialization_domain = Domain(name="Serialization")
@@ -84,78 +65,78 @@ class Priority(Enum):
 
 
 class Money(ValueObject, domain=serialization_domain):
-    amount = DecimalField()
-    currency = String()
+    amount: Decimal | None = None
+    currency: str | None = None
 
 
 class Address(ValueObject, domain=serialization_domain):
     """An address that nests another value object."""
 
-    street = String()
-    city = String()
-    money = ValueObjectField(Money)
+    street: str | None = None
+    city: str | None = None
+    money: Money | None = None
 
 
 class StockLevels(ValueObject, domain=serialization_domain):
     """Stock counts that default to zero, for the all-default value object regression test."""
 
-    on_hand = Integer(default=0)
-    reserved = Integer(default=0)
+    on_hand: int = 0
+    reserved: int = 0
 
 
 class Scalars(ValueObject, domain=serialization_domain):
     """A value object with a field of each scalar and collection type."""
 
-    a_string = String()
-    a_text = Text()
-    an_int = Integer()
-    a_float = Float()
-    a_decimal = DecimalField()
-    a_bool = Boolean()
-    a_date = Date()
-    a_datetime = DateTime()
-    an_ident = Identifier()
-    a_status = Status(Priority)
-    a_str_list = List(content_type=String())
-    an_int_list = List(content_type=Integer())
-    a_dict = Dict()
+    a_string: str | None = None
+    a_text: str | None = None
+    an_int: int | None = None
+    a_float: float | None = None
+    a_decimal: Decimal | None = None
+    a_bool: bool | None = None
+    a_date: date | None = None
+    a_datetime: datetime | None = None
+    an_ident: str | None = None
+    a_status: Priority | None = None
+    a_str_list: list[str] = field(default_factory=list)
+    an_int_list: list[int] = field(default_factory=list)
+    a_dict: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class LineItem(Entity, domain=serialization_domain, part_of="Cart"):
-    product = String()
-    qty = Integer()
-    price = DecimalField()
+    product: str | None = None
+    qty: int | None = None
+    price: Decimal | None = None
 
 
 class Coupon(Entity, domain=serialization_domain, part_of="Cart"):
-    code = String()
-    percent = Integer()
+    code: str | None = None
+    percent: int | None = None
 
 
 class Cart(Aggregate, domain=serialization_domain):
-    label = String()
-    opened_at = DateTime()
-    money = ValueObjectField(Money)
-    items = HasMany(LineItem)
-    coupon = HasOne(Coupon)
+    label: str | None = None
+    opened_at: datetime | None = None
+    money: Money | None = None
+    items: list[LineItem] = field(default_factory=list)
+    coupon: Coupon | None = None
 
 
 class Inventory(Aggregate, domain=serialization_domain):
     """A stock record that embeds the all-default ``StockLevels`` value object."""
 
-    sku = String()
-    levels = ValueObjectField(StockLevels)
+    sku: str | None = None
+    levels: StockLevels | None = None
 
 
 class CartOpened(Event, domain=serialization_domain, part_of="Cart"):
-    label = String()
-    opened_at = DateTime()
-    money = ValueObjectField(Money)
+    label: str | None = None
+    opened_at: datetime | None = None
+    money: Money | None = None
 
 
 class OpenCart(Command, domain=serialization_domain, part_of="Cart"):
-    label = String()
-    opened_at = DateTime()
+    label: str | None = None
+    opened_at: datetime | None = None
 
 
 class Slot(ValueObject, domain=serialization_domain):
@@ -246,7 +227,8 @@ durations = st.timedeltas()
 # Non-UTF-8 bytes and ``b""`` included.
 blobs = st.binary(max_size=32)
 statuses = st.sampled_from([p.value for p in Priority])
-string_lists = st.lists(strings, max_size=5)
+# A list of text refuses the empty string as an item.
+string_lists = st.lists(st.text(min_size=1, max_size=64), max_size=5)
 int_lists = st.lists(integers, max_size=5)
 dicts = st.dictionaries(strings, st.one_of(integers, strings, booleans), max_size=5)
 

@@ -6,7 +6,7 @@ import pytest
 from protean import Aggregate, Command, CommandHandler, Event
 from protean.core.aggregate import apply
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, String
+from protean.fields import auto, field
 from protean.testing import EventLog, given
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
@@ -20,51 +20,51 @@ class OrderStatus(Enum):
 
 
 class OrderCreated(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer = String(required=True)
-    amount = Float(required=True)
+    order_id: str
+    customer: str
+    amount: float
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class PaymentInitiated(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    payment_id = String(required=True)
+    order_id: str
+    payment_id: str
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    reason = String()
+    order_id: str
+    reason: str | None = None
 
 
 class CreateOrder(Command, part_of="Order"):
-    order_id = Identifier(identifier=True)
-    customer = String(required=True)
-    amount = Float(required=True)
+    order_id: str = field(identifier=True)
+    customer: str
+    amount: float
 
 
 class ConfirmOrder(Command, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class InitiatePayment(Command, part_of="Order"):
-    order_id = Identifier(identifier=True)
-    payment_id = String(required=True)
+    order_id: str = field(identifier=True)
+    payment_id: str
 
 
 class CancelOrder(Command, part_of="Order"):
-    order_id = Identifier(identifier=True)
-    reason = String()
+    order_id: str = field(identifier=True)
+    reason: str | None = None
 
 
 class Order(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
-    customer = String(required=True)
-    amount = Float(required=True)
-    status = String(choices=OrderStatus)
-    payment_id = String()
+    order_id: str = auto(identifier=True)
+    customer: str
+    amount: float
+    status: OrderStatus | None = None
+    payment_id: str | None = None
 
     @classmethod
     def create(cls, order_id: str, customer: str, amount: float) -> "Order":
@@ -73,19 +73,19 @@ class Order(Aggregate, event_sourced=True):
         return order
 
     def confirm(self) -> None:
-        if self.status != OrderStatus.CREATED.value:
+        if self.status != OrderStatus.CREATED:
             raise ValidationError(
                 {"order": [f"Cannot confirm order in status {self.status}"]}
             )
         self.raise_(OrderConfirmed(order_id=self.order_id))
 
     def initiate_payment(self, payment_id: str) -> None:
-        if self.status != OrderStatus.CONFIRMED.value:
+        if self.status != OrderStatus.CONFIRMED:
             raise ValidationError({"order": ["Order must be confirmed before payment"]})
         self.raise_(PaymentInitiated(order_id=self.order_id, payment_id=payment_id))
 
     def cancel(self, reason: str = "") -> None:
-        if self.status == OrderStatus.CANCELLED.value:
+        if self.status == OrderStatus.CANCELLED:
             raise ValidationError({"order": ["Order is already cancelled"]})
         self.raise_(OrderCancelled(order_id=self.order_id, reason=reason))
 
@@ -94,20 +94,20 @@ class Order(Aggregate, event_sourced=True):
         self.order_id = event.order_id
         self.customer = event.customer
         self.amount = event.amount
-        self.status = OrderStatus.CREATED.value
+        self.status = OrderStatus.CREATED
 
     @apply
     def on_confirmed(self, event: OrderConfirmed) -> None:
-        self.status = OrderStatus.CONFIRMED.value
+        self.status = OrderStatus.CONFIRMED
 
     @apply
     def on_payment_initiated(self, event: PaymentInitiated) -> None:
-        self.status = OrderStatus.PAYMENT_PENDING.value
+        self.status = OrderStatus.PAYMENT_PENDING
         self.payment_id = event.payment_id
 
     @apply
     def on_cancelled(self, event: OrderCancelled) -> None:
-        self.status = OrderStatus.CANCELLED.value
+        self.status = OrderStatus.CANCELLED
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -194,6 +194,7 @@ class TestGivenNoHistory:
 
     @pytest.mark.eventstore
     def test_create_command_aggregate_state(self):
+        """The Enum field holds the member."""
         oid = str(uuid4())
         result = given(Order).process(
             CreateOrder(order_id=oid, customer="Bob", amount=123.45)
@@ -201,7 +202,7 @@ class TestGivenNoHistory:
 
         assert result.customer == "Bob"
         assert result.amount == 123.45
-        assert result.status == OrderStatus.CREATED.value
+        assert result.status == OrderStatus.CREATED
         assert result.order_id == oid
 
     @pytest.mark.eventstore
@@ -220,21 +221,23 @@ class TestGivenNoHistory:
 class TestGivenWithHistory:
     @pytest.mark.eventstore
     def test_single_history_event(self, order_id, order_created):
+        """The Enum field holds the member."""
         result = given(Order, order_created).process(ConfirmOrder(order_id=order_id))
 
         assert result.accepted
-        assert result.status == OrderStatus.CONFIRMED.value
+        assert result.status == OrderStatus.CONFIRMED
         assert OrderConfirmed in result.events
         assert len(result.events) == 1
 
     @pytest.mark.eventstore
     def test_multiple_history_events(self, order_id, order_created, order_confirmed):
+        """The Enum field holds the member."""
         result = given(Order, order_created, order_confirmed).process(
             InitiatePayment(order_id=order_id, payment_id="pay-42")
         )
 
         assert result.accepted
-        assert result.status == OrderStatus.PAYMENT_PENDING.value
+        assert result.status == OrderStatus.PAYMENT_PENDING
         assert result.payment_id == "pay-42"
         assert PaymentInitiated in result.events
 
@@ -249,6 +252,7 @@ class TestGivenWithHistory:
 class TestAfterChaining:
     @pytest.mark.eventstore
     def test_after_adds_more_history(self, order_id, order_created, order_confirmed):
+        """The Enum field holds the member."""
         result = (
             given(Order, order_created)
             .after(order_confirmed)
@@ -256,10 +260,11 @@ class TestAfterChaining:
         )
 
         assert result.accepted
-        assert result.status == OrderStatus.PAYMENT_PENDING.value
+        assert result.status == OrderStatus.PAYMENT_PENDING
 
     @pytest.mark.eventstore
     def test_multiple_after_calls(self, order_id, order_created, order_confirmed):
+        """The Enum field holds the member."""
         payment = PaymentInitiated(order_id=order_id, payment_id="pay-x")
         result = (
             given(Order, order_created)
@@ -269,7 +274,7 @@ class TestAfterChaining:
         )
 
         assert result.accepted
-        assert result.status == OrderStatus.CANCELLED.value
+        assert result.status == OrderStatus.CANCELLED
 
 
 class TestCommandRejection:
@@ -298,11 +303,12 @@ class TestCommandRejection:
     def test_rejected_aggregate_reflects_pre_command_state(
         self, order_id, order_created
     ):
+        """The Enum field holds the member."""
         result = given(Order, order_created).process(
             InitiatePayment(order_id=order_id, payment_id="pay-001")
         )
 
-        assert result.status == OrderStatus.CREATED.value
+        assert result.status == OrderStatus.CREATED
         assert result.customer == "Alice"
 
     @pytest.mark.eventstore
@@ -341,12 +347,13 @@ class TestAggregateResultProperties:
 
     @pytest.mark.eventstore
     def test_getattr_proxies_to_aggregate(self, order_id, order_created):
+        """The Enum field holds the member."""
         result = given(Order, order_created).process(ConfirmOrder(order_id=order_id))
 
         assert result.order_id == order_id
         assert result.customer == "Alice"
         assert result.amount == 99.99
-        assert result.status == OrderStatus.CONFIRMED.value
+        assert result.status == OrderStatus.CONFIRMED
 
     @pytest.mark.eventstore
     def test_getattr_before_process_raises(self):
@@ -458,6 +465,7 @@ class TestMethodChaining:
 class TestMultiCommandChaining:
     @pytest.mark.eventstore
     def test_two_commands(self):
+        """The Enum field holds the member."""
         oid = str(uuid4())
         result = (
             given(Order)
@@ -466,11 +474,12 @@ class TestMultiCommandChaining:
         )
 
         assert result.accepted
-        assert result.status == OrderStatus.CONFIRMED.value
+        assert result.status == OrderStatus.CONFIRMED
         assert result.customer == "Alice"
 
     @pytest.mark.eventstore
     def test_three_commands(self):
+        """The Enum field holds the member."""
         oid = str(uuid4())
         result = (
             given(Order)
@@ -480,7 +489,7 @@ class TestMultiCommandChaining:
         )
 
         assert result.accepted
-        assert result.status == OrderStatus.PAYMENT_PENDING.value
+        assert result.status == OrderStatus.PAYMENT_PENDING
         assert result.payment_id == "pay-chain"
 
     @pytest.mark.eventstore
@@ -524,6 +533,7 @@ class TestMultiCommandChaining:
 
     @pytest.mark.eventstore
     def test_chaining_with_given_events(self):
+        """The Enum field holds the member."""
         oid = str(uuid4())
         order_created = OrderCreated(order_id=oid, customer="Alice", amount=99.99)
         result = (
@@ -533,7 +543,7 @@ class TestMultiCommandChaining:
         )
 
         assert result.accepted
-        assert result.status == OrderStatus.PAYMENT_PENDING.value
+        assert result.status == OrderStatus.PAYMENT_PENDING
         # events holds only the last command's events.
         assert len(result.events) == 1
         assert PaymentInitiated in result.events
@@ -544,6 +554,7 @@ class TestMultiCommandChaining:
 
     @pytest.mark.eventstore
     def test_rejection_mid_chain(self):
+        """The Enum field holds the member."""
         oid = str(uuid4())
         result = (
             given(Order)
@@ -555,7 +566,7 @@ class TestMultiCommandChaining:
         assert isinstance(result.rejection, ValidationError)
         assert "must be confirmed" in str(result.rejection)
         # The failed command leaves the state that CreateOrder set.
-        assert result.status == OrderStatus.CREATED.value
+        assert result.status == OrderStatus.CREATED
 
     @pytest.mark.eventstore
     def test_rejection_mid_chain_no_new_events(self):

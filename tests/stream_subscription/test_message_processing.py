@@ -11,7 +11,7 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler, handle
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.eventing import Message
@@ -21,9 +21,9 @@ from tests.shared import FrozenClock
 class Order(Aggregate):
     """A customer order that raises an OrderEvent when placed."""
 
-    order_id: Identifier(required=True, identifier=True)
-    customer_id: String()
-    amount: Integer()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    amount: int | None = None
 
     def place_order(self):
         self.raise_(
@@ -36,9 +36,9 @@ class Order(Aggregate):
 class Payment(Aggregate):
     """A payment against an order."""
 
-    payment_id: Identifier(required=True, identifier=True)
-    order_id: Identifier(required=True)
-    amount: Integer()
+    payment_id: str = auto(identifier=True)
+    order_id: str
+    amount: int | None = None
 
     def process_payment(self): ...
 
@@ -46,17 +46,17 @@ class Payment(Aggregate):
 class OrderEvent(Event, part_of=Order):
     """An order was placed."""
 
-    order_id: Identifier(required=True)
-    customer_id: String()
-    amount: Integer()
+    order_id: str
+    customer_id: str | None = None
+    amount: int | None = None
 
 
 class PaymentCommand(Command, part_of=Payment):
     """Pay an amount against an order."""
 
-    payment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    amount: Integer()
+    payment_id: str
+    order_id: str
+    amount: int | None = None
 
 
 class OrderEventHandler(EventHandler, part_of=Order):

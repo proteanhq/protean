@@ -10,8 +10,7 @@ from uuid import UUID
 import pytest
 
 from protean import Aggregate, Entity, ValueObject
-from protean.fields import Float, HasMany, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.testing import (
     _snapshot_dir_for_caller,
     _snapshot_json_default,
@@ -22,21 +21,21 @@ SNAPSHOT_DIR = Path(__file__).parent / "__snapshots__" / "test_snapshot"
 
 
 class Address(ValueObject):
-    street = String()
-    city = String()
+    street: str | None = None
+    city: str | None = None
 
 
 class LineItem(Entity, part_of="Invoice"):
-    product_id = Identifier(required=True)
-    quantity = Integer()
-    price = Float()
+    product_id: str
+    quantity: int | None = None
+    price: float | None = None
 
 
 class Invoice(Aggregate):
-    customer_id = Identifier(required=True)
-    items = HasMany("LineItem")
-    status = String(default="DRAFT")
-    billing_address = ValueObjectField(Address)
+    customer_id: str
+    items: list["LineItem"] = field(default_factory=list)
+    status: str = "DRAFT"
+    billing_address: Address | None = None
 
 
 @pytest.fixture(autouse=True)

@@ -20,7 +20,7 @@ import pytest
 from protean import Aggregate, Domain
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Integer, String
+from protean.fields import field
 from tests.shared import POSTGRES_PORT, provider_adapter
 
 pytestmark = pytest.mark.no_test_domain
@@ -49,8 +49,8 @@ def _close_built_domains():
 
 
 class OCCCounter(Aggregate):
-    label: String(max_length=20, required=False)
-    value: Integer(default=0)
+    label: str | None = field(max_length=20, default=None)
+    value: int = 0
 
 
 @pytest.fixture

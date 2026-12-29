@@ -3,16 +3,16 @@
 import pytest
 
 from protean import Aggregate, F
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.utils.query import F as QueryF
 
 
 class Job(Aggregate):
-    name: String(max_length=50)
-    retry_count: Integer(default=0)
-    max_retries: Integer(default=3)
+    name: str | None = field(max_length=50, default=None)
+    retry_count: int = 0
+    max_retries: int = 3
     # Optional, so test_null_target_never_matches can leave it null.
-    ceiling: Integer()
+    ceiling: int | None = None
 
 
 @pytest.fixture(autouse=True)

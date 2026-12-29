@@ -7,7 +7,6 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.exceptions import ExpectedVersionError
-from protean.fields import String
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 from protean.utils.globals import g
 from protean.utils.sync_dispatch import (
@@ -19,17 +18,17 @@ from protean.utils.sync_dispatch import (
 
 
 class Clock(Aggregate):
-    label: String()
+    label: str | None = None
 
 
-class Ticked(Event):
-    name: String()
+class Ticked(Event, part_of=Clock):
+    name: str | None = None
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Clock)
-    test_domain.register(Ticked, part_of=Clock)
+    test_domain.register(Ticked)
     test_domain.init(traverse=False)
 
 
@@ -653,7 +652,7 @@ def test_a_log_call_that_fails_is_reported_on_stderr(capsys):
 class BellRang(Event):
     """An event that another domain owns, so it has no ``part_of``."""
 
-    name: String()
+    name: str | None = None
 
 
 def _bell_rang(test_domain) -> BellRang:
