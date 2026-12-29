@@ -1990,6 +1990,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#child-methods-and-value-objects-made-from-an-entity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Child methods and value objects made from an entity
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Child methods and value objects made from an entity">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#child-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Child methods
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#child-method-calls-left-unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Child method calls left unchanged
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#value-objects-made-from-an-entity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value objects made from an entity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#value-objects-made-from-an-entity-left-unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value objects made from an entity left unchanged
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#custom-types" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6348,6 +6409,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#child-methods-and-value-objects-made-from-an-entity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Child methods and value objects made from an entity
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Child methods and value objects made from an entity">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#child-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Child methods
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#child-method-calls-left-unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Child method calls left unchanged
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#value-objects-made-from-an-entity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value objects made from an entity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#value-objects-made-from-an-entity-left-unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Value objects made from an entity left unchanged
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#custom-types" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6711,9 +6833,13 @@
 <li>a <code>Base*</code> name, such as <code>BaseAggregate</code></li>
 <li>a field declared with <code>String</code>, <code>Text</code>, <code>Integer</code>, <code>Float</code>, <code>Decimal</code>,
   <code>Boolean</code>, <code>Date</code>, <code>DateTime</code>, <code>Status</code>, <code>List</code>, <code>Dict</code>, <code>Auto</code>,
-  <code>Identifier</code>, <code>ValueObject</code>, <code>HasMany</code>, <code>HasOne</code>, <code>Reference</code> or <code>Custom</code></li>
+  <code>Identifier</code>, <code>ValueObject</code>, <code>ValueObjectFromEntity</code>, <code>HasMany</code>, <code>HasOne</code>,
+  <code>Reference</code> or <code>Custom</code></li>
 <li>a field of a child entity with the name of its <a href="#the-link-of-a-child">link</a> to
   the parent, also in the new form, when a field of the parent now adds that link</li>
+<li>a call to a <a href="#child-methods">child method</a>, such as <code>order.add_items(item)</code></li>
+<li>a <a href="#value-objects-made-from-an-entity">value object class</a> from
+  <code>value_object_from_entity()</code></li>
 <li>a method with Pydantic's <code>@computed_field</code>, which the command
   <a href="#computed-fields">reports and leaves unchanged</a></li>
 <li>a <a href="#database-models">stored name, table name or SQL index</a> on an element:
@@ -6840,8 +6966,8 @@ decorator's options become keywords of the class statement:</p>
   use of the field is left and <code>__all__</code> does not list the name, the command
   removes the import.</li>
 </ul>
-<p>The command keeps every other line of the file byte for byte, apart from these
-changes:</p>
+<p>The command keeps the text outside each rewrite byte for byte. The exceptions are
+these changes to blank lines, comments and statements around a rewrite:</p>
 <ul>
 <li>It removes the blank lines before a deleted call when a blank line or the
   end of the file follows the call.</li>
@@ -6857,7 +6983,13 @@ changes:</p>
 <li>It writes the class name in place of a deleted call whose result the module
   assigns to another name, such as <code>Order2 = shop.aggregate(Order)</code>.</li>
 <li>It puts blank lines before a <code>register()</code> line that it adds after a class: two
-  at module level and one in an indented block, such as a function body.</li>
+  at module level and one in an indented block, such as a function body. The
+  <code>register()</code> line of a value object class that it writes follows that line with no
+  blank line between them.</li>
+<li>It adds blank lines above a <a href="#value-objects-made-from-an-entity">value object class that it writes</a>
+  until there are two. It does the same below a class that replaces a
+  <code>value_object_from_entity()</code> assignment, unless the file ends there.</li>
+<li>It moves a comment at the end of such an assignment to the first line of the class.</li>
 </ul>
 <h2 id="field-declarations">Field declarations</h2>
 <p>The field pass rewrites a call that a module imports from <code>protean.fields</code>,
@@ -6909,8 +7041,10 @@ an alias. It removes each field-function import that has no use left and that
 <code>__all__</code> does not export. Standard types reuse the module's unconditional
 <code>datetime</code>, <code>decimal</code>, <code>typing</code> and <code>uuid</code> bindings that no module-level or
 class-body name rebinds, or the pass adds the needed import. A deleted
-declaration goes with the comment at the end of its line. Other comments and line
-endings outside a rewritten statement stay as they were.</p>
+declaration goes with the comment at the end of its line. The comment at
+the end of a <code>value_object_from_entity()</code> assignment moves to the first line of the
+class that replaces the assignment. Other comments and line endings outside a
+rewritten statement stay as they were.</p>
 <p><code>OLD_FIELD_FUNCTION</code> shows the exact new statement, or says to delete the line. A
 child's line that the command <a href="#the-link-of-a-child">deletes</a> needs no new form. Of
 the rules below, it follows only those on several calls in one statement, on a
@@ -6919,10 +7053,11 @@ conditional import, and on unpacked or too many positional arguments. The rules 
 add others.</p>
 <p>The pass leaves the call unchanged and explains the manual fix in these cases:</p>
 <ul>
-<li>The call sits outside a class field statement. A <code>ValueObject</code>, <code>HasMany</code>,
-  <code>HasOne</code> or <code>Reference</code> there needs an annotation on each class that declares
-  the field. A <code>Custom</code> call there needs an annotation with <code>field(...)</code> on each of
-  those classes. Any other field call there needs a shared field type.</li>
+<li>The call sits outside a class field statement. A <code>ValueObject</code>,
+  <code>ValueObjectFromEntity</code>, <code>HasMany</code>, <code>HasOne</code> or <code>Reference</code> there needs an
+  annotation on each class that declares the field. A <code>Custom</code> call there needs an
+  annotation with <code>field(...)</code> on each of those classes. Any other field call there
+  needs a shared field type.</li>
 <li>The statement holds more than one field call.</li>
 <li>A quoted annotation holds the only field call of the statement, such as
   <code>name: "String(max_length=50)"</code> or <code>name: "String(max_length=50)" = None</code>. Remove the
@@ -6950,8 +7085,10 @@ add others.</p>
   field type.</li>
 <li>Another item type has options or has no supported annotation. An
   association, a custom field, or <code>List(content_type=list)</code> needs a shared
-  field type.</li>
-<li>A <code>Dict</code> call declares a <code>value_type</code> other than a value object. Choose
+  field type. A <code>ValueObjectFromEntity(...)</code> item with no options
+  <a href="#value-objects-made-from-an-entity">becomes a class</a>.</li>
+<li>A <code>Dict</code> call declares a <code>value_type</code> other than <code>ValueObject</code> or
+  <code>ValueObjectFromEntity</code>. Choose
   <code>dict[str, Any]</code> or a shared value-object type by hand.</li>
 <li>The source cannot resolve an Enum or sort a default.</li>
 <li>A required <code>String</code>, <code>Text</code> or <code>Identifier</code> has the default <code>""</code>, which the old
@@ -7346,8 +7483,10 @@ declare <code>type CustomerId = str</code>, and annotate both fields with it.</p
 <p>A fact event copies the plain fields of its aggregate, and leaves out a
 <code>Reference</code> with its link. The fact event of a rewritten class therefore gains the
 new field. With <code>required=True</code> on the old <code>Reference</code>, a stored fact event with no
-such field raises when Protean builds it. A value object from
-<code>value_object_from_entity()</code> gains the field too.</p>
+such field raises when Protean builds it. A value object from a
+<code>value_object_from_entity()</code> call that stays in the code gains the field too. A
+<a href="#value-objects-made-from-an-entity">value object class</a> that the command writes in the
+same run leaves the field out.</p>
 <h3 id="associations-and-references-left-unchanged">Associations and references left unchanged</h3>
 <ul>
 <li>The command cannot <a href="#value-objects-children-and-references">resolve the class name</a>, or
@@ -7432,6 +7571,356 @@ such field raises when Protean builds it. A value object from
 <li>A <code>Reference</code> that becomes a <code>str</code> has <code>unique=True</code>, or its link is a key
   column of an <code>Index</code>. Write <code>field(max_length=...)</code> by hand and choose the length.</li>
 <li>The source does not settle the type of the target's identifier.</li>
+</ul>
+<h2 id="child-methods-and-value-objects-made-from-an-entity">Child methods and value objects made from an entity</h2>
+<p>A child list takes plain list methods. A value object with the fields of an entity is a
+class that the module declares.</p>
+<h3 id="child-methods">Child methods</h3>
+<p>Protean 0.18 gave a class four methods for each <code>HasMany</code> field: <code>add_&lt;field&gt;</code>,
+<code>remove_&lt;field&gt;</code>, <code>get_one_from_&lt;field&gt;</code> and <code>filter_&lt;field&gt;</code>. The command rewrites a call
+to one of them when the source shows the class of the object:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">items</span> <span class="o">=</span> <span class="n">HasMany</span><span class="p">(</span><span class="s2">"OrderItem"</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">replace</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">get_one_from_items</span><span class="p">(</span><span class="n">sku</span><span class="o">=</span><span class="n">sku</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">remove_items</span><span class="p">(</span><span class="n">found</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">add_items</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">(</span><span class="n">sku</span><span class="o">=</span><span class="n">sku</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">quantity</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">drop</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">remove_items</span><span class="p">([</span><span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">])</span>
+
+
+<span class="c1"># After</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">replace</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+        <span class="n">found</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">items</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">sku</span> <span class="o">==</span> <span class="n">sku</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">found</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">ObjectNotFoundError</span><span class="p">(</span><span class="s2">"No linked entities matching criteria found"</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">found</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">(</span><span class="n">sku</span><span class="o">=</span><span class="n">sku</span><span class="p">,</span> <span class="n">quantity</span><span class="o">=</span><span class="n">quantity</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">drop</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">first</span><span class="p">,</span> <span class="n">second</span><span class="p">):</span>
+        <span class="k">with</span> <span class="n">atomic_change</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">first</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">items</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">second</span><span class="p">)</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Old call</th>
+<th>New code</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>order.add_items(OrderItem(sku="S1"))</code></td>
+<td><code>order.items.append(OrderItem(sku="S1"))</code></td>
+</tr>
+<tr>
+<td><code>order.add_items([OrderItem(sku="S1"), OrderItem(sku="S2")])</code></td>
+<td><code>order.items.extend([OrderItem(sku="S1"), OrderItem(sku="S2")])</code></td>
+</tr>
+<tr>
+<td><code>order.add_items([])</code></td>
+<td><code>order.items.clear()</code></td>
+</tr>
+<tr>
+<td><code>order.remove_items(item)</code> or <code>order.remove_items([item])</code></td>
+<td><code>order.items.remove(item)</code></td>
+</tr>
+<tr>
+<td><code>order.remove_items([first, second])</code></td>
+<td>One <code>order.items.remove(...)</code> for each child, inside <code>with atomic_change(order):</code></td>
+</tr>
+<tr>
+<td><code>found = order.get_one_from_items(sku="S1")</code></td>
+<td><code>found = next((c for c in order.items if c.sku == "S1"), None)</code>, then an <code>if</code> that raises <code>ObjectNotFoundError</code> for <code>None</code></td>
+</tr>
+<tr>
+<td><code>order.filter_items(sku="S1", quantity=2)</code></td>
+<td><code>[c for c in order.items if c.sku == "S1" and c.quantity == 2]</code></td>
+</tr>
+<tr>
+<td><code>order.filter_items()</code></td>
+<td><code>list(order.items)</code></td>
+</tr>
+</tbody>
+</table>
+<p>The command adds the imports of <code>atomic_change</code> and <code>ObjectNotFoundError</code> that the new
+code needs.</p>
+<p>The command reads the class of the object from these places:</p>
+<ul>
+<li><code>self</code> in a method of the class</li>
+<li>a parameter or a variable with the class as its annotation</li>
+<li>a name bound to a call of the class, as in <code>order = Order()</code></li>
+<li><code>repository_for(Order).get(...)</code>, bound to a name or used directly. When the source shows
+  that <code>repository_for</code> is called on an object that is not a domain, the command leaves
+  the call.</li>
+</ul>
+<p>Every binding of a name must give the same class. The child list can come from a base
+class in the project.</p>
+<p><code>add_&lt;field&gt;</code> updated a child that the list already held, and <code>append</code> refuses such a
+child. The command therefore rewrites <code>add_&lt;field&gt;</code> only when the source shows that each
+child is new. The argument, or the name it reads, must be a call of the child class or of a
+class that extends it. The command does not check the identifier that the call gives the
+child. When the list already holds a child with that identifier, <code>append</code> raises
+<code>IncorrectUsageError</code>.</p>
+<p>Earlier code may do these things with the child:</p>
+<ul>
+<li>read or set an attribute, or call a method</li>
+<li>compare it, or test it in a condition</li>
+<li>format it in an f-string</li>
+<li>pass it to <code>bool</code>, <code>hasattr</code>, <code>hash</code>, <code>id</code>, <code>isinstance</code>, <code>len</code>, <code>print</code>, <code>repr</code>, <code>str</code> or
+  <code>type</code></li>
+<li>return it from the function that makes the <code>add_&lt;field&gt;</code> call</li>
+</ul>
+<p>The command leaves the <code>add_&lt;field&gt;</code> call unchanged after any other use, such as code that
+stores the child, gives it another name, yields it or matches it with <code>match</code>. The command
+also leaves the call unchanged when earlier code passes the object to a method of the
+child. It looks for the text before <code>.add_&lt;field&gt;</code> in the arguments, as in
+<code>item.join(order)</code>. After <code>mine = order</code>, the command does not see that <code>item.join(mine)</code>
+passes the same object. The command does not look inside the methods of the child.</p>
+<p>An aggregate can list the name of a removed field in
+<a href="../../domain-elements/element-bases/#aggregate"><code>reserved</code></a>. The command rewrites <code>add_&lt;name&gt;</code>
+and <code>remove_&lt;name&gt;</code> on <code>self</code> for such a name too, on a state-stored aggregate as well as
+an event-sourced one. It leaves the call alone when the aggregate or a base class defines a
+method of that name. Replay of an event-sourced aggregate ignores the old call and the new
+one. Outside replay, both raise. The argument of <code>add_&lt;name&gt;</code> can therefore be any value,
+and several removals need no <code>atomic_change</code>.</p>
+<p>Two behaviour findings accompany the rewrite. <code>CHILD_LOOKUP_RETURNS_FIRST</code> marks each
+rewritten <code>get_one_from_&lt;field&gt;</code>, which raised <code>TooManyObjectsError</code> when several children
+matched. <code>CHILD_REMOVE_RAISES_IF_ABSENT</code> marks each rewritten <code>remove_&lt;field&gt;</code> on a
+declared child list. The list's <code>remove</code> raises <code>ValueError</code> for a child that the list
+does not hold, and the old method did nothing. A call for a <code>reserved</code> name gets neither
+finding.</p>
+<h3 id="child-method-calls-left-unchanged">Child method calls left unchanged</h3>
+<p><code>OLD_CHILD_METHOD</code> lists each of these calls with the reason and the change to make by
+hand:</p>
+<ul>
+<li>The source does not show one class for the object. The command lists the call when a
+  class that the module declares or imports, or a class that the object can have, has a
+  child list with the name in the call. It does not list a method such as
+  <code>add_middleware</code> when none of these classes has a child list <code>middleware</code>.</li>
+<li>The source shows one class for the object, and only a class that extends it has the
+  child list.</li>
+<li><code>add_&lt;field&gt;</code> gets a value that the source does not show to be a new child.</li>
+<li><code>add_&lt;field&gt;</code> gets a child, and earlier code uses that child in a way that
+  the list under <a href="#child-methods">Child methods</a> does not name. Examples are code that
+  stores the child, gives it another name, yields it or passes it to a function such as
+  <code>register(item)</code>.</li>
+<li><code>add_&lt;field&gt;</code> gets a child, and earlier code calls a method on that child with an argument
+  that contains the object, such as <code>item.join(order)</code> or <code>item.join(order.items)</code>. The
+  method can put the child in the list.</li>
+<li><code>add_&lt;field&gt;</code> gets a child that a loop can add more than once, or a list that names one
+  child twice.</li>
+<li><code>add_&lt;field&gt;</code> or <code>remove_&lt;field&gt;</code> gets a keyword argument, an unpacked argument or a
+  number of arguments other than one.</li>
+<li><code>remove_&lt;field&gt;</code> gets an empty list, or a value that the source shows to be a list, such
+  as a slice, a <code>list(...)</code> call or a parameter annotated <code>list[OrderItem]</code>. A name counts
+  when one of the values that the source gives it is a list. The values include <code>[item]</code>
+  in <code>first, stale = other, [item]</code>. A value of an attribute, a method or a function
+  counts when its annotation is a list or another collection. The command rewrites the
+  call when the source does not show the type of the value, and the new <code>remove</code> raises
+  <code>ValueError</code> for a list.</li>
+<li><code>remove_&lt;field&gt;</code> gets several children, and one of these conditions holds:<ul>
+<li>The call is part of a larger statement, shares its line or has parentheses around it.</li>
+<li>The object is not a plain name, or it is an entity inside an aggregate.</li>
+<li>A child in the list is something other than a name or a <code>self</code> attribute that is
+  no method or property. The command removes a repeated child of these two kinds once.
+  It leaves <code>order.remove_items([obj.next, obj.next])</code> unchanged, because each read
+  of <code>obj.next</code> can give another child.</li>
+<li>The call is inside a <code>with atomic_change(...)</code> block or a method with <code>@apply</code>, which
+  can hold back the invariant checks until it ends.</li>
+</ul>
+</li>
+<li><code>get_one_from_&lt;field&gt;</code> is anything other than the value of <code>&lt;name&gt; = ...</code> on lines of
+  its own.</li>
+<li><code>get_one_from_&lt;field&gt;</code> gives its value to a name that is <code>global</code> or <code>nonlocal</code>. The old
+  call kept any earlier value of the name when no child matched.</li>
+<li>A <code>get_one_from_&lt;field&gt;</code> call is inside a <code>try</code> statement, or a <code>with</code> block of <code>suppress</code>
+  or <code>raises</code>, and one of these is true:<ul>
+<li>Another statement in the same scope binds the name too, before or after the call.</li>
+<li>The source does not show each value that the name takes.</li>
+<li>The call is inside a loop.</li>
+</ul>
+</li>
+<li><code>get_one_from_&lt;field&gt;</code> or <code>filter_&lt;field&gt;</code> gets a positional argument or <code>**</code>, or a value
+  other than a literal, a name or a dotted name such as <code>command.sku</code>.</li>
+<li><code>get_one_from_&lt;field&gt;</code> or <code>filter_&lt;field&gt;</code> compares a collection field whose declared
+  type names <code>datetime</code>, or a type that the command does not know, such as a shared type.
+  In a collection declared to hold <code>datetime</code> values, the old methods read a value with no
+  time zone as UTC, and text as a <code>datetime</code>. Compare the field with <code>datetime</code> objects
+  that have a time zone.</li>
+<li><code>get_one_from_&lt;field&gt;</code> or <code>filter_&lt;field&gt;</code> gets a keyword argument, and the text before the
+  method name holds a <code>:=</code>.</li>
+<li><code>get_one_from_&lt;field&gt;</code> or <code>filter_&lt;field&gt;</code> is called in a class body, or in a block of
+  the class body such as <code>if</code>. A call inside a method does not count.</li>
+<li>The rewrite would drop a comment inside the call.</li>
+<li>The module binds <code>atomic_change</code>, <code>ObjectNotFoundError</code>, <code>list</code>, <code>next</code> or <code>iter</code> to
+  something else, and the new code needs that name.</li>
+</ul>
+<p>The command does not see an <code>atomic_change</code> block that a caller of the method opens. The
+<code>with atomic_change</code> block that it writes for several removals runs the invariant checks
+when it ends, also inside the block of the caller.</p>
+<p>The command does not find a method that the code passes without a call, as in
+<code>map(order.add_items, items)</code>. Search the code for these uses.</p>
+<h3 id="value-objects-made-from-an-entity">Value objects made from an entity</h3>
+<p>The command writes the class that <code>ValueObjectFromEntity</code> or
+<code>value_object_from_entity()</code> built from an entity:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">items</span> <span class="o">=</span> <span class="n">List</span><span class="p">(</span><span class="n">content_type</span><span class="o">=</span><span class="n">ValueObjectFromEntity</span><span class="p">(</span><span class="n">OrderItem</span><span class="p">))</span>
+
+
+<span class="c1"># After</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItem</span><span class="p">(</span><span class="n">Entity</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OrderItemValueObject</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">sku</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
+    <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
+    <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">OrderItemValueObject</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Old form</th>
+<th>New form</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ValueObjectFromEntity(OrderItem)</code></td>
+<td><code>OrderItemValueObject &#124; None = None</code></td>
+</tr>
+<tr>
+<td><code>ValueObjectFromEntity(OrderItem, required=True)</code></td>
+<td><code>OrderItemValueObject</code></td>
+</tr>
+<tr>
+<td><code>List(content_type=ValueObjectFromEntity(OrderItem))</code> or <code>List(ValueObjectFromEntity(OrderItem))</code></td>
+<td><code>list[OrderItemValueObject] = field(default_factory=list)</code></td>
+</tr>
+<tr>
+<td><code>Dict(value_type=ValueObjectFromEntity(OrderItem))</code> or <code>Dict(ValueObjectFromEntity(OrderItem))</code></td>
+<td><code>dict[str, OrderItemValueObject] = field(default_factory=dict)</code></td>
+</tr>
+<tr>
+<td><code>ItemVO = value_object_from_entity(OrderItem)</code> at module level</td>
+<td><code>class ItemVO(ValueObject):</code> with the fields of <code>OrderItem</code></td>
+</tr>
+</tbody>
+</table>
+<p>A field gets a class called <code>&lt;Entity&gt;ValueObject</code>, above the class that holds the field.
+The fields of one module that name the same entity share one class. The written class
+joins the same domain as the class that holds the field. It repeats a <code>domain=</code> keyword.
+When the command adds a <code>register()</code> line for the class that holds the field, it adds one
+for the written class too. Beside a <code>register()</code> call that your code already makes, it adds
+no line, and Protean registers the written class with the class that holds the field.</p>
+<p>The written class holds the fields of the entity and of its base classes, in declaration
+order:</p>
+<ul>
+<li>It leaves out each <code>Reference</code>, each private name and each name in <code>exclude=</code>. It also
+  leaves out a child's line that the command <a href="#the-link-of-a-child">deletes</a>.</li>
+<li>A <code>HasMany</code> field becomes a list of the child's written value object. A <code>HasOne</code> field
+  becomes an optional one. The command writes those classes too.</li>
+<li>An identifier or a field with <code>unique=True</code> becomes optional, with <code>None</code> as its default.</li>
+<li>A field with <code>auto_now</code> or <code>auto_now_add</code>, or a <code>timestamp()</code> field, becomes optional
+  too, and its default becomes <code>None</code>.</li>
+<li>A field that becomes optional gets <code>min_length=1</code> when the entity's field refused an
+  empty value with no <code>min_length</code> of its own. The class then refuses it too.</li>
+<li>An entity with no declared identifier gives the class an optional <code>id</code>, with the
+  <a href="#identity-settings">identity type</a> of the domain. The class gets no <code>id</code> when the
+  entity is abstract or sets <code>auto_add_id_field=False</code>, or when <code>exclude=</code> names <code>id</code>.</li>
+<li>An <code>Auto</code> or <code>auto()</code> field that is not the identifier becomes optional, with <code>None</code> as
+  its default. The generated class generated a value for such a field unless the field was
+  unique. The fix of the finding names each field that no longer generates a value.</li>
+<li>A <code>@computed</code> method becomes a field with the return type of the method.</li>
+<li>Every other field keeps its type, its default, its <code>choices</code>, and its limits on length,
+  value and precision. A custom field keeps its converter and serializer. No other option
+  is copied.</li>
+</ul>
+<p>The class that Protean 0.18 generated checked types and <code>choices</code>. The written class also
+checks the entity's limits on length, value and precision, and refuses <code>""</code> in a required
+text field as the entity does. A command with a value outside these limits raises
+<code>ValidationError</code>. The fix of each finding states that the written class checks the limits.</p>
+<p>The written class can also refuse an empty value that both the entity and the generated
+class accepted, such as <code>""</code> for <code>String(default="USD")</code> or <code>[]</code> for a required <code>List</code>. The
+finding <code>FIELD_REFUSES_EMPTY</code> at the rewritten line names each such field of the class.</p>
+<p>A field with <code>choices</code> from an Enum holds the Enum member in the written class. It held the
+value of the member in the generated class. The finding <code>FIELD_HOLDS_ENUM_MEMBER</code> at the
+rewritten line names each such field.</p>
+<p>The command leaves each call of <code>OrderItem.from_value_object(...)</code>. After the rewrite, the
+call raises <code>ValidationError</code> when the written class holds <code>None</code> for an <code>auto()</code> field of
+the entity that is neither the identifier nor unique. Give the field a value when you build
+the value object. The generated class filled the field itself.</p>
+<p>After the rewrite, a change to the entity's fields needs the same change in the written
+class. The <code>protean check</code> rule
+<a href="../../../concepts/protean-check/rules/value-object-entity-mismatch/"><code>VALUE_OBJECT_ENTITY_MISMATCH</code></a>
+compares the two where a method of a registered element calls <code>from_value_object()</code>. For an
+entity with a <code>HasMany</code> or <code>HasOne</code> field, the rule reports that field right after the
+rewrite, because the entity holds child entities and the written class holds value objects.
+<code>from_value_object()</code> converts them.</p>
+<p>A field such as <code>ValueObject(ItemVO)</code> stays in the run that turns the assignment of
+<code>ItemVO</code> into a class. Run the command a second time to rewrite the field.</p>
+<h3 id="value-objects-made-from-an-entity-left-unchanged">Value objects made from an entity left unchanged</h3>
+<p><code>OLD_VALUE_OBJECT_FROM_ENTITY</code> lists each of these uses with the reason:</p>
+<ul>
+<li>The command cannot <a href="#value-objects-children-and-references">resolve the class name</a>, or
+  the class is no entity or aggregate in the source.</li>
+<li>The source does not show every base class of the entity, its identifier or the identity
+  type of the domain. An entity that declares no identifier and annotates a field with a
+  <code>type</code> alias is one example.</li>
+<li>The command cannot rewrite or read one field of the entity or of a child entity. The
+  reason names the field. Examples are a field inside an <code>if</code> block, a <code>@computed</code> method
+  with no return type, <code>Auto(increment=True)</code>, and an annotation whose shared type sets
+  <code>unique=True</code>.</li>
+<li>A field of the entity has a name that the written class needs, such as <code>field</code>.</li>
+<li>An entity holds itself through its child entities.</li>
+<li>The module already binds the name of the class to write.</li>
+<li>The class that holds the field, or a function around it, binds that name.</li>
+<li>The command leaves the declaration of the class that holds the field, or a function
+  binds its domain.</li>
+<li>The written class would join another domain than a class that the command writes for the
+  same entity in this module.</li>
+<li>The module binds <code>ValueObject</code> to a class other than Protean's, imports it inside an
+  <code>if</code> or <code>try</code> block, or has a <code>*</code> import from <code>protean.fields</code>.</li>
+<li>A copied field needs a name that the module binds to something else, binds further
+  down, or cannot import without a cycle.</li>
+<li>A copied field needs a constant with the name of a Python builtin, such as <code>max</code>, from
+  another module.</li>
+<li>The written class needs an import that would land below it, because the imports of the
+  module are further down.</li>
+<li>Two written classes need different things of the same name, such as a <code>LIMIT</code> from each
+  of two modules. The command writes the first class and leaves the later site.</li>
+<li>The written class needs a name that the rest of the rewrite imports for something else,
+  such as a constant called <code>datetime</code> beside a <code>Date()</code> field.</li>
+<li><code>value_object_from_entity()</code> is anything other than the value of <code>&lt;name&gt; = ...</code> on lines
+  of its own at module level, or another statement binds that name too.</li>
+<li><code>name=</code> differs from the assigned name, or <code>exclude=</code> is no literal collection of
+  strings.</li>
+<li>The command cannot read the arguments of the <code>value_object_from_entity()</code> call, as in
+  <code>value_object_from_entity(*args)</code>.</li>
+<li>The <code>value_object_from_entity()</code> call holds a comment inside its parentheses.</li>
+<li>A <code>List</code> or <code>Dict</code> call holds a <code>ValueObjectFromEntity</code> item with options, as in
+  <code>List(ValueObjectFromEntity(OrderItem, required=True))</code>.</li>
 </ul>
 <h2 id="custom-types">Custom types</h2>
 <p>The first argument of <code>Custom</code> becomes the annotation. The function inside
@@ -7824,7 +8313,8 @@ The command leaves a stored name in every place when one place cannot take it.</
 <li>Another module sets the <code>schema_name</code> or <code>indexes</code> of the element. That option stays.</li>
 <li>The rewrite leaves the class in its old form, or the class is in a file outside
   <code>&lt;path&gt;</code>.</li>
-<li>The rewritten file of the class would not parse.</li>
+<li>The rewritten file of the class fails the
+  <a href="#forms-the-rewrite-leaves-unchanged">compile check</a>.</li>
 <li>A file or folder that the command cannot read or parse can hold a database model of
   the element.</li>
 <li>The source does not settle which element an existing database model belongs to, as in
@@ -7838,7 +8328,8 @@ The command leaves a stored name in every place when one place cannot take it.</
 <ul>
 <li>The field pass leaves the field call.</li>
 <li>The field is in a file that the command does not write, because the file is outside
-  <code>&lt;path&gt;</code> or its rewritten text would not parse.</li>
+  <code>&lt;path&gt;</code> or its rewritten text fails the
+  <a href="#forms-the-rewrite-leaves-unchanged">compile check</a>.</li>
 <li>A <code>Reference</code>, <code>HasMany</code> or <code>HasOne</code> that stays in its old form reads the stored
   name of the identifier.</li>
 <li>No element that extends the class stores the field, or the value object field that
@@ -7863,7 +8354,8 @@ The command leaves a stored name in every place when one place cannot take it.</
 <ul>
 <li>The <code>database_type</code> of an existing model is not a string literal.</li>
 <li>An existing model is in a file outside <code>&lt;path&gt;</code>, stays in its old form, or is in a
-  file whose rewritten text would not parse.</li>
+  file whose rewritten text fails the
+  <a href="#forms-the-rewrite-leaves-unchanged">compile check</a>.</li>
 <li>The <code>schema_name</code> of the element stays, and a new model needs it.</li>
 <li>The <code>indexes</code> of a model that needs a SQL index is not <code>None</code>, a list literal or a
   tuple literal.</li>
@@ -7998,8 +8490,10 @@ it was:</p>
   <code>protean.core.aggregate.BaseAggregate</code>.</li>
 <li>A file that Python cannot parse.</li>
 <li>A file or folder that the command cannot read.</li>
-<li>The forms of a file whose rewritten text Python could not parse. The command
-  checks each rewritten file before it writes it.</li>
+<li>The forms of a file whose rewritten text fails the compile check. The command compiles
+  each rewritten file before it writes it. The check fails when Python cannot parse the
+  new text. The check also fails when Python cannot compile the new text and could compile
+  the old text.</li>
 </ul>
 <p>When the command cannot write one of the changed files, it exits <code>2</code>. It puts back the
 old text of each file it had written, and the message names the file. The message also
@@ -8231,9 +8725,9 @@ form is an entry with <code>level</code> set to <code>warning</code>, <code>elem
 <code>SYNTAX_ERROR</code> entry holds the parser's message in <code>detail</code>, and an
 <code>UNREADABLE_PATH</code> entry holds the operating system's message. The readiness
 findings follow in the same list. A behaviour entry about a rewritten field
-comes after the <code>OLD_FIELD_FUNCTION</code> entry of its statement.
-<code>EVENT_SOURCED_FIELD_NOT_APPLIED</code> comes after every <code>OLD_FIELD_FUNCTION</code> entry of
-its file. The text count excludes
+comes after the <code>OLD_FIELD_FUNCTION</code> or <code>OLD_VALUE_OBJECT_FROM_ENTITY</code> entry of its
+statement. <code>EVENT_SOURCED_FIELD_NOT_APPLIED</code> comes after every entry with one of
+these two codes in its file. The text count excludes
 behaviour findings, and the JSON list includes them. <code>DEFAULTS_HOOK_REMOVED</code> has
 <code>level</code> set to <code>info</code>, and each other behaviour entry has <code>warning</code>.</p>
 <table>
@@ -8245,6 +8739,16 @@ behaviour findings, and the JSON list includes them. <code>DEFAULTS_HOOK_REMOVED
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>CHILD_LOOKUP_RETURNS_FIRST</code></td>
+<td>Lookup returns the first of several matches</td>
+<td>Count the matches first when more than one is an error.</td>
+</tr>
+<tr>
+<td><code>CHILD_REMOVE_RAISES_IF_ABSENT</code></td>
+<td>Remove raises for a child not in the list</td>
+<td>Check that the list holds the child first when it can be absent.</td>
+</tr>
 <tr>
 <td><code>FIELD_LENGTH_LIMIT_DROPPED</code></td>
 <td>String field loses the limit of 255 characters</td>
@@ -8258,7 +8762,7 @@ behaviour findings, and the JSON list includes them. <code>DEFAULTS_HOOK_REMOVED
 <tr>
 <td><code>FIELD_HOLDS_ENUM_MEMBER</code></td>
 <td>Field now holds the Enum member</td>
-<td>Review the member default and each length or sanitize option that the rewrite drops.</td>
+<td>Compare with the member, or read its <code>value</code>. For a rewritten field, also review the member default and each length or sanitize option that the rewrite drops.</td>
 </tr>
 <tr>
 <td><code>FIELD_NO_LONGER_GENERATED</code></td>
@@ -8398,6 +8902,22 @@ none, the note says that Python must be able to read and parse each listed file.
 <tr>
 <td><code>OLD_COMPUTED_FIELD</code></td>
 <td>Computed value declared with Pydantic's <code>@computed_field</code></td>
+</tr>
+<tr>
+<td><code>OLD_CHILD_METHOD</code></td>
+<td>Call to a removed child list method. Protean 0.19 removes the four <a href="#child-methods">child methods</a>.</td>
+</tr>
+<tr>
+<td><code>OLD_VALUE_OBJECT_FROM_ENTITY</code></td>
+<td>Value object derived from an entity</td>
+</tr>
+<tr>
+<td><code>CHILD_LOOKUP_RETURNS_FIRST</code></td>
+<td>Lookup returns the first of several matches</td>
+</tr>
+<tr>
+<td><code>CHILD_REMOVE_RAISES_IF_ABSENT</code></td>
+<td>Remove raises for a child not in the list</td>
 </tr>
 <tr>
 <td><code>OLD_REFERENCED_AS</code></td>

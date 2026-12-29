@@ -246,7 +246,7 @@ Comprehensive reference organized by topic. Each guide covers one area in detail
 
 - [CLI Overview](https://docs.proteanhq.com/dev/reference/cli/index.md): The `protean` command-line interface for scaffolding and management.
 - [`protean check`](https://docs.proteanhq.com/dev/reference/cli/check/index.md): Validate a domain and report architecture fitness diagnostics as rich, JSON, SARIF, or GitHub annotations.
-- [`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md): Rewrite old element forms and supported field functions in place, or with `--check` list them and run a domain's upgrade-readiness checks.
+- [`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md): Rewrite the old forms that it supports in place, or with `--check` list them and run a domain's upgrade-readiness checks.
 - [CLI Conventions](https://docs.proteanhq.com/dev/reference/cli/conventions/index.md): The result envelope and exit codes that commands follow.
 - [`protean verify`](https://docs.proteanhq.com/dev/reference/cli/verify/index.md): Run the init, check, and test stages in order and return one verdict.
 - [Domain Discovery](https://docs.proteanhq.com/dev/reference/cli/project/discovery/index.md): Use `--domain` to load and initialize domains.
