@@ -361,9 +361,10 @@ the child, adds the link to the map in two cases:
   the link because the fields of `Item` do not hold its name.
 
 When several fields hold one child through separate links, each link has its own
-name as its default. The map then holds each link that the model renames. It also
-holds the link of an annotated field with no `via` when the parent's identifier
-is not `id`.
+name as its default. The map then holds each link that the model renames, and
+each link that the child declares as a field with `referenced_as`. It also holds
+the link of an annotated field with no `via` when the parent's identifier is not
+`id`.
 
 The key is absent when the map has no entry.
 

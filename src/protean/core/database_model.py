@@ -480,7 +480,8 @@ def _refuse_replaced_link_names(model_cls: type[BaseDatabaseModel]) -> None:
     link of an annotated field, so a model that registers earlier can declare it.
 
     Raises:
-        IncorrectUsageError: The model declares the name as a rename or a column.
+        IncorrectUsageError: The model declares the name as a rename or a
+            column, and the target has no field or attribute of that name.
     """
     part_of = model_cls.meta_.part_of
     # Registration removed the rename strings from the class.
@@ -1069,7 +1070,8 @@ def check_fields_and_register_stored_names(
     Raises:
         IncorrectUsageError: ``check_database_model_fields`` or
             ``register_stored_names`` refuses the model, or the model declares
-            the name a link had before ``domain.init()`` renamed it. Also, once
+            ``<parent>_<identifier>``, the target has no attribute of that name,
+            and an annotated field names the link ``<parent>_id``. Also, once
             the links are added, when ``_refuse_replaced_link_columns`` refuses it.
     """
     if unresolved_value_objects(model_cls.meta_.part_of):

@@ -91,10 +91,11 @@ it accepts NULL unless it states `nullable=False`.
 
 `stored_names()` returns the stored name of each attribute, keyed by domain
 name. It reads no database. For the model above it returns
-`{"id": "id", "name": "full_name", "email": "email"}`. A value object attribute
-takes the key `<field>__<attribute>`, such as `shipping_address__city`. The link of a child
-takes the key `<parent>_id`, such as `order_id`, when an annotated field of the
-parent with no `via` holds the child. A `HasMany` or `HasOne` field and
+`{"id": "id", "name": "full_name", "email": "email"}`. A value object
+attribute takes the key `<field>__<attribute>`, such as
+`shipping_address__city`. The link of a child takes the key `<parent>_id`, such
+as `order_id`, when an annotated field of the parent with no `via` holds the
+child. A `HasMany` or `HasOne` field and
 `_version` have no entry. Call `stored_names()` after `domain.init()` for a
 model of a child entity, because `domain.init()` adds and names the links of
 the child. Call it after `domain.init()` also when `part_of`, or a value object
@@ -167,7 +168,8 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
   `author_id`. When the identifier of `Author` is `code`, an annotated field
   with no `via` still names the link `author_id`. A model that declares
   `author_code`, as a rename or as a column with a type, raises
-  `IncorrectUsageError`.
+  `IncorrectUsageError`, unless the child has a field of that name or another
+  field of `Author` links the child through `author_code`.
 - A model sets the column type of a link under the same name as a rename. When
   an annotated field of `Author` sets `via="writer_uuid"`, declare
   `writer_uuid = sa.Column(sa.String(40))`. A type declared for `author_id`

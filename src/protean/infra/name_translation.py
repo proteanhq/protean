@@ -4,8 +4,9 @@ A query names a field by its name, a link by ``<field>_<linked attribute>``,
 such as ``order_id``, and a value object's attribute by a path, such as
 ``ship__city``. The link of a parent's annotated field with no ``via`` goes by
 ``<parent>_id``, whatever the parent's identifier is called. When a
-``Reference`` holds more than one link, each goes by its own name. A ``via`` link that the child declares as a field goes by that field's
-name. A DAO class receives stored names only.
+``Reference`` holds more than one link, each goes by its own name. A ``via``
+link that the child declares as a field goes by that field's name. A DAO class
+receives stored names only.
 """
 
 from __future__ import annotations
