@@ -7,24 +7,24 @@ from protean import (
     EventHandler,
     handle,
 )
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 
 
 class Order(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class CreateOrder(Command, part_of=Order):
-    name = String(required=True)
+    name: str
 
 
 class UpdateOrder(Command, part_of=Order):
-    name = String(required=True)
+    name: str
 
 
 class CancelOrder(Command, part_of=Order):
-    name = String(required=True)
+    name: str
 
 
 class OrderHandler(CommandHandler, part_of=Order):
@@ -42,15 +42,15 @@ class OrderHandler(CommandHandler, part_of=Order):
 
 
 class OrderCreated(Event, part_of=Order):
-    name = String(required=True)
+    name: str
 
 
 class OrderUpdated(Event, part_of=Order):
-    name = String(required=True)
+    name: str
 
 
 class OrderCancelled(Event, part_of=Order):
-    name = String(required=True)
+    name: str
 
 
 class OrderEventHandler(EventHandler, part_of=Order):

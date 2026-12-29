@@ -19,22 +19,21 @@ from protean import (
     ValueObject,
 )
 from protean.core.index import Index
-from protean.fields import Identifier, Reference, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Reference, auto, field
 
 
 class Order(Aggregate, indexes=[Index("status"), Index("channel", "region")]):
-    order_id = Identifier(identifier=True)
-    status = String(max_length=20)
-    channel = String(max_length=20)
-    region = String(max_length=20)
-    name = String(max_length=50)
+    order_id: str = auto(identifier=True)
+    status: str | None = field(max_length=20, default=None)
+    channel: str | None = field(max_length=20, default=None)
+    region: str | None = field(max_length=20, default=None)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Account(Aggregate):
-    account_id = Identifier(identifier=True)
-    email = String(max_length=100, unique=True)
-    city = String(max_length=50)
+    account_id: str = auto(identifier=True)
+    email: str | None = field(max_length=100, unique=True, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class OrderRepository(Repository, part_of=Order):
@@ -120,7 +119,7 @@ class OrderPlaced(Event, part_of=Order):
     repository or an aggregate (join case 4).
     """
 
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class ReceiverCaseService(ApplicationService, part_of=Order):
@@ -136,19 +135,19 @@ class ReceiverCaseService(ApplicationService, part_of=Order):
 
 
 class Address(ValueObject):
-    street = String(max_length=100)
-    city = String(max_length=50)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Vendor(Aggregate):
-    vendor_id = Identifier(identifier=True)
-    name = String(max_length=50)
+    vendor_id: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Customer(Aggregate):
-    customer_id = Identifier(identifier=True)
-    name = String(max_length=50)
-    address = ValueObjectField(Address)
+    customer_id: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    address: Address | None = None
     vendor = Reference(Vendor)
 
 
@@ -174,8 +173,8 @@ class CustomerRepository(Repository, part_of=Customer):
 
 
 class OrderWithSuppressChecks(Aggregate, suppress_checks=["UNINDEXED_FILTER_PATH"]):
-    order_id = Identifier(identifier=True)
-    name = String(max_length=50)
+    order_id: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OrderWithSuppressChecksRepository(Repository, part_of=OrderWithSuppressChecks):
@@ -184,8 +183,8 @@ class OrderWithSuppressChecksRepository(Repository, part_of=OrderWithSuppressChe
 
 
 class OrderWithRawIndex(Aggregate):
-    order_id = Identifier(identifier=True)
-    name = String(max_length=50)
+    order_id: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OrderWithRawIndexModel(
@@ -202,9 +201,9 @@ class OrderWithRawIndexRepository(Repository, part_of=OrderWithRawIndex):
 
 
 class Gauge(Aggregate, indexes=[Index("level")]):
-    gauge_id = Identifier(identifier=True)
-    level = String(max_length=20)
-    level__in = String(max_length=20)
+    gauge_id: str = auto(identifier=True)
+    level: str | None = field(max_length=20, default=None)
+    level__in: str | None = field(max_length=20, default=None)
 
 
 class GaugeRepository(Repository, part_of=Gauge):

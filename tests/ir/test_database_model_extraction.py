@@ -2,7 +2,7 @@ import pytest
 from jsonschema import ValidationError, validate
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, Projection
-from protean.fields import HasMany, Identifier, String
+from protean.fields import auto, field
 from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
 
@@ -93,16 +93,16 @@ class TestTheElementAModelServes:
         domain = Domain(name="Served", root_path=".")
 
         class OrderItem(Entity, domain=domain, part_of="Order"):
-            sku = String(max_length=50)
+            sku: str | None = field(max_length=50, default=None)
 
         class Order(Aggregate, domain=domain):
-            items = HasMany(OrderItem)
+            items: list[OrderItem] = field(default_factory=list)
 
         class OrderItemModel(DatabaseModel, part_of=OrderItem, domain=domain):
             pass
 
         class OrderSummary(Projection, domain=domain):
-            order_id = Identifier(identifier=True)
+            order_id: str = auto(identifier=True)
 
         class OrderSummaryModel(DatabaseModel, part_of=OrderSummary, domain=domain):
             pass

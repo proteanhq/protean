@@ -13,24 +13,23 @@ aggregate and a value object from this module.
 
 from protean import Aggregate, Repository, ValueObject
 from protean.adapters.broker.inline import InlineBroker  # noqa: F401
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Money(ValueObject):
-    amount = String(max_length=20)
+    amount: str | None = field(max_length=20, default=None)
 
 
 class InfraOrder(Aggregate):
-    name = String(max_length=50)
-    money = ValueObjectField(Money)
+    name: str | None = field(max_length=50, default=None)
+    money: Money | None = None
 
 
 class InfraOrderWithSuppressChecks(
     Aggregate, suppress_checks=["INFRA_IMPORT_IN_DOMAIN"]
 ):
-    name = String(max_length=50)
-    money = ValueObjectField(Money)
+    name: str | None = field(max_length=50, default=None)
+    money: Money | None = None
 
 
 class InfraOrderRepository(Repository, part_of=InfraOrder):

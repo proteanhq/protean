@@ -1,8 +1,8 @@
 from protean import Aggregate, Domain
-from protean.fields import HasMany
+from protean.fields import field
 
 domain = Domain(name="BrokenInit")
 
 
 class Order(Aggregate):
-    lines = HasMany("NoSuchEntity")
+    lines: list["NoSuchEntity"] = field(default_factory=list)  # noqa: F821

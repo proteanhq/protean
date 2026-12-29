@@ -5,24 +5,23 @@ names at module level.
 """
 
 from protean import Event
-from protean.fields import Identifier
 
 
 class Voided(Event, part_of="Journal"):
-    journal_id = Identifier()
+    journal_id: str | None = None
 
 
 class Reversed(Event, part_of="Journal"):
-    journal_id = Identifier()
+    journal_id: str | None = None
 
 
 class Archived(Event, part_of="Journal"):
-    journal_id = Identifier()
+    journal_id: str | None = None
 
 
 class Flagged(Event, part_of="Journal"):
-    journal_id = Identifier()
+    journal_id: str | None = None
 
 
 class Tallied(Event, part_of="Journal"):
-    journal_id = Identifier()
+    journal_id: str | None = None

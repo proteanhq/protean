@@ -1,14 +1,14 @@
 """Fixture: @domain.entity injects BaseEntity methods and auto-id."""
 
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 domain = Domain(__file__, "TestDomain")
 
 
 @domain.entity
 class Address:
-    street = String(required=True)
+    street: str
 
 
 addr = Address(street="Main St")  # type: ignore[call-arg]
@@ -22,7 +22,7 @@ addr._events  # Should not error — attribute from BaseEntity
 # An abstract entity registered with a decorator still gets ``id`` at runtime.
 @domain.entity(abstract=True)
 class Located:
-    street = String()
+    street: str | None = None
 
 
 reveal_type(Located.id)  # E: Revealed type is "builtins.str"
@@ -31,7 +31,7 @@ reveal_type(Located.id)  # E: Revealed type is "builtins.str"
 # At runtime the annotation-only identifier is the only identity, so no ``id``.
 @domain.entity
 class Parcel:
-    barcode: Identifier(identifier=True)
+    barcode: str = auto(identifier=True)
 
 
 parcel = Parcel(barcode="1")

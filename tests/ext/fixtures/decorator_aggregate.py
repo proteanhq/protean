@@ -1,7 +1,7 @@
 """Fixture: @domain.aggregate injects BaseAggregate methods and auto-id."""
 
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import String, auto
 
 domain = Domain(__file__, "TestDomain")
 
@@ -24,16 +24,16 @@ customer._events  # Should not error — attribute from BaseEntity
 # An abstract aggregate registered with a decorator still gets ``id`` at runtime.
 @domain.aggregate(abstract=True)
 class Named:
-    name = String()
+    name: str | None = None
 
 
 reveal_type(Named.id)  # E: Revealed type is "builtins.str"
 
 
-# At runtime the annotation-only identifier is the only identity, so no ``id``.
+# At runtime the declared identifier is the only identity, so no ``id``.
 @domain.aggregate
 class Account:
-    number: Identifier(identifier=True)
+    number: str = auto(identifier=True)
 
 
 account = Account(number="1")

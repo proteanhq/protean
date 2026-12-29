@@ -10,22 +10,21 @@ from protean import (
     Projector,
     handle,
 )
-from protean.fields import Identifier
-from protean.fields.simple import Float, String
+from protean.fields import auto, field
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 
 
 class Order(Aggregate):
-    total = Float()
+    total: float | None = None
 
 
 class Fulfillment(Aggregate):
-    status = String(max_length=20)
+    status: str | None = field(max_length=20, default=None)
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class FulfillmentHandler(EventHandler, part_of=Fulfillment):
@@ -35,15 +34,15 @@ class FulfillmentHandler(EventHandler, part_of=Fulfillment):
 
 
 class Payment(Aggregate):
-    amount = Float()
+    amount: float | None = None
 
 
 class PaymentCaptured(Event, part_of=Payment):
-    payment_id = Identifier(required=True)
+    payment_id: str
 
 
 class FulfillmentStarted(Event, part_of=Fulfillment):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class FulfillmentHandlerWithOwnEvent(EventHandler, part_of=Fulfillment):
@@ -61,8 +60,8 @@ class FulfillmentHandlerWithOwnEvent(EventHandler, part_of=Fulfillment):
 
 
 class OrderView(Projection):
-    order_id = Identifier(identifier=True)
-    status = String(max_length=20)
+    order_id: str = auto(identifier=True)
+    status: str | None = field(max_length=20, default=None)
 
 
 class OrderProjector(Projector, projector_for=OrderView, aggregates=[Order]):
@@ -72,27 +71,27 @@ class OrderProjector(Projector, projector_for=OrderView, aggregates=[Order]):
 
 
 class FlowOrderPlaced(Event, part_of="FlowOrder"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class FlowPaymentConfirmed(Event, part_of="FlowPayment"):
-    order_id = Identifier(required=True)
-    payment_id = Identifier(required=True)
+    order_id: str
+    payment_id: str
 
 
 class FlowOrder(Aggregate):
-    total = Float(default=0.0)
+    total: float = 0.0
 
 
 class FlowPayment(Aggregate):
-    amount = Float(default=0.0)
+    amount: float = 0.0
 
 
 class OrderFulfillmentFlow(
     ProcessManager,
     stream_categories=["flow_order", "flow_payment"],
 ):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(FlowOrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event):
@@ -104,7 +103,7 @@ class OrderFulfillmentFlow(
 
 
 class ShipOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -140,11 +139,11 @@ class FulfillmentHandlerWithOnPaymentCaptured(EventHandler, part_of=Fulfillment)
 
 
 class OtherAggregate(Aggregate):
-    name = String(max_length=20)
+    name: str | None = field(max_length=20, default=None)
 
 
 class ExternalEvent(Event, part_of=OtherAggregate):
-    other_id = Identifier(required=True)
+    other_id: str
 
 
 class ExternalEventHandler(EventHandler, part_of=Order):

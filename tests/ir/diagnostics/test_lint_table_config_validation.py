@@ -2,7 +2,7 @@ import pytest
 
 from protean import Aggregate, Domain
 from protean.exceptions import ConfigurationError
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder, validate_lint_table
 
 BAD_COMMAND_VERBS = [
@@ -18,7 +18,7 @@ BAD_COMMAND_VERBS = [
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class TestLintTableConfigValidation:
@@ -164,7 +164,7 @@ class TestCommandVerbsValidation:
 
 class OrderWithDoc(Aggregate):
     __doc__ = 5
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class TestDomainCheckRaisesOnBadLintOption:

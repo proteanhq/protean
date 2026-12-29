@@ -1,7 +1,7 @@
 from protean import Aggregate
-from protean.fields import String
+from protean.fields import field
 
 
 class User(Aggregate):
-    first_name: String(max_length=50)
-    last_name: String(max_length=50)
+    first_name: str | None = field(max_length=50, default=None)
+    last_name: str | None = field(max_length=50, default=None)

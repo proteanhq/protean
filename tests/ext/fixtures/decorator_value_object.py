@@ -1,14 +1,13 @@
 """Fixture: @domain.value_object injects BaseValueObject methods."""
 
 from protean.domain import Domain
-from protean.fields import Integer
 
 domain = Domain(__file__, "TestDomain")
 
 
 @domain.value_object
 class Money:
-    amount = Integer(required=True)
+    amount: int
 
 
 money = Money(amount=100)  # type: ignore[call-arg]

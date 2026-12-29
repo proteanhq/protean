@@ -9,40 +9,40 @@ from typing import Any
 
 from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
 from protean.domain import Domain
-from protean.fields import Dict, Identifier
+from protean.fields import auto, field
 
 domain = Domain(name="Strict")
 
 
 class Snapshot(ValueObject, domain=domain):
-    data: dict[str, Any] = Dict()
+    data: dict[str, Any] = field(default_factory=dict)
 
 
 class Part(Entity, part_of="Thing", domain=domain):
-    data: dict[str, Any] = Dict()
+    data: dict[str, Any] = field(default_factory=dict)
 
 
 class Thing(Aggregate, domain=domain):
-    data: dict[str, Any] = Dict()
+    data: dict[str, Any] = field(default_factory=dict)
 
 
 class ChangeThing(Command, part_of=Thing, domain=domain):
-    thing_id: str = Identifier(required=True)
-    changes: dict[str, Any] = Dict()
+    thing_id: str
+    changes: dict[str, Any] = field(default_factory=dict)
 
 
 class ThingChanged(Event, part_of=Thing, domain=domain):
-    thing_id: str = Identifier(required=True)
-    changes: dict[str, Any] = Dict()
+    thing_id: str
+    changes: dict[str, Any] = field(default_factory=dict)
 
 
 class ThingView(Projection, domain=domain):
-    thing_id: str = Identifier(identifier=True)
-    data: dict[str, Any] = Dict()
+    thing_id: str = auto(identifier=True)
+    data: dict[str, Any] = field(default_factory=dict)
 
 
 class FindThings(Query, part_of=ThingView, domain=domain):
-    filters: dict[str, Any] = Dict()
+    filters: dict[str, Any] = field(default_factory=dict)
 
 
 thing = Thing(data={"a": 1})

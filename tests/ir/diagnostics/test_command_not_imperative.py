@@ -1,12 +1,12 @@
 import pytest
 
 from protean import Aggregate, Command, Domain
-from protean.fields import Identifier
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
     _assert_naming_diagnostic_shape,
 )
+from tests.ir.support.type_namespace import field_namespace
 
 # The test lists the verbs by hand. When someone drops or misspells a verb in
 # ``IMPERATIVE_VERBS``, a test fails.
@@ -93,19 +93,19 @@ EXPECTED_IMPERATIVE_VERBS = [
 
 
 class OrderCreation(Command, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderCommand(Command, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Ticket(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class TestCommandNotImperative:
@@ -153,7 +153,7 @@ class TestCommandNotImperative:
             command_cls = type(
                 command_name,
                 (Command,),
-                {"ticket_id": Identifier(identifier=True)},
+                field_namespace({"ticket_id": (str, field(identifier=True))}),
                 part_of="Ticket",
             )
             domain.register(command_cls)
@@ -186,13 +186,13 @@ def _flagged_commands(command_verbs=None, *names):
         command_cls = type(
             name,
             (Command,),
-            {"ticket_id": Identifier(identifier=True)},
+            field_namespace({"ticket_id": (str, field(identifier=True))}),
             part_of="Ticket",
         )
         domain.register(command_cls)
 
     class Ticket(Aggregate, domain=domain):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     domain.init(traverse=False)
     ir = IRBuilder(domain).build()

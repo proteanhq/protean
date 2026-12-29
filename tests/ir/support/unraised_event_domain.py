@@ -11,15 +11,15 @@ never on the receiver role.
 """
 
 from protean import Aggregate, Entity, Event
-from protean.fields import HasMany, Identifier, Reference, String
+from protean.fields import field
 
 
 class Opened(Event, part_of="Account"):
-    account_id = Identifier()
+    account_id: str | None = None
 
 
 class Closed(Event, part_of="Account"):
-    account_id = Identifier()
+    account_id: str | None = None
 
 
 class Account(Aggregate):
@@ -28,14 +28,14 @@ class Account(Aggregate):
     ``open`` raises ``Opened`` through ``self.raise_``.
     """
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def open(self):
         self.raise_(Opened(account_id=self.id))
 
 
 class Registered(Event, part_of="User"):
-    user_id = Identifier()
+    user_id: str | None = None
 
 
 class User(Aggregate):
@@ -44,7 +44,7 @@ class User(Aggregate):
     The raise is on a local ``user``, so the receiver role is ``UNKNOWN``.
     """
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     @classmethod
     def register(cls, name):
@@ -54,11 +54,11 @@ class User(Aggregate):
 
 
 class Dispatched(Event, part_of="Order"):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class Shipped(Event, part_of="Order", published=True):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class Order(Aggregate):
@@ -68,14 +68,14 @@ class Order(Aggregate):
     still in scope for this rule.
     """
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def dispatch(self):
         self.raise_(Dispatched(order_id=self.id))
 
 
 class Noted(Event, part_of="Note"):
-    note_id = Identifier()
+    note_id: str | None = None
 
 
 class Note(Aggregate):
@@ -85,11 +85,11 @@ class Note(Aggregate):
     whose classes the index cannot reach.
     """
 
-    text = String(max_length=50)
+    text: str | None = field(max_length=50, default=None)
 
 
 class LineAdded(Event, part_of="Basket"):
-    basket_id = Identifier()
+    basket_id: str | None = None
 
 
 class BasketLine(Entity, part_of="Basket"):
@@ -98,16 +98,15 @@ class BasketLine(Entity, part_of="Basket"):
     The rule scans entity methods as well as aggregate methods.
     """
 
-    sku = String(max_length=50)
-    basket = Reference("Basket")
+    sku: str | None = field(max_length=50, default=None)
 
     def add(self):
         self.raise_(LineAdded(basket_id=self.id))
 
 
 class Basket(Aggregate):
-    name = String(max_length=50)
-    lines = HasMany(BasketLine)
+    name: str | None = field(max_length=50, default=None)
+    lines: list[BasketLine] = field(default_factory=list)
 
 
 class AbstractBase(Aggregate):
@@ -117,11 +116,11 @@ class AbstractBase(Aggregate):
     cluster.
     """
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class BaseCreated(Event, part_of="AbstractBase"):
-    base_id = Identifier()
+    base_id: str | None = None
 
 
 class Ledger(Aggregate, fact_events=True):
@@ -130,15 +129,15 @@ class Ledger(Aggregate, fact_events=True):
     The rule excludes its generated fact event, which nothing raises.
     """
 
-    balance = String(max_length=50)
+    balance: str | None = field(max_length=50, default=None)
 
 
 class Prepared(Event, part_of="Workflow"):
-    workflow_id = Identifier()
+    workflow_id: str | None = None
 
 
 class Drafted(Event, part_of="Workflow"):
-    workflow_id = Identifier()
+    workflow_id: str | None = None
 
 
 class Workflow(Aggregate):
@@ -151,7 +150,7 @@ class Workflow(Aggregate):
     ``draft``. It would then clear ``Drafted`` by mistake.
     """
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def prepare(self):
         self.raise_(Prepared(workflow_id=self.id))
@@ -162,7 +161,7 @@ class Workflow(Aggregate):
 
 
 class Vanished(Event, part_of="GhostAggregate"):
-    ghost_id = Identifier()
+    ghost_id: str | None = None
 
 
 class Journal(Aggregate):
@@ -175,7 +174,7 @@ class Journal(Aggregate):
     loop variable before it raises the imported event.
     """
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def void(self):
         from tests.ir.support.journal_events import Voided

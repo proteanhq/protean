@@ -9,14 +9,14 @@ annotation with no ``file=``.
 """
 
 from protean import Aggregate, Domain, Event
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="TEST39")
 
 
 class Order(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class OrderPlaced(Event, part_of=Order, published=True):
-    name = String()
+    name: str | None = None

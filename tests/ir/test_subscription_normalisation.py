@@ -17,7 +17,7 @@ from protean import (
     Projector,
     handle,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.ir import SCHEMA_PATH, load_schema
 from protean.ir.builder import IRBuilder
 from protean.server.subscription.profiles import SubscriptionProfile, SubscriptionType
@@ -45,13 +45,13 @@ def _build_domain(
         options["subscription_profile"] = sub_profile
 
     class Ledger(Aggregate, domain=domain):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class LedgerOpened(Event, part_of=Ledger, domain=domain):
-        ledger_id = Identifier(required=True)
+        ledger_id: str
 
     class OpenLedger(Command, part_of=Ledger, domain=domain):
-        ledger_id = Identifier(required=True)
+        ledger_id: str
 
     class LedgerEventHandler(EventHandler, domain=domain, part_of=Ledger, **options):
         @handle(LedgerOpened)
@@ -66,7 +66,7 @@ def _build_domain(
             pass
 
     class LedgerView(Projection, domain=domain):
-        ledger_id = Identifier(identifier=True)
+        ledger_id: str = auto(identifier=True)
 
     class LedgerViewProjector(
         Projector,
@@ -82,7 +82,7 @@ def _build_domain(
     class LedgerFlow(
         ProcessManager, domain=domain, stream_categories=["ledger"], **options
     ):
-        ledger_id = Identifier()
+        ledger_id: str | None = None
 
         @handle(LedgerOpened, start=True, correlate="ledger_id")
         def on_opened(self, event: LedgerOpened) -> None:

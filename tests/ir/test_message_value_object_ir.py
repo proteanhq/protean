@@ -14,8 +14,7 @@ import pytest
 from protean import Aggregate, Command, Event, Projection, Query, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.domain import Domain
-from protean.fields import Custom, Dict, Float, Identifier, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schema
@@ -23,64 +22,65 @@ from protean.ir.generators.protobuf import generate_proto_schema
 from protean.ir.generators.schema import _build_flat_elements, generate_element_schema
 from protean.ir.generators.schema_writer import write_schemas
 from protean.utils import fqn
+from tests.ir.support.type_namespace import field_namespace
 
 
 class Addr(ValueObject):
-    city = String(max_length=50, required=True)
+    city: str = field(max_length=50)
 
 
 class Shared(ValueObject):
-    zone = String(max_length=10)
+    zone: str | None = field(max_length=10, default=None)
 
 
 class Pinned(ValueObject, part_of="Other"):
-    code = String(max_length=10)
+    code: str | None = field(max_length=10, default=None)
 
 
 class Acct(Aggregate):
-    acct_id = Identifier(identifier=True)
-    name = String()
+    acct_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class Other(Aggregate):
-    other_id = Identifier(identifier=True)
-    shared = ValueObjectField(Shared)
+    other_id: str = auto(identifier=True)
+    shared: Shared | None = None
 
 
 class Moved(Event, part_of=Acct):
-    acct_id = Identifier()
-    addr = ValueObjectField(Addr)
-    home = ValueObjectField(Addr, required=True)
-    shared = ValueObjectField(Shared)
-    pinned = ValueObjectField(Pinned)
-    note = String()
-    addrs = List(content_type=ValueObjectField(Addr))
+    acct_id: str | None = None
+    addr: Addr | None = None
+    home: Addr
+    shared: Shared | None = None
+    pinned: Pinned | None = None
+    note: str | None = None
+    addrs: list[Addr] = field(default_factory=list)
 
 
 class Relocated(Event, part_of=Acct):
-    acct_id = Identifier()
-    addr: ValueObjectField(Addr)
+    acct_id: str | None = None
+    addr: Addr | None = None
     home: Addr
 
 
 class Move(Command, part_of=Acct):
-    acct_id = Identifier()
-    addr = ValueObjectField(Addr)
-    home = ValueObjectField(Addr, required=True)
+    acct_id: str | None = None
+    addr: Addr | None = None
+    home: Addr
 
 
 class Relocate(Command, part_of=Acct):
-    acct_id = Identifier()
-    addr: ValueObjectField(Addr)
+    acct_id: str | None = None
+    addr: Addr | None = None
     home: Addr
 
 
 class AcctView(Projection):
-    acct_id = Identifier(identifier=True)
+    acct_id: str = auto(identifier=True)
 
 
 class FindByAddr(Query, part_of=AcctView):
-    addr = ValueObjectField(Addr)
+    addr: Addr | None = None
 
 
 @pytest.fixture
@@ -148,7 +148,6 @@ class TestIRField:
         _, index = flat
         assert _fields(index, Moved)["note"] == {
             "kind": "standard",
-            "max_length": 255,
             "nullable": True,
             "type": "String",
         }
@@ -177,8 +176,8 @@ class TestIRField:
 
 
 class WithMetadata(Event, part_of=Acct):
-    acct_id = Identifier()
-    marked = Custom(Addr, deprecated={"since": "0.18"})
+    acct_id: str | None = None
+    marked: Addr | None = field(deprecated={"since": "0.18"}, default=None)
     preset: Addr | None = Addr(city="Pune")
 
 
@@ -228,35 +227,35 @@ class TestCluster:
 
 
 class Tagged(ValueObject):
-    tags = List(content_type=String)
+    tags: list[str] = field(default_factory=list)
 
 
 class Left(Aggregate):
-    left_id = Identifier(identifier=True)
+    left_id: str = auto(identifier=True)
 
 
 class Right(Aggregate):
-    right_id = Identifier(identifier=True)
+    right_id: str = auto(identifier=True)
 
 
 class LeftMoved(Event, part_of=Left):
-    left_id = Identifier()
-    tagged = ValueObjectField(Tagged)
+    left_id: str | None = None
+    tagged: Tagged | None = None
 
 
 class TagRight(Command, part_of=Right):
-    right_id = Identifier()
-    tagged = ValueObjectField(Tagged)
+    right_id: str | None = None
+    tagged: Tagged | None = None
 
 
 class Tagging(Event):
     """Registered ``abstract`` by the test that reads it."""
 
-    tagged = ValueObjectField(Tagged)
+    tagged: Tagged | None = None
 
 
 class LeftTagged(Tagging, part_of=Left):
-    left_id = Identifier()
+    left_id: str | None = None
 
 
 class TestClusterOrder:
@@ -339,23 +338,29 @@ class TestCompatibility:
     def _build(addr_fields, *, held_by_aggregate):
         domain = Domain(name="Book")
         try:
-            addr = type("Addr", (ValueObject,), {"__module__": "book", **addr_fields})
+            addr = type(
+                "Addr",
+                (ValueObject,),
+                {"__module__": "book", **field_namespace(addr_fields)},
+            )
             domain.register(addr)
-            acct_fields = {
-                "__module__": "book",
-                "acct_id": Identifier(identifier=True),
-            }
+            acct_fields = {"acct_id": (str, auto(identifier=True))}
             if held_by_aggregate:
-                acct_fields["addr"] = ValueObjectField(addr)
-            acct = type("Acct", (Aggregate,), acct_fields)
+                acct_fields["addr"] = (addr | None, None)
+            acct = type(
+                "Acct",
+                (Aggregate,),
+                {"__module__": "book", **field_namespace(acct_fields)},
+            )
             domain.register(acct)
             moved = type(
                 "Moved",
                 (Event,),
                 {
                     "__module__": "book",
-                    "acct_id": Identifier(),
-                    "addr": ValueObjectField(addr),
+                    **field_namespace(
+                        {"acct_id": (str | None, None), "addr": (addr | None, None)}
+                    ),
                 },
                 part_of=acct,
             )
@@ -366,9 +371,11 @@ class TestCompatibility:
             domain.close()
 
     def _value_object_changes(self, held_by_aggregate):
-        left = self._build({"city": String()}, held_by_aggregate=held_by_aggregate)
+        left = self._build(
+            {"city": (str | None, None)}, held_by_aggregate=held_by_aggregate
+        )
         right = self._build(
-            {"town": String(renamed_from="city")},
+            {"town": (str | None, field(renamed_from="city", default=None))},
             held_by_aggregate=held_by_aggregate,
         )
         report = classify_changes(diff_ir(left, right), left, right)
@@ -394,49 +401,49 @@ def _clusters_holding(ir, vo_cls):
 
 
 class Bin(ValueObject):
-    label = String()
+    label: str | None = None
 
 
 class Crate(ValueObject):
-    label = String()
+    label: str | None = None
 
 
 class SortBins(Command, part_of=Acct):
-    acct_id = Identifier()
-    bins = Dict(value_type=ValueObjectField(Bin))
+    acct_id: str | None = None
+    bins: dict[str, Bin] = field(default_factory=dict)
 
 
 class CratesPacked(Event, part_of=Acct):
-    acct_id = Identifier()
-    crates = Dict(value_type=ValueObjectField(Crate))
+    acct_id: str | None = None
+    crates: dict[str, Crate] = field(default_factory=dict)
 
 
 class Buyer(Aggregate):
-    buyer_id = Identifier(identifier=True)
+    buyer_id: str = auto(identifier=True)
 
 
 class Seller(Aggregate):
-    seller_id = Identifier(identifier=True)
+    seller_id: str = auto(identifier=True)
 
 
 class PackBuyerBins(Command, part_of=Buyer):
-    buyer_id = Identifier()
-    bins = Dict(value_type=ValueObjectField(Bin))
+    buyer_id: str | None = None
+    bins: dict[str, Bin] = field(default_factory=dict)
 
 
 class SellerBinned(Event, part_of=Seller):
-    seller_id = Identifier()
-    bin = ValueObjectField(Bin)
+    seller_id: str | None = None
+    bin: Bin | None = None
 
 
 class BuyerBinsPacked(Event, part_of=Buyer):
-    buyer_id = Identifier()
-    bins = Dict(value_type=ValueObjectField(Bin))
+    buyer_id: str | None = None
+    bins: dict[str, Bin] = field(default_factory=dict)
 
 
 class BinSeller(Command, part_of=Seller):
-    seller_id = Identifier()
-    bin = ValueObjectField(Bin)
+    seller_id: str | None = None
+    bin: Bin | None = None
 
 
 class TestMessageDictCluster:
@@ -478,11 +485,11 @@ class TestMessageDictCluster:
 
 
 class Geo(ValueObject):
-    lat = Float()
+    lat: float | None = None
 
 
 class Place(ValueObject):
-    geo = ValueObjectField(Geo)
+    geo: Geo | None = None
 
 
 class Spot(ValueObject):
@@ -490,21 +497,21 @@ class Spot(ValueObject):
 
 
 class Pin(ValueObject):
-    geo = ValueObjectField(Geo, required=True)
+    geo: Geo
 
 
 class Atlas(Aggregate):
-    atlas_id = Identifier(identifier=True)
-    place = ValueObjectField(Place)
-    spot = ValueObjectField(Spot)
-    pin = ValueObjectField(Pin)
+    atlas_id: str = auto(identifier=True)
+    place: Place | None = None
+    spot: Spot | None = None
+    pin: Pin | None = None
 
 
 class Mapped(Event, part_of=Acct):
-    acct_id = Identifier()
-    place = ValueObjectField(Place)
-    spot = ValueObjectField(Spot)
-    pin = ValueObjectField(Pin)
+    acct_id: str | None = None
+    place: Place | None = None
+    spot: Spot | None = None
+    pin: Pin | None = None
 
 
 class TestValueObjectField:
@@ -584,48 +591,48 @@ class TestValueObjectField:
 
 
 class Leaf(ValueObject):
-    name = String()
+    name: str | None = None
 
 
 class LeafPartOfPlain(ValueObject, part_of="Plain"):
-    name = String()
+    name: str | None = None
 
 
 class Branch(ValueObject):
-    leaf = ValueObjectField(Leaf)
+    leaf: Leaf | None = None
 
 
 class Grove(Aggregate):
-    grove_id = Identifier(identifier=True)
-    branch = ValueObjectField(Branch)
+    grove_id: str = auto(identifier=True)
+    branch: Branch | None = None
 
 
 class Orchard(Aggregate):
-    orchard_id = Identifier(identifier=True)
-    leaf = ValueObjectField(Leaf)
+    orchard_id: str = auto(identifier=True)
+    leaf: Leaf | None = None
 
 
 class BranchWithLeafPartOfPlain(ValueObject):
-    leaf = ValueObjectField(LeafPartOfPlain)
+    leaf: LeafPartOfPlain | None = None
 
 
 class GroveWithLeafPartOfPlain(Aggregate):
-    grove_id = Identifier(identifier=True)
-    branch = ValueObjectField(BranchWithLeafPartOfPlain)
+    grove_id: str = auto(identifier=True)
+    branch: BranchWithLeafPartOfPlain | None = None
 
 
 class OrchardWithLeafPartOfPlain(Aggregate):
-    orchard_id = Identifier(identifier=True)
-    leaf = ValueObjectField(LeafPartOfPlain)
+    orchard_id: str = auto(identifier=True)
+    leaf: LeafPartOfPlain | None = None
 
 
 class Plain(Aggregate):
-    plain_id = Identifier(identifier=True)
+    plain_id: str = auto(identifier=True)
 
 
 class PlainLeafed(Event, part_of=Plain):
-    plain_id = Identifier()
-    leaf = ValueObjectField(Leaf)
+    plain_id: str | None = None
+    leaf: Leaf | None = None
 
 
 class TestPlacementOrder:

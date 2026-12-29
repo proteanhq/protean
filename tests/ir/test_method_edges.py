@@ -10,7 +10,7 @@ import jsonschema
 import pytest
 
 from protean import Aggregate, Domain, Event, Projection, Projector, handle
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.ir import load_schema
 from protean.ir.analysis import BehavioralView
 from protean.ir.builder import IRBuilder
@@ -18,6 +18,7 @@ from protean.utils import fqn
 from tests.ir.support import journal_events as j
 from tests.ir.support import method_edges_domain as m
 from tests.ir.support import unraised_event_domain as journal
+from tests.ir.support.type_namespace import field_namespace
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -158,18 +159,18 @@ class TestRaises:
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def place(self):
         self.raise_(OrderPlaced(order_id=self.id))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderView(Projection):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class GhostProjector(Projector, projector_for=OrderView, aggregates=[Order]):
@@ -319,7 +320,12 @@ class TestFailOpen:
         Ghost = type(
             "GhostOrder",
             (Aggregate,),
-            {"name": String(max_length=20), "do_raise": _raise_method},
+            {
+                **field_namespace(
+                    {"name": (str | None, field(max_length=20, default=None))}
+                ),
+                "do_raise": _raise_method,
+            },
         )
         domain = Domain(name="GhostEdges", root_path=".")
         domain.register(m.Order)

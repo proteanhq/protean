@@ -2,14 +2,14 @@
 
 from protean import Projection
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Strict")
 
 
 class ProductCard(Projection, domain=domain):
-    product_id: str = Identifier(identifier=True)
-    category_id: str | None = String()
+    product_id: str = auto(identifier=True)
+    category_id: str | None = None
 
 
 qs = domain.view_for(ProductCard).query

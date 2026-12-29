@@ -2,7 +2,6 @@
 
 from protean.core.aggregate import BaseAggregate
 from protean.domain import Domain
-from protean.fields import String
 
 domain = Domain(__file__, "TestDomain")
 
@@ -10,7 +9,7 @@ domain = Domain(__file__, "TestDomain")
 # Test @domain.aggregate() with parentheses
 @domain.aggregate()
 class Order:
-    order_id = String(required=True)
+    order_id: str
 
 
 order = Order(order_id="123")  # type: ignore[call-arg]
@@ -23,7 +22,7 @@ reveal_type(
 # Test explicit inheritance + decorator — should not double-inject
 @domain.aggregate
 class Product(BaseAggregate):
-    sku = String(required=True)
+    sku: str
 
 
 product = Product()  # type: ignore[call-arg]

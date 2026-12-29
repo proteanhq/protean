@@ -11,34 +11,34 @@ from typing import ClassVar as CV
 
 from protean import Aggregate, Command, Projection, ValueObject
 from protean.domain import Domain
-from protean.fields import Identifier, Integer, String
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto
 
 domain = Domain(name="Strict")
 
 
 class Plain(ValueObject, domain=domain):
-    score: int = Integer(required=True)
+    score: int
 
 
 class Auditable(Aggregate, abstract=True, domain=domain):
-    changed_by: str | None = String()
+    changed_by: str | None = None
 
 
 class Thing(Aggregate, domain=domain):
-    name: str | None = String()
-    plain: Plain | None = ValueObjectField(Plain)
+    name: str | None = None
+    plain: Plain | None = None
 
 
 # An aggregate that extends an abstract aggregate takes the
 # fields of both by keyword.
 class Account(Auditable, domain=domain):
-    customer_id: str = String(required=True)
+    customer_id: str
 
 
 class Leaderboard(Projection, domain=domain):
-    account_id: str = Identifier(identifier=True)
-    points: int | None = Integer()
+    account_id: str = auto(identifier=True)
+    points: int | None = None
 
 
 # The value object factory takes the element class.
@@ -82,7 +82,7 @@ class Marker(ValueObject, domain=domain):
 
 
 class Score(Marker, domain=domain):
-    value: int = Integer(required=True)
+    value: int
 
 
 Score(value=1)
@@ -103,7 +103,7 @@ Rename(nam="new")  # E: call-arg
 
 # A hand-written ``__init__`` is kept.
 class Pair(ValueObject, domain=domain):
-    left: int = Integer(required=True)
+    left: int
 
     def __init__(self, left: int) -> None:
         super().__init__(left=left)
@@ -120,7 +120,7 @@ class Handmade(Aggregate, domain=domain):
 
 
 class HandmadeChild(Handmade, domain=domain):
-    right: int | None = Integer()
+    right: int | None = None
 
 
 HandmadeChild(left=1)
@@ -130,11 +130,11 @@ HandmadeChild(right=1)  # E: call-arg
 # A parent that subclasses its base with no domain gets an ``__init__``
 # from the dataclass transform, and a registered child adds its own fields.
 class Transformed(Aggregate):
-    left: int | None = Integer()
+    left: int | None = None
 
 
 class TransformedChild(Transformed, domain=domain):
-    right: int | None = Integer()
+    right: int | None = None
 
 
 TransformedChild(left=1, right=2)
@@ -143,11 +143,11 @@ TransformedChild(rght=2)  # E: call-arg
 
 # A class with two such parents takes the fields of both.
 class Other(Aggregate):
-    other: int | None = Integer()
+    other: int | None = None
 
 
 class Both(Transformed, Other, domain=domain):
-    own: int | None = Integer()
+    own: int | None = None
 
 
 Both(left=1, other=2, own=3)

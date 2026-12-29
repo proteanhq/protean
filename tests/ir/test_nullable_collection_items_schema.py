@@ -11,7 +11,7 @@ import pytest
 
 from protean import Aggregate, Event, ValueObject
 from protean.domain import Domain
-from protean.fields import List
+from protean.fields import field
 from protean.ir.generators.schema import (
     DECIMAL_PATTERN,
     generate_element_schema,
@@ -87,7 +87,7 @@ class Spare(Event, part_of=Vault):
 
 
 class Capped(Event, part_of=Vault):
-    tags: List(content_type=str | None, max_length=2, required=True)
+    tags: list[str | None] = field(max_length=2)
 
 
 class Counted(Event, part_of=Vault):

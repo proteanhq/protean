@@ -13,8 +13,7 @@ import pytest
 from pydantic import BaseModel
 
 from protean import Aggregate, Domain, Entity, Event, ValueObject
-from protean.fields import HasMany, Reference, field
-from protean.fields.simple import Float, Integer
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from protean.ir.generators.schema import (
     _TYPE_MAP,
@@ -586,7 +585,7 @@ class TestStatusFieldSchema:
 
 
 class GaugeWithIntegerChoices(Aggregate):
-    size = Integer(choices=[10, 2, 4], required=True)
+    size: int = field(choices=[10, 2, 4])
 
 
 @pytest.mark.no_test_domain
@@ -618,7 +617,7 @@ class TestNumericChoicesSchema:
 
 
 class Gauge(Aggregate):
-    ratio = Float(choices=[1.0, 0.5], required=True)
+    ratio: float = field(choices=[1.0, 0.5])
 
 
 @pytest.mark.no_test_domain
@@ -922,12 +921,11 @@ class Tally(Aggregate):
     odd: str | None = "a"
     opt: str | None = None
     tags: list[str] = field(default_factory=list)
-    marks = HasMany("TallyMark")
+    marks: list[TallyMark] = field(default_factory=list)
 
 
 class TallyMark(Entity, part_of=Tally):
     label: str
-    tally = Reference(Tally)
 
 
 class TestNullBranch:

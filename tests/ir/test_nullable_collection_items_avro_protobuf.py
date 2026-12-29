@@ -2,6 +2,7 @@
 
 import io
 import json
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -10,7 +11,7 @@ from protean import Aggregate, Event, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
 from protean.domain import Domain
-from protean.fields import Dict, List
+from protean.fields import field
 from protean.ir.generators.avro import generate_avro_schemas
 from protean.ir.generators.protobuf import generate_proto_schema, generate_proto_schemas
 from protean.ir.generators.schema_writer import write_all_schemas, write_schemas
@@ -59,8 +60,8 @@ class Sealed(Event, part_of=Vault):
 
 
 class Loose(Event, part_of=Vault):
-    anything: List()
-    mapping: Dict()
+    anything: list[Any] = field(default_factory=list)
+    mapping: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class ListHeld(Event, part_of=Vault):

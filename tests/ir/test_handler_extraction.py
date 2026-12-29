@@ -10,7 +10,6 @@ from protean import (
     Repository,
     handle,
 )
-from protean.fields.simple import Float, Identifier
 from protean.ir.builder import IRBuilder
 
 from .elements import build_handler_test_domain, build_resilient_handler_test_domain
@@ -199,15 +198,15 @@ class TestHandlerResilienceOmittedWhenDefault:
 
 
 class OrderCreated(Event, part_of="Order"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate):
-    total = Float(default=0.0)
+    total: float = 0.0
 
 
 class SimpleFlow(ProcessManager, stream_categories=["order"]):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(OrderCreated, start=True, correlate="order_id")
     def on_created(self, event):
@@ -215,7 +214,7 @@ class SimpleFlow(ProcessManager, stream_categories=["order"]):
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderCommandHandlerWithTimeout(CommandHandler, part_of=Order, timeout=30):

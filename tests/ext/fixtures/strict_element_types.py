@@ -4,18 +4,18 @@ from protean import Aggregate, DomainService, Event, Projection
 from protean.core.aggregate import apply
 from protean.core.view import ReadView
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Strict")
 
 
 class OrderCreated(Event, part_of="Order", domain=domain):
-    order_id: str = Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate, event_sourced=True, domain=domain):
-    order_id: str = Identifier(identifier=True)
-    status: str | None = String()
+    order_id: str = auto(identifier=True)
+    status: str | None = None
 
     @classmethod
     def create(cls) -> "Order":
@@ -29,12 +29,12 @@ class Order(Aggregate, event_sourced=True, domain=domain):
 
 
 class ProductCard(Projection, domain=domain):
-    product_id: str = Identifier(identifier=True)
-    name: str | None = String()
+    product_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class Account(Aggregate, domain=domain):
-    account_id: str = Identifier(identifier=True)
+    account_id: str = auto(identifier=True)
 
 
 class TransferPoints(DomainService, part_of=[Account, Account], domain=domain):

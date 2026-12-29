@@ -11,19 +11,19 @@ from typing import Any
 
 from protean import Aggregate, Event, Repository
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.query import Q
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
-    status = String(max_length=20)
-    total = String(max_length=20)
-    stock = String(max_length=20)
+    order_id: str = auto(identifier=True)
+    status: str | None = field(max_length=20, default=None)
+    total: str | None = field(max_length=20, default=None)
+    stock: str | None = field(max_length=20, default=None)
 
     def ship(self) -> None:
         current = self.total

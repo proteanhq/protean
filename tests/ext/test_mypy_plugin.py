@@ -697,7 +697,8 @@ class TestClassFormInit:
 
     def test_subclass_of_abstract_base_declares_its_own_id(self) -> None:
         assert (
-            _errors_on("class_keywords_init.py", "id = Integer(identifier=True)") == []
+            _errors_on("class_keywords_init.py", "id: int = field(identifier=True)")
+            == []
         )
 
 
@@ -794,7 +795,7 @@ class TestDaemonRecheck:
         assert first.returncode == 0, first.stdout + first.stderr
         assert "Traceback" not in second.stdout + second.stderr
         assert second.stdout.splitlines()[0] == (
-            'shop.py:16: error: Unexpected keyword argument "nme" for "Order"; '
+            'shop.py:15: error: Unexpected keyword argument "nme" for "Order"; '
             'did you mean "name"?  [call-arg]'
         )
 

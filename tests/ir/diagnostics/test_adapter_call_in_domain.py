@@ -1,7 +1,7 @@
 import pytest
 
 from protean import Aggregate, Domain, ValueObject
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.analysis import SourceProvider
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
@@ -10,6 +10,7 @@ from tests.ir.diagnostics._helpers import (
     _build_adapter_call_domain,
 )
 from tests.ir.support import adapter_call_domain
+from tests.ir.support.type_namespace import field_namespace
 
 
 @pytest.fixture(autouse=True)
@@ -205,12 +206,22 @@ class TestAdapterCallInDomain:
         vo = type(
             "AdapterCallOrder",
             (ValueObject,),
-            {"__module__": module, "amount": String(max_length=5)},
+            {
+                "__module__": module,
+                **field_namespace(
+                    {"amount": (str | None, field(max_length=5, default=None))}
+                ),
+            },
         )
         agg = type(
             "AdapterCallOrder",
             (Aggregate,),
-            {"__module__": module, "name": String(max_length=5)},
+            {
+                "__module__": module,
+                **field_namespace(
+                    {"name": (str | None, field(max_length=5, default=None))}
+                ),
+            },
         )
         domain.register(vo)
         domain.register(agg)
@@ -227,7 +238,12 @@ class TestAdapterCallInDomain:
         broken = type(
             "BrokenAdapterVO",
             (ValueObject,),
-            {"__module__": "os.no_such_sub", "amount": String(max_length=5)},
+            {
+                "__module__": "os.no_such_sub",
+                **field_namespace(
+                    {"amount": (str | None, field(max_length=5, default=None))}
+                ),
+            },
         )
         domain.register(broken)
         domain.init(traverse=False)

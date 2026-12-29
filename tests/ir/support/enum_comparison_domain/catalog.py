@@ -18,7 +18,7 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.fields import Identifier, Integer, Status, String
+from protean.fields import Status, String, auto, field
 from protean.utils.globals import current_domain
 from tests.ir.support.enum_comparison_domain import config
 
@@ -63,7 +63,7 @@ class Access(IntFlag):
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
     status: OrderStatus
     previous_status: OrderStatus | None = None
     priority: Priority
@@ -71,8 +71,8 @@ class Order(Aggregate):
     size: Size
     access: Access
     shelf: Shelving.Shelf
-    note = String(max_length=50)
-    quantity = Integer()
+    note: str | None = field(max_length=50, default=None)
+    quantity: int | None = None
 
     @property
     def label(self) -> str:
@@ -262,7 +262,7 @@ class TextOrder(Aggregate):
 
 
 class ShipOrder(Command, part_of=Order):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

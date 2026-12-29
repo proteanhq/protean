@@ -17,6 +17,7 @@ import importlib
 import re
 from collections.abc import Callable
 from pathlib import Path
+from typing import Annotated
 
 import pytest
 from pydantic import ConfigDict
@@ -28,7 +29,7 @@ from protean._deprecation import (
     Deprecation,
 )
 from protean.cli.test import _check_test_dir, _replace_deprecated_marker_names
-from protean.fields import Identifier, List, String
+from protean.fields import auto, field
 from protean.integrations.pytest import adapter_conformance
 from protean.ir.builder import IRBuilder
 from protean.ir.config import _parse_config
@@ -264,7 +265,7 @@ class TestCheckArm:
 
 
 class Thing(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 def _runtime_arm_update_domain() -> Domain:
@@ -306,11 +307,11 @@ def _trigger_reloader_debug() -> None:
 
 
 class SequencedOrder(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class SequencedOrderPlaced(Event, part_of=SequencedOrder):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class SequencedOrderPM(
@@ -318,7 +319,7 @@ class SequencedOrderPM(
     stream_categories=["pm_sequential_by::order"],
     sequential_by=1,
 ):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
     @handle(SequencedOrderPlaced, start=True, correlate="order_id")
     def on_placed(self, event):
@@ -365,7 +366,7 @@ def _trigger_min_versions_before_removal() -> None:
 
 def _trigger_pydantic_validators_and_config() -> None:
     class LowerCased(Aggregate):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
         model_config = ConfigDict(str_to_lower=True)
 
@@ -411,9 +412,12 @@ class TestRuntimeArm:
             _RUNTIME_TRIGGERS[slug]()
 
 
+type Tag = Annotated[str, field(max_length=10)]
+
+
 class Order(Aggregate):
-    name = String(max_length=50)
-    tags = List(String(max_length=10))
+    name: str | None = field(max_length=50, default=None)
+    tags: list[Tag] = field(default_factory=list)
 
 
 class TestNoFalsePositives:
@@ -437,7 +441,7 @@ class OrderWithSuppressChecks(
     Aggregate,
     suppress_checks=("DEPRECATED_OPTION", "DEPRECATED_IMPORT"),
 ):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class TestRemovedDeprecationCodes:

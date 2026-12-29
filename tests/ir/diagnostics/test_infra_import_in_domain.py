@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from protean import Aggregate, Domain, ValueObject
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.analysis import SourceProvider
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
@@ -18,6 +18,7 @@ from tests.ir.support import (
     infra_guarded_domain,
     infra_import_domain,
 )
+from tests.ir.support.type_namespace import field_namespace
 
 
 @pytest.fixture(autouse=True)
@@ -40,7 +41,7 @@ def _close_domains_built_in_this_module():
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class TestInfraImportInDomain:
@@ -159,7 +160,12 @@ class TestInfraImportInDomain:
         broken = type(
             "BrokenModuleVO",
             (ValueObject,),
-            {"__module__": module_name, "amount": String(max_length=5)},
+            {
+                "__module__": module_name,
+                **field_namespace(
+                    {"amount": (str | None, field(max_length=5, default=None))}
+                ),
+            },
         )
         domain.register(broken)
         domain.register(infra_import_domain.Money)
@@ -215,12 +221,22 @@ class TestInfraImportInDomain:
         vo = type(
             "DupElement",
             (ValueObject,),
-            {"__module__": module, "amount": String(max_length=5)},
+            {
+                "__module__": module,
+                **field_namespace(
+                    {"amount": (str | None, field(max_length=5, default=None))}
+                ),
+            },
         )
         agg = type(
             "DupElement",
             (Aggregate,),
-            {"__module__": module, "name": String(max_length=5)},
+            {
+                "__module__": module,
+                **field_namespace(
+                    {"name": (str | None, field(max_length=5, default=None))}
+                ),
+            },
         )
         domain.register(vo)
         domain.register(agg)

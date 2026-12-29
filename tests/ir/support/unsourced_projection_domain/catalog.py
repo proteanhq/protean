@@ -8,34 +8,34 @@ element FQN. A projector method that constructs the projection gives a
 
 from protean import Aggregate, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Identifier, String, computed, field
+from protean.fields import auto, computed, field
 
 
 class Thing(Aggregate):
-    thing_id = Identifier(identifier=True)
-    name = String(max_length=50)
+    thing_id: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
 
 
 class ThingHappened(Event, part_of=Thing):
-    thing_id = Identifier(identifier=True)
-    name = String(max_length=50)
-    email = String(max_length=100)
-    status = String(max_length=20)
-    region = String(max_length=50)
+    thing_id: str = field(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    email: str | None = field(max_length=100, default=None)
+    status: str | None = field(max_length=20, default=None)
+    region: str | None = field(max_length=50, default=None)
 
 
 class OtherHappened(Event, part_of=Thing):
-    thing_id = Identifier(identifier=True)
-    email = String(max_length=100)
+    thing_id: str = field(identifier=True)
+    email: str | None = field(max_length=100, default=None)
 
 
 class PartialProjection(Projection):
-    key = Identifier(identifier=True)
-    name = String(max_length=50)
-    email = String(max_length=100)
-    status = String(max_length=20)
-    region = String(max_length=50)
-    city = String(max_length=50)
+    key: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    email: str | None = field(max_length=100, default=None)
+    status: str | None = field(max_length=20, default=None)
+    region: str | None = field(max_length=50, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class PartialProjector(Projector, projector_for=PartialProjection, aggregates=[Thing]):
@@ -54,11 +54,11 @@ class PartialProjector(Projector, projector_for=PartialProjection, aggregates=[T
 
 
 class FullProjection(Projection):
-    key = Identifier(identifier=True)
-    title = String(max_length=50)
-    body = String(max_length=200)
-    subtitle = String(max_length=50)
-    author = String(max_length=50)
+    key: str = auto(identifier=True)
+    title: str | None = field(max_length=50, default=None)
+    body: str | None = field(max_length=200, default=None)
+    subtitle: str | None = field(max_length=50, default=None)
+    author: str | None = field(max_length=50, default=None)
 
 
 class FullProjector(Projector, projector_for=FullProjection, aggregates=[Thing]):
@@ -82,8 +82,8 @@ def _build_guard_record(event: ThingHappened) -> "GuardProjection":
 
 
 class GuardProjection(Projection):
-    key = Identifier(identifier=True)
-    label = String(max_length=50)
+    key: str = auto(identifier=True)
+    label: str | None = field(max_length=50, default=None)
 
 
 class GuardProjector(Projector, projector_for=GuardProjection, aggregates=[Thing]):
@@ -96,9 +96,9 @@ class GuardProjector(Projector, projector_for=GuardProjection, aggregates=[Thing
 
 
 class DynamicProjection(Projection):
-    key = Identifier(identifier=True)
-    first = String(max_length=50)
-    second = String(max_length=50)
+    key: str = auto(identifier=True)
+    first: str | None = field(max_length=50, default=None)
+    second: str | None = field(max_length=50, default=None)
 
 
 class DynamicProjector(Projector, projector_for=DynamicProjection, aggregates=[Thing]):
@@ -113,8 +113,8 @@ class DynamicProjector(Projector, projector_for=DynamicProjection, aggregates=[T
 
 
 class IdentityOnlyProjection(Projection):
-    key = Identifier(identifier=True)
-    caption = String(max_length=50)
+    key: str = auto(identifier=True)
+    caption: str | None = field(max_length=50, default=None)
 
 
 class IdentityOnlyProjector(
@@ -129,10 +129,10 @@ class IdentityOnlyProjector(
 
 
 class MultiProjection(Projection):
-    key = Identifier(identifier=True)
-    alpha = String(max_length=50)
-    beta = String(max_length=50)
-    gamma = String(max_length=50)
+    key: str = auto(identifier=True)
+    alpha: str | None = field(max_length=50, default=None)
+    beta: str | None = field(max_length=50, default=None)
+    gamma: str | None = field(max_length=50, default=None)
 
 
 class MultiProjectorA(Projector, projector_for=MultiProjection, aggregates=[Thing]):
@@ -153,9 +153,9 @@ class MultiProjectorB(Projector, projector_for=MultiProjection, aggregates=[Thin
 
 
 class ExternalProjection(Projection, externally_populated=True):
-    key = Identifier(identifier=True)
-    tag = String(max_length=50)
-    note = String(max_length=50)
+    key: str = auto(identifier=True)
+    tag: str | None = field(max_length=50, default=None)
+    note: str | None = field(max_length=50, default=None)
 
 
 class ExternalProjector(
@@ -171,9 +171,9 @@ class ExternalProjector(
 
 
 class CompleteProjection(Projection):
-    key = Identifier(identifier=True)
-    headline = String(max_length=50)
-    summary = String(max_length=200)
+    key: str = auto(identifier=True)
+    headline: str | None = field(max_length=50, default=None)
+    summary: str | None = field(max_length=200, default=None)
 
 
 class CompleteProjector(
@@ -212,9 +212,9 @@ class ComputedProjector(
 
 
 class ReceiverProjection(Projection):
-    key = Identifier(identifier=True)
-    headline = String(max_length=50)
-    byline = String(max_length=50)
+    key: str = auto(identifier=True)
+    headline: str | None = field(max_length=50, default=None)
+    byline: str | None = field(max_length=50, default=None)
 
 
 class ReceiverProjector(
@@ -231,9 +231,9 @@ class ReceiverProjector(
 
 
 class DeleteProjection(Projection):
-    key = Identifier(identifier=True)
-    kept = String(max_length=50)
-    marker = String(max_length=50)
+    key: str = auto(identifier=True)
+    kept: str | None = field(max_length=50, default=None)
+    marker: str | None = field(max_length=50, default=None)
 
 
 class DeleteProjector(Projector, projector_for=DeleteProjection, aggregates=[Thing]):
@@ -248,9 +248,9 @@ class DeleteProjector(Projector, projector_for=DeleteProjection, aggregates=[Thi
 
 
 class BulkProjection(Projection):
-    key = Identifier(identifier=True)
-    first = String(max_length=50)
-    second = String(max_length=50)
+    key: str = auto(identifier=True)
+    first: str | None = field(max_length=50, default=None)
+    second: str | None = field(max_length=50, default=None)
 
 
 class BulkProjector(Projector, projector_for=BulkProjection, aggregates=[Thing]):
@@ -268,9 +268,9 @@ class BulkProjector(Projector, projector_for=BulkProjection, aggregates=[Thing])
 
 
 class NoSourceProjection(Projection):
-    key = Identifier(identifier=True)
-    label = String(max_length=50)
-    extra = String(max_length=50)
+    key: str = auto(identifier=True)
+    label: str | None = field(max_length=50, default=None)
+    extra: str | None = field(max_length=50, default=None)
 
 
 def _no_source_handler(self, event: ThingHappened) -> None:
@@ -293,9 +293,9 @@ NoSourceProjector = type(
 
 
 class HelperProjection(Projection):
-    key = Identifier(identifier=True)
-    headline = String(max_length=50)
-    byline = String(max_length=50)
+    key: str = auto(identifier=True)
+    headline: str | None = field(max_length=50, default=None)
+    byline: str | None = field(max_length=50, default=None)
 
 
 class HelperProjector(Projector, projector_for=HelperProjection, aggregates=[Thing]):
@@ -322,8 +322,8 @@ def _build_unrelated_record(event: ThingHappened) -> "UnrelatedProjection":
 
 
 class UnrelatedProjection(Projection):
-    key = Identifier(identifier=True)
-    label = String(max_length=50)
+    key: str = auto(identifier=True)
+    label: str | None = field(max_length=50, default=None)
 
 
 class UnrelatedProjector(
@@ -342,9 +342,9 @@ class UnrelatedProjector(
 
 
 class SelfHelperProjection(Projection):
-    key = Identifier(identifier=True)
-    headline = String(max_length=50)
-    byline = String(max_length=50)
+    key: str = auto(identifier=True)
+    headline: str | None = field(max_length=50, default=None)
+    byline: str | None = field(max_length=50, default=None)
 
 
 class SelfHelperProjector(
@@ -363,9 +363,9 @@ class SelfHelperProjector(
 
 
 class StaticHelperProjection(Projection):
-    key = Identifier(identifier=True)
-    tagline = String(max_length=50)
-    footer = String(max_length=50)
+    key: str = auto(identifier=True)
+    tagline: str | None = field(max_length=50, default=None)
+    footer: str | None = field(max_length=50, default=None)
 
 
 class StaticHelperProjector(
@@ -386,9 +386,9 @@ class StaticHelperProjector(
 
 
 class TemplateProjection(Projection):
-    key = Identifier(identifier=True)
-    first = String(max_length=50)
-    second = String(max_length=50)
+    key: str = auto(identifier=True)
+    first: str | None = field(max_length=50, default=None)
+    second: str | None = field(max_length=50, default=None)
 
 
 class TemplateProjector(

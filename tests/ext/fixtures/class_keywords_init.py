@@ -7,14 +7,14 @@ from collections.abc import Callable
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain(__file__, "TestDomain")
 
 
 class Order(Aggregate):
-    name: String()
-    qty = Integer()
+    name: str | None = None
+    qty: int | None = None
 
 
 order = Order(id="x", name="a", qty=1)
@@ -22,11 +22,11 @@ reveal_type(order.id)  # E: Revealed type is "builtins.str"
 
 
 class Base(Aggregate, abstract=True):
-    name = String()
+    name: str | None = None
 
 
 class Account(Base):
-    id = Integer(identifier=True)  # No [assignment]: the abstract base has no id
+    id: int = field(identifier=True)  # No [assignment]: the abstract base has no id
 
 
 account = Account(id=1, name="a")
@@ -45,7 +45,7 @@ def logged(func: Callable[..., None]) -> Callable[..., None]:
 
 
 class Cart(Aggregate):
-    name = String()
+    name: str | None = None
 
     @logged
     def __init__(self, size: int) -> None: ...
@@ -55,7 +55,7 @@ Cart(size=1)  # No [call-arg]: the decorated __init__ is the constructor
 
 
 class Note(Aggregate, auto_add_id_field=False):
-    code = String(identifier=True)
+    code: str = field(identifier=True, max_length=50)
 
 
 Note(id="x", code="a")  # E: Unexpected keyword argument "id" for "Note"
@@ -64,7 +64,7 @@ Note(id="x", code="a")  # E: Unexpected keyword argument "id" for "Note"
 # The class keywords also count on a class that carries a decorator.
 @domain.aggregate
 class Memo(Aggregate, auto_add_id_field=False):
-    text: String()
+    text: str | None = None
 
 
 memo = Memo(text="a")
@@ -74,7 +74,7 @@ Memo(id="x", text="a")  # E: Unexpected keyword argument "id" for "Memo"
 
 @domain.aggregate
 class Draft(Aggregate, abstract=True):
-    text = String()
+    text: str | None = None
 
 
 def read_id(draft: Draft) -> None:
@@ -84,7 +84,7 @@ def read_id(draft: Draft) -> None:
 # ``Receipt`` inherits a generated ``__init__``, so the plugin writes its own.
 @domain.aggregate
 class Receipt(Base, auto_add_id_field=False):
-    total = Integer()
+    total: int | None = None
 
 
 receipt = Receipt(name="a", total=1)

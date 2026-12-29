@@ -4,132 +4,172 @@ import pytest
 
 from protean import Aggregate, Domain, Entity, ValueObject
 from protean.fields import Auto, Identifier, Reference, auto, field
-from protean.fields.simple import String
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from tests.ir.diagnostics._helpers import (
     _circular_findings,
 )
 
+# Each key type names the one aggregate it identifies, so a field of the type is a
+# link to the cluster of that aggregate.
+type OrderKey = str
+type CustomerKey = str
+type AKey = str
+type BKey = str
+type CKey = str
+type DKey = str
+type HubKey = str
+type LeftSpokeKey = str
+type RightSpokeKey = str
+type WestKey = str
+type EastKey = str
+type BridgeKey = str
+type NorthKey = str
+type SouthKey = str
+type ChainOrderKey = str
+type ChainCustomerKey = str
+type RegionKey = str
+type SuppressedOrderKey = str
+type UnsuppressedCustomerKey = str
+
 
 class Order(Aggregate):
-    name = String(max_length=50)
-    customer = Reference("Customer")
+    id: OrderKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    customer_id: CustomerKey | None = None
 
 
 class Customer(Aggregate):
-    name = String(max_length=50)
-    latest_order = Reference("Order")
+    id: CustomerKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    latest_order_id: OrderKey | None = None
 
 
 class A(Aggregate):
-    name = String(max_length=50)
-    b = Reference("B")
+    id: AKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    b_id: BKey | None = None
 
 
 class B(Aggregate):
-    name = String(max_length=50)
-    c = Reference("C")
-    d = Reference("D")
+    id: BKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    c_id: CKey | None = None
+    d_id: DKey | None = None
 
 
 class C(Aggregate):
-    name = String(max_length=50)
-    a = Reference("A")
+    id: CKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    a_id: AKey | None = None
 
 
 class D(Aggregate):
-    name = String(max_length=50)
-    c = Reference("C")
+    id: DKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    c_id: CKey | None = None
 
 
 # ``Hub<->LeftSpoke`` and ``Hub<->RightSpoke`` put ``Hub`` on two cycles.
 class Hub(Aggregate):
-    name = String(max_length=50)
-    left = Reference("LeftSpoke")
-    right = Reference("RightSpoke")
+    id: HubKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    left_id: LeftSpokeKey | None = None
+    right_id: RightSpokeKey | None = None
 
 
 class LeftSpoke(Aggregate):
-    name = String(max_length=50)
-    hub = Reference("Hub")
+    id: LeftSpokeKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    hub_id: HubKey | None = None
 
 
 class RightSpoke(Aggregate):
-    name = String(max_length=50)
-    hub = Reference("Hub")
+    id: RightSpokeKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    hub_id: HubKey | None = None
 
 
 # ``West<->East`` and ``North<->South`` are two cycles, and ``Bridge`` joins
 # them in one direction only.
 class West(Aggregate):
-    name = String(max_length=50)
-    east = Reference("East")
+    id: WestKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    east_id: EastKey | None = None
 
 
 class East(Aggregate):
-    name = String(max_length=50)
-    west = Reference("West")
-    bridge = Reference("Bridge")
+    id: EastKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    west_id: WestKey | None = None
+    bridge_id: BridgeKey | None = None
 
 
 class Bridge(Aggregate):
-    name = String(max_length=50)
-    north = Reference("North")
+    id: BridgeKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    north_id: NorthKey | None = None
 
 
 class North(Aggregate):
-    name = String(max_length=50)
-    south = Reference("South")
+    id: NorthKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    south_id: SouthKey | None = None
 
 
 class South(Aggregate):
-    name = String(max_length=50)
-    north = Reference("North")
+    id: SouthKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    north_id: NorthKey | None = None
 
 
 # ``OrderInChain->CustomerInRegion->Region`` has no cycle.
 class OrderInChain(Aggregate):
-    name = String(max_length=50)
-    customer = Reference("CustomerInRegion")
+    id: ChainOrderKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    customer_id: ChainCustomerKey | None = None
 
 
 class CustomerInRegion(Aggregate):
-    name = String(max_length=50)
-    region = Reference("Region")
+    id: ChainCustomerKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    region_id: RegionKey | None = None
 
 
 class Region(Aggregate):
-    name = String(max_length=50)
+    id: RegionKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
 
 
 class CartItem(Entity, part_of="Cart"):
-    sku = String(max_length=50)
+    sku: str | None = field(max_length=50, default=None)
 
 
 class Cart(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class InvoiceLine(Entity, part_of="Invoice"):
-    sku = String(max_length=50)
+    sku: str | None = field(max_length=50, default=None)
     parent = Reference("Invoice")
 
 
 class Invoice(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OrderWithSuppressChecks(
     Aggregate, suppress_checks=["CIRCULAR_CLUSTER_DEPENDENCY"]
 ):
-    name = String(max_length=50)
-    customer = Reference("CustomerOfOrderWithSuppressChecks")
+    id: SuppressedOrderKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    customer_id: UnsuppressedCustomerKey | None = None
 
 
 class CustomerOfOrderWithSuppressChecks(Aggregate):
-    name = String(max_length=50)
-    latest_order = Reference("OrderWithSuppressChecks")
+    id: UnsuppressedCustomerKey = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    latest_order_id: SuppressedOrderKey | None = None
 
 
 class TestCircularClusterDependency:
@@ -161,16 +201,19 @@ class TestCircularClusterDependency:
             domain = Domain(name="ThreeCycle", root_path=".")
 
             class A(Aggregate, domain=domain):
-                name = String(max_length=50)
-                b = Reference("B")
+                id: AKey = auto(identifier=True)
+                name: str | None = field(max_length=50, default=None)
+                b_id: BKey | None = None
 
             class B(Aggregate, domain=domain):
-                name = String(max_length=50)
-                c = Reference("C")
+                id: BKey = auto(identifier=True)
+                name: str | None = field(max_length=50, default=None)
+                c_id: CKey | None = None
 
             class C(Aggregate, domain=domain):
-                name = String(max_length=50)
-                a = Reference("A")
+                id: CKey = auto(identifier=True)
+                name: str | None = field(max_length=50, default=None)
+                a_id: AKey | None = None
 
             domain.init(traverse=False)
             return IRBuilder(domain).build()
@@ -424,6 +467,16 @@ class ShipmentWithReference(Aggregate):
     order = Reference(OrderWithShipment)
 
 
+class OrderWithReference(Aggregate):
+    name: str | None = None
+    customer = Reference("CustomerWithReference")
+
+
+class CustomerWithReference(Aggregate):
+    name: str | None = None
+    latest_order = Reference("OrderWithReference")
+
+
 class ShipmentWithCarrier(Aggregate):
     shipment_id: ShipmentId = auto(identifier=True)
     carrier_id: CarrierId
@@ -641,11 +694,11 @@ class TestSharedIdentityTypes:
                 for d in _circular_findings(_build(first, second))
             ]
 
-        # ``Customer`` sorts before ``Order``, as ``OrderWithShipment`` does
+        # ``CustomerWithReference`` sorts before ``OrderWithReference``, as ``OrderWithShipment`` does
         # before ``Shipment``.
         shared = messages(OrderWithShipment, Shipment)
         assert len(shared) == 2
-        assert shared == messages(Customer, Order)
+        assert shared == messages(CustomerWithReference, OrderWithReference)
 
     def test_per_element_suppression_removes_only_that_cluster(self):
         assert _flagged(OrderWithShipment, ShipmentWithSuppressChecks) == [

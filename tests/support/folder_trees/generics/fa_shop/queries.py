@@ -1,21 +1,21 @@
 from typing import TypeVar
 
 from protean import Projection, Query
-from protean.fields import Identifier, Integer
+from protean.fields import auto
 
 T = TypeVar("T")
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class GetOrder(Query[OrderSummary], part_of="OrderSummary"):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class Paged(Query[T], abstract=True):
-    page = Integer()
+    page: int | None = None
 
 
 def paged_summaries() -> type:

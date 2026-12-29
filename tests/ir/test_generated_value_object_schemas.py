@@ -18,17 +18,7 @@ from jsonschema import Draft202012Validator, ValidationError, validate
 
 from protean import Aggregate, Command, Domain, Entity, Event, ValueObject
 from protean.core.value_object import value_object_from_entity
-from protean.fields import (
-    Dict,
-    HasMany,
-    HasOne,
-    Integer,
-    List,
-    String,
-    ValueObjectFromEntity,
-    computed,
-    field,
-)
+from protean.fields import Dict, List, ValueObjectFromEntity, computed, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
@@ -44,6 +34,7 @@ from protean.ir.generators.schema_writer import (
     write_all_schemas,
     write_schemas,
 )
+from tests.ir.support.type_namespace import field_namespace
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -52,15 +43,19 @@ ITEM_VO = "abc.ItemValueObject"
 
 # A registered class belongs to one domain at a time, so each test builds its own.
 def _entity(name: str, /, module: str = __name__, **attrs: Any) -> type:
-    return type(name, (Entity,), {"__module__": module, **attrs})
+    return type(name, (Entity,), {"__module__": module, **field_namespace(attrs)})
 
 
 def _item() -> type:
-    return _entity("Item", quantity=Integer())
+    return _entity("Item", quantity=(int | None, None))
 
 
 def _cart_item() -> type:
-    return _entity("Item", module="shop.carts", sku=String(max_length=20))
+    return _entity(
+        "Item",
+        module="shop.carts",
+        sku=(str | None, field(max_length=20, default=None)),
+    )
 
 
 def _money() -> type:
@@ -69,14 +64,18 @@ def _money() -> type:
         (ValueObject,),
         {
             "__module__": __name__,
-            "amount": Integer(),
-            "currency": String(max_length=3),
+            **field_namespace(
+                {
+                    "amount": (int | None, None),
+                    "currency": (str | None, field(max_length=3, default=None)),
+                }
+            ),
         },
     )
 
 
 def _aggregate(name: str, /, **attrs: Any) -> type:
-    return type(name, (Aggregate,), {"__module__": __name__, **attrs})
+    return type(name, (Aggregate,), {"__module__": __name__, **field_namespace(attrs)})
 
 
 def _domain(children: dict[str, Any], *elements: type) -> Domain:
@@ -94,7 +93,7 @@ def _domain(children: dict[str, Any], *elements: type) -> Domain:
 @pytest.fixture
 def shop() -> Domain:
     item = _item()
-    return _domain({"items": HasMany(item)}, item)
+    return _domain({"items": (list[item], field(default_factory=list))}, item)
 
 
 def _message(ir: dict[str, Any], name: str) -> dict[str, Any]:
@@ -201,7 +200,7 @@ class TestFieldEntry:
 
     def test_a_registered_value_object_carries_none(self):
         money = _money()
-        ir = _domain({"total": ValueObjectField(money)}, money).to_ir()
+        ir = _domain({"total": (money | None, None)}, money).to_ir()
         entry = _message(ir, "OrderFactEvent")["fields"]["total"]
         assert entry["target"].endswith(".Money")
         assert "fields" not in entry
@@ -210,21 +209,21 @@ class TestFieldEntry:
         copied = value_object_from_entity(_item())
 
         class AddItem(Command):
-            item = ValueObjectField(copied)
+            item: copied | None = None
 
-        ir = _domain({"name": String()}, copied, AddItem).to_ir()
+        ir = _domain({"name": (str | None, None)}, copied, AddItem).to_ir()
         entry = _message(ir, "AddItem")["fields"]["item"]
         assert entry["target"] == ITEM_VO
         assert "fields" not in entry
 
     def test_a_subclass_of_a_copy_is_registered_and_carries_none(self):
         class ItemData(value_object_from_entity(_item())):
-            note = String()
+            note: str | None = None
 
         class AddItem(Command):
-            item = ValueObjectField(ItemData)
+            item: ItemData | None = None
 
-        domain = _domain({"name": String()}, AddItem)
+        domain = _domain({"name": (str | None, None)}, AddItem)
         assert _registered(domain, "VALUE_OBJECT", "ItemData") is ItemData
         assert "fields" not in _message(domain.to_ir(), "AddItem")["fields"]["item"]
 
@@ -321,16 +320,20 @@ class TestGeneratedSchemas:
 
     def test_a_has_one_child(self, tmp_path):
         item = _item()
-        ir = _domain({"item": HasOne(item)}, item).to_ir()
+        ir = _domain({"item": (item | None, None)}, item).to_ir()
         _assert_lists(
             ir, "OrderFactEvent", {"ItemValueObject": {"id", "quantity"}}, tmp_path
         )
 
     def test_a_child_with_its_own_child(self, tmp_path):
-        discount = _entity("Discount", percent=Integer())
-        line = _entity("Line", quantity=Integer(), discounts=HasMany(discount))
+        discount = _entity("Discount", percent=(int | None, None))
+        line = _entity(
+            "Line",
+            quantity=(int | None, None),
+            discounts=(list[discount], field(default_factory=list)),
+        )
         domain = Domain(name="Shop")
-        order = _aggregate("Order", lines=HasMany(line))
+        order = _aggregate("Order", lines=(list[line], field(default_factory=list)))
         domain.register(order, fact_events=True)
         domain.register(line, part_of=order)
         domain.register(discount, part_of=line)
@@ -354,7 +357,7 @@ class TestGeneratedSchemas:
         add_item = type(
             "AddItem", (Command,), {"__module__": __name__, "item": make_field()}
         )
-        ir = _domain({"name": String()}, add_item).to_ir()
+        ir = _domain({"name": (str | None, None)}, add_item).to_ir()
         _assert_lists(ir, "AddItem", {"ItemValueObject": {"id", "quantity"}}, tmp_path)
 
     def test_a_command_field_that_holds_a_set(self, tmp_path):
@@ -364,7 +367,7 @@ class TestGeneratedSchemas:
             (Command,),
             {"__module__": __name__, "__annotations__": {"item": held}},
         )
-        ir = _domain({"name": String()}, add_item).to_ir()
+        ir = _domain({"name": (str | None, None)}, add_item).to_ir()
         assert _message(ir, "AddItem")["fields"]["item"]["kind"] == "value_object_set"
         _assert_lists(ir, "AddItem", {"ItemValueObject": {"id", "quantity"}}, tmp_path)
 
@@ -376,7 +379,7 @@ class TestGeneratedSchemas:
             (Command,),
             {"__module__": __name__, "__annotations__": {"item": ItemData}},
         )
-        ir = _domain({"name": String()}, add_item).to_ir()
+        ir = _domain({"name": (str | None, None)}, add_item).to_ir()
         validate(ir, load_schema())
         entry = _message(ir, "AddItem")["fields"]["item"]
         assert "fields" not in entry
@@ -389,7 +392,9 @@ class TestGeneratedSchemas:
         domain = Domain(name="Shop")
         pairs = [("Order", _item()), ("Cart", _cart_item())]
         for name, child in reversed(pairs) if reverse else pairs:
-            aggregate = _aggregate(name, items=HasMany(child))
+            aggregate = _aggregate(
+                name, items=(list[child], field(default_factory=list))
+            )
             domain.register(aggregate, fact_events=True)
             domain.register(child, part_of=aggregate)
         domain.init(traverse=False)
@@ -401,8 +406,10 @@ class TestGeneratedSchemas:
 
     def test_a_child_that_holds_a_registered_value_object(self, tmp_path):
         money = _money()
-        line = _entity("Line", price=ValueObjectField(money))
-        ir = _domain({"lines": HasMany(line)}, money, line).to_ir()
+        line = _entity("Line", price=(money | None, None))
+        ir = _domain(
+            {"lines": (list[line], field(default_factory=list))}, money, line
+        ).to_ir()
         texts = {
             fmt: _written(ir, tmp_path, fmt, "OrderFactEvent")
             for fmt in SUPPORTED_FORMATS
@@ -599,7 +606,7 @@ class TestNameClash:
             ordered = ValueObjectFromEntity(_item())
             carted = ValueObjectFromEntity(_cart_item())
 
-        ir = _domain({"name": String()}, MoveItem).to_ir()
+        ir = _domain({"name": (str | None, None)}, MoveItem).to_ir()
         with pytest.raises(ValueError, match="distinct names") as raised:
             write_schemas(ir, tmp_path, fmt)
         assert ITEM_VO in str(raised.value)
@@ -613,10 +620,10 @@ class TestNameClash:
             lite = value_object_from_entity(item, exclude={"quantity"}, **options)
             attrs = {
                 "full": ValueObjectFromEntity(item),
-                "lite": ValueObjectField(lite),
+                **field_namespace({"lite": (lite | None, None)}),
             }
             command = type("AddItem", (Command,), {"__module__": __name__, **attrs})
-            return _domain({"name": String()}, command).to_ir()
+            return _domain({"name": (str | None, None)}, command).to_ir()
 
         with pytest.raises(ValueError, match="with the `name` argument"):
             write_schemas(ir(), tmp_path, fmt)
@@ -632,7 +639,7 @@ class TestNameClash:
             ordered = ValueObjectFromEntity(_item())
             carted = ValueObjectFromEntity(_cart_item())
 
-        ir = _domain({"name": String()}, MoveItem).to_ir()
+        ir = _domain({"name": (str | None, None)}, MoveItem).to_ir()
         kept = tmp_path / "schemas" / "old.json"
         kept.parent.mkdir()
         kept.write_text("{}")
@@ -656,7 +663,7 @@ class TestNameClash:
             old = ValueObjectFromEntity(item)
             new = ValueObjectFromEntity(item)
 
-        ir = _domain({"name": String()}, SwapItem).to_ir()
+        ir = _domain({"name": (str | None, None)}, SwapItem).to_ir()
         _assert_lists(ir, "SwapItem", {"ItemValueObject": {"id", "quantity"}}, tmp_path)
 
     def test_a_registered_copy_shares_the_definition_of_an_unregistered_one(
@@ -666,10 +673,10 @@ class TestNameClash:
         registered = value_object_from_entity(item)
 
         class SwapItem(Command):
-            old = ValueObjectField(registered)
+            old: registered | None = None
             new = ValueObjectFromEntity(item)
 
-        ir = _domain({"name": String()}, registered, SwapItem).to_ir()
+        ir = _domain({"name": (str | None, None)}, registered, SwapItem).to_ir()
         fields = _message(ir, "SwapItem")["fields"]
         assert fields["old"]["target"] == fields["new"]["target"] == ITEM_VO
         assert "fields" not in fields["old"]
@@ -983,7 +990,7 @@ def _placed_ir(make_field: Any = ValueObjectFromEntity, /, **attrs: Any) -> dict
         (Event,),
         {"__module__": __name__, "item": make_field(_entity("Item", **attrs))},
     )
-    return _domain({"name": String()}, placed).to_ir()
+    return _domain({"name": (str | None, None)}, placed).to_ir()
 
 
 def _changes(older: dict[str, Any], newer: dict[str, Any]) -> tuple[Any, list, list]:
@@ -1007,16 +1014,16 @@ class TestCompatibility:
         ids=["single", "list", "dict"],
     )
     def test_a_required_field_added_to_the_entity_breaks_the_event(self, make_field):
-        older = _placed_ir(make_field, quantity=Integer())
-        newer = _placed_ir(make_field, quantity=Integer(), size=Integer(required=True))
+        older = _placed_ir(make_field, quantity=(int | None, None))
+        newer = _placed_ir(make_field, quantity=(int | None, None), size=int)
         report, breaking, _ = _changes(older, newer)
         assert breaking == [("required_field_added", "item.size")]
         assert report.breaking_changes[0].element_fqn == f"{__name__}.OrderPlaced"
         assert report.avro_verdict == "FORWARD"
 
     def test_an_optional_field_added_to_the_entity_is_safe(self):
-        older = _placed_ir(quantity=Integer())
-        newer = _placed_ir(quantity=Integer(), size=Integer())
+        older = _placed_ir(quantity=(int | None, None))
+        newer = _placed_ir(quantity=(int | None, None), size=(int | None, None))
         report, breaking, safe = _changes(older, newer)
         assert breaking == []
         assert [change_type for change_type, _ in safe] == ["optional_field_added"]
@@ -1024,18 +1031,18 @@ class TestCompatibility:
         assert report.avro_verdict == "FULL"
 
     def test_a_field_removed_from_the_entity_breaks_the_event(self):
-        older = _placed_ir(quantity=Integer(), size=Integer())
-        _, breaking, _ = _changes(older, _placed_ir(quantity=Integer()))
+        older = _placed_ir(quantity=(int | None, None), size=(int | None, None))
+        _, breaking, _ = _changes(older, _placed_ir(quantity=(int | None, None)))
         assert breaking == [("field_removed", "item.size")]
 
     def test_a_changed_type_breaks_the_event(self):
-        older = _placed_ir(quantity=Integer())
-        _, breaking, _ = _changes(older, _placed_ir(quantity=String()))
+        older = _placed_ir(quantity=(int | None, None))
+        _, breaking, _ = _changes(older, _placed_ir(quantity=(str | None, None)))
         assert breaking == [("field_type_changed", "item.quantity")]
 
     def test_a_stricter_min_length_breaks_the_event(self):
-        older = _placed_ir(sku=String(required=True, min_length=2))
-        newer = _placed_ir(sku=String(required=True, min_length=3))
+        older = _placed_ir(sku=(str, field(min_length=2)))
+        newer = _placed_ir(sku=(str, field(min_length=3)))
         _, breaking, _ = _changes(older, newer)
         assert breaking == [("field_check_tightened", "item.sku")]
 
@@ -1049,7 +1056,7 @@ class TestCompatibility:
                     "item": ValueObjectFromEntity(_entity("Item", **attrs)),
                 },
             )
-            return _domain({"name": String()}, money, placed).to_ir()
+            return _domain({"name": (str | None, None)}, money, placed).to_ir()
 
         money = _money()
         older = ir(cost=ValueObjectField(money))
@@ -1061,8 +1068,10 @@ class TestCompatibility:
         assert report.avro_verdict == "FULL"
 
     def test_a_declared_rename_of_a_plain_field_is_a_removal(self):
-        older = _placed_ir(qty=Integer())
-        newer = _placed_ir(quantity=Integer(renamed_from="qty"))
+        older = _placed_ir(qty=(int | None, None))
+        newer = _placed_ir(
+            quantity=(int | None, field(renamed_from="qty", default=None))
+        )
         _, breaking, safe = _changes(older, newer)
         assert breaking == [("field_removed", "item.qty")]
         assert [change_type for change_type, _ in safe] == ["optional_field_added"]
@@ -1083,26 +1092,26 @@ class TestCompatibility:
         def ir(name: str, **attrs: Any) -> dict[str, Any]:
             attrs = {"address": make_field(_entity(name, **attrs))}
             holder = type("Ship", (base,), {"__module__": __name__, **attrs})
-            return _domain({"name": String()}, holder).to_ir()
+            return _domain({"name": (str | None, None)}, holder).to_ir()
 
-        older = ir("Home", street=String(), zip=String())
-        report, breaking, _ = _changes(older, ir("Office", street=String()))
+        older = ir("Home", street=(str | None, None), zip=(str | None, None))
+        report, breaking, _ = _changes(older, ir("Office", street=(str | None, None)))
         assert breaking == [*extra, ("field_removed", "address.zip")]
         assert {c.element_fqn for c in report.breaking_changes} == {f"{__name__}.Ship"}
 
     def test_a_grandchild_is_compared(self):
         def ir(**attrs: Any) -> dict[str, Any]:
             part = _entity("Part", **attrs)
-            item = _entity("Item", parts=HasMany(part))
+            item = _entity("Item", parts=(list[part], field(default_factory=list)))
             domain = Domain(name="Shop")
-            order = _aggregate("Order", items=HasMany(item))
+            order = _aggregate("Order", items=(list[item], field(default_factory=list)))
             domain.register(order, fact_events=True)
             domain.register(item, part_of=order)
             domain.register(part, part_of=item)
             domain.init(traverse=False)
             return domain.to_ir()
 
-        report, _, _ = _changes(ir(), ir(size=Integer(required=True)))
+        report, _, _ = _changes(ir(), ir(size=int))
         assert {
             (c.change_type, c.field_name)
             for c in report.breaking_changes
@@ -1110,7 +1119,7 @@ class TestCompatibility:
         } == {("required_field_added", "items.parts.size")}
 
     def test_an_unchanged_entity_gives_no_change(self):
-        ir = _placed_ir(quantity=Integer())
+        ir = _placed_ir(quantity=(int | None, None))
         _, breaking, safe = _changes(ir, copy.deepcopy(ir))
         assert (breaking, safe) == ([], [])
 
@@ -1136,7 +1145,7 @@ class TestCompatibility:
 
     @pytest.mark.parametrize("fields", [None, "x", []])
     def test_malformed_fields_do_not_stop_the_comparison(self, fields):
-        older = _placed_ir(quantity=Integer())
+        older = _placed_ir(quantity=(int | None, None))
         newer = copy.deepcopy(older)
         _message(newer, "OrderPlaced")["fields"]["item"]["fields"] = fields
         _, breaking, _ = _changes(older, newer)

@@ -1,8 +1,9 @@
 """Fixture: the typed-annotation field form under mypy --strict.
 
-Every element kind that is constructed by keyword is declared with
-``name: <type> = Field(...)``. Construction by keyword type-checks and each
-field keeps its concrete type. Lines marked ``# R:`` carry the expected
+Every element kind that is constructed by keyword declares each field as
+``name: <type>``. Construction by keyword type-checks and each field keeps its
+concrete type. The field functions called at module level keep the type of
+their call. Lines marked ``# R:`` carry the expected
 revealed type, and lines marked ``# E:`` the expected error code.
 """
 
@@ -10,63 +11,53 @@ from typing import Any
 
 from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
 from protean.domain import Domain
-from protean.fields import (
-    Float,
-    HasMany,
-    HasOne,
-    Identifier,
-    Integer,
-    List,
-    Reference,
-    String,
-)
+from protean.fields import HasOne, Reference, String, auto, field
 from protean.fields import ValueObject as ValueObjectField
 
 domain = Domain(name="Strict")
 
 
 class Money(ValueObject, domain=domain):
-    amount: float = Float(required=True)
-    currency: str | None = String(max_length=3)
+    amount: float
+    currency: str | None = field(max_length=3, default=None)
 
 
 class LineItem(Entity, part_of="Order", domain=domain):
-    sku: str = String(required=True)
-    quantity: int = Integer(default=1)
-    order: "Order | None" = Reference("Order")
+    sku: str
+    quantity: int = 1
 
 
 class Shipment(Entity, part_of="Order", domain=domain):
-    carrier: str | None = String()
+    carrier: str | None = None
 
 
 class Order(Aggregate, domain=domain):
-    customer: str = String(required=True, max_length=50)
-    note: str | None = String()
-    tags: list[str] = List(content_type=String)
-    total: Money = ValueObjectField(Money, required=True)
-    discount: Money | None = ValueObjectField(Money)
-    lines: list[LineItem] = HasMany(LineItem)
-    shipment: Shipment | None = HasOne(Shipment)
+    customer: str = field(max_length=50)
+    note: str | None = None
+    tags: list[str] = field(default_factory=list)
+    total: Money
+    discount: Money | None = None
+    lines: list[LineItem] = field(default_factory=list)
+    shipment: Shipment | None = None
 
 
 class PlaceOrder(Command, part_of=Order, domain=domain):
-    order_id: str = Identifier(required=True)
-    customer: str = String(required=True)
+    order_id: str
+    customer: str
 
 
 class OrderPlaced(Event, part_of=Order, domain=domain):
-    order_id: str = Identifier(required=True)
-    total: float | None = Float()
+    order_id: str
+    total: float | None = None
 
 
 class OrderSummary(Projection, domain=domain):
-    order_id: str = Identifier(identifier=True)
-    customer: str | None = String()
+    order_id: str = auto(identifier=True)
+    customer: str | None = None
 
 
 class GetOrderSummary(Query, part_of=OrderSummary, domain=domain):
-    order_id: str = Identifier(required=True)
+    order_id: str
 
 
 money = Money(amount=1.5, currency="USD")
@@ -129,7 +120,7 @@ reveal_type(defaulted_vo)  # R: Money | None
 
 # An aggregate may declare its own identity type.
 class Counter(Aggregate, domain=domain):
-    id: int = Integer(identifier=True)
+    id: int = field(identifier=True)
 
 
 reveal_type(Counter(id=1).id)  # R: int

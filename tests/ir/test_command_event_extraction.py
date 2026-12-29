@@ -2,7 +2,7 @@ import pytest
 
 from protean import Aggregate, Command, Domain, Event
 from protean.exceptions import IncorrectUsageError
-from protean.fields.simple import Identifier, String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 
 from .elements import build_command_event_test_domain
@@ -130,19 +130,19 @@ class TestFactEvent:
 
 
 class Order(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class OrderPlacedWithVersionOption(Event, part_of=Order, version=3):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class PlaceOrderWithVersionOption(Command, part_of=Order, version=2):
-    customer_name = String(max_length=100, required=True)
+    customer_name: str = field(max_length=100)
 
 
 class OrderPlacedWithDefaultVersion(Event, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 def _version_of(message: type, section: str) -> int:
@@ -178,11 +178,11 @@ class TestVersionOption:
         with pytest.raises(IncorrectUsageError, match="positive integer"):
 
             class OrderPlaced(Event, part_of=Order, version=0):
-                order_id = Identifier(required=True)
+                order_id: str
 
     def test_version_option_conflicts_with_class_version(self):
         with pytest.raises(IncorrectUsageError, match="both"):
 
             class OrderPlaced(Event, part_of=Order, version=2):
                 __version__ = 3
-                order_id = Identifier(required=True)
+                order_id: str

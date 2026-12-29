@@ -1155,6 +1155,8 @@ specific to `Custom`:
   check the value with `validators=[...]`.
 - The first argument is a project class whose only base is `Enum`, with no `__new__`
   method, and with literal values that are not all `str` or all `int`.
+- The first argument is `Literal[...]`. No field takes one. Write the type of its
+  values, such as `str`, and list the values in `field(choices=[...])`.
 - The first argument is not a name or a dotted name, such as `list[str]` or
   `int | None`. Write it as the annotation, with the options in `field(...)`.
 - The first argument is an entity. The annotation would make it a child entity stored

@@ -27,44 +27,35 @@ from protean import (
     read,
 )
 from protean.core.aggregate import apply
-from protean.fields import (
-    Dict,
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    List,
-    String,
-)
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 shop = Domain(name="Shop")
 
 
 class Money(ValueObject, domain=shop):
-    amount: float = Float(required=True)
-    currency: str = String(max_length=3, default="USD")
+    amount: float
+    currency: str = field(max_length=3, default="USD")
 
 
 class LineItem(Entity, part_of="Order", domain=shop):
-    sku: str = String(required=True)
-    quantity: int = Integer(required=True)
-    price: Money = ValueObjectField(Money, required=True)
+    sku: str
+    quantity: int
+    price: Money
 
 
 class OrderPlaced(Event, part_of="Order", domain=shop):
-    order_id: str = Identifier(required=True)
-    customer: str = String(required=True)
-    total: float = Float(required=True)
-    details: dict[str, Any] = Dict()
+    order_id: str
+    customer: str
+    total: float
+    details: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class Order(Aggregate, domain=shop):
-    customer: str = String(required=True, max_length=50)
-    status: str = String(default="DRAFT")
-    tags: list[str] = List(content_type=String)
-    discount: Money | None = ValueObjectField(Money)
-    items: list[LineItem] = HasMany(LineItem)
+    customer: str = field(max_length=50)
+    status: str = "DRAFT"
+    tags: list[str] = field(default_factory=list)
+    discount: Money | None = None
+    items: list[LineItem] = field(default_factory=list)
 
     def total(self) -> float:
         return sum(item.price.amount * item.quantity for item in self.items)
@@ -77,8 +68,8 @@ class Order(Aggregate, domain=shop):
 
 
 class PlaceOrder(Command, part_of=Order, domain=shop):
-    customer: str = String(required=True)
-    skus: list[str] = List(content_type=String)
+    customer: str
+    skus: list[str] = field(default_factory=list)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order, domain=shop):
@@ -86,7 +77,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order, domain=shop):
     def place_order(self, command: PlaceOrder) -> str:
         order = Order(customer=command.customer)
         for sku in command.skus:
-            order.add_items(LineItem(sku=sku, quantity=1, price=Money(amount=10.0)))
+            order.items.append(LineItem(sku=sku, quantity=1, price=Money(amount=10.0)))
         order.place()
         current_domain.repository_for(Order).add(order)
         return order.id
@@ -98,9 +89,9 @@ class OrderAudit(EventHandler, part_of=Order, domain=shop):
 
 
 class OrderSummary(Projection, domain=shop):
-    order_id: str = Identifier(identifier=True)
-    customer: str = String(required=True)
-    total: float | None = Float()
+    order_id: str = auto(identifier=True)
+    customer: str
+    total: float | None = None
 
 
 class OrderSummaryProjector(
@@ -115,7 +106,7 @@ class OrderSummaryProjector(
 
 
 class GetOrderSummary(Query, part_of=OrderSummary, domain=shop):
-    order_id: str = Identifier(required=True)
+    order_id: str
 
 
 class OrderSummaryQueries(QueryHandler, part_of=OrderSummary, domain=shop):
@@ -127,13 +118,13 @@ class OrderSummaryQueries(QueryHandler, part_of=OrderSummary, domain=shop):
 class WalletOpened(Event, part_of="Wallet", domain=shop):
     __version__ = 2
 
-    wallet_id: str = Identifier(required=True)
-    owner: str = String(required=True)
+    wallet_id: str
+    owner: str
 
 
 class Wallet(Aggregate, event_sourced=True, domain=shop):
-    owner: str | None = String()
-    balance: float = Float(default=0.0)
+    owner: str | None = None
+    balance: float = 0.0
 
     @classmethod
     def open(cls, owner: str) -> "Wallet":

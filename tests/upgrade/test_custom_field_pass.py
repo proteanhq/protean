@@ -273,6 +273,28 @@ class TestConverterAndSerializer:
         assert present is None or present not in fix
         assert "does not show the class" not in fix
 
+    @pytest.mark.parametrize(
+        ("type_", "advice"),
+        [
+            (
+                'typing.Literal["a", 1]',
+                'no field takes the type `typing.Literal["a", 1]`. Write `at` by hand',
+            ),
+            (
+                "list[str]",
+                "`list[str]` is not the name of a class. Write `at: list[str]` by hand",
+            ),
+        ],
+    )
+    def test_a_type_that_is_no_class_name_says_what_to_write(
+        self, tmp_path, type_, advice
+    ):
+        """The class raises on a ``Literal`` annotation, so the advice names another type."""
+        result = _field(tmp_path, f"at = Custom({type_})")
+
+        assert result.has(f"at = Custom({type_})")
+        assert advice in result.reason("at")
+
     def test_a_class_that_the_source_does_not_resolve_is_a_custom_type(self, tmp_path):
         result = _field(tmp_path, "at = Custom(d.Nowhere)")
 

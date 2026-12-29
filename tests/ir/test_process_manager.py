@@ -4,7 +4,7 @@ import jsonschema
 import pytest
 
 from protean import Aggregate, Domain, Event, ProcessManager, handle
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
 
@@ -107,16 +107,16 @@ class TestProcessManagerExtraction:
 
 
 class Cart(Aggregate):
-    total = String()
+    total: str | None = None
 
 
 class CartOpened(Event, part_of=Cart):
-    cart_id = Identifier(required=True)
+    cart_id: str
 
 
 class CartProcessManager(ProcessManager, aggregates=[Cart]):
-    key = Identifier(identifier=True)
-    state = String(default="new")
+    key: str = auto(identifier=True)
+    state: str = "new"
 
     @handle(CartOpened, start=True, correlate={"key": "cart_id"})
     def on_opened(self, event: CartOpened) -> None: ...

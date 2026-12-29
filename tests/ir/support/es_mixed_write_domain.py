@@ -25,22 +25,22 @@ from protean import (
     handle,
 )
 from protean.core.aggregate import apply
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain as globals_current_domain
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id = Identifier()
-    name = String(max_length=50)
+    account_id: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
 
 class LedgerOpened(Event, part_of="Ledger"):
-    ledger_id = Identifier()
-    name = String(max_length=50)
+    ledger_id: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
 
 class Account(Aggregate, event_sourced=True):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     @apply
     def opened(self, event: AccountOpened) -> None:
@@ -50,7 +50,7 @@ class Account(Aggregate, event_sourced=True):
 class Ledger(Aggregate, event_sourced=True):
     """A second event-sourced aggregate."""
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     @apply
     def opened(self, event: LedgerOpened) -> None:
@@ -60,33 +60,33 @@ class Ledger(Aggregate, event_sourced=True):
 class Customer(Aggregate):
     """State-based."""
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class AccountSummary(Projection):
-    account_id = Identifier(identifier=True)
-    name = String(max_length=50)
+    account_id: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OpenAccount(Command, part_of=Account):
-    account_id = Identifier()
-    name = String(max_length=50)
+    account_id: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
 
 class Deposit(Command, part_of=Account):
-    account_id = Identifier()
+    account_id: str | None = None
 
 
 class Withdraw(Command, part_of=Account):
     """Has no command handler in any test domain."""
 
-    account_id = Identifier()
+    account_id: str | None = None
 
 
 class RenameCustomer(Command, part_of=Customer):
     """Belongs to the state-based Customer."""
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class NotRegistered:
@@ -213,7 +213,7 @@ class MixingProjector(Projector, projector_for=AccountSummary, aggregates=[Accou
 class MixingProcessManager(ProcessManager):
     """Positive: a process manager method that adds Account and Customer."""
 
-    account_id = Identifier()
+    account_id: str | None = None
 
     @handle(AccountOpened, start=True, correlate="account_id")
     def on_opened(self, event):

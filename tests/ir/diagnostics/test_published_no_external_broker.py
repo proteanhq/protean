@@ -1,15 +1,14 @@
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 
 
 class Order(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class OrderShipped(Event, part_of=Order, published=True):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class TestPublishedNoExternalBroker:

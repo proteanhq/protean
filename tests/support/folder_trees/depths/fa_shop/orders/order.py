@@ -1,7 +1,7 @@
 from protean import Aggregate
-from protean.fields import HasMany, String
+from protean.fields import field
 
 
 class Order(Aggregate):
-    name = String(required=True)
-    items = HasMany("Item")
+    name: str
+    items: list["Item"] = field(default_factory=list)  # noqa: F821

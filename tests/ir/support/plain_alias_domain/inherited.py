@@ -1,7 +1,7 @@
 """Elements for the tests of inherited fields."""
 
 from protean import Aggregate
-from protean.fields import String
+from protean.fields import field
 from tests.ir.support.plain_alias_domain.reported import LocalOrder
 
 # The inherited annotation names the alias of the module that declares the field.
@@ -18,7 +18,7 @@ class DefaultedOrder(LocalOrder):
 
 
 class ReplacedOrder(LocalOrder):
-    local_id = String(max_length=10)
+    local_id: str | None = field(max_length=10, default=None)
 
 
 class ReplacedOrderChild(ReplacedOrder):

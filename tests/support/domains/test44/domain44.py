@@ -8,7 +8,7 @@ registers the dataclass, so the check does not report it.
 from dataclasses import dataclass
 
 from protean import Domain, ValueObject
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="TEST44")
 
@@ -22,7 +22,7 @@ class MailEnvelope:
 
 
 class EmailAddress(ValueObject):
-    address = String(max_length=254)
+    address: str | None = field(max_length=254, default=None)
 
     def __post_init__(self) -> None:
         if "@" not in self.address:

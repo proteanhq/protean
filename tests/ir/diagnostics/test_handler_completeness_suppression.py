@@ -1,6 +1,5 @@
 from protean import Aggregate, Domain, Event, ProcessManager, handle
-from protean.fields import Identifier
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
     _codes_for,
@@ -8,15 +7,15 @@ from tests.ir.diagnostics._helpers import (
 
 
 class ControlOrder(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class ControlOrderPlaced(Event, part_of=ControlOrder):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class ControlSaga(ProcessManager, stream_categories=["order"]):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(ControlOrderPlaced, start=True, correlate="order_id")
     def on_placed(self, event):
@@ -24,11 +23,11 @@ class ControlSaga(ProcessManager, stream_categories=["order"]):
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderSaga(
@@ -36,7 +35,7 @@ class OrderSaga(
     stream_categories=["order"],
     suppress_checks=["PROCESS_MANAGER_UNCLOSED"],
 ):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_placed(self, event):

@@ -148,7 +148,6 @@ def dump_coupon(c: CouponCode) -> str:
 
 class OrderItem(Entity):
     sku: str
-    order_ref: str | None = None
 
 
 class Order(Aggregate):

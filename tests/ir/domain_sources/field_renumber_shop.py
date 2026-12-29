@@ -1,14 +1,13 @@
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier, Integer, String
 
 domain = Domain(name="Shop")
 
 
 class Order(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Placed(Event, part_of=Order, version=1):
-    aaa = String()
-    order_id = Identifier()
-    qty = Integer()
+    aaa: str | None = None
+    order_id: str | None = None
+    qty: int | None = None
