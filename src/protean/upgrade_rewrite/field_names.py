@@ -167,6 +167,11 @@ def quoted_expression(text: str) -> ast.expr | None:
         return None
 
 
+def quoted_text(text: str) -> str:
+    """Return the string literal that holds ``text``."""
+    return json.dumps(text, ensure_ascii=False)
+
+
 def quoted_annotations(tree: ast.AST) -> list[tuple[ast.Constant, ast.expr]]:
     """Return each quoted text in an annotation under ``tree``, with the expression it holds."""
     annotations = [

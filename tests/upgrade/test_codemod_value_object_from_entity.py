@@ -794,6 +794,111 @@ class TestMovedNames:
         printed = python("line_defaults.py", tmp_path / "project")
         assert json.loads(printed) == [12, []]
 
+    @pytest.mark.parametrize(
+        ("line", "written"),
+        [
+            pytest.param(
+                """state: 'dict[str, "kinds.Size"] | None' = None""",
+                'state: "dict[str, \\"Size\\"] | None" = None',
+                id="a-quoted-type-in-a-quoted-type",
+            ),
+            pytest.param(
+                "state: (str |\n        None) = None",
+                "state: (str |\n        None) = None",
+                id="an-annotation-over-two-lines",
+            ),
+            pytest.param(
+                "state: int = (kinds.LIMIT\n        + 1)",
+                "state: int = (LIMIT\n        + 1)",
+                id="a-default-over-two-lines",
+            ),
+            pytest.param(
+                "state: int = field(default_factory=lambda LIMIT=kinds.LIMIT, FIRST=FIRST: LIMIT + len(FIRST))",
+                "state: int = field(default_factory=lambda LIMIT=LIMIT, FIRST=FIRST: LIMIT + len(FIRST))",
+                id="a-lambda-default-of-the-same-name",
+            ),
+            pytest.param(
+                "state: list[str] = field(default_factory=lambda: [FIRST for FIRST in FIRST])",
+                "state: list[str] = field(default_factory=lambda: [FIRST for FIRST in FIRST])",
+                id="a-comprehension-over-the-same-name",
+            ),
+            pytest.param(
+                "state: list[str] = field(default_factory=lambda: [b for a in [FIRST] for b in a if (n := b)])",
+                "state: list[str] = field(default_factory=lambda: [b for a in [FIRST] for b in a if (n := b)])",
+                id="names-that-a-lambda-binds",
+            ),
+            pytest.param(
+                "state: Text = Text(1)", "state: str = str(1)", id="a-renamed-builtin"
+            ),
+            pytest.param(
+                "state: b.str = b.str(1)",
+                "state: str = str(1)",
+                id="a-builtin-through-its-module",
+            ),
+        ],
+    )
+    def test_a_copied_statement_keeps_its_meaning(self, tmp_path, line, written):
+        imports = (
+            "import builtins as b\nfrom builtins import str as Text\n"
+            "from typing import Any\n"
+        )
+        result = self._run(
+            tmp_path,
+            ("names", "from typing import Any\n", imports),
+            ("names", "version: str = pydantic.VERSION", line),
+            # No other field imports ``FIRST`` into the module of the command.
+            ("names", "default=FIRST, ", 'default="x", '),
+            ("names", "lambda: str(len(FIRST))", "lambda: 'm'"),
+        )
+
+        assert f"    {written}\n" in result.after["use.py"]
+        printed = python("line_defaults.py", tmp_path / "project")
+        assert json.loads(printed) == [12, []]
+
+    @pytest.mark.parametrize(
+        ("line", "written"),
+        [
+            pytest.param(
+                """state: 'Literal["new", "old"]' = "new\"""",
+                'state: "Literal[\\"new\\", \\"old\\"]" = "new"',
+                id="quotes-in-a-quoted-type",
+            ),
+            pytest.param(
+                """state: 'Literal["new", "old"]' = field(unique=True, max_length=3)""",
+                'state: "Literal[\\"new\\", \\"old\\"] | None" = field(max_length=3, default=None)',
+                id="quotes-in-a-quoted-type-made-optional",
+            ),
+            pytest.param(
+                "state: (kinds\n        .Size) = field(unique=True)",
+                "state: (Size) | None = None",
+                id="an-annotation-over-two-lines-made-optional",
+            ),
+        ],
+    )
+    def test_a_copied_annotation_stays_valid(self, tmp_path, line, written):
+        result = self._run(
+            tmp_path,
+            ("names", "import Any\n", "import Any, Literal\n"),
+            ("names", "version: str = pydantic.VERSION", line),
+        )
+
+        assert f"    {written}\n" in result.after["use.py"]
+
+    def test_a_renamed_builtin_that_the_module_rebinds_is_reported(self, tmp_path):
+        result = self._run(
+            tmp_path,
+            (
+                "names",
+                "from typing import Any\n",
+                "from builtins import bytes as Raw\nfrom typing import Any\n",
+            ),
+            ("names", "version: str = pydantic.VERSION", 'version: Raw = b"1"'),
+            ("use", "class AddLine", "bytes = None\n\n\nclass AddLine"),
+        )
+
+        reason = _left(result, self.SITE, "use.py")
+        assert "rebinds `bytes`, which a copied field needs as the builtin" in reason
+
     def test_a_relative_import_brings_a_name_from_a_package(self, tmp_path):
         result = self._run(
             tmp_path,

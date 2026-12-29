@@ -8,7 +8,11 @@ from pathlib import Path
 
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import ProjectClasses
-from protean.upgrade_rewrite.field_names import declared_name, quoted_expression
+from protean.upgrade_rewrite.field_names import (
+    declared_name,
+    quoted_expression,
+    quoted_text,
+)
 from protean.upgrade_rewrite.field_types import TypeNames, class_binds
 from protean.upgrade_rewrite.field_values import Binding
 from protean.upgrade_rewrite.imports import ImportChanges
@@ -19,6 +23,7 @@ from protean.upgrade_rewrite.source import Edit, SourceFile
 FIELD = "_protean_written_field"
 # The modules whose types ``TypeNames`` writes through an import of the module.
 _STANDARD = {"datetime", "decimal", "uuid"}
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
 
 class LeftUnchanged(Exception):
@@ -79,9 +84,9 @@ class NameMover:
     def outside(self, path: str, parts: list[str], origin: ModuleContext) -> str:
         """Return the spelling of ``parts`` whose first name stands for the outside ``path``."""
         full = [*path.split("."), *parts[1:]]
-        if full[0] == "builtins":
-            self.require_builtin(parts[0])
-            return ".".join(parts)
+        if full[0] == "builtins" and len(full) > 1:
+            self.require_builtin(full[1])
+            return ".".join(full[1:])
         if full[:2] == ["typing", "Any"]:
             return ".".join([self.types.any(), *full[2:]])
         if full[0] in _STANDARD and len(full) > 1:
@@ -308,18 +313,14 @@ class _Move:
     def text(self, text: str, *, quoted: bool = False) -> str:
         """Return ``text`` with each name in its new spelling."""
         source = SourceFile(self.origin.source.path, text, ast.parse(text))
-        own = _own_names(source.tree)
         edits = []
         for node in _names(source):
-            parts = dotted(node)
-            if parts[0] not in own:
-                new = self._spelling(parts, quoted=quoted)
-                edits.append(Edit(source.start(node), source.end(node), new))
+            new = self._spelling(dotted(node), quoted=quoted)
+            edits.append(Edit(source.start(node), source.end(node), new))
         for constant in _quoted_types(source.tree):
             inner = self.text(str(constant.value), quoted=True)
-            edits.append(
-                Edit(source.start(constant), source.end(constant), f'"{inner}"')
-            )
+            start, end = source.start(constant), source.end(constant)
+            edits.append(Edit(start, end, quoted_text(inner)))
         return source.apply(edits)
 
     def _spelling(self, parts: list[str], *, quoted: bool) -> str:
@@ -389,11 +390,12 @@ def _module_parts(path: Path) -> list[str]:
 
 
 def _names(source: SourceFile) -> list[ast.expr]:
-    """Return each name that a statement reads, as the longest dotted path that starts with it."""
+    """Return each name that a statement reads from the scope around it.
+
+    Each one is the longest dotted path that starts with the name.
+    """
     found = []
-    for node in ast.walk(source.tree):
-        if not isinstance(node, ast.Name) or not isinstance(node.ctx, ast.Load):
-            continue
+    for node in _outer_names(source.tree, frozenset()):
         path: ast.expr = node
         parent = source.parents.get(path)
         while isinstance(parent, ast.Attribute):
@@ -403,26 +405,58 @@ def _names(source: SourceFile) -> list[ast.expr]:
     return found
 
 
-def _own_names(tree: ast.Module) -> set[str]:
-    """Return the names that a lambda or a comprehension inside the statement binds."""
-    parameters = {node.arg for node in ast.walk(tree) if isinstance(node, ast.arg)}
-    targets = {
-        name.id
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.comprehension, ast.NamedExpr))
-        for name in ast.walk(node.target)
-        if isinstance(name, ast.Name)
+def _outer_names(node: ast.AST, bound: frozenset[str]) -> Iterator[ast.Name]:
+    """Yield each name read under ``node`` that no lambda or comprehension around it binds.
+
+    ``bound`` holds the names that the scopes around ``node`` bind.
+    """
+    if isinstance(node, ast.Name):
+        if isinstance(node.ctx, ast.Load) and node.id not in bound:
+            yield node
+        return
+    outside: list[ast.AST] = []
+    inside = list(ast.iter_child_nodes(node))
+    own: set[str] = set()
+    if isinstance(node, ast.Lambda):
+        # The defaults of a lambda run in the scope around it.
+        outside, inside = [node.args], [node.body]
+        own = {a.arg for a in ast.iter_child_nodes(node.args) if isinstance(a, ast.arg)}
+        own |= _stored(
+            n.target for n in ast.walk(node.body) if isinstance(n, ast.NamedExpr)
+        )
+    elif isinstance(node, _COMPREHENSIONS):
+        # The first iterable of a comprehension runs in the scope around it.
+        first = node.generators[0].iter
+        outside = [first]
+        inside = [
+            child
+            for part in (node, *node.generators)
+            for child in ast.iter_child_nodes(part)
+            if child is not first and not isinstance(child, ast.comprehension)
+        ]
+        own = _stored(each.target for each in node.generators)
+    for child in outside:
+        yield from _outer_names(child, bound)
+    for child in inside:
+        yield from _outer_names(child, bound | own)
+
+
+def _stored(targets: Iterable[ast.expr]) -> set[str]:
+    """Return the names that ``targets`` bind."""
+    return {
+        node.id
+        for target in targets
+        for node in ast.walk(target)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
     }
-    return parameters | targets
 
 
 def _quoted_types(tree: ast.Module) -> list[ast.Constant]:
-    """Return each quoted type in the annotation of the statement."""
+    """Return each quoted type in the annotation of the statement, or in a type that was quoted itself."""
     found: list[ast.Constant] = []
     waiting: list[ast.AST] = [
-        statement.annotation
+        statement.annotation if isinstance(statement, ast.AnnAssign) else statement
         for statement in tree.body
-        if isinstance(statement, ast.AnnAssign)
     ]
     while waiting:
         node = waiting.pop()
