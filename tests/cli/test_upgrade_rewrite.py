@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from protean import Aggregate
+from protean import Aggregate, Domain
 from protean.cli import app
 from protean.upgrade_rewrite import _check_compiles, scan
 from protean.upgrade_rewrite.class_form import _binds
@@ -724,6 +724,77 @@ class TestUnsafeRewrites:
 
         assert result.exit_code == 1
         assert "cannot tell whether Base is abstract" in result.stdout
+        assert path.read_bytes() == before
+
+    @staticmethod
+    def _run_test(path: Path, *args) -> None:
+        """Run the one test function of the module at ``path`` on a new domain."""
+        domain = Domain(name="Shop")
+        with domain.domain_context():
+            runpy.run_path(str(path))["test_orders"](domain, *args)
+
+    def test_abstract_option_of_a_call_moves_and_the_call_goes(self, tmp_path):
+        path = self._module(tmp_path, "abstract_call")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Base(Aggregate, abstract=True):" in text
+        assert "register(" not in text
+        self._run_test(path)
+
+    def test_false_abstract_option_of_a_call_keeps_the_call(self, tmp_path):
+        path = self._module(tmp_path, "abstract_false_call")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Order(Aggregate, abstract=False):" in text
+        assert text.endswith("    test_domain.register(Order)\n")
+        self._run_test(path)
+
+    def test_abstract_option_of_a_call_that_is_no_constant_is_left(self, tmp_path):
+        path = self._module(tmp_path, "abstract_flag_call")
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert "cannot tell whether Base is abstract" in result.stdout
+        assert path.read_bytes() == before
+
+    def test_registration_arguments_stay_in_the_call(self, tmp_path):
+        path = self._module(tmp_path, "registration_arguments")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert "a class statement has no keyword for `internal`" in result.stdout
+        assert "a class statement has no keyword for `auto_generated`" in result.stdout
+        text = path.read_text()
+        assert "class Order(Aggregate):" in text
+        assert "    test_domain.register(Order, internal=True)\n" in text
+        assert "class OrderPlaced(Event):" in text
+        assert (
+            "    test_domain.register(OrderPlaced, part_of=Order, auto_generated=True)\n"
+            in text
+        )
+        # An option with a class keyword moves as before.
+        assert "class OrderShipped(Event, part_of=Order):" in text
+        assert "    test_domain.register(OrderShipped)\n" in text
+        self._run_test(path)
+
+    def test_registration_argument_for_a_class_elsewhere_stays(self, tmp_path):
+        path = self._module(tmp_path, "registration_arguments_elsewhere")
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert "a class statement has no keyword for `internal`" in result.stdout
+        assert "Move these options to the class statement" not in result.stdout
         assert path.read_bytes() == before
 
     @pytest.mark.parametrize("name", ["bound_after", "rebound"])

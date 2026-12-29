@@ -1543,6 +1543,9 @@ it was:
   keeps, such as `shop.register(Order, abstract=flag)` outside every domain folder.
   The command also leaves the class when the same module holds a `register()` call
   on it with no options that the rewrite keeps.
+- A decorator or call that passes `internal` or `auto_generated`, such as
+  `test_domain.register(Order, internal=True)`. These are arguments of
+  `register()`, and a class statement has no keyword for them.
 - A `register()` call in a domain's folder on a class whose class statement the
   command cannot find under the project root.
 - A class in a module that binds the name of the added base, such as

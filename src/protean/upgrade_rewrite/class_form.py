@@ -25,6 +25,7 @@ from protean.upgrade_rewrite.forms import (
     left_late,
     left_other_module,
     left_registered_abstract,
+    left_registration,
     left_several,
     left_unpacked,
 )
@@ -380,6 +381,11 @@ class _Rewriter:
         if form.unpacked:
             self._leave(form, left_unpacked(form.class_name))
             return False
+        if form.registration_arguments:
+            self._leave(
+                form, left_registration(form.class_name, form.registration_arguments)
+            )
+            return False
         late = self._late_options(form)
         if late:
             self._leave(form, left_late(form.class_name, late))
@@ -417,6 +423,10 @@ class _Rewriter:
         """
         if form.unpacked:
             self._leave(form, left_unpacked(form.class_name))
+        elif form.registration_arguments:
+            self._leave(
+                form, left_registration(form.class_name, form.registration_arguments)
+            )
         elif form.class_name in self.module.assigned_classes:
             self._assigned(form)
         elif form.options or form.kind is not None:

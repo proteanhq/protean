@@ -45,6 +45,9 @@ EQUIVALENT_BASES = {"Repository": {"EventSourcedRepository"}}
 REGISTER = "register"
 REGISTER_DATABASE_MODEL = "register_database_model"
 
+# The arguments of a registration call that have no class keyword.
+_REGISTRATION_ARGUMENTS = ("internal", "auto_generated")
+
 
 class Placement(Enum):
     """Where a class gets its domain after the rewrite."""
@@ -88,6 +91,11 @@ class Form:
     def declares(self) -> bool:
         """Return whether the form gives the class its kind or its options."""
         return self.kind is not None or bool(self.options) or self.unpacked
+
+    @property
+    def registration_arguments(self) -> list[str]:
+        """Return the name of each option that a class statement refuses."""
+        return [k.arg for k in self.options if k.arg in _REGISTRATION_ARGUMENTS]
 
 
 @dataclass
@@ -304,6 +312,16 @@ def left_unpacked(name: str) -> str:
         "Left unchanged: the call passes an argument by position or unpacks its "
         "arguments with `*` or `**`. Write "
         f"each option as a keyword on the class statement of {name}."
+    )
+
+
+def left_registration(name: str, arguments: list[str]) -> str:
+    """Return why the command leaves a form that passes registration arguments."""
+    names = " and ".join(f"`{argument}`" for argument in arguments)
+    return (
+        f"Left unchanged: a class statement has no keyword for {names}. Keep "
+        f"{names} in a `register({name}, ...)` call, and write each other option "
+        f"on the class statement of {name}."
     )
 
 
