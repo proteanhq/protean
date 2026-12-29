@@ -1,6 +1,6 @@
 # Contents
 
-A complete listing of every page in the Protean documentation. Use your
+Links to most pages in the Protean documentation, grouped by topic. Use your
 browser's search (`Ctrl+F` / `Cmd+F`) to find any topic.
 
 ---

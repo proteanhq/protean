@@ -155,6 +155,6 @@ systems Protean is built for and the systems it does not suit.
 - [Migration guides](./guides/migration/index.md): The required changes
   and behaviour differences in each release.
 - [Glossary](./reference/glossary.md): The terms these pages use.
-- [Contents](./overview/contents.md): Every page, with a one-line description.
+- [Contents](./overview/contents.md): Most pages, with a one-line description.
 - [Community](./project/index.md): Where to ask questions, report a
   problem, or contribute.
