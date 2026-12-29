@@ -344,17 +344,64 @@ class Engine:
         else:
             logger.debug("engine.outbox_disabled")
 
-        self._dlq_maintenance: DLQMaintenanceTask | None = None
-        # This check stays outside the ``try``, so an invalid setting stops the
+        self._dlq_maintenance = self._build_dlq_maintenance()
+
+    def _build_dlq_maintenance(self) -> DLQMaintenanceTask | None:
+        """Return the DLQ maintenance task.
+
+        Returns ``None`` when the task is off or when it fails to build.
+
+        Raises:
+            ConfigurationError: ``[server.dlq]`` is invalid, or it is enabled, and the
+                domain is not initialized or no configured broker supports
+                dead-letter queues.
+        """
+        # Both checks stay outside the ``try``, so an invalid setting stops the
         # engine.
-        dlq_enabled = _dlq_maintenance_enabled(self.domain)
+        if not _dlq_maintenance_enabled(self.domain):
+            return None
+
+        self._require_dlq_capable_broker(self.domain.config["server"]["dlq"]["enabled"])
+
         try:
-            if dlq_enabled and self._has_dlq_capable_broker():
-                self._dlq_maintenance = DLQMaintenanceTask(self)
+            return DLQMaintenanceTask(self)
         # The import of the callback's module can raise any error. DLQ
         # maintenance is optional, so the engine starts without it.
         except Exception:
             logger.exception("engine.dlq_maintenance_init_skipped")
+            return None
+
+    def _require_dlq_capable_broker(self, enabled: Any) -> None:
+        """Raise ``ConfigurationError`` when no broker supports dead-letter queues.
+
+        When brokers are configured, the message shows an ``enabled`` value that is
+        not a boolean. When the domain is not initialized, the message asks for
+        ``domain.init()``.
+        """
+        # ``domain.init()`` rejects a config with no broker, so an empty registry
+        # means that it has not run.
+        if not self.domain.brokers:
+            raise ConfigurationError(
+                "[server.dlq] is enabled, but the domain has no brokers yet. "
+                "Call `domain.init()` before you create the engine."
+            )
+
+        if self._has_dlq_capable_broker():
+            return
+
+        broker_names = ", ".join(f"'{name}'" for name in self.domain.brokers)
+        message = (
+            "[server.dlq] is enabled, but no configured broker supports "
+            f"dead-letter queues. Configured brokers: {broker_names}. "
+            "Set 'enabled = false' under [server.dlq], or configure a broker "
+            "that supports dead-letter queues, such as 'inline' or 'redis'."
+        )
+        if not isinstance(enabled, bool):
+            message += (
+                f" The value of 'enabled' is {enabled!r}, which is not a boolean. "
+                "Any non-empty string counts as enabled."
+            )
+        raise ConfigurationError(message)
 
     def _has_dlq_capable_broker(self) -> bool:
         for broker in self.domain.brokers.values():

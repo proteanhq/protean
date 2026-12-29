@@ -344,8 +344,8 @@ retention_hours = 72          # Trim entries older than 3 days
 alert_threshold = 50          # Warn when a DLQ stream reaches 50 entries
 ```
 
-When `enabled = true` and a DLQ-capable broker is configured (the
-inline or Redis Streams broker), the Engine runs a background task that:
+When `enabled = true` and a DLQ-capable broker is configured (such as
+the inline or Redis Streams broker), the Engine runs a background task that:
 
 1. Trims entries older than `retention_hours` from every DLQ stream, on the
    broker that holds it. A subscriber's DLQ stream is on the broker its `broker=`
@@ -356,6 +356,8 @@ inline or Redis Streams broker), the Engine runs a background task that:
    reaches `alert_threshold`.
 
 The task skips a DLQ stream when its broker does not support dead letter queues.
+When no configured broker supports them, the Engine raises `ConfigurationError`
+at startup.
 
 ### Route alerts to your paging system
 
