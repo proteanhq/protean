@@ -9,7 +9,7 @@ the events it raises, at the same priority.
 import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.server.engine import Engine
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
@@ -19,20 +19,20 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class Gadget(Aggregate):
-    name: String(max_length=100, required=True)
+    name: str = field(max_length=100)
 
     def activate(self):
         self.raise_(GadgetActivated(gadget_id=self.id, name=self.name))
 
 
 class GadgetActivated(Event, part_of=Gadget):
-    gadget_id: String(required=True)
-    name: String(required=True)
+    gadget_id: str
+    name: str
 
 
 class CreateGadget(Command, part_of=Gadget):
-    gadget_id: Identifier(identifier=True)
-    name: String(required=True)
+    gadget_id: str = field(identifier=True)
+    name: str
 
 
 class GadgetCommandHandler(CommandHandler, part_of=Gadget):
@@ -44,8 +44,8 @@ class GadgetCommandHandler(CommandHandler, part_of=Gadget):
 
 
 class RegisterGadget(Command, part_of=Gadget):
-    gadget_id: Identifier(identifier=True)
-    name: String(required=True)
+    gadget_id: str = field(identifier=True)
+    name: str
 
 
 class GadgetRegistrationHandler(CommandHandler, part_of=Gadget):

@@ -3,19 +3,19 @@ import logging
 import pytest
 
 from protean import Aggregate, Event, EventHandler
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.server.engine import Engine
 from protean.utils.mixins import handle
 
 
 class Widget(Aggregate):
-    widget_id = Identifier(identifier=True)
-    name = String(required=True)
+    widget_id: str = auto(identifier=True)
+    name: str
 
 
 class WidgetCreated(Event, part_of=Widget):
-    widget_id = Identifier()
-    name = String()
+    widget_id: str | None = None
+    name: str | None = None
 
 
 class WidgetEventHandler(EventHandler, part_of=Widget):

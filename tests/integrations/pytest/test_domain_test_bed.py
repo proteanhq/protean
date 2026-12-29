@@ -9,7 +9,7 @@ import pytest
 from protean import Aggregate
 from protean.domain import Domain
 from protean.domain.context import _domain_ctx_stack
-from protean.fields import String
+from protean.fields import field
 from protean.integrations.pytest import DomainFixture
 from protean.integrations.pytest.testbed import _describe_broker, _display_uri
 from tests.shared import REDIS_URI
@@ -173,11 +173,11 @@ def _restore_ctx_stack(top):
 
 
 class _ItemA(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class _ItemB(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 def _memory_domain(name, aggregate_cls):

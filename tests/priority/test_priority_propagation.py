@@ -1,7 +1,7 @@
 import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 from protean.utils.processing import Priority, processing_priority
@@ -10,8 +10,8 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class Widget(Aggregate):
-    name: String(max_length=100, required=True)
-    quantity: Integer(default=0)
+    name: str = field(max_length=100)
+    quantity: int = 0
 
     def activate(self):
         self.raise_(WidgetActivated(widget_id=self.id, name=self.name))
@@ -25,32 +25,32 @@ class Widget(Aggregate):
 
 
 class WidgetActivated(Event, part_of=Widget):
-    widget_id: String(required=True)
-    name: String(required=True)
+    widget_id: str
+    name: str
 
 
 class WidgetUpdated(Event, part_of=Widget):
-    widget_id: String(required=True)
-    name: String(required=True)
-    quantity: Integer(required=True)
+    widget_id: str
+    name: str
+    quantity: int
 
 
 class WidgetDeactivated(Event, part_of=Widget):
-    widget_id: String(required=True)
-    name: String(required=True)
+    widget_id: str
+    name: str
 
 
 class CreateWidget(Command, part_of=Widget):
-    widget_id: Identifier(identifier=True)
-    name: String(required=True)
+    widget_id: str = field(identifier=True)
+    name: str
 
 
 class CreateWidgetTriple(Command, part_of=Widget):
     """A request to create a widget and raise three events for it."""
 
-    widget_id: Identifier(identifier=True)
-    name: String(required=True)
-    quantity: Integer(default=0)
+    widget_id: str = field(identifier=True)
+    name: str
+    quantity: int = 0
 
 
 class WidgetCommandHandler(CommandHandler, part_of=Widget):

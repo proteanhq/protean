@@ -5,19 +5,19 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, CommandHandler
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.logging import _get_slow_handler_threshold
 from protean.utils.mixins import handle
 
 
 class Item(Aggregate):
-    item_id = Identifier(identifier=True)
-    name = String()
+    item_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class CreateItem(Command, part_of=Item):
-    item_id = Identifier(identifier=True)
-    name = String()
+    item_id: str = field(identifier=True)
+    name: str | None = None
 
 
 class SlowHandler(CommandHandler, part_of=Item):

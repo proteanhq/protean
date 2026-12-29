@@ -6,11 +6,11 @@ the configuration because the provider can store it.
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import String
+from protean.fields import field
 
 
 class Tiny(Aggregate):
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
 
 
 def test_an_integer_identity_under_the_uuid_strategy_saves_on_memory():

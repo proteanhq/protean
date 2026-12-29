@@ -2,46 +2,46 @@ import pytest
 
 from protean import Aggregate, DatabaseModel, Projection
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String, Text
+from protean.fields import auto
 from protean.utils import fqn
 
 
 class Order(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class OrderModel(DatabaseModel, part_of=Order):
-    name = Text()
+    name: str | None = None
 
 
 class OrderCard(Projection, cache="default"):
-    order_id = Identifier(identifier=True)
-    status = String()
+    order_id: str = auto(identifier=True)
+    status: str | None = None
 
 
 class OrderCardModel(DatabaseModel, part_of=OrderCard):
-    status = Text()
+    status: str | None = None
 
 
 class OrderCardModelWithUnknownField(DatabaseModel, part_of=OrderCard):
-    nonexistent = Text()
+    nonexistent: str | None = None
 
 
 class OrderCardModelWithStringTarget(DatabaseModel, part_of="OrderCard"):
-    status = Text()
+    status: str | None = None
 
 
 class StoredOrderCard(Projection):
-    order_id = Identifier(identifier=True)
-    status = String()
+    order_id: str = auto(identifier=True)
+    status: str | None = None
 
 
 class StoredOrderCardModel(DatabaseModel, part_of=StoredOrderCard):
-    status = Text()
+    status: str | None = None
 
 
 class StoredOrderCardModelWithStringTarget(DatabaseModel, part_of="StoredOrderCard"):
-    status = Text()
+    status: str | None = None
 
 
 def expected_message(model_name: str) -> str:
@@ -94,13 +94,13 @@ class TestModelFiledBeforeTheProjectionTakesACache:
         self, test_domain
     ):
         class Card(Projection):
-            card_id = Identifier(identifier=True)
-            status = String()
+            card_id: str = auto(identifier=True)
+            status: str | None = None
 
-        class CardModel(DatabaseModel):
-            status = Text()
+        class CardModel(DatabaseModel, part_of=Card):
+            status: str | None = None
 
-        test_domain.register(CardModel, part_of=Card)
+        test_domain.register(CardModel)
         test_domain.register(Card, cache="default")
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -117,14 +117,14 @@ class TestModelFiledBeforeTheProjectionTakesACache:
         self, test_domain
     ):
         class Card(Projection):
-            card_id = Identifier(identifier=True)
-            status = String()
+            card_id: str = auto(identifier=True)
+            status: str | None = None
 
-        class CardModel(DatabaseModel):
-            status = Text()
+        class CardModel(DatabaseModel, part_of=Card):
+            status: str | None = None
 
         test_domain.register(Card)
-        test_domain.register(CardModel, part_of=Card)
+        test_domain.register(CardModel)
         test_domain.register(Card, cache="default")
 
         with pytest.raises(IncorrectUsageError) as exc:

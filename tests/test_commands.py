@@ -2,39 +2,39 @@ import pytest
 
 from protean import Aggregate, Command
 from protean.exceptions import IncorrectUsageError, NotSupportedError, ValidationError
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import fields
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
-    password_hash: String()
-    address: String()
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
+    address: str | None = None
 
 
 class UserRegistrationCommand(Command, part_of=User):
-    email: String(required=True, identifier=True, max_length=250)
-    username: String(required=True, max_length=50)
-    password: String(required=True, max_length=255)
-    age: Integer(default=21)
+    email: str = field(identifier=True, max_length=250)
+    username: str = field(max_length=50)
+    password: str = field(max_length=255)
+    age: int = 21
 
 
 class AbstractCommand(Command):
-    foo: String()
+    foo: str | None = None
 
 
 class AbstractCommand2(Command, abstract=True):
-    foo: String()
+    foo: str | None = None
 
 
 class ConcreteCommand2(AbstractCommand2, Command, part_of=User):
-    bar: String()
+    bar: str | None = None
 
 
 class ConcreteCommand3(AbstractCommand, Command, part_of=User):
-    bar: String()
+    bar: str | None = None
 
 
 class TestCommandInitialization:
@@ -154,7 +154,7 @@ class TestCommandProperties:
 
 class TestCommandInheritance:
     class ConcreteCommand(AbstractCommand):
-        bar: String()
+        bar: str | None = None
 
     def test_inheritance_of_parent_fields(self):
         assert all(

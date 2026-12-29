@@ -3,7 +3,6 @@ import asyncio
 import pytest
 
 from protean import Aggregate, Event, EventHandler, Subscriber
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription import TEST_MODE_MAX_TICK_PAUSE
 from protean.utils import fqn
@@ -11,14 +10,14 @@ from protean.utils.mixins import handle
 
 
 class User(Aggregate, event_sourced=True):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class Registered(Event, part_of=User):
-    id: Identifier()
-    email: String()
-    name: String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class UserEventHandler(EventHandler, part_of=User):

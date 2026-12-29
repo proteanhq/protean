@@ -30,7 +30,7 @@ from protean import (
     EventHandler,
     handle,
 )
-from protean.fields import Identifier
+from protean.fields import auto, field
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.utils.globals import current_domain
 from protean.utils.logging import bind_event_context
@@ -41,26 +41,26 @@ type Events = Callable[[str], list[dict[str, Any]]]
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
     def place(self) -> None:
         self.raise_(OrderPlaced(order_id=self.order_id))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class TagOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

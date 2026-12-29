@@ -5,20 +5,20 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from protean import Aggregate, Command, CommandHandler
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle
 
 
 class Order(Aggregate, fact_events=True):
-    order_id = Identifier(identifier=True)
-    customer_name = String(required=True)
+    order_id: str = auto(identifier=True)
+    customer_name: str
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
-    customer_name = String(required=True)
+    order_id: str = field(identifier=True)
+    customer_name: str
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

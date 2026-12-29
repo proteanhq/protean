@@ -13,15 +13,15 @@ from protean import (
     Query,
     QueryHandler,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle, read
 
 
 class Product(Aggregate):
-    product_id = Identifier(identifier=True)
-    name = String()
-    status = String(default="draft")
+    product_id: str = auto(identifier=True)
+    name: str | None = None
+    status: str = "draft"
 
     def publish(self) -> None:
         self.status = "published"
@@ -33,28 +33,28 @@ class Product(Aggregate):
 
 
 class ProductPublished(Event, part_of=Product):
-    product_id = Identifier()
-    name = String()
+    product_id: str | None = None
+    name: str | None = None
 
 
 class ProductArchived(Event, part_of=Product):
-    product_id = Identifier()
+    product_id: str | None = None
 
 
 class PublishProduct(Command, part_of=Product):
-    product_id = Identifier(identifier=True)
-    name = String()
+    product_id: str = field(identifier=True)
+    name: str | None = None
 
 
 class PublishAndArchive(Command, part_of=Product):
     """Publish a product and then archive it, which raises two events."""
 
-    product_id = Identifier(identifier=True)
-    name = String()
+    product_id: str = field(identifier=True)
+    name: str | None = None
 
 
 class FailingPublish(Command, part_of=Product):
-    product_id = Identifier(identifier=True)
+    product_id: str = field(identifier=True)
 
 
 class PublishProductHandler(CommandHandler, part_of=Product):
@@ -101,12 +101,12 @@ class ProductEventHandler(EventHandler, part_of=Product):
 
 
 class ProductSummary(Projection):
-    product_id = Identifier(identifier=True)
-    name = String()
+    product_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class GetProductById(Query, part_of=ProductSummary):
-    product_id = Identifier(required=True)
+    product_id: str
 
 
 class ProductQueryHandler(QueryHandler, part_of=ProductSummary):

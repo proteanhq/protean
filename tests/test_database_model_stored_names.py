@@ -18,27 +18,25 @@ from protean.infra.registry import databases
 
 
 class Customer(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Address(ValueObject):
-    city = String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Order(Aggregate):
-    shipping_address = ValueObjectField(Address)
-    items = HasMany("OrderItem", via="order_id")
-    invoice = HasOne("Invoice", via="order_id")
+    shipping_address: Address | None = None
+    items: list["OrderItem"] = field(default_factory=list)
+    invoice: "Invoice | None" = None
 
 
-class OrderItem(Entity):
-    sku = String(max_length=20)
-    order = Reference(Order)
+class OrderItem(Entity, part_of=Order):
+    sku: str | None = field(max_length=20, default=None)
 
 
-class Invoice(Entity):
-    number = String(max_length=20)
-    order = Reference(Order)
+class Invoice(Entity, part_of=Order):
+    number: str | None = field(max_length=20, default=None)
 
 
 class Street(ValueObject):
@@ -46,15 +44,15 @@ class Street(ValueObject):
 
 
 class Shop(Aggregate):
-    address = ValueObjectField(Street)
+    address: Street | None = None
 
 
 class Parcel(Aggregate):
     lines = HasMany("ParcelLine", via="parent_order_id")
 
 
-class ParcelLine(Entity):
-    sku = String(max_length=20)
+class ParcelLine(Entity, part_of=Parcel):
+    sku: str | None = field(max_length=20, default=None)
     order = Reference(Parcel, referenced_as="parent_order_id")
 
 
@@ -63,13 +61,13 @@ class Member(Aggregate):
 
 
 class Contact(Aggregate):
-    name = String(max_length=50)
-    email = String(max_length=100)
+    name: str | None = field(max_length=50, default=None)
+    email: str | None = field(max_length=100, default=None)
 
 
 class Account(Aggregate):
-    shipping_address = ValueObjectField(Address)
-    billing_city = String(max_length=50)
+    shipping_address: Address | None = None
+    billing_city: str | None = field(max_length=50, default=None)
 
 
 class Courier(Aggregate):
@@ -77,13 +75,13 @@ class Courier(Aggregate):
 
 
 class DropAddress(ValueObject):
-    city = String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
 
 
 def _register_order(domain: Domain) -> None:
     domain.register(Order)
-    domain.register(OrderItem, part_of=Order)
-    domain.register(Invoice, part_of=Order)
+    domain.register(OrderItem)
+    domain.register(Invoice)
 
 
 class TestTheDefaultMap:
@@ -125,6 +123,7 @@ class TestTheDefaultMap:
 
         _register_order(test_domain)
         test_domain.register(OrderItemModel)
+        test_domain.init(traverse=False)
 
         assert OrderItemModel.stored_names() == {
             "id": "id",
@@ -153,19 +152,22 @@ class TestTheDefaultMap:
         assert ShopModel.stored_names() == {"id": "id", "address__line": "strt"}
 
     def test_an_extra_link_stores_under_its_own_name(self, test_domain):
-        @test_domain.aggregate
         class Person(Aggregate):
             employees: list["Worker"] = field(default_factory=list, via="employer_id")
             lead: "Worker | None" = field(default=None, via="lead_id")
             backup: "Worker | None" = field(default=None, via="backup_id")
 
-        @test_domain.entity(part_of=Person)
-        class Worker(Entity):
+        test_domain.register(Person)
+
+        class Worker(Entity, part_of=Person):
             name: str
 
-        @test_domain.database_model(part_of=Worker)
-        class WorkerModel:
+        test_domain.register(Worker)
+
+        class WorkerModel(DatabaseModel, part_of=Worker):
             pass
+
+        test_domain.register(WorkerModel)
 
         test_domain.init(traverse=False)
 
@@ -182,7 +184,7 @@ class TestTheDefaultMap:
             pass
 
         test_domain.register(Parcel)
-        test_domain.register(ParcelLine, part_of=Parcel)
+        test_domain.register(ParcelLine)
         test_domain.register(ParcelLineModel)
 
         names = ParcelLineModel.stored_names()
@@ -437,6 +439,7 @@ class TestTheFieldRule:
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.register(OrderModel)
+            test_domain.init(traverse=False)
         message = str(exc.value)
         assert f"`{name}`" in message
         assert "`renamed`" in message
@@ -938,7 +941,7 @@ class TestALinkThatInitAdds:
             posts = association("Post", via="writer_uuid")
 
         class Post(Entity, part_of=Author):
-            title = String()
+            title: str | None = None
 
         PostModel = type(
             "PostModel",
@@ -1044,11 +1047,11 @@ class TestALinkThatInitAdds:
         self, fresh_domain, database_type, rename
     ):
         class Product(Aggregate):
-            sku = String(identifier=True)
-            parts = HasMany("Part")
+            sku: str = field(identifier=True, max_length=255)
+            parts: list["Part"] = field(via="product_sku", default_factory=list)
 
         class Part(Entity, part_of="Product"):
-            name = String()
+            name: str | None = None
 
         PartModel = type(
             "PartModel",
@@ -1183,10 +1186,10 @@ class TestALinkThatInitAdds:
         )
         Worker = model.meta_.part_of
 
-        class Crew(Entity):
+        class Crew(Entity, part_of=Worker.meta_.part_of):
             head: Worker | None = None
 
-        fresh_domain.register(Crew, part_of=Worker.meta_.part_of)
+        fresh_domain.register(Crew)
         fresh_domain.register(model)
         fresh_domain.init(traverse=False)
 
@@ -1272,7 +1275,7 @@ class TestALinkThatInitAdds:
             title: str
 
         class Author(Aggregate):
-            code = String(identifier=True)
+            code: str = field(identifier=True, max_length=255)
             posts: list[Post] = field(default_factory=list)
 
         PostModel = type(
@@ -1327,13 +1330,13 @@ class TestALinkThatInitAdds:
     @staticmethod
     def _entry_model(domain, database_type, **declared):
         class Ledger(Aggregate):
-            title = String()
+            title: str | None = None
 
-        class Entry(Entity):
+        class Entry(Entity, part_of=Ledger):
             ledger = Reference(Ledger, referenced_as="book_id")
 
         domain.register(Ledger)
-        domain.register(Entry, part_of=Ledger)
+        domain.register(Entry)
         return type(
             "EntryModel",
             (DatabaseModel,),
@@ -1389,7 +1392,7 @@ class TestALinkThatInitAdds:
         self, fresh_domain, database_type, rename, kind
     ):
         class Report(kind):
-            report_id = String(identifier=True)
+            report_id: str = field(identifier=True, max_length=255)
 
         model = type(
             "ReportModel",

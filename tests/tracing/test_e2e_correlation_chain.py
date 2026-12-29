@@ -11,7 +11,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from protean import Command, CommandHandler, EventHandler, Subscriber
-from protean.fields import Identifier
+from protean.fields import field
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.server import Engine
 from protean.utils.eventing import Message
@@ -427,8 +427,8 @@ class TestEventHandlerCausationChain:
 class ConfirmOrderByReference(Command, part_of="Order"):
     """Confirms an order under a message identity distinct from the order ID."""
 
-    confirmation_id = Identifier(identifier=True)
-    order_id = Identifier(required=True)
+    confirmation_id: str = field(identifier=True)
+    order_id: str
 
 
 class ConfirmOrderByReferenceHandler(CommandHandler, part_of=Order):

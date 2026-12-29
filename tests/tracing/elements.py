@@ -10,47 +10,47 @@ from protean import (
 from protean.core.aggregate import apply
 from protean.core.projector import on
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Float, Identifier, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer = String(required=True)
-    amount = Float(required=True)
+    order_id: str
+    customer: str
+    amount: float
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    tracking_number = String(required=True)
+    order_id: str
+    tracking_number: str
 
 
 class PlaceOrder(Command, part_of="Order"):
-    order_id = Identifier(identifier=True)
-    customer = String(required=True)
-    amount = Float(required=True)
+    order_id: str = field(identifier=True)
+    customer: str
+    amount: float
 
 
 class ConfirmOrder(Command, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class ShipOrder(Command, part_of="Order"):
-    order_id = Identifier(identifier=True)
-    tracking_number = String(required=True)
+    order_id: str = field(identifier=True)
+    tracking_number: str
 
 
 class Order(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
-    customer = String(required=True)
-    amount = Float(required=True)
-    status = String(default="PENDING")
-    tracking_number = String()
+    order_id: str = auto(identifier=True)
+    customer: str
+    amount: float
+    status: str = "PENDING"
+    tracking_number: str | None = None
 
     @classmethod
     def place(cls, order_id: str, customer: str, amount: float) -> "Order":
@@ -121,10 +121,10 @@ class OrderPlacedAutoConfirmHandler(EventHandler, part_of=Order):
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer = String()
-    amount = Float()
-    status = String(default="PENDING")
+    order_id: str = auto(identifier=True)
+    customer: str | None = None
+    amount: float | None = None
+    status: str = "PENDING"
 
 
 class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):

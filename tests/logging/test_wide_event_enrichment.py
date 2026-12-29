@@ -5,27 +5,27 @@ import pytest
 import structlog
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 from protean.utils.logging import bind_event_context, unbind_event_context
 from protean.utils.mixins import handle
 
 
 class Account(Aggregate):
-    account_id = Identifier(identifier=True)
-    name = String()
+    account_id: str = auto(identifier=True)
+    name: str | None = None
 
     def activate(self) -> None:
         self.raise_(AccountActivated(account_id=self.account_id))
 
 
 class AccountActivated(Event, part_of=Account):
-    account_id = Identifier()
+    account_id: str | None = None
 
 
 class CreateAccount(Command, part_of=Account):
-    account_id = Identifier(identifier=True)
-    name = String()
+    account_id: str = field(identifier=True)
+    name: str | None = None
 
 
 class BindContextHandler(CommandHandler, part_of=Account):

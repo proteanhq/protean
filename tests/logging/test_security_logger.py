@@ -11,14 +11,14 @@ from protean.exceptions import (
     TransactionError,
     ValidationError,
 )
-from protean.fields import Identifier, Integer
+from protean.fields import auto, field
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle
 
 
 class Balance(Aggregate):
-    account_id = Identifier(identifier=True)
-    amount = Integer(default=0)
+    account_id: str = auto(identifier=True)
+    amount: int = 0
 
     @invariant.post
     def balance_non_negative(self):
@@ -27,8 +27,8 @@ class Balance(Aggregate):
 
 
 class Wallet(Aggregate):
-    wallet_id = Identifier(identifier=True)
-    amount = Integer(default=0)
+    wallet_id: str = auto(identifier=True)
+    amount: int = 0
 
     @invariant.post
     def amount_non_negative(self):
@@ -42,8 +42,8 @@ class Wallet(Aggregate):
 
 
 class Spend(Command, part_of=Wallet):
-    wallet_id = Identifier(identifier=True)
-    amount = Integer()
+    wallet_id: str = field(identifier=True)
+    amount: int | None = None
 
 
 class SpendHandler(CommandHandler, part_of=Wallet):
@@ -54,8 +54,8 @@ class SpendHandler(CommandHandler, part_of=Wallet):
 
 
 class Debit(Command, part_of=Balance):
-    account_id = Identifier(identifier=True)
-    amount = Integer()
+    account_id: str = field(identifier=True)
+    amount: int | None = None
 
 
 class DebitHandler(CommandHandler, part_of=Balance):
@@ -70,8 +70,8 @@ class DebitHandler(CommandHandler, part_of=Balance):
 
 
 class DebitWithInternalRetry(Command, part_of=Balance):
-    account_id = Identifier(identifier=True)
-    amount = Integer()
+    account_id: str = field(identifier=True)
+    amount: int | None = None
 
 
 class DebitWithInternalRetryHandler(CommandHandler, part_of=Balance):
@@ -92,7 +92,7 @@ class DebitWithInternalRetryHandler(CommandHandler, part_of=Balance):
 
 
 class RaiseInvalidOperation(Command, part_of=Balance):
-    account_id = Identifier(identifier=True)
+    account_id: str = field(identifier=True)
 
 
 class RaiseInvalidOperationHandler(CommandHandler, part_of=Balance):
@@ -102,7 +102,7 @@ class RaiseInvalidOperationHandler(CommandHandler, part_of=Balance):
 
 
 class RaiseInvalidState(Command, part_of=Balance):
-    account_id = Identifier(identifier=True)
+    account_id: str = field(identifier=True)
 
 
 class RaiseInvalidStateHandler(CommandHandler, part_of=Balance):
@@ -112,18 +112,18 @@ class RaiseInvalidStateHandler(CommandHandler, part_of=Balance):
 
 
 class Account(Aggregate):
-    account_id = Identifier(identifier=True)
+    account_id: str = auto(identifier=True)
 
     def open(self) -> None:
         self.raise_(AccountOpened(account_id=self.account_id))
 
 
 class AccountOpened(Event, part_of=Account):
-    account_id = Identifier()
+    account_id: str | None = None
 
 
 class OpenAccount(Command, part_of=Account):
-    account_id = Identifier(identifier=True)
+    account_id: str = field(identifier=True)
 
 
 class OpenAccountHandler(CommandHandler, part_of=Account):

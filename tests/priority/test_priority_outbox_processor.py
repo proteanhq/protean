@@ -4,7 +4,7 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.domain import Domain
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.server.outbox_processor import OutboxProcessor
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import Outbox
@@ -20,16 +20,16 @@ class MockEngine:
 class DummyAggregate(Aggregate):
     """An aggregate that owns the outbox messages in these tests."""
 
-    name: String(max_length=50, required=True)
-    count: Integer(default=0)
+    name: str = field(max_length=50)
+    count: int = 0
 
 
 class DummyEvent(Event, part_of=DummyAggregate):
     """An event whose outbox rows the processor routes to a lane."""
 
-    aggregate_id: String(required=True)
-    name: String(required=True)
-    count: Integer(required=True)
+    aggregate_id: str
+    name: str
+    count: int
 
 
 def _make_metadata(msg_id, stream_category="customer"):

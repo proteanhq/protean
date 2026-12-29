@@ -1,7 +1,7 @@
 import json
 from uuid import UUID, uuid4
 
-from protean.fields import String
+from protean.fields import field
 
 from .elements import ExplicitIdentity, LineItem, Order, Person
 
@@ -65,7 +65,7 @@ class TestUUIDIdentityContract:
 
         @domain.aggregate
         class Widget:
-            name: String(max_length=50)
+            name: str | None = field(max_length=50, default=None)
 
         domain.init(traverse=False)
 

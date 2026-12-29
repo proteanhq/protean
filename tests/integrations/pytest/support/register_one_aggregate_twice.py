@@ -5,11 +5,10 @@ directory as a test file and runs it under the conformance plugin.
 """
 
 from protean import Aggregate, Domain
-from protean.fields import String
 
 
 class Ticket(Aggregate):
-    title = String()
+    title: str | None = None
 
 
 def _save_and_load(test_domain: Domain) -> None:

@@ -9,7 +9,6 @@ import pytest
 
 from protean import Aggregate, Event, EventHandler
 from protean.core.aggregate import apply
-from protean.fields import DateTime, Identifier, String
 from protean.server import Engine
 from protean.utils import Processing, fqn
 from protean.utils.mixins import handle
@@ -20,14 +19,14 @@ def dummy(*args):
 
 
 class Sent(Event, part_of="Email"):
-    id = Identifier()
-    email = String()
-    sent_at = DateTime()
+    id: str | None = None
+    email: str | None = None
+    sent_at: datetime | None = None
 
 
 class Email(Aggregate, event_sourced=True):
-    email = String()
-    sent_at = DateTime()
+    email: str | None = None
+    sent_at: datetime | None = None
 
     @apply
     def on_sent(self, event: Sent) -> None:

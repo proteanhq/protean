@@ -12,7 +12,7 @@ from protean.exceptions import (
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.integrations.fastapi import (
     DomainContextMiddleware,
     register_exception_handlers,
@@ -22,13 +22,13 @@ from protean.utils.mixins import handle
 
 
 class Widget(Aggregate):
-    widget_id = Identifier(identifier=True)
-    name = String(required=True)
+    widget_id: str = auto(identifier=True)
+    name: str
 
 
 class CreateWidget(Command, part_of=Widget):
-    widget_id = Identifier(identifier=True)
-    name = String(required=True)
+    widget_id: str = field(identifier=True)
+    name: str
 
 
 class WidgetCommandHandler(CommandHandler, part_of=Widget):

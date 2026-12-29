@@ -1,49 +1,48 @@
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import NotSupportedError, ValidationError
-from protean.fields import Date, DateTime, HasMany, Reference, String
+from protean.fields import field
 from protean.utils import _fully_qualified_name, _utcnow_func
 from protean.utils.reflection import declared_fields
 
 
 class PostWithoutComments(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Person(Aggregate):
-    email: String(unique=True)
+    email: str | None = field(max_length=255, unique=True, default=None)
 
 
 class TimeStampedWithoutId(Aggregate, auto_add_id_field=False):
-    created_at: DateTime(default=_utcnow_func)
-    updated_at: DateTime(default=_utcnow_func)
+    created_at: datetime = field(default_factory=_utcnow_func)
+    updated_at: datetime = field(default_factory=_utcnow_func)
 
 
 class User(Aggregate, abstract=True):
-    email: String(identifier=True)
-    name: String(max_length=55)
+    email: str = field(identifier=True, max_length=255)
+    name: str | None = field(max_length=55, default=None)
 
 
 class Post(Aggregate):
-    name: String(max_length=50)
-    created_on: Date(default=date.today)
+    name: str | None = field(max_length=50, default=None)
+    created_on: date = field(default_factory=date.today)
 
-    comments = HasMany("Comment")
+    comments: list["Comment"] = field(default_factory=list)
 
 
 class Comment(Entity, part_of=Post):
-    content: String(max_length=500)
-    post = Reference("Post")
+    content: str | None = field(max_length=500, default=None)
 
 
 class TestAggregateRegistration:
     def test_defining_aggregate_with_domain_decorator(self, test_domain):
         @test_domain.aggregate
         class Post(Aggregate):
-            name: String(max_length=50)
+            name: str | None = field(max_length=50, default=None)
 
         assert _fully_qualified_name(Post) in test_domain.registry.aggregates
 
@@ -81,16 +80,16 @@ class TestAggregateIdentity:
         with pytest.raises(NotSupportedError) as exc:
 
             class Person(Aggregate):
-                email: String(identifier=True)
-                username: String(identifier=True)
+                email: str = field(identifier=True, max_length=255)
+                username: str = field(identifier=True, max_length=255)
 
         assert "Only one identifier field is allowed" in exc.value.args[0]["_entity"][0]
 
     def test_that_abstract_aggregates_get_an_id_field_by_default(self, test_domain):
         @test_domain.aggregate(abstract=True)
         class TimeStamped:
-            created_at: DateTime(default=_utcnow_func)
-            updated_at: DateTime(default=_utcnow_func)
+            created_at: datetime = field(default_factory=_utcnow_func)
+            updated_at: datetime = field(default_factory=_utcnow_func)
 
         assert "id" in declared_fields(TimeStamped)
 
@@ -123,7 +122,7 @@ class TestAggregateAssociations:
         post = Post(name="The World")
         test_domain.repository_for(Post).add(post)
 
-        post.add_comments(Comment(content="This is a great post!"))
+        post.comments.append(Comment(content="This is a great post!"))
         test_domain.repository_for(Post).add(post)
 
         refreshed_post = test_domain.repository_for(Post).get(post.id)

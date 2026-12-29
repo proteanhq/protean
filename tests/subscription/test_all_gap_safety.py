@@ -25,18 +25,17 @@ import pytest
 
 from protean import Aggregate, Event, EventHandler
 from protean.core.aggregate import apply
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils import Processing, checkpoint_trace, fqn
 from protean.utils.mixins import handle
 
 
 class Pinged(Event, part_of="Thing"):
-    id = Identifier()
+    id: str | None = None
 
 
 class Thing(Aggregate, event_sourced=True):
-    name = String()
+    name: str | None = None
 
     @apply
     def on_pinged(self, event: Pinged) -> None:

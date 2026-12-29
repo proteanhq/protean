@@ -7,7 +7,7 @@ import pytest
 from protean import Aggregate, Event, UnitOfWork, apply
 from protean.domain import Domain
 from protean.exceptions import InvalidOperationError, ValidationError
-from protean.fields import Auto, Identifier, String, auto, field
+from protean.fields import Auto, String, auto, field
 from protean.fields.resolved import identity_value
 from protean.utils import _to_identity_form
 from protean.utils.reflection import id_field
@@ -31,7 +31,7 @@ class OldForm(Aggregate):
 
 
 class Ledger(Aggregate):
-    balance: String(max_length=10)
+    balance: str | None = field(max_length=10, default=None)
 
 
 class Book(Aggregate):
@@ -47,7 +47,7 @@ class TextBook(Aggregate):
 
 
 class Catalogue(Aggregate):
-    isbn = String(
+    isbn: str = auto(
         identifier=True, max_length=13, error_messages={"max_length": "Too long"}
     )
 
@@ -69,7 +69,7 @@ class Invoice(Aggregate):
 
 
 class Made(Event):
-    ref = Identifier()
+    ref: str | None = None
 
 
 class Stamp(Aggregate):
@@ -78,7 +78,7 @@ class Stamp(Aggregate):
     @classmethod
     def make(cls) -> "Stamp":
         stamp = cls._create_new()
-        stamp.raise_(Made(ref=stamp.ref))
+        stamp.raise_(Made(ref=str(stamp.ref)))
         return stamp
 
     @apply
@@ -87,16 +87,16 @@ class Stamp(Aggregate):
 
 
 class Minted(Event):
-    ref = Identifier()
+    ref: str | None = None
 
 
-class FactoryStamp(Aggregate):
+class FactoryStamp(Aggregate, event_sourced=True):
     ref: UUID = field(identifier=True, default_factory=uuid4)
 
     @classmethod
     def make(cls) -> "FactoryStamp":
         stamp = cls._create_new()
-        stamp.raise_(Minted(ref=stamp.ref))
+        stamp.raise_(Minted(ref=str(stamp.ref)))
         return stamp
 
     @apply
@@ -105,12 +105,16 @@ class FactoryStamp(Aggregate):
 
 
 class Opened(Event):
-    account_id = Identifier()
-    name = String()
+    account_id: str | None = None
+    name: str | None = None
 
 
-class Account(Aggregate):
-    name: String()
+class Closed(Event):
+    account_id: UUID | None = None
+
+
+class Account(Aggregate, event_sourced=True):
+    name: str | None = None
 
     @classmethod
     def open(cls, name: str) -> "Account":
@@ -198,7 +202,7 @@ class TestDecoratorRegisteredAggregateOnAUUIDDomain:
     def widget_cls(self, uuid_domain):
         @uuid_domain.aggregate
         class Widget:
-            name: String(max_length=50)
+            name: str | None = field(max_length=50, default=None)
 
         uuid_domain.init(traverse=False)
         return Widget
@@ -361,7 +365,7 @@ class TestCreateNewWithAUUIDFactoryOnAStringDomain:
     @pytest.fixture(autouse=True)
     def register(self):
         with _domain("string") as domain:
-            domain.register(FactoryStamp, event_sourced=True)
+            domain.register(FactoryStamp)
             domain.register(Minted, part_of=FactoryStamp)
             domain.init(traverse=False)
             yield
@@ -411,8 +415,9 @@ class TestIdentityValue:
 class TestEventSourcedAggregateOnAUUIDDomain:
     @pytest.fixture(autouse=True)
     def register(self, uuid_domain):
-        uuid_domain.register(Account, event_sourced=True)
+        uuid_domain.register(Account)
         uuid_domain.register(Opened, part_of=Account)
+        uuid_domain.register(Closed, part_of=Account)
         uuid_domain.init(traverse=False)
 
     @pytest.fixture
@@ -430,7 +435,7 @@ class TestEventSourcedAggregateOnAUUIDDomain:
     def test_an_event_payload_holds_the_uuid_text(self):
         account = Account._create_new()
 
-        event = Opened(account_id=account.id, name="Ann")
+        event = Closed(account_id=account.id)
 
         assert event.to_dict()["account_id"] == str(account.id)
 

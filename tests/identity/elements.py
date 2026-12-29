@@ -1,23 +1,23 @@
 from uuid import UUID
 
 from protean import Aggregate, Entity
-from protean.fields import HasMany, Integer, String, auto
+from protean.fields import auto, field
 
 
 class Person(Aggregate):
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50, required=True)
-    age: Integer(default=21)
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    age: int = 21
 
 
 class LineItem(Entity, part_of="Order"):
-    product: String(max_length=50, required=True)
-    quantity: Integer(default=1)
+    product: str = field(max_length=50)
+    quantity: int = 1
 
 
 class Order(Aggregate):
-    number: String(max_length=20)
-    items = HasMany(LineItem)
+    number: str | None = field(max_length=20, default=None)
+    items: list[LineItem] = field(default_factory=list)
 
 
 class ExplicitIdentity(Aggregate):
@@ -28,4 +28,4 @@ class ExplicitIdentity(Aggregate):
     """
 
     ref: UUID = auto(identifier=True)
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
