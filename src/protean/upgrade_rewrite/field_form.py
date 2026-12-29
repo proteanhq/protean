@@ -15,7 +15,11 @@ from typing import override
 
 from protean.upgrade_rewrite import findings as codes
 from protean.upgrade_rewrite.associations import Declaration, Links, read_of
-from protean.upgrade_rewrite.class_form import ModuleContext, _exported
+from protean.upgrade_rewrite.class_form import (
+    ModuleContext,
+    _exported,
+    class_form_imports,
+)
 from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses, is_false
 from protean.upgrade_rewrite.copied_fields import Copy, Translation
 from protean.upgrade_rewrite.custom_fields import (
@@ -233,7 +237,24 @@ class _Rewriter:
         """The value object classes that the pass adds to the module."""
         binding = self.bindings["field"]
         name = binding[0] if binding is not None else None
-        return written_classes(self.module, self.links, self._copied, name)
+        form = class_form_imports(self.module)
+        required = ImportChanges()
+        if self._needs_import("field"):
+            required.require("protean.fields", "field")
+        if ("ValueObject", None) in form.add.get("protean", []):
+            required.require("protean", "ValueObject")
+
+        def others() -> ImportChanges:
+            found = ImportChanges()
+            for changes in (form, self.module.added, self.changes):
+                found.extend(changes)
+            for function in self.needed:
+                found.require("protean.fields", function)
+            return found
+
+        return written_classes(
+            self.module, self.links, self._copied, name, required, others
+        )
 
     def run(self) -> tuple[list[Edit], list[OldForm], ImportChanges]:
         deleted = self.links.plain_deletions(self.module)
@@ -241,8 +262,12 @@ class _Rewriter:
             *self.links.calls(self.module),
             *entity_calls(self.module),
         ]
-        # The first site in the source that needs a written class sets its place.
-        for site in sorted(sites, key=lambda each: self.source.start(_call(each))):
+        # The other fields take their imports before a written class takes a name. The
+        # first site in the source that needs a written class sets its place.
+        for site in sorted(
+            sites,
+            key=lambda each: (self._projects(each), self.source.start(_call(each))),
+        ):
             if isinstance(site, ast.Call):
                 self._rewrite_call(site)
                 continue
@@ -270,6 +295,12 @@ class _Rewriter:
             key=lambda form: (_line(form), form.behaviour, form.finding.code)
         )
         return self.edits, self.forms, self.changes
+
+    def _projects(self, site: FieldCall | ast.Call) -> bool:
+        """Return whether ``site`` can need a written value object class."""
+        return isinstance(site, ast.Call) or bool(
+            entity_projections(self.module, site.call)
+        )
 
     def _rewrite_site(self, site: FieldCall) -> None:
         """Rewrite one call, or list it as left unchanged."""

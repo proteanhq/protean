@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import builtins
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 
@@ -52,7 +53,7 @@ class NameMover:
         # The spelling of ``field`` in ``target``, or ``None`` when another binding takes it.
         self.field_name = field_name
         self.changes = ImportChanges()
-        self.types = TypeNames(target, cls, self.changes)
+        self.types = TypeNames(target, cls, self.changes, self._bound_before)
         self.uses_field = False
         # What each name that the new class imports stands for.
         self._imported: dict[str, str] = {}
@@ -78,6 +79,7 @@ class NameMover:
             raise LeftUnchanged(
                 "another binding takes the name `field`, which the written class calls. Rename that binding, then run the command again."
             )
+        self.require_before(self.field_name)
         self.uses_field = True
         return self.field_name
 
@@ -127,7 +129,10 @@ class NameMover:
         for local, module in self.target.scope.modules.items():
             if module == path and self._usable(local) and not submodules:
                 return local
-        if self.target.scope.modules.get(path) != path:
+        bound = self.target.scope.modules.get(path) == path
+        if bound:
+            self.require_bound(path)
+        if not bound or not self._usable(path):
             self._claim(path, path)
         self.changes.plain.update(submodules or {path})
         return path
@@ -157,9 +162,14 @@ class NameMover:
             raise LeftUnchanged(
                 f"the written class has a field called `{name}`, which hides the `{name}` that a copied field needs. Write the class by hand."
             )
-        if not quoted and not self._bound_before(name):
+        if not quoted:
+            self.require_before(name)
+
+    def require_before(self, name: str) -> None:
+        """Raise when the module binds ``name`` after the place of the new class."""
+        if not self._bound_before(name):
             raise LeftUnchanged(
-                f"the module binds `{name}` after the place of the written class, and a copied field needs it. Move `{name}` up, then run the command again."
+                f"the module binds `{name}` after the place of the written class, which needs it. Move `{name}` up, then run the command again."
             )
 
     def _bound_before(self, name: str) -> bool:
@@ -188,6 +198,10 @@ class NameMover:
 
     def _claim(self, name: str, meaning: str) -> None:
         """Take ``name`` for ``meaning`` in the target module."""
+        if hasattr(builtins, name):
+            raise LeftUnchanged(
+                f"a copied field needs `{name}` from another module, and that import would hide Python's `{name}` in this one. Rename it, then run the command again."
+            )
         if not self._free(name) or self._imported.setdefault(name, meaning) != meaning:
             raise LeftUnchanged(
                 f"a copied field needs `{name}`, and this module or the written class binds `{name}` to something else. Rename that binding, then run the command again."
@@ -421,9 +435,7 @@ def _outer_names(node: ast.AST, bound: frozenset[str]) -> Iterator[ast.Name]:
         # The defaults of a lambda run in the scope around it.
         outside, inside = [node.args], [node.body]
         own = {a.arg for a in ast.iter_child_nodes(node.args) if isinstance(a, ast.arg)}
-        own |= _stored(
-            n.target for n in ast.walk(node.body) if isinstance(n, ast.NamedExpr)
-        )
+        own |= _stored(each.target for each in _walruses(node.body))
     elif isinstance(node, _COMPREHENSIONS):
         # The first iterable of a comprehension runs in the scope around it.
         first = node.generators[0].iter
@@ -439,6 +451,16 @@ def _outer_names(node: ast.AST, bound: frozenset[str]) -> Iterator[ast.Name]:
         yield from _outer_names(child, bound)
     for child in inside:
         yield from _outer_names(child, bound | own)
+
+
+def _walruses(node: ast.AST) -> Iterator[ast.NamedExpr]:
+    """Yield each ``:=`` under ``node`` that binds its name in the scope of ``node``."""
+    if isinstance(node, ast.NamedExpr):
+        yield node
+    # Only the defaults of a nested lambda run in this scope.
+    inside = [node.args] if isinstance(node, ast.Lambda) else ast.iter_child_nodes(node)
+    for child in inside:
+        yield from _walruses(child)
 
 
 def _stored(targets: Iterable[ast.expr]) -> set[str]:

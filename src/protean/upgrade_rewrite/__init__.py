@@ -16,7 +16,11 @@ from pathlib import Path
 from typing import Protocol
 
 from protean.upgrade_rewrite.child_methods import ChildMethodPass
-from protean.upgrade_rewrite.class_form import ClassFormPass, ModuleContext
+from protean.upgrade_rewrite.class_form import (
+    ClassFormPass,
+    ModuleContext,
+    unused_domain_imports,
+)
 from protean.upgrade_rewrite.computed_fields import ComputedFieldPass
 from protean.upgrade_rewrite.field_form import FieldFormPass
 from protean.upgrade_rewrite.findings import (
@@ -128,11 +132,16 @@ def _scan(project: Project) -> list[FileResult]:
         changes = ImportChanges()
         module = ModuleContext(parsed.source, project)
         # The class form reads the spans that the field form writes over.
-        outcomes = [rewrite_pass.run(module) for rewrite_pass in reversed(PASSES)]
+        outcomes = []
+        for rewrite_pass in reversed(PASSES):
+            outcomes.append(rewrite_pass.run(module))
+            module.added.extend(outcomes[-1][2])
         for pass_edits, forms, pass_changes in reversed(outcomes):
             edits.extend(pass_edits)
             result.forms.extend(forms)
             changes.extend(pass_changes)
+        # A name that one pass stops using can be read in the text of another.
+        changes.unused.update(unused_domain_imports(module, edits))
         # An import comes before a class that a pass inserts at the same place.
         edits = [*import_edits(parsed.source, changes), *edits]
         result.forms.extend(model_notes(module))

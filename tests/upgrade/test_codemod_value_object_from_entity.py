@@ -1253,6 +1253,7 @@ class TestMovedNames:
             'lambda: "".join(FIRST for FIRST in FIRST)',
             'lambda: "".join(each for each in FIRST for FIRST in each)',
             "lambda: (lambda FIRST: FIRST)(FIRST)",
+            'lambda: (FIRST, (lambda: (FIRST := "inner"))())[0]',
         ],
     )
     def test_a_constant_is_imported_when_a_lambda_binds_its_name_too(
@@ -1281,6 +1282,7 @@ class TestMovedNames:
             "lambda *FIRST, **LAST: str((FIRST, LAST))",
             "lambda: str([FIRST for FIRST in range(2) if FIRST])",
             "lambda: str((FIRST := 1) + FIRST)",
+            "lambda: str((lambda each=(FIRST := 1): each)() + FIRST)",
         ],
     )
     def test_a_name_that_only_the_lambda_binds_is_not_imported(self, tmp_path, factory):
@@ -1364,6 +1366,24 @@ class TestMovedNames:
                 "imports that file after the place of the written class",
             ),
             (
+                "use",
+                "required=True)\n",
+                "required=True)\n\n\nimport datetime as dt\n",
+                "needs an import that the command would add below it",
+            ),
+            (
+                "use",
+                "required=True)\n",
+                "required=True)\n\n\nfrom typing import Any\n",
+                "needs an import that the command would add below it",
+            ),
+            (
+                "use",
+                "required=True)\n",
+                "required=True)\n\n\nimport pydantic\n",
+                "the module binds `pydantic` after the place of the written class",
+            ),
+            (
                 "names",
                 'FIRST = "first"',
                 'FIRST, LAST = "first", "last"',
@@ -1411,6 +1431,55 @@ class TestMovedNames:
         reason = _left(result, "pallet = ValueObjectFromEntity(Pallet)", "nested.py")
         assert "two different things called `LIMIT`" in reason
         assert "PalletValueObject" not in result.after["nested.py"]
+
+    @pytest.mark.parametrize("name", ["datetime", "ValueObject"])
+    def test_a_constant_that_takes_the_name_of_another_import_is_reported(
+        self, tmp_path, name
+    ):
+        """A copied constant and the rest of the rewrite never share one name."""
+        result = self._run(
+            tmp_path,
+            ("names", "FIRST", name),
+            ("names", "    day: dt.date | None = None\n", ""),
+            ("use", "import Command\n", "import Command, Event\n"),
+            ("use", "import ValueObject", "import Date, ValueObject"),
+            (
+                "use",
+                "class AddLine",
+                "class LineAdded(Event, domain=d, part_of=Order):\n    day = Date()\n\n\nclass AddLine",
+            ),
+        )
+
+        assert f"two different things called `{name}`" in _left(
+            result, self.SITE, "use.py"
+        )
+        text = result.after["use.py"]
+        assert "day: datetime.date | None = None" in text
+        assert "import datetime\n" in text
+        assert f"import {name}, " not in text
+
+    def test_a_constant_with_the_name_of_a_builtin_is_reported(self, tmp_path):
+        result = self._run(tmp_path, ("names", "FIRST", "max"))
+
+        reason = _left(result, self.SITE, "use.py")
+        assert "that import would hide Python's `max`" in reason
+
+    def test_a_domain_that_a_copied_default_reads_stays_imported(self, tmp_path):
+        """The class form drops ``d`` only when the written class does not read it."""
+        result = self._run(
+            tmp_path,
+            ("names", "lambda: str(len(FIRST))", 'lambda: str(d.config["debug"])'),
+            (
+                "use",
+                "class AddLine(Command, domain=d, part_of=Order)",
+                "@d.command(part_of=Order)\nclass AddLine",
+            ),
+            ("use", "from protean import Command\n", ""),
+        )
+
+        assert "class AddLine(Command, part_of=Order):\n" in result.after["use.py"]
+        printed = python("line_defaults.py", tmp_path / "project")
+        assert json.loads(printed) == [12, []]
 
     def test_a_constant_bound_below_the_class_is_reported(self, tmp_path):
         result = _shop(

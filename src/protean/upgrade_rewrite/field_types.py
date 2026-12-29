@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -33,14 +34,22 @@ class EnumInfo:
 
 
 class TypeNames:
-    """Write standard types through bindings that resolve inside the class."""
+    """Write standard types through bindings that resolve inside the class.
+
+    ``bound`` returns whether the module binds a name before the class runs.
+    """
 
     def __init__(
-        self, module: ModuleContext, cls: ast.ClassDef, changes: ImportChanges
+        self,
+        module: ModuleContext,
+        cls: ast.ClassDef,
+        changes: ImportChanges,
+        bound: Callable[[str], bool] = lambda name: True,
     ) -> None:
         self.module = module
         self.cls = cls
         self.changes = changes
+        self.bound = bound
 
     def scalar(self, kind: str) -> str:
         """Return the annotation for a scalar field kind."""
@@ -119,6 +128,7 @@ class TypeNames:
                 and local not in scope.conditional_imports
                 and local not in scope.module_names
                 and not shadows(self.module, self.cls, local)
+                and self.bound(local)
             ),
             None,
         )
@@ -135,6 +145,7 @@ class TypeNames:
                 and local not in scope.conditional_imports
                 and local not in scope.module_names
                 and not shadows(self.module, self.cls, local)
+                and self.bound(local)
             ),
             None,
         )

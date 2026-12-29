@@ -59,6 +59,8 @@ class ModuleContext:
     writes_value_object: bool = False
     # The names that leave an import whose ``Base*`` names the class-form pass moves.
     unused_beside_base: set[str] = field(default_factory=set)
+    # The import changes of the passes that already ran.
+    added: ImportChanges = field(default_factory=ImportChanges)
 
     def __post_init__(self) -> None:
         self.scope = Scope(self.source, self.project)
@@ -103,6 +105,48 @@ def class_plans(module: ModuleContext) -> dict[ast.ClassDef, _Plan | None]:
         if any(form.declares for form in class_forms):
             plans.setdefault(cls, None)
     return plans
+
+
+def class_form_imports(module: ModuleContext) -> ImportChanges:
+    """Return the import changes of the pass when ``module`` gets a written ``ValueObject`` class."""
+    context = ModuleContext(module.source, module.project, writes_value_object=True)
+    return _Rewriter(context).run()[2]
+
+
+def unused_domain_imports(
+    module: ModuleContext, edits: list[Edit]
+) -> dict[ast.ImportFrom, set[str]]:
+    """Return the domain objects that each import no longer needs to bind after ``edits``."""
+    source = module.source
+    try:
+        rewritten = ast.parse(source.apply(edits))
+    except SyntaxError:
+        # The scan parses the rewritten text again and leaves the file unwritten.
+        return {}
+    after = {n.id for n in ast.walk(rewritten) if isinstance(n, ast.Name)}
+    before = {n.id for n in ast.walk(source.tree) if isinstance(n, ast.Name)}
+    unused = before - after - _exported(source.tree)
+    found = {}
+    for statement in source.tree.body:
+        if not isinstance(statement, ast.ImportFrom):
+            continue
+        dropped = {
+            alias.asname or alias.name
+            for alias in statement.names
+            if (alias.asname or alias.name) in unused
+            and _is_domain(module, statement, alias.name)
+        }
+        if dropped:
+            found[statement] = dropped
+    return found
+
+
+def _is_domain(module: ModuleContext, statement: ast.ImportFrom, name: str) -> bool:
+    """Return whether ``statement`` imports ``name`` from a file that declares it as a domain."""
+    file = module.project.resolve_import(
+        module.source.path, statement.module, statement.level
+    )
+    return file is not None and module.project.domain(file, name) is not None
 
 
 def deleted_registrations(module: ModuleContext, name: str) -> list[ast.stmt]:
@@ -165,7 +209,6 @@ class _Rewriter:
         final = self._final_edits()
         self._rename_findings(final)
         self._attribute_findings(final)
-        self._domain_imports(final)
         self.found.sort(key=lambda f: _line_of(f))
         return final, self.found, self.changes
 
@@ -884,37 +927,6 @@ class _Rewriter:
                 f"`from protean import {short}`."
             )
             self._add(codes.OLD_BASE_NAME, start, end, reason, left=True)
-
-    def _domain_imports(self, final: list[Edit]) -> None:
-        """Record each domain-object import that the rewrite left unused."""
-        try:
-            rewritten = ast.parse(self.source.apply(final))
-        except SyntaxError:
-            # The scan parses the rewritten text again and leaves the file unwritten.
-            return
-        after = {n.id for n in ast.walk(rewritten) if isinstance(n, ast.Name)}
-        before = {n.id for n in ast.walk(self.source.tree) if isinstance(n, ast.Name)}
-        unused = before - after - _exported(self.source.tree)
-        for statement in self.source.tree.body:
-            if not isinstance(statement, ast.ImportFrom):
-                continue
-            dropped = {
-                alias.asname or alias.name
-                for alias in statement.names
-                if self._unused_domain(statement, alias, unused)
-            }
-            if dropped:
-                self.changes.unused[statement] = dropped
-
-    def _unused_domain(
-        self, statement: ast.ImportFrom, alias: ast.alias, unused: set[str]
-    ) -> bool:
-        if (alias.asname or alias.name) not in unused:
-            return False
-        file = self.project.resolve_import(
-            self.source.path, statement.module, statement.level
-        )
-        return file is not None and self.project.domain(file, alias.name) is not None
 
 
 def _is_placeholder(statement: ast.stmt) -> bool:

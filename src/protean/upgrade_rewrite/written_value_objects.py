@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import tokenize
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from protean.upgrade_rewrite.associations import Links
@@ -19,7 +20,7 @@ from protean.upgrade_rewrite.field_catalog import links_catalog
 from protean.upgrade_rewrite.field_names import FIELD_MODULES, resolve_from
 from protean.upgrade_rewrite.field_types import shadows
 from protean.upgrade_rewrite.forms import REGISTER
-from protean.upgrade_rewrite.imports import ImportChanges, insert_after
+from protean.upgrade_rewrite.imports import ImportChanges, import_edits, insert_after
 from protean.upgrade_rewrite.moved_names import LeftUnchanged, NameMover
 from protean.upgrade_rewrite.project import DomainInfo
 from protean.upgrade_rewrite.source import Edit
@@ -140,7 +141,12 @@ class WrittenClasses:
     """The value object classes that the field pass adds to one module."""
 
     def __init__(
-        self, module: ModuleContext, copier: FieldCopier, field_name: str | None
+        self,
+        module: ModuleContext,
+        copier: FieldCopier,
+        field_name: str | None,
+        required: ImportChanges,
+        others: Callable[[], ImportChanges],
     ) -> None:
         self.module = module
         self.source = module.source
@@ -148,6 +154,10 @@ class WrittenClasses:
         self.copier = copier
         self.classes = copier.classes
         self.field_name = field_name
+        # The imports of ``ValueObject`` and ``field`` that the module needs for a class.
+        self.required = required
+        # The imports that the rest of the rewrite adds to the module.
+        self.others = others
         self.changes = ImportChanges()
         self.uses_field = False
         self._written: dict[_Key, _WrittenClass] = {}
@@ -526,6 +536,7 @@ class _Request:
             classes.first_line(self.place),
             classes.field_name,
         )
+        mover.require_before("ValueObject")
         texts = [self._field(each, mover) for each in copied]
         generated = [each.name for each in copied if each.generated]
         refuses = {each.name: each.refuses for each in copied if each.refuses}
@@ -542,17 +553,33 @@ class _Request:
             self._nested(copied),
         )
         self._check_bindings(written)
+        self._check_import_places(written, mover.place)
         return written
 
     def _check_bindings(self, written: _WrittenClass) -> None:
-        """Raise when ``written`` and the other added classes need one name for two things."""
+        """Raise when ``written`` and the rest of the rewrite need one name for two things."""
         added = [*self.classes.committed(), *self.projection.added.values(), written]
-        meanings: dict[str, str] = {}
+        meanings = dict(self.classes.required.bindings())
+        meanings.update(self.classes.others().bindings())
         for name, meaning in (pair for each in added for pair in each.bindings()):
             if meanings.setdefault(name, meaning) != meaning:
                 raise LeftUnchanged(
-                    f"the classes that the command writes to this module need two different things called `{name}`. Rename one of them, then run the command again."
+                    f"the code that the command writes to this module needs two different things called `{name}`. Rename one of them, then run the command again."
                 )
+
+    def _check_import_places(self, written: _WrittenClass, place: int) -> None:
+        """Raise when an import that ``written`` needs would go below line ``place``."""
+        source = self.classes.source
+        changes = ImportChanges()
+        changes.extend(self.classes.required)
+        changes.extend(written.changes)
+        if any(
+            edit.start > source.line_start(place)
+            for edit in import_edits(source, changes)
+        ):
+            raise LeftUnchanged(
+                f"the class `{written.name}` needs an import that the command would add below it. Move the imports of this module above that place, then run the command again."
+            )
 
     def _nested(self, copied: list[CopiedField]) -> list[_WrittenClass]:
         """Return the classes that the fields hold, each after the classes it holds itself."""
@@ -591,11 +618,16 @@ def entity_calls(module: ModuleContext) -> list[ast.Call]:
 
 
 def written_classes(
-    module: ModuleContext, links: Links, translate: Translate, field_name: str | None
+    module: ModuleContext,
+    links: Links,
+    translate: Translate,
+    field_name: str | None,
+    required: ImportChanges,
+    others: Callable[[], ImportChanges],
 ) -> WrittenClasses:
     """Return the value object classes that ``module`` gets."""
     copier = FieldCopier(links_catalog(links), translate)
-    return WrittenClasses(module, copier, field_name)
+    return WrittenClasses(module, copier, field_name, required, others)
 
 
 def _field_names(name: str, copied: list[CopiedField]) -> ast.ClassDef:
