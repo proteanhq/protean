@@ -154,6 +154,18 @@ def test_an_exact_filter_finds_the_updated_row(dao, name, written, target):
     assert [article.name for article in found] == ["a"]
 
 
+@pytest.mark.parametrize("collection", [list, tuple])
+@pytest.mark.parametrize("lookup", ["exact", "in"])
+def test_a_filter_with_the_written_items_finds_the_row(dao, collection, lookup):
+    written = collection([Keyword("Ddd"), Keyword("DDD")])
+    assert dao.update_all(Q(name="a"), {"keywords": written}) == 1
+
+    target = [None, written] if lookup == "in" else written
+    found = dao.query.filter(**{f"keywords__{lookup}": target}).all().items
+
+    assert [article.name for article in found] == ["a"]
+
+
 def test_a_list_field_keeps_order_and_repeated_items(dao):
     assert dao.update_all(Q(name="a"), {"lines": ["b", "a", "b"]}) == 1
 
