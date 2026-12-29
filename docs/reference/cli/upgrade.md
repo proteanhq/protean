@@ -1494,7 +1494,8 @@ it was:
 - A class whose `abstract` option is a constant other than `True` or `False`, such as
   `abstract=1`. The class statement refuses that value.
 - An abstract class when the same module holds a `register()` call on it with no
-  options, and the folder rule does not delete that call. `register()` refuses an
+  options that the rewrite keeps. The rewrite deletes such a call in the domain's
+  folder, or when it writes `domain=` on the class. `register()` refuses an
   abstract class, so the kept call would raise. The command does not look for such a
   call in other modules. Delete a call in another module by hand.
 - A class whose `abstract` option is not a constant, such as `abstract=flag`, when

@@ -208,6 +208,25 @@ def test_an_unsettled_option_moves_when_the_class_states_its_domain(tmp_path):
     assert "register(" not in result.after["app.py"]
 
 
+@pytest.mark.parametrize("domain", ["shop", "test_domain"])
+def test_an_abstract_class_that_states_its_domain_loses_its_other_call(
+    tmp_path, domain
+):
+    modules = {
+        "domain/shop.py": SHOP,
+        "app.py": (
+            "from protean import Aggregate\n\nfrom domain.shop import shop\n\n\n"
+            "@shop.aggregate(abstract=True)\nclass Record:\n    label: str\n\n\n"
+            f"def register(test_domain):\n    {domain}.register(Record)\n"
+        ),
+    }
+    result = run(tmp_path, modules, None)
+
+    assert result.exit_code == 0, result.output
+    assert result.has("class Record(Aggregate, domain=shop, abstract=True):", "app.py")
+    assert "register(Record)" not in result.after["app.py"]
+
+
 def test_an_unsettled_option_stays_when_another_call_stays(tmp_path):
     text = (
         f"{SHOP}{FLAG}{RECORD}shop.register(Record, abstract=FLAG)\n\n\n"

@@ -302,7 +302,7 @@ class _Rewriter:
         Returns ``False``, and lists each form as left, when the class statement
         would refuse the value of ``abstract``, when the rewrite would write or
         keep such a call and the value is not a constant, or when the class is
-        abstract and the folder rule does not delete a call in ``plain``.
+        abstract and the rewrite would keep a call in ``plain``.
         """
         value = _abstract_value(plan)
         if value is None:
@@ -319,7 +319,7 @@ class _Rewriter:
         elif value.value:
             plan.abstract = True
             plan.register = None
-            if any(self.placer.place(f) is not Placement.FOLDER for f in plain):
+            if not all(self._deletes_plain(plan, f) for f in plain):
                 reason = left_registered_abstract(plan.cls.name)
         if reason is None:
             return True
