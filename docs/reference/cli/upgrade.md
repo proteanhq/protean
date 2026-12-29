@@ -1556,21 +1556,34 @@ another module and binds again, such as `shop` in `from shop.core import shop`.
 With no `pyproject.toml` at or above `<path>`, the folder of `<path>` is the
 project root.
 
-A domain also counts as one that a module calls `init(traverse=False)` on when a module
-passes it to a project function that makes this call on the parameter. The function
+The command counts a call of `init(traverse=False)` on a domain when it can trace the name
+in that call to the domain file. The command traces a name that the
+module binds to `Domain(...)` at module level, and a name that a module-level import states,
+as in `from shop.domain import shop`. It also traces a dotted name that starts at an
+imported module, such as `domain.shop`.
+
+The command also counts a call that passes a domain it can trace this way to a project
+function, when that function calls `init(traverse=False)` on the parameter. The function
 can pass the parameter on to another such function. The command follows a function
 that a module-level `def` declares and that the calling module declares or imports at
-module level. A star import counts, and so does an import inside `try`. When several
-statements bind the name of the function, the command follows each one.
+module level. For a function, a star import counts, and so does an import inside `try`. When
+several statements bind the name of the function, the command follows each one.
 
-The command does not follow other routes, such as a method, a function that another
-function imports, or a parameter that the function assigns again, as in
-`domain = domain or shop`. It also does not trace a domain through a name that a function
-binds, as when `main()` runs `from shop.domain import shop` and then calls
-`shop.init(traverse=False)` or `setup(shop)`. Import the domain at module level. When the
-command does not trace the domain or the function, it
-takes the domain to own its folder, and deletes the `register()` calls that the
-folder makes redundant. Restore those calls after the run when the domain needs them.
+The command does not trace a domain through these names:
+
+- A name that a function binds, as when `main()` runs `from shop.domain import shop` and
+  then calls `shop.init(traverse=False)` or `setup(shop)`
+- A name that a star import brings, as in `from shop.domain import *`
+- A name that a module imports from another module, when that module gets it from a star
+  import or from an import inside `try`
+- A second name for the domain, as in `store = shop`
+
+It does not follow a method, a function that another function imports, or a parameter that
+the function assigns again, as in `domain = domain or shop`.
+
+When the command does not trace the domain or the function, it takes the domain to own its
+folder, and deletes the `register()` calls that the folder makes redundant. Import the
+domain by name at module level before the run, or restore those calls after it.
 
 A call or decorator on a receiver that traces to no domain file is an old form
 only when the receiver can still name a domain. A name that `import x` binds
