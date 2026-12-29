@@ -433,7 +433,11 @@ class _ChildCalls:
     def _gives_list(
         self, expression: ast.expr, name: str, seen: frozenset[str] = frozenset()
     ) -> bool:
-        """Return whether ``expression`` traces to a list, in any of the values it can take."""
+        """Return whether ``expression`` can be a list or another collection.
+
+        The source shows a list. A collection of another type counts only when an
+        annotation declares it.
+        """
         if isinstance(expression, (ast.List, ast.ListComp)):
             return True
         if isinstance(expression, ast.Subscript):

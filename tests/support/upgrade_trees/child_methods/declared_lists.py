@@ -1,4 +1,4 @@
-"""Properties, methods and functions whose annotations say whether they give a list."""
+"""Properties, methods and functions whose annotations say whether they give a collection."""
 
 from finders import find_all, find_one
 
