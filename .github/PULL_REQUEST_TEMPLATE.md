@@ -7,7 +7,7 @@ author: you must understand the change and be able to explain every part of it. 
 
 ## Checklist
 
-- [ ] Tests added or updated, and the suite passes (`protean test`; `protean test -c FULL` for changes touching adapters)
+- [ ] Tests added or updated, and the suite passes (`protean test`, plus `protean test -c PR --no-core -a <adapter>` for each adapter the change touches; `protean test -c FULL` instead for a change to a field type)
 - [ ] `ruff check` and `ruff format --check` are clean
 - [ ] Changelog fragment added under `changes/` as `<issue>.<category>.md`
 - [ ] Docs updated for any user-facing change (or N/A)
