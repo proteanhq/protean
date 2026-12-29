@@ -160,9 +160,11 @@ class DefaultSorter:
         return f"{enum.annotation}.{member}" if member is not None else None
 
     def transition_map(self, expression: ast.Dict, enum: EnumInfo) -> str:
-        """Return the source of a ``transitions`` map with its states as members.
+        """Return the source of a ``transitions`` map with inline states as members.
 
-        A state that names no member keeps its source.
+        Inline states are the keys and the items of a list, tuple or set of
+        targets. Any other target expression keeps its source, and so does a
+        state that names no member.
         """
         source = self.module.source
         start = source.start(expression)
@@ -240,7 +242,7 @@ def _shared_mutable_names(
 
 
 def _states(expression: ast.Dict) -> list[ast.expr]:
-    """Return the states a ``transitions`` display writes out, in source order."""
+    """Return the keys and inline target items of a ``transitions`` dict, in source order."""
     states: list[ast.expr] = []
     for key, targets in zip(expression.keys, expression.values, strict=True):
         if key is not None:
