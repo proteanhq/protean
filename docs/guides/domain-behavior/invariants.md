@@ -84,6 +84,8 @@ When `withdraw()` is called, the flow is:
 
 The rollback undoes only the assignment that failed. If a method changes two
 fields and the second change breaks a post-invariant, the first change stays.
+A `pre` invariant can change the aggregate when an assignment runs it. If that
+assignment then fails, the change made by the `pre` invariant is undone too.
 
 Rollback applies to every kind of field, on the aggregate and on its child
 entities: plain fields, `ValueObject` fields with their embedded attributes,

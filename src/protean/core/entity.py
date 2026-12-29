@@ -474,6 +474,31 @@ def _checks_off(target: Any) -> Iterator[None]:
         target._disable_invariant_checks = previous
 
 
+def _add_missing_snapshots(
+    block: list[_EntitySnapshot], snapshots: list[_EntitySnapshot]
+) -> None:
+    """Add to ``block`` each of ``snapshots`` whose entity ``block`` does not hold yet."""
+    known = {id(snapshot.entity) for snapshot in block}
+    block.extend(snapshot for snapshot in snapshots if id(snapshot.entity) not in known)
+
+
+@contextmanager
+def _collect_changes(target: Any, snapshots: list[_EntitySnapshot]) -> Iterator[None]:
+    """Add to ``snapshots`` the state of each entity that a write in the block changes.
+
+    With the invariant checks of ``target`` off, as in event replay, no invariant
+    runs in the block, so it collects nothing.
+    """
+    if target._disable_invariant_checks:
+        yield
+        return
+    target._atomic_snapshots.append(snapshots)
+    try:
+        yield
+    finally:
+        target._atomic_snapshots.pop()
+
+
 class _FieldsCacheDescriptor:
     def __get__(
         self, instance: Any, cls: type[Any] | None = None
@@ -688,9 +713,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     _temp_cache: AssociationCache = PrivateAttr(default_factory=AssociationCache)
     _events: list[Any] = PrivateAttr(default_factory=list)
     _disable_invariant_checks: bool = PrivateAttr(default=False)
-    # One snapshot list per open ``atomic_change`` block on this aggregate. An
-    # association change inside a block adds the children it links, so the
-    # block can undo the link when it fails.
+    # One snapshot list per open ``atomic_change`` block on this aggregate, and per
+    # write whose pre-check, ``add_<name>`` or ``remove_<name>`` call is running.
+    # A write inside adds the entities it changes, so a failure can undo them.
     _atomic_snapshots: list[list["_EntitySnapshot"]] = PrivateAttr(default_factory=list)
     # Set True only for the duration of an ``@apply`` handler during event
     # replay (by ``BaseAggregate._apply``). While set, ``__setattr__`` drops an
@@ -1220,13 +1245,12 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         event replay, and every assignment inside an ``atomic_change`` block,
         whose entry snapshot already holds this entity.
 
-        A pre-check that a child list call runs can assign a field with checks
-        on. The snapshot then joins that call, which undoes the write when it
-        fails.
+        A pre-check that another write runs can assign a field with checks on. The
+        snapshot then joins that write, which undoes the assignment when it fails.
         """
         if target._disable_invariant_checks:
             return []
-        # Later writes in the same call can change a list or dict in place.
+        # Later code in the same write can change a list or dict in place.
         snapshots = [
             _snapshot_entity(self, copy_containers=bool(target._atomic_snapshots))
         ]
@@ -1261,16 +1285,15 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         return [_snapshot_entity(self), *_snapshot_entity_trees(items)]
 
     def _add_to_open_blocks(self, snapshots: list[_EntitySnapshot]) -> None:
-        """Add ``snapshots`` to every ``atomic_change`` block open on this aggregate.
+        """Add ``snapshots`` to every snapshot list open on this aggregate.
 
-        A block's entry snapshot holds only the entities present at entry, so
-        a child linked inside the block is added here for the block to undo.
+        The entry snapshot of an ``atomic_change`` block holds only the entities
+        present at entry, so a child linked inside the block is added here for the
+        block to undo. The list of a pre-check starts empty and holds only what is
+        added here.
         """
         for block in self._atomic_snapshots:
-            known = {id(snapshot.entity) for snapshot in block}
-            block.extend(
-                snapshot for snapshot in snapshots if id(snapshot.entity) not in known
-            )
+            _add_missing_snapshots(block, snapshots)
 
     def _change_association(
         self, name: str, operation: Callable[[Any, Any], None], items: Any
@@ -1281,7 +1304,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         shallow copy of an entity that has joined an aggregate runs its own
         invariants. Any other entity that has never joined an aggregate runs its
         child field checks. When one of them fails, the field's children and
-        pending changes go back to what they were before the call.
+        pending changes go back to what they were before the call. So does
+        everything that a write inside those checks changed.
         """
         self._refuse_child_change(name)
         target = self._root if self._root is not None else self
@@ -1289,7 +1313,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             target, name, self._get_class_descriptor(type(self), name), items
         )
         target._add_to_open_blocks(snapshots)
-        with _undo_on_failure(snapshots):
+        with _undo_on_failure(snapshots), _collect_changes(target, snapshots):
             operation(self, items)
 
     def _refuse_child_change(self, name: str) -> None:
@@ -1326,14 +1350,11 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             # A pre-check can change any entity of the aggregate. Its change joins
             # the snapshots, as in an open block. A change to a child list puts the
             # first plan out of date.
-            target._atomic_snapshots.append(snapshots)
-            try:
+            with _collect_changes(target, snapshots):
                 check_before(target)
                 children, change = plan()
                 if snapshots:
                     self._snapshot_late_children(target, field_obj, children)
-            finally:
-                target._atomic_snapshots.pop()
             with _checks_off(target):
                 change()
             check_after(target)
@@ -1415,6 +1436,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         elif _is_shadow_field_write(self, name):
             refuse_event_sourced_assignment(self, name)
             _refuse_clearing_required_link(self, name, value)
+            _snapshot_shadow_write(self)
             _set_shadow_field(self, name, value)
         else:
             _refuse_flattened_value_object_name(self, name)
@@ -2321,6 +2343,18 @@ def check_before(target: BaseEntity) -> None:
         target._precheck()
 
 
+def _check_before_write(target: BaseEntity) -> list[_EntitySnapshot]:
+    """Run ``check_before`` and return snapshots that undo what the invariants changed.
+
+    The list is empty when they changed nothing. When one of them raises, their
+    changes are undone.
+    """
+    snapshots: list[_EntitySnapshot] = []
+    with _undo_on_failure(snapshots), _collect_changes(target, snapshots):
+        check_before(target)
+    return snapshots
+
+
 def check_after(target: BaseEntity) -> None:
     """Run the ``post`` invariants of ``target`` after a change.
 
@@ -2430,7 +2464,8 @@ def _precheck_model_field(
     """Run the checks before a model field write and snapshot ``entity``.
 
     Returns the entity whose invariants guard the write (the aggregate root,
-    or ``entity`` itself) and the snapshots that undo the write.
+    or ``entity`` itself) and the snapshots that undo the write and what the
+    ``pre`` invariants changed.
     """
     id_field_name = getattr(entity.__class__, _ID_FIELD_NAME, None)
     if name == id_field_name:
@@ -2443,9 +2478,10 @@ def _precheck_model_field(
     if not target._disable_invariant_checks:
         entity._validate_status_transition(name, value)
 
-    check_before(target)
-
-    return target, entity._snapshot_assignment(target)
+    snapshots = _check_before_write(target)
+    # An entity that a ``pre`` invariant changed keeps its earlier snapshot.
+    _add_missing_snapshots(snapshots, entity._snapshot_assignment(target))
+    return target, snapshots
 
 
 def _set_descriptor_field(
@@ -2453,9 +2489,9 @@ def _set_descriptor_field(
 ) -> None:
     """Write a descriptor field through the descriptor protocol, with checks.
 
-    The write is undone when the write or the post-check raises. Assigning a
-    ``HasMany`` field the list it holds changes nothing, so ``items += [item]``
-    records one add.
+    The write, and what the ``pre`` invariants changed, is undone when the write
+    or the post-check raises. Assigning a ``HasMany`` field the list it holds
+    changes nothing, so ``items += [item]`` records one add.
     """
     refuse_frozen_child_change(entity, name)
     if isinstance(descriptor, HasMany):
@@ -2465,12 +2501,14 @@ def _set_descriptor_field(
             entity._state.mark_changed()
         return
     target = entity._root if entity._root is not None else entity
-    check_before(target)
+    snapshots = _check_before_write(target)
     if isinstance(descriptor, Association):
-        snapshots = entity._snapshot_association_change(target, name, descriptor, value)
-        target._add_to_open_blocks(snapshots)
+        own = entity._snapshot_association_change(target, name, descriptor, value)
+        target._add_to_open_blocks(own)
     else:
-        snapshots = entity._snapshot_assignment(target)
+        own = entity._snapshot_assignment(target)
+    # An entity that a ``pre`` invariant changed keeps its earlier snapshot.
+    _add_missing_snapshots(snapshots, own)
     # Association descriptors run the post-check inside their own
     # ``__set__``, so the write sits inside the block as well.
     with _undo_on_failure(snapshots):
@@ -2533,6 +2571,17 @@ def _refuse_clearing_required_link(entity: BaseEntity, name: str, value: Any) ->
         held = {link for link in links if entity.__dict__.get(link) is not None}
         if held and (name == field_name or held == {name}):
             reference.fail("required")
+
+
+def _snapshot_shadow_write(entity: BaseEntity) -> None:
+    """Add a snapshot of ``entity`` to every open snapshot list of its aggregate.
+
+    A shadow field write runs no checks, so only an enclosing write or block can
+    undo it.
+    """
+    target = entity._root if entity._root is not None else entity
+    if target._atomic_snapshots:
+        target._add_to_open_blocks([_snapshot_entity(entity)])
 
 
 def _set_shadow_field(entity: BaseEntity, name: str, value: Any) -> None:

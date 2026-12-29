@@ -5,8 +5,9 @@ import pytest
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import atomic_change
 from protean.core.entity import invariant
-from protean.exceptions import ValidationError
-from protean.fields import Reference, field
+from protean.exceptions import IncorrectUsageError, ValidationError
+from protean.fields import HasOne, Reference, field
+from protean.fields import ValueObject as ValueObjectField
 
 
 class Money(ValueObject):
@@ -149,6 +150,79 @@ class Playlist(Aggregate):
             raise ValidationError({"tags": ["Tag is banned"]})
 
 
+class Size(ValueObject):
+    width: int | None = None
+
+
+class Maker(Aggregate):
+    name: str | None = field(max_length=50, default=None)
+
+
+# Each item is a function that the next pre-check, or the next post-check, of a
+# ``Machine`` calls.
+pending = []
+pending_after = []
+
+
+# ``size``, ``plate`` and ``cover`` keep the old field form, because its writes and
+# deletes go through a descriptor and the new form's do not.
+class Machine(Aggregate):
+    touched: int = 0
+    label: str | None = field(max_length=50, default=None)
+    speed: int = 1
+    tags: list[str] = field(default_factory=list)
+    size = ValueObjectField(Size)
+    maker = Reference(Maker)
+    units: list["Unit"] = field(default_factory=list)
+
+    @invariant.pre
+    def run_pending_change(self):
+        if pending:
+            pending.pop()(self)
+
+    @invariant.post
+    def run_pending_change_after(self):
+        if pending_after:
+            pending_after.pop()(self)
+
+    @invariant.post
+    def machine_must_be_good(self):
+        if (
+            self.label == "bad"
+            or "bad" in self.tags
+            or self.size.width < 0
+            or self.maker_id == "bad"
+        ):
+            raise ValidationError({"_entity": ["Machine is bad"]})
+
+    @invariant.post
+    def units_must_be_good(self):
+        for unit in self.units:
+            if (
+                len(unit.bolts) != 1
+                or unit.label == "bad"
+                or (unit.size is not None and unit.size.width < 0)
+                or (unit.cover is not None and unit.cover.name == "bad")
+            ):
+                raise ValidationError({"_entity": ["Unit is bad"]})
+
+
+class Unit(Entity, part_of=Machine):
+    label: str | None = field(max_length=50, default=None)
+    note: str | None = field(max_length=50, default=None)
+    size = ValueObjectField(Size)
+    bolts: list["Bolt"] = field(default_factory=list)
+    cover = HasOne("Cover")
+
+
+class Bolt(Entity, part_of=Unit):
+    name: str | None = field(max_length=50, default=None)
+
+
+class Cover(Entity, part_of=Unit):
+    name: str | None = field(max_length=50, default=None)
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Money)
@@ -165,6 +239,8 @@ def register_elements(test_domain):
     test_domain.register(LineTag)
     test_domain.register(Score)
     test_domain.register(Playlist)
+    for element in (Size, Maker, Machine, Unit, Bolt, Cover):
+        test_domain.register(element)
     test_domain.init(traverse=False)
 
 
@@ -759,3 +835,278 @@ class TestNestedAtomicChange:
 
         assert account.balance == 10.0
         assert account._disable_invariant_checks is False
+
+
+@pytest.fixture(autouse=True)
+def no_pending_change():
+    pending.clear()
+    pending_after.clear()
+    yield
+    pending.clear()
+    pending_after.clear()
+
+
+@pytest.fixture(params=["new", "stored"])
+def machine(request, test_domain):
+    machine = Machine(
+        label="ok",
+        tags=["steel"],
+        size=Size(width=1),
+        maker=Maker(id="maker-1", name="Acme"),
+        units=[
+            Unit(
+                label=label,
+                size=Size(width=2),
+                bolts=[Bolt(name="m4")],
+                cover=Cover(name="lid"),
+            )
+            for label in ("first", "second")
+        ],
+    )
+    if request.param == "stored":
+        repository = test_domain.repository_for(Machine)
+        repository.add(machine)
+        machine = repository.get(machine.id)
+        assert not machine.state_.is_new
+    return machine
+
+
+def _state_of(machine):
+    """Return everything a failed write must leave as it was."""
+
+    def entity_state(entity):
+        return {
+            "object": id(entity),
+            "root": id(entity._root),
+            "owner": id(entity._owner),
+            "values": {
+                name: value
+                for name, value in entity.__dict__.items()
+                if isinstance(value, (str, int, type(None)))
+            },
+            "flags": (entity.state_.is_new, entity.state_.is_changed),
+            "changes": {
+                name: {slot: _ids(getattr(changes, slot)) for slot in changes.__slots__}
+                for name, changes in entity._temp_cache.items()
+            },
+        }
+
+    def _ids(value):
+        if isinstance(value, dict):
+            return {key: id(child) for key, child in value.items()}
+        return value if isinstance(value, str) else id(value)
+
+    # The first read loads the children of a stored machine.
+    as_dict = machine.to_dict()
+    children = [
+        child
+        for unit in machine.units
+        for child in (unit, unit.cover, *unit.bolts)
+        if child is not None
+    ]
+    return {
+        "dict": as_dict,
+        "tags": id(machine.tags),
+        "size": id(machine.size),
+        "entities": [entity_state(entity) for entity in (machine, *children)],
+    }
+
+
+def _good_unit():
+    return Unit(label="extra", bolts=[Bolt(name="m5")])
+
+
+def _touch(machine):
+    machine.touched = 1
+
+
+def _add_unit(machine):
+    machine.add_units(_good_unit())
+
+
+def _change_in_block(machine):
+    with atomic_change(machine):
+        machine.touched = 1
+        machine.units[0].note = "changed"
+
+
+PRE_CHECK_CHANGES = {
+    "root_field": _touch,
+    "list_append": lambda machine: machine.tags.append("new"),
+    "value_object": lambda machine: setattr(machine, "size", Size(width=9)),
+    "reference_id": lambda machine: setattr(machine, "maker_id", "maker-2"),
+    "sibling_field": lambda machine: setattr(machine.units[0], "note", "changed"),
+    "same_child_field": lambda machine: setattr(machine.units[-1], "note", "changed"),
+    "add": _add_unit,
+    "append": lambda machine: machine.units.append(_good_unit()),
+    "remove": lambda machine: machine.remove_units(machine.units[0]),
+    "atomic_change": _change_in_block,
+}
+
+# Each function takes the machine and its last unit.
+FAILING_WRITES = {
+    "child_field": lambda machine, unit: setattr(unit, "label", "bad"),
+    "child_add": lambda machine, unit: unit.add_bolts(Bolt(name="m6")),
+    "child_remove": lambda machine, unit: unit.remove_bolts(unit.bolts[0]),
+    "child_append": lambda machine, unit: unit.bolts.append(Bolt(name="m6")),
+    "child_value_object": lambda machine, unit: setattr(unit, "size", Size(width=-1)),
+    "child_has_one": lambda machine, unit: setattr(unit, "cover", Cover(name="bad")),
+    "root_field": lambda machine, unit: setattr(machine, "label", "bad"),
+    "root_list_append": lambda machine, unit: machine.tags.append("bad"),
+    "root_value_object": lambda machine, unit: setattr(machine, "size", Size(width=-1)),
+    "root_reference": lambda machine, unit: setattr(
+        machine, "maker", Maker(id="bad", name="Bad")
+    ),
+    "root_add": lambda machine, unit: machine.add_units(Unit(label="bad")),
+}
+
+
+class TestPreCheckChangeRollsBack:
+    @pytest.mark.parametrize("write", FAILING_WRITES.values(), ids=FAILING_WRITES)
+    @pytest.mark.parametrize(
+        "change", PRE_CHECK_CHANGES.values(), ids=PRE_CHECK_CHANGES
+    )
+    def test_failed_write_undoes_the_change_of_the_pre_check(
+        self, machine, change, write
+    ):
+        unit = machine.units[-1]
+        before = _state_of(machine)
+        pending.append(change)
+
+        with pytest.raises(ValidationError) as exc:
+            write(machine, unit)
+
+        assert pending == []
+        assert exc.value.messages["_entity"][0] in ("Machine is bad", "Unit is bad")
+        assert _state_of(machine) == before
+        assert machine._atomic_snapshots == []
+
+    @pytest.mark.parametrize(
+        "write",
+        [FAILING_WRITES["child_field"], FAILING_WRITES["child_add"]],
+        ids=["child_field", "child_add"],
+    )
+    def test_unit_added_by_the_pre_check_is_unlinked(self, machine, write):
+        added = _good_unit()
+        pending.append(lambda machine: machine.add_units(added))
+
+        with pytest.raises(ValidationError):
+            write(machine, machine.units[1])
+
+        assert pending == []
+        assert len(machine.units) == 2
+        assert added._root is None
+        assert added._owner is None
+        assert added.machine_id is None
+
+    def test_value_the_field_refuses_undoes_the_change_of_the_pre_check(self, machine):
+        before = _state_of(machine)
+        pending.append(_touch)
+
+        with pytest.raises(ValidationError) as exc:
+            machine.speed = "not a number"
+
+        assert pending == []
+        assert "speed" in exc.value.messages
+        assert _state_of(machine) == before
+
+    @pytest.mark.parametrize(
+        "write",
+        [
+            lambda machine: setattr(machine, "label", "fine"),
+            lambda machine: setattr(machine, "size", Size(width=3)),
+            lambda machine: machine.add_units(_good_unit()),
+        ],
+        ids=["field", "value_object", "add"],
+    )
+    def test_pre_check_that_raises_undoes_its_own_change(self, machine, write):
+        def touch_and_refuse(machine):
+            _touch(machine)
+            raise ValidationError({"_entity": ["Refused"]})
+
+        before = _state_of(machine)
+        pending.append(touch_and_refuse)
+
+        with pytest.raises(ValidationError) as exc:
+            write(machine)
+
+        assert pending == []
+        assert exc.value.messages == {"_entity": ["Refused"]}
+        assert _state_of(machine) == before
+        assert machine._atomic_snapshots == []
+
+    @pytest.mark.parametrize(
+        "write",
+        [
+            lambda unit: setattr(unit, "label", "fine"),
+            lambda unit: setattr(unit, "size", Size(width=3)),
+            lambda unit: unit.machine.add_units(_good_unit()),
+        ],
+        ids=["field", "value_object", "add"],
+    )
+    def test_passing_write_keeps_the_change_of_the_pre_check(
+        self, machine, write, test_domain
+    ):
+        pending.append(_touch)
+
+        write(machine.units[1])
+
+        assert pending == []
+        assert machine.touched == 1
+        assert machine._atomic_snapshots == []
+        repository = test_domain.repository_for(Machine)
+        repository.add(machine)
+        assert repository.get(machine.id).touched == 1
+
+    def test_failed_write_keeps_the_changes_of_earlier_writes(self, machine):
+        pending.append(_touch)
+        machine.units[0].note = "kept"
+        pending.append(lambda machine: setattr(machine, "touched", 2))
+
+        with pytest.raises(ValidationError):
+            machine.units[1].label = "bad"
+
+        assert pending == []
+        assert machine.touched == 1
+        assert machine.units[0].note == "kept"
+        assert machine.units[1].label == "second"
+
+    def test_pre_check_cannot_save_its_own_aggregate(self, machine, test_domain):
+        repository = test_domain.repository_for(Machine)
+        pending.append(repository.add)
+        before = _state_of(machine)
+
+        with pytest.raises(IncorrectUsageError):
+            machine.label = "fine"
+
+        assert pending == []
+        assert _state_of(machine) == before
+        assert machine._atomic_snapshots == []
+
+    @pytest.mark.parametrize("write", ["child_add", "child_remove", "root_add"])
+    def test_failed_association_call_undoes_the_change_of_the_post_check(
+        self, machine, write
+    ):
+        unit = machine.units[-1]
+        before = _state_of(machine)
+        # A write to ``maker_id`` runs no checks, so it cannot fail and undo itself.
+        pending_after.append(PRE_CHECK_CHANGES["reference_id"])
+
+        with pytest.raises(ValidationError):
+            FAILING_WRITES[write](machine, unit)
+
+        assert pending_after == []
+        assert _state_of(machine) == before
+
+    def test_post_check_of_an_add_cannot_save_its_own_aggregate(
+        self, machine, test_domain
+    ):
+        repository = test_domain.repository_for(Machine)
+        pending_after.append(repository.add)
+        before = _state_of(machine)
+
+        with pytest.raises(IncorrectUsageError):
+            machine.add_units(_good_unit())
+
+        assert pending_after == []
+        assert _state_of(machine) == before
