@@ -4,7 +4,6 @@ import pytest
 
 from protean import Aggregate, Domain, Event, ProcessManager, handle
 from protean.core.process_manager import BaseProcessManager
-from protean.fields import Identifier, String
 from protean.utils.reflection import declared_fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -14,14 +13,14 @@ def test_a_registered_subclass_of_base_process_manager_gets_no_id():
     shop = Domain(name="Shop")
 
     class Order(Aggregate, domain=shop):
-        name = String()
+        name: str | None = None
 
     class OrderPlaced(Event, domain=shop, part_of=Order):
-        order_id = Identifier()
+        order_id: str | None = None
 
     class Fulfilment(BaseProcessManager):
-        order_id = Identifier()
-        state = String()
+        order_id: str | None = None
+        state: str | None = None
 
         @handle(OrderPlaced, start=True, correlate="order_id")
         def on_placed(self, event): ...
@@ -34,6 +33,6 @@ def test_a_registered_subclass_of_base_process_manager_gets_no_id():
 
 def test_an_abstract_process_manager_gets_no_id():
     class Base(ProcessManager, abstract=True):
-        state = String()
+        state: str | None = None
 
     assert sorted(declared_fields(Base)) == ["state"]

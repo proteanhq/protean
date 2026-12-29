@@ -4,7 +4,6 @@ import pytest
 
 from protean import Aggregate, DatabaseModel, Domain
 from protean.adapters.database.memory import MemoryModel
-from protean.fields import String
 from protean.utils.class_form import FRAMEWORK_BUILT
 
 pytestmark = pytest.mark.no_test_domain
@@ -28,7 +27,7 @@ def test_a_class_form_database_model_saves_and_loads_on_memory():
     shop = Domain(name="Shop")
 
     class Order(Aggregate, domain=shop):
-        name = String()
+        name: str | None = None
 
     class OrderModel(DatabaseModel, domain=shop, part_of=Order):
         pass
@@ -55,7 +54,7 @@ def test_a_subclass_of_a_marked_class_does_not_inherit_the_mark():
     shop = Domain(name="Shop")
 
     class Order(Aggregate, domain=shop):
-        name = String()
+        name: str | None = None
 
     class ProviderModel(MemoryModel, domain=shop, part_of=Order):
         pass
@@ -77,7 +76,7 @@ def test_the_mark_keeps_a_subclass_of_a_class_with_a_domain_out_of_it():
     shop = Domain(name="Shop")
 
     class Order(Aggregate, domain=shop):
-        name = String()
+        name: str | None = None
 
     OrderCopy = type(
         "OrderCopy", (Order,), {"__module__": __name__, FRAMEWORK_BUILT: True}
@@ -92,7 +91,7 @@ def test_a_subclass_without_the_mark_registers_in_the_domain():
     shop = Domain(name="Shop")
 
     class Order(Aggregate, domain=shop):
-        name = String()
+        name: str | None = None
 
     OrderCopy = type("OrderCopy", (Order,), {"__module__": __name__})
 

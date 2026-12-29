@@ -3,7 +3,6 @@
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields import String
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -12,10 +11,10 @@ def test_a_subclass_of_a_class_form_aggregate_gets_its_own_meta():
     shop = Domain(name="Shop")
 
     class Order(Aggregate, domain=shop):
-        name = String()
+        name: str | None = None
 
     class Special(Order):
-        code = String()
+        code: str | None = None
 
     shop.init(traverse=False)
 
