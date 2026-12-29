@@ -484,9 +484,12 @@ class UnitOfWork:
         ]
 
     def _reject_items_inside_atomic_change(self) -> None:
-        """Raise ``IncorrectUsageError`` when an aggregate to commit has an ``atomic_change`` block open."""
-        # Committing it would store the events raised inside the block before
-        # the block's exit check runs.
+        """Raise ``IncorrectUsageError`` when an aggregate to commit is inside an open ``atomic_change`` block or write.
+
+        ``_reject_save_inside_atomic_change`` says when a write is open.
+        """
+        # Committing it would store the events raised inside the block or write
+        # before its last check runs.
         for _, item in self._items_to_commit():
             _reject_save_inside_atomic_change(item)
 
