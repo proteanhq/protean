@@ -160,7 +160,6 @@ def test_sample_domain_runs() -> None:
 _PARENTS_MODULE = """
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Integer
 
 domain = Domain(name="Strict")
 
@@ -171,33 +170,31 @@ class Handmade(Aggregate, domain=domain):
 
 
 class Synthesized(Aggregate, abstract=True):
-    left: int | None = Integer()
+    left: int | None = None
 
 
 class Transformed(Aggregate):
-    left: int | None = Integer()
+    left: int | None = None
 
 
 class Other(Aggregate):
-    other: int | None = Integer()
+    other: int | None = None
 """
 
 _CHILDREN_MODULE = """
-from protean.fields import Integer
-
 from pkg.parents import Handmade, Other, Synthesized, Transformed, domain
 
 
 class FromHandmade(Handmade, domain=domain):
-    right: int | None = Integer()
+    right: int | None = None
 
 
 class FromSynthesized(Synthesized, domain=domain):
-    right: int | None = Integer()
+    right: int | None = None
 
 
 class FromTransformed(Transformed, domain=domain):
-    right: int | None = Integer()
+    right: int | None = None
 
 
 FromHandmade(left=1)
@@ -209,7 +206,7 @@ FromTransformed(lft=1)
 
 
 class FromBoth(Transformed, Other, domain=domain):
-    right: int | None = Integer()
+    right: int | None = None
 
 
 FromBoth(left=1, other=2, right=3)

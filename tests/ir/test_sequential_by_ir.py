@@ -24,24 +24,24 @@ from protean import (
 )
 from protean.core.projector import on
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.ir import SCHEMA_PATH
 from protean.ir.builder import IRBuilder
 from protean.utils.mixins import handle
 
 
 class Order(Aggregate):
-    client_id: String(max_length=50)
+    client_id: str | None = field(max_length=50, default=None)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier()
-    client_id: String(max_length=50)
+    order_id: str | None = None
+    client_id: str | None = field(max_length=50, default=None)
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier()
-    client_id: String(max_length=50)
+    order_id: str | None = None
+    client_id: str | None = field(max_length=50, default=None)
 
 
 class PartitionedOrderHandler(EventHandler, part_of=Order, sequential_by="order_id"):
@@ -63,7 +63,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order, sequential_by="client_i
 
 
 class OrderPM(ProcessManager, sequential_by=True):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_placed(self, event):
@@ -71,7 +71,7 @@ class OrderPM(ProcessManager, sequential_by=True):
 
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class PartitionedOrderProjector(

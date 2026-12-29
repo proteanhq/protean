@@ -7,11 +7,11 @@ it with a clean CLI error (exit 1), the same as its check of
 """
 
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="TEST37")
 domain.config["lint"] = 5
 
 
 class Order(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)

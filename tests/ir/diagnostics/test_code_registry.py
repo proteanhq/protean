@@ -422,9 +422,9 @@ class TestBuildDiagnostic:
             DiagnosticCode.UNBOUNDED_INDEXED_STRING,
             element="app.Order",
             message="m",
-            suggestion="name = String(max_length=255)",
+            suggestion="name: str = field(max_length=255)",
         )
-        assert d["suggestion"] == "name = String(max_length=255)"
+        assert d["suggestion"] == "name: str = field(max_length=255)"
         assert d["rule"]["fix"] == REGISTRY[DiagnosticCode.UNBOUNDED_INDEXED_STRING].fix
 
     def test_return_shape_matches_typed_diagnostic_keys(self):

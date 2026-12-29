@@ -1,5 +1,5 @@
 from protean import Aggregate, Entity
-from protean.fields import HasMany, String
+from protean.fields import HasMany
 
 
 class Order(Aggregate):
@@ -7,7 +7,7 @@ class Order(Aggregate):
 
 
 class LineItem(Entity, part_of="Order"):
-    sku = String()
+    sku: str | None = None
 
 
 class Order(Aggregate):  # noqa: F811
@@ -15,4 +15,4 @@ class Order(Aggregate):  # noqa: F811
 
 
 class LineItem(Entity, part_of=Order):  # noqa: F811
-    sku = String()
+    sku: str | None = None

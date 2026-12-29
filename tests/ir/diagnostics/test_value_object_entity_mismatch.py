@@ -192,7 +192,7 @@ from enum import Enum
 from typing import Annotated
 
 from protean import Aggregate, Command, CommandHandler, Entity, ValueObject, handle
-from protean.fields import Auto, DateTime, Identifier, Reference, String, computed, field, timestamp
+from protean.fields import DateTime, Identifier, Reference, String, auto, computed, field, timestamp
 
 
 class Order(Aggregate):
@@ -314,7 +314,7 @@ class TestTypeDifferences:
     def test_an_enum_class_given_as_choices_is_compared(self, shop):
         [finding] = shop(
             "size = String(choices=Size, max_length=10)",
-            "size = String(max_length=10)",
+            "size: str = field(max_length=10)",
         )
 
         assert finding["field"] == "size"
@@ -400,7 +400,7 @@ class TestSkippedFields:
     @pytest.mark.parametrize(
         "line",
         [
-            "line_id = Auto(identifier=True)",
+            "line_id: str = auto(identifier=True)",
             "created = DateTime(auto_now_add=True)",
             "updated = DateTime(auto_now=True)",
             'saved: datetime = timestamp(on="save")',

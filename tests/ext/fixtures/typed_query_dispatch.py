@@ -14,22 +14,22 @@ from typing import cast
 
 from protean import Projection, Query
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(__file__, "TestDomain")
 
 
 class OrderSummary(Projection, domain=domain):
-    order_id = Identifier(identifier=True)
-    status = String(max_length=20)
+    order_id: str = auto(identifier=True)
+    status: str | None = field(max_length=20, default=None)
 
 
 class GetOrderSummary(Query[OrderSummary], part_of=OrderSummary, domain=domain):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class GetAnything(Query, part_of=OrderSummary, domain=domain):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 typed_query = cast(GetOrderSummary, ...)

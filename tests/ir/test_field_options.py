@@ -14,15 +14,7 @@ import pytest
 from protean import Aggregate, Entity, ValueObject
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
-from protean.fields import (
-    Auto,
-    Date,
-    DateTime,
-    Reference,
-    String,
-    field,
-    timestamp,
-)
+from protean.fields import Date, DateTime, Reference, String, auto, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.validators import (
     MinLengthValidator,
@@ -110,7 +102,7 @@ class Order(Aggregate):
     status: OrderStatus
     draft_status: OrderStatus = field(choices=[OrderStatus.DRAFT])
     old_status = String(choices=OrderStatus)
-    listed = String(choices=["b", "a"])
+    listed: str | None = field(choices=["b", "a"], default=None)
     sku: str = field(validators=[check_sku, check_prefix])
     pattern_sku: str = field(pattern=r"[A-Z]{3}")
     min_three: str = field(validators=[MinLengthValidator(3)])
@@ -537,7 +529,7 @@ class TestSchema:
 
     def test_an_auto_field_declares_its_option_keys(self):
         class Ticket(Aggregate):
-            ref = Auto(
+            ref: str = auto(
                 identifier=True,
                 init=False,
                 frozen=True,

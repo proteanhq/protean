@@ -11,6 +11,7 @@ from enum import Enum as E
 from typing import NewType, Protocol, TypedDict, runtime_checkable
 
 import pydantic
+import typing_extensions
 from pydantic import (
     AfterValidator,
     BeforeValidator,
@@ -25,6 +26,11 @@ from protean import Domain
 from protean.fields import Custom, List, String
 
 d = Domain(name="shop")
+
+
+Channel = typing.Literal["web", "phone"]
+ChannelAgain = Channel
+type Region = typing.Literal["east", "west"]
 
 
 class Color:

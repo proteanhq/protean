@@ -3,7 +3,6 @@ import pytest
 from protean import Aggregate, Domain
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields.simple import Float
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from tests.ir.diagnostics._helpers import (
@@ -12,25 +11,25 @@ from tests.ir.diagnostics._helpers import (
 
 
 class Order(Aggregate):
-    total = Float()
+    total: float | None = None
 
 
 class BaseThing(Aggregate):
     """Registered ``abstract`` by the test that reads it."""
 
-    total = Float()
+    total: float | None = None
 
 
 class OrderWithSuppressChecks(Aggregate, suppress_checks=["AGGREGATE_NO_INVARIANTS"]):
-    total = Float()
+    total: float | None = None
 
 
 class Shipment(Aggregate):
-    weight = Float()
+    weight: float | None = None
 
 
 class OrderWithPreInvariant(Aggregate):
-    total = Float()
+    total: float | None = None
 
     @invariant.pre
     def total_is_non_negative(self):
@@ -39,7 +38,7 @@ class OrderWithPreInvariant(Aggregate):
 
 
 class OrderWithPostInvariant(Aggregate):
-    total = Float()
+    total: float | None = None
 
     @invariant.post
     def total_is_non_negative(self):

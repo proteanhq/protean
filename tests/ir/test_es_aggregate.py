@@ -2,7 +2,7 @@ import pytest
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 from protean.ir.builder import IRBuilder
 
 from .elements import build_es_aggregate_domain
@@ -16,9 +16,9 @@ def _order_cluster(reserved=None):
         options["reserved"] = reserved
 
     class Order(Aggregate, domain=domain, **options):
-        order_id = Identifier(identifier=True)
-        amount = Float()
-        label = String()
+        order_id: str = auto(identifier=True)
+        amount: float | None = None
+        label: str | None = None
 
     domain.init(traverse=False)
     ir = IRBuilder(domain).build()

@@ -9,18 +9,18 @@ deprecated-element diagnostic.
 """
 
 from protean import Aggregate, Command, CommandHandler, Domain
-from protean.fields import String
+from protean.fields import field
 from protean.utils.mixins import handle
 
 domain = Domain(name="TEST28")
 
 
 class Order(Aggregate, deprecated={"since": "0.15", "removal": "1.0"}):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class PlaceOrder(Command, part_of=Order):
-    name = String(required=True)
+    name: str
 
 
 class OrderHandler(CommandHandler, part_of=Order):

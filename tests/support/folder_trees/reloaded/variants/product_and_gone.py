@@ -1,25 +1,24 @@
 from protean import Aggregate, Command, Entity, Event, ValueObject
-from protean.fields import String
 
 
 class Money(ValueObject):
-    currency = String()
+    currency: str | None = None
 
 
 class Product(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class AddProduct(Command, part_of=Product):
-    name = String()
+    name: str | None = None
 
 
 class ProductAdded(Event, part_of=Product):
-    name = String()
+    name: str | None = None
 
 
 class Part(Entity, part_of=Product):
-    name = String()
+    name: str | None = None
 
 
 class Priced:
@@ -27,4 +26,4 @@ class Priced:
 
 
 class Gone(Aggregate):
-    name = String()
+    name: str | None = None

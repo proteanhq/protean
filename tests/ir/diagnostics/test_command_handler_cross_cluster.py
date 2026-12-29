@@ -7,8 +7,7 @@ from protean import (
     EventHandler,
     handle,
 )
-from protean.fields import Identifier
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
     _findings,
@@ -16,19 +15,19 @@ from tests.ir.diagnostics._helpers import (
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Shipment(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class DispatchShipment(Command, part_of=Shipment):
-    shipment_id = Identifier(identifier=True)
+    shipment_id: str = field(identifier=True)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -38,7 +37,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 class ShipmentDispatched(Event, part_of=Shipment):
-    shipment_id = Identifier(identifier=True)
+    shipment_id: str = field(identifier=True)
 
 
 class OrderReactsToShipment(EventHandler, part_of=Order):

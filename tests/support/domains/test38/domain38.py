@@ -9,14 +9,14 @@ descriptor comes from the first occurrence.
 """
 
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="TEST38")
 
 
 class Order(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class Invoice(Aggregate):
-    reference = String(max_length=100)
+    reference: str | None = field(max_length=100, default=None)

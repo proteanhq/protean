@@ -2,11 +2,10 @@ import sys
 from types import ModuleType
 
 from protean import Aggregate
-from protean.fields import String
 
 
 class Product(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 wrapper = ModuleType(__name__)

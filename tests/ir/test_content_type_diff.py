@@ -7,8 +7,10 @@ the same rows whichever way the value type moves, so every difference breaks.
 
 from __future__ import annotations
 
+import decimal
 import json
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -16,8 +18,7 @@ from typer.testing import CliRunner
 
 from protean import Aggregate, Domain, Event, ValueObject
 from protean.cli import app
-from protean.fields import Decimal, Dict, Float, Integer, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Dict, field
 from protean.ir.builder import IRBuilder
 from protean.ir.diff import (
     _field_change_detail,
@@ -25,6 +26,7 @@ from protean.ir.diff import (
     classify_changes,
     diff_ir,
 )
+from tests.ir.support.type_namespace import field_namespace
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -34,28 +36,42 @@ EVENT_TYPE = "Shop.Repriced.v1"
 
 runner = CliRunner()
 
-# A field factory takes the domain's value objects by name and returns a field,
-# so a field can name a value object registered on the same domain.
-FieldFactory = Callable[[dict[str, Any]], Any]
+# A field factory takes the domain's value objects by name, so a field can name a
+# value object registered on the same domain. It returns the annotation of the field,
+# or an ``(annotation, value)`` pair.
+FieldFactory = Callable[[SimpleNamespace], Any]
 
 
 def _build(published: bool = True, **fields: FieldFactory) -> dict[str, Any]:
     """Build a domain whose ``Price`` aggregate and ``Repriced`` event hold *fields*."""
     domain = Domain(name="Shop")
     try:
-        value_objects = {
-            name: type(name, (ValueObject,), {"__module__": "shop", "amount": Float()})
-            for name in ("TierPrice", "Band")
-        }
-        for value_object in value_objects.values():
+        value_objects = SimpleNamespace(
+            **{
+                name: type(
+                    name,
+                    (ValueObject,),
+                    {
+                        "__module__": "shop",
+                        **field_namespace({"amount": (float | None, None)}),
+                    },
+                )
+                for name in ("TierPrice", "Band")
+            }
+        )
+        for value_object in vars(value_objects).values():
             domain.register(value_object)
         price = type(
             "Price",
             (Aggregate,),
             {
                 "__module__": "shop",
-                "name": String(),
-                **{name: make(value_objects) for name, make in fields.items()},
+                **field_namespace(
+                    {
+                        "name": (str | None, None),
+                        **{name: make(value_objects) for name, make in fields.items()},
+                    }
+                ),
             },
         )
         domain.register(price)
@@ -64,7 +80,9 @@ def _build(published: bool = True, **fields: FieldFactory) -> dict[str, Any]:
             (Event,),
             {
                 "__module__": "shop",
-                **{name: make(value_objects) for name, make in fields.items()},
+                **field_namespace(
+                    {name: make(value_objects) for name, make in fields.items()}
+                ),
             },
             part_of=price,
             published=published,
@@ -96,24 +114,28 @@ def _contract_breaks(left: dict[str, Any], right: dict[str, Any]):
     return diff_ir(left, right).get("contracts", {}).get("breaking_changes", [])
 
 
-def untyped_dict(_vos: dict[str, Any]) -> Any:
+def untyped_dict(_vos: SimpleNamespace) -> Any:
+    return (dict[str, Any] | list[Any], field(default_factory=dict))
+
+
+def dict_function(_vos: SimpleNamespace) -> Any:
     return Dict()
 
 
-def tier_dict(vos: dict[str, Any]) -> Any:
-    return Dict(value_type=ValueObjectField(vos["TierPrice"]))
+def tier_dict(vos: SimpleNamespace) -> Any:
+    return (dict[str, vos.TierPrice], field(default_factory=dict))
 
 
-def band_dict(vos: dict[str, Any]) -> Any:
-    return Dict(value_type=ValueObjectField(vos["Band"]))
+def band_dict(vos: SimpleNamespace) -> Any:
+    return (dict[str, vos.Band], field(default_factory=dict))
 
 
-def string_list(_vos: dict[str, Any]) -> Any:
-    return List(content_type=String)
+def string_list(_vos: SimpleNamespace) -> Any:
+    return (list[str], field(default_factory=list))
 
 
-def integer_list(_vos: dict[str, Any]) -> Any:
-    return List(content_type=Integer)
+def integer_list(_vos: SimpleNamespace) -> Any:
+    return (list[int], field(default_factory=list))
 
 
 def _message(left: str, right: str, element: str = "AGGREGATE") -> str:
@@ -136,21 +158,31 @@ class TestTheIRCarriesTheValueType:
         )
         assert "type" not in field
 
-    def test_an_untyped_dict_has_no_value_type(self):
+    def test_an_untyped_dict_records_any_as_its_value_type(self):
         field = _build(tiers=untyped_dict)["clusters"][PRICE_FQN]["aggregate"][
             "fields"
         ]["tiers"]
 
-        assert (field["type"], field.get("content_type")) == ("Dict", None)
+        assert (field["type"], field["content_type"]) == ("Dict", "Any")
+
+    def test_a_dict_function_with_no_value_type_records_none(self):
+        field = _build(tiers=dict_function)["clusters"][PRICE_FQN]["aggregate"][
+            "fields"
+        ]["tiers"]
+
+        assert field["type"] == "Dict"
+        assert "content_type" not in field
 
 
 class TestValueTypeChangesAreBreaking:
     @pytest.mark.parametrize(
         ("left_field", "right_field", "left_name", "right_name"),
         [
-            (untyped_dict, tier_dict, "unset", "TierPrice"),
+            (untyped_dict, tier_dict, "Any", "TierPrice"),
             (tier_dict, band_dict, "TierPrice", "Band"),
-            (tier_dict, untyped_dict, "TierPrice", "unset"),
+            (tier_dict, untyped_dict, "TierPrice", "Any"),
+            (dict_function, tier_dict, "unset", "TierPrice"),
+            (tier_dict, dict_function, "TierPrice", "unset"),
             (string_list, integer_list, "String", "Integer"),
             (integer_list, string_list, "Integer", "String"),
         ],
@@ -158,6 +190,8 @@ class TestValueTypeChangesAreBreaking:
             "dict-value-type-added",
             "dict-value-type-changed",
             "dict-value-type-removed",
+            "dict-function-value-type-added",
+            "dict-function-value-type-removed",
             "list-content-type-changed",
             "list-content-type-changed-back",
         ],
@@ -180,7 +214,7 @@ class TestValueTypeChangesAreBreaking:
     def test_a_list_content_type_delta_in_the_ir_is_breaking(
         self, left_type, right_type
     ):
-        # ``List()`` always emits a content type, so an IR without one comes
+        # A list field always emits a content type, so an IR without one comes
         # from a hand-written or older snapshot. Edit the IR to cover it.
         left, right = _build(tiers=string_list), _build(tiers=string_list)
         for ir, value in ((left, left_type), (right, right_type)):
@@ -203,7 +237,7 @@ class TestValueTypeChangesAreBreaking:
 
     def test_a_type_change_reports_the_type_not_the_value_type(self):
         left = _build(tiers=string_list)
-        right = _build(tiers=lambda _vos: String())
+        right = _build(tiers=lambda _vos: (str | None, None))
 
         assert _breaks(left, right) == [
             (
@@ -219,7 +253,7 @@ class TestValueTypeChangesAreBreaking:
     def test_a_value_object_dict_to_list_reports_the_collection_type(self):
         left = _build(tiers=tier_dict)
         right = _build(
-            tiers=lambda vos: List(content_type=ValueObjectField(vos["TierPrice"]))
+            tiers=lambda vos: (list[vos.TierPrice], field(default_factory=list))
         )
 
         assert _breaks(left, right) == [
@@ -238,8 +272,9 @@ class TestUnchangedValueTypesAreNotReported:
     def test_a_same_value_type_with_another_change_gives_no_entry(self):
         left = _build(tiers=tier_dict)
         right = _build(
-            tiers=lambda vos: Dict(
-                value_type=ValueObjectField(vos["TierPrice"]), description="Tier prices"
+            tiers=lambda vos: (
+                dict[str, vos.TierPrice],
+                field(description="Tier prices", default_factory=dict),
             )
         )
 
@@ -265,9 +300,14 @@ class TestUnchangedValueTypesAreNotReported:
         assert _contract_breaks(left, right) == []
 
     def test_a_list_of_decimal_with_the_same_content_type_gives_no_entry(self):
-        left = _build(tiers=lambda _vos: List(content_type=Decimal))
+        left = _build(
+            tiers=lambda _vos: (list[decimal.Decimal], field(default_factory=list))
+        )
         right = _build(
-            tiers=lambda _vos: List(content_type=Decimal, description="Prices")
+            tiers=lambda _vos: (
+                list[decimal.Decimal],
+                field(description="Prices", default_factory=list),
+            )
         )
 
         assert _breaks(left, right) == []
@@ -294,9 +334,24 @@ class TestUnchangedValueTypesAreNotReported:
         assert len(_contract_breaks(left, right)) == 1
 
     def test_decimal_precision_rules_are_unchanged(self):
-        left = _build(amount=lambda _vos: Decimal(precision=10, scale=2))
-        widened = _build(amount=lambda _vos: Decimal(precision=19, scale=2))
-        rescaled = _build(amount=lambda _vos: Decimal(precision=10, scale=4))
+        left = _build(
+            amount=lambda _vos: (
+                decimal.Decimal | None,
+                field(precision=10, scale=2, default=None),
+            )
+        )
+        widened = _build(
+            amount=lambda _vos: (
+                decimal.Decimal | None,
+                field(precision=19, scale=2, default=None),
+            )
+        )
+        rescaled = _build(
+            amount=lambda _vos: (
+                decimal.Decimal | None,
+                field(precision=10, scale=4, default=None),
+            )
+        )
 
         assert _breaks(left, widened) == []
         assert [b[2] for b in _breaks(left, rescaled)] == [
@@ -308,8 +363,11 @@ class TestUnchangedValueTypesAreNotReported:
 
 
 class TestPublishedEvents:
-    def test_diff_ir_lists_a_contract_field_type_changed(self):
-        left, right = _build(tiers=untyped_dict), _build(tiers=tier_dict)
+    @pytest.mark.parametrize(
+        ("left_field", "left_name"), [(untyped_dict, "Any"), (dict_function, "unset")]
+    )
+    def test_diff_ir_lists_a_contract_field_type_changed(self, left_field, left_name):
+        left, right = _build(tiers=left_field), _build(tiers=tier_dict)
 
         assert _contract_breaks(left, right) == [
             {
@@ -319,13 +377,13 @@ class TestPublishedEvents:
                 "left": "Dict",
                 "right": "Dict",
                 "message": (
-                    "Field 'tiers' value type changed from 'unset' to 'TierPrice' "
-                    f"in published event '{EVENT_TYPE}'"
+                    f"Field 'tiers' value type changed from '{left_name}' to "
+                    f"'TierPrice' in published event '{EVENT_TYPE}'"
                 ),
             }
         ]
         assert _breaks(left, right, EVENT_FQN) == [
-            ("field_type_changed", "tiers", _message("unset", "TierPrice", "EVENT"))
+            ("field_type_changed", "tiers", _message(left_name, "TierPrice", "EVENT"))
         ]
 
     def test_an_internal_event_has_no_contract_entry(self):
@@ -337,11 +395,15 @@ class TestPublishedEvents:
 
 
 class TestRenames:
-    def test_a_rename_with_a_value_type_change_is_breaking(self):
-        left = _build(tiers=untyped_dict)
+    @pytest.mark.parametrize(
+        ("left_field", "left_name"), [(untyped_dict, "Any"), (dict_function, "unset")]
+    )
+    def test_a_rename_with_a_value_type_change_is_breaking(self, left_field, left_name):
+        left = _build(tiers=left_field)
         right = _build(
-            tier_prices=lambda vos: Dict(
-                value_type=ValueObjectField(vos["TierPrice"]), renamed_from="tiers"
+            tier_prices=lambda vos: (
+                dict[str, vos.TierPrice],
+                field(renamed_from="tiers", default_factory=dict),
             )
         )
 
@@ -351,7 +413,7 @@ class TestRenames:
                 "tiers",
                 (
                     "Field 'tiers' renamed to 'tier_prices' with a value type change "
-                    f"from 'unset' to 'TierPrice' in EVENT '{EVENT_FQN}'"
+                    f"from '{left_name}' to 'TierPrice' in EVENT '{EVENT_FQN}'"
                 ),
             )
         ]
@@ -374,7 +436,7 @@ class TestRenames:
                 "right": "Dict",
                 "message": (
                     "Field 'tiers' renamed to 'tier_prices' with a value type "
-                    "change from 'unset' to 'TierPrice' in published event "
+                    f"change from '{left_name}' to 'TierPrice' in published event "
                     f"'{EVENT_TYPE}'"
                 ),
             }
@@ -384,8 +446,9 @@ class TestRenames:
     def test_a_rename_with_the_same_value_type_stays_a_rename(self):
         left = _build(tiers=tier_dict)
         right = _build(
-            tier_prices=lambda vos: Dict(
-                value_type=ValueObjectField(vos["TierPrice"]), renamed_from="tiers"
+            tier_prices=lambda vos: (
+                dict[str, vos.TierPrice],
+                field(renamed_from="tiers", default_factory=dict),
             )
         )
 
@@ -458,8 +521,8 @@ class TestIrDiffCommand:
         start = flat.index("Breaking Changes (")
         end = flat.find("Avro compatibility", start)
         breaking = flat[start:] if end == -1 else flat[start:end]
-        assert breaking.count(_message("unset", "TierPrice")) == 1
-        assert breaking.count("value type changed from 'unset' to 'TierPrice'") == 2
+        assert breaking.count(_message("Any", "TierPrice")) == 1
+        assert breaking.count("value type changed from 'Any' to 'TierPrice'") == 2
 
     def test_the_same_value_type_exits_3(self, tmp_path):
         result = self._invoke(
@@ -467,8 +530,9 @@ class TestIrDiffCommand:
             _build(published=False, tiers=tier_dict),
             _build(
                 published=False,
-                tiers=lambda vos: Dict(
-                    value_type=ValueObjectField(vos["TierPrice"]), description="Tiers"
+                tiers=lambda vos: (
+                    dict[str, vos.TierPrice],
+                    field(description="Tiers", default_factory=dict),
                 ),
             ),
         )

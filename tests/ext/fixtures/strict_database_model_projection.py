@@ -4,19 +4,19 @@ from typing import Any
 
 from protean import Aggregate, DatabaseModel, Projection
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.port.database import DatabasePort
 
 domain = Domain(name="Strict")
 
 
 class Order(Aggregate, domain=domain):
-    reference: str | None = String()
+    reference: str | None = None
 
 
 class Summary(Projection, domain=domain):
-    summary_id: str = Identifier(identifier=True)
-    title: str | None = String()
+    summary_id: str = auto(identifier=True)
+    title: str | None = None
 
 
 class SummaryModel(DatabaseModel, part_of=Summary, domain=domain):

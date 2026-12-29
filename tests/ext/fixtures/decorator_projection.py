@@ -4,7 +4,7 @@ Any other projection reads the ``id: Any`` of ``BaseProjection``.
 """
 
 from protean.domain import Domain
-from protean.fields import Identifier, field
+from protean.fields import auto, field
 
 domain = Domain(__file__, "TestDomain")
 
@@ -34,7 +34,7 @@ reveal_type(Base.id)  # E: Revealed type is "Any"
 
 @domain.projection
 class Shelf:
-    code: Identifier(identifier=True)
+    code: str = auto(identifier=True)
 
 
 shelf = Shelf(code="1")

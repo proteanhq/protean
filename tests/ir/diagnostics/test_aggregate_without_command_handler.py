@@ -1,18 +1,18 @@
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 
 
 class Widget(Aggregate):
-    label = String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
 
 class PlaceOrder(Command, part_of="Order"):
-    customer_name = String(required=True)
+    customer_name: str
 
 
 class Order(Aggregate):
-    customer_name = String(max_length=100, required=True)
+    customer_name: str = field(max_length=100)
 
 
 class OrderHandler(CommandHandler, part_of=Order):
@@ -63,15 +63,15 @@ class TestAggregateWithoutCommandHandler:
 class Tracked(Aggregate):
     """Registered ``abstract`` by the tests that read it."""
 
-    created_by = String(max_length=50)
+    created_by: str | None = field(max_length=50, default=None)
 
 
 class Ticket(Tracked):
-    title = String(max_length=100)
+    title: str | None = field(max_length=100, default=None)
 
 
 class OpenTicket(Command, part_of=Ticket):
-    title = String(required=True)
+    title: str
 
 
 class TicketCommandHandler(CommandHandler, part_of=Ticket):

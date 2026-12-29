@@ -6,8 +6,8 @@ The rule matches ``protean.adapters`` in ``import protean.adapters`` and in
 """
 
 from protean import Aggregate, adapters  # noqa: F401
-from protean.fields import String
+from protean.fields import field
 
 
 class FromFormOrder(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)

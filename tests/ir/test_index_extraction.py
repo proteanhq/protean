@@ -3,7 +3,7 @@ from jsonschema import validate
 
 from protean import Aggregate, DatabaseModel, Entity, Index, Projection, Q
 from protean.domain import Domain
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
 from protean.ir.diff import diff_ir
@@ -23,9 +23,9 @@ class Product(
         Index("sku", unique=True),
     ],
 ):
-    status = String(max_length=32)
-    priority = Integer()
-    sku = String(max_length=64)
+    status: str | None = field(max_length=32, default=None)
+    priority: int | None = None
+    sku: str | None = field(max_length=64, default=None)
 
 
 class ProductModel(
@@ -50,7 +50,7 @@ def indexed_domain():
 
 
 class Plain(Aggregate):
-    name = String(max_length=32)
+    name: str | None = field(max_length=32, default=None)
 
 
 class PlainModel(DatabaseModel, part_of=Plain):
@@ -58,7 +58,7 @@ class PlainModel(DatabaseModel, part_of=Plain):
 
 
 class Order(Aggregate):
-    reference = String(max_length=32)
+    reference: str | None = field(max_length=32, default=None)
 
 
 class LineItem(
@@ -66,7 +66,7 @@ class LineItem(
     part_of=Order,
     indexes=[Index("sku", name="ix_line_sku")],
 ):
-    sku = String(max_length=64)
+    sku: str | None = field(max_length=64, default=None)
 
 
 @pytest.mark.no_test_domain
@@ -168,8 +168,8 @@ def _projection_domain(ddl):
     domain = Domain(name="IRProjectionModel")
 
     class Summary(Projection, domain=domain):
-        id = Identifier(identifier=True)
-        status = String(max_length=32)
+        id: str = auto(identifier=True)
+        status: str | None = field(max_length=32, default=None)
 
     class SummaryModel(
         DatabaseModel,
@@ -214,7 +214,7 @@ class TestProjectionDatabaseModelEntry:
         try:
 
             class Summary(Projection, domain=domain):
-                id = Identifier(identifier=True)
+                id: str = auto(identifier=True)
 
             domain.init(traverse=False)
 

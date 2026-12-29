@@ -1,7 +1,6 @@
 from protean import Aggregate, Domain, Event
 from protean.core.aggregate import apply
-from protean.fields import Identifier
-from protean.fields.simple import Float, String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
     build_diagnostics_test_domain,
@@ -9,15 +8,15 @@ from tests.ir.diagnostics._helpers import (
 
 
 class WalletCreated(Event, part_of="Wallet"):
-    wallet_id = Identifier(identifier=True)
+    wallet_id: str = field(identifier=True)
 
 
 class FundsAdded(Event, part_of="Wallet"):
-    amount = Float(required=True)
+    amount: float
 
 
 class Wallet(Aggregate, event_sourced=True):
-    balance = Float(default=0.0)
+    balance: float = 0.0
 
     @apply
     def created(self, event: WalletCreated) -> None:
@@ -25,11 +24,11 @@ class Wallet(Aggregate, event_sourced=True):
 
 
 class AccountOpened(Event, part_of="Account"):
-    holder = String(required=True)
+    holder: str
 
 
 class Account(Aggregate, event_sourced=True, fact_events=True):
-    holder = String(max_length=100, required=True)
+    holder: str = field(max_length=100)
 
     @apply
     def opened(self, event: AccountOpened) -> None:

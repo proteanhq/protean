@@ -16,8 +16,7 @@ from protean import (
     handle,
 )
 from protean.core.aggregate import apply
-from protean.fields import Identifier, Reference
-from protean.fields.simple import Float, String
+from protean.fields import Reference, auto, field
 from protean.ir.builder import IRBuilder
 from tests.ir.support import (
     adapter_call_domain,
@@ -60,23 +59,26 @@ _BUILTIN_CODES = frozenset(
     }
 )
 
+type CycleOrderId = str
+type CycleCustomerId = str
+
 
 def build_diagnostics_test_domain() -> Domain:
     """Build a domain with unhandled events and unused commands."""
     domain = Domain(name="DiagTest", root_path=".")
 
     class OrderPlaced(Event, part_of="Order", domain=domain):
-        order_id = Identifier(identifier=True)
+        order_id: str = field(identifier=True)
 
     class OrderCancelled(Event, part_of="Order", domain=domain):
-        order_id = Identifier(identifier=True)
+        order_id: str = field(identifier=True)
 
     class PlaceOrder(Command, part_of="Order", domain=domain):
-        customer_name = String(required=True)
+        customer_name: str
 
     class Order(Aggregate, domain=domain):
-        customer_name = String(max_length=100, required=True)
-        total = Float(min_value=0.0)
+        customer_name: str = field(max_length=100)
+        total: float | None = field(min_value=0.0, default=None)
 
     domain.init(traverse=False)
     return domain
@@ -87,7 +89,7 @@ def _build_domain_with_rules(rules: list[str]) -> Domain:
     domain.config["lint"] = {"rules": rules}
 
     class Widget(Aggregate, domain=domain):
-        label = String(max_length=50)
+        label: str | None = field(max_length=50, default=None)
 
     domain.init(traverse=False)
     return domain
@@ -100,7 +102,7 @@ def build_all_categories_domain() -> Domain:
     class Order(
         Aggregate, deprecated={"since": "0.15", "removal": "1.0"}, domain=domain
     ):  # deprecation + handler_completeness (no command handler)
-        name = String(max_length=100)
+        name: str | None = field(max_length=100, default=None)
 
     class OrderNudged(
         Event, part_of=Order, domain=domain
@@ -111,7 +113,7 @@ def build_all_categories_domain() -> Domain:
         Event, part_of=Order, domain=domain
     ):  # versioning (UPCASTER_GAP) + UNHANDLED_EVENT
         __version__ = 2
-        name = String()
+        name: str | None = None
 
     domain.init(traverse=False)
     return domain
@@ -126,19 +128,19 @@ def _build_aggregate_design_domain() -> Domain:
     domain = Domain(name="AggregateDesign", root_path=".")
 
     class Order(Aggregate, domain=domain):
-        total = Float()
+        total: float | None = None
 
     class Customer(Aggregate, domain=domain):
-        name = String()
+        name: str | None = None
         order = Reference(Order)  # CROSS_AGGREGATE_REFERENCE
 
     class Ledger(
         Aggregate, event_sourced=True, domain=domain
     ):  # ES_AGGREGATE_NO_EVENTS — no events declared
-        balance = Float()
+        balance: float | None = None
 
     class ShippingLabel(ValueObject, part_of=Order, domain=domain):
-        carrier = String()
+        carrier: str | None = None
 
         def __post_init__(self):  # POST_INIT_NEVER_CALLED
             pass
@@ -158,26 +160,28 @@ def _build_completeness_domain() -> Domain:
     domain.config["lint"] = {"aggregate_size_limit": 1, "handler_breadth_limit": 1}
 
     class Order(Aggregate, domain=domain):
-        legacy = String(max_length=10, deprecated="0.15")  # DEPRECATED_FIELD
+        legacy: str | None = field(
+            max_length=10, deprecated="0.15", default=None
+        )  # DEPRECATED_FIELD
 
     class LineItem(
         Entity, part_of=Order, domain=domain
     ):  # two entities > size limit 1 → AGGREGATE_TOO_LARGE
-        sku = String(max_length=10)
+        sku: str | None = field(max_length=10, default=None)
 
     class Discount(Entity, part_of=Order, domain=domain):
-        code = String(max_length=10)
+        code: str | None = field(max_length=10, default=None)
 
     class PlaceOrder(Command, part_of=Order, domain=domain):
-        name = String(required=True)
+        name: str
 
     class CancelOrder(Command, part_of=Order, domain=domain):
-        name = String(required=True)
+        name: str
 
     class ArchiveOrder(
         Command, part_of=Order, domain=domain
     ):  # no handler → UNUSED_COMMAND
-        name = String(required=True)
+        name: str
 
     class OrderHandler(
         CommandHandler, part_of=Order, domain=domain
@@ -193,12 +197,12 @@ def _build_completeness_domain() -> Domain:
     class OrderShipped(
         Event, part_of=Order, published=True, domain=domain
     ):  # published, no external broker → PUBLISHED_NO_EXTERNAL_BROKER
-        order_id = Identifier(required=True)
+        order_id: str
 
     class OrderView(
         Projection, domain=domain
     ):  # no projector → PROJECTION_WITHOUT_PROJECTOR
-        order_id = Identifier(identifier=True)
+        order_id: str = auto(identifier=True)
 
     domain.init(traverse=False)
     return domain
@@ -209,13 +213,13 @@ def _build_es_domain() -> Domain:
     domain = Domain(name="EnrichEs", root_path=".")
 
     class WalletCreated(Event, part_of="Wallet", domain=domain):
-        wallet_id = Identifier(identifier=True)
+        wallet_id: str = field(identifier=True)
 
     class FundsAdded(Event, part_of="Wallet", domain=domain):
-        amount = Float(required=True)
+        amount: float
 
     class Wallet(Aggregate, event_sourced=True, domain=domain):
-        balance = Float(default=0.0)
+        balance: float = 0.0
 
         @apply
         def created(self, event: WalletCreated) -> None:  # no @apply for FundsAdded
@@ -234,13 +238,13 @@ def _build_flow_fitness_domain() -> Domain:
     domain = Domain(name="EnrichFlowFitness", root_path=".")
 
     class Order(Aggregate, domain=domain):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class OrderPlaced(Event, part_of=Order, domain=domain):
-        order_id = Identifier(identifier=True)
+        order_id: str = field(identifier=True)
 
     class OrderView(Projection, domain=domain):
-        order_id = Identifier(identifier=True)
+        order_id: str = auto(identifier=True)
 
     class OrderViewProjector(
         Projector, projector_for=OrderView, aggregates=[Order], domain=domain
@@ -253,7 +257,7 @@ def _build_flow_fitness_domain() -> Domain:
         pass
 
     class OrderSaga(ProcessManager, stream_categories=["order"], domain=domain):
-        order_id = Identifier()
+        order_id: str | None = None
 
         @handle(OrderPlaced, start=True, correlate="order_id")
         def on_placed(self, event):
@@ -304,12 +308,12 @@ def _all_builtin_diagnostics() -> list[dict]:
     cycle_domain = Domain(name="EnrichCycle", root_path=".")
 
     class CycleOrder(Aggregate, domain=cycle_domain):
-        name = String(max_length=10)
-        customer = Reference("CycleCustomer")
+        order_id: CycleOrderId = auto(identifier=True)
+        customer_id: CycleCustomerId | None = None
 
     class CycleCustomer(Aggregate, domain=cycle_domain):
-        name = String(max_length=10)
-        order = Reference("CycleOrder")
+        customer_id: CycleCustomerId = auto(identifier=True)
+        order_id: CycleOrderId | None = None
 
     cycle_domain.init(traverse=False)
     diagnostics += _diagnostics_of(cycle_domain)
@@ -352,16 +356,16 @@ def _all_builtin_diagnostics() -> list[dict]:
     xc_domain = Domain(name="EnrichCrossCluster", root_path=".")
 
     class Order(Aggregate, domain=xc_domain):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class Shipment(Aggregate, domain=xc_domain):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class PlaceOrder(Command, part_of=Order, domain=xc_domain):
-        order_id = Identifier(identifier=True)
+        order_id: str = field(identifier=True)
 
     class DispatchShipment(Command, part_of=Shipment, domain=xc_domain):
-        shipment_id = Identifier(identifier=True)
+        shipment_id: str = field(identifier=True)
 
     class OrderCommandHandler(CommandHandler, part_of=Order, domain=xc_domain):
         @handle(PlaceOrder)
@@ -379,17 +383,17 @@ def _all_builtin_diagnostics() -> list[dict]:
     class OrderShipping(
         Event, part_of="OrderProcessing", domain=naming_domain
     ):  # gerund → EVENT_NOT_PAST_TENSE
-        order_id = Identifier(identifier=True)
+        order_id: str = field(identifier=True)
 
     class OrderCommand(
         Command, part_of="OrderProcessing", domain=naming_domain
     ):  # non-imperative → COMMAND_NOT_IMPERATIVE
-        order_id = Identifier(identifier=True)
+        order_id: str = field(identifier=True)
 
     class OrderProcessing(
         Aggregate, domain=naming_domain
     ):  # gerund → AGGREGATE_NOT_NOUN
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     naming_domain.init(traverse=False)
     diagnostics += _diagnostics_of(naming_domain)
@@ -412,19 +416,19 @@ def _build_five_finding_domain(suppressions: dict | None = None) -> Domain:
     domain = Domain(name="AllowList", root_path=".")
 
     class OrderA(Aggregate, domain=domain):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class OrderB(Aggregate, domain=domain):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class OrderC(Aggregate, domain=domain):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class OrderD(Aggregate, domain=domain):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class OrderE(Aggregate, domain=domain):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     if suppressions is not None:
         domain.config["lint"] = {"suppressions": suppressions}

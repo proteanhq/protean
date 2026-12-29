@@ -4,22 +4,22 @@ from typing import Any
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.domain import Domain
-from protean.fields import Identifier
+from protean.fields import auto
 from protean.utils.mixins import handle
 
 domain = Domain(name="Strict")
 
 
 class Thing(Aggregate, domain=domain):
-    thing_id: str = Identifier(identifier=True)
+    thing_id: str = auto(identifier=True)
 
 
 class ThingCreated(Event, part_of=Thing, domain=domain):
-    thing_id: str = Identifier(required=True)
+    thing_id: str
 
 
 class CreateThing(Command, part_of=Thing, domain=domain):
-    thing_id: str = Identifier(required=True)
+    thing_id: str
 
 
 class AuditHandler(EventHandler, part_of=Thing, domain=domain):

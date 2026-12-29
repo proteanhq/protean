@@ -6,57 +6,49 @@ from typing import Any, Self
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import apply
 from protean.core.aggregate import apply as on_event
-from protean.fields import (
-    Dict,
-    Float,
-    HasMany,
-    Identifier,
-    List,
-    String,
-    ValueObjectList,
-)
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import ValueObjectList, field
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id = Identifier()
-    name = String(max_length=50)
+    account_id: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
 
 class AccountRenamed(Event, part_of="Account"):
-    account_id = Identifier()
-    name = String(max_length=50)
+    account_id: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
 
 class NicknameSet(Event, part_of="Account"):
-    account_id = Identifier()
-    nickname = String(max_length=50)
+    account_id: str | None = None
+    nickname: str | None = field(max_length=50, default=None)
 
 
 class AccountRestored(Event, part_of="Account"):
-    account_id = Identifier()
-    nickname = String(max_length=50)
+    account_id: str | None = None
+    nickname: str | None = field(max_length=50, default=None)
 
 
 class AccountReloaded(Event, part_of="Account"):
-    account_id = Identifier()
-    nickname = String(max_length=50)
+    account_id: str | None = None
+    nickname: str | None = field(max_length=50, default=None)
 
 
 class NoteTaken(Event, part_of="Account"):
-    account_id = Identifier()
-    note = String(max_length=50)
+    account_id: str | None = None
+    note: str | None = field(max_length=50, default=None)
 
 
 class EntriesImported(Event, part_of="Account"):
-    account_id = Identifier()
-    name = String(max_length=50)
-    labels = List(content_type=String)
+    account_id: str | None = None
+    name: str | None = field(max_length=50, default=None)
+    labels: list[str] = field(default_factory=list)
 
 
 class EntryReopened(Event, part_of="Account"):
-    account_id = Identifier()
-    entry_id = Identifier()
+    account_id: str | None = None
+    entry_id: str | None = None
 
 
 class _Hooks:
@@ -71,25 +63,25 @@ hooks = _Hooks()
 
 
 class EntryAdded(Event, part_of="Account"):
-    account_id = Identifier()
-    entry_id = Identifier()
-    label = String(max_length=50)
+    account_id: str | None = None
+    entry_id: str | None = None
+    label: str | None = field(max_length=50, default=None)
 
 
 class Note(Entity, part_of="Entry"):
-    text = String(max_length=50)
+    text: str | None = field(max_length=50, default=None)
 
     def reword(self, text: str) -> None:
         self.text = text
 
 
 class Amount(ValueObject):
-    value = Float()
+    value: float | None = None
 
 
 class Entry(Entity, part_of="Account"):
-    label = String(max_length=50)
-    notes = HasMany(Note)
+    label: str | None = field(max_length=50, default=None)
+    notes: list[Note] = field(default_factory=list)
 
     def relabel(self, label: str) -> None:
         self.label = label
@@ -129,13 +121,13 @@ class Entry(Entity, part_of="Account"):
 
 
 class Account(Aggregate, event_sourced=True):
-    name = String(max_length=50)
-    nickname = String(max_length=50)
-    balance = Float(default=0.0)
-    tags = List(content_type=String)
-    meta = Dict()
+    name: str | None = field(max_length=50, default=None)
+    nickname: str | None = field(max_length=50, default=None)
+    balance: float = 0.0
+    tags: list[str] = field(default_factory=list)
+    meta: dict[str, Any] | list[Any] = field(default_factory=dict)
     amounts = ValueObjectList(content_type=ValueObjectField(Amount))
-    entries = HasMany(Entry)
+    entries: list[Entry] = field(default_factory=list)
 
     def rename(self, name: str) -> None:
         self.name = name
@@ -333,15 +325,15 @@ class Account(Aggregate, event_sourced=True):
 
 
 class Wallet(Aggregate):
-    balance = Float(default=0.0)
+    balance: float = 0.0
 
     def deposit(self, amount: float) -> None:
         self.balance += amount
 
 
 class Basket(Aggregate, event_sourced=True):
-    items = List(content_type=String)
-    labels = Dict()
+    items: list[str] = field(default_factory=list)
+    labels: dict[str, Any] | list[Any] = field(default_factory=dict)
 
     def append_item(self, item: str) -> None:
         self.items.append(item)
@@ -378,12 +370,12 @@ class Basket(Aggregate, event_sourced=True):
 
 
 class LedgerOpened(Event, part_of="Ledger"):
-    ledger_id = Identifier()
-    name = String(max_length=50)
+    ledger_id: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
 
 class LedgerLine(Entity, part_of="Ledger"):
-    memo = String(max_length=50)
+    memo: str | None = field(max_length=50, default=None)
 
     def amend(self, memo: str) -> None:
         self.memo = memo
@@ -392,7 +384,7 @@ class LedgerLine(Entity, part_of="Ledger"):
 class LedgerNote(
     Entity, part_of="Ledger", suppress_checks=["ES_STATE_CHANGED_OUTSIDE_APPLY"]
 ):
-    text = String(max_length=50)
+    text: str | None = field(max_length=50, default=None)
 
     def reword(self, text: str) -> None:
         self.text = text
@@ -401,9 +393,9 @@ class LedgerNote(
 class Ledger(
     Aggregate, event_sourced=True, suppress_checks=["ES_STATE_CHANGED_OUTSIDE_APPLY"]
 ):
-    name = String(max_length=50)
-    lines = HasMany(LedgerLine)
-    notes = HasMany(LedgerNote)
+    name: str | None = field(max_length=50, default=None)
+    lines: list[LedgerLine] = field(default_factory=list)
+    notes: list[LedgerNote] = field(default_factory=list)
 
     def rename(self, name: str) -> None:
         self.name = name
@@ -416,7 +408,7 @@ class Ledger(
 class BaseLedger(Aggregate, event_sourced=True):
     """Registered ``abstract`` by the test that reads it."""
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def rename(self, name: str) -> None:
         self.name = name

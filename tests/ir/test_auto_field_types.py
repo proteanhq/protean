@@ -28,7 +28,7 @@ from protean import (
 )
 from protean.cli import app
 from protean.cli.ir import EXIT_DIFF_NON_BREAKING
-from protean.fields import Auto, Custom, String, auto
+from protean.fields import Auto, Custom, auto
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schemas
@@ -44,13 +44,13 @@ type LedgerId = int
 
 
 class Customer(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Account(Aggregate):
     account_id: int = auto(identifier=True)
     seq: int = auto()
-    name = String()
+    name: str | None = None
 
 
 class Ledger(Aggregate):
@@ -89,7 +89,7 @@ class Receipt(Aggregate, indexes=[Index("receipt_id")]):
 
 
 class Address(Entity, part_of=Customer):
-    city = String()
+    city: str | None = None
 
 
 class CustomerCounted(Event, part_of=Customer):
@@ -97,7 +97,7 @@ class CustomerCounted(Event, part_of=Customer):
 
 
 class CustomerView(Projection):
-    name = String()
+    name: str | None = None
 
 
 class CustomerCount(Projection):
@@ -105,7 +105,7 @@ class CustomerCount(Projection):
 
 
 class Member(Aggregate, fact_events=True):
-    name = String()
+    name: str | None = None
 
 
 class Badge(Aggregate, fact_events=True):
@@ -121,7 +121,7 @@ class ScanReading(BaseModel):
 
 
 class ScanRecorded(Event, ScanReading, part_of=Customer):
-    note = String()
+    note: str | None = None
 
 
 class CustomerJoined(Event, part_of=Customer, published=True):

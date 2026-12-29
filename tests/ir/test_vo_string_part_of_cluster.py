@@ -1,12 +1,11 @@
 from protean import Aggregate, ValueObject
-from protean.fields import Dict, Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 
 
 class TierPrice(ValueObject, part_of="Product"):
-    amount: Float(required=True)
+    amount: float
 
 
 def _assert_in_cluster(ir, vo_cls, aggregate_cls):
@@ -16,7 +15,7 @@ def _assert_in_cluster(ir, vo_cls, aggregate_cls):
 
 
 class Product(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 def test_unembedded_value_object_is_in_part_of_cluster(test_domain):
@@ -32,12 +31,12 @@ def test_unembedded_value_object_is_in_part_of_cluster(test_domain):
 
 
 class TierPriceOfProductWithTiers(ValueObject, part_of="ProductWithTiers"):
-    amount: Float(required=True)
+    amount: float
 
 
 class ProductWithTiers(Aggregate):
-    name: String()
-    tiers = Dict(value_type=ValueObjectField(TierPriceOfProductWithTiers))
+    name: str | None = None
+    tiers: dict[str, TierPriceOfProductWithTiers] = field(default_factory=dict)
 
 
 def test_value_object_inside_dict_is_in_part_of_cluster(test_domain):
@@ -53,12 +52,12 @@ def test_value_object_inside_dict_is_in_part_of_cluster(test_domain):
 
 
 class TierPriceOfProductWithPrice(ValueObject, part_of="ProductWithPrice"):
-    amount: Float(required=True)
+    amount: float
 
 
 class ProductWithPrice(Aggregate):
-    name: String()
-    price = ValueObjectField(TierPriceOfProductWithPrice)
+    name: str | None = None
+    price: TierPriceOfProductWithPrice | None = None
 
 
 def test_embedded_value_object_with_string_part_of_keeps_building(test_domain):

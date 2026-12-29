@@ -22,7 +22,7 @@ from protean import Aggregate, Domain, Event
 from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
 from protean.cli.hooks import _check_compat_single
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from protean.ir.config import CompatConfig
 from protean.ir.diff import (
@@ -34,6 +34,7 @@ from protean.ir.diff import (
 )
 from protean.ir.generators.protobuf import field_numbers, generate_proto_schema
 from tests.ir.support.git_repo import commit_ir
+from tests.ir.support.type_namespace import field_namespace
 from tests.ir.test_compatibility import (
     _make_cluster,
     _make_command,
@@ -395,7 +396,7 @@ class TestGeneratedEventsAreNotChecked:
                     type(
                         "Account",
                         (Aggregate,),
-                        {"__module__": "bank", **fields},
+                        {"__module__": "bank", **field_namespace(fields)},
                         fact_events=True,
                     )
                 )
@@ -404,8 +405,8 @@ class TestGeneratedEventsAreNotChecked:
             finally:
                 domain.close()
 
-        left = build(name=String())
-        right = build(aaa=String(), name=String())
+        left = build(name=(str | None, None))
+        right = build(aaa=(str | None, None), name=(str | None, None))
 
         events = [
             e
@@ -422,13 +423,18 @@ class TestPublishedEvent:
             domain = Domain(name="Shop")
             try:
                 order = type(
-                    "Order", (Aggregate,), {"__module__": "shop", "name": String()}
+                    "Order",
+                    (Aggregate,),
+                    {
+                        "__module__": "shop",
+                        **field_namespace({"name": (str | None, None)}),
+                    },
                 )
                 domain.register(order)
                 placed = type(
                     "Placed",
                     (Event,),
-                    {"__module__": "shop", **fields},
+                    {"__module__": "shop", **field_namespace(fields)},
                     part_of=order,
                     published=True,
                     version=1,
@@ -439,8 +445,11 @@ class TestPublishedEvent:
             finally:
                 domain.close()
 
-        left = build(amount=Integer(), customer_id=Identifier())
-        right = build(customer_id=Identifier(), points=Integer(renamed_from=["amount"]))
+        left = build(amount=(int | None, None), customer_id=(str | None, None))
+        right = build(
+            customer_id=(str | None, None),
+            points=(int | None, field(renamed_from=["amount"], default=None)),
+        )
 
         diff = diff_ir(left, right)
         report = classify_changes(diff, left, right)
@@ -500,12 +509,16 @@ class TestGeneratorAndCheckShareTheNumbering:
 def _build(**fields: Any) -> dict[str, Any]:
     domain = Domain(name="Shop")
     try:
-        order = type("Order", (Aggregate,), {"__module__": "shop", "name": String()})
+        order = type(
+            "Order",
+            (Aggregate,),
+            {"__module__": "shop", **field_namespace({"name": (str | None, None)})},
+        )
         domain.register(order)
         placed = type(
             "Placed",
             (Event,),
-            {"__module__": "shop", **fields},
+            {"__module__": "shop", **field_namespace(fields)},
             part_of=order,
             version=1,
         )
@@ -524,8 +537,10 @@ def _write(tmp_path: Path, name: str, ir: dict) -> str:
 
 class TestIrDiffJson:
     def test_the_json_lists_the_change_and_exits_1(self, tmp_path):
-        left = _build(order_id=Identifier(), qty=Integer())
-        right = _build(order_id=Identifier(), qty=Integer(), aaa=String())
+        left = _build(order_id=(str | None, None), qty=(int | None, None))
+        right = _build(
+            order_id=(str | None, None), qty=(int | None, None), aaa=(str | None, None)
+        )
 
         result = runner.invoke(
             app,
@@ -551,11 +566,15 @@ class TestIrDiffJson:
 
 class TestIrDiffRename:
     def test_a_renamed_from_rename_exits_1_and_names_the_rename(self, tmp_path):
-        left = _build(amount=Integer(), customer_id=Identifier(), reason=String())
+        left = _build(
+            amount=(int | None, None),
+            customer_id=(str | None, None),
+            reason=(str | None, None),
+        )
         right = _build(
-            customer_id=Identifier(),
-            points=Integer(renamed_from=["amount"]),
-            reason=String(),
+            customer_id=(str | None, None),
+            points=(int | None, field(renamed_from=["amount"], default=None)),
+            reason=(str | None, None),
         )
         result = runner.invoke(
             app,
@@ -584,7 +603,7 @@ class TestHook:
     @pytest.fixture(autouse=True)
     def _repo(self, tmp_path, monkeypatch, isolated_git):
         # HEAD holds Placed without ``aaa``; shop.py adds it, sorting first.
-        commit_ir(tmp_path, _build(order_id=Identifier(), qty=Integer()))
+        commit_ir(tmp_path, _build(order_id=(str | None, None), qty=(int | None, None)))
         shutil.copyfile(_SHOP_SOURCE, tmp_path / "shop.py")
         monkeypatch.chdir(tmp_path)
         monkeypatch.syspath_prepend(str(tmp_path))

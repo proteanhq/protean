@@ -1,22 +1,22 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields.simple import Float, String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 
 
 class Order(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class LineItem(Entity, part_of=Order):
-    sku = String(max_length=50)
+    sku: str | None = field(max_length=50, default=None)
 
 
 class Discount(Entity, part_of=Order):
-    code = String(max_length=20)
+    code: str | None = field(max_length=20, default=None)
 
 
 class Payment(Entity, part_of=Order):
-    amount = Float()
+    amount: float | None = None
 
 
 class TestAggregateTooLarge:

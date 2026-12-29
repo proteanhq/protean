@@ -11,7 +11,7 @@ from protean import (
     Subscriber,
     handle,
 )
-from protean.fields.simple import Float, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.ir.builder import IRBuilder
 
 
@@ -21,17 +21,17 @@ def build_projection_test_domain() -> Domain:
     domain = Domain(name="Reporting", root_path=".")
 
     class AccountOpened(Event, part_of="Account", domain=domain):
-        account_id = Identifier(required=True)
-        holder_name = String(required=True)
+        account_id: str
+        holder_name: str
 
     class Account(Aggregate, domain=domain):
-        holder_name = String(max_length=100, required=True)
-        balance = Float(default=0.0)
+        holder_name: str = field(max_length=100)
+        balance: float = 0.0
 
     class AccountSummary(Projection, domain=domain):
-        account_id = Identifier(required=True, identifier=True)
-        holder_name = String(max_length=100)
-        transaction_count = Integer(default=0)
+        account_id: str = auto(identifier=True)
+        holder_name: str | None = field(max_length=100, default=None)
+        transaction_count: int = 0
 
     class AccountSummaryProjector(
         Projector,
@@ -44,7 +44,7 @@ def build_projection_test_domain() -> Domain:
             pass
 
     class GetAccountSummary(Query, part_of=AccountSummary, domain=domain):
-        account_id = Identifier(required=True)
+        account_id: str
 
     class AccountSummaryQueryHandler(
         QueryHandler, part_of=AccountSummary, domain=domain

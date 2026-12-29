@@ -12,25 +12,23 @@ pytestmark = pytest.mark.no_test_domain
 
 _GOOD_DOMAIN = """
 from protean import Aggregate, Domain
-from protean.fields import String
 
 domain = Domain(name="IRUtilsGood")
 
 
 class Order(Aggregate):
-    name = String()
+    name: str | None = None
 """
 
 # An entity that names a missing aggregate fails when the domain initialises.
 _INIT_FAILS_DOMAIN = """
 from protean import Domain, Entity
-from protean.fields import String
 
 domain = Domain(name="IRUtilsInitFails")
 
 
 class Line(Entity, part_of="Missing"):
-    name = String()
+    name: str | None = None
 """
 
 _IMPORT_RAISES_DOMAIN = 'raise RuntimeError("boom at import")\n'

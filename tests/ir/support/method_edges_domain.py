@@ -31,39 +31,39 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderDelivered(Event, part_of="Order"):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderRegistered(Event, part_of="Order"):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class LineAdjusted(Event, part_of="Order"):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderTag(ValueObject, part_of="Order"):
-    label = String(max_length=20)
+    label: str | None = field(max_length=20, default=None)
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def place(self):
         # The base case: ``self.raise_`` of a newly constructed event.
@@ -107,7 +107,7 @@ class Order(Aggregate):
 
 
 class OrderLine(Entity, part_of=Order):
-    label = String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
     def adjust(self):
         # An entity raise shows that the derivation covers entities too.
@@ -118,12 +118,12 @@ class OrderLine(Entity, part_of=Order):
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier()
-    name = String()
+    order_id: str | None = None
+    name: str | None = None
 
 
 class TouchOrder(Command, part_of=Order):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -163,8 +163,8 @@ class OrderNotifier(EventHandler, part_of=Order):
 
 
 class OrderProcess(ProcessManager):
-    order_id = Identifier()
-    status = String(default="new")
+    order_id: str | None = None
+    status: str = "new"
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_placed(self, event):
@@ -176,8 +176,8 @@ class OrderProcess(ProcessManager):
 
 
 class OrderView(Projection):
-    order_id = Identifier(identifier=True)
-    name = String()
+    order_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class OrderViewProjector(Projector, projector_for=OrderView, aggregates=[Order]):
@@ -192,7 +192,7 @@ class OrderViewProjector(Projector, projector_for=OrderView, aggregates=[Order])
 class Catalog(Aggregate):
     """Control case: its one method neither raises nor invokes, so it has no ``method_edges`` key."""
 
-    title = String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
 
     def rebuild(self):
         return self.title

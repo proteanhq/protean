@@ -1,5 +1,5 @@
 from protean import Aggregate, Command, Domain, Event
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
     _codes_for,
@@ -10,33 +10,33 @@ class Suppressed(
     Aggregate,
     suppress_checks=["AGGREGATE_WITHOUT_COMMAND_HANDLER"],
 ):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Kept(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OrderPlaced(Event, part_of=Order, suppress_checks=["UNHANDLED_EVENT"]):
-    name = String()
+    name: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order, suppress_checks=["UNUSED_COMMAND"]):
-    name = String(required=True)
+    name: str
 
 
 class OrderSuppressingUnknownCode(Aggregate, suppress_checks=["NONEXISTENT_CODE"]):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OrderWithSuppressChecks(
     Aggregate, suppress_checks="AGGREGATE_WITHOUT_COMMAND_HANDLER"
 ):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class TestSuppressChecksOption:

@@ -1,6 +1,5 @@
 from protean import Aggregate, Domain, Event, Projection, Projector, handle
-from protean.fields import Identifier
-from protean.fields.simple import String
+from protean.fields import auto, field
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
     _findings,
@@ -8,15 +7,15 @@ from tests.ir.diagnostics._helpers import (
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderView(Projection):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderViewProjector(
@@ -30,11 +29,11 @@ class OrderViewProjector(
 
 
 class InternalTracker(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class TrackerFired(Event, part_of=InternalTracker):
-    tracker_id = Identifier(identifier=True)
+    tracker_id: str = field(identifier=True)
 
 
 class OrderViewProjectorWithOnTracker(
@@ -48,11 +47,11 @@ class OrderViewProjectorWithOnTracker(
 
 
 class Payment(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class PaymentReceived(Event, part_of=Payment):
-    payment_id = Identifier(identifier=True)
+    payment_id: str = field(identifier=True)
 
 
 class OrderViewProjectorWithOnPayment(

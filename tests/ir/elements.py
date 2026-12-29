@@ -1,6 +1,8 @@
 """Functions that build domains for the IR tests."""
 
+import datetime
 from collections.abc import Callable
+from typing import Any
 
 from protean import (
     Aggregate,
@@ -25,20 +27,7 @@ from protean import (
     invariant,
 )
 from protean.core.aggregate import apply
-from protean.fields import HasMany, HasOne
-from protean.fields import ValueObject as VOField
-from protean.fields.containers import Dict, List
-from protean.fields.simple import (
-    Boolean,
-    Date,
-    DateTime,
-    Float,
-    Identifier,
-    Integer,
-    Status,
-    String,
-    Text,
-)
+from protean.fields import auto, field
 
 
 def local_fqn(builder: Callable[[], Domain], name: str) -> str:
@@ -51,65 +40,67 @@ def build_field_test_domain() -> Domain:
     domain = Domain(name="FieldTest", root_path=".")
 
     class Address(ValueObject, domain=domain):
-        street = String(max_length=255, required=True)
-        city = String(max_length=100, required=True)
-        zip_code = String(max_length=10, required=True)
+        street: str = field(max_length=255)
+        city: str = field(max_length=100)
+        zip_code: str = field(max_length=10)
 
     class Variant(Entity, part_of="Product", domain=domain):
-        name = String(max_length=100, required=True)
-        sku = String(max_length=50)
+        name: str = field(max_length=100)
+        sku: str | None = field(max_length=50, default=None)
 
     class Product(Aggregate, domain=domain):
-        name = String(max_length=200, required=True, sanitize=True)
-        description = Text()
-        price = Float(min_value=0.0)
-        quantity = Integer(min_value=0)
-        is_active = Boolean(default=True)
-        created_at = DateTime()
-        launch_date = Date()
-        sku = Identifier(required=True)
-        tags = List(content_type=str)
-        metadata_field = Dict()
-        shipping_address = VOField(Address)
-        address_book = Dict(value_type=VOField(Address))
-        variants = HasMany(Variant)
-        status = String(max_length=20, choices=["ACTIVE", "INACTIVE", "ARCHIVED"])
-        score = Float(default=0.0)
+        name: str = field(max_length=200, sanitize=True)
+        description: str | None = None
+        price: float | None = field(min_value=0.0, default=None)
+        quantity: int | None = field(min_value=0, default=None)
+        is_active: bool = True
+        created_at: datetime.datetime | None = None
+        launch_date: datetime.date | None = None
+        sku: str
+        tags: list[str] = field(default_factory=list)
+        metadata_field: dict[str, Any] | list[Any] = field(default_factory=dict)
+        shipping_address: Address | None = None
+        address_book: dict[str, Address] = field(default_factory=dict)
+        variants: list[Variant] = field(default_factory=list)
+        status: str | None = field(
+            max_length=20, choices=["ACTIVE", "INACTIVE", "ARCHIVED"], default=None
+        )
+        score: float = 0.0
 
     domain.init(traverse=False)
     return domain
 
 
 def build_extended_field_test_domain() -> Domain:
-    """Build a domain with HasOne, Reference, callable defaults, descriptions."""
+    """Build a domain with a child entity, an empty list default and a description."""
     domain = Domain(name="ExtFieldTest", root_path=".")
 
     class FeaturedItem(Entity, part_of="Catalog", domain=domain):
-        title = String(max_length=200, required=True)
+        title: str = field(max_length=200)
 
     class Catalog(Aggregate, domain=domain):
-        name = String(max_length=100, required=True, description="Catalog name")
-        items_cache = List(content_type=str, default=list)
-        featured = HasOne(FeaturedItem)
+        name: str = field(max_length=100, description="Catalog name")
+        items_cache: list[str] = field(default_factory=list)
+        featured: FeaturedItem | None = None
 
     domain.init(traverse=False)
     return domain
 
 
 def build_via_and_min_length_domain() -> Domain:
-    """Build a domain with HasOne via and String min_length for extraction tests."""
+    """Build a domain with ``via`` on a child field and ``min_length`` on a text field."""
     domain = Domain(name="ViaMinLenTest", root_path=".")
 
     class Bio(Entity, part_of="Author", domain=domain):
-        content = Text()
+        content: str | None = None
 
     class Book(Entity, part_of="Author", domain=domain):
-        title = String(max_length=200, required=True)
+        title: str = field(max_length=200)
 
     class Author(Aggregate, domain=domain):
-        name = String(max_length=100, required=True, min_length=3)
-        bio = HasOne(Bio, via="author_id")
-        books = HasMany(Book)
+        name: str = field(max_length=100, min_length=3)
+        bio: Bio | None = field(via="author_id", default=None)
+        books: list[Book] = field(default_factory=list)
 
     domain.init(traverse=False)
     return domain
@@ -122,21 +113,21 @@ def build_cluster_test_domain() -> Domain:
     class ShippingAddress(ValueObject, domain=domain):
         """A shipping address value object."""
 
-        street = String(max_length=255, required=True)
-        city = String(max_length=100, required=True)
+        street: str = field(max_length=255)
+        city: str = field(max_length=100)
 
     class LineItem(Entity, part_of="Order", domain=domain):
-        product_name = String(max_length=200, required=True)
-        quantity = Integer(min_value=1, required=True)
-        unit_price = Float(min_value=0.0, required=True)
+        product_name: str = field(max_length=200)
+        quantity: int = field(min_value=1)
+        unit_price: float = field(min_value=0.0)
 
     class Order(Aggregate, domain=domain):
         """An order aggregate with invariants."""
 
-        customer_name = String(max_length=100, required=True)
-        total = Float(min_value=0.0)
-        shipping_address = VOField(ShippingAddress)
-        items = HasMany(LineItem)
+        customer_name: str = field(max_length=100)
+        total: float | None = field(min_value=0.0, default=None)
+        shipping_address: ShippingAddress | None = None
+        items: list[LineItem] = field(default_factory=list)
 
         @invariant.post
         def total_must_be_positive(self):
@@ -152,24 +143,24 @@ def build_command_event_test_domain() -> Domain:
     domain = Domain(name="Ordering", root_path=".")
 
     class PlaceOrder(Command, part_of="Order", domain=domain):
-        customer_name = String(max_length=100, required=True)
+        customer_name: str = field(max_length=100)
 
     class CancelOrder(Command, part_of="Order", domain=domain):
-        order_id = Identifier(required=True)
-        reason = String(max_length=500)
+        order_id: str
+        reason: str | None = field(max_length=500, default=None)
 
     class OrderPlaced(Event, part_of="Order", domain=domain):
-        order_id = Identifier(required=True)
-        customer_name = String(required=True)
-        total_amount = Float(required=True)
+        order_id: str
+        customer_name: str
+        total_amount: float
 
     class OrderCancelled(Event, part_of="Order", domain=domain):
-        order_id = Identifier(required=True)
-        reason = String()
+        order_id: str
+        reason: str | None = None
 
     class Order(Aggregate, fact_events=True, domain=domain):
-        customer_name = String(max_length=100, required=True)
-        total = Float(min_value=0.0)
+        customer_name: str = field(max_length=100)
+        total: float | None = field(min_value=0.0, default=None)
 
     domain.init(traverse=False)
     return domain
@@ -180,15 +171,15 @@ def build_handler_test_domain() -> Domain:
     domain = Domain(name="HandlerTest", root_path=".")
 
     class OpenAccount(Command, part_of="Account", domain=domain):
-        holder_name = String(max_length=100, required=True)
+        holder_name: str = field(max_length=100)
 
     class AccountOpened(Event, part_of="Account", domain=domain):
-        account_id = Identifier(required=True)
-        holder_name = String(required=True)
+        account_id: str
+        holder_name: str
 
     class Account(Aggregate, domain=domain):
-        holder_name = String(max_length=100, required=True)
-        balance = Float(default=0.0)
+        holder_name: str = field(max_length=100)
+        balance: float = 0.0
 
     class AccountCommandHandler(CommandHandler, part_of=Account, domain=domain):
         @handle(OpenAccount)
@@ -217,13 +208,13 @@ def build_resilient_handler_test_domain() -> Domain:
     domain = Domain(name="ResilientTest", root_path=".")
 
     class PlaceOrder(Command, part_of="Order", domain=domain):
-        customer_name = String(max_length=100, required=True)
+        customer_name: str = field(max_length=100)
 
     class OrderPlaced(Event, part_of="Order", domain=domain):
-        order_id = Identifier(required=True)
+        order_id: str
 
     class Order(Aggregate, domain=domain):
-        customer_name = String(max_length=100, required=True)
+        customer_name: str = field(max_length=100)
 
     class OrderCommandHandler(
         CommandHandler,
@@ -259,16 +250,16 @@ def build_es_aggregate_domain() -> Domain:
     domain = Domain(name="Banking", root_path=".")
 
     class AccountOpened(Event, part_of="BankAccount", domain=domain):
-        account_id = Identifier(required=True)
-        holder_name = String(required=True)
+        account_id: str
+        holder_name: str
 
     class DepositMade(Event, part_of="BankAccount", domain=domain):
-        account_id = Identifier(required=True)
-        amount = Float(required=True)
+        account_id: str
+        amount: float
 
     class BankAccount(Aggregate, event_sourced=True, domain=domain):
-        holder_name = String(max_length=100, required=True)
-        balance = Float(default=0.0)
+        holder_name: str = field(max_length=100)
+        balance: float = 0.0
 
         @apply
         def opened(self, event: AccountOpened) -> None:
@@ -287,12 +278,12 @@ def build_domain_service_domain() -> Domain:
     domain = Domain(name="Fulfillment", root_path=".")
 
     class Order(Aggregate, domain=domain):
-        customer_name = String(max_length=100, required=True)
-        total = Float(default=0.0)
+        customer_name: str = field(max_length=100)
+        total: float = 0.0
 
     class Inventory(Aggregate, domain=domain):
-        product_name = String(max_length=100, required=True)
-        quantity = Integer(default=0)
+        product_name: str = field(max_length=100)
+        quantity: int = 0
 
     class PlaceOrderService(DomainService, part_of=[Order, Inventory], domain=domain):
         @invariant.pre
@@ -308,31 +299,31 @@ def build_process_manager_domain() -> Domain:
     domain = Domain(name="OrderFlow", root_path=".")
 
     class FlowOrderPlaced(Event, part_of="FlowOrder", domain=domain):
-        order_id = Identifier(required=True)
-        total = Float(required=True)
+        order_id: str
+        total: float
 
     class FlowPaymentConfirmed(Event, part_of="FlowPayment", domain=domain):
-        payment_id = Identifier(required=True)
-        order_id = Identifier(required=True)
+        payment_id: str
+        order_id: str
 
     class FlowPaymentFailed(Event, part_of="FlowPayment", domain=domain):
-        order_id = Identifier(required=True)
-        reason = String()
+        order_id: str
+        reason: str | None = None
 
     class FlowOrder(Aggregate, domain=domain):
-        total = Float(default=0.0)
+        total: float = 0.0
 
     class FlowPayment(Aggregate, domain=domain):
-        order_id = Identifier()
-        amount = Float()
+        order_id: str | None = None
+        amount: float | None = None
 
     class OrderFulfillment(
         ProcessManager,
         stream_categories=["flow_order", "flow_payment"],
         domain=domain,
     ):
-        order_id = Identifier()
-        status = String(default="new")
+        order_id: str | None = None
+        status: str = "new"
 
         @handle(FlowOrderPlaced, start=True, correlate="order_id")
         def on_order_placed(self, event: FlowOrderPlaced) -> None:
@@ -357,14 +348,14 @@ def build_published_event_domain() -> Domain:
     domain = Domain(name="PublishedTest", root_path=".")
 
     class AccountCreated(Event, part_of="Account", domain=domain):
-        account_id = Identifier(required=True)
-        holder_name = String(required=True)
+        account_id: str
+        holder_name: str
 
     class AccountUpdated(Event, part_of="Account", domain=domain):
-        account_id = Identifier(required=True)
+        account_id: str
 
     class Account(Aggregate, domain=domain):
-        holder_name = String(max_length=100, required=True)
+        holder_name: str = field(max_length=100)
 
     domain.init(traverse=False)
 
@@ -374,7 +365,7 @@ def build_published_event_domain() -> Domain:
 
 
 def build_status_field_domain() -> Domain:
-    """Build a domain with Status fields for IR extraction tests."""
+    """Build a domain with ``Enum`` fields, one with ``transitions``."""
     from enum import Enum
 
     domain = Domain(name="StatusTest", root_path=".")
@@ -387,36 +378,35 @@ def build_status_field_domain() -> Domain:
         CANCELLED = "CANCELLED"
 
     class Order(Aggregate, domain=domain):
-        status = Status(
-            OrderStatus,
-            default="DRAFT",
+        status: OrderStatus = field(
+            default=OrderStatus.DRAFT,
             transitions={
                 OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
                 OrderStatus.PLACED: [OrderStatus.CONFIRMED],
                 OrderStatus.CONFIRMED: [OrderStatus.SHIPPED],
             },
         )
-        category = Status(OrderStatus, default="DRAFT")
+        category: OrderStatus = OrderStatus.DRAFT
 
     domain.init(traverse=False)
     return domain
 
 
 def build_database_model_domain() -> Domain:
-    """Build a domain with database models, Reference fields, and HasMany via."""
+    """Build a domain with a database model and ``via`` on a child list."""
     domain = Domain(name="DbModelTest", root_path=".")
 
     class Order(Entity, part_of="Customer", domain=domain):
-        description = String(max_length=200)
+        description: str | None = field(max_length=200, default=None)
 
     class Customer(Aggregate, domain=domain):
-        name = String(max_length=100, required=True)
-        orders = HasMany(Order, via="customer_id")
+        name: str = field(max_length=100)
+        orders: list[Order] = field(via="customer_id", default_factory=list)
 
     class CustomerModel(
         DatabaseModel, part_of=Customer, schema_name="customers", domain=domain
     ):
-        name = Text()
+        name: str | None = None
 
     class CustomerReportModel(
         DatabaseModel,
@@ -425,7 +415,7 @@ def build_database_model_domain() -> Domain:
         schema_name="customer_reports",
         domain=domain,
     ):
-        name = Text()
+        name: str | None = None
 
     domain.init(traverse=False)
     return domain
@@ -438,29 +428,29 @@ def build_integration_domain() -> Domain:
     domain = Domain(name="Fulfillment", root_path=".")
 
     class Money(ValueObject, domain=domain):
-        amount = Float(default=0.0)
-        currency = String(max_length=3, default="USD")
+        amount: float = 0.0
+        currency: str = field(max_length=3, default="USD")
 
     class LineItem(Entity, part_of="Order", domain=domain):
-        product_name = String(max_length=200, required=True)
-        quantity = Integer(min_value=1, required=True)
-        unit_price = VOField(Money)
+        product_name: str = field(max_length=200)
+        quantity: int = field(min_value=1)
+        unit_price: Money | None = None
 
     class PlaceOrder(Command, part_of="Order", domain=domain):
-        customer_name = String(max_length=100, required=True)
+        customer_name: str = field(max_length=100)
 
     class OrderPlaced(Event, part_of="Order", domain=domain):
-        order_id = Identifier(required=True)
-        customer_name = String(required=True)
-        total = Float(required=True)
+        order_id: str
+        customer_name: str
+        total: float
 
     class OrderShipped(Event, part_of="Order", domain=domain):
-        order_id = Identifier(required=True)
+        order_id: str
 
     class Order(Aggregate, domain=domain):
-        customer_name = String(max_length=100, required=True)
-        total = VOField(Money)
-        items = HasMany(LineItem)
+        customer_name: str = field(max_length=100)
+        total: Money | None = None
+        items: list[LineItem] = field(default_factory=list)
 
     class OrderCommandHandler(CommandHandler, part_of=Order, domain=domain):
         @handle(PlaceOrder)
@@ -468,12 +458,12 @@ def build_integration_domain() -> Domain:
             pass
 
     class StockReserved(Event, part_of="Inventory", domain=domain):
-        product_name = String(required=True)
-        quantity = Integer(required=True)
+        product_name: str
+        quantity: int
 
     class Inventory(Aggregate, domain=domain):
-        product_name = String(max_length=200, required=True)
-        stock = Integer(default=0)
+        product_name: str = field(max_length=200)
+        stock: int = 0
 
     class InventoryReactor(EventHandler, part_of=Inventory, domain=domain):
         """Cross-aggregate handler that reacts to ``OrderPlaced``."""
@@ -483,23 +473,23 @@ def build_integration_domain() -> Domain:
             pass
 
     class CreateShipment(Command, part_of="Shipment", domain=domain):
-        order_id = Identifier(required=True)
-        address = String(max_length=500, required=True)
+        order_id: str
+        address: str = field(max_length=500)
 
     class ShipmentDispatched(Event, part_of="Shipment", domain=domain):
-        shipment_id = Identifier(required=True)
-        order_id = Identifier(required=True)
+        shipment_id: str
+        order_id: str
 
     class Shipment(Aggregate, domain=domain):
-        order_id = Identifier(required=True)
-        address = String(max_length=500)
-        dispatched = Boolean(default=False)
+        order_id: str
+        address: str | None = field(max_length=500, default=None)
+        dispatched: bool = False
 
     class OrderFulfillment(
         ProcessManager, stream_categories=["order", "shipment"], domain=domain
     ):
-        order_id = Identifier()
-        status = String(default="new")
+        order_id: str | None = None
+        status: str = "new"
 
         @handle(OrderPlaced, start=True, correlate="order_id")
         def on_order_placed(self, event):
@@ -511,10 +501,10 @@ def build_integration_domain() -> Domain:
             self.status = "fulfilled"
 
     class OrderDashboard(Projection, domain=domain):
-        order_id = Identifier(identifier=True)
-        customer_name = String(max_length=100)
-        total_amount = Float(default=0.0)
-        shipped = Boolean(default=False)
+        order_id: str = auto(identifier=True)
+        customer_name: str | None = field(max_length=100, default=None)
+        total_amount: float = 0.0
+        shipped: bool = False
 
     class OrderDashboardProjector(
         Projector,
@@ -531,7 +521,7 @@ def build_integration_domain() -> Domain:
             pass
 
     class GetOrderDashboard(Query, part_of=OrderDashboard, domain=domain):
-        order_id = Identifier(required=True)
+        order_id: str
 
     class OrderDashboardQueryHandler(
         QueryHandler, part_of=OrderDashboard, domain=domain
@@ -562,31 +552,31 @@ def build_description_test_domain() -> Domain:
     class Address(ValueObject, domain=domain):
         """A postal address."""
 
-        street = String(max_length=255, required=True)
-        city = String(max_length=100, required=True)
+        street: str = field(max_length=255)
+        city: str = field(max_length=100)
 
     class LineItem(Entity, part_of="Order", domain=domain):
         """A single item within an order."""
 
-        product_name = String(max_length=200, required=True)
-        quantity = Integer(min_value=1, required=True)
+        product_name: str = field(max_length=200)
+        quantity: int = field(min_value=1)
 
     class PlaceOrder(Command, part_of="Order", domain=domain):
         """Request to place a new order."""
 
-        customer_name = String(max_length=100, required=True)
+        customer_name: str = field(max_length=100)
 
     class OrderPlaced(Event, part_of="Order", domain=domain):
         """Emitted when an order is successfully placed."""
 
-        order_id = Identifier(required=True)
+        order_id: str
 
     class Order(Aggregate, domain=domain):
         """An order placed by a customer."""
 
-        customer_name = String(max_length=100, required=True)
-        address = VOField(Address)
-        items = HasMany(LineItem)
+        customer_name: str = field(max_length=100)
+        address: Address | None = None
+        items: list[LineItem] = field(default_factory=list)
 
     class OrderCommandHandler(CommandHandler, part_of=Order, domain=domain):
         """Handles order commands."""
@@ -611,7 +601,7 @@ def build_description_test_domain() -> Domain:
     class Payment(Aggregate, domain=domain):
         """A payment for an order."""
 
-        amount = Float(default=0.0)
+        amount: float = 0.0
 
     class OrderValidator(DomainService, part_of=[Order, Payment], domain=domain):
         """Validates orders across business rules."""
@@ -627,8 +617,8 @@ def build_description_test_domain() -> Domain:
     class OrderSummary(Projection, domain=domain):
         """Read-optimized order summary."""
 
-        order_id = Identifier(identifier=True)
-        customer_name = String(max_length=100)
+        order_id: str = auto(identifier=True)
+        customer_name: str | None = field(max_length=100, default=None)
 
     class OrderSummaryProjector(
         Projector,
@@ -645,7 +635,7 @@ def build_description_test_domain() -> Domain:
     class GetOrderSummary(Query, part_of=OrderSummary, domain=domain):
         """Query to fetch an order summary."""
 
-        order_id = Identifier(required=True)
+        order_id: str
 
     class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary, domain=domain):
         """Handles order summary queries."""

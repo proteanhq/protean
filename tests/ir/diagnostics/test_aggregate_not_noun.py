@@ -1,27 +1,28 @@
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
     _assert_naming_diagnostic_shape,
 )
+from tests.ir.support.type_namespace import field_namespace
 
 
 class OrderProcessing(Aggregate):
-    reference = String(max_length=50)
+    reference: str | None = field(max_length=50, default=None)
 
 
 class Notify(Aggregate):
-    reference = String(max_length=50)
+    reference: str | None = field(max_length=50, default=None)
 
 
 class Recursive(Aggregate):
-    reference = String(max_length=50)
+    reference: str | None = field(max_length=50, default=None)
 
 
 class Cancelable(Aggregate):
-    reference = String(max_length=50)
+    reference: str | None = field(max_length=50, default=None)
 
 
 class TestAggregateNotNoun:
@@ -75,7 +76,18 @@ class TestAggregateNotNoun:
         try:
             for name in names:
                 domain.register(
-                    type(name, (Aggregate,), {"reference": String(max_length=50)})
+                    type(
+                        name,
+                        (Aggregate,),
+                        field_namespace(
+                            {
+                                "reference": (
+                                    str | None,
+                                    field(max_length=50, default=None),
+                                )
+                            }
+                        ),
+                    )
                 )
 
             domain.init(traverse=False)

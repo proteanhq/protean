@@ -8,7 +8,6 @@ from jsonschema import ValidationError, validate
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
 from protean.fields import String, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.infra.registry import databases
 from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
@@ -30,7 +29,7 @@ def _renaming_domain() -> Domain:
     domain = Domain(name="StoredNames", root_path=".")
 
     class Customer(Aggregate, domain=domain):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class CustomerModel(
         DatabaseModel, part_of=Customer, database_type="memory", domain=domain
@@ -45,7 +44,7 @@ def _plain_domain() -> Domain:
     domain = Domain(name="NoRenames", root_path=".")
 
     class Customer(Aggregate, domain=domain):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class CustomerModel(DatabaseModel, part_of=Customer, domain=domain):
         pass
@@ -59,10 +58,10 @@ def _value_object_domain() -> Domain:
 
     class Address(ValueObject, domain=domain):
         street = String(max_length=50, referenced_as="strt")
-        city = String(max_length=50)
+        city: str | None = field(max_length=50, default=None)
 
     class Shop(Aggregate, domain=domain):
-        address = ValueObjectField(Address)
+        address: Address | None = None
 
     class ShopModel(DatabaseModel, part_of=Shop, domain=domain):
         pass
@@ -96,7 +95,7 @@ class TestStoredNamesInTheIR:
         domain = Domain(name="TwoLinks", root_path=".")
 
         class Person(Entity, domain=domain, part_of="Team"):
-            name: String(max_length=50)
+            name: str | None = field(max_length=50, default=None)
 
         class Team(Aggregate, domain=domain):
             lead: Person | None = field(default=None, via="lead_id")
@@ -139,7 +138,7 @@ def test_a_model_for_an_adapter_that_fails_to_load_has_no_key():
     domain = Domain(name="Uninstalled", root_path=".")
 
     class Customer(Aggregate, domain=domain):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class CustomerModel(
         DatabaseModel, part_of=Customer, database_type="uninstalled", domain=domain
@@ -1629,7 +1628,7 @@ def _child_list_ir(base: type) -> dict:
         items: list["Item"] = field(default_factory=list)
 
     class Item(Entity, domain=domain, part_of=Order):
-        sku = String()
+        sku: str | None = None
 
     domain.init(traverse=False)
     return IRBuilder(domain).build()
@@ -1640,10 +1639,10 @@ def test_a_renamed_identifier_leaves_the_link_of_an_annotated_child():
     """The child stores the link as ``order_id``, whatever the identifier is called."""
 
     class ByCode(Aggregate, abstract=True):
-        code = String(identifier=True)
+        code: str = field(identifier=True, max_length=50)
 
     class ByNumber(Aggregate, abstract=True):
-        number = String(identifier=True)
+        number: str = field(identifier=True, max_length=50)
 
     left, right = _child_list_ir(ByCode), _child_list_ir(ByNumber)
 

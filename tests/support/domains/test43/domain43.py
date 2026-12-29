@@ -15,19 +15,19 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain(name="TEST43")
 domain.config["lint"] = {"level": "error"}
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id = Identifier()
-    name = String(max_length=50)
+    account_id: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
 
 class Account(Aggregate, event_sourced=True):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     @apply
     def opened(self, event: AccountOpened) -> None:
@@ -35,11 +35,11 @@ class Account(Aggregate, event_sourced=True):
 
 
 class Customer(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OpenAccount(Command, part_of=Account):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

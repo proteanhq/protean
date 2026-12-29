@@ -13,8 +13,7 @@ from protean import Aggregate, Domain, Projection, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
 from protean.exceptions import ConfigurationError
-from protean.fields import Float, Identifier, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from protean.ir import SCHEMA_PATH
 from protean.ir.diff import classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schemas
@@ -23,6 +22,7 @@ from protean.ir.generators.schema import _build_flat_elements, generate_schemas
 from protean.ir.generators.schema_writer import write_all_schemas, write_schemas
 from protean.utils import fqn
 from tests.ir.support import unplaced_geo
+from tests.ir.support.type_namespace import field_namespace
 from tests.ir.support.unplaced_addresses import billing, shipping
 from tests.ir.test_schema_formats import (
     CustomerCard,
@@ -70,7 +70,11 @@ def _address_ir(**fields: Any) -> dict[str, Any]:
     address = type(
         "ShippingAddress",
         (ValueObject,),
-        {"__module__": "app.addresses", "__qualname__": "ShippingAddress", **fields},
+        {
+            "__module__": "app.addresses",
+            "__qualname__": "ShippingAddress",
+            **field_namespace(fields),
+        },
     )
     card = type(
         "CustomerCard",
@@ -78,8 +82,12 @@ def _address_ir(**fields: Any) -> dict[str, Any]:
         {
             "__module__": "app.cards",
             "__qualname__": "CustomerCard",
-            "customer_id": Identifier(identifier=True),
-            "address": ValueObjectField(address),
+            **field_namespace(
+                {
+                    "customer_id": (str, auto(identifier=True)),
+                    "address": (address | None, None),
+                }
+            ),
         },
     )
     return _ir(address, card)
@@ -94,31 +102,31 @@ def _schema_files(tmp_path: Path) -> list[str]:
 
 
 class Holder(Aggregate):
-    address = ValueObjectField(ShippingAddress)
+    address: ShippingAddress | None = None
 
 
 class HolderWithLabel(Aggregate):
-    label = String()
+    label: str | None = None
 
 
 class DimensionsOfHolderWithLabel(ValueObject, part_of=HolderWithLabel):
-    weight = Float()
+    weight: float | None = None
 
 
 class Base(ValueObject):
-    label = String()
+    label: str | None = None
 
 
 class Tracker(ValueObject):
-    label = String()
+    label: str | None = None
 
 
 class Tag(ValueObject):
-    label = String()
+    label: str | None = None
 
 
 class HolderWithTags(Aggregate):
-    tags = List(content_type=ValueObjectField(Tag))
+    tags: list[Tag] = field(default_factory=list)
 
 
 class TestBuilderSection:
@@ -337,8 +345,8 @@ class TestDiff:
     ADDRESS = "app.addresses.ShippingAddress"
 
     def test_added_field_is_a_safe_change(self):
-        left = _address_ir(city=String())
-        right = _address_ir(city=String(), country=String())
+        left = _address_ir(city=(str | None, None))
+        right = _address_ir(city=(str | None, None), country=(str | None, None))
 
         assert left["checksum"] != right["checksum"]
         result = diff_ir(left, right)
@@ -352,7 +360,7 @@ class TestDiff:
         assert not report.is_breaking
 
     def test_removed_field_is_a_breaking_change(self):
-        left = _address_ir(city=String())
+        left = _address_ir(city=(str | None, None))
         right = _address_ir()
 
         result = diff_ir(left, right)
@@ -364,7 +372,7 @@ class TestDiff:
         assert _change(report, "field_removed", self.ADDRESS).severity == "breaking"
 
     def test_added_and_removed_entries_are_classified(self):
-        left = _address_ir(city=String())
+        left = _address_ir(city=(str | None, None))
         right = copy.deepcopy(left)
         right["value_objects"]["app.addresses.Extra"] = {
             **right["value_objects"][self.ADDRESS],
@@ -392,12 +400,16 @@ class TestDiff:
             holder = type(
                 "Holder",
                 (Aggregate,),
-                {"__module__": "app.holders", "__qualname__": "Holder", **fields},
+                {
+                    "__module__": "app.holders",
+                    "__qualname__": "Holder",
+                    **field_namespace(fields),
+                },
             )
             return _ir(holder, ShippingAddress, CustomerCard)
 
-        left = holder_ir(address=ValueObjectField(ShippingAddress))
-        right = holder_ir(label=String())
+        left = holder_ir(address=(ShippingAddress | None, None))
+        right = holder_ir(label=(str | None, None))
         assert SHIPPING_FQN in left["clusters"]["app.holders.Holder"]["value_objects"]
         assert "value_objects" not in left
         assert list(right["value_objects"]) == [SHIPPING_FQN]
@@ -416,7 +428,7 @@ class TestDiff:
         assert moves == [("element_added", "safe"), ("element_removed", "breaking")]
 
     def test_deprecation_check_reads_the_section(self):
-        left = _address_ir(city=String())
+        left = _address_ir(city=(str | None, None))
         right = copy.deepcopy(left)
         right["value_objects"][self.ADDRESS]["deprecated"] = {
             "since": 0.15,
@@ -428,13 +440,13 @@ class TestDiff:
 
     @pytest.mark.parametrize(
         ("right_fields", "exit_code"),
-        [({"city": String(), "country": String()}, 3), ({}, 1)],
+        [({"city": (str | None, None), "country": (str | None, None)}, 3), ({}, 1)],
         ids=["field-added", "field-removed"],
     )
     def test_cli_prints_the_section_and_exits(self, tmp_path, right_fields, exit_code):
         left = tmp_path / "left.json"
         right = tmp_path / "right.json"
-        left.write_text(json.dumps(_address_ir(city=String())))
+        left.write_text(json.dumps(_address_ir(city=(str | None, None))))
         right.write_text(json.dumps(_address_ir(**right_fields)))
 
         result = runner.invoke(
@@ -454,11 +466,11 @@ def _diagnostics(ir: dict[str, Any], code: str) -> list[dict[str, Any]]:
 class DeprecatedTagsOfHolderWithLabel(
     ValueObject, part_of=HolderWithLabel, deprecated={"since": "0.15"}
 ):
-    labels = List()
+    labels: list[Any] = field(default_factory=list)
 
 
 class OldAddress(ValueObject, deprecated={"since": "0.15"}):
-    city = String()
+    city: str | None = None
 
 
 class TestCheckFindings:

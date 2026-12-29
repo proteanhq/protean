@@ -26,17 +26,17 @@ from protean import (
     Projector,
     handle,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from tests.ir.support import helper_invokes_imported
 from tests.ir.support.helper_invokes_imported import dispatch_shipment
 
 
 class ShipmentCreated(Event, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class Shipment(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def cancel(self):
         return self.name
@@ -71,66 +71,66 @@ class Shipment(Aggregate):
 
 
 class Parcel(Entity, part_of=Shipment):
-    label = String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
     def inspect(self):
         return self.label
 
 
 class CancelShipment(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class ReserveShipment(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class HoldShipment(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class InspectShipment(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class ReleaseShipment(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class DispatchShipment(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class ProbeShipment(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class ShadowByParameter(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class ShadowByAssignment(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class ShadowByNestedDef(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class ShadowInHelper(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class ShadowByGlobal(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class RebindHelpers(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 class LocalShadow(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 def cancel_shipment(shipment):
@@ -559,7 +559,7 @@ class RebindingCommandHandler(CommandHandler, part_of="Shipment"):
 
 
 class Dispatcher(ProcessManager):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
     @handle(ShipmentCreated, start=True, correlate="shipment_id")
     def on_created(self, event):
@@ -568,8 +568,8 @@ class Dispatcher(ProcessManager):
 
 
 class ShipmentView(Projection):
-    shipment_id = Identifier(identifier=True)
-    name = String()
+    shipment_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class ShipmentViewProjector(

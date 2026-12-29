@@ -13,13 +13,13 @@ the top, so each positive case here is one that only the call rule catches.
 
 import protean
 from protean import Aggregate, ValueObject
-from protean.fields import String
+from protean.fields import field
 
 
 class AdapterCallOrder(Aggregate):
     """Positive case: a method reaches an adapter through ``import protean`` attribute access."""
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def provision(self):
         return protean.adapters.broker.inline.InlineBroker("default", None, {})
@@ -30,7 +30,7 @@ class AdapterCallOrderWithSuppressChecks(
 ):
     """The positive case of ``AdapterCallOrder``, with the rule suppressed on the element."""
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def provision(self):
         return protean.adapters.broker.inline.InlineBroker("default", None, {})
@@ -39,7 +39,7 @@ class AdapterCallOrderWithSuppressChecks(
 class AdapterCallMoney(ValueObject):
     """Positive case on a value object: the rule fires on every registered element type."""
 
-    amount = String(max_length=10)
+    amount: str | None = field(max_length=10, default=None)
 
     def provision(self):
         return protean.adapters.broker.inline.InlineBroker("default", None, {})
@@ -53,7 +53,7 @@ class SiblingPrefixOrder(Aggregate):
     call.
     """
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def provision(self):
         return protean.adaptersfoo.broker.inline.InlineBroker("default", None, {})
@@ -62,7 +62,7 @@ class SiblingPrefixOrder(Aggregate):
 class MultiCallOrder(Aggregate):
     """Positive case with two adapter calls in one method, which give two findings in source order."""
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def provision(self):
         first = protean.adapters.broker.inline.InlineBroker("a", None, {})
@@ -77,7 +77,7 @@ class LocalImportOrder(Aggregate):
     resolves to the adapter.
     """
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def provision(self):
         from protean.adapters.broker.inline import InlineBroker as LocalBroker
@@ -91,7 +91,7 @@ class InjectedReceiverOrder(Aggregate):
     The rule skips a call it cannot resolve.
     """
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def provision(self):
         broker = self.brokers["default"]
@@ -101,7 +101,7 @@ class InjectedReceiverOrder(Aggregate):
 class CleanOrder(Aggregate):
     """Clean case: no call reaches ``protean.adapters``, so the rule must flag nothing."""
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def total(self):
         # ``protean.utils.fqn`` resolves through ``import protean`` and is no

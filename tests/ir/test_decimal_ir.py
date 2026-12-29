@@ -12,7 +12,7 @@ import pytest
 from protean import Aggregate, Domain
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import ValidationError
-from protean.fields import Custom, Decimal, Float, Integer, List, String
+from protean.fields import Custom, field
 from protean.ir import SCHEMA_PATH
 from protean.ir.builder import IRBuilder
 from protean.ir.constants import canonical_ir
@@ -20,6 +20,7 @@ from protean.ir.diff import _AVRO_CHANGE_SAFETY, classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schema
 from protean.ir.generators.protobuf import generate_proto_schema
 from protean.ir.generators.schema import DECIMAL_PATTERN, generate_element_schema
+from tests.ir.support.type_namespace import field_namespace
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -27,14 +28,17 @@ _V020_SCHEMA = SCHEMA_PATH.parent.parent / "v0.2.0" / "schema.json"
 
 
 def _build(event_sourced: bool = False, **fields: Any) -> dict[str, Any]:
-    """Build the IR of a domain with one aggregate ``Account`` holding *fields*."""
+    """Build the IR of a domain with one aggregate ``Account`` holding *fields*.
+
+    Each field is an annotation, or an ``(annotation, value)`` pair.
+    """
     domain = Domain(name="Decimals")
     try:
         domain.register(
             type(
                 "Account",
                 (Aggregate,),
-                {"__module__": __name__, **fields},
+                {"__module__": __name__, **field_namespace(fields)},
                 event_sourced=event_sourced,
             )
         )
@@ -54,13 +58,17 @@ def _field(ir: dict[str, Any], name: str) -> dict[str, Any]:
     return _aggregate(ir)["fields"][name]
 
 
-def _build_shape(required: bool = False, **shape: int) -> dict[str, Any]:
+def _build_shape(nullable: bool = True, **shape: int) -> dict[str, Any]:
     """Build the IR of a ``Decimal`` field ``x`` that records only the keys in *shape*.
 
     An IR file written before ``precision`` and ``scale`` came together can
     record one of them. No declaration can, so the built entry is edited.
     """
-    ir = _build(x=Decimal(precision=19, scale=4, required=required))
+    if nullable:
+        declared = (decimal.Decimal | None, field(precision=19, scale=4, default=None))
+    else:
+        declared = (decimal.Decimal, field(precision=19, scale=4))
+    ir = _build(x=declared)
     entry = _field(ir, "x")
     del entry["precision"], entry["scale"]
     entry.update(shape)
@@ -69,7 +77,10 @@ def _build_shape(required: bool = False, **shape: int) -> dict[str, Any]:
 
 class TestBuilder:
     def test_precision_and_scale_are_recorded(self):
-        ir = _build(x=Decimal(precision=19, scale=4), y=Float())
+        ir = _build(
+            x=(decimal.Decimal | None, field(precision=19, scale=4, default=None)),
+            y=(float | None, None),
+        )
 
         assert _field(ir, "x") == {
             "kind": "standard",
@@ -86,7 +97,12 @@ class TestBuilder:
         jsonschema.validate(ir, json.loads(SCHEMA_PATH.read_text()))
 
     def test_decimal_default_is_recorded_as_a_string(self):
-        ir = _build(x=Decimal(precision=19, scale=4, default=decimal.Decimal("1.23")))
+        ir = _build(
+            x=(
+                decimal.Decimal,
+                field(precision=19, scale=4, default=decimal.Decimal("1.23")),
+            )
+        )
 
         assert _field(ir, "x")["default"] == "1.23"
         jsonschema.validate(ir, json.loads(SCHEMA_PATH.read_text()))
@@ -99,9 +115,12 @@ class TestBuilder:
     @pytest.mark.parametrize(
         ("spec", "expected"),
         [
-            (Decimal(), {"kind": "standard", "type": "Decimal", "nullable": True}),
             (
-                Decimal(precision=10, scale=0),
+                (decimal.Decimal | None, None),
+                {"kind": "standard", "type": "Decimal", "nullable": True},
+            ),
+            (
+                (decimal.Decimal | None, field(precision=10, scale=0, default=None)),
                 {
                     "kind": "standard",
                     "type": "Decimal",
@@ -123,7 +142,10 @@ class TestBuilder:
         assert _field(ir, "x") == expected
 
     def test_other_numeric_and_string_fields_carry_no_precision(self):
-        ir = _build(f=Float(max_value=10), s=String(max_length=20))
+        ir = _build(
+            f=(float | None, field(max_value=10, default=None)),
+            s=(str | None, field(max_length=20, default=None)),
+        )
 
         for name in ("f", "s"):
             entry = _field(ir, name)
@@ -141,7 +163,7 @@ class TestBuilder:
         assert IRBuilder._python_type_name(decimal.Decimal) == "Decimal"
 
     def test_list_of_decimals_has_decimal_content_type(self):
-        ir = _build(prices=List(content_type=Decimal))
+        ir = _build(prices=(list[decimal.Decimal], field(default_factory=list)))
 
         assert _field(ir, "prices")["content_type"] == "Decimal"
 
@@ -152,9 +174,10 @@ def _validate(ir: dict[str, Any]) -> None:
 
 
 class AccountWithDecimalBounds(Aggregate):
-    x = Decimal(
+    x: decimal.Decimal | None = field(
         min_value=decimal.Decimal("0.01"),
         max_value=decimal.Decimal("999.99"),
+        default=None,
     )
 
 
@@ -169,11 +192,11 @@ class TestDecimalBounds:
         finally:
             domain.close()
 
-        field = _field(ir, "x")
-        assert field["min_value"] == "0.01"
-        assert field["max_value"] == "999.99"
-        assert type(field["min_value"]) is str
-        assert type(field["max_value"]) is str
+        entry = _field(ir, "x")
+        assert entry["min_value"] == "0.01"
+        assert entry["max_value"] == "999.99"
+        assert type(entry["min_value"]) is str
+        assert type(entry["max_value"]) is str
         _validate(ir)
 
     @pytest.mark.parametrize(
@@ -182,7 +205,12 @@ class TestDecimalBounds:
         ids=["trailing-zero", "exponent-form"],
     )
     def test_decimal_bound_keeps_its_written_form(self, key, written):
-        ir = _build(x=Decimal(**{key: decimal.Decimal(written)}))
+        ir = _build(
+            x=(
+                decimal.Decimal | None,
+                field(**{key: decimal.Decimal(written)}, default=None),
+            )
+        )
 
         assert _field(ir, "x")[key] == written
         _validate(ir)
@@ -193,7 +221,7 @@ class TestDecimalBounds:
         ids=["fractional", "integral"],
     )
     def test_decimal_bound_on_a_float_field_is_a_float(self, value, expected):
-        ir = _build(x=Float(min_value=value))
+        ir = _build(x=(float | None, field(min_value=value, default=None)))
 
         bound = _field(ir, "x")["min_value"]
         assert bound == expected
@@ -201,7 +229,7 @@ class TestDecimalBounds:
         _validate(ir)
 
     def test_integral_decimal_bound_on_an_integer_field_is_an_int(self):
-        ir = _build(x=Integer(max_value=decimal.Decimal(10)))
+        ir = _build(x=(int | None, field(max_value=decimal.Decimal(10), default=None)))
 
         bound = _field(ir, "x")["max_value"]
         assert bound == 10
@@ -228,11 +256,19 @@ class TestDecimalBounds:
     @pytest.mark.parametrize(
         ("spec", "key", "expected"),
         [
-            (Integer(min_value=0), "min_value", 0),
-            (Float(max_value=1.5), "max_value", 1.5),
-            (Float(min_value=2), "min_value", 2),
-            (Decimal(min_value=0), "min_value", 0),
-            (Decimal(max_value=2.5), "max_value", 2.5),
+            ((int | None, field(min_value=0, default=None)), "min_value", 0),
+            ((float | None, field(max_value=1.5, default=None)), "max_value", 1.5),
+            ((float | None, field(min_value=2, default=None)), "min_value", 2),
+            (
+                (decimal.Decimal | None, field(min_value=0, default=None)),
+                "min_value",
+                0,
+            ),
+            (
+                (decimal.Decimal | None, field(max_value=2.5, default=None)),
+                "max_value",
+                2.5,
+            ),
         ],
     )
     def test_int_and_float_bounds_are_unchanged(self, spec, key, expected):
@@ -250,15 +286,15 @@ class TestDecimalBounds:
     def test_custom_decimal_field_writes_its_bound_as_a_string(self, key, written):
         ir = _build(x=Custom(decimal.Decimal, **{key: decimal.Decimal(written)}))
 
-        field = _field(ir, "x")
-        assert field["kind"] == "standard"
-        assert field["type"] == "Decimal"
-        assert field[key] == written
+        entry = _field(ir, "x")
+        assert entry["kind"] == "standard"
+        assert entry["type"] == "Decimal"
+        assert entry[key] == written
         _validate(ir)
 
     def test_string_bound_on_an_integer_field_is_written_as_an_int(self):
         ir = _build(
-            x=Integer(min_value="5"),
+            x=(int | None, field(min_value="5", default=None)),
             y=Custom(int, max_value="7"),
         )
 
@@ -281,7 +317,7 @@ class TestDecimalBounds:
         assert IRBuilder._ir_bound("abc", "Integer") == "abc"
 
     def test_string_bound_on_a_decimal_field_stays_a_string(self):
-        ir = _build(x=Decimal(min_value="0.01"))
+        ir = _build(x=(decimal.Decimal | None, field(min_value="0.01", default=None)))
 
         assert _field(ir, "x")["min_value"] == "0.01"
         _validate(ir)
@@ -291,10 +327,10 @@ class TestDecimalBounds:
     )
     @pytest.mark.parametrize("key", ["min_value", "max_value"])
     def test_schema_rejects_a_string_bound_on_a_non_decimal_field(self, ir_type, key):
-        ir = _build(x=Integer(min_value=1, max_value=2))
-        field = _field(ir, "x")
-        field["type"] = ir_type
-        field[key] = "5"
+        ir = _build(x=(int | None, field(min_value=1, max_value=2, default=None)))
+        entry = _field(ir, "x")
+        entry["type"] = ir_type
+        entry[key] = "5"
 
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate(ir, json.loads(SCHEMA_PATH.read_text()))
@@ -303,12 +339,13 @@ class TestDecimalBounds:
         self,
     ):
         ir = _build(
-            f=Float(required=True, min_value=decimal.Decimal("0.5")),
-            i=Integer(required=True, max_value=decimal.Decimal(10)),
-            d=Decimal(
-                required=True,
-                min_value=decimal.Decimal("0.01"),
-                max_value=decimal.Decimal("9.99"),
+            f=(float, field(min_value=decimal.Decimal("0.5"))),
+            i=(int, field(max_value=decimal.Decimal(10))),
+            d=(
+                decimal.Decimal,
+                field(
+                    min_value=decimal.Decimal("0.01"), max_value=decimal.Decimal("9.99")
+                ),
             ),
         )
 
@@ -322,7 +359,12 @@ class TestDecimalBounds:
 
     @pytest.mark.parametrize("bad", [True, {"value": "1"}, ["1"]])
     def test_schema_rejects_a_bound_that_is_neither_number_nor_string(self, bad):
-        ir = _build(x=Decimal(min_value=decimal.Decimal(1)))
+        ir = _build(
+            x=(
+                decimal.Decimal | None,
+                field(min_value=decimal.Decimal(1), default=None),
+            )
+        )
         _field(ir, "x")["min_value"] = bad
 
         with pytest.raises(jsonschema.ValidationError):
@@ -331,10 +373,25 @@ class TestDecimalBounds:
     @pytest.mark.parametrize(
         ("spec", "expected"),
         [
-            (Float(max_value=1.5), 1.5),
-            (Float(max_value=decimal.Decimal("1E+300")), 1e300),
-            (Integer(max_value=decimal.Decimal("1E+300")), 10**300),
-            (Decimal(max_value=decimal.Decimal("1E+10000")), "1E+10000"),
+            ((float | None, field(max_value=1.5, default=None)), 1.5),
+            (
+                (
+                    float | None,
+                    field(max_value=decimal.Decimal("1E+300"), default=None),
+                ),
+                1e300,
+            ),
+            (
+                (int | None, field(max_value=decimal.Decimal("1E+300"), default=None)),
+                10**300,
+            ),
+            (
+                (
+                    decimal.Decimal | None,
+                    field(max_value=decimal.Decimal("1E+10000"), default=None),
+                ),
+                "1E+10000",
+            ),
         ],
     )
     def test_finite_bound_is_written_as_strict_json(self, spec, expected):
@@ -357,11 +414,21 @@ class TestCheckMatchesTheIR:
         "fields",
         [
             pytest.param(
-                lambda: {"x": Decimal(choices=(1, 2), max_value=_D("1E+5000"))},
+                lambda: {
+                    "x": (
+                        decimal.Decimal | None,
+                        field(choices=[1, 2], max_value=_D("1E+5000"), default=None),
+                    )
+                },
                 id="integer-choices",
             ),
             pytest.param(
-                lambda: {"x": Decimal(choices=(0.5, 1.5), max_value=_D("1E+400"))},
+                lambda: {
+                    "x": (
+                        decimal.Decimal | None,
+                        field(choices=[0.5, 1.5], max_value=_D("1E+400"), default=None),
+                    )
+                },
                 id="float-choices",
             ),
             pytest.param(
@@ -377,13 +444,21 @@ class TestCheckMatchesTheIR:
     @pytest.mark.parametrize(
         ("fields", "expected"),
         [
-            (lambda: {"x": Integer(choices=(1, 2), max_value=_D("1E+400"))}, 10**400),
+            (
+                lambda: {
+                    "x": (
+                        int | None,
+                        field(choices=[1, 2], max_value=_D("1E+400"), default=None),
+                    )
+                },
+                10**400,
+            ),
             (
                 lambda: {"x": Custom(Literal[1, 2], max_value=_D("1E+400"))},
                 10**400,
             ),
-            (lambda: {"x": Custom(int | None, max_value=_D("1E+400"))}, 10**400),
-            (lambda: {"x": Integer(max_value="100")}, 100),
+            (lambda: {"x": (int | None, field(max_value=_D("1E+400")))}, 10**400),
+            (lambda: {"x": (int | None, field(max_value="100", default=None))}, 100),
         ],
         ids=[
             "integer-choices",
@@ -403,14 +478,16 @@ class TestCheckMatchesTheIR:
 
 class TestSchemaValidation:
     def test_string_precision_fails_validation(self):
-        ir = _build(x=Decimal(precision=19, scale=4))
+        ir = _build(
+            x=(decimal.Decimal | None, field(precision=19, scale=4, default=None))
+        )
         _field(ir, "x")["precision"] = "19"
 
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate(ir, json.loads(SCHEMA_PATH.read_text()))
 
     def test_previous_schema_rejects_the_decimal_type(self):
-        ir = _build(x=Decimal())
+        ir = _build(x=(decimal.Decimal | None, None))
         ir["ir_version"] = "0.2.0"
 
         with pytest.raises(jsonschema.ValidationError):
@@ -418,12 +495,12 @@ class TestSchemaValidation:
 
 
 class Wallet(Aggregate):
-    amount = Decimal()
+    amount: decimal.Decimal | None = None
 
 
 class TestJsonSchemaGenerator:
     def test_numeric_bounds_are_left_off_a_decimal(self):
-        ir = _build(x=Decimal(min_value=0, max_value=100, required=True))
+        ir = _build(x=(decimal.Decimal, field(min_value=0, max_value=100)))
         assert _field(ir, "x")["max_value"] == 100
 
         prop = generate_element_schema(_aggregate(ir))["properties"]["x"]
@@ -442,14 +519,14 @@ class TestJsonSchemaGenerator:
         ids=["precision-and-scale", "bare", "precision-only", "scale-only"],
     )
     def test_each_shape_key_in_the_ir_is_written(self, shape, expected):
-        ir = _build_shape(required=True, **shape)
+        ir = _build_shape(nullable=False, **shape)
 
         prop = generate_element_schema(_aggregate(ir))["properties"]["x"]
 
         assert prop == {"pattern": DECIMAL_PATTERN, "type": "string", **expected}
 
     def test_a_numeric_default_is_written_as_a_string(self):
-        ir = _build(x=Decimal(precision=19, scale=4, default=0))
+        ir = _build(x=(decimal.Decimal, field(precision=19, scale=4, default=0)))
         assert _field(ir, "x")["default"] == 0
 
         prop = generate_element_schema(_aggregate(ir))["properties"]["x"]
@@ -458,14 +535,14 @@ class TestJsonSchemaGenerator:
         jsonschema.validate(prop["default"], prop)
 
     def test_a_float_default_stays_a_number(self):
-        ir = _build(x=Float(default=1.5))
+        ir = _build(x=(float, 1.5))
 
         prop = generate_element_schema(_aggregate(ir))["properties"]["x"]
 
         assert prop["default"] == 1.5
 
     def test_list_items_use_the_decimal_mapping(self):
-        ir = _build(prices=List(content_type=Decimal, required=True))
+        ir = _build(prices=list[decimal.Decimal])
 
         prop = generate_element_schema(_aggregate(ir))["properties"]["prices"]
 
@@ -503,7 +580,7 @@ class TestAvroGenerator:
         return matches[0]["type"]
 
     def test_decimal_with_precision_uses_the_logical_type(self):
-        ir = _build(x=Decimal(precision=19, scale=4, required=True))
+        ir = _build(x=(decimal.Decimal, field(precision=19, scale=4)))
 
         assert self._avro_field(ir, "x") == {
             "type": "bytes",
@@ -513,7 +590,7 @@ class TestAvroGenerator:
         }
 
     def test_scale_defaults_to_zero(self):
-        ir = _build_shape(required=True, precision=5)
+        ir = _build_shape(nullable=False, precision=5)
 
         assert self._avro_field(ir, "x") == {
             "type": "bytes",
@@ -528,12 +605,14 @@ class TestAvroGenerator:
         ids=["scale-above-precision", "zero-precision", "no-precision"],
     )
     def test_a_shape_avro_cannot_hold_is_a_string(self, shape):
-        ir = _build_shape(required=True, **shape)
+        ir = _build_shape(nullable=False, **shape)
 
         assert self._avro_field(ir, "x") == "string"
 
     def test_optional_decimal_is_wrapped_in_a_null_union(self):
-        ir = _build(x=Decimal(precision=19, scale=4))
+        ir = _build(
+            x=(decimal.Decimal | None, field(precision=19, scale=4, default=None))
+        )
 
         assert self._avro_field(ir, "x") == [
             "null",
@@ -541,7 +620,7 @@ class TestAvroGenerator:
         ]
 
     def test_list_of_decimals_has_string_items(self):
-        ir = _build(prices=List(content_type=Decimal, required=True))
+        ir = _build(prices=list[decimal.Decimal])
 
         assert self._avro_field(ir, "prices") == {"type": "array", "items": "string"}
 
@@ -620,7 +699,7 @@ class TestAvroGenerator:
 
 class TestProtobufGenerator:
     def test_decimal_is_a_string(self):
-        ir = _build(x=Decimal(precision=19, scale=4, required=True))
+        ir = _build(x=(decimal.Decimal, field(precision=19, scale=4)))
 
         with pytest.warns(RemovedInProtean021Warning):
             proto = generate_proto_schema(_aggregate(ir))
@@ -638,7 +717,12 @@ def _kinds(changes: list[Any]) -> list[str]:
 
 class TestDiff:
     def test_float_to_decimal_is_a_breaking_type_change(self):
-        report = _report(_build(x=Float()), _build(x=Decimal(precision=19, scale=4)))
+        report = _report(
+            _build(x=(float | None, None)),
+            _build(
+                x=(decimal.Decimal | None, field(precision=19, scale=4, default=None))
+            ),
+        )
 
         assert _kinds(report.breaking_changes) == ["field_type_changed"]
         assert report.safe_changes == []
@@ -650,8 +734,12 @@ class TestDiff:
 
     def test_raising_precision_is_a_safe_widening(self):
         report = _report(
-            _build(x=Decimal(precision=10, scale=2)),
-            _build(x=Decimal(precision=19, scale=2)),
+            _build(
+                x=(decimal.Decimal | None, field(precision=10, scale=2, default=None))
+            ),
+            _build(
+                x=(decimal.Decimal | None, field(precision=19, scale=2, default=None))
+            ),
         )
 
         assert report.breaking_changes == []
@@ -666,7 +754,9 @@ class TestDiff:
 
     def test_removing_precision_is_a_safe_widening(self):
         report = _report(
-            _build(x=Decimal(precision=10, scale=2)),
+            _build(
+                x=(decimal.Decimal | None, field(precision=10, scale=2, default=None))
+            ),
             _build_shape(scale=2),
         )
 
@@ -739,8 +829,12 @@ class TestDiff:
 
     def test_unchanged_decimal_reports_nothing(self):
         report = _report(
-            _build(x=Decimal(precision=19, scale=4)),
-            _build(x=Decimal(precision=19, scale=4)),
+            _build(
+                x=(decimal.Decimal | None, field(precision=19, scale=4, default=None))
+            ),
+            _build(
+                x=(decimal.Decimal | None, field(precision=19, scale=4, default=None))
+            ),
         )
 
         assert report.breaking_changes == []
@@ -748,8 +842,18 @@ class TestDiff:
 
     def test_a_bound_change_on_a_decimal_is_not_a_shape_change(self):
         report = _report(
-            _build(x=Decimal(precision=19, scale=4, max_value=10)),
-            _build(x=Decimal(precision=19, scale=4, max_value=20)),
+            _build(
+                x=(
+                    decimal.Decimal | None,
+                    field(precision=19, scale=4, max_value=10, default=None),
+                )
+            ),
+            _build(
+                x=(
+                    decimal.Decimal | None,
+                    field(precision=19, scale=4, max_value=20, default=None),
+                )
+            ),
         )
 
         assert report.breaking_changes == []
@@ -765,8 +869,17 @@ class TestDiff:
     )
     def test_rename_with_a_breaking_shape_change_is_breaking(self, renamed, delta):
         report = _report(
-            _build(event_sourced=True, x=Decimal(precision=19, scale=2)),
-            _build(event_sourced=True, amount=Decimal(renamed_from="x", **renamed)),
+            _build(
+                event_sourced=True,
+                x=(decimal.Decimal | None, field(precision=19, scale=2, default=None)),
+            ),
+            _build(
+                event_sourced=True,
+                amount=(
+                    decimal.Decimal | None,
+                    field(renamed_from="x", **renamed, default=None),
+                ),
+            ),
         )
 
         assert _kinds(report.breaking_changes) == ["field_type_changed"]
@@ -775,8 +888,15 @@ class TestDiff:
 
     def test_rename_of_a_saved_field_reports_the_shape_and_the_stored_name(self):
         report = _report(
-            _build(x=Decimal(precision=19, scale=2)),
-            _build(amount=Decimal(precision=10, scale=2, renamed_from="x")),
+            _build(
+                x=(decimal.Decimal | None, field(precision=19, scale=2, default=None))
+            ),
+            _build(
+                amount=(
+                    decimal.Decimal | None,
+                    field(precision=10, scale=2, renamed_from="x", default=None),
+                )
+            ),
         )
 
         assert _kinds(report.breaking_changes) == [
@@ -787,10 +907,16 @@ class TestDiff:
 
     def test_rename_that_widens_precision_reports_both(self):
         report = _report(
-            _build(event_sourced=True, x=Decimal(precision=10, scale=2)),
             _build(
                 event_sourced=True,
-                amount=Decimal(precision=19, scale=2, renamed_from="x"),
+                x=(decimal.Decimal | None, field(precision=10, scale=2, default=None)),
+            ),
+            _build(
+                event_sourced=True,
+                amount=(
+                    decimal.Decimal | None,
+                    field(precision=19, scale=2, renamed_from="x", default=None),
+                ),
             ),
         )
 
@@ -802,10 +928,16 @@ class TestDiff:
 
     def test_rename_that_keeps_the_shape_is_a_plain_rename(self):
         report = _report(
-            _build(event_sourced=True, x=Decimal(precision=19, scale=2)),
             _build(
                 event_sourced=True,
-                amount=Decimal(precision=19, scale=2, renamed_from="x"),
+                x=(decimal.Decimal | None, field(precision=19, scale=2, default=None)),
+            ),
+            _build(
+                event_sourced=True,
+                amount=(
+                    decimal.Decimal | None,
+                    field(precision=19, scale=2, renamed_from="x", default=None),
+                ),
             ),
         )
 

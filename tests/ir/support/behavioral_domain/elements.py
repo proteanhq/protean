@@ -30,7 +30,7 @@ from protean import (
 )
 from protean.core.aggregate import apply
 from protean.core.projector import on
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 #: The trailing-segment rule cannot reduce a subscript decorator to a name, so
 #: methods with it stay untagged.
@@ -47,25 +47,25 @@ def audited(fn):
 
 
 class WalletOpened(Event, part_of="Wallet"):
-    wallet_id = Identifier(identifier=True)
+    wallet_id: str = field(identifier=True)
 
 
 class FundsDeposited(Event, part_of="Wallet"):
-    wallet_id = Identifier(identifier=True)
-    amount = String(max_length=10)
+    wallet_id: str = field(identifier=True)
+    amount: str | None = field(max_length=10, default=None)
 
 
 class OpenWallet(Command, part_of="Wallet"):
-    wallet_id = Identifier(identifier=True)
+    wallet_id: str = field(identifier=True)
 
 
 class CloseWallet(Command, part_of="Wallet"):
-    wallet_id = Identifier(identifier=True)
+    wallet_id: str = field(identifier=True)
 
 
 class Wallet(Aggregate, event_sourced=True):
-    wallet_id = Identifier(identifier=True)
-    balance = String(max_length=10)
+    wallet_id: str = auto(identifier=True)
+    balance: str | None = field(max_length=10, default=None)
 
     def rename(self, label: str) -> None:
         """Count as aggregate behavior: a public method with no ``@apply``."""
@@ -139,14 +139,14 @@ class WalletEventHandler(EventHandler, part_of=Wallet):
 
 
 class WalletProcessManager(ProcessManager):
-    wallet_id = Identifier(identifier=True)
+    wallet_id: str = auto(identifier=True)
 
     @handle(WalletOpened, start=True, correlate="wallet_id")
     def on_opened(self, event: WalletOpened) -> None: ...
 
 
 class WalletView(Projection):
-    wallet_id = Identifier(identifier=True)
+    wallet_id: str = auto(identifier=True)
 
     def label(self) -> str:
         """Carry no role though public, because the roles have no tag for a projection."""
@@ -170,4 +170,4 @@ class Purse(Aggregate):
     for it.
     """
 
-    label: String()
+    label: str | None = None

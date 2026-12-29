@@ -14,7 +14,7 @@ from protean import (
     ValueObject,
 )
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 domain = Domain(__file__, "TestDomain")
 
@@ -34,7 +34,7 @@ class Order(
     event_sourced=False,
     deprecated="use Purchase",
 ):
-    name = String()
+    name: str | None = None
 
 
 class LineItem(
@@ -48,7 +48,7 @@ class LineItem(
     suppress_checks=(),
     deprecated={"since": "1.0"},
 ):
-    sku = String()
+    sku: str | None = None
 
 
 class Money(
@@ -59,7 +59,7 @@ class Money(
     suppress_checks=(),
     deprecated=None,
 ):
-    currency = String()
+    currency: str | None = None
 
 
 class PlaceOrder(
@@ -73,7 +73,7 @@ class PlaceOrder(
     lenient=True,
     deprecated=None,
 ):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderPlaced(
@@ -88,7 +88,7 @@ class OrderPlaced(
     lenient=None,
     deprecated=None,
 ):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrdersByName(
@@ -99,7 +99,7 @@ class OrdersByName(
     suppress_checks=(),
     deprecated=None,
 ):
-    name = String()
+    name: str | None = None
 
 
 class OrderSummary(
@@ -115,8 +115,8 @@ class OrderSummary(
     suppress_checks=(),
     deprecated=None,
 ):
-    order_id = Identifier(identifier=True)
-    name = String()
+    order_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class Fulfilment(
@@ -133,12 +133,12 @@ class Fulfilment(
     suppress_checks=(),
     deprecated=None,
 ):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 # Defined after ``OrderPlaced`` names it in ``part_of``.
 class Shipment(Aggregate, domain=domain):
-    carrier = String()
+    carrier: str | None = None
 
 
 class Color(enum.Enum):

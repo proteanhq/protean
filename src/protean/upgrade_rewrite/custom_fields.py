@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
+from typing import TypeGuard
 
+from protean.upgrade_rewrite.annotation_shapes import alias_value
 from protean.upgrade_rewrite.class_form import ModuleContext
-from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses
+from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses, is_none
 from protean.upgrade_rewrite.field_names import resolve_from
 from protean.upgrade_rewrite.field_types import (
     EnumInfo,
@@ -223,11 +225,16 @@ def read_type(
     parts = dotted(expression)
     if not parts:
         text = module.source.segment(expression)
+        if _holds_literal(module, expression):
+            return _literal_reason(module, expression, name, text)
         return f"Left unchanged: `{text}` is not the name of a class. Write `{name}: {text}` by hand, and pass the options of the call to `field(...)`."
     text = ".".join(parts)
     declared = [s for s, names in class_bindings(cls) if parts[0] in names]
     if any(not isinstance(each, ast.ClassDef) for each in declared):
         return f"Left unchanged: this class also binds `{parts[0]}` to a field or another value, which the annotation `{text}` would read. Rename one of the two, then run the command again."
+    alias = _literal_alias(module, classes, expression, statement)
+    if alias is not None:
+        return _literal_reason(*alias, name, text)
     path = _outside_path(module, expression, cls)
     if path in _BARE_COLLECTIONS:
         return f"Left unchanged: a bare `{path}` does not state the type of its items. Write `{name}: {_BARE_COLLECTIONS[path]}` by hand, with the item type in place of `T`, and pass the options of the call to `field(...)`."
@@ -249,6 +256,90 @@ def read_type(
         if found is not None
         else CustomType(resolved=False)
     )
+
+
+def _literal_alias(
+    module: ModuleContext,
+    classes: ProjectClasses,
+    expression: ast.expr,
+    at: ast.stmt,
+) -> tuple[ModuleContext, ast.expr] | None:
+    """Return the type with a ``Literal`` that the alias ``expression`` stands for, with its module."""
+    seen: set[ast.AST] = set()
+    while True:
+        found = classes.fields.bindings(module, expression, at)
+        if len(found) != 1:
+            return None
+        [binding] = found
+        node = binding.node
+        if binding.module is None or not isinstance(node, ast.stmt) or node in seen:
+            return None
+        value = alias_value(node)
+        if value is None:
+            return None
+        if _holds_literal(binding.module, value):
+            return binding.module, value
+        seen.add(node)
+        module, expression, at = binding.module, value, node
+
+
+def _is_literal(node: ast.AST, module: ModuleContext) -> TypeGuard[ast.Subscript]:
+    return isinstance(node, ast.Subscript) and bool(
+        resolve_from(module, node.value, {"Literal"}, _TYPING_MODULES)
+    )
+
+
+def _holds_literal(module: ModuleContext, expression: ast.expr) -> bool:
+    return any(_is_literal(node, module) for node in ast.walk(expression))
+
+
+def _literal_reason(
+    module: ModuleContext, expression: ast.expr, name: str, text: str
+) -> str:
+    """Return why the pass leaves a type that holds a ``Literal``, with the form to write.
+
+    ``text`` is the type as the call writes it, which can be an alias of ``expression``.
+    """
+    reason = f"Left unchanged: no field takes the type `{text}`."
+    literal = _without_none(module, expression)
+    if not _is_literal(literal, module):
+        return f"{reason} Write `{name}` by hand with the type of the values in place of the `Literal`, such as `str`, and check the value with `validators=[...]`."
+    inner = literal.slice
+    parts = inner.elts if isinstance(inner, ast.Tuple) else [inner]
+    values = [part for part in parts if not is_none(part)]
+    types = {_literal_type(value) for value in values}
+    if types not in ({"str"}, {"int"}):
+        return f"{reason} Its values are not all `str` or all `int`, so `choices` cannot list them. Write `{name}` by hand with one type that a field takes, such as `str`, and check the value with `validators=[...]`, or declare a class for the value and write a converter and a serializer for it."
+    [type_] = types
+    choices = ", ".join(module.source.segment(value) for value in values)
+    length = (
+        " An identifier, a unique field and an index key also need `max_length`."
+        if type_ == "str"
+        else ""
+    )
+    return f"{reason} Write `{name}: {type_} | None = field(default=None, choices=[{choices}])` by hand, with the other options of the call. When the call passes `required=True`, `identifier=True` or a default, write `{name}: {type_} = field(choices=[{choices}])` with that option.{length}"
+
+
+def _literal_type(value: ast.expr) -> str:
+    """Return the name of the type of a constant, or an empty string for any other expression."""
+    try:
+        return type(ast.literal_eval(value)).__name__
+    except ValueError:
+        return ""
+
+
+def _without_none(module: ModuleContext, expression: ast.expr) -> ast.expr:
+    """Return the ``X`` of ``X | None``, ``None | X`` or ``Optional[X]``, and any other type as it is."""
+    if isinstance(expression, ast.BinOp) and isinstance(expression.op, ast.BitOr):
+        if is_none(expression.right):
+            return expression.left
+        if is_none(expression.left):
+            return expression.right
+    if isinstance(expression, ast.Subscript) and resolve_from(
+        module, expression.value, {"Optional"}, _TYPING_MODULES
+    ):
+        return expression.slice
+    return expression
 
 
 def _project_type(

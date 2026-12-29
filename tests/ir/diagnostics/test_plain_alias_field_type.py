@@ -265,7 +265,7 @@ class TestReportedFields:
 
                     class Order(Aggregate):
                         counts: Counts = Dict()
-                        latest: Latest = Dict()
+                        latest: Latest
                 """
             },
             "orders:Order",
@@ -441,14 +441,14 @@ class TestReportedFields:
             ("Order", "guest_id"),
         ]
 
-    @pytest.mark.parametrize("value", ["String()", '"unknown"'])
+    @pytest.mark.parametrize("value", ["field()", '"unknown"'])
     def test_an_annotation_and_a_later_value_in_one_class_body(self, shop, value):
         """Python joins ``x: T`` and a later ``x = v`` into one declaration."""
         ir = shop(
             {
                 "orders.py": f"""
                     from protean import Aggregate
-                    from protean.fields import String
+                    from protean.fields import field
 
                     CustomerId = str
 
@@ -801,12 +801,12 @@ class TestInheritedFields:
             {
                 "orders.py": """
                     from protean import Aggregate
-                    from protean.fields import String
+                    from protean.fields import field
 
                     CustomerId = str
 
                     class Order(Aggregate):
-                        customer_id: CustomerId = String()
+                        customer_id: CustomerId = field()
 
                     class GuestOrder(Order):
                         customer_id = "guest"
@@ -984,7 +984,7 @@ class TestFieldsThatAreNotReported:
 
                     class Order(Aggregate):
                         customer_id: {annotation} = String()
-                        buyer_id: CustomerId = String()
+                        buyer_id: CustomerId
                 """
             },
             "orders:Order",
@@ -1037,7 +1037,7 @@ class TestFieldsThatAreNotReported:
         assert _fields(ir) == [("Order", "buyer_id")]
 
     @pytest.mark.parametrize(
-        "second", ["customer: str", 'customer = HasOne("Customer")']
+        "second", ["customer: str", 'customer: "Customer | None" = None']
     )
     def test_a_class_name_that_the_module_defines_twice(self, shop, second):
         """The source cannot tell which of the two classes is the live one."""
@@ -1045,7 +1045,6 @@ class TestFieldsThatAreNotReported:
             {
                 "orders.py": f"""
                     from protean import Aggregate, Entity
-                    from protean.fields import HasOne
 
                     CustomerId = str
 

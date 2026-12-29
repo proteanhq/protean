@@ -22,8 +22,6 @@ from jsonschema.exceptions import best_match
 from referencing import Registry, Resource
 
 from protean import Aggregate, Domain, Event, ValueObject
-from protean.fields import Identifier, String
-from protean.fields import ValueObject as ValueObjectField
 from protean.ir.generators.avro import generate_avro_schema, generate_avro_schemas
 from protean.ir.generators.schema import (
     _build_flat_elements,
@@ -762,16 +760,16 @@ def test_an_avro_reference_uses_the_name_the_target_file_declares(tmp_path):
 
 
 class Address(ValueObject):
-    city = String()
+    city: str | None = None
 
 
 class Order(Aggregate):
-    addr = ValueObjectField(Address)
+    addr: Address | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier()
-    addr = ValueObjectField(Address)
+    order_id: str | None = None
+    addr: Address | None = None
 
 
 def test_a_domain_event_refers_to_the_value_object_file(tmp_path):

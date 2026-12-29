@@ -15,8 +15,7 @@ from protean import (
     handle,
     invariant,
 )
-from protean.fields import Identifier
-from protean.fields.simple import Float, String
+from protean.fields import auto
 from protean.ir.builder import IRBuilder
 from protean.utils import DomainObjects, fqn
 
@@ -33,7 +32,7 @@ def _post_init(self):
 
 def _register_aggregate(domain):
     class Order(Aggregate):
-        total = Float()
+        total: float | None = None
         __post_init__ = _post_init
 
     domain.register(Order)
@@ -43,12 +42,12 @@ def _register_aggregate(domain):
 
 def _register_entity(domain):
     class Order(Aggregate):
-        total = Float()
+        total: float | None = None
 
     domain.register(Order)
 
     class LineItem(Entity, part_of=Order):
-        sku = String()
+        sku: str | None = None
         __post_init__ = _post_init
 
     domain.register(LineItem)
@@ -58,7 +57,7 @@ def _register_entity(domain):
 
 def _register_value_object(domain):
     class EmailAddress(ValueObject):
-        address = String()
+        address: str | None = None
         __post_init__ = _post_init
 
     domain.register(EmailAddress)
@@ -68,12 +67,12 @@ def _register_value_object(domain):
 
 def _register_command(domain):
     class Order(Aggregate):
-        total = Float()
+        total: float | None = None
 
     domain.register(Order)
 
     class PlaceOrder(Command, part_of=Order):
-        order_id = Identifier()
+        order_id: str | None = None
         __post_init__ = _post_init
 
     domain.register(PlaceOrder)
@@ -83,12 +82,12 @@ def _register_command(domain):
 
 def _register_event(domain):
     class Order(Aggregate):
-        total = Float()
+        total: float | None = None
 
     domain.register(Order)
 
     class OrderPlaced(Event, part_of=Order):
-        order_id = Identifier()
+        order_id: str | None = None
         __post_init__ = _post_init
 
     domain.register(OrderPlaced)
@@ -98,7 +97,7 @@ def _register_event(domain):
 
 def _register_projection(domain):
     class OrderSummary(Projection):
-        order_id = Identifier(identifier=True)
+        order_id: str = auto(identifier=True)
         __post_init__ = _post_init
 
     domain.register(OrderSummary)
@@ -108,12 +107,12 @@ def _register_projection(domain):
 
 def _register_query(domain):
     class OrderSummary(Projection):
-        order_id = Identifier(identifier=True)
+        order_id: str = auto(identifier=True)
 
     domain.register(OrderSummary)
 
     class FindOrder(Query, part_of=OrderSummary):
-        order_id = Identifier()
+        order_id: str | None = None
         __post_init__ = _post_init
 
     domain.register(FindOrder)
@@ -123,17 +122,17 @@ def _register_query(domain):
 
 def _register_process_manager(domain):
     class Order(Aggregate):
-        total = Float()
+        total: float | None = None
 
     domain.register(Order)
 
     class OrderPlaced(Event, part_of=Order):
-        order_id = Identifier()
+        order_id: str | None = None
 
     domain.register(OrderPlaced)
 
     class OrderSaga(ProcessManager, stream_categories=["order"]):
-        order_id = Identifier()
+        order_id: str | None = None
         __post_init__ = _post_init
 
         @handle(OrderPlaced, start=True, end=True, correlate="order_id")
@@ -146,23 +145,23 @@ def _register_process_manager(domain):
 
 
 class BaseOrder(Aggregate, abstract=True):
-    total = Float()
+    total: float | None = None
     __post_init__ = _post_init
 
 
 class Order(BaseOrder):
-    reference = String()
+    reference: str | None = None
 
 
 class OrderOverridingPostInit(BaseOrder):
-    reference = String()
+    reference: str | None = None
 
     def __post_init__(self):
         raise AssertionError("never runs")
 
 
 class OrderWithClassmethodPostInit(Aggregate):
-    total = Float()
+    total: float | None = None
 
     @classmethod
     def __post_init__(cls):
@@ -175,7 +174,7 @@ class AuditMixin:
 
 
 class OrderWithAuditMixin(Aggregate, AuditMixin):
-    total = Float()
+    total: float | None = None
 
 
 class ClassmethodAuditMixin:
@@ -185,16 +184,16 @@ class ClassmethodAuditMixin:
 
 
 class OrderWithClassmethodAuditMixin(Aggregate, ClassmethodAuditMixin):
-    total = Float()
+    total: float | None = None
 
 
 class OrderWithPostInit(Aggregate):
-    total = Float()
+    total: float | None = None
     __post_init__ = _post_init
 
 
 class EmailAddress(ValueObject, part_of=OrderWithPostInit):
-    address = String()
+    address: str | None = None
     __post_init__ = _post_init
 
 
@@ -326,7 +325,7 @@ class TestPostInitReported:
         base = _abstract_order()
 
         class Order(base):
-            reference = String()
+            reference: str | None = None
 
         try:
             domain.register(base, abstract=True)
@@ -359,22 +358,22 @@ class TestPostInitReported:
 
 def _abstract_order() -> type:
     class Order(Aggregate, abstract=True):
-        total = Float()
+        total: float | None = None
         __post_init__ = _post_init
 
     return Order
 
 
 class OrderWithoutPostInit(Aggregate):
-    total = Float()
+    total: float | None = None
 
 
 class EmailAddressWithoutPostInit(ValueObject, part_of=OrderWithoutPostInit):
-    address = String()
+    address: str | None = None
 
 
 class OrderWithInvariantPost(Aggregate):
-    total = Float()
+    total: float | None = None
 
     @invariant.post
     def total_is_not_negative(self):
@@ -382,14 +381,14 @@ class OrderWithInvariantPost(Aggregate):
 
 
 class EmailAddressWithModelPostInit(ValueObject, part_of=OrderWithInvariantPost):
-    address = String()
+    address: str | None = None
 
     def model_post_init(self, context, /):
         super().model_post_init(context)
 
 
 class Customer(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class OrderService(ApplicationService, part_of=OrderWithoutPostInit):
@@ -403,7 +402,7 @@ class Pricing(DomainService, part_of=[OrderWithoutPostInit, Customer]):
 
 
 class OrderWithPostInitSetToNone(Aggregate):
-    total = Float()
+    total: float | None = None
     __post_init__ = None
 
 
@@ -462,7 +461,7 @@ class TestPostInitNotReported:
         domain = Domain(name="PostInitInternal", root_path=".")
 
         class Marker:
-            label = String()
+            label: str | None = None
             __post_init__ = _post_init
 
         domain._register_element(DomainObjects.VALUE_OBJECT, Marker, internal=True)
@@ -474,7 +473,7 @@ def _email_domain(lint: dict | None = None, **options) -> Domain:
     domain = Domain(name="PostInitSuppress", root_path=".")
 
     class EmailAddress(ValueObject, domain=domain, **options):
-        address = String()
+        address: str | None = None
         __post_init__ = _post_init
 
     if lint is not None:

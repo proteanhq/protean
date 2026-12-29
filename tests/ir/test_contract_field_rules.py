@@ -13,6 +13,7 @@ import copy
 import json
 import shutil
 import sys
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,7 @@ from typer.testing import CliRunner
 from protean import Aggregate, Domain, Event
 from protean.cli import app
 from protean.cli.hooks import _check_compat_single
-from protean.fields import Decimal, Float, Identifier, Integer, List, String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from protean.ir.config import CompatConfig
 from protean.ir.diff import (
@@ -34,6 +35,7 @@ from protean.ir.diff import (
 )
 from tests.ir.support.git_repo import commit_ir
 from tests.ir.support.shared_types import has_no_spaces
+from tests.ir.support.type_namespace import field_namespace
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -52,6 +54,7 @@ def _build(
 ) -> dict[str, Any]:
     """Build the IR of a domain with one event ``Placed`` holding *fields*.
 
+    Each field is an annotation, or an ``(annotation, value)`` pair.
     *order_fields* go on the ``Order`` aggregate the event belongs to.
     *without_precision* names a ``Decimal`` field that records only its
     ``scale``, as an IR written before the two came together can.
@@ -61,7 +64,10 @@ def _build(
         order = type(
             "Order",
             (Aggregate,),
-            {"__module__": "shop", "name": String(), **(order_fields or {})},
+            {
+                "__module__": "shop",
+                **field_namespace({"name": (str | None, None), **(order_fields or {})}),
+            },
         )
         domain.register(order)
         # Each case keeps the same field names on both sides, or adds, removes
@@ -70,7 +76,10 @@ def _build(
         placed = type(
             "Placed",
             (Event,),
-            {"__module__": "shop", "account_id": Identifier(), **fields},
+            {
+                "__module__": "shop",
+                **field_namespace({"account_id": (str | None, None), **fields}),
+            },
             part_of=order,
             published=published,
             version=version,
@@ -104,103 +113,169 @@ def _report(left: dict[str, Any], right: dict[str, Any]):
 # Each case: (left fields, right fields, the fields both lists must flag).
 _PARITY_CASES = {
     "type-change": (
-        {"qty": Integer()},
-        {"qty": String()},
+        {"qty": (int | None, None)},
+        {"qty": (str | None, None)},
         {"qty"},
     ),
     "scale-change": (
-        {"amount": Decimal(precision=19, scale=2)},
-        {"amount": Decimal(precision=19, scale=4)},
+        {
+            "amount": (
+                Decimal | None,
+                field(precision=19, scale=2, default=None),
+            )
+        },
+        {
+            "amount": (
+                Decimal | None,
+                field(precision=19, scale=4, default=None),
+            )
+        },
         {"amount"},
     ),
     "precision-lowered": (
-        {"amount": Decimal(precision=19, scale=2)},
-        {"amount": Decimal(precision=10, scale=2)},
+        {
+            "amount": (
+                Decimal | None,
+                field(precision=19, scale=2, default=None),
+            )
+        },
+        {
+            "amount": (
+                Decimal | None,
+                field(precision=10, scale=2, default=None),
+            )
+        },
         {"amount"},
     ),
     "precision-added": (
-        {"amount": Decimal(precision=10, scale=2), "without_precision": "amount"},
-        {"amount": Decimal(precision=19, scale=2)},
+        {
+            "amount": (
+                Decimal | None,
+                field(precision=10, scale=2, default=None),
+            ),
+            "without_precision": "amount",
+        },
+        {
+            "amount": (
+                Decimal | None,
+                field(precision=19, scale=2, default=None),
+            )
+        },
         {"amount"},
     ),
     "precision-raised": (
-        {"amount": Decimal(precision=10, scale=2)},
-        {"amount": Decimal(precision=19, scale=2)},
+        {
+            "amount": (
+                Decimal | None,
+                field(precision=10, scale=2, default=None),
+            )
+        },
+        {
+            "amount": (
+                Decimal | None,
+                field(precision=19, scale=2, default=None),
+            )
+        },
         set(),
     ),
     "none-dropped": (
-        {"note": String()},
-        {"note": String(required=True)},
+        {"note": (str | None, None)},
+        {"note": str},
         {"note"},
     ),
     "none-added": (
-        {"note": String(required=True)},
-        {"note": String()},
+        {"note": str},
+        {"note": (str | None, None)},
         set(),
     ),
     "required-added-without-default": (
         {},
-        {"note": String(required=True)},
+        {"note": str},
         {"note"},
     ),
     "required-added-with-default": (
         {},
-        {"note": String(required=True, default="none")},
+        {"note": (str, "none")},
         set(),
     ),
     "optional-added": (
         {},
-        {"note": String()},
+        {"note": (str | None, None)},
         set(),
     ),
     "rename-with-type-change": (
-        {"qty": Integer()},
-        {"count": String(renamed_from="qty")},
+        {"qty": (int | None, None)},
+        {"count": (str | None, field(renamed_from="qty", default=None))},
         {"qty"},
     ),
     "rename-with-scale-change": (
-        {"amount": Decimal(precision=19, scale=2)},
-        {"total": Decimal(precision=19, scale=4, renamed_from="amount")},
+        {
+            "amount": (
+                Decimal | None,
+                field(precision=19, scale=2, default=None),
+            )
+        },
+        {
+            "total": (
+                Decimal | None,
+                field(precision=19, scale=4, renamed_from="amount", default=None),
+            )
+        },
         {"amount"},
     ),
     "plain-rename": (
-        {"amount": Decimal(precision=19, scale=2)},
-        {"total": Decimal(precision=19, scale=2, renamed_from="amount")},
+        {
+            "amount": (
+                Decimal | None,
+                field(precision=19, scale=2, default=None),
+            )
+        },
+        {
+            "total": (
+                Decimal | None,
+                field(precision=19, scale=2, renamed_from="amount", default=None),
+            )
+        },
         set(),
     ),
     "list-content-type-changed": (
-        {"tags": List(content_type=String)},
-        {"tags": List(content_type=Integer)},
+        {"tags": (list[str], field(default_factory=list))},
+        {"tags": (list[int], field(default_factory=list))},
         {"tags"},
     ),
     "rename-with-value-type-change": (
-        {"tags": List(content_type=String)},
-        {"labels": List(content_type=Integer, renamed_from="tags")},
+        {"tags": (list[str], field(default_factory=list))},
+        {"labels": (list[int], field(renamed_from="tags", default_factory=list))},
         {"tags"},
     ),
     "same-value-type": (
-        {"tags": List(content_type=String)},
-        {"tags": List(content_type=String, description="Tags")},
+        {"tags": (list[str], field(default_factory=list))},
+        {"tags": (list[str], field(description="Tags", default_factory=list))},
         set(),
     ),
     "looser-check": (
-        {"note": String(max_length=50)},
-        {"note": String(max_length=100)},
+        {"note": (str | None, field(max_length=50, default=None))},
+        {"note": (str | None, field(max_length=100, default=None))},
         set(),
     ),
     "stricter-check": (
-        {"note": String(max_length=100)},
-        {"note": String(max_length=50)},
+        {"note": (str | None, field(max_length=100, default=None))},
+        {"note": (str | None, field(max_length=50, default=None))},
         {"note"},
     ),
     "rename-with-a-stricter-check": (
-        {"note": String(max_length=100)},
-        {"remark": String(max_length=50, renamed_from="note")},
+        {"note": (str | None, field(max_length=100, default=None))},
+        {
+            "remark": (
+                str | None,
+                field(max_length=50, renamed_from="note", default=None),
+            )
+        },
         {"remark"},
     ),
     "added-validator": (
-        {"note": String()},
-        {"note": String(validators=[has_no_spaces])},
+        {"note": (str | None, None)},
+        {"note": (str | None, field(validators=[has_no_spaces], default=None))},
         {"note"},
     ),
 }
@@ -232,8 +307,18 @@ class TestContractAndReportAgree:
 class TestSameNameFieldChanges:
     def test_a_scale_change_is_a_contract_break(self):
         result = diff_ir(
-            _build(amount=Decimal(precision=19, scale=2)),
-            _build(amount=Decimal(precision=19, scale=4)),
+            _build(
+                amount=(
+                    Decimal | None,
+                    field(precision=19, scale=2, default=None),
+                )
+            ),
+            _build(
+                amount=(
+                    Decimal | None,
+                    field(precision=19, scale=4, default=None),
+                )
+            ),
         )
 
         assert result["contracts"]["breaking_changes"] == [
@@ -252,7 +337,7 @@ class TestSameNameFieldChanges:
         assert result["summary"]["has_breaking_changes"] is True
 
     def test_a_type_change_is_a_contract_break(self):
-        result = diff_ir(_build(qty=Integer()), _build(qty=String()))
+        result = diff_ir(_build(qty=(int | None, None)), _build(qty=(str | None, None)))
 
         assert result["contracts"]["breaking_changes"] == [
             {
@@ -270,8 +355,10 @@ class TestSameNameFieldChanges:
         assert result["summary"]["has_breaking_changes"] is True
 
     def test_a_type_change_that_also_drops_the_shape_reports_the_type(self):
-        left = _build(amount=Decimal(precision=19, scale=2))
-        right = _build(amount=Float())
+        left = _build(
+            amount=(Decimal | None, field(precision=19, scale=2, default=None))
+        )
+        right = _build(amount=(float | None, None))
 
         breaks = _contract_breaks(left, right)
         assert [b["message"] for b in breaks] == [
@@ -291,9 +378,17 @@ class TestSameNameFieldChanges:
     @pytest.mark.parametrize(
         "right_fields",
         [
-            {"amount": Decimal(precision=19, scale=2)},
             {
-                "amount": Decimal(precision=10, scale=2),
+                "amount": (
+                    Decimal | None,
+                    field(precision=19, scale=2, default=None),
+                )
+            },
+            {
+                "amount": (
+                    Decimal | None,
+                    field(precision=10, scale=2, default=None),
+                ),
                 "without_precision": "amount",
             },
         ],
@@ -301,7 +396,13 @@ class TestSameNameFieldChanges:
     )
     def test_a_precision_widening_is_not_a_contract_break(self, right_fields):
         result = diff_ir(
-            _build(amount=Decimal(precision=10, scale=2)), _build(**right_fields)
+            _build(
+                amount=(
+                    Decimal | None,
+                    field(precision=10, scale=2, default=None),
+                )
+            ),
+            _build(**right_fields),
         )
 
         assert result["contracts"].get("breaking_changes", []) == []
@@ -312,15 +413,21 @@ class TestSameNameFieldChanges:
         # declared in reverse make an accidentally sorted order unlikely.
         names = ["e", "d", "c", "b", "a"]
         breaks = _contract_breaks(
-            _build(**{name: Integer() for name in names}),
-            _build(**{name: String() for name in names}),
+            _build(**dict.fromkeys(names, (int | None, None))),
+            _build(**dict.fromkeys(names, (str | None, None))),
         )
 
         assert [b["field"] for b in breaks] == ["a", "b", "c", "d", "e"]
 
     def test_an_internal_event_has_no_contract_entry(self):
-        left = _build(published=False, amount=Decimal(precision=19, scale=2))
-        right = _build(published=False, amount=Decimal(precision=19, scale=4))
+        left = _build(
+            published=False,
+            amount=(Decimal | None, field(precision=19, scale=2, default=None)),
+        )
+        right = _build(
+            published=False,
+            amount=(Decimal | None, field(precision=19, scale=4, default=None)),
+        )
 
         assert _contract_breaks(left, right) == []
         assert [c.field_name for c in _report(left, right).breaking_changes] == [
@@ -330,7 +437,7 @@ class TestSameNameFieldChanges:
 
 def _with_note(left_note: dict, right_note: dict, left_version: str = "0.5.0"):
     """Return two built IRs whose published event records ``note`` as given."""
-    irs = _build(note=String()), _build(note=String())
+    irs = _build(note=(str | None, None)), _build(note=(str | None, None))
     for ir, note, version in zip(
         irs, (left_note, right_note), (left_version, "0.5.0"), strict=True
     ):
@@ -347,7 +454,7 @@ def _with_note(left_note: dict, right_note: dict, left_version: str = "0.5.0"):
 
 class TestNullabilityContractEntry:
     def test_a_dropped_none_gives_its_own_entry(self):
-        left, right = _build(qty=Integer()), _build(qty=Integer(required=True))
+        left, right = _build(qty=(int | None, None)), _build(qty=int)
 
         assert _contract_breaks(left, right) == [
             {
@@ -364,8 +471,8 @@ class TestNullabilityContractEntry:
         ]
 
     def test_a_rename_that_drops_none_gives_one_entry(self):
-        left = _build(qty=Integer())
-        right = _build(count=Integer(required=True, renamed_from="qty"))
+        left = _build(qty=(int | None, None))
+        right = _build(count=(int, field(renamed_from="qty")))
 
         (entry,) = _contract_breaks(left, right)
         assert entry["type"] == "contract_field_made_non_nullable"
@@ -386,7 +493,7 @@ class TestNullabilityContractEntry:
         assert "as an item" in entry["message"]
 
     def test_an_added_none_gives_no_entry(self):
-        left, right = _build(note=String(required=True)), _build(note=String())
+        left, right = _build(note=str), _build(note=(str | None, None))
 
         assert _contract_breaks(left, right) == []
         assert diff_ir(left, right)["summary"]["has_breaking_changes"] is False
@@ -491,7 +598,8 @@ class TestFieldCheckContractEntry:
 
     def test_a_stricter_option_gives_one_entry(self):
         result = diff_ir(
-            _build(note=String(max_length=100)), _build(note=String(max_length=50))
+            _build(note=(str | None, field(max_length=100, default=None))),
+            _build(note=(str | None, field(max_length=50, default=None))),
         )
 
         assert result["contracts"]["breaking_changes"] == [
@@ -510,13 +618,13 @@ class TestFieldCheckContractEntry:
         assert result["summary"]["has_breaking_changes"] is True
 
     def test_a_looser_option_gives_no_entry(self):
-        left = _build(note=String(max_length=100))
-        right = _build(note=String(max_length=200))
+        left = _build(note=(str | None, field(max_length=100, default=None)))
+        right = _build(note=(str | None, field(max_length=200, default=None)))
         assert _contract_breaks(left, right) == []
 
     def test_a_bound_that_changes_its_key_names_both(self):
-        left = _build(qty=Integer(min_value=0))
-        right = _build(qty=Integer(greater_than=0))
+        left = _build(qty=(int | None, field(min_value=0, default=None)))
+        right = _build(qty=(int | None, field(greater_than=0, default=None)))
 
         (entry,) = _contract_breaks(left, right)
         assert (entry["left"], entry["right"]) == (
@@ -525,19 +633,23 @@ class TestFieldCheckContractEntry:
         )
 
     def test_an_added_validator_holds_its_ir_entry(self):
-        right = _build(note=String(validators=[has_no_spaces]))
+        right = _build(
+            note=(str | None, field(validators=[has_no_spaces], default=None))
+        )
         (validator,) = right["contracts"]["events"][0]["fields"]["note"]["validators"]
 
-        (entry,) = _contract_breaks(_build(note=String()), right)
+        (entry,) = _contract_breaks(_build(note=(str | None, None)), right)
         assert entry["type"] == "contract_field_check_tightened"
         assert (entry["left"], entry["right"]) == (None, validator)
-        assert _contract_breaks(right, _build(note=String())) == []
+        assert _contract_breaks(right, _build(note=(str | None, None))) == []
 
     @pytest.mark.parametrize(
         "edit", [{"hash": "sha256:" + "b" * 64}, {"args": {"strict": True}}]
     )
     def test_a_changed_validator_holds_both_ir_entries(self, edit):
-        left = _build(note=String(validators=[has_no_spaces]))
+        left = _build(
+            note=(str | None, field(validators=[has_no_spaces], default=None))
+        )
         right = copy.deepcopy(left)
         (old,) = left["contracts"]["events"][0]["fields"]["note"]["validators"]
         (new,) = right["contracts"]["events"][0]["fields"]["note"]["validators"]
@@ -551,8 +663,8 @@ class TestFieldCheckContractEntry:
         assert (entry["left"], entry["right"]) == (old, {**old, **edit})
 
     def test_the_message_names_the_shared_type(self):
-        left = _build(note=String(max_length=100))
-        right = _build(note=String(max_length=50))
+        left = _build(note=(str | None, field(max_length=100, default=None)))
+        right = _build(note=(str | None, field(max_length=50, default=None)))
         for ir in (left, right):
             note = ir["contracts"]["events"][0]["fields"]["note"]
             note["shared_type"] = "shop.Note"
@@ -564,24 +676,31 @@ class TestFieldCheckContractEntry:
         assert "(shared type 'shop.Note')" in entry["message"]
 
     def test_an_older_ir_gives_no_validator_entry(self):
-        left = _build(note=String())
-        right = _build(note=String(validators=[has_no_spaces]))
+        left = _build(note=(str | None, None))
+        right = _build(
+            note=(str | None, field(validators=[has_no_spaces], default=None))
+        )
         left["ir_version"] = "0.4.0"
         assert "contract_field_check_tightened" not in {
             entry["type"] for entry in _contract_breaks(left, right)
         }
 
     def test_a_type_change_gives_only_the_type_entry(self):
-        left = _build(code=String(max_length=100))
-        right = _build(code=Integer(max_value=50))
+        left = _build(code=(str | None, field(max_length=100, default=None)))
+        right = _build(code=(int | None, field(max_value=50, default=None)))
         assert [entry["type"] for entry in _contract_breaks(left, right)] == [
             "contract_field_type_changed"
         ]
 
     def test_a_safe_rename_keeps_its_entry_beside_the_break(self):
         contracts = diff_ir(
-            _build(note=String(max_length=100)),
-            _build(remark=String(max_length=50, renamed_from="note")),
+            _build(note=(str | None, field(max_length=100, default=None))),
+            _build(
+                remark=(
+                    str | None,
+                    field(max_length=50, renamed_from="note", default=None),
+                )
+            ),
         )["contracts"]
 
         assert [r["renamed_to"] for r in contracts["renamed_fields"]] == ["remark"]
@@ -590,8 +709,8 @@ class TestFieldCheckContractEntry:
         assert "renamed_to" not in entry
 
     def test_an_upcaster_leaves_the_contract_entry_in_place(self, tmp_path):
-        left = _build(note=String(max_length=100))
-        right = _build(version=2, note=String(max_length=50))
+        left = _build(note=(str | None, field(max_length=100, default=None)))
+        right = _build(version=2, note=(str | None, field(max_length=50, default=None)))
         right["upcasters"] = {"Placed": [{"from_version": 1, "to_version": 2}]}
 
         report = _report(left, right)
@@ -605,7 +724,7 @@ class TestFieldCheckContractEntry:
 
 class TestAddedFields:
     def test_a_required_field_without_a_default_is_a_contract_break(self):
-        result = diff_ir(_build(), _build(note=String(required=True)))
+        result = diff_ir(_build(), _build(note=str))
 
         assert result["contracts"]["breaking_changes"] == [
             {
@@ -623,7 +742,7 @@ class TestAddedFields:
     @pytest.mark.filterwarnings("ignore::UserWarning")
     @pytest.mark.parametrize(
         "added",
-        [String(required=True, default="none"), String()],
+        [(str, "none"), (str | None, None)],
         ids=["required-with-default", "optional"],
     )
     def test_a_safe_addition_is_not_a_contract_break(self, added):
@@ -634,8 +753,8 @@ class TestAddedFields:
 
     def test_a_required_field_claimed_by_a_rename_is_not_an_addition(self):
         breaks = _contract_breaks(
-            _build(qty=Integer(required=True)),
-            _build(count=Integer(required=True, renamed_from="qty")),
+            _build(qty=int),
+            _build(count=(int, field(renamed_from="qty"))),
         )
 
         assert breaks == []
@@ -645,28 +764,52 @@ class TestReportFieldName:
     @pytest.mark.parametrize(
         ("left_fields", "right_fields", "expected"),
         [
-            ({"qty": Integer()}, {"qty": String()}, ("field_type_changed", "qty")),
             (
-                {"amount": Decimal(precision=19, scale=2)},
-                {"amount": Decimal(precision=19, scale=4)},
+                {"qty": (int | None, None)},
+                {"qty": (str | None, None)},
+                ("field_type_changed", "qty"),
+            ),
+            (
+                {
+                    "amount": (
+                        Decimal | None,
+                        field(precision=19, scale=2, default=None),
+                    )
+                },
+                {
+                    "amount": (
+                        Decimal | None,
+                        field(precision=19, scale=4, default=None),
+                    )
+                },
                 ("field_type_changed", "amount"),
             ),
             (
-                {"qty": Integer()},
-                {"count": String(renamed_from="qty")},
+                {"qty": (int | None, None)},
+                {"count": (str | None, field(renamed_from="qty", default=None))},
                 ("field_type_changed", "qty"),
             ),
             (
-                {"qty": Decimal(precision=19, scale=2)},
-                {"count": Decimal(precision=19, scale=4, renamed_from="qty")},
+                {
+                    "qty": (
+                        Decimal | None,
+                        field(precision=19, scale=2, default=None),
+                    )
+                },
+                {
+                    "count": (
+                        Decimal | None,
+                        field(precision=19, scale=4, renamed_from="qty", default=None),
+                    )
+                },
                 ("field_type_changed", "qty"),
             ),
             (
-                {"qty": Integer()},
-                {"qty": Integer(required=True)},
+                {"qty": (int | None, None)},
+                {"qty": int},
                 ("field_made_non_nullable", "qty"),
             ),
-            ({}, {"note": String(required=True)}, ("required_field_added", "note")),
+            ({}, {"note": str}, ("required_field_added", "note")),
         ],
         ids=[
             "same-name-type-change",
@@ -722,8 +865,18 @@ class TestTextOutputPrintsEachBreakOnce:
     def test_a_same_name_scale_change_prints_once(self, tmp_path):
         result = _diff_cli(
             tmp_path,
-            _build(amount=Decimal(precision=19, scale=2)),
-            _build(amount=Decimal(precision=19, scale=4)),
+            _build(
+                amount=(
+                    Decimal | None,
+                    field(precision=19, scale=2, default=None),
+                )
+            ),
+            _build(
+                amount=(
+                    Decimal | None,
+                    field(precision=19, scale=4, default=None),
+                )
+            ),
         )
 
         output = _breaking_section(result.output)
@@ -735,8 +888,18 @@ class TestTextOutputPrintsEachBreakOnce:
     def test_a_rename_with_a_scale_change_prints_once(self, tmp_path):
         result = _diff_cli(
             tmp_path,
-            _build(amount=Decimal(precision=19, scale=2)),
-            _build(total=Decimal(precision=19, scale=4, renamed_from="amount")),
+            _build(
+                amount=(
+                    Decimal | None,
+                    field(precision=19, scale=2, default=None),
+                )
+            ),
+            _build(
+                total=(
+                    Decimal | None,
+                    field(precision=19, scale=4, renamed_from="amount", default=None),
+                )
+            ),
         )
 
         output = _breaking_section(result.output)
@@ -746,7 +909,7 @@ class TestTextOutputPrintsEachBreakOnce:
         assert f"in published event '{EVENT_TYPE}'" in output
 
     def test_a_dropped_none_prints_once(self, tmp_path):
-        left, right = _build(note=String()), _build(note=String(required=True))
+        left, right = _build(note=(str | None, None)), _build(note=str)
 
         result = _diff_cli(tmp_path, left, right)
         assert result.exit_code == 1
@@ -757,24 +920,39 @@ class TestTextOutputPrintsEachBreakOnce:
         ("left_fields", "right_fields", "lines"),
         [
             (
-                {"note": String(max_length=100)},
-                {"note": String(max_length=50)},
+                {"note": (str | None, field(max_length=100, default=None))},
+                {"note": (str | None, field(max_length=50, default=None))},
                 ["max_length from 100 to 50"],
             ),
             (
-                {"note": String(max_length=100)},
-                {"remark": String(max_length=50, renamed_from="note")},
+                {"note": (str | None, field(max_length=100, default=None))},
+                {
+                    "remark": (
+                        str | None,
+                        field(max_length=50, renamed_from="note", default=None),
+                    )
+                },
                 ["max_length from 100 to 50"],
             ),
             (
-                {"note": String(max_length=100)},
-                {"note": String(max_length=50, min_length=3)},
+                {"note": (str | None, field(max_length=100, default=None))},
+                {
+                    "note": (
+                        str | None,
+                        field(max_length=50, min_length=3, default=None),
+                    )
+                },
                 ["max_length from 100 to 50", "adds min_length 3"],
             ),
             (
-                {"note": String()},
-                {"note": String(max_length=50, validators=[has_no_spaces])},
-                ["Field 'note' changes max_length", "adds validator"],
+                {"note": (str | None, field(max_length=100, default=None))},
+                {
+                    "note": (
+                        str | None,
+                        field(max_length=50, validators=[has_no_spaces], default=None),
+                    )
+                },
+                ["max_length from 100 to 50", "adds validator"],
             ),
         ],
         ids=["one-option", "renamed", "two-options", "option-and-validator"],
@@ -790,14 +968,14 @@ class TestTextOutputPrintsEachBreakOnce:
         assert [output.count(line) for line in lines] == [1] * len(lines)
 
     def test_a_required_field_added_prints_once(self, tmp_path):
-        result = _diff_cli(tmp_path, _build(), _build(note=String(required=True)))
+        result = _diff_cli(tmp_path, _build(), _build(note=str))
 
         output = _breaking_section(result.output)
         assert "Breaking Changes (1):" in output
         assert output.count("Required field 'note' added") == 1
 
     def test_a_removed_field_prints_once(self, tmp_path):
-        result = _diff_cli(tmp_path, _build(note=String()), _build())
+        result = _diff_cli(tmp_path, _build(note=(str | None, None)), _build())
 
         output = _breaking_section(result.output)
         assert "Breaking Changes (1):" in output
@@ -806,8 +984,20 @@ class TestTextOutputPrintsEachBreakOnce:
     def test_breaks_on_two_fields_each_print(self, tmp_path):
         result = _diff_cli(
             tmp_path,
-            _build(qty=Integer(), amount=Decimal(precision=19, scale=2)),
-            _build(qty=String(), amount=Decimal(precision=19, scale=4)),
+            _build(
+                qty=(int | None, None),
+                amount=(
+                    Decimal | None,
+                    field(precision=19, scale=2, default=None),
+                ),
+            ),
+            _build(
+                qty=(str | None, None),
+                amount=(
+                    Decimal | None,
+                    field(precision=19, scale=4, default=None),
+                ),
+            ),
         )
 
         output = _breaking_section(result.output)
@@ -818,8 +1008,20 @@ class TestTextOutputPrintsEachBreakOnce:
     def test_a_break_on_an_internal_event_still_prints(self, tmp_path):
         result = _diff_cli(
             tmp_path,
-            _build(published=False, amount=Decimal(precision=19, scale=2)),
-            _build(published=False, amount=Decimal(precision=19, scale=4)),
+            _build(
+                published=False,
+                amount=(
+                    Decimal | None,
+                    field(precision=19, scale=2, default=None),
+                ),
+            ),
+            _build(
+                published=False,
+                amount=(
+                    Decimal | None,
+                    field(precision=19, scale=4, default=None),
+                ),
+            ),
         )
 
         output = _breaking_section(result.output)
@@ -894,12 +1096,28 @@ class TestSameFieldOnTwoElements:
         result = _diff_cli(
             tmp_path,
             _build(
-                order_fields={"amount": Decimal(precision=19, scale=2)},
-                amount=Decimal(precision=19, scale=2),
+                order_fields={
+                    "amount": (
+                        Decimal | None,
+                        field(precision=19, scale=2, default=None),
+                    )
+                },
+                amount=(
+                    Decimal | None,
+                    field(precision=19, scale=2, default=None),
+                ),
             ),
             _build(
-                order_fields={"amount": Decimal(precision=19, scale=4)},
-                amount=Decimal(precision=19, scale=4),
+                order_fields={
+                    "amount": (
+                        Decimal | None,
+                        field(precision=19, scale=4, default=None),
+                    )
+                },
+                amount=(
+                    Decimal | None,
+                    field(precision=19, scale=4, default=None),
+                ),
             ),
         )
 
@@ -919,8 +1137,18 @@ class TestExcludedPublishedEvent:
 
         result = _diff_cli(
             tmp_path,
-            _build(amount=Decimal(precision=19, scale=2)),
-            _build(amount=Decimal(precision=19, scale=4)),
+            _build(
+                amount=(
+                    Decimal | None,
+                    field(precision=19, scale=2, default=None),
+                )
+            ),
+            _build(
+                amount=(
+                    Decimal | None,
+                    field(precision=19, scale=4, default=None),
+                )
+            ),
             "--dir",
             str(protean_dir),
             "-f",
@@ -944,8 +1172,8 @@ class TestExcludedPublishedEvent:
 
         result = _diff_cli(
             tmp_path,
-            _build(qty=Integer()),
-            _build(qty=String()),
+            _build(qty=(int | None, None)),
+            _build(qty=(str | None, None)),
             "--dir",
             str(protean_dir),
         )
@@ -960,7 +1188,11 @@ class TestExcludedPublishedEvent:
 class TestJsonCompatibilityBlock:
     def test_field_name_is_filled_for_a_type_change(self, tmp_path):
         result = _diff_cli(
-            tmp_path, _build(qty=Integer()), _build(qty=String()), "-f", "json"
+            tmp_path,
+            _build(qty=(int | None, None)),
+            _build(qty=(str | None, None)),
+            "-f",
+            "json",
         )
 
         payload = json.loads(result.output)
@@ -980,7 +1212,7 @@ class TestHookOnExcludedPublishedEvent:
     def _repo(self, tmp_path, monkeypatch, isolated_git):
         # HEAD holds the IR with an Integer qty; shop.py, the live domain,
         # declares it as a String.
-        commit_ir(tmp_path, _build(qty=Integer()))
+        commit_ir(tmp_path, _build(qty=(int | None, None)))
         shutil.copyfile(_SHOP_SOURCE, tmp_path / "shop.py")
         monkeypatch.chdir(tmp_path)
         monkeypatch.syspath_prepend(str(tmp_path))
