@@ -14,7 +14,13 @@ from pydantic_core import PydanticCustomError
 
 from protean.exceptions import ValidationError
 from protean.fields.base import AWARE_TIME_MESSAGE
-from protean.fields.resolved import ResolvedField, serialize_custom_value
+from protean.fields.resolved import (
+    ResolvedField,
+    is_converted_instance,
+    is_list_or_set_field,
+    serialize_custom_value,
+    whole_collection_value,
+)
 
 _TIME_ADAPTER: TypeAdapter[time] = TypeAdapter(time)
 
@@ -115,19 +121,35 @@ def stored_filter_value(field_obj: Any, name: str, value: Any) -> Any:
 def stored_update_value(field_obj: Any, name: str, value: Any) -> Any:
     """Return the stored form of an update value, with text for a ``time`` field read as a ``time``.
 
+    A list or a tuple for a set field gives a sorted list with no duplicate, the
+    form an ``exact`` filter compares.
+
     Raises:
         ValidationError: The field refuses an aware ``time``, and the value is
             or holds an aware ``time``, text with a UTC offset or a number. The
             error names ``name``.
     """
     if _validator_of(field_obj) is None:
-        return serialize_custom_value(field_obj, value)
+        return _stored_form_of_update(field_obj, value)
     try:
         # The items are read first, because a set is stored in the sorted order
         # of its times.
-        return serialize_custom_value(field_obj, _read_times(value))
+        return _stored_form_of_update(field_obj, _read_times(value))
     except PydanticCustomError as exc:
         raise ValidationError({name: [exc.message()]}) from exc
+
+
+def _stored_form_of_update(field_obj: Any, value: Any) -> Any:
+    source = getattr(field_obj, "field_obj", field_obj)
+    # An instance of a serializer's class can itself be a list or a tuple, and it
+    # is one value.
+    if (
+        is_list_or_set_field(source)
+        and isinstance(value, (list, tuple, set, frozenset))
+        and not is_converted_instance(source, value)
+    ):
+        return whole_collection_value(source, value)
+    return serialize_custom_value(field_obj, value)
 
 
 def _read_times(value: Any) -> Any:

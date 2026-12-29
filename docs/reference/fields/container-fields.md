@@ -441,6 +441,9 @@ the items in each collection and repeated items. Elasticsearch
 [refuses both lookups](../adapters/database/elasticsearch.md#limitations) on a
 set field.
 
+`update_all()` and `claim()` also take a list or a tuple for a set field. They
+store its items in the same sorted order, each item once.
+
 A JSON column holds each item in its [JSON form](simple-fields.md#json-forms).
 A `time` or `timedelta` item is therefore stored as ISO 8601 text on SQLite,
 MySQL, MariaDB and SQL Server, and loads back as a `time` or `timedelta`.

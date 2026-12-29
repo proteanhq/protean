@@ -75,6 +75,31 @@ def keyed_claim_domain(test_domain):
     yield test_domain
 
 
+class MarkedClaimJob(Aggregate):
+    status: str = field(max_length=20, default="ready")
+    marks: set[str] = field(default_factory=set)
+
+
+class MarkedClaimJobModel(
+    DatabaseModel,
+    part_of=MarkedClaimJob,
+    schema_name="pg_marked_claim_job",
+):
+    pass
+
+
+@pytest.fixture
+def marked_claim_domain(test_domain):
+    test_domain.register(MarkedClaimJob)
+    test_domain.register(MarkedClaimJobModel)
+    test_domain.init(traverse=False)
+    dao = test_domain.repository_for(MarkedClaimJob)._dao
+    provider = provider_adapter(test_domain, "default")
+    provider._metadata.create_all(provider._engine)
+    dao.delete_all()
+    yield test_domain
+
+
 def _seed(domain, count, status="ready"):
     repo = domain.repository_for(ClaimJob)
     for i in range(count):
@@ -128,6 +153,27 @@ class TestPostgresClaim:
         assert [(j.key, j.seq) for j in claimed] == [("k2", 2)]
         assert "UPDATE" in statements[0]
         assert "RETURNING" in statements[0]
+
+    def test_an_exact_filter_finds_a_row_claimed_with_a_list_for_a_set_field(
+        self, marked_claim_domain
+    ):
+        repo = marked_claim_domain.repository_for(MarkedClaimJob)
+        job = MarkedClaimJob()
+        repo.add(job)
+        repo.add(MarkedClaimJob(status="done", marks={"a"}))
+        dao = repo._dao
+        engine = provider_adapter(marked_claim_domain, "default")._engine
+
+        with assert_query_count(1, engine):
+            [claimed] = dao.claim(
+                Q(status="ready"),
+                {"status": "claimed", "marks": ["b", "a", "b"]},
+                limit=1,
+            )
+
+        assert claimed.marks == {"a", "b"}
+        found = dao.query.filter(marks={"a", "b"}).all().items
+        assert [row.id for row in found] == [job.id]
 
     def test_skip_locked_prevents_double_claim_under_contention(self, claim_domain):
         total = 20
