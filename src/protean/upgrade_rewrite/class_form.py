@@ -165,7 +165,7 @@ class _Rewriter:
         final = self._final_edits()
         self._rename_findings(final)
         self._attribute_findings(final)
-        final.extend(self._domain_imports(final))
+        self._domain_imports(final)
         self.found.sort(key=lambda f: _line_of(f))
         return final, self.found, self.changes
 
@@ -885,26 +885,26 @@ class _Rewriter:
             )
             self._add(codes.OLD_BASE_NAME, start, end, reason, left=True)
 
-    def _domain_imports(self, final: list[Edit]) -> list[Edit]:
-        """Return the edits that drop each domain-object import the rewrite left unused."""
+    def _domain_imports(self, final: list[Edit]) -> None:
+        """Record each domain-object import that the rewrite left unused."""
         try:
             rewritten = ast.parse(self.source.apply(final))
         except SyntaxError:
             # The scan parses the rewritten text again and leaves the file unwritten.
-            return []
+            return
         after = {n.id for n in ast.walk(rewritten) if isinstance(n, ast.Name)}
         before = {n.id for n in ast.walk(self.source.tree) if isinstance(n, ast.Name)}
         unused = before - after - _exported(self.source.tree)
-        edits = []
         for statement in self.source.tree.body:
             if not isinstance(statement, ast.ImportFrom):
                 continue
-            dropped = [
-                a for a in statement.names if self._unused_domain(statement, a, unused)
-            ]
+            dropped = {
+                alias.asname or alias.name
+                for alias in statement.names
+                if self._unused_domain(statement, alias, unused)
+            }
             if dropped:
-                edits.append(self._drop_aliases(statement, dropped))
-        return edits
+                self.changes.unused[statement] = dropped
 
     def _unused_domain(
         self, statement: ast.ImportFrom, alias: ast.alias, unused: set[str]
@@ -915,16 +915,6 @@ class _Rewriter:
             self.source.path, statement.module, statement.level
         )
         return file is not None and self.project.domain(file, alias.name) is not None
-
-    def _drop_aliases(
-        self, statement: ast.ImportFrom, dropped: list[ast.alias]
-    ) -> Edit:
-        kept = [(a.name, a.asname) for a in statement.names if a not in dropped]
-        if not kept:
-            return self._delete(statement)
-        module = "." * statement.level + (statement.module or "")
-        text = render_from(module, kept, "", self.source.newline)
-        return Edit(*self._span(statement), text)
 
 
 def _is_placeholder(statement: ast.stmt) -> bool:

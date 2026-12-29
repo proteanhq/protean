@@ -19,6 +19,9 @@ _SCOPES = (*FUNCTIONS, *_COMPREHENSIONS, ast.ClassDef, ast.Module)
 _NO_INSTANCE = {"classmethod", "staticmethod"}
 _CLASS_METHODS = {"__new__", "__init_subclass__", "__class_getitem__"}
 
+# The classes that one binding can give, with ``None`` for one the source does not show.
+_Classes = list[ClassRef | None]
+
 
 @dataclass(frozen=True)
 class Receiver:
@@ -61,8 +64,7 @@ class ReceiverTracer:
         """
         if isinstance(expression, ast.Name):
             return self._name(expression)
-        found = self._loaded(expression)
-        return _receiver([found]) if found is not None else Receiver()
+        return _receiver([self._loaded(expression)])
 
     def constructed(self, expression: ast.expr | None) -> ClassRef | None:
         """Return the project class whose constructor ``expression`` calls."""
@@ -122,8 +124,9 @@ class ReceiverTracer:
         own = self.self_class(name)
         if own is not None:
             return Receiver((own,), traced=True)
-        found = [self._bound_class(each) for each in self.bindings(name) or []]
-        return _receiver(found) if found else Receiver()
+        return _receiver(
+            [self._bound_class(each) for each in self.bindings(name) or []]
+        )
 
     def bindings(self, name: ast.Name) -> list[NameBinding] | None:
         """Return each binding of ``name`` in the scope that holds it.
@@ -134,20 +137,47 @@ class ReceiverTracer:
         home = self.home(name)
         if home is None or not self._stays_inside(home, name.id):
             return None
+        found, every = self._bindings_in(home, name.id)
+        return found if every else None
+
+    def shown_bindings(self, name: ast.Name) -> list[NameBinding]:
+        """Return each binding of ``name`` that the source shows, whatever the others are.
+
+        The name can come from a function around it, or from the module. A value
+        that ``+=`` adds counts as a binding.
+        """
+        if any(name.id in _targets(scope) for scope in self._scopes(name)):
+            return []
+        return self._bindings_in(self.scope.home(name.id, name), name.id)[0]
+
+    def hides(self, name: str, at: ast.AST) -> bool:
+        """Return whether the module binds the builtin ``name`` where ``at`` reads it."""
+        return (
+            self.scope.is_local(name, at)
+            or bool(self.scope.bindings(name, at))
+            or any(name in _targets(scope) for scope in self._scopes(at))
+        )
+
+    def _bindings_in(self, home: ast.AST, name: str) -> tuple[list[NameBinding], bool]:
+        """Return the bindings of ``name`` in ``home``, and whether these are all of them."""
         found: list[NameBinding] = []
+        every = True
         if isinstance(home, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            found.extend(_parameters(home, name.id))
+            found.extend(_parameters(home, name))
         for node in _walk_scope(home):
-            if _binds_text(node, name.id):
-                return None
-            if isinstance(node, ast.Name) and node.id == name.id:
-                if isinstance(node.ctx, ast.Load):
-                    continue
-                binding = self._stored(node)
-                if binding is None:
-                    return None
+            if _binds_text(node, name):
+                every = False
+            if not isinstance(node, ast.Name) or node.id != name:
+                continue
+            if isinstance(node.ctx, ast.Load):
+                continue
+            binding = self._stored(node)
+            every = every and binding is not None
+            binding = binding or self._part(node)
+            if binding is not None:
                 found.append(binding)
-        return sorted(found, key=lambda each: self.module.source.start(each.node))
+        found.sort(key=lambda each: self.module.source.start(each.node))
+        return found, every
 
     def home(self, name: ast.Name) -> ast.AST | None:
         """Return the function or module that holds ``name`` when it binds it, else ``None``."""
@@ -195,25 +225,34 @@ class ReceiverTracer:
             return NameBinding(name, parent.value)
         return None
 
-    def _bound_class(self, binding: NameBinding) -> list[ClassRef] | None:
-        """Return the classes that ``binding`` gives a name, or ``None`` when open."""
+    def _part(self, name: ast.Name) -> NameBinding | None:
+        """Return the binding for a value that ``name`` holds beside another, as ``+=`` gives it."""
+        parent = self.parents[name]
+        if isinstance(parent, ast.AugAssign):
+            return NameBinding(name, parent.value)
+        # ``first, *rest = ...`` gives ``rest`` a list.
+        if isinstance(parent, ast.Starred):
+            return NameBinding(name, ast.List([], ast.Load()))
+        return None
+
+    def _bound_class(self, binding: NameBinding) -> _Classes:
+        """Return the classes that ``binding`` gives a name."""
         if binding.annotation is not None:
             return self._annotated(binding.annotation, binding.node)
         if binding.value is None:
-            return None
+            return [None]
         built = self.constructed(binding.value)
         return [built] if built is not None else self._loaded(binding.value)
 
-    def _annotated(self, annotation: ast.expr, at: ast.AST) -> list[ClassRef] | None:
-        """Return the classes that an annotation names, with ``None`` for an open one."""
+    def _annotated(self, annotation: ast.expr, at: ast.AST) -> _Classes:
+        """Return the classes that an annotation names."""
         statement = self.statement(at)
         shape = self.catalog.shapes.read(self.module, annotation, statement)
-        if shape.settled and not shape.collection:
-            return shape.classes or None
-        # A quoted name that several classes have names none of them. Each one is a
-        # candidate, so a second entry keeps the name untraced.
-        namesakes = self._namesakes(annotation)
-        return [*namesakes, *namesakes[:1]] if len(namesakes) > 1 else None
+        if shape.collection:
+            return [None]
+        if shape.settled:
+            return [*shape.classes] or [None]
+        return [*shape.classes, *self._namesakes(annotation), None]
 
     def _namesakes(self, annotation: ast.expr) -> list[ClassRef]:
         """Return the project classes with the name of a quoted annotation."""
@@ -234,10 +273,10 @@ class ReceiverTracer:
             node = self.parents[node]
         return node
 
-    def _loaded(self, expression: ast.expr) -> list[ClassRef] | None:
+    def _loaded(self, expression: ast.expr) -> _Classes:
         """Return the class ``C`` of ``repository_for(C).get(...)``."""
         if not isinstance(expression, ast.Call):
-            return None
+            return [None]
         func = expression.func
         source = func.value if isinstance(func, ast.Attribute) else None
         if (
@@ -246,9 +285,8 @@ class ReceiverTracer:
             or _called_name(source) != "repository_for"
             or len(source.args) != 1
         ):
-            return None
-        found = self.catalog.shapes.named(self.module, source.args[0], expression)
-        return [found] if found is not None else None
+            return [None]
+        return [self.catalog.shapes.named(self.module, source.args[0], expression)]
 
     def self_class(self, name: ast.expr) -> ClassRef | None:
         """Return the class whose method takes ``name`` as its instance."""
@@ -282,11 +320,11 @@ def _called_name(call: ast.Call) -> str:
     return call.func.id if isinstance(call.func, ast.Name) else ""
 
 
-def _receiver(found: list[list[ClassRef] | None]) -> Receiver:
+def _receiver(found: list[_Classes]) -> Receiver:
     """Return the receiver whose bindings give ``found``."""
-    held = [each for classes in found if classes for each in classes]
-    distinct = tuple(dict.fromkeys(held))
-    return Receiver(distinct, traced=len(distinct) == 1 and None not in found)
+    held = [each for classes in found for each in classes]
+    distinct = tuple(dict.fromkeys(each for each in held if each is not None))
+    return Receiver(distinct, traced=len(distinct) == 1 and None not in held)
 
 
 def _parameters(

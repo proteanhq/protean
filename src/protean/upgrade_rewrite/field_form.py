@@ -17,6 +17,7 @@ from protean.upgrade_rewrite import findings as codes
 from protean.upgrade_rewrite.associations import Declaration, Links, read_of
 from protean.upgrade_rewrite.class_form import ModuleContext, _exported
 from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses, is_false
+from protean.upgrade_rewrite.copied_fields import Translation
 from protean.upgrade_rewrite.custom_fields import (
     PLAIN_WRAPPERS,
     PYDANTIC_MODULES,
@@ -308,6 +309,8 @@ class _Rewriter:
             self.written.commit(result.projection, site.cls)
             fix = f"{fix}{self.source.newline}{result.projection.note()}"
         self._form(site.statement, code, fix)
+        if result.projection is not None:
+            self._refused_values(site.statement, result.projection)
         moved = self.moves.fix(site.statement) if self.moves is not None else None
         if moved is not None:
             self._form(site.statement, codes.OLD_REFERENCED_AS, moved)
@@ -346,6 +349,13 @@ class _Rewriter:
         newline = self.source.newline
         fix = f"{found.text(newline)}{newline}{found.note()}"
         self._form(found.replaces, code, fix)
+        self._refused_values(found.replaces, found)
+
+    def _refused_values(self, statement: ast.stmt, projection: Projection) -> None:
+        """List the empty values that the classes of ``projection`` newly refuse."""
+        fix = projection.refused()
+        if fix is not None:
+            self._form(statement, codes.FIELD_REFUSES_EMPTY, fix, behaviour=True)
 
     def _write_classes(self) -> None:
         """Add the edits and the imports of the written value object classes."""
@@ -356,14 +366,17 @@ class _Rewriter:
 
     def _copied(
         self, module: ModuleContext, site: FieldCall, identity: str | None
-    ) -> tuple[str | None, str | None, ImportChanges]:
+    ) -> Translation:
         """Return the statement that copies ``site``, a field of an entity in ``module``."""
         if conditional_import(module, site.call.func):
-            return None, _conditional_import_reason(), ImportChanges()
+            return Translation(reason=_conditional_import_reason())
         names = dict.fromkeys(WRITTEN_FUNCTIONS, FIELD)
         form = _FORMS.get(site.kind, _Statement)
-        result = form(module, site, self.links, names, copy=_Copy(identity)).run()
-        return result.text, result.reason, result.changes
+        statement = form(module, site, self.links, names, copy=_Copy(identity))
+        result = statement.run()
+        return Translation(
+            result.text, result.reason, result.changes, statement.newly_refused()
+        )
 
     def _kept_name(self, site: FieldCall) -> str | None:
         """Return why the call of ``site`` keeps its ``referenced_as``, or ``None``."""
@@ -1381,6 +1394,13 @@ class _Statement:
         ):
             values.append('`""`')
         return values
+
+    def newly_refused(self) -> list[str]:
+        """Return the empty values that a copy of the field refuses and a generated class accepted."""
+        # The generated class checked ``choices`` too.
+        if self.role is not None or self.identifier or "choices" in self.by_name:
+            return []
+        return self._empty_values()
 
     def _leave(self, reason: str) -> _Result:
         self.result.reason = reason

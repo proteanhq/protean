@@ -17,8 +17,36 @@ _LOOPS = (
     ast.DictComp,
     ast.GeneratorExp,
 )
-_DISPLAYS = (ast.List, ast.Tuple, ast.Set, ast.Dict, ast.Starred, ast.keyword)
-_LIST_CHANGES = {"append", "extend", "insert"}
+# The expressions whose value can be, or can hold, the child inside them.
+_HOLDERS = (
+    ast.List,
+    ast.Tuple,
+    ast.Set,
+    ast.Dict,
+    ast.Starred,
+    ast.keyword,
+    ast.ListComp,
+    ast.SetComp,
+    ast.DictComp,
+    ast.GeneratorExp,
+    ast.BinOp,
+    ast.BoolOp,
+    ast.IfExp,
+)
+# The builtins that read their argument and keep no reference to it.
+_READERS = {
+    "bool",
+    "getattr",
+    "hasattr",
+    "hash",
+    "id",
+    "isinstance",
+    "len",
+    "print",
+    "repr",
+    "str",
+    "type",
+}
 
 
 class NewChildren:
@@ -72,8 +100,8 @@ class NewChildren:
         if loops and not (always and self._loops(last.node)[-len(loops) :] == loops):
             return f"the loop can add `{name.id}` more than once, and `append` refuses a child already in the list."
         since = self.source.start((last if always else before[0]).node)
-        if self._handed_over(name, since):
-            return f"earlier code already puts `{name.id}` in a list or passes it on, and `append` refuses a child already in the list."
+        if any(map(self._named_twice, before)) or self._handed_over(name, since):
+            return f"earlier code stores `{name.id}`, gives it another name or passes it to a call. A list can therefore hold it already, and `append` refuses such a child."
         return None
 
     def _always_runs(self, binding: NameBinding, name: ast.Name) -> bool:
@@ -120,18 +148,34 @@ class NewChildren:
             for node in ast.walk(home)
         )
 
-    def _keeps(self, use: ast.Name) -> bool:
-        """Return whether the expression around ``use`` stores the child or builds an object with it."""
-        node: ast.AST = self.source.parents[use]
+    def _named_twice(self, binding: NameBinding) -> bool:
+        """Return whether the statement of ``binding`` puts the child in a second place too."""
+        parent = self.source.parents[binding.node]
+        if isinstance(parent, ast.Assign):
+            return len(parent.targets) > 1
+        return isinstance(parent, ast.NamedExpr) and self._keeps(parent)
+
+    def _keeps(self, use: ast.expr) -> bool:
+        """Return whether the code around ``use`` stores the child or passes it to a call."""
         held: ast.AST = use
-        while isinstance(node, _DISPLAYS):
+        node = self.source.parents[use]
+        while isinstance(node, _HOLDERS):
+            if isinstance(node, ast.IfExp) and held is node.test:
+                return False
             held, node = node, self.source.parents[node]
         if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
             return held is node.value
-        if not isinstance(node, ast.Call) or held is node.func:
-            return False
-        if isinstance(node.func, ast.Attribute) and (
-            node.func.attr.startswith("add_") or node.func.attr in _LIST_CHANGES
-        ):
-            return True
-        return self.tracer.constructed(node) is not None
+        if isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
+            return held is node.iter
+        if isinstance(node, ast.Call):
+            return held is not node.func and not self._only_reads(node)
+        return isinstance(node, (ast.Yield, ast.YieldFrom))
+
+    def _only_reads(self, call: ast.Call) -> bool:
+        """Return whether ``call`` runs a builtin that keeps no reference to its argument."""
+        func = call.func
+        return (
+            isinstance(func, ast.Name)
+            and func.id in _READERS
+            and not self.tracer.hides(func.id, call)
+        )

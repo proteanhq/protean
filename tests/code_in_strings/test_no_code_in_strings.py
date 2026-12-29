@@ -186,10 +186,16 @@ EXEMPT: dict[str, str] = {
         "parse-only: find_violations reads it with ast to find provider access, "
         "and never runs it"
     ),
+    "tests/upgrade/test_codemod_child_methods.py::"
+    "TestReceivers.test_a_list_that_only_an_extending_class_has_is_reported:end": _UPGRADE_INPUT,
     "tests/upgrade/test_codemod_value_object_from_entity.py::"
     "TestClassForms.test_a_class_of_another_domain_is_reported:end": _UPGRADE_INPUT,
     "tests/upgrade/test_codemod_value_object_from_entity.py::"
     "TestClassForms.test_a_domain_that_a_function_binds_is_reported:end": _UPGRADE_INPUT,
+    "tests/upgrade/test_codemod_value_object_from_entity.py::"
+    "TestClassForms.test_a_fixture_that_may_give_another_domain_is_reported:end": _UPGRADE_INPUT,
+    "tests/upgrade/test_codemod_value_object_from_entity.py::"
+    "TestClassForms.test_two_spellings_of_one_domain_share_the_class:end": _UPGRADE_INPUT,
     "tests/upgrade/test_codemod_value_object_from_entity.py::"
     "TestFields.test_entities_that_hold_each_other_are_reported:end": _UPGRADE_INPUT,
     "tests/upgrade/test_codemod_value_object_from_entity.py::"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 import tokenize
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from protean.upgrade_rewrite.associations import Links
 from protean.upgrade_rewrite.class_form import (
@@ -21,6 +21,7 @@ from protean.upgrade_rewrite.field_types import shadows
 from protean.upgrade_rewrite.forms import REGISTER
 from protean.upgrade_rewrite.imports import ImportChanges, insert_after
 from protean.upgrade_rewrite.moved_names import LeftUnchanged, NameMover
+from protean.upgrade_rewrite.project import DomainInfo
 from protean.upgrade_rewrite.source import Edit
 
 FUNCTION = "value_object_from_entity"
@@ -41,6 +42,8 @@ class _Form:
     domain: str | None = None
     # The receiver of the ``register()`` line that follows the class using it.
     receiver: str | None = None
+    # The domain of the class that uses it, when the source shows the domain.
+    joins: DomainInfo | None = None
 
 
 @dataclass
@@ -52,6 +55,8 @@ class _WrittenClass:
     uses_field: bool
     # The fields that no longer get a generated value.
     generated: list[str]
+    # The empty values that each field newly refuses, by the name of the field.
+    refuses: dict[str, list[str]]
 
     def text(self, newline: str) -> str:
         """Return the class statement."""
@@ -100,6 +105,17 @@ class Projection:
         verb = "generates" if len(generated) == 1 else "generate"
         fields = " and ".join(generated)
         return f"{added}{LIMITS_NOTE} {fields} no longer {verb} a value when none is given."
+
+    def refused(self) -> str | None:
+        """Return the ``remediation`` for the empty values that the classes newly refuse, if any."""
+        fields = [
+            f"`{each.name}.{name}` refuses {' and '.join(values)}"
+            for each in self.used
+            for name, values in each.refuses.items()
+        ]
+        if not fields:
+            return None
+        return f"{', and '.join(fields)}. The generated class accepted that. Add `field(min_length=0)` in the written class for an empty field value, or a shared field type with `min_length=0` for an empty item."
 
 
 class WrittenClasses:
@@ -170,7 +186,11 @@ class WrittenClasses:
         return projection
 
     def commit(self, projection: Projection, using: ast.ClassDef | None) -> None:
-        """Write the classes that ``projection`` adds, and register each one it uses."""
+        """Write the classes that ``projection`` adds.
+
+        When the class-form pass adds a ``register()`` line for ``using``, each class
+        that the site uses gets one too.
+        """
         statement = projection.replaces or using
         assert statement is not None
         place = self._top_level(statement)
@@ -292,7 +312,15 @@ class WrittenClasses:
             form = _Form(receiver=plan.register)
         if form.domain is not None:
             self._check_domain(form.domain.split(".", maxsplit=1)[0], using)
-        return form
+        return replace(form, joins=self._joined(form, using))
+
+    def _joined(self, form: _Form, using: ast.ClassDef) -> DomainInfo | None:
+        """Return the domain that ``using`` joins, or ``None`` when the source does not show it."""
+        if form.domain is not None:
+            receiver = ast.parse(form.domain, mode="eval").body
+            return self.scope.trace(receiver, using)
+        folder = self.module.project.folder_domains(self.source.path)
+        return folder[0] if len(folder) == 1 and form.receiver is None else None
 
     def _check_domain(self, root: str, using: ast.ClassDef) -> None:
         """Raise when a class at module level cannot read the domain of ``using``."""
@@ -428,7 +456,9 @@ class _Request:
 
     def _share(self, shared: _WrittenClass) -> None:
         # Protean registers a class of no domain in each domain that uses it.
-        if shared.form.domain not in (None, self.form.domain):
+        joins = shared.form.joins
+        same = joins is not None and joins is self.form.joins
+        if not same and shared.form.domain not in (None, self.form.domain):
             raise LeftUnchanged(
                 f"the class `{shared.name}` that the command writes joins another domain. Write a class for this domain by hand."
             )
@@ -466,8 +496,9 @@ class _Request:
         )
         texts = [self._field(each, mover) for each in copied]
         generated = [each.name for each in copied if each.generated]
+        refuses = {each.name: each.refuses for each in copied if each.refuses}
         return _WrittenClass(
-            name, self.form, texts, mover.changes, mover.uses_field, generated
+            name, self.form, texts, mover.changes, mover.uses_field, generated, refuses
         )
 
     def _field(self, copied: CopiedField, mover: NameMover) -> str:

@@ -726,13 +726,15 @@ class in the project.
 
 `add_<field>` updated a child that the list already held, and `append` refuses such a
 child. The command therefore rewrites `add_<field>` only when the source shows that each
-child is new: the argument, or the name it reads, is a call of the child class or of a
-class that extends it.
+child is new. The argument, or the name it reads, must be a call of the child class or of a
+class that extends it, and no earlier code may store the child or pass it to a call. The
+command does not follow a method that the code calls on the child itself.
 
 An aggregate can list the name of a removed field in
 [`reserved`](../domain-elements/element-bases.md#aggregate). The command rewrites `add_<name>`
 and `remove_<name>` on `self` for such a name too, on a state-stored aggregate as well as
-an event-sourced one. Replay of an event-sourced aggregate ignores the old call and the new
+an event-sourced one. It leaves the call alone when the aggregate or a base class defines a
+method of that name. Replay of an event-sourced aggregate ignores the old call and the new
 one. Outside replay, both raise. The argument of `add_<name>` can therefore be any value,
 and several removals need no `atomic_change`.
 
@@ -755,18 +757,20 @@ hand:
 - The source shows one class for the object, and only a class that extends it has the
   child list.
 - `add_<field>` gets a value that the source does not show to be a new child.
-- `add_<field>` gets a child that earlier code already put in a list, passed to a
-  constructor or assigned to another name.
+- `add_<field>` gets a child that earlier code stored, gave another name or passed to a
+  call. A call of a builtin that only reads the child, such as `print(item)`, does not
+  count.
 - `add_<field>` gets a child that a loop can add more than once, or a list that names one
   child twice.
 - `add_<field>` or `remove_<field>` gets a keyword argument, an unpacked argument or a
   number of arguments other than one.
 - `remove_<field>` gets an empty list, or a value that the source shows to be a list, such
-  as a slice, a `list(...)` call or a parameter annotated `list[OrderItem]`. The command
+  as a slice, a `list(...)` call or a parameter annotated `list[OrderItem]`. A name counts
+  when one of the values that the source gives it is a list. The command
   rewrites the call when the source does not show the type of the value, and the new
   `remove` raises `ValueError` for a list.
 - `remove_<field>` gets several children, and one of these conditions holds:
-    - The call is part of a larger statement or shares its line.
+    - The call is part of a larger statement, shares its line or has parentheses around it.
     - The object is not a plain name, or it is an entity inside an aggregate.
     - A child in the list is something other than a name or a `self` attribute that is
       no method or property.
@@ -776,12 +780,14 @@ hand:
   other than a literal, a name or a dotted name such as `command.sku`.
 - `get_one_from_<field>` or `filter_<field>` compares a collection field whose declared
   type names `datetime`, or a type that the command does not know, such as a shared type.
-  A quoted annotation counts as a type that the command does not know. The old methods
-  converted each `datetime` to UTC in a collection declared to hold them.
+  A quoted annotation counts as a type that the command does not know. In a
+  collection declared to hold `datetime` values, the old methods read a value with no time
+  zone as UTC, and text as a `datetime`. Compare the field with `datetime` objects that have
+  a time zone.
 - `get_one_from_<field>` or `filter_<field>` is called in a class body.
 - The rewrite would drop a comment inside the call.
-- The module binds `atomic_change` or `ObjectNotFoundError` to something else, and the new
-  code needs that name.
+- The module binds `atomic_change`, `ObjectNotFoundError`, `list`, `next` or `iter` to
+  something else, and the new code needs that name.
 
 The command does not find a method that the code passes without a call, as in
 `map(order.add_items, items)`. Search the code for these uses.
@@ -858,11 +864,18 @@ The generated class checked `choices` and `min_length`. The written class also c
 entity's maximum length and its limits on value and precision. A command with a value
 outside them raises `ValidationError`.
 
+The written class can also refuse an empty value that the generated class accepted, such as
+`""` for `String(default="USD")` or `[]` for a required `List`. The finding
+`FIELD_REFUSES_EMPTY` at the rewritten line names each such field of the class.
+
 `OrderItem.from_value_object(...)` accepts the written class, and the command leaves each
 call of it. After the rewrite, a change to the entity's fields needs the same change in
 the written class. The `protean check` rule
 [`VALUE_OBJECT_ENTITY_MISMATCH`](../../concepts/protean-check/rules/value-object-entity-mismatch.md)
-compares the two where a method of a registered element calls `from_value_object()`.
+compares the two where a method of a registered element calls `from_value_object()`. For an
+entity with a `HasMany` or `HasOne` field, the rule reports that field right after the
+rewrite, because the entity holds child entities and the written class holds value objects.
+`from_value_object()` converts them.
 
 A field such as `ValueObject(ItemVO)` stays in the run that turns the assignment of
 `ItemVO` into a class. Run the command a second time to rewrite the field.
@@ -874,7 +887,8 @@ A field such as `ValueObject(ItemVO)` stays in the run that turns the assignment
 - The command cannot [resolve the class name](#value-objects-children-and-references), or
   the class is no entity or aggregate in the source.
 - The source does not show every base class of the entity, its identifier or the identity
-  type of the domain.
+  type of the domain. An entity that declares no identifier and annotates a field with a
+  `type` alias is one example.
 - The command cannot rewrite or read one field of the entity or of a child entity. The
   reason names the field. Examples are a field inside an `if` block, a `@computed` method
   with no return type, `Auto(increment=True)`, and an annotation whose shared type sets

@@ -1,4 +1,4 @@
-"""Aggregates with child lists, and one function whose body each test sets."""
+"""Aggregates with child lists. Each test sets the body of ``Order.take`` and of ``change``."""
 # ruff: noqa: F841
 
 from protean import Aggregate, Domain, Entity

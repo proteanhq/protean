@@ -72,12 +72,22 @@ class CopiedField:
     several: bool = False
     # The entity generates a value for the field, and the copy generates none.
     generated: bool = False
+    # The empty values that the copy refuses and the generated class accepted.
+    refuses: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Translation:
+    """The new statement of one field, or the reason that it has none."""
+
+    text: str | None = None
+    reason: str | None = None
+    changes: ImportChanges = field(default_factory=ImportChanges)
+    refuses: list[str] = field(default_factory=list)
 
 
 # Translate a reduced field call. The text of the identity type is the third argument.
-Translate = Callable[
-    [ModuleContext, FieldCall, str | None], tuple[str | None, str | None, ImportChanges]
-]
+Translate = Callable[[ModuleContext, FieldCall, str | None], Translation]
 
 
 class FieldCopier:
@@ -256,10 +266,11 @@ class FieldCopier:
         if not optional:
             kept |= _DEFAULTS | {"required"}
         site = _reduced(holder, statement, declared.name, value, arguments, kept)
-        text, reason, changes = self.translate(module, site, identity)
-        if text is None:
-            raise LeftUnchanged(_reason(reason or "Write the class by hand."))
-        copied.text, copied.changes = text, changes
+        written = self.translate(module, site, identity)
+        if written.text is None:
+            raise LeftUnchanged(_reason(written.reason or "Write the class by hand."))
+        copied.text, copied.changes = written.text, written.changes
+        copied.refuses = written.refuses
         return copied
 
     # --- fields in the annotation form ---------------------------------------

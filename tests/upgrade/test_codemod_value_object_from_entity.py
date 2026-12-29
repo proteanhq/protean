@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from protean import fields
 from tests.support.project_tests import passed_count, run_tests_in
 from tests.support.upgrade_cases import Result, case, modules, python, run
 from tests.support.upgrade_roles import INTEGER, STRING, UUID, upgrade
@@ -57,14 +58,14 @@ def _swapped(tmp_path: Path, *swaps: tuple[str, str]) -> Result:
     return run(tmp_path, {"shop.py": text}, STRING)
 
 
-def _outside(tmp_path: Path, *swaps: tuple[str, str]) -> Result:
+def _outside(tmp_path: Path, *swaps: tuple[str, str], end: str = "") -> Result:
     """Rewrite ``shop.py`` beside a package that declares its domain, after the swaps."""
     text = _text()
     for old, new in (('d = Domain(name="shop")', "from app.domain import d"), *swaps):
         assert old in text, old
         text = text.replace(old, new, 1)
     domain = 'from protean import Domain\n\nd = Domain(name="shop")\n'
-    files = {"app/__init__.py": "", "app/domain.py": domain, "shop.py": text}
+    files = {"app/__init__.py": "", "app/domain.py": domain, "shop.py": f"{text}{end}"}
     return run(tmp_path, files, STRING)
 
 
@@ -118,7 +119,9 @@ class TestOneModule:
         assert result.exit_code == 0
         text = result.after["shop.py"]
         assert "from protean.fields import field\n" in text
-        assert not re.search(r"\b(ValueObjectFromEntity|List|String|Integer)\(", text)
+        old = {name for name in vars(fields) if name[:1].isupper()}
+        assert {"ValueObjectFromEntity", "HasMany", "Identifier"} <= old
+        assert not old & set(re.findall(r"(\w+)\(", text))
 
     def test_the_class_goes_above_the_comment_of_the_class_that_uses_it(self, tmp_path):
         text = _shop(tmp_path).after["shop.py"]
@@ -170,6 +173,11 @@ class TestOneModule:
         looser = "class OrderItemValueObject(ValueObject, domain=d):\n    id: str | None = None\n    sku: str = field(max_length="
         assert f"{looser}20)" in result.after["shop.py"]
         path.write_text(result.after["shop.py"].replace(f"{looser}20)", f"{looser}21)"))
+        assert _written(tmp_path)["codes"] == ["VALUE_OBJECT_ENTITY_MISMATCH"]
+
+    def test_check_reports_each_child_field_of_the_entity(self, tmp_path):
+        run(tmp_path, {"shop.py": (CASES / "held_parts.py").read_text()}, STRING)
+
         assert _written(tmp_path)["codes"] == ["VALUE_OBJECT_ENTITY_MISMATCH"]
 
     @pytest.mark.parametrize(
@@ -234,6 +242,128 @@ class TestFields:
 
         assert f"id: {written} | None = None" in _class(result, "OrderItemValueObject")
         assert ("import uuid\n" in result.after["shop.py"]) == (config == UUID)
+
+    def test_the_fields_of_a_base_class_come_first(self, tmp_path):
+        base = "class Base(Entity, domain=d, abstract=True):\n    label = String(max_length=5)\n    sku = String(max_length=9)\n\n\n"
+        result = _swapped(
+            tmp_path,
+            ("class OrderItem(Entity,", f"{base}class OrderItem(Base,"),
+        )
+
+        assert _class(result, "OrderItemValueObject")[1:] == [
+            "id: str | None = None",
+            "label: str | None = field(max_length=5, default=None)",
+            "sku: str = field(max_length=20)",
+            "quantity: int = field(min_value=1, default=1)",
+        ]
+
+    @pytest.mark.parametrize(
+        ("entity", "written"),
+        [
+            (
+                "extra = Float(greater_than=0, less_than=9, required=True)",
+                "extra: float = field(greater_than=0, less_than=9)",
+            ),
+            (
+                "extra = String(min_length=2, max_length=9, required=True)",
+                "extra: str = field(min_length=2, max_length=9)",
+            ),
+            (
+                "extra = String(max_length=9, required=True, sanitize=True, validators=[print])",
+                "extra: str = field(max_length=9)",
+            ),
+            (
+                "extra = DateTime(auto_now=True)",
+                "extra: datetime.datetime | None = None",
+            ),
+            (
+                "extra = DateTime(auto_now_add=True, required=True)",
+                "extra: datetime.datetime | None = None",
+            ),
+            ("extra = ValueObject(Price, required=True)", "extra: Price"),
+            ("extra = ValueObject(Price)", "extra: Price | None = None"),
+        ],
+    )
+    def test_each_option_of_a_field_is_kept_or_dropped(self, tmp_path, entity, written):
+        price = "class Price(BaseValueObject, domain=d):\n    amount = Float()\n\n\n"
+        text = _text(entity=entity)
+        for old, new in (
+            (
+                "from protean.fields import (\n",
+                "from protean.core.value_object import BaseValueObject\nfrom protean.fields import (\n    DateTime,\n    Float,\n    ValueObject,\n",
+            ),
+            ("class Order(Aggregate", f"{price}class Order(Aggregate"),
+        ):
+            assert old in text
+            text = text.replace(old, new, 1)
+
+        result = run(tmp_path, {"shop.py": text}, STRING)
+
+        assert written in _class(result, "OrderItemValueObject"), result.after[
+            "shop.py"
+        ]
+
+    @pytest.mark.parametrize(
+        ("entity", "refused"),
+        [
+            ('extra = String(max_length=9, default="USD")', '`""`'),
+            ("extra = List(content_type=str)", 'an item `""`'),
+            ("extra = List(content_type=int, required=True)", "`[]`"),
+        ],
+    )
+    def test_an_empty_value_that_the_class_refuses_is_reported(
+        self, tmp_path, entity, refused
+    ):
+        found = _shop(tmp_path, entity=entity).at(FIELD)
+
+        assert set(found) == {CODE, "FIELD_REFUSES_EMPTY"}
+        assert found["FIELD_REFUSES_EMPTY"].startswith(
+            f"`OrderItemValueObject.extra` refuses {refused}. The generated class accepted that."
+        )
+
+    def test_an_assignment_reports_the_empty_values_its_class_refuses(self, tmp_path):
+        line = "ItemVO = value_object_from_entity(OrderItem)"
+        text = _text(entity='extra = String(max_length=9, default="USD")').replace(
+            "import Aggregate, Command, CommandHandler, Domain, Entity, handle",
+            "import Aggregate, Command, CommandHandler, Domain, Entity, handle, value_object_from_entity",
+        )
+        result = run(tmp_path, {"shop.py": f"{text}\n\n{line}\n"}, STRING)
+
+        fix = result.at(line)["FIELD_REFUSES_EMPTY"]
+
+        assert fix.startswith('`ItemVO.extra` refuses `""`.')
+
+    def test_a_value_that_the_choices_refused_already_is_not_reported(self, tmp_path):
+        entity = 'extra = String(max_length=9, choices=["a", "b"], default="a")'
+
+        assert set(_shop(tmp_path, entity=entity).at(FIELD)) == {CODE}
+
+    def test_the_class_refuses_the_reported_value_and_the_generated_one_did_not(
+        self, tmp_path
+    ):
+        entity = 'extra = String(max_length=9, default="USD")'
+        _shop(tmp_path, entity=entity)
+        before = tmp_path / "before"
+        before.mkdir()
+        (before / "shop.py").write_text(_text(entity=entity))
+
+        values = [
+            json.loads(python("accepts_empty_text.py", tree))
+            for tree in (before, tmp_path / "project")
+        ]
+
+        assert values == [True, False]
+
+    def test_a_shared_type_and_no_identifier_is_reported(self, tmp_path):
+        text = (CASES / "annotated.py").read_text()
+        text = text.replace("size: int = 1\n", "size: Size = 1\n").replace(
+            "d = Domain(", "type Size = int\n\nd = Domain("
+        )
+        result = run(tmp_path, {"shop.py": text}, STRING)
+
+        reason = _left(result, "item = ValueObjectFromEntity(OrderItem)")
+
+        assert "does not settle the identifier of `Box`" in reason
 
     def test_a_generated_field_becomes_optional_and_is_named(self, tmp_path):
         text = _text(entity="code = Auto()").replace(
@@ -434,6 +564,13 @@ class TestFields:
 
 
 class TestNames:
+    def test_a_name_joins_the_import_that_loses_the_domain(self, tmp_path):
+        result = run(tmp_path, modules(CASES / "constant"), STRING)
+
+        assert result.exit_code == 0
+        assert result.has("from shop import LIMIT, Item, Order", "use.py")
+        assert "size: int = LIMIT" in _class(result, "ItemValueObject", "use.py")
+
     def test_a_constant_that_the_module_rebinds_is_reported(self, tmp_path):
         text = (CASES / "commands.py").read_text()
         result = _catalog(tmp_path, **{"commands.py": f"{text}\n\nLIMIT = 3\n"})
@@ -1033,6 +1170,22 @@ class TestClassForms:
         end = f"\n\ne = Domain(name='e')\n\n\nclass Other(Command, domain=e, part_of=Order):\n    {line}\n"
 
         assert "joins another domain" in _left(_shop(tmp_path, end=end), line)
+
+    def test_two_spellings_of_one_domain_share_the_class(self, tmp_path):
+        line = "item = ValueObjectFromEntity(OrderItem)"
+        end = f"\n\n@d.command(part_of=Order)\nclass Other:\n    {line}\n"
+        result = _shop(tmp_path, end=end)
+
+        assert result.has("class Other(Command, part_of=Order):")
+        assert result.has("item: OrderItemValueObject | None = None")
+        assert result.after["shop.py"].count("class OrderItemValueObject(") == 1
+        assert result.exit_code == 0
+
+    def test_a_fixture_that_may_give_another_domain_is_reported(self, tmp_path):
+        line = "item = ValueObjectFromEntity(OrderItem)"
+        end = f"\n\ndef build(other):\n    class Local(Command, part_of=Order):\n        {line}\n\n    other.register(Local)\n"
+
+        assert "joins another domain" in _left(_outside(tmp_path, end=end), line)
 
     def test_an_aggregate_with_fact_events_keeps_one_class_of_the_name(self, tmp_path):
         result = _swapped(

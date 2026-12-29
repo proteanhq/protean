@@ -82,7 +82,10 @@ class _Rewrite:
 
 
 class ChildMethodPass:
-    """Rewrite each child method call whose receiver the source traces, and report the rest."""
+    """Rewrite the child method calls that list code can replace, and report the others.
+
+    A call that names no known child list is left alone and not reported.
+    """
 
     def run(
         self, module: ModuleContext
@@ -240,7 +243,13 @@ class _ChildCalls:
             "filter_": f"`[c for c in {children} if ...]`",
         }[site.prefix]
         receiver = self._text(site.func.value)
-        return f"the source does not show one class for `{receiver}`. When it is an entity with the child list `{site.name}`, write {written}. Otherwise leave the call as it is."
+        ref = site.receiver.ref
+        reason = (
+            f"the source does not show one class for `{receiver}`"
+            if ref is None
+            else f"the source shows the class `{ref.name}` for `{receiver}`, and only a class that extends it has the child list `{site.name}`"
+        )
+        return f"{reason}. When it is an entity with the child list `{site.name}`, write {written}. Otherwise leave the call as it is."
 
     # --- add -------------------------------------------------------------
 
@@ -302,11 +311,8 @@ class _ChildCalls:
         self, site: _Site, ref: ClassRef, elements: list[ast.expr]
     ) -> str | None:
         """Return why the removals cannot run one after the other in a block."""
-        statement = self.source.parents[site.call]
-        if not isinstance(statement, ast.Expr) or not self.source.fills_lines(
-            statement
-        ):
-            return "a call that removes several children becomes a `with` block, which needs the call to be a statement on lines of its own."
+        if not self._stands_alone(site.call):
+            return "a call that removes several children becomes a `with` block, which needs the call to be a statement on lines of its own, with no parentheses around it."
         if not isinstance(site.func.value, ast.Name):
             return (
                 "`atomic_change` takes an aggregate, and this receiver is not a name."
@@ -316,6 +322,17 @@ class _ChildCalls:
         if not all(self._reads_once(each) for each in elements):
             return "each `remove` changes the list before Python reads the next child, and one of these is no plain name."
         return self._why_not_bound("protean", "atomic_change", site.call)
+
+    def _stands_alone(self, call: ast.Call) -> bool:
+        """Return whether ``call`` is a statement on lines of its own, with no parentheses around it."""
+        source = self.source
+        statement = source.parents[call]
+        return (
+            isinstance(statement, ast.Expr)
+            and source.fills_lines(statement)
+            and source.start(statement) == source.start(call)
+            and source.end(statement) == source.end(call)
+        )
 
     def _reads_once(self, element: ast.expr) -> bool:
         """Return whether an earlier ``remove`` leaves the value of ``element`` as it is."""
@@ -379,23 +396,17 @@ class _ChildCalls:
         """Return whether ``expression`` traces to a list, in any of the values it can take."""
         if isinstance(expression, (ast.List, ast.ListComp)):
             return True
-        if isinstance(expression, ast.IfExp):
-            return any(
-                self._gives_list(each, name, seen)
-                for each in (expression.body, expression.orelse)
-            )
         if isinstance(expression, ast.Subscript):
             return isinstance(expression.slice, ast.Slice)
         if isinstance(expression, ast.Call):
-            return self._call_gives_list(expression)
+            return self._call_gives_list(expression, name, seen)
         if isinstance(expression, ast.Attribute):
-            owner = self.tracer.trace(expression.value).ref
-            if owner is not None:
-                return expression.attr in self.tracer.children(owner)
-            return expression.attr in {name, *self.tracer.known_children}
+            return self._is_child_list(expression.value, expression.attr, name)
         if not isinstance(expression, ast.Name) or expression.id in seen:
-            return False
-        bound = self.tracer.bindings(expression) or []
+            return any(
+                self._gives_list(each, name, seen) for each in _outcomes(expression)
+            )
+        bound = self.tracer.shown_bindings(expression)
         return any(
             self._annotates_list(each.annotation, each.node)
             if each.annotation is not None
@@ -404,14 +415,28 @@ class _ChildCalls:
             for each in bound
         )
 
-    def _call_gives_list(self, call: ast.Call) -> bool:
-        if isinstance(call.func, ast.Name):
-            return call.func.id in {"list", "sorted"}
-        return (
-            isinstance(call.func, ast.Attribute)
-            and call.func.attr.startswith("filter_")
-            and call.func.attr.removeprefix("filter_") in self.tracer.known_children
+    def _call_gives_list(self, call: ast.Call, name: str, seen: frozenset[str]) -> bool:
+        func = call.func
+        if isinstance(func, ast.Name):
+            return func.id in {"list", "sorted"}
+        if not isinstance(func, ast.Attribute):
+            return False
+        if func.attr == "copy":
+            return self._gives_list(func.value, name, seen)
+        return func.attr.startswith("filter_") and self._is_child_list(
+            func.value, func.attr.removeprefix("filter_"), name
         )
+
+    def _is_child_list(self, owner: ast.expr, attribute: str, name: str) -> bool:
+        """Return whether ``attribute`` of ``owner`` can be a child list.
+
+        For an owner that the source does not trace, the answer covers ``name``, the
+        list of the call, and each child list that the module knows.
+        """
+        ref = self.tracer.trace(owner).ref
+        if ref is not None:
+            return attribute in self.tracer.children(ref)
+        return attribute in {name, *self.tracer.known_children}
 
     def _annotates_list(self, annotation: ast.expr, at: ast.AST) -> bool:
         while not isinstance(at, ast.stmt):
@@ -426,8 +451,11 @@ class _ChildCalls:
             return f"{reason} Write `[c for c in {self._list(site)} if ...]`."
         start = self.source.start(site.call)
         if not site.call.keywords:
+            reason = self._why_not_builtin(["list"], site.call)
+            if reason is not None:
+                return f"{reason} Copy `{self._list(site)}` by hand."
             method, end = self._method_start(site), self.source.end(site.call)
-            edits = [Edit(start, start, "list("), Edit(method, end, f"{site.name})")]
+            edits = [self._opening(site, "list("), Edit(method, end, f"{site.name})")]
             return self._whole(site, edits)
         variable = _variable(site.call)
         return self._whole(
@@ -448,8 +476,13 @@ class _ChildCalls:
             and self.source.fills_lines(statement)
         ):
             return f"the check for a missing child needs a statement after this call. The rewrite covers only `<name> = <call>` on lines of its own. {by_hand}"
-        reason = self._why_no_condition(site, child) or self._why_not_bound(
-            "protean.exceptions", "ObjectNotFoundError", site.call
+        builtins = ["next"] if site.call.keywords else ["next", "iter"]
+        reason = (
+            self._why_no_condition(site, child)
+            or self._why_not_builtin(builtins, site.call)
+            or self._why_not_bound(
+                "protean.exceptions", "ObjectNotFoundError", site.call
+            )
         )
         if reason is not None:
             return f"{reason} {by_hand}"
@@ -468,18 +501,23 @@ class _ChildCalls:
 
     def _first(self, site: _Site) -> list[Edit]:
         """Return the edits that read the first match, or ``None`` when there is none."""
-        start = self.source.start(site.call)
         if not site.call.keywords:
             method, end = self._method_start(site), self.source.end(site.call)
             return [
-                Edit(start, start, "next(iter("),
+                self._opening(site, "next(iter("),
                 Edit(method, end, f"{site.name}), None)"),
             ]
         variable = _variable(site.call)
         return [
-            Edit(start, start, f"next(({variable} for {variable} in "),
+            self._opening(site, f"next(({variable} for {variable} in "),
             *self._conditions(site, variable, "), None)"),
         ]
+
+    def _opening(self, site: _Site, text: str) -> Edit:
+        """Return the edit that writes ``text`` before the call, apart from a keyword that touches it."""
+        start = self.source.start(site.call)
+        before = self.source.text[start - 1 : start]
+        return Edit(start, start, f" {text}" if before.isalnum() else text)
 
     def _raise_when_none(self, statement: ast.Assign) -> Edit:
         """Return the edit that raises after ``statement`` when no child matched."""
@@ -528,7 +566,7 @@ class _ChildCalls:
             if not _is_plain(keyword.value):
                 return f"the comprehension would run `{self._text(keyword.value)}` once for each child. Assign it to a name first."
             if self._may_hold_times(child, str(keyword.arg)):
-                return f"`{site.func.attr}` converted each `datetime` in `{keyword.arg}` to UTC, and a comparison does not."
+                return f"`{site.func.attr}` read a `datetime` with no time zone in `{keyword.arg}` as UTC, and text there as a `datetime`. A comparison does neither. Compare with `datetime` objects that have a time zone."
         if isinstance(self.source.parents[self.tracer.statement(call)], ast.ClassDef):
             return (
                 "a comprehension in a class body does not see the names of the class."
@@ -590,11 +628,11 @@ class _ChildCalls:
         elements = _distinct(argument.elts)
         if not elements:
             return "the list is empty, so the call removes no child. Delete it."
-        statement = self.source.parents[site.call]
-        alone = isinstance(statement, ast.Expr) and self.source.fills_lines(statement)
-        unpacked = any(isinstance(each, ast.Starred) for each in elements)
-        if unpacked or (len(elements) > 1 and not alone):
-            return f"one `remove` for each child needs a statement on lines of its own. Write `{children}.remove(...)` for each child."
+        by_hand = f"Write `{children}.remove(...)` for each child."
+        if any(isinstance(each, ast.Starred) for each in elements):
+            return f"the source does not show which children `*` unpacks. {by_hand}"
+        if len(elements) > 1 and not self._stands_alone(site.call):
+            return f"one `remove` for each child needs a statement on lines of its own, with no parentheses around it. {by_hand}"
         if self._holds_comment(site):
             return _DROPS_COMMENT
         between = f"{self.source.newline}{self.source.indent(site.call.lineno)}"
@@ -620,6 +658,13 @@ class _ChildCalls:
         ):
             return None
         return f"the rewrite needs `{name}` from `{module}`, and this module binds that name itself."
+
+    def _why_not_builtin(self, names: list[str], at: ast.Call) -> str | None:
+        """Return why the rewrite cannot call one of the builtins ``names`` at ``at``."""
+        hidden = next((name for name in names if self.tracer.hides(name, at)), None)
+        if hidden is None:
+            return None
+        return f"the rewrite needs Python's `{hidden}`, and this module binds that name itself."
 
     def _need(self, module: str, name: str, at: ast.Call) -> None:
         if not self._bound_already(name, at):
@@ -647,9 +692,24 @@ def _is_plain(value: ast.expr) -> bool:
         return True
     try:
         ast.literal_eval(value)
-    except ValueError:
+    except (TypeError, ValueError):
         return False
     return True
+
+
+def _outcomes(expression: ast.expr) -> list[ast.expr]:
+    """Return the expressions whose value ``expression`` can give or join into its own."""
+    if isinstance(expression, ast.IfExp):
+        return [expression.body, expression.orelse]
+    if isinstance(expression, ast.BoolOp):
+        return expression.values
+    if isinstance(expression, ast.BinOp) and isinstance(
+        expression.op, (ast.Add, ast.Mult)
+    ):
+        return [expression.left, expression.right]
+    if isinstance(expression, ast.NamedExpr):
+        return [expression.value]
+    return []
 
 
 def _names(expression: ast.expr) -> set[str]:

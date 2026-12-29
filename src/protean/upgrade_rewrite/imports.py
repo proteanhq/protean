@@ -60,6 +60,8 @@ class ImportChanges:
     aliased: dict[str, str] = field(default_factory=dict)
     # The modules of ``add`` that belong to the project.
     project: set[str] = field(default_factory=set)
+    # The local names that a statement no longer needs to bind.
+    unused: dict[ast.ImportFrom, set[str]] = field(default_factory=dict)
 
     def require(self, module: str, name: str, asname: str | None = None) -> None:
         """Add ``name`` to a ``from`` import unless another pass already added it."""
@@ -82,6 +84,8 @@ class ImportChanges:
         self.plain.update(other.plain)
         self.aliased.update(other.aliased)
         self.project.update(other.project)
+        for statement, names in other.unused.items():
+            self.unused.setdefault(statement, set()).update(names)
 
 
 def alias_text(alias: Alias) -> str:
@@ -144,8 +148,7 @@ def import_edits(source: SourceFile, changes: ImportChanges) -> list[Edit]:
         statements = [
             statement
             for statement in source.tree.body
-            if isinstance(statement, ast.ImportFrom)
-            and "." * statement.level + (statement.module or "") == module
+            if isinstance(statement, ast.ImportFrom) and _module_of(statement) == module
         ]
         writable = [
             statement
@@ -157,6 +160,12 @@ def import_edits(source: SourceFile, changes: ImportChanges) -> list[Edit]:
             block.extend(_new_from(source, module, changes))
             continue
         edits.extend(_merge_from(source, module, writable, changes))
+    # ``_merge_from`` drops the unused names of the statements that it writes.
+    edits.extend(
+        _drop_unused(source, statement, names)
+        for statement, names in changes.unused.items()
+        if _module_of(statement) not in modules
+    )
     standard = [text for text in new if _standard_text(text)]
     other = [text for text in new if not _standard_text(text)]
     edits.extend(_standard_import_edits(source, standard))
@@ -238,7 +247,8 @@ def _merge_from(
     ]
     target = _merge_target(statements)
     for statement in statements:
-        kept = [alias for alias in _aliases(statement) if alias[0] not in removed]
+        used = _used_aliases(statement, changes.unused.get(statement, set()))
+        kept = [alias for alias in used if alias[0] not in removed]
         added = additions if statement is target else []
         separate = [alias for alias in added if _separate_alias(alias, removed)]
         aliases = merge(kept, [alias for alias in added if alias not in separate])
@@ -263,6 +273,35 @@ def _merge_from(
 
 def _aliases(statement: ast.ImportFrom) -> list[Alias]:
     return [(alias.name, alias.asname) for alias in statement.names]
+
+
+def _module_of(statement: ast.ImportFrom) -> str:
+    """Return the module that ``statement`` names, with a dot for each level."""
+    return "." * statement.level + (statement.module or "")
+
+
+def _used_aliases(statement: ast.ImportFrom, unused: set[str]) -> list[Alias]:
+    return [
+        (name, asname)
+        for name, asname in _aliases(statement)
+        if (asname or name) not in unused
+    ]
+
+
+def _drop_unused(
+    source: SourceFile, statement: ast.ImportFrom, names: set[str]
+) -> Edit:
+    """Return the edit that drops the local ``names`` from ``statement``."""
+    span = source.start(statement), source.end(statement)
+    kept = _used_aliases(statement, names)
+    if kept:
+        text = render_from(_module_of(statement), kept, "", source.newline)
+        return Edit(*span, text)
+    if not source.fills_lines(statement):
+        return Edit(*span, "pass")
+    return source.delete_lines(
+        statement.lineno, statement.end_lineno or statement.lineno
+    )
 
 
 def _separate_alias(alias: Alias, removed: set[str]) -> bool:
