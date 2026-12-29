@@ -40,13 +40,13 @@ represent a domain concept.
 
 Here, `Post` aggregate has two fields:
 
-- `name`, a `String` field
-- `created_on`, a `Date` field
+- `name`, a `str` field
+- `created_on`, a `datetime.date` field
 
-You can configure each field with options, such as `max_length` on a `String`
-field. You can add validations, such as `required` to mark a field as
-mandatory. You can also set how Protean persists the field, such as a database
-column name in `referenced_as`.
+You can configure each field with options, such as `max_length` on a `str`
+field. A field with no default is mandatory. You can also set how Protean
+persists the field, such as a column name in a
+[database model](../change-state/database-models.md).
 
 The [Data Fields](../../reference/fields/index.md) section lists every field
 Protean offers, with its options.
@@ -302,10 +302,10 @@ In [7]: post.to_dict()
 Out[7]:
 {'title': 'Foo',
  'created_at': '2024-05-06T14:29:22.946329+00:00',
- 'id': '19031285-6e27-4b7e-8b06-47ba6766208a',
  'stats': None,
  'comments': [{'content': 'bar', 'added_at': None, 'id': 'af238f7b-5225-41fc-ae37-36cd4cface66'},
   {'content': 'baz', 'added_at': None, 'id': '5b7fa5ad-7b64-4194-ade7-fb7a4b3a8a15'}],
+ 'id': '19031285-6e27-4b7e-8b06-47ba6766208a',
  '_version': 0}
 ```
 

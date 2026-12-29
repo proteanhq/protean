@@ -66,10 +66,10 @@ from protean.utils.reflection import attributes
 attributes(Customer)
 # Returns: {
 #   "name": <ResolvedField for name>,
-#   "id": <ResolvedField for id>,
 #   "billing_address_street": <_ShadowField for street>,
 #   "billing_address_city": <_ShadowField for city>,
 #   "billing_address_zip_code": <_ShadowField for zip_code>,
+#   "id": <ResolvedField for id>,
 #   "_version": <ResolvedField for _version>,
 # }
 # --8<-- [end:attributes]

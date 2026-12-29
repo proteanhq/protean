@@ -186,11 +186,10 @@ When an entity is associated with an aggregate, Protean automatically creates a 
 --8<-- "guides/domain-definition/entities/008/domain.py:automatic_reference"
 ```
 
-### Explicit Reference Fields
+### Renaming the Shadow Field
 
-You can also define the reference field yourself, for example to rename its
-shadow field, the attribute that holds the parent's identity. Tell the
-aggregate's `HasMany` about the new name with `via`:
+The shadow field of a `Reference` is the attribute that holds the parent's
+identity. Name it with `via` on the aggregate's field:
 
 ```python
 --8<-- "guides/domain-definition/entities/009/domain.py:explicit_reference"
@@ -198,7 +197,7 @@ aggregate's `HasMany` about the new name with `via`:
 
 A `Reference` field points to the entity's parent: the aggregate root, or the
 parent entity when the entity is nested. To link to a different aggregate,
-store its identity in an `Identifier` field.
+store its identity in a field of its own.
 
 ### Navigation Between Entities
 

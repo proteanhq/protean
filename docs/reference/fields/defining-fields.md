@@ -13,24 +13,28 @@ So does `class Memo(LabelMixin, Aggregate)` when `LabelMixin` declares the field
 
 ## Field-function annotation style
 
-Fields are declared as type annotations using Protean's field functions:
+A field function can stand in the place of the type, as in
+`description: String(required=True, max_length=200)`. The example declares that
+field and the others in the [plain type style](#plain-type-style):
 
 ```python hl_lines="8-10 14"
 --8<-- "guides/domain-definition/fields/defining-fields/001/domain.py:full"
 ```
 
-This style reads as a declaration ("description IS a String"). It fits domain
+The field-function annotation reads as a declaration ("description IS a String"). It fits domain
 modeling, where you state what something **is** instead of assigning it a value.
 
 ## Assignment style
 
-Fields are assigned as class variables, using the same field functions:
+A field function can also be the value of a class variable, as in
+`name = String(required=True, max_length=100)`. The example declares that field
+and the others in the [plain type style](#plain-type-style):
 
 ```python hl_lines="8 12-13"
 --8<-- "guides/domain-definition/fields/defining-fields/002/domain.py:full"
 ```
 
-This style is familiar if you have used Django models or earlier versions of
+The assignment style is familiar if you have used Django models or earlier versions of
 Protean. It reads as "name equals a String with max_length 100." The semantics
 are identical to annotation style. Both produce the same runtime behavior,
 validation, and persistence.
@@ -631,8 +635,8 @@ the elements that extend it.
 
 ## Mixing styles
 
-All three styles can coexist in a single class. Each field is processed
-according to its form:
+All three styles can coexist in a single class, and Protean processes each field
+according to its form. The example uses the plain type style for every field:
 
 ```python hl_lines="11-19"
 --8<-- "guides/domain-definition/fields/defining-fields/004/domain.py:full"

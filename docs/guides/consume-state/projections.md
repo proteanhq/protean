@@ -70,7 +70,7 @@ field. A quoted name raises once it resolves, when the class statement runs
 or at `domain.init()`. Declare a value object with the
 fields the projection needs, and use it as the type.
 
-The database stores a `ValueObject` field as one column per inner field:
+The database stores a value object field as one column per inner field:
 
 ```python
 --8<-- "guides/consume-state/projections/001/domain.py:value-object-field"
@@ -84,8 +84,8 @@ A query names an inner field by its path, `<field>__<inner field>`:
 
 The constructor takes the value object, and `from_dict` takes a dict of its
 fields. A keyword with a column name, such as `shipping_address_city="Pune"`, raises a `ValidationError`
-that says to pass `shipping_address=Address(...)` instead. A `ValueObject` field
-declared with `required=True` must be given when the projection is built.
+that says to pass `shipping_address=Address(...)` instead. A value object
+field with no default must be given when the projection is built.
 Leaving it out raises `ValidationError` with `{'<field>': ['is required']}`.
 
 ## Querying Projections

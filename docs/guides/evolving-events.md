@@ -272,13 +272,13 @@ message OrderPlaced {
 }
 ```
 
-The JSON Schema carries the same default for `currency`, and the field's maximum
+The JSON Schema carries the same default for `currency`, and the field's minimum
 length:
 
 ```json title="OrderPlaced.v3.json (excerpt)"
 "currency": {
   "default": "USD",
-  "maxLength": 255,
+  "minLength": 1,
   "type": "string"
 }
 ```

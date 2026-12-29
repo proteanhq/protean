@@ -8,15 +8,15 @@ domain = Domain()
 
 
 class Product(Aggregate):
-    # Annotation style (recommended)
+    # Text with a length rule
     name: str = field(max_length=50)
     sku: str | None = field(max_length=20, unique=True, default=None)
 
-    # Assignment style
+    # A number rule and a plain default
     price: float | None = field(min_value=0, default=None)
     in_stock: bool = True
 
-    # Plain type
+    # Free-form JSON
     metadata: dict[str, Any] = field(default_factory=dict)
 
 

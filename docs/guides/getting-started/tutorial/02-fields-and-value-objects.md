@@ -1,7 +1,7 @@
 # Chapter 2: Rich Fields and Value Objects
 
 We enrich our `Book` aggregate with more field types and replace the plain
-`Float` price with a `Money` value object that captures both amount and
+`float` price with a `Money` value object that captures both amount and
 currency.
 
 ## Enriching the Book Aggregate
@@ -20,13 +20,9 @@ imports and a `Genre` enum:
 --8<-- "guides/getting-started/tutorial/ch02/domain.py:genre_enum"
 ```
 
-`protean` exports the `ValueObject` base class, and `protean.fields` exports a
-`ValueObject` field class with the same name, so the code imports the field
-class as `ValueObjectField`.
-
 ### The Money Value Object
 
-A `Float` stores only a number, but a price also has a currency. Let's
+A `float` stores only a number, but a price also has a currency. Let's
 create a `Money` value object to capture both. A value object is an
 immutable object defined by its attributes, with no identity of its own
 (see [Value Objects](../../../concepts/building-blocks/value-objects.md)
@@ -39,8 +35,8 @@ for more).
 
 ### The New Book Fields
 
-Now declare `Book` with the new fields, and embed `Money` with a
-`ValueObjectField`:
+Now declare `Book` with the new fields, and embed `Money` by naming it in
+the annotation of `price`:
 
 ```python
 # fragment
@@ -49,14 +45,13 @@ Now declare `Book` with the new fields, and embed `Money` with a
 
 We have added:
 
-- **`ValueObjectField(Money)`** for `price`, in place of `Float()`.
-- **`Text`** for `description`. Long-form text, unlike `String` which has a
-  `max_length` cap.
-- **`Date`** for `publication_date`, a date without time.
-- **`Integer`** for `page_count`, whole numbers.
-- **`Boolean`** for `in_print`, true/false with a default of `True`.
-- **`List`** for `tags`, a list of strings.
-- **`choices=Genre`** on the `genre` field restricts values to a Python `Enum`.
+- **`Money`** for `price`, in place of `float`.
+- **`str`** for `description`, with no `max_length`, so it holds long-form text.
+- **`datetime.date`** for `publication_date`, a date without time.
+- **`int`** for `page_count`, whole numbers.
+- **`bool`** for `in_print`, true/false with a default of `True`.
+- **`Genre`** for `genre`, which restricts values to the members of the `Enum`.
+- **`list[str]`** for `tags`, a list of strings.
 
 For the complete list of field types and options, see the
 [Fields reference](../../../reference/fields/index.md).
@@ -79,7 +74,7 @@ Attempting to create a book with an invalid genre raises a `ValidationError`:
 
 ```pycon
 >>> Book(title="Test", author="Test", genre="ROMANCE")
-ValidationError: {'genre': ["Value 'ROMANCE' is not a valid choice. ..."]}
+ValidationError: {'genre': ["Input should be 'FICTION', 'NON_FICTION', ..."]}
 ```
 
 Protean checks field values when you create or change the aggregate. It
@@ -140,12 +135,12 @@ write no extra persistence code for a value object.
 
 ## What We Built
 
-- **Rich field types**: `Text`, `Date`, `Integer`, `Boolean`, `List`, and
-  `choices` for constraining values.
+- **Rich field types**: `str`, `datetime.date`, `int`, `bool`, `list[str]`, and
+  an `Enum` for constraining values.
 - **`Money` value object**: An immutable object that groups amount and
   currency together.
 - **`Address` value object**: Ready for use in orders.
-- **`ValueObject` field**: Embeds a value object inside an aggregate.
+- **`Money` annotation**: Embeds a value object inside an aggregate.
 
 Our Book aggregate now has more field types and a price that carries its
 currency. In the next chapter, we will build the `Order` aggregate with child

@@ -40,7 +40,7 @@ aggregates, events, and bounded contexts.
 ## Name the identifier field
 
 When you want the identifier to have a domain-meaningful name, declare
-it explicitly with `Auto(identifier=True)`:
+it explicitly with `auto(identifier=True)`:
 
 ```python
 --8<-- "guides/domain-definition/identity/002/domain.py:aggregate"

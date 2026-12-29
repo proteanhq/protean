@@ -79,8 +79,7 @@ raise.
 
 ### Value Object Embedding
 
-Value objects are embedded using the `ValueObject` field type, not
-`HasOne`/`HasMany`. Unlike entity associations, value objects are stored inline
+A field annotated with a value object class embeds the value object. Unlike entity associations, value objects are stored inline
 with the parent. They don't have their own identity or separate table.
 
 ```python
@@ -107,14 +106,15 @@ Protean automatically adds a `Reference` field to entities based on the aggregat
 
 ### Explicit Reference Fields
 
-You can explicitly define reference fields for more control:
+A child held by an annotated field declares no `Reference`, because Protean adds
+`post` to `Comment`:
 
 ```python
 --8<-- "guides/domain-definition/relationships/003/domain.py:entity"
 ```
 
-A `Reference` to the parent has to carry the parent's name and hold the link
-that the parent's field uses. Under `comments = HasMany("Comment")`, the
+A child held by a `HasMany` or `HasOne` field can declare its own `Reference`. It
+has to carry the parent's name and hold the link that the parent's field uses. Under `comments = HasMany("Comment")`, the
 declaration `article = Reference(Post)` holds the link `article_id`, and the
 parent loads its comments by `post_id`. `domain.init()` raises
 `IncorrectUsageError` for it. Name the field `post`. For a child entity field
@@ -144,7 +144,7 @@ The `via` parameter allows you to specify which field in the child entity should
 Without `via`, the foreign key would be `product_sku`: the aggregate name joined
 to its identifier field, `sku`. With `via="reviewed_sku"`, Protean stores the
 product's `sku` in `reviewed_sku` and loads a product's reviews by that field.
-`Review` declares `reviewed_sku` and gets no `product_sku` field. The
+Protean adds `reviewed_sku` to `Review`, which gets no `product_sku` field. The
 `review.product` reference reads `reviewed_sku`, so a new value in it links the
 review to another product.
 
@@ -154,7 +154,7 @@ Two fields of one aggregate can hold the same child type. Give one of them a
 
 ### The `referenced_as` Parameter
 
-The `referenced_as` parameter in Reference fields allows you to specify a custom name for the shadow field:
+The `referenced_as` parameter of a `Reference` that the child declares gives the shadow field a custom name. For an annotated field of the parent, `via` alone sets that name, and the child declares no `Reference`:
 
 ```python
 --8<-- "guides/domain-definition/relationships/005/domain.py:entity"
@@ -275,8 +275,8 @@ Aggregates are independent consistency boundaries. They should **never** hold
 direct object references (`HasOne`, `HasMany`, `Reference`) to other
 aggregates. Doing so would create hidden transactional coupling.
 
-Instead, reference another aggregate by storing its identity as a simple
-`Identifier` or `String` field:
+Instead, reference another aggregate by storing its identity in a simple
+field, such as one annotated `str`:
 
 ```python
 # fragment

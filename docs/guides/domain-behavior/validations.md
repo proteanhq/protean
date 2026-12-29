@@ -73,13 +73,10 @@ A full list of field types and their options is available in the
 
 ## In-built Validations
 
-Many field classes in Protean come pre-equipped with basic validations, like
-length and value.
+`field()` takes basic validations, like length and value.
 
-For example, `Integer` fields have `min_value` and `max_value` validators,
-while `String` fields have `min_length` and `max_length` validators. These
-validators are typically activated by supplying them as a parameter during
-field initialization.
+For example, `int` fields take `min_value` and `max_value`, and `str` fields take
+`min_length` and `max_length`. Pass each rule as an argument of `field()`.
 
 ```python hl_lines="8-9"
 --8<-- "guides/domain-behavior/004/domain.py:full"

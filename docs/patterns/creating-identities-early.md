@@ -135,7 +135,7 @@ Create an aggregate or entity and it has its identity immediately:
 --8<-- "patterns/creating-identities-early/001/domain.py:aggregate-usage"
 ```
 
-`Auto` generates a UUID at construction time. No database round-trip, no sequence
+`auto(identifier=True)` generates a UUID at construction time. No database round-trip, no sequence
 query, no central coordinator.
 The aggregate reads the identity settings from the domain, so construct it
 inside `domain.domain_context()`.
@@ -160,7 +160,7 @@ pass it straight through:
 --8<-- "patterns/creating-identities-early/001/domain.py:supplied"
 ```
 
-`Auto` takes an explicit value and uses it as given. Leave it out and you get a
+An `auto()` identifier takes an explicit value and uses it as given. Leave it out and you get a
 generated one. The same aggregate definition covers both.
 
 ### Strategies and types
@@ -189,12 +189,13 @@ For one field with its own needs:
 --8<-- "patterns/creating-identities-early/003/domain.py:function"
 ```
 
-### `Identifier` on commands
+### Identities on commands
 
-Commands carry aggregate identities in `Identifier` fields. A plain `Identifier`
-field generates nothing, so the caller supplies the value. Marked
-`identifier=True`, it falls back to the domain's configured identity generator
-when the caller leaves it out, a UUID by default. So pass the caller's identity
+Commands carry aggregate identities in fields annotated with the identity's
+type. A plain field such as `customer_id` generates nothing, so the caller
+supplies the value. A field declared with `auto(identifier=True)`, such as
+`order_id`, falls back to the domain's configured identity generator when the
+caller leaves it out, a UUID by default. So pass the caller's identity
 in whenever it has to be preserved:
 
 ```python
@@ -202,7 +203,7 @@ in whenever it has to be preserved:
 --8<-- "patterns/creating-identities-early/001/domain.py:command"
 ```
 
-The `Identifier` field type matches the pattern: the identity starts at the
+The `order_id` field matches the pattern: the identity starts at the
 caller and moves through the command into the aggregate.
 
 ---

@@ -60,16 +60,16 @@ reference lists each option the class statement accepts.
 
 ## Embedding Value Objects
 
-Value Objects can be embedded into Aggregates and Entities with the
-`ValueObject` field:
+Value Objects can be embedded into Aggregates and Entities by naming the class in
+a field's annotation:
 
 ```python hl_lines="44-45"
 --8<-- "guides/domain-definition/009/domain.py:full"
 ```
 
 !!!note
-    You can also specify a Value Object's class name as input to the
-    `ValueObject` field, which will be resolved when the domain is initialized.
+    You can also put a Value Object's class name in quotes in the annotation.
+    Protean resolves the name when the domain is initialized.
     This can help avoid the problem of circular references.
 
     ```python
@@ -89,10 +89,10 @@ In [1]: user = User(
 
 In [2]: user.to_dict()
 Out[2]:
-{'name': 'John Doe',
+{'email': {'address': 'john.doe@gmail.com'},
+ 'name': 'John Doe',
  'timezone': 'America/Los_Angeles',
  'id': '9b03b7ff-ccfa-41f8-9467-b98588aa4302',
- 'email': {'address': 'john.doe@gmail.com'},
  '_version': -1}
 ```
 
@@ -115,9 +115,8 @@ Value Objects are typically initialized along with the enclosing entity.
 --8<-- "guides/domain-definition/010/domain.py:full"
 ```
 
-`Balance` holds money, so `amount` is a `Decimal` field. The examples import
-Python's `decimal.Decimal` as `D` so it does not clash with the field of the
-same name: `from decimal import Decimal as D`.
+`Balance` holds money, so `amount` is a `decimal.Decimal`. The shell sessions
+import the class as `D`: `from decimal import Decimal as D`.
 
 You assign a value by passing a `Balance` object:
 
@@ -130,9 +129,9 @@ In [1]: account = Account(
 
 In [2]: account.to_dict()
 Out[2]:
-{'name': 'Checking',
+{'balance': {'currency': 'USD', 'amount': '100.00'},
+ 'name': 'Checking',
  'id': '74731f8b-a58e-4666-858b-b2e57e42ce68',
- 'balance': {'currency': 'USD', 'amount': '100.00'},
  '_version': -1}
 ```
 
@@ -416,7 +415,8 @@ an unhashable value.
 When building commands and events, you often need a value object that
 mirrors an entity's fields, for example, to carry `OrderItem` data in a `PlaceOrder` command.
 Manually duplicating the fields is tedious and error-prone. Protean provides
-`value_object_from_entity()` to auto-generate the VO class:
+`value_object_from_entity()` to auto-generate the VO class. The example writes
+out `OrderItemVO`, the class that `value_object_from_entity(OrderItem)` generates:
 
 ```python
 --8<-- "guides/domain-definition/value-objects/009/domain.py:derive"
@@ -443,7 +443,9 @@ adjustments:
   [shared type](../../reference/fields/defining-fields.md#shared-field-types)
   sets on its items.
 
-You can customize the generated class name and exclude specific fields:
+You can customize the generated class name and exclude specific fields. The
+example writes out the class with the name `OrderItemPayload` and without
+`internal_notes`:
 
 ```python
 --8<-- "guides/domain-definition/value-objects/009/domain.py:custom"
@@ -452,14 +454,15 @@ You can customize the generated class name and exclude specific fields:
 ### Inline field descriptor
 
 For inline use in commands and events, use the `ValueObjectFromEntity` field
-descriptor instead of calling `value_object_from_entity()` separately:
+descriptor instead of calling `value_object_from_entity()` separately. The
+annotated form of such a field names a written class:
 
 ```python
 --8<-- "guides/domain-definition/value-objects/009/domain.py:command"
 ```
 
-This derives the VO class from the entity at class-body evaluation time, no
-separate variable needed.
+`ValueObjectFromEntity(OrderItem)` derives the VO class from the entity at
+class-body evaluation time, with no separate variable.
 
 ### Round-trip: VO back to Entity
 

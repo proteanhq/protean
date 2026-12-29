@@ -14,9 +14,9 @@ from protean.fields import field
 
 
 class Product(Entity, part_of=Catalogue):
-    name: str | None = field(max_length=50, default=None)  # annotation
-    price: float | None = field(min_value=0, default=None)  # assignment
-    sku: str | None = None  # plain type
+    name: str | None = field(max_length=50, default=None)  # a length rule
+    price: float | None = field(min_value=0, default=None)  # a number rule
+    sku: str | None = None  # no rule
 
 
 # --8<-- [end:three_styles]

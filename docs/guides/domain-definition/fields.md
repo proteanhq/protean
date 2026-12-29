@@ -14,19 +14,18 @@ list of field types and every argument they accept, see the
 
 ## Declaring a field
 
-Fields are declared inside a domain element using one of Protean's field
-functions, `String`, `Integer`, `Float`, `DateTime`, `List`, and so on. The recommended form is an
-annotation:
+Fields are declared inside a domain element. The recommended form is an
+annotation that states the type, with `field()` for the rules:
 
 ```python
 --8<-- "guides/domain-definition/fields/001/domain.py:aggregate"
 ```
 
-You can also assign fields as class attributes (`name = String(...)`). The two
-styles are interchangeable and can be mixed freely.
+You can also declare a field with one of Protean's field functions, such as
+`String`, `Integer` or `DateTime`, as in `name = String(...)`. A class can mix
+the two styles.
 
-A field can state its type as a plain Python annotation. `field()` sets its
-default:
+`field()` also sets a default:
 
 ```python
 --8<-- "guides/domain-definition/fields/defining-fields/006/domain.py:full"
@@ -69,9 +68,8 @@ Transitions](../domain-behavior/status-transitions.md) guide for patterns like
 
 ## Making a field required
 
-A field declared with a field function, such as `String()`, is optional
-unless it sets `required=True` or `identifier=True`. With `required=True`,
-Protean rejects construction when the value is missing or blank:
+A field annotated with a type and no default is required. Protean rejects
+construction when the value is missing or blank:
 
 ```python
 --8<-- "guides/domain-definition/fields/003/domain.py:aggregate"
@@ -85,6 +83,9 @@ In [1]: Customer(name="Jane Doe")
 ...
 ValidationError: {'email': ['is required']}
 ```
+
+A field declared with a field function, such as `String()`, is optional unless it
+sets `required=True` or `identifier=True`.
 
 Protean generates a value for an `Auto` field, an
 `Identifier(identifier=True)` field, an `auto()` field and the `id` field it
@@ -112,16 +113,17 @@ for the full rule.
 
 ## Setting defaults
 
-A field function such as `String(...)` takes a literal value or a callable
-as `default`. Pass the callable itself, not its result, so Protean can call
-it at construction time:
+A field takes a literal value as its default. `field()` takes a callable as
+`default_factory`. Pass the callable itself, so that Protean can call it at
+construction time:
 
 ```python
 --8<-- "guides/domain-definition/fields/004/domain.py:aggregate"
 ```
 
 !!! note "List and dict defaults are copied for each instance"
-    Protean turns `default=[]` and `default={}` into a fresh list or dict
+    A field function such as `String(...)` takes a literal value or a callable as
+    `default`. Protean turns `default=[]` and `default={}` into a fresh list or dict
     for each instance. The copy is shallow, so objects nested inside the
     default are still shared. A callable such as `default=list` gives the
     same result:
@@ -156,8 +158,8 @@ Most field types accept constraints as arguments. The common ones:
 --8<-- "guides/domain-definition/fields/005/domain.py:aggregate"
 ```
 
-`choices` also accepts an `Enum` class, which is the preferred form when
-the set of values is reused across the domain. See the
+Annotate the field with an `Enum` when the set of values is reused across the
+domain. See the
 [Arguments reference](../../reference/fields/arguments.md) for the full
 list of options.
 
@@ -287,7 +289,7 @@ the cardinality you need:
 ```
 
 Aggregates never reference each other directly. Cross-aggregate links are
-modeled as `Identifier` fields. See [Expressing
+modeled as fields that hold the other aggregate's identity. See [Expressing
 Relationships](./relationships.md) for the full treatment, including
 bidirectional navigation, `via`, and shadow fields.
 
@@ -297,7 +299,7 @@ bidirectional navigation, `via`, and shadow fields.
 
 When a group of fields always travels together and represents a single
 concept (money, an address, a coordinate), promote them to a
-[value object](./value-objects.md) and embed it with `ValueObject`:
+[value object](./value-objects.md) and embed it by naming it in the annotation:
 
 ```python
 --8<-- "guides/domain-definition/fields/009/domain.py:aggregate"
@@ -311,7 +313,7 @@ column name, such as `balance_currency="USD"`, raises a `ValidationError`.
 
 ## Mapping to a different storage name
 
-Use `referenced_as` when the persisted column or document key needs to differ
+Declare the name in a [database model](../change-state/database-models.md) when the persisted column or document key needs to differ
 from the Python attribute name, typically when matching an existing database
 schema:
 
@@ -320,8 +322,9 @@ schema:
 ```
 
 The attribute on the aggregate stays `name`, but the persisted field is
-`full_name`. Domain code reads and writes `person.name`. Reflection helpers
-that describe storage, such as `attributes()`, list the field as `full_name`.
+`full_name`. Domain code reads and writes `person.name`. `attributes()`
+lists the field as `name`, and `PersonMemoryModel.stored_names()` gives its
+stored name.
 
 ---
 

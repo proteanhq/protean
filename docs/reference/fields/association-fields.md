@@ -25,14 +25,14 @@ with at most one instance of a child entity.
 ```
 
 !!!note
-    If you carefully observe the `HasOne` field declaration, the child entity's
-    name is a string value. This is the usual way to avoid circular references.
+    Protean builds a `HasOne` field from the annotation of `author`. The
+    annotation is a string that names the child entity. This is the usual way to avoid circular references.
     Every part of Protean that links two entities accepts the entity name as a
     string. Protean resolves the string value to the class at runtime.
 
 The `Author` entity can now be persisted along with the `Book` aggregate:
 
-```shell hl_lines="3 13-14"
+```shell hl_lines="3 12-13"
 In [1]: book = Book(
    ...:     title="The Great Gatsby",
    ...:     author=Author(name="F. Scott Fitzgerald")
@@ -44,9 +44,9 @@ Out[2]: <Book: Book object (id: a4a642d9-87ed-44de-9889-c687466f171b)>
 In [3]: domain.repository_for(Book).query.all().items[0].to_dict()
 Out[3]:
 {'title': 'The Great Gatsby',
- 'id': 'a4a642d9-87ed-44de-9889-c687466f171b',
  'author': {'name': 'F. Scott Fitzgerald',
   'id': '1f275e92-9872-4d96-b999-4ef0fbe61013'},
+ 'id': 'a4a642d9-87ed-44de-9889-c687466f171b',
  '_version': 0}
 ```
 
@@ -82,7 +82,7 @@ entity.
 Protean provides helper methods that begin with `add_` and `remove_` to add
 and remove child entities from the `HasMany` relationship.
 
-```shell hl_lines="4-5 14-15 18 27"
+```shell hl_lines="4-5 13-14 18 26"
 In [1]: post = Post(
    ...:     title="Foo",
    ...:     comments=[
@@ -95,9 +95,9 @@ In [2]: post.to_dict()
 Out[2]:
 {'title': 'Foo',
  'body': None,
- 'id': '29943ac9-a9eb-497b-b6d2-466b30ecd5f5',
  'comments': [{'content': 'Bar', 'rating': None, 'id': '085ed011-15b3-48e3-9363-99a53bc9362a'},
   {'content': 'Baz', 'rating': None, 'id': '4790cf87-c234-42b6-bb03-1e0599bd6c0f'}],
+ 'id': '29943ac9-a9eb-497b-b6d2-466b30ecd5f5',
  '_version': -1}
 
 In [3]: post.add_comments(Comment(content="Qux"))
@@ -106,10 +106,10 @@ In [4]: post.to_dict()
 Out[4]:
 {'title': 'Foo',
  'body': None,
- 'id': '29943ac9-a9eb-497b-b6d2-466b30ecd5f5',
  'comments': [{'content': 'Bar', 'rating': None, 'id': '085ed011-15b3-48e3-9363-99a53bc9362a'},
   {'content': 'Baz', 'rating': None, 'id': '4790cf87-c234-42b6-bb03-1e0599bd6c0f'},
   {'content': 'Qux', 'rating': None, 'id': 'b1a7aeda-81ca-4d0b-9d7e-6fe0c000b8af'}],
+ 'id': '29943ac9-a9eb-497b-b6d2-466b30ecd5f5',
  '_version': -1}
 ```
 
@@ -271,7 +271,7 @@ it.
 
 A `Reference` field establishes the inverse relationship from child entities to their parent aggregate. While `HasOne` and `HasMany` define the forward relationship (parent to child), the `Reference` field enables navigation from child to parent.
 
-Protean adds a `Reference` field to every entity an aggregate holds. The field takes the aggregate's name, such as `post` for `Post`. An entity that a `HasMany` or `HasOne` field holds may declare this `Reference` itself, under the same name.
+Protean adds a `Reference` field to every entity an aggregate holds. The field takes the aggregate's name, such as `post` for `Post`. An entity that a `HasMany` or `HasOne` field holds may declare this `Reference` itself, under the same name. A child held by an annotated field declares none, as `Comment` shows:
 
 ```python hl_lines="1"
 --8<-- "guides/domain-definition/fields/association-fields/003/domain.py:explicit_reference"
@@ -292,13 +292,13 @@ Out[2]: ['content', 'id', 'post_id']
 
 ### Custom Shadow Field Names
 
-Use `referenced_as` to specify a custom name for the shadow field:
+A `Reference` that the child declares takes a custom shadow field name in `referenced_as`. A child held by an annotated field declares no `Reference`:
 
 ```python
 --8<-- "guides/domain-definition/fields/association-fields/004/domain.py:order_item"
 ```
 
-The same name has to be specified on the `HasOne` or `HasMany` field with the `via` option, to establish the two-way relationship.
+The `via` option on the parent's field names the shadow field. A `HasOne` or `HasMany` field has to state the same name in `via` as the `Reference` states in `referenced_as`.
 
 ```python
 --8<-- "guides/domain-definition/fields/association-fields/004/domain.py:order"

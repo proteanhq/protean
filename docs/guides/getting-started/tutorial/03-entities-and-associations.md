@@ -23,7 +23,7 @@ Notice that:
 - `shipping_address` uses the `Address` value object we created in the
   previous chapter.
 - `status` uses a Python `Enum` with a default of `PENDING`.
-- `items` is a `HasMany` association. It holds a collection of `OrderItem`
+- `items` is a `HasMany` association, built from the `list[...]` annotation. It holds a collection of `OrderItem`
   entities.
 
 ## Child Entities

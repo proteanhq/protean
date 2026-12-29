@@ -107,10 +107,11 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   `from protean import Command as BaseCommand`, and keeps each use. It does the
   same when the scope of the import, or a class inside that scope, binds the
   old name a second time.
-- **Imports:** the added bases join the module's `from protean import ...` line,
-  or a new one. A new line goes before the first import outside the standard
-  library. With no such import, it follows the last import or the module
-  docstring, after a blank line. In a module with neither, it opens the module,
+- **Imports:** the added bases join a `from protean import ...` line that runs
+  before their first use, or a new one. The new line goes before the first import
+  outside the standard library, counting only the imports above that first use.
+  With no such import, it follows the last import above the first use, or the
+  module docstring, after a blank line. In a module with neither, it opens the module,
   followed by the blank lines that ruff's formatter puts after an import. An
   import of a `Base*` name from any `protean` submodule, such as
   `protean.core.aggregate`, moves to `from protean import ...`. The command deletes a module-level `from`
@@ -456,6 +457,8 @@ before it writes a file.
   Protean defines, or the domains of one folder disagree. A domain that owns no
   folder passes a `config=` whose identity settings differ from the config file,
   or unpacks `*args` or `**options` that may hold a `config`.
+- A statement after `Domain(...)` can change `identity_strategy` or
+  `identity_type`, such as `domain.config["identity_type"] = "integer"`.
 - An identifier that needs a length has none. The command lists it as
   `IDENTIFIER_NEEDS_MAX_LENGTH` when the
   [length rule](#identifiers-that-need-a-length) reads its call.

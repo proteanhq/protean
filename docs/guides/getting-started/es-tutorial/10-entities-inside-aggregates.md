@@ -29,7 +29,8 @@ event for each one:
 
 ## Connecting Entities to the Aggregate
 
-The `Account` aggregate uses `HasMany` to declare a collection of signatories.
+The `Account` aggregate declares a collection of signatories with a `list[...]`
+annotation, which Protean builds into a `HasMany` field.
 Its `@apply` handlers add entities to that collection and remove them:
 
 ```python
@@ -42,7 +43,7 @@ Its `@apply` handlers add entities to that collection and remove them:
 Key points:
 
 - **`self.add_signatories()`** is a dynamic method injected by
-  `HasMany`. It adds a child entity to the collection.
+  the `HasMany` field. It adds a child entity to the collection.
 - During **event replay** (`from_events()`), the same `@apply` handler
   runs, rebuilding the entity collection from events.
 - Protean generates an identifier for each signatory, because the handler passes none.

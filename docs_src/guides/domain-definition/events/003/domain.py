@@ -36,8 +36,8 @@ with domain.domain_context():
         "name": "John Doe",
         "email": "john.doe@example.com",
         "status": null,
-        "id": "1c0d7a89-2fb1-4851-aede-f01558adbd55",
         "account": null,
+        "id": "1c0d7a89-2fb1-4851-aede-f01558adbd55",
         "_metadata": {
             "headers": {
                 "id": "authentication::user-fact-1c0d7a89-2fb1-4851-aede-f01558adbd55-0.1",

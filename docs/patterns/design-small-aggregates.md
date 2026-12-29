@@ -117,8 +117,8 @@ Which gives you:
 ```
 
 Now the Order knows *which* customer placed it without owning or embedding
-them. The `Identifier` field holds the identity, a string, integer, or UUID,
-and nothing more.
+them. The `customer_id` field holds the identity and nothing more. Its annotation
+is the type of the Customer's identity, a string, integer, or UUID.
 
 ### When you need data, not the aggregate
 
@@ -168,10 +168,10 @@ acceptable, make the decision inside the other aggregate.
 
 Protean gives you four pieces for keeping aggregates small:
 
-### The `Identifier` field
+### Identity fields
 
-`Identifier` exists for exactly this. It holds another aggregate's identity
-without embedding it:
+A field annotated with the type of an identity, such as `str`, holds another
+aggregate's identity without embedding it:
 
 ```python
 --8<-- "patterns/design-small-aggregates/003/domain.py:identifiers"
@@ -394,7 +394,7 @@ class Order(Aggregate):
 ```
 
 `HasOne` and `HasMany` are for entities **inside** the aggregate. To point at
-another aggregate, use `Identifier`:
+another aggregate, declare a field that holds its identity:
 
 ```python
 --8<-- "patterns/design-small-aggregates/009/domain.py:correct"
@@ -413,7 +413,7 @@ agree with each other. Count of fields is not the test. Consistency is.
 | Aspect | Large Aggregates | Small Aggregates |
 |--------|-----------------|-----------------|
 | Boundary criterion | Data relationships | Consistency requirements |
-| Cross-aggregate reference | Embed (HasOne/HasMany) | Identity (Identifier) |
+| Cross-aggregate reference | Embed (HasOne/HasMany) | Identity (`customer_id: str`) |
 | Cross-aggregate changes | Same transaction | Domain events |
 | Loading cost | Entire object graph | Only what's needed |
 | Concurrency | High contention | Low contention |
