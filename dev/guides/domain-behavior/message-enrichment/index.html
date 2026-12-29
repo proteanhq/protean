@@ -5184,6 +5184,15 @@ through the event store:</p>
 <p>Event enrichers also run on <a href="../../domain-definition/events/#fact-events">fact events</a>.
 Since fact events pass through <code>raise_()</code> like any other event, they
 are enriched automatically.</p>
+<p>For a state-stored aggregate, the enricher runs after the repository saves the
+child entities. This order has two results:</p>
+<ul>
+<li>The save does not store a change that the enricher makes to a child entity.
+  The object holds the new value, and the row holds the old one.</li>
+<li>When the enricher raises and the caller catches the error inside a Unit of
+  Work that commits, the child entities stay stored and no fact event is stored.
+  The next <code>add()</code> of the same object that succeeds raises the fact event.</li>
+</ul>
 <h2 id="best-practices">Best Practices</h2>
 <ol>
 <li>

@@ -5117,10 +5117,12 @@ with new events, however many events the save holds.</p>
 <li>a <code>HasMany</code> child that is added or removed, or a new list assigned to the field</li>
 </ul>
 <p>A change to a child counts at any depth. A save that holds several of these
-changes raises one fact event. A save with none of them raises no fact event.</p>
-<p>The event is raised before the save sets the timestamps of child entities. In
-the event, a new child's <code>auto_now</code> and <code>auto_now_add</code> fields are <code>None</code>, and an
-edited child's <code>auto_now</code> field holds its previous value.</p>
+changes raises one fact event. A save with none of them raises no fact event,
+unless an earlier <code>add()</code> of the same object stored the aggregate's row and failed
+before it raised the fact event.</p>
+<p>The repository raises the event after it saves the child entities. The event
+holds the same <code>auto_now</code>, <code>auto_now_add</code> and <code>timestamp(on="save")</code> values for
+each child as the stored rows.</p>
 <p>The event name has the format <code>&lt;AggregateName&gt;FactEvent</code>. The stream name is
 <code>&lt;stream_category&gt;-fact-&lt;aggregate_id&gt;</code>, where <code>stream_category</code> is the
 aggregate's <a href="../../../concepts/async-processing/stream-categories/">stream category</a>.</p>

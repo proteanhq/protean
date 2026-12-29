@@ -5392,11 +5392,15 @@ adds a state-based aggregate or a projection.</p>
   transactions, a rollback puts back what each save in the block changed on
   the aggregate and its child entities. Their new, changed and destroyed flags
   and their pending child changes go back to the values from before the first
-  save. The aggregate loses the save's fact event. A <code>repo.add()</code> of the same
-  object then writes every change again. Field values the save wrote stay on
-  the objects: the <code>auto_now</code>, <code>auto_now_add</code> and <code>timestamp(on="save")</code>
+  save. A change made after a save is kept. The aggregate loses the save's fact
+  event. A <code>repo.add()</code> of the same object then writes every change again. Field
+  values the save wrote stay on the objects: the <code>auto_now</code>, <code>auto_now_add</code> and
+  <code>timestamp(on="save")</code>
   stamps and the enricher writes. On a provider without transactions, the write is already stored,
-  and the objects keep the state the save gave them.</p>
+  and the objects keep the state the save gave them. When <code>add()</code> fails while it
+  saves the child entities of a state-stored aggregate with <code>fact_events=True</code>,
+  the aggregate holds no fact event for that save. A repeated <code>add()</code> of the same
+  object that succeeds raises the fact event.</p>
 </li>
 </ul>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnitOfWork</span>

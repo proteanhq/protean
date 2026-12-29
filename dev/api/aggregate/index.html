@@ -2519,7 +2519,7 @@ Aggregates guide covers usage.</p>
 <td><code>fact_events</code></td>
 <td><code>bool</code></td>
 <td><code>False</code></td>
-<td>When <code>True</code>, saving a new aggregate, or one whose fields or child entities changed, raises a fact event that carries its full state. A save with only pending events raises none.</td>
+<td>When <code>True</code>, a save raises a fact event that carries the aggregate's full state. An event-sourced aggregate gets one on each save with new events. A state-stored aggregate gets one when it is new, or when its fields or child entities changed. A state-stored save with only pending events raises none, unless an earlier save of the same object stored its row and failed before it raised the fact event.</td>
 </tr>
 <tr>
 <td><code>indexes</code></td>

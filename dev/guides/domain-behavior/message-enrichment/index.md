@@ -182,6 +182,11 @@ def round_trip(event):
 
 Event enrichers also run on [fact events](https://docs.proteanhq.com/dev/guides/domain-definition/events/#fact-events). Since fact events pass through `raise_()` like any other event, they are enriched automatically.
 
+For a state-stored aggregate, the enricher runs after the repository saves the child entities. This order has two results:
+
+- The save does not store a change that the enricher makes to a child entity. The object holds the new value, and the row holds the old one.
+- When the enricher raises and the caller catches the error inside a Unit of Work that commits, the child entities stay stored and no fact event is stored. The next `add()` of the same object that succeeds raises the fact event.
+
 ## Best Practices
 
 1. **Keep enrichers fast**: They run synchronously inside `raise_()` for every event. Avoid I/O calls; prefer reading from thread-local context (like Flask's `g` or Protean's `g`).
