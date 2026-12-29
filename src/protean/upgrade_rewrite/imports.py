@@ -74,6 +74,16 @@ class ImportChanges:
         """Remove ``name`` from a ``from`` import."""
         self.remove.setdefault(module, set()).add(name)
 
+    def bound(self) -> dict[str, str]:
+        """Return what each added import binds, by its local name."""
+        names = {
+            asname or name: f"{module}.{name}"
+            for module, aliases in self.add.items()
+            for name, asname in aliases
+        }
+        roots = {module.split(".")[0] for module in self.plain}
+        return {**names, **self.aliased, **{root: root for root in roots}}
+
     def extend(self, other: ImportChanges) -> None:
         """Merge another pass's changes into these changes."""
         for module, aliases in other.add.items():

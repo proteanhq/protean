@@ -930,6 +930,9 @@ A field such as `ValueObject(ItemVO)` stays in the run that turns the assignment
   `if` or `try` block, or has a `*` import from `protean.fields`.
 - A copied field needs a name that the module binds to something else, binds further
   down, or cannot import without a cycle.
+- Two classes that the command writes in one module need different imports under one name,
+  such as `LIMIT` from two entity modules. The command writes the first class and leaves
+  the second use.
 - `value_object_from_entity()` is anything other than the value of `<name> = ...` on lines
   of its own at module level, or another statement binds that name too.
 - `name=` differs from the assigned name, or `exclude=` is no literal collection of

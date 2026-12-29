@@ -502,6 +502,7 @@ class _Request:
             classes.field_name,
         )
         texts = [self._field(each, mover) for each in copied]
+        self._check_imports(ref, mover.changes.bound())
         generated = [each.name for each in copied if each.generated]
         refuses = {each.name: each.refuses for each in copied if each.refuses}
         return _WrittenClass(
@@ -514,6 +515,16 @@ class _Request:
             refuses,
             self._nested(copied),
         )
+
+    def _check_imports(self, ref: ClassRef, bound: dict[str, str]) -> None:
+        """Raise when another class that this pass writes imports a name of ``bound`` from elsewhere."""
+        added = [each.changes for each in self.projection.added.values()]
+        for changes in (self.classes.changes, *added):
+            for name, meaning in changes.bound().items():
+                if bound.get(name, meaning) != meaning:
+                    raise LeftUnchanged(
+                        f"the class for `{ref.name}` needs `{name}` from `{bound[name]}`, and another class that the command writes imports `{meaning}` under that name. Rename one of the two, then run the command again."
+                    )
 
     def _nested(self, copied: list[CopiedField]) -> list[_WrittenClass]:
         """Return the classes that the fields hold, each after the classes it holds itself."""

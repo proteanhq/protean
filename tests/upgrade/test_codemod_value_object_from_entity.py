@@ -1031,6 +1031,28 @@ class TestMovedNames:
         assert reason in _left(result, self.SITE, "use.py")
         assert "LineValueObject" not in result.after["use.py"]
 
+    def test_two_classes_that_need_two_constants_of_one_name_are_told_apart(
+        self, tmp_path
+    ):
+        files = {
+            f"{name}.py": (CASES / "one_name" / f"{name}.py").read_text()
+            for name in ("boxes", "crates", "use", "nested")
+        }
+        result = run(tmp_path, files, STRING)
+
+        # The first class takes the name, and the second site keeps its old form.
+        assert "size: int = LIMIT" in _class(result, "BoxValueObject", "use.py")
+        assert "from boxes import LIMIT, Box, Shelf, d\n" in result.after["use.py"]
+        reason = _left(result, "crate = ValueObjectFromEntity(Crate)", "use.py")
+        assert "needs `LIMIT` from `crates.LIMIT`" in reason
+        assert "imports `boxes.LIMIT`" in reason
+        assert "CrateValueObject" not in result.after["use.py"]
+
+        # A class and the class nested in it.
+        reason = _left(result, "pallet = ValueObjectFromEntity(Pallet)", "nested.py")
+        assert "needs `LIMIT` from `crates.LIMIT`" in reason
+        assert "PalletValueObject" not in result.after["nested.py"]
+
     def test_a_constant_bound_below_the_class_is_reported(self, tmp_path):
         result = _shop(
             tmp_path,
