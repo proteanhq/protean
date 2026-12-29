@@ -25,6 +25,8 @@ _OTHER_VALUE_CLASSES = {
     "decimal.Decimal",
     "uuid.UUID",
 }
+# Builtin types that an Enum can mix in, and whose instances are neither ``str`` nor ``int``.
+_OTHER_VALUE_BUILTINS = {"bytes", "complex", "float", "frozenset", "tuple"}
 _STANDARD_ENUMS = {"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"}
 _FUNCTION_SCOPES = (
     ast.FunctionDef,
@@ -405,10 +407,15 @@ def _is_reserved_in_enum(name: str) -> bool:
 def mixes_values(scope: Scope, cls: ast.ClassDef) -> bool:
     """Return whether the source shows that the values of an Enum are not all ``str`` or all ``int``.
 
-    A mixin, a base Enum or a ``__new__`` can change the values, so only a plain
-    ``Enum`` counts.
+    A ``__new__``, a base Enum or a class of the project can change the values. Only
+    a plain ``Enum``, and one with a builtin or standard library type before it, count.
     """
-    if _enum_bases(scope, cls) != ["Enum"] or class_binds(cls, "__new__"):
+    if class_binds(cls, "__new__"):
+        return False
+    bases = _enum_bases(scope, cls)
+    if bases == [None, "Enum"]:
+        return bool(enum_members(cls)) and _is_other_type(scope, cls.bases[0], cls)
+    if bases != ["Enum"]:
         return False
     kinds = {
         type(value)
@@ -417,6 +424,18 @@ def mixes_values(scope: Scope, cls: ast.ClassDef) -> bool:
     }
     return _holds_other_class(scope, cls) or (
         bool(kinds) and kinds not in ({str}, {int})
+    )
+
+
+def _is_other_type(scope: Scope, base: ast.expr, cls: ast.ClassDef) -> bool:
+    """Return whether ``base`` is a type whose instances are neither ``str`` nor ``int``."""
+    if scope.import_path(base, cls) in _OTHER_VALUE_CLASSES:
+        return True
+    return (
+        isinstance(base, ast.Name)
+        and base.id in _OTHER_VALUE_BUILTINS
+        and not scope.is_local(base.id, cls)
+        and not scope.bindings(base.id, cls)
     )
 
 

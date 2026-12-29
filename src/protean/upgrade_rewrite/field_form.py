@@ -156,8 +156,8 @@ CHECK_OPTIONS = {
 _VALUE_OBJECTS = {"ValueObject", "ValueObjectFromEntity"}
 # Options that the pass leaves out of a field whose annotation is an Enum.
 _DROPPED_BY_ENUM = {"choices", "max_length", "min_length", "sanitize"}
-# The kind whose options fit the annotation of each identity type. No option rule
-# lists ``UUID`` or ``Enum``, so every option that fits only some types is refused on them.
+# The kind whose options fit the annotation of each identity type. ``_FITTING_KINDS``
+# never names ``UUID``, so ``kind_takes`` refuses every option it lists on a UUID.
 _IDENTITY_KINDS = {"string": "Text", "integer": "Integer", "uuid": "UUID"}
 STRUCTURAL_OPTIONS = {"enum_cls", "content_type", "value_type"}
 IDENTITY_OPTIONS = {"identity_function", "identity_strategy", "identity_type"}
@@ -739,6 +739,7 @@ class _Statement:
             self._set_enum,
             self._set_annotation,
             self._misfit_option,
+            self._misfit_choice,
             self._set_default,
         ):
             reason = step()
@@ -989,6 +990,27 @@ class _Statement:
             ):
                 continue
             return f"Left unchanged: `field()` takes no `{option.name}` on `{self.annotation}`. Remove it, then run the command again."
+        return None
+
+    def _misfit_choice(self) -> str | None:
+        """Return why ``choices`` that the new annotation refuses stop the rewrite."""
+        choices = self.by_name.get("choices")
+        if choices is None:
+            return None
+        if self.kind in {"Dict", "List"}:
+            return f"Left unchanged: a `{self.kind}` field takes no `choices` in the new form. Write the annotation by hand with an Enum as the type of each item, or remove `choices=`, then run the command again."
+        if not isinstance(choices, (ast.List, ast.Tuple)):
+            return None  # An Enum, which ``_set_enum`` checks.
+        if not choices.elts:
+            return "Left unchanged: `field()` refuses an empty `choices`. List the values or remove `choices=`, then run the command again."
+        for choice in choices.elts:
+            try:
+                value = ast.literal_eval(choice)
+            except (ValueError, TypeError):
+                continue
+            if type(value).__name__ != self.annotation:
+                text = self.source.segment(choice)
+                return f"Left unchanged: each choice needs the type of the field, `{self.annotation}`, and `{text}` has another type. Change `choices=`, then run the command again."
         return None
 
     def _set_annotation(self) -> str | None:

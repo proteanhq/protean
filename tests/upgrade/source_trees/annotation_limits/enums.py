@@ -4,7 +4,7 @@ from decimal import Decimal as Amount
 from enum import Enum
 
 from protean.core.value_object import BaseValueObject
-from protean.fields import Date, DateTime, Decimal, Float, Status, String
+from protean.fields import Date, DateTime, Decimal, Float, Integer, Status, String
 
 
 class Moments(Enum):
@@ -23,6 +23,18 @@ class Ratios(Enum):
     HALF = 0.5
 
 
+class Rates(float, Enum):
+    FULL = 1
+
+
+class Holidays(dt.date, Enum):
+    NEW_YEAR = 2026, 1, 1
+
+
+class Sizes(int, Enum):
+    SMALL = 1
+
+
 class Codes(Enum):
     WEB = "web"
     PHONE = "Phone".lower()
@@ -34,8 +46,11 @@ class Refused(BaseValueObject):
     price = Decimal(choices=Prices)
     ratio = Float(choices=Ratios)
     status = Status(Moments)
+    rate = Float(choices=Rates)
+    holiday = Date(choices=Holidays)
 
 
 class Taken(BaseValueObject):
     code = String(choices=Codes)
     state = Status(Codes)
+    size = Integer(choices=Sizes)

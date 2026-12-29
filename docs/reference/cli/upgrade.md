@@ -285,12 +285,20 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
   `ValueObjectFromEntity`. Choose
   `dict[str, Any]` or a shared value-object type by hand.
 - The source cannot resolve an Enum or sort a default.
-- An Enum extends `Enum` directly, has no `__new__` method, and shows values that are
-  not all `str` or all `int`, such as `0.5` or `datetime(2026, 1, 1)`. A field takes
-  no such Enum. Change the values, then run the command again.
-- The call sets an option that `field()` refuses on the new annotation, such as
-  `Integer(max_length=5)`, `DateTime(sanitize=True)` or
-  `String(choices=Channel, pattern="x")`. Remove the option, then run the command again.
+- An Enum has `Enum` as its only base and no `__new__` method, and it shows values
+  that are not all `str` or all `int`, such as `0.5` or `datetime(2026, 1, 1)`. A field
+  takes no such Enum. Change the values, then run the command again.
+- An Enum has a type such as `float` or `datetime.date` before `Enum` in its bases, as
+  in `class Rate(float, Enum)`, and no `__new__` method. Its values are not text or
+  whole numbers. Change the Enum, then run the command again.
+- The call sets a length, a numeric bound, `pattern`, `precision`, `scale` or `sanitize`,
+  and the new annotation does not take that option. Examples are `Integer(max_length=5)`,
+  `DateTime(sanitize=True)` and `String(choices=Channel, pattern="x")`. Remove the option,
+  then run the command again.
+- A `List` or `Dict` call sets `choices`. Write the annotation by hand with an Enum as
+  the type of each item, as in `list[Channel]`.
+- A list or tuple of `choices` is empty, or holds a literal of another type than the
+  field, as in `Float(choices=[1, 2])`. Change `choices`, then run the command again.
 - The source does not show that each state in `transitions` is a member of the Enum,
   or a comment sits inside a state that the pass would rewrite. Write the map in the
   call with members, then run the command again.

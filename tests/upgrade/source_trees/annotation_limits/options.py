@@ -1,3 +1,4 @@
+import decimal
 from enum import Enum
 
 from protean.core.aggregate import BaseAggregate
@@ -49,6 +50,10 @@ class Taken(BaseValueObject):
     tags = List(content_type=String, max_length=3)
     extra = Dict(max_length=3)
     channel = String(max_length=5, choices=Channel)
+    level = Integer(choices=(-1, 2))
+    share = Float(choices=[0.5, 1.0])
+    size = String(max_length=1, choices=["S", "M"])
+    cost = Decimal(choices=[decimal.Decimal("1.50")])
 
 
 class Order(BaseAggregate):
