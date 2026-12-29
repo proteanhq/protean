@@ -172,15 +172,20 @@ class Project:
         A skipped folder or a folder with a config file puts the folders above it
         outside, as ``domain.init()`` does. The list also stops at the project root.
         """
-        if directory not in self._reach:
+        climbed: list[Path] = []
+        folder: Path | None = directory
+        while folder is not None and folder not in self._reach:
+            climbed.append(folder)
             last = (
-                directory == self.root
-                or directory.parent == directory
-                or _skipped(directory)
-                or folders.holds_config(directory)
+                folder == self.root
+                or folder.parent == folder
+                or _skipped(folder)
+                or folders.holds_config(folder)
             )
-            above = [] if last else self._folders_around(directory.parent)
-            self._reach[directory] = [directory, *above]
+            folder = None if last else folder.parent
+        above = self._reach[folder] if folder is not None else []
+        for each in reversed(climbed):
+            above = self._reach[each] = [each, *above]
         return self._reach[directory]
 
     def resolve_import(

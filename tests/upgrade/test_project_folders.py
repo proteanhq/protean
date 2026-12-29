@@ -1,7 +1,9 @@
+import sys
 from pathlib import Path
 
 import pytest
 
+from protean.upgrade_rewrite import project as project_module
 from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.scope import load_project
 from tests.support.upgrade_cases import modules, write
@@ -37,6 +39,19 @@ def test_a_skipped_folder_is_outside_the_domain_above_it(tmp_path: Path) -> None
     )
 
     assert project.folder_domains(project.root / "shop" / "env" / "order.py") == []
+
+
+def test_a_domain_holds_a_file_deeper_than_the_recursion_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = _load(tmp_path, {"shop/domain.py": DOMAIN})
+    # The folders are not on disk, because macOS refuses a path this long.
+    monkeypatch.setattr(project_module.folders, "holds_config", lambda path: False)
+    deep = (project.root / "shop").joinpath(*["d"] * sys.getrecursionlimit())
+
+    [shop] = project.folder_domains(deep / "order.py")
+
+    assert shop.file == project.root / "shop" / "domain.py"
 
 
 def test_unowned_domains_come_from_each_folder_above_a_file(tmp_path: Path) -> None:
