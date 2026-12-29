@@ -9957,7 +9957,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="protean-check-reports-a-__post_init__-method"><code>protean check</code> reports a <code>__post_init__</code> method</strong></td>
 <td><code>protean check</code> reports the warning <code>POST_INIT_NEVER_CALLED</code> for each concrete element that defines or inherits <code>__post_init__</code>. At the default <code>[lint].level = "warn"</code> the run exits <code>1</code>, and <code>protean ir check</code> reports the IR as stale.</td>
-<td>On an aggregate, entity or value object, move each validation rule into an <code>@invariant.post</code> method. On a command, event, query, projection or process manager, state the rule as a field option such as <code>required</code> or <code>max_length</code>. Move other setup into a field default or into the code that creates the element, or suppress the finding. See <a href="../../fitness-functions/#post-init-never-called">Fitness functions</a>. Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>).</td>
+<td>On an aggregate, entity or value object, move each validation rule into an <code>@invariant.post</code> method. On a command, event, query, projection or process manager, state the rule as a field option such as <code>max_length</code> or <code>choices</code>. A field with no default is required. Move other setup into a field default or into the code that creates the element, or suppress the finding. See <a href="../../fitness-functions/#post-init-never-called">Fitness functions</a>. Regenerate <code>.protean/ir.json</code> (<a href="#upgrade-checklist">checklist</a>).</td>
 </tr>
 <tr>
 <td><strong id="protean-check-reports-an-enum-field-compared-with-a-raw-value"><code>protean check</code> reports an Enum field compared with a raw value</strong></td>
@@ -9996,8 +9996,13 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="the-agent-skills-and-rules-teach-the-class-form">The agent skills and rules teach the class form</strong></td>
-<td>Files installed by <code>protean dx install</code> or by <code>protean new</code> 0.18 still teach the domain decorators. A skill's example file <code>assets/&lt;stem&gt;.py</code> is now <code>assets/&lt;stem&gt;/domain.py</code>.</td>
-<td>Run <code>protean dx refresh</code>. Claude Code plugin users run <code>claude plugin marketplace update proteanhq</code>, then <code>claude plugin update protean@proteanhq</code>. Change prompts and scripts that name <code>assets/&lt;stem&gt;.py</code>.</td>
+<td>Files that <code>protean dx install</code> or <code>protean new</code> 0.18 wrote still teach the domain decorators. The skills of the 0.18 Claude Code plugin teach the decorators and the old field functions. Each example file <code>assets/&lt;stem&gt;.py</code> of a skill is now a folder <code>assets/&lt;stem&gt;/</code>. In the <code>generate-test-scaffold</code> skill, each example folder has a <code>tests/conftest.py</code>, which imports the domain from <code>myapp.domain</code>. The skill no longer has the shared <code>assets/conftest.py</code>, which read the domain from the test module.</td>
+<td>Run <code>protean dx refresh</code>. The refreshed <code>AGENTS.md</code> names a domain decorator only in its <code>UNSUPPORTED_ELEMENT_CLASS</code> rule. Claude Code plugin users run <code>claude plugin marketplace update proteanhq</code>, then <code>claude plugin update protean@proteanhq</code>. Change prompts and scripts that name <code>assets/&lt;stem&gt;.py</code>.</td>
+</tr>
+<tr>
+<td><strong id="the-teaching-skills-declare-money-as-decimal">The teaching skills declare money as <code>Decimal</code></strong></td>
+<td>The 0.18 skills declare most money fields as <code>Float</code>. The 0.19 skills declare a money field as <code>Decimal</code> with <code>field(precision=19, scale=4)</code>, and the <code>Money</code> that <code>refactor-extract-value-object</code> generates multiplies by an <code>int</code> or a <code>Decimal</code>. Code that an agent adds next to a <code>float</code> amount can raise <code>TypeError</code>, because Python does not combine a <code>Decimal</code> with a <code>float</code>. A <code>Decimal</code> field at scale 4 rejects a value with more than four decimal places.</td>
+<td>Existing code needs no change. To move a field from <code>float</code> to <code>Decimal</code> on a relational database, write a migration that changes the column to a numeric type. Write a factor as <code>Decimal("0.08")</code>, and compare a total with <code>Decimal("59.98")</code>.</td>
 </tr>
 <tr>
 <td><strong id="protean-upgrade-check-is-now-protean-upgrade-check"><code>protean upgrade-check</code> is now <code>protean upgrade --check</code></strong></td>

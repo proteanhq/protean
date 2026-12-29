@@ -2895,7 +2895,7 @@ that holds doctests also selects those doctests:</p>
 </thead>
 <tbody>
 <tr>
-<td>A <code>conftest.py</code>, <code>pyproject.toml</code>, <code>uv.lock</code>, <code>tests/adapters.toml</code>, <code>tests/shared.py</code>, or a Python file under <code>tests/support/</code></td>
+<td>In the repo root: <code>pyproject.toml</code>, <code>uv.lock</code>, <code>pytest.toml</code>, <code>.pytest.toml</code>, <code>pytest.ini</code> or <code>.pytest.ini</code>. In any folder: a <code>conftest.py</code>. Under <code>tests/</code>: <code>tests/adapters.toml</code>, <code>tests/shared.py</code>, or a Python file in <code>tests/support/</code></td>
 <td>The full core suite</td>
 </tr>
 <tr>
@@ -2976,7 +2976,8 @@ selection can leave out a test in these cases:</p>
   is in the repo root, or the test reads fewer than 50 files in its top folder.</li>
 <li>A test file reads a non-Python file while pytest imports it, or a test checks that
   a file exists and never opens it.</li>
-<li>A new file changes how pytest itself runs, as a <code>pytest.ini</code> does.</li>
+<li>Git ignores the changed file and <code>&lt;base&gt;</code> does not hold it, so the command does not
+  see the change.</li>
 <li>A changed test file holds a helper that the tests of another file use.</li>
 <li>The maps are newer than <code>&lt;base&gt;</code>, and the changed Python file was added in
   between.</li>

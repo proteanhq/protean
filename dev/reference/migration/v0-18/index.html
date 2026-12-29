@@ -5621,34 +5621,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-teaching-skills-store-money-as-decimal" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The teaching skills store money as Decimal
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="The teaching skills store money as Decimal">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#who-is-affected_51" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Who is affected
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#changes-in-0181" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5739,7 +5711,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#who-is-affected_52" class="md-nav__link">
+  <a href="#who-is-affected_51" class="md-nav__link">
     <span class="md-ellipsis">
       
         Who is affected
@@ -5789,7 +5761,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#who-is-affected_53" class="md-nav__link">
+  <a href="#who-is-affected_52" class="md-nav__link">
     <span class="md-ellipsis">
       
         Who is affected
@@ -5828,7 +5800,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#who-is-affected_54" class="md-nav__link">
+  <a href="#who-is-affected_53" class="md-nav__link">
     <span class="md-ellipsis">
       
         Who is affected
@@ -10344,34 +10316,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-teaching-skills-store-money-as-decimal" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        The teaching skills store money as Decimal
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="The teaching skills store money as Decimal">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#who-is-affected_51" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Who is affected
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#changes-in-0181" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -10462,7 +10406,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#who-is-affected_52" class="md-nav__link">
+  <a href="#who-is-affected_51" class="md-nav__link">
     <span class="md-ellipsis">
       
         Who is affected
@@ -10512,7 +10456,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#who-is-affected_53" class="md-nav__link">
+  <a href="#who-is-affected_52" class="md-nav__link">
     <span class="md-ellipsis">
       
         Who is affected
@@ -10551,7 +10495,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#who-is-affected_54" class="md-nav__link">
+  <a href="#who-is-affected_53" class="md-nav__link">
     <span class="md-ellipsis">
       
         Who is affected
@@ -10775,7 +10719,6 @@ you use now needs an extra, the CLI or the import tells you exactly which one.</
 <li><a href="#the-multi-worker-supervisor-waits-for-the-drain-window">The multi-worker Supervisor waits for the drain window</a>: a <code>drain_timeout</code> above 25 seconds delays the <code>SIGKILL</code>, and the engine's startup warning about it is gone</li>
 <li><a href="#part_of-must-name-the-right-kind-of-element"><code>part_of</code> must name the right kind of element</a>: a class of the wrong kind raises <code>IncorrectUsageError</code> at registration, and a string resolves only against the allowed kinds</li>
 <li><a href="#the-audit-domain-skill-reports-every-finding">The <code>audit-domain</code> skill reports every finding</a>: signals it used to drop as harmless now appear at LOW</li>
-<li><a href="#the-teaching-skills-store-money-as-decimal">The teaching skills store money as <code>Decimal</code></a>: the skills and rules declare money as <code>Decimal(precision=19, scale=4)</code>, and an extracted <code>Money</code> multiplies by an <code>int</code> or a <code>Decimal</code></li>
 <li><a href="#changes-in-0181">Changes in 0.18.1</a>: fixes in the 0.18.1 patch release that may need action<ul>
 <li><a href="#eventstore-verify-exits-2-when-it-cannot-connect"><code>eventstore verify</code> exits 2 when it cannot connect</a>: a connection error is now a usage error, with an envelope under <code>--json</code></li>
 <li><a href="#value-objects-compare-their-field-values">Value objects compare their field values</a>: <code>Decimal("9.99")</code> and <code>Decimal("9.9900")</code> now make equal value objects with equal hashes</li>
@@ -13759,30 +13702,6 @@ context in its description.</p>
 report can list more LOW findings for the same code. Those come from the
 reporting change, not from a new problem in the domain. The CRITICAL, HIGH and
 MEDIUM findings are unchanged.</p>
-<h2 id="the-teaching-skills-store-money-as-decimal">The teaching skills store money as <code>Decimal</code></h2>
-<p>The teaching skills and the pack's rules used to declare most money fields as
-<code>Float</code>. They now declare a money field as <code>Decimal(precision=19, scale=4)</code>,
-because a float cannot hold most cents exactly. The examples also pass money as a decimal, so
-a method takes <code>amount: Decimal</code> and a test compares with <code>Decimal("45.00")</code>.</p>
-<p>The <code>refactor-extract-value-object</code> skill also changes the field's type when it
-moves a <code>Float</code> amount into a <code>Money</code> value object. The <code>Money</code> it generates
-multiplies by an <code>int</code> or a <code>Decimal</code>, so a factor such as a tax rate is
-written as <code>Decimal("0.08")</code>.</p>
-<h3 id="who-is-affected_51">Who is affected</h3>
-<p>Anyone who has an agent add money fields with the skills. Code the skills
-wrote before 0.18 is unchanged. New code declares money as <code>Decimal</code>, so:</p>
-<ul>
-<li>On a relational database, a field that changes from <code>Float</code> to <code>Decimal</code>
-  needs a migration that changes the column to a numeric type.</li>
-<li>Python does not combine a <code>Decimal</code> with a <code>float</code>, so <code>amount * 0.08</code> and
-  <code>balance += 1.5</code> raise <code>TypeError</code>. Use <code>Decimal("0.08")</code> and
-  <code>Decimal("1.5")</code>.</li>
-<li>A <code>Decimal</code> field rejects NaN and infinity, and a value with more than four
-  decimal places. A rule that used to catch NaN in an invariant now sees the
-  field's <code>ValidationError</code> first.</li>
-<li>A <code>Decimal</code> does not equal most float literals, so a test that checks
-  <code>total == 59.98</code> fails. Compare with <code>Decimal("59.98")</code>.</li>
-</ul>
 <hr />
 <h2 id="changes-in-0181">Changes in 0.18.1</h2>
 <h3 id="eventstore-verify-exits-2-when-it-cannot-connect"><code>eventstore verify</code> exits 2 when it cannot connect</h3>
@@ -13927,7 +13846,7 @@ and nothing was saved.</p>
   raises <code>TransactionError</code>, with a message that the transaction was marked
   rollback-only.</li>
 </ul>
-<h4 id="who-is-affected_52">Who is affected</h4>
+<h4 id="who-is-affected_51">Who is affected</h4>
 <ul>
 <li>A handler or a <code>@use_case</code> that calls <code>domain.process(..., asynchronous=False)</code>,
   catches the exception the inner handler raised, and carries on.</li>
@@ -14006,7 +13925,7 @@ rebuilt from those events when the next event arrives. Two things changed.</p>
   field's type, for example one written before the field's type changed, is
   kept as the stored value so the process manager still loads.</li>
 </ul>
-<h4 id="who-is-affected_53">Who is affected</h4>
+<h4 id="who-is-affected_52">Who is affected</h4>
 <p>A handler that read a reloaded date or datetime field as a string, for example
 by parsing it with <code>datetime.fromisoformat()</code>, now receives a <code>datetime</code> and
 the parse raises <code>TypeError</code>. Use the value directly. A process manager with a
@@ -14062,7 +13981,7 @@ PostgreSQL gave the right answer.</p>
 </ul>
 <p>PostgreSQL and Elasticsearch are unchanged. A custom SQLAlchemy model keeps the
 column types it declares.</p>
-<h4 id="who-is-affected_54">Who is affected</h4>
+<h4 id="who-is-affected_53">Who is affected</h4>
 <p>Code that compares a loaded datetime with a naive one, such as
 <code>datetime.now()</code>, changes on SQLite, MySQL, MariaDB and SQL Server. An ordering
 comparison (<code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>) now raises <code>TypeError</code>. An equality check

@@ -66,7 +66,6 @@ Protean 0.18 cuts the set of packages that a plain install pulls in. A plain `pi
 - [The multi-worker Supervisor waits for the drain window](#the-multi-worker-supervisor-waits-for-the-drain-window): a `drain_timeout` above 25 seconds delays the `SIGKILL`, and the engine's startup warning about it is gone
 - [`part_of` must name the right kind of element](#part_of-must-name-the-right-kind-of-element): a class of the wrong kind raises `IncorrectUsageError` at registration, and a string resolves only against the allowed kinds
 - [The `audit-domain` skill reports every finding](#the-audit-domain-skill-reports-every-finding): signals it used to drop as harmless now appear at LOW
-- [The teaching skills store money as `Decimal`](#the-teaching-skills-store-money-as-decimal): the skills and rules declare money as `Decimal(precision=19, scale=4)`, and an extracted `Money` multiplies by an `int` or a `Decimal`
 - [Changes in 0.18.1](#changes-in-0181): fixes in the 0.18.1 patch release that may need action
   - [`eventstore verify` exits 2 when it cannot connect](#eventstore-verify-exits-2-when-it-cannot-connect): a connection error is now a usage error, with an envelope under `--json`
   - [Value objects compare their field values](#value-objects-compare-their-field-values): `Decimal("9.99")` and `Decimal("9.9900")` now make equal value objects with equal hashes
@@ -2860,34 +2859,6 @@ Anyone who compares an audit report from 0.17 with one from 0.18. The newer
 report can list more LOW findings for the same code. Those come from the
 reporting change, not from a new problem in the domain. The CRITICAL, HIGH and
 MEDIUM findings are unchanged.
-
-## The teaching skills store money as `Decimal`
-
-The teaching skills and the pack's rules used to declare most money fields as
-`Float`. They now declare a money field as `Decimal(precision=19, scale=4)`,
-because a float cannot hold most cents exactly. The examples also pass money as a decimal, so
-a method takes `amount: Decimal` and a test compares with `Decimal("45.00")`.
-
-The `refactor-extract-value-object` skill also changes the field's type when it
-moves a `Float` amount into a `Money` value object. The `Money` it generates
-multiplies by an `int` or a `Decimal`, so a factor such as a tax rate is
-written as `Decimal("0.08")`.
-
-### Who is affected
-
-Anyone who has an agent add money fields with the skills. Code the skills
-wrote before 0.18 is unchanged. New code declares money as `Decimal`, so:
-
-- On a relational database, a field that changes from `Float` to `Decimal`
-  needs a migration that changes the column to a numeric type.
-- Python does not combine a `Decimal` with a `float`, so `amount * 0.08` and
-  `balance += 1.5` raise `TypeError`. Use `Decimal("0.08")` and
-  `Decimal("1.5")`.
-- A `Decimal` field rejects NaN and infinity, and a value with more than four
-  decimal places. A rule that used to catch NaN in an invariant now sees the
-  field's `ValidationError` first.
-- A `Decimal` does not equal most float literals, so a test that checks
-  `total == 59.98` fails. Compare with `Decimal("59.98")`.
 
 ---
 
