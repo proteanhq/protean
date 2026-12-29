@@ -8,7 +8,7 @@ import pytest
 from protean import Aggregate, Entity
 from protean.domain.registry import _DomainRegistry, properties
 from protean.exceptions import NotSupportedError
-from protean.fields import DateTime, field
+from protean.fields import field
 from protean.utils import DomainObjects
 
 
@@ -21,7 +21,7 @@ class User(Aggregate):
 
 class Role(Entity):
     name: str = field(max_length=15)
-    created_on: DateTime(default=datetime.today())
+    created_on: datetime = field(default_factory=datetime.today)
 
 
 class ConflictingUser(Aggregate):
