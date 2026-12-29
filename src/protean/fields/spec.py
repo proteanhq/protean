@@ -962,6 +962,10 @@ def _add_default(spec: FieldSpec, kwargs: dict[str, Any]) -> None:
     elif spec.default is not _UNSET:
         if callable(spec.default) and not spec._default_is_value:
             kwargs["default_factory"] = spec.default
+        elif isinstance(spec.default, (list, dict)) and spec._default_is_value:
+            # The value of a mixin can hold a mutable object, such as a tuple of
+            # lists, that a shallow copy shares between instances.
+            kwargs["default_factory"] = lambda d=spec.default: copy.deepcopy(d)
         elif isinstance(spec.default, (list, dict)):
             # Each instance gets its own copy of a mutable default.
             kwargs["default_factory"] = lambda d=spec.default: type(d)(d)

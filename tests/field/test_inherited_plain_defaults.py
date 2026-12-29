@@ -317,6 +317,29 @@ class TestAcceptedValues:
         assert second.notes == {"a": [1]}
         assert list(messages(Child, tags="a")) == ["tags"]
 
+    def test_an_object_inside_a_mutable_value_is_copied_for_each_instance(self, held):
+        class Base(Aggregate):
+            notes: dict[str, Any] = field(default_factory=dict)
+            rows = List()
+
+        class Defaults:
+            notes = {"a": [1]}
+            rows = [([1],)]
+
+        class Child(Defaults, Base):
+            pass
+
+        first, second = held(Child)(), Child()
+        first.notes["a"].append(2)
+        first.rows[0][0].append(2)
+        assert (first.notes, first.rows) == ({"a": [1, 2]}, [([1, 2],)])
+        for notes, rows in [
+            (second.notes, second.rows),
+            (Child().notes, Child().rows),
+            (Defaults.notes, Defaults.rows),
+        ]:
+            assert (notes, rows) == ({"a": [1]}, [([1],)])
+
     def test_a_value_object_over_an_annotated_field(self, child, held):
         class Address(ValueObject):
             city: str
