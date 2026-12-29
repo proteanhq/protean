@@ -407,8 +407,9 @@ def _is_reserved_in_enum(name: str) -> bool:
 def mixes_values(scope: Scope, cls: ast.ClassDef) -> bool:
     """Return whether the source shows that the values of an Enum are not all ``str`` or all ``int``.
 
-    A method that assigns ``_value_``, a base Enum or a class of the project can change
-    the values. Only a plain ``Enum``, and one with a type that ``_is_other_type``
+    It reads literals and calls of ``_OTHER_VALUE_CLASSES``, and any other value shows
+    nothing. A method that assigns ``_value_``, a base Enum or a class of the project can
+    change the values. Only a plain ``Enum``, and one with a type that ``_is_other_type``
     accepts before it, count.
     """
     if _sets_value(cls):

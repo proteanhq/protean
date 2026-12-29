@@ -562,7 +562,8 @@ def load_project(target: Path) -> Project:
     that makes this call on the parameter, or that passes the parameter on to such a
     function. ``Scope.called_functions`` finds the function, and ``Scope.parameter``
     finds the parameter. A method is not followed, and neither is a parameter that
-    the function assigns again.
+    the function assigns again. ``Scope.trace`` finds the domain, and finds none for a
+    name that a function around the call binds.
     """
     project = read_project(target)
     for domain in _initialized_without_traverse(project):
