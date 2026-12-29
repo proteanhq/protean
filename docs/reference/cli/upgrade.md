@@ -1156,11 +1156,15 @@ specific to `Custom`:
 - The first argument is a project class whose only base is `Enum`, with no `__new__`
   method, and with literal values that are not all `str` or all `int`.
 - The first argument is a `Literal`, such as `Literal["web", "phone"]`, or an alias of
-  one. No field takes one. When the values are all `str` or all `int`, write that type
-  and list the values in `field(choices=[...])`. A field with no `required=True` and no
-  default also needs `| None` and `default=None`. For other values, or for a `Literal` inside another
-  type such as `list[...]`, write a type that a field takes and check the value with
-  `validators=[...]`.
+  one. No field takes one. The form to write depends on the values, and `None` does not
+  count as a value:
+    - The values are all `str` or all `int`: write that type and list the values in
+      `field(choices=[...])`. A field with no `required=True` and no default also needs
+      `| None` and `default=None`. The same form replaces `Optional[Literal[...]]` and
+      `Literal[...] | None`.
+    - The values are of any other kind, or the `Literal` is inside a type such as
+      `list[...]` or `Annotated[...]`: write a type that a field takes and check the
+      value with `validators=[...]`.
 - The first argument is not a name or a dotted name, such as `list[str]` or
   `int | None`. Write it as the annotation, with the options in `field(...)`.
 - The first argument is an entity. The annotation would make it a child entity stored
