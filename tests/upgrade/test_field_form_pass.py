@@ -1013,6 +1013,18 @@ def test_an_enum_name_that_is_no_member_is_never_written(tmp_path, extra, member
     runpy.run_path(str(path))
 
 
+def _size_case(tmp_path: Path, call: str) -> Path:
+    path = _case(tmp_path, "default_limits.py")
+    old = "Integer(default=LOW, min_value=FLOOR)"
+    source = path.read_text()
+    assert old in source
+    function = call.partition("(")[0]
+    path.write_text(
+        source.replace(old, call).replace("import Integer", f"import {function}")
+    )
+    return path
+
+
 REFUSED_DEFAULTS = {
     "Integer(default=0, min_value=1)": "min_value=1",
     "Float(default=2.5, max_value=2)": "max_value=2",
@@ -1025,13 +1037,7 @@ REFUSED_DEFAULTS = {
 
 @pytest.mark.parametrize("call", REFUSED_DEFAULTS)
 def test_a_default_that_its_field_refuses_keeps_the_old_call(tmp_path, call):
-    path = _case(tmp_path, "status_map_values.py")
-    path.write_text(
-        "from protean.core.aggregate import BaseAggregate\n"
-        "from protean.fields import Float, Integer, String, Text\n\n"
-        "LOW = 0\nFLOOR = 1\n\n\n"
-        f"class Order(BaseAggregate):\n    size = {call}\n"
-    )
+    path = _size_case(tmp_path, call)
 
     result = _upgrade(path)
 
@@ -1059,12 +1065,7 @@ def test_a_default_that_its_field_refuses_keeps_the_old_call(tmp_path, call):
     ],
 )
 def test_a_default_that_its_field_accepts_is_written(tmp_path, call, new):
-    path = _case(tmp_path, "status_map_values.py")
-    path.write_text(
-        "from protean.core.aggregate import BaseAggregate\n"
-        "from protean.fields import Integer, String\n\n\n"
-        f"class Order(BaseAggregate):\n    size = {call}\n"
-    )
+    path = _size_case(tmp_path, call)
 
     result = _upgrade(path)
 

@@ -199,8 +199,8 @@ A tuple of `choices` becomes a list. A
 `transitions` map names each state as a member of the Enum. In a map written in the
 call, the pass writes the member for each value, so `"DRAFT"` becomes
 `OrderStatus.DRAFT`. A map or a list of targets passed by name keeps its source when
-the map holds nothing but members and no statement changes it through that name. A
-call of `get()`, `items()`, `values()` or `copy()` on the name counts as a change,
+that map or list holds nothing but members and no statement changes it through that
+name. A call of `get()`, `items()`, `values()` or `copy()` on the name counts as a change,
 because the code can edit the lists it returns. The pass leaves a call with any other
 map unchanged.
 `pickled` on `List` goes away. `error_messages` renames `invalid`
@@ -1641,7 +1641,8 @@ An aggregate, an entity, a value object, a command, an event, a query, a project
 process manager can use the flattened name or the stored name of another element for its
 own field, property, method or link. That name is correct somewhere, so the command
 reports no use of it. A name on a base class of one of these counts too. A name on any
-other class, such as a repository method, does not count. The command also reports no query by an association name in two cases. In the
+other class, such as a repository method, does not count. The private attributes that
+Protean gives an aggregate, such as `_version`, count as correct too. The command also reports no query by an association name in two cases. In the
 first, an element gives that name to a field other than a `Reference`. In the second, the
 name is the link name of a `Reference`, such as `order_id`.
 
