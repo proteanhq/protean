@@ -5,7 +5,7 @@ from enum import Enum
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields import field
+from protean.fields import Status, field
 from protean.ir.builder import IRBuilder
 
 
@@ -24,7 +24,7 @@ class Order(Aggregate):
         },
     )
     terminal: OrderStatus = field(default=OrderStatus.DRAFT, transitions={})
-    legacy: OrderStatus = field(transitions={}, default=OrderStatus.DRAFT)
+    legacy = Status(OrderStatus, default="DRAFT", transitions={})
     plain: OrderStatus = field(default=OrderStatus.DRAFT)
 
 
