@@ -4351,7 +4351,11 @@ def _declares_field(cls: type, name: str, enclosing: Mapping[str, Any] | None) -
     if name not in annots:
         return False
     raw = annots[name]
-    reader = _AnnotationReader(cls, annots, enclosing)
+    # Pydantic resolves an alias that the class body annotates, such as
+    # ``Kind: ClassVar[Any] = ClassVar[int]``. The later mixin checks do not, and
+    # would replace the kind.
+    hidden = {name: raw} if issubclass(cls, BaseModel) else annots
+    reader = _AnnotationReader(cls, hidden, enclosing)
     annotation = reader.evaluate(raw)
     if "__pydantic_fields__" in vars(cls):
         # On a finished element, a local alias sits quoted inside ``Annotated``.

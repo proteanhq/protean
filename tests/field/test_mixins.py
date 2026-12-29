@@ -955,10 +955,14 @@ class TestAFieldNamedElementType:
                 DomainObjects.AGGREGATE
             )
 
+        class BodyAlias(Aggregate):
+            Kind: ClassVar[Any] = ClassVar[DomainObjects]
+            element_type: "Kind" = DomainObjects.AGGREGATE
+
         class Plain(Aggregate):
             element_type = DomainObjects.AGGREGATE
 
-        for cls in (Typed, Quoted, QuotedAlias, Marked, Plain):
+        for cls in (Typed, Quoted, QuotedAlias, Marked, BodyAlias, Plain):
             assert register(cls)().element_type == DomainObjects.AGGREGATE
             assert "element_type" not in cls.model_fields
 
@@ -975,6 +979,38 @@ class TestAFieldNamedElementType:
         for cls in (Book, Novel):
             assert cls.element_type == base.element_type
             assert "element_type" not in cls.model_fields
+
+    @every_kind
+    def test_an_annotated_class_variable_alias_in_the_body_is_accepted(self, base):
+        class Book(base):
+            Kind: ClassVar[Any] = ClassVar[DomainObjects]
+            element_type: "Kind" = base.element_type
+
+        class Novel(Book):
+            pass
+
+        for cls in (Book, Novel):
+            assert cls.element_type == base.element_type
+            assert "element_type" not in cls.model_fields
+
+    def test_an_annotated_name_in_the_body_wins_over_a_local_name(self):
+        Kind = ClassVar[DomainObjects]  # noqa: F841
+
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(Aggregate):
+                Kind: ClassVar[type] = str
+                element_type: "Kind" = "ab"
+
+    def test_an_annotated_class_variable_alias_on_a_plain_mixin_raises(self):
+        class KindMixin:
+            Kind: ClassVar[Any] = ClassVar[DomainObjects]
+            element_type: "Kind" = DomainObjects.AGGREGATE
+
+        with pytest.raises(IncorrectUsageError, match="a base class `KindMixin`"):
+
+            class Book(KindMixin, Aggregate):
+                pass
 
     def test_a_subclass_where_the_local_alias_is_out_of_reach_raises(self):
         def make_book():
