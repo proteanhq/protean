@@ -18,7 +18,7 @@ from typer.testing import CliRunner
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.cli import app
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.server.subscription.event_store_subscription import FailedPositionStatus
 from protean.server.subscription_status import (
     SubscriptionStatus,
@@ -35,15 +35,15 @@ runner = CliRunner()
 
 
 class Order(Aggregate):
-    client_id = String()
+    client_id: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderNotifier(EventHandler, part_of=Order):

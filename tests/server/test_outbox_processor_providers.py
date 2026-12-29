@@ -13,7 +13,7 @@ import pytest
 
 from protean import Aggregate, Engine, Projection
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.server.subscription_status import (
     _collect_outbox_statuses,
     _outbox_processor_names,
@@ -23,7 +23,7 @@ from protean.utils.outbox import Outbox, OutboxStatus, _outbox_provider_names
 
 
 class Summary(Projection, database="reports"):
-    summary_id = Identifier(identifier=True)
+    summary_id: str = auto(identifier=True)
 
 
 def _domain(**config_overrides) -> Domain:
@@ -35,7 +35,12 @@ def _domain(**config_overrides) -> Domain:
 
 
 def _aggregate(domain: Domain, name: str, **options) -> type[Aggregate]:
-    cls = type(name, (Aggregate,), {"name": String()}, **options)
+    cls = type(
+        name,
+        (Aggregate,),
+        {"__annotations__": {"name": str | None}, "name": None},
+        **options,
+    )
     domain.register(cls)
     return cls
 
@@ -123,9 +128,15 @@ class TestEngineProcessorsFollowAggregateProviders:
     def test_an_abstract_aggregate_does_not_count(self):
         domain = _domain()
         domain.config["databases"]["archive"] = {"provider": "memory"}
-        # Only the register() form puts an abstract aggregate in the registry.
-        base = type("Base", (Aggregate,), {"name": String()})
-        domain.register(base, abstract=True, database="archive")
+        # Only register_element() puts an abstract aggregate in the registry.
+        base = type(
+            "Base",
+            (Aggregate,),
+            {"__annotations__": {"name": str | None}, "name": None},
+            abstract=True,
+            database="archive",
+        )
+        domain.registry.register_element(base)
         order = type("Order", (base,), {})
         domain.register(order)
 

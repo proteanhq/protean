@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Event, EventHandler
-from protean.fields import Identifier
+from protean.fields import auto, field
 from protean.server.engine import Engine
 from protean.server.subscription import BaseSubscription
 from protean.utils import Processing
@@ -20,11 +20,11 @@ def count_up():
 
 
 class User(Aggregate, stream_category="authentication"):
-    user_id: Identifier(identifier=True)
+    user_id: str = auto(identifier=True)
 
 
 class UserLoggedIn(Event, part_of=User):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class UserEventHandler(EventHandler, stream_category="authentication"):

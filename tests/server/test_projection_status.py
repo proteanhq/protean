@@ -5,7 +5,7 @@ import pytest
 
 from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 from protean.server.projection_status import (
     ProjectionStatus,
     _aggregate,
@@ -23,20 +23,20 @@ from protean.utils import fqn
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class Registered(Event, part_of=User):
-    user_id: Identifier()
-    email: String()
-    name: String()
+    user_id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class Balances(Projection):
-    user_id: Identifier(identifier=True)
-    name: String()
-    balance: Float()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
+    balance: float | None = None
 
 
 class BalancesProjector(Projector, projector_for=Balances, aggregates=[User]):
@@ -229,8 +229,8 @@ class TestExtractPositionTime:
 
 
 class Audit(Projection):
-    user_id: Identifier(identifier=True)
-    email: String()
+    user_id: str = auto(identifier=True)
+    email: str | None = None
 
 
 class AuditProjector(Projector, projector_for=Audit, aggregates=[User]):
@@ -265,8 +265,8 @@ class TestFeederStatuses:
 
 
 class CachedBalances(Projection, cache="default"):
-    user_id: Identifier(identifier=True)
-    balance: Float()
+    user_id: str = auto(identifier=True)
+    balance: float | None = None
 
 
 class TestRowCount:

@@ -2,7 +2,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from protean import Aggregate, Domain, Event, ProcessManager
-from protean.fields import Identifier, String
 from protean.server.observatory import Observatory
 from protean.server.observatory.routes.domain import (
     _build_event_to_agg_index,
@@ -16,34 +15,34 @@ from protean.utils.mixins import handle
 
 
 class Order(Aggregate):
-    customer_id = Identifier(required=True)
-    status = String(default="draft")
+    customer_id: str
+    status: str = "draft"
 
     def place(self):
         self.raise_(OrderPlaced(order_id=self.id, customer_id=self.customer_id))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
+    order_id: str
+    customer_id: str
 
 
 class OrderConfirmed(Event, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class Shipment(Aggregate):
-    order_id = Identifier(required=True)
-    status = String(default="pending")
+    order_id: str
+    status: str = "pending"
 
 
 class ShipmentDispatched(Event, part_of=Shipment):
-    shipment_id = Identifier(required=True)
+    shipment_id: str
 
 
 class OrderFulfillment(ProcessManager, stream_categories=["order", "shipment"]):
-    order_id = Identifier(required=True)
-    status = String(default="started")
+    order_id: str
+    status: str = "started"
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def handle_order_placed(self, event):
@@ -59,19 +58,19 @@ class OrderFulfillment(ProcessManager, stream_categories=["order", "shipment"]):
 
 
 class OneShotOrder(Aggregate, stream_category="order"):
-    customer_id = Identifier()
+    customer_id: str | None = None
 
 
 class OneShotOrderPlaced(Event, part_of=OneShotOrder):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OneShotOrderCancelled(Event, part_of=OneShotOrder):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderFlow(ProcessManager, stream_categories=["order"]):
-    order_id = Identifier(required=True)
+    order_id: str
 
     @handle(OneShotOrderPlaced, start=True, end=True, correlate="order_id")
     def on_placed(self, event):

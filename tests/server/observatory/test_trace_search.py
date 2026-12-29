@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from protean import Aggregate, Event
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.server.observatory import Observatory
 from protean.server.observatory.routes.timeline import (
     _build_trace_summary,
@@ -23,28 +23,28 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class User(Aggregate):
-    user_id = Identifier(identifier=True)
-    name = String(required=True)
+    user_id: str = auto(identifier=True)
+    name: str
 
 
 class UserRegistered(Event, part_of=User):
-    user_id = Identifier(required=True)
-    name = String(required=True)
+    user_id: str
+    name: str
 
 
 class UserRenamed(Event, part_of=User):
-    user_id = Identifier(required=True)
-    name = String(required=True)
+    user_id: str
+    name: str
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
-    total = String(required=True)
+    order_id: str = auto(identifier=True)
+    total: str
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    total = String(required=True)
+    order_id: str
+    total: str
 
 
 @pytest.fixture

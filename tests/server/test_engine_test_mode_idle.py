@@ -12,7 +12,7 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Domain, Event, EventHandler, Subscriber
-from protean.fields import Identifier
+from protean.fields import auto, field
 from protean.server import subscription as subscription_package
 from protean.server.engine import Engine
 from protean.server.subscription import TEST_MODE_MAX_TICK_PAUSE, BaseSubscription
@@ -34,19 +34,19 @@ shipped: list[str] = []
 
 
 class Order(Aggregate, stream_category="orders"):
-    order_id: Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class Shipment(Aggregate, stream_category="shipments"):
-    order_id: Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class ShipmentCreated(Event, part_of=Shipment):
-    order_id: Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderEventHandler(EventHandler, stream_category="orders"):
@@ -64,11 +64,11 @@ class ShipmentEventHandler(EventHandler, stream_category="shipments"):
 
 
 class Parcel(Aggregate, stream_category="parcels"):
-    parcel_id: Identifier(identifier=True)
+    parcel_id: str = auto(identifier=True)
 
 
 class ParcelLost(Event, part_of=Parcel):
-    parcel_id: Identifier(identifier=True)
+    parcel_id: str = field(identifier=True)
 
 
 class FailingParcelHandler(EventHandler, stream_category="parcels"):

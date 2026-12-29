@@ -11,7 +11,7 @@ import redis
 
 from protean import Aggregate, Event
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.infra.causation import (
     CausationNode,
     build_tree_from_group,
@@ -28,18 +28,18 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class User(Aggregate):
-    user_id = Identifier(identifier=True)
-    name = String(required=True)
+    user_id: str = auto(identifier=True)
+    name: str
 
 
 class UserRegistered(Event, part_of=User):
-    user_id = Identifier(required=True)
-    name = String(required=True)
+    user_id: str
+    name: str
 
 
 class UserRenamed(Event, part_of=User):
-    user_id = Identifier(required=True)
-    name = String(required=True)
+    user_id: str
+    name: str
 
 
 def _correlated_domain(tmp_path, config=None):

@@ -11,7 +11,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import TraceFlags
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.server import Engine
 from protean.utils.eventing import (
     Message,
@@ -28,21 +28,21 @@ from protean.utils.telemetry import (
 
 
 class User(Aggregate):
-    user_id = Identifier(identifier=True)
-    name = String(required=True)
-    email = String(required=True)
+    user_id: str = auto(identifier=True)
+    name: str
+    email: str
 
 
 class RegisterUser(Command, part_of=User):
-    user_id = Identifier(identifier=True)
-    name = String(required=True)
-    email = String(required=True)
+    user_id: str = field(identifier=True)
+    name: str
+    email: str
 
 
 class UserRegistered(Event, part_of=User):
-    user_id = Identifier(identifier=True)
-    name = String(required=True)
-    email = String(required=True)
+    user_id: str = field(identifier=True)
+    name: str
+    email: str
 
 
 class UserCommandHandler(CommandHandler, part_of=User):

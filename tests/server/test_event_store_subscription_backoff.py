@@ -21,7 +21,6 @@ import pytest
 
 from protean import Aggregate, Event, EventHandler, apply
 from protean.domain import Domain
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
     EventStoreSubscription,
@@ -35,12 +34,12 @@ DOUBLING_TO_ONE_SECOND = [0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.0, 1.0]
 
 
 class Registered(Event, part_of="User"):
-    id = Identifier()
-    email = String()
+    id: str | None = None
+    email: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
+    email: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:

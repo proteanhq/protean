@@ -11,7 +11,6 @@ from protean import (
     Subscriber,
     apply,
 )
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils import Processing
 from protean.utils.eventing import Message
@@ -37,16 +36,16 @@ def reset_counters():
 
 
 class Registered(Event, part_of="User"):
-    id: Identifier()
-    email: String()
-    name: String()
-    password_hash: String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email: String()
-    name: String()
-    password_hash: String()
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:
@@ -57,21 +56,21 @@ class User(Aggregate, event_sourced=True):
 
 
 class Register(Command, part_of=User):
-    email: String()
-    name: String()
-    password_hash: String()
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class RegisterWithError(Command, part_of=User):
-    email: String()
-    name: String()
-    password_hash: String()
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class RegisterWithErrorInErrorHandler(Command, part_of=User):
-    email: String()
-    name: String()
-    password_hash: String()
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class NormalEventHandler(EventHandler, part_of=User):

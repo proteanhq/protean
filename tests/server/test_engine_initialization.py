@@ -7,7 +7,6 @@ import pytest
 from protean import Aggregate, Engine
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import String
 from protean.port.broker import BrokerCapabilities
 from protean.server.dlq_maintenance import DLQMaintenanceTask
 
@@ -22,7 +21,7 @@ def _register_aggregate(domain, provider="default"):
     record_cls = type(
         f"{provider.capitalize()}Record",
         (Aggregate,),
-        {"name": String()},
+        {"__annotations__": {"name": str | None}, "name": None},
         database=provider,
     )
     domain.register(record_cls)

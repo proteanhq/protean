@@ -7,7 +7,6 @@ import pytest
 
 from protean import Aggregate, Event, EventHandler, apply
 from protean.domain import Domain
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.tracing import TRACE_CHANNEL, TRACE_STREAM
 from protean.utils.eventing import Message
@@ -35,16 +34,16 @@ def _close_built_domains():
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier()
-    customer = String()
+    order_id: str | None = None
+    customer: str | None = None
 
 
 class FailingOrderPlaced(Event, part_of="Order"):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class Order(Aggregate, event_sourced=True):
-    customer = String()
+    customer: str | None = None
 
     @apply
     def on_placed(self, event: OrderPlaced) -> None:

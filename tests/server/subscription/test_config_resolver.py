@@ -5,7 +5,7 @@ import pytest
 from protean import Aggregate, CommandHandler, EventHandler
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.server.subscription.config_resolver import ConfigResolver
 from protean.server.subscription.profiles import (
     DEFAULT_CONFIG,
@@ -17,8 +17,8 @@ from protean.server.subscription.profiles import (
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
 
 
 class MinimalHandler(EventHandler, part_of=Order):

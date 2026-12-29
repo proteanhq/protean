@@ -5,7 +5,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier, String
 from protean.server.observatory import Observatory
 from protean.server.observatory.routes.eventstore import (
     _build_eventstore_summary,
@@ -40,22 +39,22 @@ def _new_domain(name="TestDomain"):
 
 
 class Order(Aggregate, stream_category="test::order"):
-    name = String()
+    name: str | None = None
 
     def place(self):
         self.raise_(OrderPlaced(order_id=self.id))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class Account(Aggregate, event_sourced=True):
-    name = String()
+    name: str | None = None
 
 
 class User(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 def _register_order(domain):

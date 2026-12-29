@@ -6,7 +6,7 @@ import pytest
 
 from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import DuplicateCommandError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.server.engine import Engine
 from protean.server.subscription.event_store_subscription import (
     EventStoreSubscription,
@@ -25,13 +25,13 @@ fail_next_call = False
 
 
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    name: String()
+    account_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class OpenAccount(Command, part_of=Account):
-    account_id: Identifier(identifier=True)
-    name: String()
+    account_id: str = field(identifier=True)
+    name: str | None = None
 
 
 class AccountCommandHandlers(CommandHandler, part_of=Account):

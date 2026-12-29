@@ -9,7 +9,6 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Event, EventHandler, apply
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils.eventing import (
     Message,
@@ -20,12 +19,12 @@ from protean.utils.mixins import handle
 
 
 class UserRegistered(Event, part_of="User"):
-    user_id = Identifier()
-    email = String()
+    user_id: str | None = None
+    email: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
+    email: str | None = None
 
     @apply
     def on_registered(self, event: UserRegistered) -> None:

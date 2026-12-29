@@ -11,7 +11,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.core.aggregate import apply
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.server import Engine
 from protean.server.tracing import TRACE_STREAM, TraceEmitter
 from protean.utils.eventing import Message
@@ -20,21 +20,21 @@ from protean.utils.mixins import handle
 
 
 class Customer(Aggregate):
-    customer_id = Identifier(identifier=True)
-    name = String(required=True)
-    email = String(required=True)
+    customer_id: str = auto(identifier=True)
+    name: str
+    email: str
 
 
 class CustomerRegistered(Event, part_of=Customer):
-    customer_id = Identifier(identifier=True)
-    name = String(required=True)
-    email = String(required=True)
+    customer_id: str = field(identifier=True)
+    name: str
+    email: str
 
 
 class RegisterCustomer(Command, part_of=Customer):
-    customer_id = Identifier(identifier=True)
-    name = String(required=True)
-    email = String(required=True)
+    customer_id: str = field(identifier=True)
+    name: str
+    email: str
 
 
 class CustomerCommandHandler(CommandHandler, part_of=Customer):
@@ -57,7 +57,7 @@ class CustomerCommandHandler(CommandHandler, part_of=Customer):
 
 
 class FailingRegisterCustomer(Command, part_of=Customer):
-    customer_id = Identifier(identifier=True)
+    customer_id: str = field(identifier=True)
 
 
 class FailingCustomerHandler(CommandHandler, part_of=Customer):
@@ -73,13 +73,13 @@ class CustomerEventHandler(EventHandler, part_of=Customer):
 
 
 class WalletCreated(Event, part_of="Wallet"):
-    wallet_id = Identifier(identifier=True)
-    owner = String(required=True)
+    wallet_id: str = field(identifier=True)
+    owner: str
 
 
 class Wallet(Aggregate, event_sourced=True):
-    wallet_id = Identifier(identifier=True)
-    owner = String(required=True)
+    wallet_id: str = auto(identifier=True)
+    owner: str
 
     @classmethod
     def create(cls, wallet_id: str, owner: str) -> "Wallet":
@@ -94,8 +94,8 @@ class Wallet(Aggregate, event_sourced=True):
 
 
 class CreateWallet(Command, part_of=Wallet):
-    wallet_id = Identifier(identifier=True)
-    owner = String(required=True)
+    wallet_id: str = field(identifier=True)
+    owner: str
 
 
 class WalletCommandHandler(CommandHandler, part_of=Wallet):

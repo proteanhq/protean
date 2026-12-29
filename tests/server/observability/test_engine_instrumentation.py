@@ -17,7 +17,7 @@ from protean import (
     ProcessManager,
     apply,
 )
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 from protean.server import Engine
 from protean.server.engine import CommandDispatcher
 from protean.server.tracing import TRACE_CHANNEL, TRACE_STREAM, TraceEmitter
@@ -27,14 +27,14 @@ from protean.utils.mixins import handle
 
 
 class Registered(Event, part_of="User"):
-    id: Identifier()
-    email: String()
+    id: str | None = None
+    email: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:
@@ -43,8 +43,8 @@ class User(Aggregate, event_sourced=True):
 
 
 class Register(Command, part_of=User):
-    user_id: Identifier()
-    email: String()
+    user_id: str | None = None
+    email: str | None = None
 
 
 handler_calls = []
@@ -230,34 +230,34 @@ class TestCommandDispatcherHandlerName:
 
 
 class Order(Aggregate):
-    customer_id: Identifier()
-    total: Float()
-    status: String(default="new")
+    customer_id: str | None = None
+    total: float | None = None
+    status: str = "new"
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier()
-    customer_id: Identifier()
-    total: Float()
+    order_id: str | None = None
+    customer_id: str | None = None
+    total: float | None = None
 
 
 class Payment(Aggregate):
-    order_id: Identifier()
-    amount: Float()
+    order_id: str | None = None
+    amount: float | None = None
 
 
 class PaymentConfirmed(Event, part_of=Payment):
-    payment_id: Identifier()
-    order_id: Identifier()
-    amount: Float()
+    payment_id: str | None = None
+    order_id: str | None = None
+    amount: float | None = None
 
 
 class OrderFulfillmentPM(
     ProcessManager,
     stream_categories=["test::order", "test::payment"],
 ):
-    order_id: Identifier()
-    status: String(default="new")
+    order_id: str | None = None
+    status: str = "new"
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:

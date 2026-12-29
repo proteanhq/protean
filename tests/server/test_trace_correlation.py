@@ -5,7 +5,6 @@ import pytest
 
 from protean import Aggregate, Event, EventHandler
 from protean.domain import Processing
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.tracing import TRACE_STREAM, MessageTrace, TraceEmitter
 from protean.utils.eventing import (
@@ -105,14 +104,14 @@ class TestTraceEmitterEmit:
 
 
 class User(Aggregate):
-    email = String()
-    name = String()
+    email: str | None = None
+    name: str | None = None
 
 
 class Registered(Event, part_of=User):
-    id = Identifier()
-    email = String()
-    name = String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class UserEventHandler(EventHandler, part_of=User):

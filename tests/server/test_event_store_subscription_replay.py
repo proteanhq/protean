@@ -6,7 +6,6 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler, apply
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.engine import CommandDispatcher
 from protean.server.subscription.event_store_subscription import (
@@ -25,14 +24,14 @@ MAX_RETRIES = 2
 
 
 class Registered(Event, part_of="User"):
-    id = Identifier()
-    email = String()
-    name = String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
-    name = String()
+    email: str | None = None
+    name: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:
@@ -55,11 +54,11 @@ class ToggleHandler(EventHandler, part_of=User):
 
 
 class Order(Aggregate):
-    total = String()
+    total: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    total = String()
+    total: str | None = None
 
 
 class ToggleCommandHandler(CommandHandler, part_of=Order):

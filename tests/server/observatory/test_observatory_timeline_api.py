@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from protean import Aggregate, Event
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.infra.causation import build_tree_from_group, load_correlation_group
 from protean.server.observatory import Observatory
 from protean.server.observatory.routes.timeline import (
@@ -42,8 +42,8 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class User(Aggregate):
-    user_id = Identifier(identifier=True)
-    name = String(required=True)
+    user_id: str = auto(identifier=True)
+    name: str
 
     @classmethod
     def register(cls, user_id: str, name: str) -> User:
@@ -57,23 +57,23 @@ class User(Aggregate):
 
 
 class UserRegistered(Event, part_of=User):
-    user_id = Identifier(required=True)
-    name = String(required=True)
+    user_id: str
+    name: str
 
 
 class UserRenamed(Event, part_of=User):
-    user_id = Identifier(required=True)
-    name = String(required=True)
+    user_id: str
+    name: str
 
 
 # A class belongs to one live domain, so the second domain in
 # test_distinct_stores_both_included gets its own aggregate.
 class Member(Aggregate):
-    name = String(required=True)
+    name: str
 
 
 class MemberJoined(Event, part_of=Member):
-    member_id = Identifier(required=True)
+    member_id: str
 
 
 def _store_unavailable(domain: Domain, method: str = "get_all_messages"):

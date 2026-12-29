@@ -1,3 +1,5 @@
+import datetime
+
 import pytest
 
 from protean import (
@@ -12,7 +14,7 @@ from protean import (
     Projector,
 )
 from protean.core.projector import on
-from protean.fields import DateTime, Float, Identifier, String
+from protean.fields import auto
 from protean.ir.builder import IRBuilder
 from protean.server.observatory.routes.domain import _build_flow_graph
 from protean.utils.mixins import handle
@@ -26,21 +28,21 @@ def multi_agg_flow_graph(multi_agg_domain):
 
 
 class Order(Aggregate):
-    customer_id = Identifier(required=True)
-    status = String(default="draft")
+    customer_id: str
+    status: str = "draft"
 
     def place(self):
         self.raise_(OrderPlaced(order_id=self.id, customer_id=self.customer_id))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
+    order_id: str
+    customer_id: str
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
+    order_id: str
+    customer_id: str
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -50,12 +52,12 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 class Shipment(Aggregate):
-    order_id = Identifier(required=True)
-    status = String(default="pending")
+    order_id: str
+    status: str = "pending"
 
 
 class ShipmentDispatched(Event, part_of=Shipment):
-    shipment_id = Identifier(required=True)
+    shipment_id: str
 
 
 class ShipmentOrderHandler(EventHandler, part_of=Shipment, stream_category="order"):
@@ -65,8 +67,8 @@ class ShipmentOrderHandler(EventHandler, part_of=Shipment, stream_category="orde
 
 
 class OrderFulfillment(ProcessManager, stream_categories=["order", "shipment"]):
-    order_id = Identifier(required=True)
-    status = String(default="started")
+    order_id: str
+    status: str = "started"
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def handle_order_placed(self, event):
@@ -78,10 +80,10 @@ class OrderFulfillment(ProcessManager, stream_categories=["order", "shipment"]):
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_id = String()
-    placed_at = DateTime()
-    total = Float()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    placed_at: datetime.datetime | None = None
+    total: float | None = None
 
 
 class OrderSummaryProjector(
@@ -95,15 +97,15 @@ class OrderSummaryProjector(
 
 
 class Product(Aggregate):
-    name = String(required=True)
+    name: str
 
 
 class Account(Aggregate, fact_events=True):
-    name = String(required=True)
+    name: str
 
 
 class AccountOpened(Event, part_of=Account):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 @pytest.fixture

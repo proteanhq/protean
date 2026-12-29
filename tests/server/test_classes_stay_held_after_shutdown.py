@@ -11,7 +11,7 @@ import pytest
 from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle
 from protean.cli import _refuse_event_store_subscriptions
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.server import Engine
 from protean.server.supervisor import Supervisor
 from protean.utils.class_form import HELD_BY
@@ -21,12 +21,12 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class Ticket(Aggregate):
-    title = String()
+    title: str | None = None
 
 
 class OpenTicket(Command, part_of=Ticket):
-    ticket_id = Identifier(identifier=True)
-    title = String()
+    ticket_id: str = field(identifier=True)
+    title: str | None = None
 
 
 class TicketCommands(CommandHandler, part_of=Ticket):

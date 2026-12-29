@@ -15,7 +15,6 @@ from protean import (
     handle,
 )
 from protean.adapters.broker.inline import MAX_BACKOFF_DELAY
-from protean.fields import String
 from protean.server.engine import Engine
 from protean.server.subscription.broker_subscription import BrokerSubscription
 from protean.server.subscription.stream_subscription import StreamSubscription
@@ -33,15 +32,15 @@ def _dead_lettered_ids(broker, stream, group):
 
 
 class DLQTestAggregate(Aggregate):
-    name: String(required=True)
+    name: str
 
 
 class DLQTestEvent(Event, part_of=DLQTestAggregate):
-    name: String(required=True)
+    name: str
 
 
 class DLQTestCommand(Command):
-    name: String(required=True)
+    name: str
 
 
 fail_counter = 0

@@ -8,7 +8,6 @@ from protean import (
     EventHandler,
     ProcessManager,
 )
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import EventStoreSubscription
 from protean.server.subscription.factory import SubscriptionFactory
@@ -18,18 +17,18 @@ from protean.utils.mixins import handle
 
 
 class User(Aggregate, event_sourced=True):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class UserRegistered(Event, part_of=User):
-    id: Identifier()
-    email: String()
+    id: str | None = None
+    email: str | None = None
 
 
 class RegisterUser(Command, part_of=User):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 def dummy(*args):
@@ -328,27 +327,27 @@ class TestEngineConfigPriority:
 
 
 class Order(Aggregate):
-    customer_id: Identifier()
+    customer_id: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class Payment(Aggregate):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class PaymentConfirmed(Event, part_of=Payment):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class OrderFulfillmentPM(
     ProcessManager,
     stream_categories=["test::order", "test::payment"],
 ):
-    order_id: Identifier()
-    status: String(default="new")
+    order_id: str | None = None
+    status: str = "new"
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:
