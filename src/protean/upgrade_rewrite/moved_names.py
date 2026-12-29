@@ -21,9 +21,9 @@ from protean.upgrade_rewrite.source import Edit, SourceFile
 
 # The name that stands for ``field`` in a statement before the move. No source binds it.
 FIELD = "_protean_written_field"
-_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 # The modules whose types ``TypeNames`` writes through an import of the module.
 _STANDARD = {"datetime", "decimal", "uuid"}
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
 
 class LeftUnchanged(Exception):
@@ -315,15 +315,12 @@ class _Move:
         source = SourceFile(self.origin.source.path, text, ast.parse(text))
         edits = []
         for node in _names(source):
-            parts = dotted(node)
-            if not _is_own(source, node, parts[0]):
-                new = self._spelling(parts, quoted=quoted)
-                edits.append(Edit(source.start(node), source.end(node), new))
+            new = self._spelling(dotted(node), quoted=quoted)
+            edits.append(Edit(source.start(node), source.end(node), new))
         for constant in _quoted_types(source.tree):
             inner = self.text(str(constant.value), quoted=True)
-            edits.append(
-                Edit(source.start(constant), source.end(constant), quoted_text(inner))
-            )
+            start, end = source.start(constant), source.end(constant)
+            edits.append(Edit(start, end, quoted_text(inner)))
         return source.apply(edits)
 
     def _spelling(self, parts: list[str], *, quoted: bool) -> str:
@@ -393,11 +390,12 @@ def _module_parts(path: Path) -> list[str]:
 
 
 def _names(source: SourceFile) -> list[ast.expr]:
-    """Return each name that a statement reads, as the longest dotted path that starts with it."""
+    """Return each name that a statement reads from the scope around it.
+
+    Each one is the longest dotted path that starts with the name.
+    """
     found = []
-    for node in ast.walk(source.tree):
-        if not isinstance(node, ast.Name) or not isinstance(node.ctx, ast.Load):
-            continue
+    for node in _outer_names(source.tree, frozenset()):
         path: ast.expr = node
         parent = source.parents.get(path)
         while isinstance(parent, ast.Attribute):
@@ -407,79 +405,58 @@ def _names(source: SourceFile) -> list[ast.expr]:
     return found
 
 
-def _is_own(source: SourceFile, path: ast.expr, name: str) -> bool:
-    """Return whether a lambda, a comprehension or a ``:=`` in the statement binds ``name`` at ``path``."""
-    node: ast.AST = path
-    parent = source.parents.get(node)
-    while parent is not None:
-        if isinstance(parent, ast.Lambda) and node is parent.body:
-            if name in _parameters(parent) | _walrus_names(parent.body):
-                return True
-        elif isinstance(parent, _COMPREHENSIONS) and name in _targets(parent):
-            # Python reads the first iterable outside the comprehension.
-            first = parent.generators[0]
-            if node is not first or not _is_under(source, path, first.iter):
-                return True
-        node, parent = parent, source.parents.get(parent)
-    return name in _walrus_names(source.tree)
+def _outer_names(node: ast.AST, bound: frozenset[str]) -> Iterator[ast.Name]:
+    """Yield each name read under ``node`` that no lambda or comprehension around it binds.
 
-
-def _parameters(function: ast.Lambda) -> set[str]:
-    arguments = function.args
-    return {
-        node.arg
-        for node in (
-            *arguments.posonlyargs,
-            *arguments.args,
-            *arguments.kwonlyargs,
-            arguments.vararg,
-            arguments.kwarg,
+    ``bound`` holds the names that the scopes around ``node`` bind.
+    """
+    if isinstance(node, ast.Name):
+        if isinstance(node.ctx, ast.Load) and node.id not in bound:
+            yield node
+        return
+    outside: list[ast.AST] = []
+    inside = list(ast.iter_child_nodes(node))
+    own: set[str] = set()
+    if isinstance(node, ast.Lambda):
+        # The defaults of a lambda run in the scope around it.
+        outside, inside = [node.args], [node.body]
+        own = {a.arg for a in ast.iter_child_nodes(node.args) if isinstance(a, ast.arg)}
+        own |= _stored(
+            n.target for n in ast.walk(node.body) if isinstance(n, ast.NamedExpr)
         )
-        if node is not None
-    }
+    elif isinstance(node, _COMPREHENSIONS):
+        # The first iterable of a comprehension runs in the scope around it.
+        first = node.generators[0].iter
+        outside = [first]
+        inside = [
+            child
+            for part in (node, *node.generators)
+            for child in ast.iter_child_nodes(part)
+            if child is not first and not isinstance(child, ast.comprehension)
+        ]
+        own = _stored(each.target for each in node.generators)
+    for child in outside:
+        yield from _outer_names(child, bound)
+    for child in inside:
+        yield from _outer_names(child, bound | own)
 
 
-def _targets(comprehension: ast.expr) -> set[str]:
-    """Return the names that the ``for`` clauses of ``comprehension`` bind."""
-    assert isinstance(comprehension, _COMPREHENSIONS)
+def _stored(targets: Iterable[ast.expr]) -> set[str]:
+    """Return the names that ``targets`` bind."""
     return {
-        name.id
-        for generator in comprehension.generators
-        for name in ast.walk(generator.target)
-        if isinstance(name, ast.Name) and isinstance(name.ctx, ast.Store)
+        node.id
+        for target in targets
+        for node in ast.walk(target)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
     }
-
-
-def _walrus_names(tree: ast.AST) -> set[str]:
-    """Return the names that a ``:=`` under ``tree`` binds, except inside a nested lambda."""
-    found: set[str] = set()
-    waiting = [tree]
-    while waiting:
-        node = waiting.pop()
-        if isinstance(node, ast.NamedExpr):
-            found.add(node.target.id)
-        waiting.extend(
-            each
-            for each in ast.iter_child_nodes(node)
-            if not isinstance(each, ast.Lambda)
-        )
-    return found
-
-
-def _is_under(source: SourceFile, node: ast.AST, ancestor: ast.AST) -> bool:
-    current: ast.AST | None = node
-    while current is not None and current is not ancestor:
-        current = source.parents.get(current)
-    return current is ancestor
 
 
 def _quoted_types(tree: ast.Module) -> list[ast.Constant]:
-    """Return each quoted type in the annotation of the statement."""
+    """Return each quoted type in the annotation of the statement, or in a type that was quoted itself."""
     found: list[ast.Constant] = []
     waiting: list[ast.AST] = [
-        statement.annotation
+        statement.annotation if isinstance(statement, ast.AnnAssign) else statement
         for statement in tree.body
-        if isinstance(statement, ast.AnnAssign)
     ]
     while waiting:
         node = waiting.pop()

@@ -759,10 +759,15 @@ class TestMovedNames:
     SITE = "line = ValueObjectFromEntity(Line, required=True)"
 
     @staticmethod
-    def _run(tmp_path: Path, *swaps: tuple[str, str, str], folder: str = "") -> Result:
-        """Rewrite the ``moved`` case after each ``(module, old, new)`` swap."""
+    def _run(
+        tmp_path: Path,
+        *swaps: tuple[str, str, str],
+        folder: str = "",
+        tree: str = "moved",
+    ) -> Result:
+        """Rewrite the case in ``tree`` after each ``(module, old, new)`` swap."""
         files = {
-            f"{folder}{name}.py": (CASES / "moved" / f"{name}.py").read_text()
+            f"{folder}{name}.py": (CASES / tree / f"{name}.py").read_text()
             for name in ("names", "kinds", "use")
         }
         for module, old, new in swaps:
@@ -799,11 +804,11 @@ class TestMovedNames:
         [
             (
                 """state: 'Literal["new", "old"]' = "new\"""",
-                """state: 'Literal["new", "old"]' = "new\"""",
+                r'state: "Literal[\"new\", \"old\"]" = "new"',
             ),
             (
                 """state: 'Literal["new", "old"]' = field(unique=True, max_length=3)""",
-                """state: 'Literal["new", "old"] | None' = field(max_length=3, default=None)""",
+                r"""state: "Literal[\"new\", \"old\"] | None" = field(max_length=3, default=None)""",
             ),
             (
                 """state: "Literal['new', 'old']" = field(unique=True, max_length=3)""",
@@ -819,6 +824,56 @@ class TestMovedNames:
         )
 
         assert written in _class(result, "LineValueObject", "use.py")
+
+    def test_a_copied_statement_keeps_its_meaning(self, tmp_path):
+        result = self._run(tmp_path, tree="moved_spellings")
+
+        assert _class(result, "LineValueObject", "use.py")[1:] == [
+            "number: str | None = field(max_length=9, default=None)",
+            r'sizes: "dict[str, \"Size\"] | None" = None',
+            "label: (str |",
+            "None) = None",
+            "limit: int = (LIMIT",
+            "+ 1)",
+            "total: int = field(default_factory=lambda TOP=TOP, FIRST=FIRST: TOP + len(FIRST))",
+            "letters: list[str] = field(default_factory=lambda: [SECOND.upper() for SECOND in SECOND])",
+            "nested: list[str] = field(default_factory=lambda: [y for x in [THIRD] for y in x if (n := y)])",
+            "text: str = str(1)",
+            "code: str = str(1)",
+            'raw: bytes = b"1"',
+        ]
+        printed = python("line_defaults.py", tmp_path / "project")
+        assert json.loads(printed) == [9, []]
+
+    def test_a_copied_annotation_made_optional_stays_valid(self, tmp_path):
+        result = self._run(tmp_path, tree="moved_spellings")
+
+        assert _class(result, "TagValueObject", "use.py")[1:] == [
+            "name: str | None = field(max_length=9, default=None)",
+            r'sizes: "list[\"Size\"] | None" = None',
+            "size: (Size) | None = None",
+        ]
+
+    def test_the_strings_of_a_quoted_literal_stay_quoted(self, tmp_path):
+        result = self._run(
+            tmp_path,
+            ("names", "import kinds", "from typing import Literal; import kinds"),
+            ("names", 'list["kinds.Size"]\' =', 'Literal["new", "old"]\' ='),
+            tree="moved_spellings",
+        )
+
+        written = _class(result, "TagValueObject", "use.py")
+        assert r'sizes: "Literal[\"new\", \"old\"] | None" = None' in written
+
+    def test_a_renamed_builtin_that_the_module_rebinds_is_reported(self, tmp_path):
+        result = self._run(
+            tmp_path,
+            ("use", "class AddLine", "bytes = None\n\n\nclass AddLine"),
+            tree="moved_spellings",
+        )
+
+        reason = _left(result, self.SITE, "use.py")
+        assert "rebinds `bytes`, which a copied field needs as the builtin" in reason
 
     def test_a_relative_import_brings_a_name_from_a_package(self, tmp_path):
         result = self._run(

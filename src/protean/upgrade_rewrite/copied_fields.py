@@ -213,7 +213,7 @@ class FieldCopier:
             raise LeftUnchanged(
                 "the `@computed` method states no return type. Annotate the type it returns, then run the command again."
             )
-        returned = holder.module.source.segment(method.returns)
+        returned = _expression(holder.module.source, method.returns)
         text = f"{method.name}: {returned}"
         return CopiedField(method.name, holder.module, method, text)
 
@@ -286,7 +286,7 @@ class FieldCopier:
         self, copied: CopiedField, statement: ast.AnnAssign, declared: CatalogField
     ) -> CopiedField:
         source = copied.module.source
-        annotation = _segment(source, statement.annotation)
+        annotation = _expression(source, statement.annotation)
         assert declared.shape is not None
         if self._fills(copied.module, statement.annotation, statement):
             raise LeftUnchanged(
@@ -295,7 +295,9 @@ class FieldCopier:
         call = declared.value
         if call is None:
             assigned = statement.value
-            default = f" = {_segment(source, assigned)}" if assigned is not None else ""
+            default = (
+                f" = {_expression(source, assigned)}" if assigned is not None else ""
+            )
             copied.text = f"{copied.name}: {annotation}{default}"
             return copied
         arguments = bound_arguments(call.kind, call.call)
@@ -309,7 +311,7 @@ class FieldCopier:
         copied.generated = call.kind == "auto" and not keyed
         kept = _LIMITS | _CONVERSIONS | (set() if optional else _DEFAULTS)
         options = [
-            f"{name}={_segment(source, value)}"
+            f"{name}={_expression(source, value)}"
             for name, value in arguments.items()
             if name in kept
         ]
@@ -398,9 +400,9 @@ def _reduced(
     return FieldCall(value.kind, call, statement, holder.cls, holder.cls, name)
 
 
-def _segment(source: SourceFile, expression: ast.expr) -> str:
-    """Return the text of ``expression``, in parentheses when it cannot stand without them."""
-    text = source.segment(expression)
+def _expression(source: SourceFile, node: ast.expr) -> str:
+    """Return the text of ``node``, in parentheses when it does not parse without them."""
+    text = source.segment(node)
     return text if quoted_expression(text) is not None else f"({text})"
 
 
