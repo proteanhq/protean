@@ -1526,6 +1526,10 @@ domain.
 
 ## Forms the rewrite leaves unchanged
 
+The command keeps a `register(Order)` call with no options in a
+`with pytest.raises(...)` block, because the test expects the call to fail. It
+lists such a call only when a rule below covers the call.
+
 The command lists each of these forms with the reason, and leaves the source as
 it was:
 

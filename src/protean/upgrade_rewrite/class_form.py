@@ -155,6 +155,20 @@ def _is_domain(module: ModuleContext, statement: ast.ImportFrom, name: str) -> b
     return file is not None and module.project.domain(file, name) is not None
 
 
+def in_raises(source: SourceFile, node: ast.AST) -> bool:
+    """Return whether a ``with`` block of the same function that calls ``raises`` holds ``node``."""
+    parent = source.parents.get(node)
+    while parent is not None and not isinstance(parent, (*FUNCTIONS, ast.ClassDef)):
+        if isinstance(parent, (ast.With, ast.AsyncWith)) and any(
+            isinstance(item.context_expr, ast.Call)
+            and last_name(item.context_expr.func) == "raises"
+            for item in parent.items
+        ):
+            return True
+        parent = source.parents.get(parent)
+    return False
+
+
 def deleted_registrations(module: ModuleContext, name: str) -> list[ast.stmt]:
     """Return each ``register(<name>)`` statement that the pass deletes for a class written as ``name``."""
     placer = Placer(module.scope, module.project)
@@ -165,6 +179,7 @@ def deleted_registrations(module: ModuleContext, name: str) -> list[ast.stmt]:
         and isinstance(form.node, ast.stmt)
         and not (form.options or form.unpacked or form.kind)
         and placer.place(form) is Placement.FOLDER
+        and not in_raises(module.source, form.node)
     ]
 
 
@@ -328,7 +343,7 @@ class _Rewriter:
             return self._leave_all(plan, left_abstract(name))
         if isinstance(value, ast.Constant) and value.value:
             calls = [form.node for form in plan.forms if not form.is_decorator]
-            if any(map(self._in_raises, calls)):
+            if any(in_raises(self.source, call) for call in calls):
                 return self._leave_all(plan, left_abstract_in_raises(name))
             plan.abstract = True
             plan.register = None
@@ -339,7 +354,8 @@ class _Rewriter:
     def _keeps_plain(self, plan: _Plan, plain: list[Form]) -> bool:
         """Return whether the rewrite keeps a call in ``plain`` that a test does not expect to fail."""
         return any(
-            not self._deletes_plain(plan, form) and not self._in_raises(form.node)
+            not self._deletes_plain(plan, form)
+            and not in_raises(self.source, form.node)
             for form in plain
         )
 
@@ -347,19 +363,6 @@ class _Rewriter:
         """List each form of ``plan`` as left, and return ``False``."""
         for form in plan.forms:
             self._leave(form, reason)
-        return False
-
-    def _in_raises(self, node: ast.AST) -> bool:
-        """Return whether a ``with`` block of the same function that calls ``raises`` holds ``node``."""
-        parent = self.source.parents.get(node)
-        while parent is not None and not isinstance(parent, (*FUNCTIONS, ast.ClassDef)):
-            if isinstance(parent, (ast.With, ast.AsyncWith)) and any(
-                isinstance(item.context_expr, ast.Call)
-                and last_name(item.context_expr.func) == "raises"
-                for item in parent.items
-            ):
-                return True
-            parent = self.source.parents.get(parent)
         return False
 
     def _plan_plain(self, plan: _Plan, form: Form) -> None:
@@ -372,7 +375,12 @@ class _Rewriter:
             plan.forms.append(form)
 
     def _deletes_plain(self, plan: _Plan, form: Form) -> bool:
-        """Return whether the rewrite of ``plan`` deletes a ``register()`` call with no options."""
+        """Return whether the rewrite of ``plan`` deletes a ``register()`` call with no options.
+
+        A call in a ``raises`` block stays, because the test expects it to fail.
+        """
+        if in_raises(self.source, form.node):
+            return False
         registered = plan.domain is not None or plan.register is not None
         placement = self.placer.place(form)
         return placement is Placement.FOLDER or (
@@ -451,7 +459,8 @@ class _Rewriter:
         The command cannot rewrite a class in another module from here, so it
         leaves each such call. Inside a domain's folder, a ``register()`` call
         with no options goes when the class's module is in the same folder, and
-        stays listed when the command cannot find the class's module.
+        stays listed when the command cannot find the class's module. A call in a
+        ``raises`` block stays, because the test expects it to fail.
         """
         if form.unpacked:
             self._leave(form, left_unpacked(form.class_name))
@@ -465,7 +474,9 @@ class _Rewriter:
             placement = self.placer.place(form)
             if isinstance(placement, str):
                 self._leave_in_folder(form, placement)
-            elif placement is Placement.FOLDER:
+            elif placement is Placement.FOLDER and not in_raises(
+                self.source, form.node
+            ):
                 origin = self._class_file(form.class_name)
                 folder = self.project.folder_domains(self.source.path)
                 if origin is None:
@@ -486,7 +497,7 @@ class _Rewriter:
         placement = self.placer.place(form)
         if isinstance(placement, str):
             self._leave_in_folder(form, placement)
-        elif placement is Placement.FOLDER:
+        elif placement is Placement.FOLDER and not in_raises(self.source, form.node):
             form.placement = placement
             self._delete_call(form)
 

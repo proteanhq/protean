@@ -805,6 +805,42 @@ class TestUnsafeRewrites:
         assert text.count("test_domain.register(") == 1
         self._run_test(path)
 
+    def test_call_that_a_test_expects_to_fail_stays_in_a_domain_folder(self, tmp_path):
+        path = self._module(tmp_path, "abstract_refused_in_folder")
+        self._run_test(path)
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Base(Aggregate, abstract=True):" in text
+        assert text.endswith(
+            "    with pytest.raises(IncorrectUsageError):\n        shop.register(Base)\n"
+        )
+        self._run_test(path)
+        assert _upgrade(path).exit_code == 0
+        assert path.read_text() == text
+
+    @pytest.mark.parametrize(
+        ("name", "line", "call"),
+        [
+            ("declared", "class Invoice(Aggregate):", "shop.register(Invoice)"),
+            ("imported", "from shop.items import Order", "shop.register(Order)"),
+            ("assigned", "class ItemVO(ValueObject):", "shop.register(ItemVO)"),
+        ],
+    )
+    def test_module_level_call_in_a_raises_block_stays(
+        self, tmp_path, name, line, call
+    ):
+        root = _tree("raises_in_folder", tmp_path)
+
+        result = _upgrade(root)
+
+        assert result.exit_code == 0, result.stdout
+        text = (root / "shop" / f"{name}.py").read_text()
+        assert line in text
+        assert text.endswith(f"with pytest.raises(Exception):\n    {call}\n")
+
     def test_abstract_class_decorated_in_a_raises_block_is_rewritten(self, tmp_path):
         path = self._module(tmp_path, "abstract_decorator_in_raises")
         self._run_test(path)
