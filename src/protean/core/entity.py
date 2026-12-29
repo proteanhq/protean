@@ -493,7 +493,8 @@ class _WriteUndo:
     """What undoes one write to ``target`` or to an entity below it.
 
     Create it before the ``pre`` invariants run. It then also drops the events
-    raised during the write, because they can describe the undone changes.
+    raised during the write, because they can describe the undone changes. It keeps
+    them when the aggregate was saved during the write.
     """
 
     def __init__(self, target: Any) -> None:

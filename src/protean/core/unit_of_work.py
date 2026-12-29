@@ -106,7 +106,7 @@ class _StateUndo:
         self._loaded: list[tuple[str, Any, str, dict[int, Any]]] = []
 
     def record_flags(self, provider_name: str, entity: Any) -> None:
-        """Keep the flags of ``entity`` from before its first save.
+        """Keep the flags and the save count of ``entity`` from before its first save.
 
         The changed flag is kept true when ``entity`` was changed before any
         save, because the rollback undoes the write of that change. It is also
