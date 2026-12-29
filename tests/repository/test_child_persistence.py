@@ -280,23 +280,51 @@ class TestHasManyWriteCount:
 @pytest.mark.database
 @pytest.mark.usefixtures("db")
 class TestHasManyUniqueValue:
+    @pytest.mark.parametrize("add_again", [False, True])
     def test_an_edited_child_takes_the_unique_value_of_a_removed_child(
-        self, test_domain
+        self, test_domain, monkeypatch, add_again
     ):
         """The save deletes the removed child before it writes the edited one (#3062)."""
         room_repo = test_domain.repository_for(Room)
-        room = Room(seats=[Seat(label="x"), Seat(label="y")])
+        room = Room(seats=[Seat(label="a"), Seat(label="b")])
         room_repo.add(room)
 
         room = room_repo.get(room.id)
         seats = {seat.label: seat for seat in room.seats}
-        room.remove_seats(seats["x"])
-        seats["y"].label = "x"
-        room.add_seats(seats["y"])
+        room.remove_seats(seats["a"])
+        seats["b"].label = "a"
+        if add_again:
+            room.add_seats(seats["b"])
+        writes = _writes_of_save(monkeypatch, room_repo, room)
+
+        assert writes == {seats["b"].id: 1}
+        reloaded = room_repo.get(room.id)
+        assert [(s.id, s.label) for s in reloaded.seats] == [(seats["b"].id, "a")]
+
+    @pytest.mark.parametrize("added_again", [[], [0], [1], [0, 1], [1, 0]])
+    def test_an_edited_child_takes_the_unique_value_of_an_earlier_child(
+        self, test_domain, monkeypatch, added_again
+    ):
+        """The save writes edited children in field order, whichever are added again (#3062)."""
+        room_repo = test_domain.repository_for(Room)
+        room = Room(seats=[Seat(label="p"), Seat(label="q")])
         room_repo.add(room)
 
+        room = room_repo.get(room.id)
+        first, second = room.seats
+        freed = first.label
+        first.label = "z"
+        second.label = freed
+        for index in added_again:
+            room.add_seats([first, second][index])
+        writes = _writes_of_save(monkeypatch, room_repo, room)
+
+        assert writes == {first.id: 1, second.id: 1}
         reloaded = room_repo.get(room.id)
-        assert [(s.id, s.label) for s in reloaded.seats] == [(seats["y"].id, "x")]
+        assert {s.id: s.label for s in reloaded.seats} == {
+            first.id: "z",
+            second.id: freed,
+        }
 
 
 @pytest.mark.database

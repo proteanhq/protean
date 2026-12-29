@@ -588,7 +588,7 @@ def _sync_has_many(
     rows: _SavedRows,
     moved: set[tuple[type[Any], Any]],
 ) -> None:
-    """Write the direct updates, removals, updates and additions of one ``HasMany``.
+    """Write the removals, updates and additions of one ``HasMany``, in that order.
 
     An added child in ``moved`` already has a row, so the write updates it. A held
     child whose row an earlier save deleted is inserted.
@@ -600,15 +600,17 @@ def _sync_has_many(
         cache = HasManyChanges()
     cache.rekey()
 
-    for item in _changed_and_untracked(getattr(entity, field_name), cache):
-        repo._persist_child(child_cls, item)
-
+    # An edited child can take a unique value that a removed child still holds in
+    # storage, so the removals come first.
     for item in cache.removed.values():
         if not _stored_outside_field(entity, field, item):
             _remove_with_descendants(repo, child_cls, item, rows)
 
+    for item in _changed_and_not_added(getattr(entity, field_name), cache):
+        repo._persist_child(child_cls, item)
+
     for item in cache.updated.values():
-        # A stored child can be added back without an edit, and has nothing to write.
+        # A child the field holds is already written, and has no change left.
         if item.state_.is_changed and not item.state_.is_destroyed:
             repo._persist_child(child_cls, item)
 
@@ -645,20 +647,14 @@ def _write_added(
     repo._persist_child(child_cls, item)
 
 
-def _changed_and_untracked(children: list[Any], cache: HasManyChanges) -> Iterator[Any]:
-    """Yield each changed child whose ``child_key`` is not in ``cache.added`` or ``cache.updated``.
+def _changed_and_not_added(children: list[Any], cache: HasManyChanges) -> Iterator[Any]:
+    """Yield each changed child whose ``child_key`` is not in ``cache.added``.
 
     The keys of ``cache`` must be current.
     """
-    # The save writes a tracked child after the removals, because the child can take
-    # a unique value that a removed child still holds in storage.
+    # An added child can have no row to update.
     for item in children:
-        key = child_key(item)
-        if (
-            item.state_.is_changed
-            and key not in cache.added
-            and key not in cache.updated
-        ):
+        if item.state_.is_changed and child_key(item) not in cache.added:
             yield item
 
 
