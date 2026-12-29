@@ -1,10 +1,10 @@
 # --8<-- [start:full]
 # --8<-- [start:field_imports]
+import datetime
 from enum import Enum
 
 from protean import Aggregate, Domain, ValueObject
-from protean.fields import Boolean, Date, Float, Integer, List, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -26,8 +26,8 @@ class Genre(Enum):
 
 # --8<-- [start:money_vo]
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 
 
 # --8<-- [end:money_vo]
@@ -35,11 +35,11 @@ class Money(ValueObject):
 
 # --8<-- [start:address_vo]
 class Address(ValueObject):
-    street: String(max_length=200, required=True)
-    city: String(max_length=100, required=True)
-    state: String(max_length=50)
-    zip_code: String(max_length=20, required=True)
-    country: String(max_length=50, default="US")
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    zip_code: str = field(max_length=20)
+    country: str = field(max_length=50, default="US")
 
 
 # --8<-- [end:address_vo]
@@ -47,16 +47,16 @@ class Address(ValueObject):
 
 # --8<-- [start:aggregate]
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price = ValueObjectField(Money)
-    description: Text()
-    publication_date: Date()
-    page_count: Integer()
-    in_print: Boolean(default=True)
-    genre: String(max_length=20, choices=Genre)
-    tags: List(content_type=String)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: Money | None = None
+    description: str | None = None
+    publication_date: datetime.date | None = None
+    page_count: int | None = None
+    in_print: bool = True
+    genre: Genre | None = None
+    tags: list[str] = field(default_factory=list)
 
 
 # --8<-- [end:aggregate]

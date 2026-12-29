@@ -1,13 +1,12 @@
 # The page shows bare dict literals of resolved configs.
 # ruff: noqa: B018
 from protean import Aggregate, Domain, EventHandler
-from protean.fields import Float
 
 domain = Domain(name="Shop")
 
 
 class Order(Aggregate):
-    total: Float()
+    total: float | None = None
 
 
 # --8<-- [start:special_handler]

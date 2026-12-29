@@ -1,11 +1,11 @@
 from protean import Aggregate, Domain, Event, EventHandler
-from protean.fields import Auto
+from protean.fields import auto
 
 domain = Domain(name="EventHandlerReservesStock")
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
+    order_id: str = auto(identifier=True)
 
     def place(self, product_id: str, quantity: int) -> None:
         self.raise_(
@@ -19,19 +19,18 @@ class Order(Aggregate):
 
 # --8<-- [start:inventory]
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, Integer
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available: Integer(default=0)
-    reserved: Integer(default=0)
+    product_id: str = auto(identifier=True)
+    available: int = 0
+    reserved: int = 0
 
     def reserve(self, quantity: int) -> None:
         if quantity <= 0:

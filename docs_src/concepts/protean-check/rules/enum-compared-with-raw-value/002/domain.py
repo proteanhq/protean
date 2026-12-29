@@ -2,7 +2,7 @@
 from enum import Enum
 
 from protean import Aggregate, Domain
-from protean.fields import Identifier
+from protean.fields import auto
 
 domain = Domain(name="app")
 
@@ -13,7 +13,7 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
     status: OrderStatus = OrderStatus.DRAFT
 
     def is_shipped(self) -> bool:

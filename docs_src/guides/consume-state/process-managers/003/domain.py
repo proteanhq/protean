@@ -8,48 +8,47 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Float, Identifier, String
 
 domain = Domain(__file__, "ecommerce")
 
 
 class RequestPayment(Command, part_of="Payment"):
-    order_id: Identifier(required=True)
-    amount: Float(required=True)
+    order_id: str
+    amount: float
 
 
 class CancelOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    total: float
 
 
 class PaymentFailed(Event, part_of="Payment"):
-    payment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    reason: String(required=True)
+    payment_id: str
+    order_id: str
+    reason: str
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    customer_id: str
+    total: float
 
 
 class Payment(Aggregate):
-    order_id: Identifier(required=True)
-    amount: Float(required=True)
+    order_id: str
+    amount: float
 
 
 class OrderPaymentPM(
     ProcessManager,
     stream_categories=["ecommerce::order", "ecommerce::payment"],
 ):
-    order_id: Identifier()
-    status: String(default="new")
+    order_id: str | None = None
+    status: str = "new"
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:

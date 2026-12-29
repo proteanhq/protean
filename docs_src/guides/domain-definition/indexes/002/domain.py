@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Index
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain(name="Jobs")
 
@@ -11,8 +11,8 @@ class Job(
         Index("status", "priority", desc=("priority",)),
     ],
 ):
-    status = String(max_length=32)
-    priority = Integer(default=0)
+    status: str | None = field(max_length=32, default=None)
+    priority: int = 0
 
 
 # --8<-- [end:aggregate]

@@ -1,12 +1,14 @@
+from typing import Any
+
 from protean import Aggregate, DatabaseModel, Domain, Index
-from protean.fields import Dict
+from protean.fields import field
 
 domain = Domain(name="Documents")
 
 
 # --8<-- [start:aggregate]
 class Document(Aggregate):
-    data = Dict()
+    data: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class DocumentModel(

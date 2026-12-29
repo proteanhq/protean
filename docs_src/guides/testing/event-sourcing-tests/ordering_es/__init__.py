@@ -10,42 +10,41 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Ordering")
 
 
 class Pricing(ValueObject):
-    grand_total: Float(required=True)
+    grand_total: float
 
 
 class OrderCreated(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer: String(required=True)
-    amount: Float(required=True)
+    order_id: str
+    customer: str
+    amount: float
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class PaymentPending(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    payment_id: String(required=True)
+    order_id: str
+    payment_id: str
 
 
 class PaymentFailed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    payment_id: String(required=True)
+    order_id: str
+    payment_id: str
 
 
 class Order(Aggregate, event_sourced=True):
-    order_id: Identifier(identifier=True)
-    customer: String(max_length=100)
-    pricing = ValueObjectField(Pricing)
-    status: String(max_length=20)
+    order_id: str = auto(identifier=True)
+    customer: str | None = field(max_length=100, default=None)
+    pricing: Pricing | None = None
+    status: str | None = field(max_length=20, default=None)
 
     @classmethod
     def create(cls, order_id, customer, amount):
@@ -84,18 +83,18 @@ class Order(Aggregate, event_sourced=True):
 
 
 class CreateOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    customer: String(required=True)
-    amount: Float(required=True)
+    order_id: str = field(identifier=True)
+    customer: str
+    amount: float
 
 
 class ConfirmOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class InitiatePayment(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    payment_id: String(required=True)
+    order_id: str = field(identifier=True)
+    payment_id: str
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -128,8 +127,8 @@ from protean import ProcessManager
 
 
 class PaymentTracking(ProcessManager, stream_categories=["ordering::order"]):
-    order_id: Identifier()
-    status: String(default="new")
+    order_id: str | None = None
+    status: str = "new"
 
     @handle(OrderConfirmed, start=True, correlate="order_id")
     def on_order_confirmed(self, event: OrderConfirmed) -> None:
@@ -154,9 +153,9 @@ from protean.core.projector import on
 
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    customer: String()
-    status: String()
+    order_id: str = auto(identifier=True)
+    customer: str | None = None
+    status: str | None = None
 
 
 class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):

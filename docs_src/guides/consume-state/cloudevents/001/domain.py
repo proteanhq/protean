@@ -1,6 +1,5 @@
 # --8<-- [start:produce]
 from protean import Aggregate, Domain, Event
-from protean.fields import Float, Identifier
 from protean.utils.eventing import Message
 
 domain = Domain(name="MyApp")
@@ -8,14 +7,14 @@ domain.config["source_uri"] = "https://orders.example.com"
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    total: float
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    customer_id: str
+    total: float
 
     def place(self):
         self.raise_(

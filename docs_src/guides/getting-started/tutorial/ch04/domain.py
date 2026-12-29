@@ -3,15 +3,14 @@ from enum import Enum
 
 from protean import Aggregate, Domain, Entity, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, HasMany, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import HasMany, field
 
 domain = Domain()
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 
 
 class OrderStatus(Enum):
@@ -23,16 +22,14 @@ class OrderStatus(Enum):
 
 # --8<-- [start:aggregate]
 class Order(Aggregate):
-    customer_name: String(max_length=150, required=True)
-    status: String(
-        max_length=20, choices=OrderStatus, default=OrderStatus.PENDING.value
-    )
+    customer_name: str = field(max_length=150)
+    status: OrderStatus = OrderStatus.PENDING
     items = HasMany("OrderItem")
 
     # --8<-- [start:behaviour_methods]
     def add_item(self, book_title: str, quantity: int, unit_price: Money):
         """Add an item to this order."""
-        self.add_items(
+        self.items.append(
             OrderItem(
                 book_title=book_title,
                 quantity=quantity,
@@ -81,9 +78,9 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
-    unit_price = ValueObjectField(Money)
+    book_title: str = field(max_length=200)
+    quantity: int
+    unit_price: Money | None = None
 
 
 domain.init()

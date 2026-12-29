@@ -7,7 +7,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 # --8<-- [start:import]
 from protean.utils.processing import Priority, processing_priority
@@ -31,18 +31,18 @@ domain = Domain(
 
 
 class Customer(Aggregate):
-    customer_id: Identifier(identifier=True)
-    loyalty_tier: String(default="BRONZE")
+    customer_id: str = auto(identifier=True)
+    loyalty_tier: str = "BRONZE"
 
 
 class LoyaltyTierChanged(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    loyalty_tier: String(required=True)
+    customer_id: str
+    loyalty_tier: str
 
 
 class UpdateCustomer(Command, part_of=Customer):
-    customer_id: Identifier(identifier=True)
-    loyalty_tier: String(required=True)
+    customer_id: str = field(identifier=True)
+    loyalty_tier: str
 
 
 class CustomerCommandHandler(CommandHandler, part_of=Customer):
@@ -60,15 +60,15 @@ class CustomerCommandHandler(CommandHandler, part_of=Customer):
 
 
 class Product(Aggregate):
-    product_id: Identifier(identifier=True)
+    product_id: str = auto(identifier=True)
 
 
 class ProductReindexed(Event, part_of=Product):
-    product_id: Identifier(required=True)
+    product_id: str
 
 
 class ReindexProduct(Command, part_of=Product):
-    product_id: Identifier(identifier=True)
+    product_id: str = field(identifier=True)
 
 
 class ProductCommandHandler(CommandHandler, part_of=Product):

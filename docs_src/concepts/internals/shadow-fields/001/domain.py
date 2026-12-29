@@ -6,34 +6,33 @@ domain = Domain(name="ShadowFields")
 # isort: split
 
 # --8<-- [start:value_object]
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Address(ValueObject):
-    street: String(max_length=200)
-    city: String(max_length=100)
-    zip_code: String(max_length=10)
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
+    zip_code: str | None = field(max_length=10, default=None)
 
 
 class Customer(Aggregate):
-    name: String(max_length=100, required=True)
-    billing_address: ValueObjectField(Address)
+    name: str = field(max_length=100)
+    billing_address: Address | None = None
 
 
 # --8<-- [end:value_object]
 
 
 # --8<-- [start:reference]
-from protean.fields import Reference, String
+from protean.fields import Reference
 
 
 class Order(Aggregate):
-    placed_by: String(max_length=100)
+    placed_by: str | None = field(max_length=100, default=None)
 
 
 class LineItem(Entity, part_of="Order"):
-    description: String(max_length=200)
+    description: str | None = field(max_length=200, default=None)
     order = Reference("Order")
 
 

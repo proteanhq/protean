@@ -1,14 +1,12 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain
-from protean.fields import List, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Building(Aggregate):
-    permit: List(
-        content_type=String, description="Licences and Approvals", required=True
-    )
+    permit: list[str] = field(description="Licences and Approvals")
 
 
 # --8<-- [end:full]

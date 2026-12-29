@@ -1,3 +1,5 @@
+from typing import Any
+
 from protean import (
     Aggregate,
     Command,
@@ -9,7 +11,7 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Auto, HasMany, Identifier, Integer, List, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="SmallAggregatesTwoAggregateRule")
@@ -18,14 +20,14 @@ domain.config["event_processing"] = "sync"
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    items: List(required=True)  # Each item: product_id, quantity
+    order_id: str
+    items: list[Any]  # Each item: product_id, quantity
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    items = HasMany("OrderItem")
-    status: String(default="draft")
+    order_id: str = auto(identifier=True)
+    items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
 
     def place(self):
         if self.status != "draft":
@@ -44,15 +46,15 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
 
 
 # --8<-- [start:split]
 # Pattern: one aggregate per handler, an event and a command for the rest
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    items: List(required=True)
+    order_id: str = field(identifier=True)
+    items: list[Any]
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -65,10 +67,10 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available: Integer(default=0)
-    reserved: Integer(default=0)
-    applied_order_ids: List(content_type=String)
+    product_id: str = auto(identifier=True)
+    available: int = 0
+    reserved: int = 0
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id, quantity):
         self.available -= quantity
@@ -77,9 +79,9 @@ class Inventory(Aggregate):
 
 
 class ReserveStock(Command, part_of=Inventory):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 class OrderEventHandler(EventHandler, part_of=Order):

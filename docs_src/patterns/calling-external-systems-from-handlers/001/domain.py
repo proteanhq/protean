@@ -9,7 +9,7 @@ from protean import (
     EventHandler,
     handle,
 )
-from protean.fields import Auto, Identifier, Integer, List, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="ProfileSync")
@@ -25,21 +25,21 @@ FLAGS_FOR_TIER = {
 
 
 class SubscriberSyncRequested(Event, part_of="Subscriber"):
-    subscriber_id: Identifier(required=True)
+    subscriber_id: str
 
 
 class ProfileSnapshotStored(Event, part_of="ProfileSnapshot"):
-    snapshot_id: Identifier(required=True)
-    subscriber_id: Identifier(required=True)
+    snapshot_id: str
+    subscriber_id: str
 
 
 class ProfileSnapshot(Aggregate):
-    snapshot_id: Auto(identifier=True)
-    subscriber_id: Identifier(required=True)
-    email: String(required=True)
-    name: String(required=True)
-    tier: String(required=True)
-    seats: Integer(required=True)
+    snapshot_id: str = auto(identifier=True)
+    subscriber_id: str
+    email: str
+    name: str
+    tier: str
+    seats: int
 
     @classmethod
     def from_payload(cls, subscriber_id, payload):
@@ -60,13 +60,13 @@ class ProfileSnapshot(Aggregate):
 
 
 class Subscriber(Aggregate):
-    subscriber_id: Identifier(identifier=True)
-    email: String()
-    name: String()
-    tier: String(default="free")
-    seats: Integer(default=1)
-    flags: List(content_type=String)
-    applied_snapshot_ids: List(content_type=String)
+    subscriber_id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
+    tier: str = "free"
+    seats: int = 1
+    flags: list[str] = field(default_factory=list)
+    applied_snapshot_ids: list[str] = field(default_factory=list)
 
     def request_sync(self):
         self.raise_(SubscriberSyncRequested(subscriber_id=self.subscriber_id))
@@ -110,8 +110,8 @@ class ProfileFetch(EventHandler, part_of=Subscriber):
 
 # --8<-- [start:sync]
 class ApplyProfileSnapshot(Command, part_of=Subscriber):
-    subscriber_id: Identifier(identifier=True)
-    snapshot_id: Identifier(required=True)
+    subscriber_id: str = field(identifier=True)
+    snapshot_id: str
 
 
 class ProfileSnapshotHandler(EventHandler, part_of=ProfileSnapshot):

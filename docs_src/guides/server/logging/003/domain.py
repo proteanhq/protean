@@ -1,20 +1,19 @@
 # --8<-- [start:model]
 from protean import Aggregate, Command, CommandHandler, Domain
-from protean.fields import Float, Identifier, String
 
 domain = Domain(name="Orders")
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    customer_id: str
+    total: float
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
-    user_tier: String(default="standard")
-    coupon_code: String()
+    customer_id: str
+    total: float
+    user_tier: str = "standard"
+    coupon_code: str | None = None
 
 
 # --8<-- [end:model]

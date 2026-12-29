@@ -1,19 +1,18 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasOne, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class InventoryManager(Entity, part_of="Warehouse"):
-    name = String(max_length=100)
-    warehouse_ref = String()
+    name: str | None = field(max_length=100, default=None)
 
 
 class Warehouse(Aggregate):
-    name = String(max_length=100, required=True)
-    capacity = Integer(min_value=0)
-    manager = HasOne("InventoryManager", via="warehouse_ref")
+    name: str = field(max_length=100)
+    capacity: int | None = field(min_value=0, default=None)
+    manager: "InventoryManager | None" = field(via="warehouse_ref", default=None)
 
 
 # --8<-- [end:full]

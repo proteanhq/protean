@@ -7,45 +7,43 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Float, Identifier, String
 
 domain = Domain(name="ecommerce")
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    total: float
 
 
 class ReserveInventory(Command, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    customer_id: str
+    total: float
 
 
 # --8<-- [start:external_events]
-from protean.fields import Float, Identifier
 
 
 # Define external event classes in YOUR domain (no imports from other packages)
 class PaymentReceived(Event):
-    payment_id = Identifier(required=True)
-    order_id = Identifier(required=True)
-    amount = Float()
+    payment_id: str
+    order_id: str
+    amount: float | None = None
 
 
 class InventoryReserved(Event):
-    order_id = Identifier(required=True)
-    product_id = Identifier(required=True)
+    order_id: str
+    product_id: str
 
 
 class InventoryUnavailable(Event):
-    order_id = Identifier(required=True)
-    product_id = Identifier(required=True)
+    order_id: str
+    product_id: str
 
 
 # Register them with the type strings used by the publishing domains
@@ -66,8 +64,8 @@ class OrderFulfillmentPM(
         "inventory::inventory_item",  # External domain
     ],
 ):
-    order_id = Identifier()
-    status = String(default="new")
+    order_id: str | None = None
+    status: str = "new"
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:

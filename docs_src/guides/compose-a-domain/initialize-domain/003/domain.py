@@ -1,16 +1,16 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 # --8<-- [start:string-reference]
 class Account(Entity, part_of="User"):
-    email: String(max_length=254)
+    email: str | None = field(max_length=254, default=None)
 
 
 class User(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 # --8<-- [end:string-reference]

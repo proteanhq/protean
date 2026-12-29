@@ -1,5 +1,4 @@
 from protean import Aggregate, Command, Domain
-from protean.fields import Identifier
 
 domain = Domain(name="ecommerce")
 
@@ -30,7 +29,7 @@ class OrderItem(Aggregate): ...
 
 # --8<-- [start:command]
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
     # Routes to Order's command stream ("ecommerce::order:command")
 
 

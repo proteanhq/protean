@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 from enum import Enum
+from typing import Any
 
 from protean import (
     Aggregate,
@@ -11,17 +12,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import (
-    DateTime,
-    Dict,
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    List,
-    String,
-)
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import HasMany, field
 
 domain = Domain()
 
@@ -34,16 +25,16 @@ class OrderStatus(Enum):
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    items = List(content_type=Dict)
-    confirmed_at: DateTime(required=True)
+    order_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    confirmed_at: datetime
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
     items = HasMany("OrderItem")
-    status: String(choices=OrderStatus, default=OrderStatus.PENDING.value)
-    payment_id: Identifier()
+    status: OrderStatus = OrderStatus.PENDING
+    payment_id: str | None = None
 
     @invariant.post
     def order_should_contain_items(self):
@@ -72,26 +63,26 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer()
-    price: Float()
+    product_id: str
+    quantity: int | None = None
+    price: float | None = None
 
 
 class Warehouse(ValueObject, part_of="Inventory"):
-    location: String()
-    contact: String()
+    location: str | None = None
+    contact: str | None = None
 
 
 class StockReserved(Event, part_of="Inventory"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    reserved_at: DateTime(required=True)
+    product_id: str
+    quantity: int
+    reserved_at: datetime
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(required=True)
-    quantity: Integer()
-    warehouse = ValueObjectField(Warehouse)
+    product_id: str
+    quantity: int | None = None
+    warehouse: Warehouse | None = None
 
     def reserve_stock(self, quantity: int):
         self.quantity -= quantity

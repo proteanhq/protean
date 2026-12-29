@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from enum import Enum
 
 from protean import Aggregate, Command, CommandHandler, Domain, Event, handle
-from protean.fields import DateTime, Identifier, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 publishing = Domain(name="Publishing")
@@ -19,19 +19,19 @@ class ArticleStatus(Enum):
 
 
 class PublishArticle(Command, part_of="Article"):
-    article_id: Identifier(required=True)
-    published_at: DateTime(default=utc_now)
+    article_id: str
+    published_at: datetime = field(default_factory=utc_now)
 
 
 class ArticlePublished(Event, part_of="Article"):
-    article_id: Identifier(required=True)
-    published_at: DateTime()
+    article_id: str
+    published_at: datetime | None = None
 
 
 class Article(Aggregate):
-    article_id: Identifier(identifier=True)
-    status: String(choices=ArticleStatus, default=ArticleStatus.DRAFT.value)
-    published_at: DateTime(default=utc_now)
+    article_id: str = auto(identifier=True)
+    status: ArticleStatus = ArticleStatus.DRAFT
+    published_at: datetime = field(default_factory=utc_now)
 
     def publish(self, published_at: datetime) -> None:
         self.status = ArticleStatus.PUBLISHED.value

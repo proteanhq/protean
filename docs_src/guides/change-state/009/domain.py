@@ -1,15 +1,15 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain, Repository
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True, max_length=50)
-    email: String(required=True, max_length=254)
-    age: Integer(default=21)
-    country: String(max_length=2)
+    name: str = field(max_length=50)
+    email: str = field(max_length=254)
+    age: int = 21
+    country: str | None = field(max_length=2, default=None)
 
 
 class PersonRepository(Repository, part_of=Person):  # (1)!

@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -9,8 +9,8 @@ from protean import Index
 
 
 class Customer(Aggregate, indexes=[Index("country", "age", desc=("age",))]):
-    country = String(max_length=2)
-    age = Integer()
+    country: str | None = field(max_length=2, default=None)
+    age: int | None = None
 
 
 # --8<-- [end:index]

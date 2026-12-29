@@ -2,7 +2,7 @@
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain, Entity
-from protean.fields import DateTime, Float, HasMany, Integer, List, String
+from protean.fields import HasMany, field
 
 domain = Domain(name="Ordering")
 
@@ -12,16 +12,16 @@ def utc_now():
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=100, required=True)  # simple
-    placed_at: DateTime(default=utc_now)  # simple
-    tags: List(content_type=String)  # container
+    customer_name: str = field(max_length=100)  # simple
+    placed_at: datetime = field(default_factory=utc_now)  # simple
+    tags: list[str] = field(default_factory=list)  # container
     items = HasMany("LineItem")  # association
 
 
 class LineItem(Entity, part_of=Order):
-    product_name: String(max_length=100, required=True)
-    quantity: Integer(min_value=1, default=1)
-    price: Float(min_value=0)
+    product_name: str = field(max_length=100)
+    quantity: int = field(min_value=1, default=1)
+    price: float | None = field(min_value=0, default=None)
 
 
 # --8<-- [end:aggregate]

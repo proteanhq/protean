@@ -1,21 +1,20 @@
 from protean import Aggregate, Domain, ValueObject
-from protean.fields import Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain(name="Stores")
 
 
 # --8<-- [start:value_objects]
 class GeoLocation(ValueObject):
-    latitude: Float(required=True)
-    longitude: Float(required=True)
+    latitude: float
+    longitude: float
 
 
 class Address(ValueObject):
-    street: String(max_length=200)
-    city: String(max_length=100)
-    zip_code: String(max_length=10)
-    location = ValueObjectField(GeoLocation)
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
+    zip_code: str | None = field(max_length=10, default=None)
+    location: GeoLocation | None = None
 
 
 # --8<-- [end:value_objects]
@@ -23,8 +22,8 @@ class Address(ValueObject):
 
 # --8<-- [start:nested]
 class Store(Aggregate):
-    name: String(max_length=100)
-    address = ValueObjectField(Address)
+    name: str | None = field(max_length=100, default=None)
+    address: Address | None = None
 
 
 domain.init()

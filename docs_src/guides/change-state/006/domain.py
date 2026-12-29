@@ -2,7 +2,7 @@
 from datetime import UTC, datetime
 
 from protean import Aggregate, Command, Domain
-from protean.fields import DateTime, Identifier
+from protean.fields import field
 
 publishing = Domain(name="Publishing")
 
@@ -12,13 +12,13 @@ def utc_now():
 
 
 class PublishArticle(Command, part_of="Article"):
-    article_id: Identifier(required=True)
-    published_at: DateTime(default=utc_now)
+    article_id: str
+    published_at: datetime = field(default_factory=utc_now)
 
 
 class Article(Aggregate):
-    article_id: Identifier(required=True)
-    published_at: DateTime(default=utc_now)
+    article_id: str
+    published_at: datetime = field(default_factory=utc_now)
 
 
 # --8<-- [end:full]

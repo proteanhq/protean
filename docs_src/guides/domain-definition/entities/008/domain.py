@@ -1,18 +1,18 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasMany, Integer, String
+from protean.fields import HasMany, field
 
 domain = Domain()
 
 
 # --8<-- [start:automatic_reference]
 class Order(Aggregate):
-    number: String(max_length=20)
+    number: str | None = field(max_length=20, default=None)
     items = HasMany("OrderItem")
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer()
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
     # Automatically gets: order = Reference(Order)
     # Automatically gets: order_id, a shadow field holding the order's id
 

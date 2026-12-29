@@ -1,11 +1,12 @@
 # --8<-- [start:full]
 import os
+from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.dialects import mysql
 
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import Dict, String
+from protean.fields import field
 
 domain = Domain(name="Preferences")
 domain.config["databases"]["default"] = {
@@ -17,8 +18,8 @@ domain.config["databases"]["default"] = {
 
 
 class User(Aggregate):
-    name: String(max_length=100)
-    preferences: Dict()
+    name: str | None = field(max_length=100, default=None)
+    preferences: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class UserModel(DatabaseModel, part_of=User):

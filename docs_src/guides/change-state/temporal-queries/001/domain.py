@@ -2,26 +2,26 @@
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain, Event, UnitOfWork, apply
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto
 
 domain = Domain(name="Shop")
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer: String(required=True)
+    order_id: str
+    customer: str
 
 
 class ItemAdded(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    product: String(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product: str
+    quantity: int
 
 
 class Order(Aggregate, event_sourced=True):
-    order_id: Identifier(identifier=True)
-    customer: String(required=True)
-    item_count: Integer(default=0)
+    order_id: str = auto(identifier=True)
+    customer: str
+    item_count: int = 0
 
     @classmethod
     def place(cls, order_id: str, customer: str) -> "Order":

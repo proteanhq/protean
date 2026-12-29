@@ -4,7 +4,6 @@ import os
 from elasticsearch import dsl
 
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import String
 
 domain = Domain(name="Articles")
 domain.config["databases"]["default"] = {
@@ -16,9 +15,9 @@ domain.config["databases"]["default"] = {
 
 
 class Article(Aggregate):
-    title: String()
-    body: String()
-    category: String()
+    title: str | None = None
+    body: str | None = None
+    category: str | None = None
 
 
 class ArticleModel(DatabaseModel, part_of=Article, schema_name="articles"):

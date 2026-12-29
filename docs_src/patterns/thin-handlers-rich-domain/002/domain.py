@@ -10,23 +10,23 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, Identifier
+from protean.fields import auto
 
 domain = Domain(name="ThinHandlersTransfers")
 
 
 class MoneyDebited(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    transfer_id: Identifier(required=True)
-    target_account_id: Identifier(required=True)
+    account_id: str
+    amount: float
+    transfer_id: str
+    target_account_id: str
 
 
 class Account(Aggregate):
-    account_id: Auto(identifier=True)
-    balance: Float(default=0.0)
-    risk_score: Float(default=0.0)
-    credit_policy_id: Identifier(required=True)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
+    risk_score: float = 0.0
+    credit_policy_id: str
 
     def debit(self, amount: float, transfer_id: str, target_account_id: str) -> None:
         if amount <= 0:
@@ -47,16 +47,16 @@ class Account(Aggregate):
 
 
 class CreditPolicy(Aggregate):
-    policy_id: Auto(identifier=True)
-    max_transfer_amount: Float(required=True)
-    max_risk_score: Float(required=True)
+    policy_id: str = auto(identifier=True)
+    max_transfer_amount: float
+    max_risk_score: float
 
 
 class TransferMoney(Command, part_of=Account):
-    transfer_id: Identifier(required=True)
-    from_account_id: Identifier(required=True)
-    to_account_id: Identifier(required=True)
-    amount: Float(required=True)
+    transfer_id: str
+    from_account_id: str
+    to_account_id: str
+    amount: float
 
 
 class TransferService(DomainService, part_of=[Account, CreditPolicy]):

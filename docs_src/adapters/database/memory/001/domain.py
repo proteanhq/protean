@@ -1,14 +1,14 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain(name="MemoryRaw")
 
 
 class User(Aggregate):
-    name: String(max_length=50, required=True)
-    age: Integer(required=True)
-    status: String(max_length=10, default="active")
+    name: str = field(max_length=50)
+    age: int
+    status: str = field(max_length=10, default="active")
 
 
 domain.init()

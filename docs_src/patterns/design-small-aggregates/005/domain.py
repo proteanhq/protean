@@ -1,38 +1,37 @@
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import Auto, Float, HasMany, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 domain = Domain(name="SmallAggregatesValueObjects")
 
 
 # --8<-- [start:value_objects]
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, required=True)
+    amount: float
+    currency: str = field(max_length=3)
 
 
 class ShippingAddress(ValueObject):
-    street: String(required=True)
-    city: String(required=True)
-    state: String(required=True)
-    postal_code: String(required=True)
-    country: String(required=True)
+    street: str
+    city: str
+    state: str
+    postal_code: str
+    country: str
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    total = ValueObjectField(Money)
-    shipping_address = ValueObjectField(ShippingAddress)  # Snapshot at order time
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
+    total: Money | None = None
+    shipping_address: ShippingAddress | None = None  # Snapshot at order time
 
 
 # --8<-- [end:value_objects]
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
 
 
 domain.init()

@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Event
-from protean.fields import Auto, Float, Identifier
+from protean.fields import auto
 from protean.utils.globals import g
 
 domain = Domain(name="Billing")
@@ -44,8 +44,8 @@ def enrich_with_tracing(event, aggregate):
 
 
 class Invoice(Aggregate):
-    invoice_id: Auto(identifier=True)
-    amount: Float(required=True)
+    invoice_id: str = auto(identifier=True)
+    amount: float
 
     def generate(self):
         self.raise_(InvoiceGenerated(invoice_id=self.invoice_id, amount=self.amount))
@@ -55,12 +55,12 @@ class Invoice(Aggregate):
 
 
 class InvoiceGenerated(Event, part_of=Invoice):
-    invoice_id: Identifier(required=True)
-    amount: Float(required=True)
+    invoice_id: str
+    amount: float
 
 
 class InvoiceReminderSent(Event, part_of=Invoice):
-    invoice_id: Identifier(required=True)
+    invoice_id: str
 
 
 domain.init()

@@ -2,7 +2,7 @@
 from enum import Enum
 
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -13,9 +13,9 @@ class BuildingStatus(Enum):
 
 
 class Building(Aggregate):
-    name: String(max_length=50)
-    floors: Integer()
-    status: String(choices=BuildingStatus)
+    name: str | None = field(max_length=50, default=None)
+    floors: int | None = None
+    status: BuildingStatus | None = None
 
 
 # --8<-- [end:full]

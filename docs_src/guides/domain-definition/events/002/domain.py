@@ -3,16 +3,16 @@ import json
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain, Event
-from protean.fields import DateTime, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(name="Authentication")
 
 
 class User(Aggregate):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
-    status: String(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
+    status: str = field(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
 
     def login(self):
         self.raise_(UserLoggedIn(user_id=self.id))
@@ -23,14 +23,14 @@ class User(Aggregate):
 
 
 class UserLoggedIn(Event, part_of="User"):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class UserActivated(Event, part_of="User"):
     __version__ = 2
 
-    user_id: Identifier(required=True)
-    activated_at: DateTime(default=lambda: datetime.now(UTC))
+    user_id: str
+    activated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 domain.init()

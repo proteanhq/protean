@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
@@ -20,9 +20,9 @@ class Order(
         ),
     ],
 ):
-    email = String(max_length=255, required=True)
-    status = String(max_length=32, default="pending")
-    priority = Integer(default=0)
+    email: str = field(max_length=255)
+    status: str = field(max_length=32, default="pending")
+    priority: int = 0
 
 
 # --8<-- [end:aggregate]

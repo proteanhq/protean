@@ -1,5 +1,5 @@
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
-from protean.fields import Auto, Identifier, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 # --8<-- [start:subscriber]
@@ -27,14 +27,14 @@ fulfillment.config["message_processing"] = "sync"
 
 
 class Shipment(Aggregate):
-    shipment_id: Auto(identifier=True)
-    order_id: Identifier(required=True)
-    tracking_number: String(max_length=50)
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    tracking_number: str | None = field(max_length=50, default=None)
 
 
 class CreateShipment(Command, part_of=Shipment):
-    order_id: Identifier(required=True)
-    tracking_number: String(max_length=50)
+    order_id: str
+    tracking_number: str | None = field(max_length=50, default=None)
 
 
 class ShipmentCommandHandler(CommandHandler, part_of=Shipment):

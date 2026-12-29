@@ -7,7 +7,7 @@ from protean import (
     EventHandler,
     handle,
 )
-from protean.fields import Auto, Float, Identifier
+from protean.fields import auto
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Orders")
@@ -16,20 +16,20 @@ domain.config["event_processing"] = "sync"
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    total: Float(required=True)
+    order_id: str = auto(identifier=True)
+    total: float
 
     def place(self):
         self.raise_(OrderPlaced(order_id=self.order_id, total=self.total))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    total: float
 
 
 class PlaceOrder(Command, part_of=Order):
-    total: Float(required=True)
+    total: float
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

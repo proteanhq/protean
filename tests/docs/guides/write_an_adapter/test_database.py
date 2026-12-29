@@ -33,7 +33,7 @@ from protean import Aggregate, Entity
 from protean.adapters.database.memory import MemoryDatabase
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
-from protean.fields import HasMany, String
+from protean.fields import HasMany, field
 from protean.infra.registry import databases
 from protean.port.dao import REQUIRED_LOOKUPS
 from protean.port.database import (
@@ -162,25 +162,25 @@ def _section(heading: str) -> str:
 
 
 class Customer(Aggregate):
-    name = String(max_length=50, required=True)
+    name: str = field(max_length=50)
 
 
 class Order(Aggregate):
-    number = String(max_length=50)
+    number: str | None = field(max_length=50, default=None)
     items = HasMany("OrderItem")
 
 
 class OrderItem(Entity, part_of=Order):
-    sku = String(max_length=50)
+    sku: str | None = field(max_length=50, default=None)
 
 
 class Shipment(Aggregate, database="secondary"):
-    carrier = String(max_length=50)
+    carrier: str | None = field(max_length=50, default=None)
     parcels = HasMany("Parcel")
 
 
 class Parcel(Entity, part_of=Shipment):
-    label = String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture(autouse=True, scope="module")

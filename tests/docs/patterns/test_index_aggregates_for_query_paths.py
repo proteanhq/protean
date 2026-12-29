@@ -95,7 +95,7 @@ class TestIndexValidation:
         domain = Domain(name="NoIndexes")
 
         class Plain(Aggregate):
-            name = String()
+            name: str | None = None
 
         domain.register(Plain)
 
@@ -120,7 +120,7 @@ class TestIndexValidation:
 
         class Ticket(Aggregate, indexes=[Index("status", desc=("created_at",))]):
             status = String()
-            created_at = String()
+            created_at: str | None = None
 
         domain.register(Ticket)
 

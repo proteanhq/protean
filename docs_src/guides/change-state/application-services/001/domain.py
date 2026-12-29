@@ -5,15 +5,15 @@ from protean import Aggregate, ApplicationService, use_case
 # isort: split
 
 from protean import Domain, current_domain
-from protean.fields import Identifier, List, String
+from protean.fields import Identifier, field
 
 domain = Domain(name="Ordering")
 
 
 # --8<-- [start:service]
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items: List(content_type=String)
+    customer_id: str
+    items: list[str] = field(default_factory=list)
 
     @classmethod
     def create(cls, customer_id: str, items: list) -> "Order":

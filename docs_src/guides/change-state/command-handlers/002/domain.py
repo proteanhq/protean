@@ -1,7 +1,6 @@
 from types import SimpleNamespace
 
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Float, Identifier, String
 
 domain = Domain(name="Payments")
 
@@ -23,13 +22,13 @@ stripe = SimpleNamespace(PaymentIntent=_PaymentIntents())
 
 
 class Account(Aggregate):
-    email: String(required=True)
+    email: str
 
 
 # --8<-- [start:handler]
 class ChargeCard(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    amount: float
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

@@ -3,7 +3,7 @@ import pytest
 from protean import Aggregate, DatabaseModel, Index
 from protean.core.index import RawIndex
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import String
+from protean.fields import String, field
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
@@ -59,7 +59,7 @@ def test_an_index_on_an_undeclared_field_fails_init():
     example = load_example("reference/domain-elements/indexes/001/domain.py")
 
     class Shipment(Aggregate, indexes=[Index("region")]):
-        status: String(max_length=20)
+        status: str | None = field(max_length=20, default=None)
 
     example.domain.register(Shipment)
 

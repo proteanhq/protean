@@ -1,39 +1,42 @@
+import datetime
+from typing import Any
+
 from protean import Aggregate, Domain, Event
-from protean.fields import Auto, DateTime, Float, Identifier, List, String
+from protean.fields import auto
 
 domain = Domain(name="SubsetConsumption")
 
 
 # --8<-- [start:subset]
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class Shipment(Aggregate):
-    shipment_id: Auto(identifier=True)
+    shipment_id: str = auto(identifier=True)
 
 
 # Order domain publishes this
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_email: String(required=True)
-    items: List(required=True)
-    subtotal: Float(required=True)
-    tax: Float(required=True)
-    total: Float(required=True)
-    currency: String(required=True)
-    discount_code: String()
-    placed_at: DateTime(required=True)
-    ip_address: String()
-    user_agent: String()
+    order_id: str
+    customer_id: str
+    customer_email: str
+    items: list[Any]
+    subtotal: float
+    tax: float
+    total: float
+    currency: str
+    discount_code: str | None = None
+    placed_at: datetime.datetime
+    ip_address: str | None = None
+    user_agent: str | None = None
 
 
 # Fulfillment domain only needs this
 class ExternalOrderPlaced(Event, part_of=Shipment):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
 
 
 # --8<-- [end:subset]

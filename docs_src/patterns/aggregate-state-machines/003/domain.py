@@ -1,3 +1,4 @@
+import datetime
 from enum import Enum
 
 from protean import Aggregate, Domain
@@ -20,15 +21,15 @@ from typing import ClassVar
 
 from protean import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, DateTime, Identifier, String
+from protean.fields import auto
 
 
 class Order(Aggregate):
-    order_id = Auto(identifier=True)
-    customer_id = Identifier(required=True)
-    status = String(choices=OrderStatus, default=OrderStatus.DRAFT.value)
-    tracking_number = String()
-    shipped_at = DateTime()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    status: OrderStatus = OrderStatus.DRAFT
+    tracking_number: str | None = None
+    shipped_at: datetime.datetime | None = None
 
     TERMINAL_STATES: ClassVar[set[str]] = {
         OrderStatus.DELIVERED.value,

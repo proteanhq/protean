@@ -1,5 +1,5 @@
 from protean import Aggregate, Command, CommandHandler, Domain, Event, handle
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils.globals import g
 
 domain = Domain()
@@ -22,20 +22,20 @@ def get_request_id():
 
 
 class UserRegistered(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    email: String(required=True)
+    user_id: str
+    email: str
 
 
 class User(Aggregate):
-    email: String(required=True)
+    email: str
 
     def register(self):
         self.raise_(UserRegistered(user_id=self.id, email=self.email))
 
 
 class RegisterUser(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String(required=True)
+    user_id: str = field(identifier=True)
+    email: str
 
 
 class UserCommandHandler(CommandHandler, part_of=User):

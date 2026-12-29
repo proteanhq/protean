@@ -7,7 +7,6 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, String
 from protean.utils.eventing import Message
 
 domain = Domain(name="Fulfilment")
@@ -16,15 +15,15 @@ domain.config["command_processing"] = "sync"
 
 # --8<-- [start:subscriber]
 class ImportedOrder(Aggregate):
-    external_id: Identifier(required=True)
-    source: String(required=True)
-    subject: String()
+    external_id: str
+    source: str
+    subject: str | None = None
 
 
 class ImportOrder(Command, part_of=ImportedOrder):
-    external_id: Identifier(required=True)
-    source: String(required=True)
-    subject: String()
+    external_id: str
+    source: str
+    subject: str | None = None
 
 
 class ExternalOrderSubscriber(Subscriber, stream="external-orders"):

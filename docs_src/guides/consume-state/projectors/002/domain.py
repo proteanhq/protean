@@ -1,58 +1,58 @@
 # --8<-- [start:elements]
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Float, Identifier, Integer, String
+from protean.fields import String, auto
 
 domain = Domain(name="Shop")
 
 
 class Customer(Aggregate):
-    name: String(required=True)
+    name: str
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    customer_id: str
+    total: float
 
 
 class Payment(Aggregate):
-    customer_id: Identifier(required=True)
-    amount: Float(required=True)
+    customer_id: str
+    amount: float
 
 
 class Inventory(Aggregate):
-    sku: String(required=True)
+    sku: str
 
 
 class CustomerRegistered(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    name: String(required=True)
+    customer_id: str
+    name: str
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    total: float
 
 
 class PaymentProcessed(Event, part_of=Payment):
-    payment_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    amount: Float(required=True)
+    payment_id: str
+    customer_id: str
+    amount: float
 
 
 class CustomerOrderSummary(Projection):
-    customer_id: Identifier(identifier=True)
-    name: String()
-    order_count: Integer(default=0)
-    order_total: Float(default=0.0)
-    amount_paid: Float(default=0.0)
+    customer_id: str = auto(identifier=True)
+    name: str | None = None
+    order_count: int = 0
+    order_total: float = 0.0
+    amount_paid: float = 0.0
 
 
 class SystemMetrics(Projection):
     name: String(identifier=True)
-    customers: Integer(default=0)
-    orders: Integer(default=0)
+    customers: int = 0
+    orders: int = 0
 
 
 # --8<-- [end:elements]

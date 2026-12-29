@@ -1,28 +1,28 @@
 # --8<-- [start:bank_account]
 from protean import Aggregate, Command, CommandHandler, Domain, Event, apply, handle
-from protean.fields import Float, Identifier
+from protean.fields import auto
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Banking")
 
 
 class AccountOpened(Event, part_of="BankAccount"):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class MoneyDeposited(Event, part_of="BankAccount"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    amount: float
 
 
 class DepositMoney(Command, part_of="BankAccount"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    amount: float
 
 
 class BankAccount(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
-    balance: Float(default=0.0)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
 
     @classmethod
     def open(cls, account_id: str) -> "BankAccount":

@@ -9,7 +9,7 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Boolean, Float, Identifier
+from protean.fields import auto
 
 domain = Domain(name="OneAggregatePerTransactionEligibility")
 domain.config["event_processing"] = "sync"
@@ -17,11 +17,11 @@ domain.config["command_processing"] = "sync"
 
 
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    balance: Float(default=0.0)
-    overdraft_limit: Float(default=0.0)
-    is_frozen: Boolean(default=False)
-    credit_policy_id: Identifier(required=True)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
+    overdraft_limit: float = 0.0
+    is_frozen: bool = False
+    credit_policy_id: str
 
     def debit(self, amount, transfer_id, target_account_id):
         self.balance -= amount
@@ -36,23 +36,23 @@ class Account(Aggregate):
 
 
 class MoneyDebited(Event, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    transfer_id: Identifier(required=True)
-    target_account_id: Identifier(required=True)
+    account_id: str
+    amount: float
+    transfer_id: str
+    target_account_id: str
 
 
 class TransferMoney(Command, part_of=Account):
-    transfer_id: Identifier(required=True)
-    from_account_id: Identifier(required=True)
-    to_account_id: Identifier(required=True)
-    amount: Float(required=True)
+    transfer_id: str
+    from_account_id: str
+    to_account_id: str
+    amount: float
 
 
 # --8<-- [start:domain_service]
 class CreditPolicy(Aggregate):
-    policy_id: Identifier(identifier=True)
-    max_transfer_amount: Float(required=True)
+    policy_id: str = auto(identifier=True)
+    max_transfer_amount: float
 
 
 class TransferEligibilityService(DomainService, part_of=[Account, CreditPolicy]):

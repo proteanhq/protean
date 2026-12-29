@@ -1,23 +1,22 @@
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
-from protean.fields import Identifier, String
 
 domain = Domain(name="Payments")
 
 
 class Order(Aggregate):
-    status: String(default="PENDING")
+    status: str = "PENDING"
 
 
 class ConfirmPayment(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ReserveInventory(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class NotifyWarehouse(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

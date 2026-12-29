@@ -1,18 +1,17 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasMany, String
+from protean.fields import field
 
 domain = Domain(name="Catalog")
 
 
 # --8<-- [start:via]
 class Product(Aggregate):
-    name: String(max_length=100)
-    reviews = HasMany("Review", via="product_sku")
+    name: str | None = field(max_length=100, default=None)
+    reviews: list["Review"] = field(via="product_sku", default_factory=list)
 
 
 class Review(Entity, part_of=Product):
-    content: String(max_length=1000)
-    product_sku: String()  # Custom foreign key field
+    content: str | None = field(max_length=1000, default=None)
 
 
 # --8<-- [end:via]

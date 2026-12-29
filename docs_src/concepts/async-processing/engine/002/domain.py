@@ -1,23 +1,23 @@
 from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle
-from protean.fields import Boolean, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(name="Identity")
 
 
 # --8<-- [start:user]
 class User(Aggregate):
-    user_id: Identifier(identifier=True)
-    email: String(required=True)
-    active: Boolean(default=True)
+    user_id: str = auto(identifier=True)
+    email: str
+    active: bool = True
 
 
 class RegisterUser(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String(required=True)
+    user_id: str = field(identifier=True)
+    email: str
 
 
 class DeactivateUser(Command, part_of=User):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 # --8<-- [end:user]

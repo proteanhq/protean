@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain
-from protean.fields import Float, String, Text
+from protean.fields import field
 
 domain = Domain()
 
@@ -16,11 +16,11 @@ class Book(
     ],
 ):
     # --8<-- [end:indexes]
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price: Float(default=0.0)
-    description: Text()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: float = 0.0
+    description: str | None = None
 
 
 domain.init()

@@ -1,16 +1,15 @@
 from protean import Domain, Event
 
 # --8<-- [start:external_event]
-from protean.fields import Float, Identifier
 
 fulfillment_domain = Domain(name="Fulfillment")
 
 
 # Fulfillment domain's own class, not imported from Billing
 class PaymentReceived(Event):
-    payment_id = Identifier(required=True)
-    order_id = Identifier(required=True)
-    amount = Float()
+    payment_id: str
+    order_id: str
+    amount: float | None = None
 
 
 # Register with the type string the Billing domain publishes

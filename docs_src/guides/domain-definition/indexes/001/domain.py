@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Customers")
 
@@ -15,8 +15,8 @@ class Customer(
         Index("status"),
     ],
 ):
-    email = String(max_length=255, required=True)
-    status = String(max_length=32, default="active")
+    email: str = field(max_length=255)
+    status: str = field(max_length=32, default="active")
 
 
 # --8<-- [end:aggregate]

@@ -1,14 +1,13 @@
 from protean import Aggregate, Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 domain = Domain(name="EmailValueObject")
 
 
 # --8<-- [start:email]
 class Email(ValueObject):
-    address: String(required=True, max_length=254)
+    address: str = field(max_length=254)
 
     @invariant.post
     def must_be_valid_format(self):
@@ -21,8 +20,8 @@ class Email(ValueObject):
 
 
 class User(Aggregate):
-    user_id: Auto(identifier=True)
-    email = ValueObjectField(Email, required=True)
+    user_id: str = auto(identifier=True)
+    email: Email
 
 
 # --8<-- [end:email]

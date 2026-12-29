@@ -19,7 +19,7 @@ from protean.exceptions import (
     TransactionError,
     ValidationError,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils.mixins import UnitOfWork
 from tests.docs.support import DOCS_SRC, REPO_ROOT, load_example
 
@@ -158,17 +158,17 @@ class TestDefiningAProjector:
         domain = Domain(name="Bare")
 
         class Thing(Aggregate):
-            name: String()
+            name: str | None = None
 
         domain.register(Thing)
 
         class ThingMade(Event, part_of=Thing):
-            thing_id: Identifier()
+            thing_id: str | None = None
 
         domain.register(ThingMade)
 
         class ThingView(Projection):
-            thing_id: Identifier(identifier=True)
+            thing_id: str = auto(identifier=True)
 
         domain.register(ThingView)
 

@@ -1,13 +1,13 @@
 from protean import Aggregate, Domain, Index
-from protean.fields import String, Text
+from protean.fields import field
 
 domain = Domain(name="app")
 
 
 # --8<-- [start:compliant]
 class Article(Aggregate, indexes=[Index("slug")]):
-    slug = String(max_length=120)  # bounded; indexed -> no finding
-    body = Text()  # unbounded but not indexed -> no finding
+    slug: str | None = field(max_length=120, default=None)  # bounded; indexed -> no finding
+    body: str | None = None  # unbounded but not indexed -> no finding
 
 
 # --8<-- [end:compliant]

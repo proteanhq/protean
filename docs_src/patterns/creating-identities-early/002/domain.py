@@ -1,13 +1,12 @@
 from protean import Aggregate, Domain
-from protean.fields import Float, Identifier
 
 domain = Domain(name="CreatingIdentitiesEarlyCarts")
 
 
 # --8<-- [start:default-id]
 class Cart(Aggregate):
-    customer_id: Identifier()
-    total: Float()
+    customer_id: str | None = None
+    total: float | None = None
 
 
 # --8<-- [end:default-id]

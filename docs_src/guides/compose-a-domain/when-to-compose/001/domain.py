@@ -2,7 +2,7 @@
 from fastapi import FastAPI
 
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 from protean.integrations.fastapi import (
     DomainContextMiddleware,
     register_exception_handlers,
@@ -12,7 +12,7 @@ domain = Domain(name="Tasks")
 
 
 class Task(Aggregate):
-    title: String(max_length=200, required=True)
+    title: str = field(max_length=200)
 
 
 # Initialize the domain at module load time

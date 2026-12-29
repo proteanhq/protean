@@ -2,7 +2,7 @@
 import uuid
 
 from protean import Aggregate, Domain
-from protean.fields import Auto, String
+from protean.fields import Auto, field
 
 domain = Domain(name="Billing")
 
@@ -18,7 +18,7 @@ class Invoice(Aggregate):
         identity_function=invoice_number,
         identity_type="string",
     )
-    customer_name: String(max_length=100, required=True)
+    customer_name: str = field(max_length=100)
 
 
 # --8<-- [end:aggregate]

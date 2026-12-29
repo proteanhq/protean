@@ -2,21 +2,21 @@
 import json
 
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasOne, String
+from protean.fields import HasOne, field
 
 domain = Domain(name="Authentication")
 
 
 class User(Aggregate, fact_events=True):
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=["ACTIVE", "ARCHIVED"])
+    name: str = field(max_length=50)
+    email: str
+    status: str | None = field(choices=["ACTIVE", "ARCHIVED"], default=None)
 
     account = HasOne("Account")
 
 
 class Account(Entity, part_of=User):
-    password_hash: String(max_length=512)
+    password_hash: str | None = field(max_length=512, default=None)
 
 
 domain.init()

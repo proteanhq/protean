@@ -1,13 +1,13 @@
 # --8<-- [start:to-ir]
 from protean import Aggregate, Command, CommandHandler, Domain, Event, handle
-from protean.fields import Float, Identifier, String
+from protean.fields import field
 
 domain = Domain(name="Ecommerce")
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=100, required=True)
-    total: Float(min_value=0.0)
+    customer_name: str = field(max_length=100)
+    total: float | None = field(min_value=0.0, default=None)
 
     def place_order(self):
         self.raise_(
@@ -20,14 +20,14 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_name: str
+    total: float
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_name: String(required=True)
-    total: Float()
+    customer_name: str
+    total: float | None = None
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

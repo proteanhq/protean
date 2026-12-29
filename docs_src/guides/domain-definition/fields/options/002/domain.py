@@ -7,7 +7,7 @@ domain = Domain()
 
 class Person(Aggregate):
     email: String(identifier=True)
-    name: String(required=True)
+    name: str
 
 
 # --8<-- [end:full]

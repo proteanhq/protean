@@ -1,23 +1,23 @@
 # --8<-- [start:elements]
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto
 
 domain = Domain(name="Catalog")
 
 
 class Product(Aggregate):
-    name: String(required=True)
+    name: str
 
 
 class ReviewApproved(Event, part_of=Product):
-    review_id: Identifier(required=True)
-    product_id: Identifier(required=True)
+    review_id: str
+    product_id: str
 
 
 class ProductStats(Projection):
-    product_id: Identifier(identifier=True)
-    total_reviews: Integer(default=0)
+    product_id: str = auto(identifier=True)
+    total_reviews: int = 0
 
 
 # --8<-- [end:elements]

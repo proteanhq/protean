@@ -45,19 +45,13 @@ def parse_color(value: object) -> Color:
 
 
 # --8<-- [start:field]
-from pydantic import PlainSerializer, PlainValidator
 
-from protean.fields import Custom, String
+from protean.fields import field
 
 
 class Palette(Aggregate, fact_events=True):
-    name: String(required=True)
-    brand: Custom(
-        Color,
-        validators=[PlainValidator(parse_color)],
-        serializers=[PlainSerializer(lambda color: color.hex, return_type=str)],
-        required=True,
-    )
+    name: str
+    brand: Color = field(converter=parse_color, serializer=lambda color: color.hex)
 
 
 # --8<-- [end:field]

@@ -1,17 +1,17 @@
 from protean import Aggregate, Domain
-from protean.fields import Auto, Float, String
+from protean.fields import auto, field
 
 domain = Domain(name="PrimitiveProduct")
 
 
 # --8<-- [start:product]
 class Product(Aggregate):
-    product_id: Auto(identifier=True)
-    name: String(required=True)
-    price_amount: Float(required=True)
-    price_currency: String(max_length=3, required=True)
-    cost_amount: Float(required=True)
-    cost_currency: String(max_length=3, required=True)
+    product_id: str = auto(identifier=True)
+    name: str
+    price_amount: float
+    price_currency: str = field(max_length=3)
+    cost_amount: float
+    cost_currency: str = field(max_length=3)
 
 
 # --8<-- [end:product]

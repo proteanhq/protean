@@ -1,5 +1,7 @@
+from typing import Any
+
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
-from protean.fields import Auto, Identifier, List
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 # --8<-- [start:subscriber]
@@ -29,16 +31,16 @@ domain.config["message_processing"] = "sync"
 
 
 class Shipment(Aggregate):
-    shipment_id: Auto(identifier=True)
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List()
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    customer_id: str
+    items: list[Any] = field(default_factory=list)
 
 
 class CreateShipment(Command, part_of=Shipment):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List()
+    order_id: str
+    customer_id: str
+    items: list[Any] = field(default_factory=list)
 
 
 class ShipmentCommandHandler(CommandHandler, part_of=Shipment):

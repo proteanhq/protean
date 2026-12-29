@@ -8,6 +8,8 @@ The domain the monitoring commands inspect. Run the script, then:
     protean observatory --domain=fidelis
 """
 
+import datetime
+
 from protean import (
     Aggregate,
     Command,
@@ -23,7 +25,7 @@ from protean import (
 )
 from protean.core.projector import on
 from protean.exceptions import ValidationError
-from protean.fields import DateTime, Float, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 # --8<-- [start:domain_setup]
@@ -31,29 +33,29 @@ domain = Domain(name="fidelis")
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_id: str
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class DepositMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class WithdrawalMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class Account(Aggregate, event_sourced=True):
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    status: String(max_length=20, default="ACTIVE")
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
 
     @invariant.post
     def balance_must_not_be_negative(self):
@@ -115,21 +117,21 @@ class Account(Aggregate, event_sourced=True):
 
 
 class OpenAccount(Command, part_of=Account):
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class MakeDeposit(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class MakeWithdrawal(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):
@@ -169,12 +171,12 @@ class ComplianceAlertHandler(EventHandler, part_of=Account):
 
 
 class AccountSummary(Projection):
-    account_id: Identifier(identifier=True, required=True)
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    transaction_count: Integer(default=0)
-    last_transaction_at: DateTime()
+    account_id: str = auto(identifier=True)
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    transaction_count: int = 0
+    last_transaction_at: datetime.datetime | None = None
 
 
 class AccountSummaryProjector(

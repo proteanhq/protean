@@ -2,7 +2,7 @@
 import logging
 
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
-from protean.fields import Identifier, List, String, Text
+from protean.fields import field
 from protean.utils.globals import current_domain, g
 from protean.utils.query import Q
 
@@ -13,17 +13,17 @@ domain = Domain(name="Shipping", config={"command_processing": "sync"})
 
 
 class Shipment(Aggregate):
-    order_id: Identifier(required=True)
-    items: List(content_type=String)
+    order_id: str
+    items: list[str] = field(default_factory=list)
 
 
 class ProcessedMessage(Aggregate):
-    message_id: Text(required=True)
+    message_id: str
 
 
 class CreateShipment(Command, part_of=Shipment):
-    order_id: Identifier(required=True)
-    items: List(content_type=String)
+    order_id: str
+    items: list[str] = field(default_factory=list)
 
 
 class ShipmentCommandHandler(CommandHandler, part_of=Shipment):

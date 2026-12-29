@@ -1,14 +1,14 @@
 from datetime import datetime
 
 from protean import Aggregate, Domain
-from protean.fields import String, timestamp
+from protean.fields import field, timestamp
 
 domain = Domain(name="Ordering")
 
 
 # --8<-- [start:timestamp]
 class Order(Aggregate):
-    customer: String(max_length=50)
+    customer: str | None = field(max_length=50, default=None)
     placed_at: datetime = timestamp(on="create")
     updated_at: datetime = timestamp(on="save")
 

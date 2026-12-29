@@ -12,47 +12,47 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Auto, DateTime, Float, HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="ThinHandlersRefunds")
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1)
-    unit_price: Float()
+    product_id: str
+    quantity: int | None = field(min_value=1, default=None)
+    unit_price: float | None = None
 
 
 class RequestRefund(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    amount: Float()
-    reason: String()
+    order_id: str
+    amount: float | None = None
+    reason: str | None = None
 
 
 class RefundRequested(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    amount: Float()
-    reason: String()
+    order_id: str
+    customer_id: str
+    amount: float | None = None
+    reason: str | None = None
 
 
 class ShipmentInterceptRequested(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    tracking_number: String()
+    order_id: str
+    tracking_number: str | None = None
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float(default=0.0)
-    partial_refund_amount: Float(default=0.0)
-    refund_amount: Float()
-    refund_reason: String()
-    refund_requested_at: DateTime()
-    delivered_at: DateTime()
-    tracking_number: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: float = 0.0
+    partial_refund_amount: float = 0.0
+    refund_amount: float | None = None
+    refund_reason: str | None = None
+    refund_requested_at: datetime | None = None
+    delivered_at: datetime | None = None
+    tracking_number: str | None = None
 
     REFUND_WINDOW_DAYS = 30
 

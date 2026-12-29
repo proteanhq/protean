@@ -9,7 +9,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, Integer, List, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -17,23 +17,23 @@ domain.config["command_processing"] = "sync"
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    total_amount: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
+    total_amount: int
 
 
 class ReduceStock(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 
 class Order(Aggregate):
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    total_amount: Integer(required=True)
-    status: String(choices=["PENDING", "SHIPPED", "DELIVERED"], default="PENDING")
+    book_id: str
+    quantity: int
+    total_amount: int
+    status: str = field(choices=["PENDING", "SHIPPED", "DELIVERED"], default="PENDING")
 
     def ship_order(self):
         self.status = "SHIPPED"
@@ -49,9 +49,9 @@ class Order(Aggregate):
 
 
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    in_stock: Integer(required=True)
-    applied_order_ids: List(content_type=String)
+    book_id: str
+    in_stock: int
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reduce_stock(self, order_id: str, quantity: int) -> None:
         self.in_stock -= quantity

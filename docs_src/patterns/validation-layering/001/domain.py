@@ -1,15 +1,15 @@
 # --8<-- [start:user]
 from protean import Aggregate, Domain, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, String
+from protean.fields import auto, field
 
 domain = Domain(name="ValidationLayeringProblem")
 
 
 class User(Aggregate):
-    user_id: Auto(identifier=True)
-    email: String(required=True, max_length=254)
-    role: String(required=True, choices=["admin", "member", "guest"])
+    user_id: str = auto(identifier=True)
+    email: str = field(max_length=254)
+    role: str = field(choices=["admin", "member", "guest"])
 
     @invariant.post
     def email_must_be_valid(self):

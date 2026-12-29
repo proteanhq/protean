@@ -1,6 +1,6 @@
 # --8<-- [start:reporting]
 from protean import Aggregate, Domain, Repository
-from protean.fields import Boolean, String
+from protean.fields import field
 
 domain = Domain(
     config={
@@ -13,8 +13,8 @@ domain = Domain(
 
 
 class Person(Aggregate, database="reporting"):
-    name: String(required=True, max_length=50)
-    active: Boolean(default=True)
+    name: str = field(max_length=50)
+    active: bool = True
 
 
 class PersonReportingRepository(Repository, part_of=Person, database_type="memory"):

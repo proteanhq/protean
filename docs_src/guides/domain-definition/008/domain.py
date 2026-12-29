@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 from protean import Aggregate, Entity
 from protean.domain import Domain
-from protean.fields import DateTime, HasMany, HasOne, Integer, Reference, String
+from protean.fields import HasMany, HasOne, Reference, field
 
 publishing = Domain()
 
@@ -13,23 +13,23 @@ def utc_now():
 
 
 class Post(Aggregate):
-    title: String(max_length=50)
-    created_at: DateTime(default=utc_now)
+    title: str | None = field(max_length=50, default=None)
+    created_at: datetime = field(default_factory=utc_now)
 
     stats = HasOne("Statistic")
     comments = HasMany("Comment")
 
 
 class Statistic(Entity, part_of=Post):
-    likes: Integer()
-    dislikes: Integer()
+    likes: int | None = None
+    dislikes: int | None = None
     post = Reference(Post)
 
 
 class Comment(Entity, part_of=Post):
-    content: String(max_length=500)
+    content: str | None = field(max_length=500, default=None)
     post = Reference(Post)
-    added_at: DateTime()
+    added_at: datetime | None = None
 
 
 # --8<-- [end:full]

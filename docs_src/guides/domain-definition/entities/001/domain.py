@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasMany, Integer, String
+from protean.fields import HasMany, field
 
 domain = Domain()
 
@@ -9,13 +9,13 @@ from protean import Index
 
 
 class Order(Aggregate):
-    number: String(max_length=20)
+    number: str | None = field(max_length=20, default=None)
     line_items = HasMany("LineItem")
 
 
 class LineItem(Entity, part_of=Order, indexes=[Index("sku", unique=True)]):
-    sku = String(max_length=64)
-    quantity = Integer()
+    sku: str | None = field(max_length=64, default=None)
+    quantity: int | None = None
 
 
 # --8<-- [end:indexes]

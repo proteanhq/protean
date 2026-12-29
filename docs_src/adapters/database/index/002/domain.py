@@ -1,6 +1,6 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Tables")
 domain.config["databases"]["default"] = {
@@ -10,7 +10,7 @@ domain.config["databases"]["default"] = {
 
 
 class Customer(Aggregate):
-    name: String(max_length=50, required=True)
+    name: str = field(max_length=50)
 
 
 domain.init()

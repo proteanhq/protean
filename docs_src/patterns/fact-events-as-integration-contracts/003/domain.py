@@ -1,7 +1,7 @@
 # --8<-- [start:subscriber]
 from protean import Aggregate, Domain, Subscriber
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Auto, Identifier, String
+from protean.fields import auto
 
 fulfillment = Domain(name="Fulfillment")
 
@@ -9,15 +9,15 @@ fulfillment = Domain(name="Fulfillment")
 class ShippingProfile(Aggregate):
     """Fulfillment domain's local model of a customer."""
 
-    profile_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    full_name: String()
-    email: String()
-    phone: String()
-    street: String()
-    city: String()
-    zip_code: String()
-    tier: String(default="STANDARD")
+    profile_id: str = auto(identifier=True)
+    customer_id: str
+    full_name: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    street: str | None = None
+    city: str | None = None
+    zip_code: str | None = None
+    tier: str = "STANDARD"
 
 
 class CustomerFactEventSubscriber(Subscriber, stream="customer_fact_events"):

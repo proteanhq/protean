@@ -2,7 +2,7 @@
 import os
 
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import String, field
 
 domain = Domain(name="Accounts")
 domain.config["databases"]["default"] = {
@@ -17,8 +17,8 @@ domain.config["databases"]["default"] = {
 
 # --8<-- [start:key_columns]
 class User(Aggregate):
-    email: String(max_length=255, unique=True)  # length is required here
-    bio: String(max_length=None)  # fine, not a key column
+    email: str | None = field(max_length=255, unique=True, default=None)  # length is required here
+    bio: str | None = field(max_length=None, default=None)  # fine, not a key column
 
 
 class Coupon(Aggregate):

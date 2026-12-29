@@ -8,14 +8,14 @@ identity_domain = Domain(name="Identity")
 
 # --8<-- [start:correlation]
 from protean import Aggregate
-from protean.fields import Auto, String
+from protean.fields import auto
 
 
 # Identity context: the authority for customer data
 class Customer(Aggregate):
-    customer_id = Auto(identifier=True)
-    name = String(required=True)
-    email = String(required=True)
+    customer_id: str = auto(identifier=True)
+    name: str
+    email: str
 
 
 # --8<-- [end:correlation]

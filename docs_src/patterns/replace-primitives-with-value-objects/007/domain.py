@@ -1,18 +1,17 @@
 from protean import Aggregate, Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 domain = Domain(name="AddressValueObject")
 
 
 # --8<-- [start:address]
 class Address(ValueObject):
-    street: String(required=True)
-    city: String(required=True)
-    state: String(required=True)
-    postal_code: String(required=True)
-    country: String(max_length=2, required=True)
+    street: str
+    city: str
+    state: str
+    postal_code: str
+    country: str = field(max_length=2)
 
     @invariant.post
     def country_must_be_iso_code(self):
@@ -21,10 +20,10 @@ class Address(ValueObject):
 
 
 class Customer(Aggregate):
-    customer_id: Auto(identifier=True)
-    name: String(required=True)
-    shipping_address = ValueObjectField(Address)
-    billing_address = ValueObjectField(Address)
+    customer_id: str = auto(identifier=True)
+    name: str
+    shipping_address: Address | None = None
+    billing_address: Address | None = None
 
 
 # --8<-- [end:address]

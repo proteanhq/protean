@@ -1,26 +1,26 @@
 # --8<-- [start:elements]
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Accounts")
 
 
 class User(Aggregate):
-    email: String(required=True)
-    name: String(required=True)
+    email: str
+    name: str
 
 
 class UserRegistered(Event, part_of=User):
-    user_id: Identifier(required=True)
-    email: String(required=True)
-    name: String(required=True)
+    user_id: str
+    email: str
+    name: str
 
 
 class UserProfile(Projection):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 # --8<-- [end:elements]

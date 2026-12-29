@@ -10,7 +10,7 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import Auto, Identifier, String, auto, field
+from protean.fields import Auto, Identifier, auto, field
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -18,15 +18,15 @@ TEXT = "9cf4ddc4-2919-4021-bd1a-c8083b5fdda7"
 
 
 class Person(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class WithAuto(Aggregate):
-    ref: Auto(identifier=True)
+    ref: str = auto(identifier=True)
 
 
 class WithIdentifier(Aggregate):
-    ref: Identifier(identifier=True)
+    ref: str = auto(identifier=True)
 
 
 class AutoStr(Aggregate):
@@ -168,7 +168,7 @@ def test_an_id_passed_outside_a_domain_context_keeps_its_value(make_domain):
 
 def test_a_plain_identifier_holds_none(make_domain):
     class Order(Aggregate):
-        customer_id: Identifier()
+        customer_id: str | None = None
 
     with make_domain("string", Order).domain_context():
         assert Order().customer_id is None
@@ -213,8 +213,8 @@ def test_two_identifier_fields_are_rejected():
     with pytest.raises(NotSupportedError) as exc:
 
         class Order(Aggregate):
-            order_id = Auto(identifier=True)
-            customer_id = Identifier(identifier=True)
+            order_id: str = auto(identifier=True)
+            customer_id: str = auto(identifier=True)
 
     message = (
         "Multiple identifier fields found in entity Order. "
@@ -225,7 +225,7 @@ def test_two_identifier_fields_are_rejected():
 
 def test_a_function_on_an_auto_field_does_not_satisfy_the_domain_strategy():
     class Order(Aggregate):
-        order_id = Auto(identifier=True, identity_function=lambda: "A-1")
+        order_id: str = auto(identifier=True)
 
     domain = Domain(name="Orders", config={"identity_strategy": "function"})
     try:

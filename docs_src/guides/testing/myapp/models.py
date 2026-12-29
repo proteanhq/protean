@@ -10,22 +10,21 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, Integer, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Identifier, List, auto, field
 from protean.utils.globals import current_domain
 
 
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, default="USD")
+    amount: float
+    currency: str = field(max_length=3, default="USD")
 
 
 domain.register(Money)
 
 
 class OrderItemVO(ValueObject):
-    book_id: Identifier(required=True)
-    quantity: Integer(min_value=1, required=True)
+    book_id: str
+    quantity: int = field(min_value=1)
 
 
 domain.register(OrderItemVO)
@@ -33,9 +32,9 @@ domain.register(OrderItemVO)
 
 # --8<-- [start:user]
 class User(Aggregate):
-    name: String(max_length=100, required=True)
-    email: String(max_length=254)
-    status: String(max_length=20, default="INACTIVE")
+    name: str = field(max_length=100)
+    email: str | None = field(max_length=254, default=None)
+    status: str = field(max_length=20, default="INACTIVE")
 
     def activate(self):
         if not self.email:
@@ -50,9 +49,9 @@ domain.register(User)
 
 
 class UserRegistered(Event, part_of=User):
-    user_id: Identifier(required=True)
-    email: String(required=True)
-    name: String(required=True)
+    user_id: str
+    email: str
+    name: str
 
 
 domain.register(UserRegistered)
@@ -67,8 +66,8 @@ domain.register(UserRepository)
 
 
 class Notification(Aggregate):
-    recipient: String(max_length=254, required=True)
-    kind: String(max_length=50, required=True)
+    recipient: str = field(max_length=254)
+    kind: str = field(max_length=50)
 
 
 domain.register(Notification)
@@ -86,18 +85,18 @@ domain.register(WelcomeNotifier)
 
 
 class BookAdded(Event, part_of="Book"):
-    book_id: Identifier(required=True)
-    title: String(required=True)
-    price: Float(required=True)
+    book_id: str
+    title: str
+    price: float
 
 
 domain.register(BookAdded)
 
 
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price = ValueObjectField(Money)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price: Money | None = None
 
     @classmethod
     def add(cls, title, author, price):
@@ -110,9 +109,9 @@ domain.register(Book)
 
 
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    title: String(max_length=200)
-    quantity: Integer(min_value=0, default=0)
+    book_id: str
+    title: str | None = field(max_length=200, default=None)
+    quantity: int = field(min_value=0, default=0)
 
     def remove(self, quantity):
         self.quantity -= quantity
@@ -130,7 +129,7 @@ domain.register(InventoryRepository)
 
 
 class Customer(Aggregate):
-    name: String(max_length=100, required=True)
+    name: str = field(max_length=100)
     order_history = List(content_type=Identifier)
 
     def record_order(self, order_id):
@@ -141,19 +140,19 @@ domain.register(Customer)
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items = List(content_type=ValueObjectField(OrderItemVO))
+    order_id: str
+    customer_id: str
+    items: list[OrderItemVO] = field(default_factory=list)
 
 
 domain.register(OrderPlaced)
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items = List(content_type=ValueObjectField(OrderItemVO))
-    total: Float()
-    status: String(max_length=20, default="PENDING")
+    customer_id: str
+    items: list[OrderItemVO] = field(default_factory=list)
+    total: float | None = None
+    status: str = field(max_length=20, default="PENDING")
 
     @classmethod
     def place(cls, customer_id, items, total=None):
@@ -199,10 +198,10 @@ domain.register(OrderHistoryRecorder)
 
 
 class BookCatalog(Projection):
-    book_id: Identifier(identifier=True)
-    title: String(max_length=200, required=True)
-    price: Float()
-    copies_sold: Integer(default=0)
+    book_id: str = auto(identifier=True)
+    title: str = field(max_length=200)
+    price: float | None = None
+    copies_sold: int = 0
 
 
 domain.register(BookCatalog)

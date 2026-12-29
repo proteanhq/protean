@@ -11,7 +11,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Float, HasMany, Identifier, String
+from protean.fields import HasMany, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="fidelis")
@@ -19,43 +19,43 @@ domain = Domain(name="fidelis")
 
 # --8<-- [start:entity]
 class AuthorizedSignatory(Entity, part_of="Account"):
-    name: String(max_length=100, required=True)
-    role: String(max_length=50, default="OPERATOR")
-    email: String(max_length=255, required=True)
+    name: str = field(max_length=100)
+    role: str = field(max_length=50, default="OPERATOR")
+    email: str = field(max_length=255)
 
 
 # --8<-- [end:entity]
 # --8<-- [start:events]
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_id: str
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class DepositMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class WithdrawalMade(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 # --8<-- [start:signatory_events]
 class SignatoryAdded(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    signatory_name: String(required=True)
-    signatory_role: String(required=True)
-    signatory_email: String(required=True)
+    account_id: str
+    signatory_name: str
+    signatory_role: str
+    signatory_email: str
 
 
 class SignatoryRemoved(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    signatory_email: String(required=True)
+    account_id: str
+    signatory_email: str
 
 
 # --8<-- [end:signatory_events]
@@ -64,10 +64,10 @@ class SignatoryRemoved(Event, part_of="Account"):
 # --8<-- [end:events]
 # --8<-- [start:aggregate]
 class Account(Aggregate, event_sourced=True):
-    account_number: String(max_length=20, required=True)
-    holder_name: String(max_length=100, required=True)
-    balance: Float(default=0.0)
-    status: String(max_length=20, default="ACTIVE")
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
     # --8<-- [start:signatories_field]
     signatories: HasMany(AuthorizedSignatory)
 
@@ -158,7 +158,7 @@ class Account(Aggregate, event_sourced=True):
     # --8<-- [start:on_signatory_added]
     @apply
     def on_signatory_added(self, event: SignatoryAdded):
-        self.add_signatories(
+        self.signatories.append(
             AuthorizedSignatory(
                 name=event.signatory_name,
                 role=event.signatory_role,
@@ -174,39 +174,39 @@ class Account(Aggregate, event_sourced=True):
             (s for s in self.signatories if s.email == event.signatory_email), None
         )
         if signatory:
-            self.remove_signatories(signatory)
+            self.signatories.remove(signatory)
 
 
 # --8<-- [end:aggregate]
 # --8<-- [start:commands]
 class OpenAccount(Command, part_of=Account):
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    opening_deposit: Float(required=True)
+    account_number: str
+    holder_name: str
+    opening_deposit: float
 
 
 class MakeDeposit(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class MakeWithdrawal(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    reference: String()
+    account_id: str
+    amount: float
+    reference: str | None = None
 
 
 class AddSignatory(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    name: String(required=True)
-    email: String(required=True)
-    role: String(default="OPERATOR")
+    account_id: str
+    name: str
+    email: str
+    role: str = "OPERATOR"
 
 
 class RemoveSignatory(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    email: String(required=True)
+    account_id: str
+    email: str
 
 
 # --8<-- [end:commands]

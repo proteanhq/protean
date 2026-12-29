@@ -1,18 +1,18 @@
 # --8<-- [start:domain]
 from protean import Aggregate, Domain, Entity, Repository
-from protean.fields import Float, HasMany, Integer, String
+from protean.fields import HasMany, field
 
 domain = Domain(name="Shop")
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: String(max_length=50, required=True)
-    quantity: Integer(min_value=1, required=True)
+    product_id: str = field(max_length=50)
+    quantity: int = field(min_value=1)
 
 
 class Ticket(Aggregate):
-    title: String(max_length=100, required=True)
-    status: String(max_length=20, default="PENDING")
+    title: str = field(max_length=100)
+    status: str = field(max_length=20, default="PENDING")
 
 
 class TicketRepository(Repository, part_of=Ticket):
@@ -25,9 +25,9 @@ class TicketRepository(Repository, part_of=Ticket):
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=100, required=True)
-    status: String(max_length=20, default="PENDING")
-    total_amount: Float(default=0.0)
+    customer_name: str = field(max_length=100)
+    status: str = field(max_length=20, default="PENDING")
+    total_amount: float = 0.0
     items = HasMany(OrderItem)
 
 

@@ -1,6 +1,5 @@
 from protean import Aggregate, Domain, Subscriber, ValueObject, current_domain
-from protean.fields import DateTime, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain(name="FactoryMethodsPayments")
 
@@ -9,16 +8,16 @@ domain.config["message_processing"] = "sync"
 
 
 class Money(ValueObject):
-    cents: Integer(required=True)
-    currency: String(max_length=3, required=True)
+    cents: int
+    currency: str = field(max_length=3)
 
 
 class Payment(Aggregate):
-    external_id: String(required=True)
-    amount = ValueObjectField(Money)
-    status: String(default="pending")
-    customer_email: String()
-    paid_at: DateTime()
+    external_id: str
+    amount: Money | None = None
+    status: str = "pending"
+    customer_email: str | None = None
+    paid_at: datetime | None = None
 
 
 # --8<-- [start:factory]

@@ -7,15 +7,15 @@ from protean import (
     current_domain,
     use_case,
 )
-from protean.fields import Identifier, String
+from protean.fields import Identifier, field
 
 auth = Domain(name="Auth")
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
-    status: String(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
+    email: str | None = None
+    name: str | None = None
+    status: str = field(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
 
     @classmethod
     def register(cls, email: str, name: str):
@@ -29,9 +29,9 @@ class User(Aggregate):
 
 
 class Registered(Event, part_of=User):
-    user_id: Identifier()
-    email: String()
-    name: String()
+    user_id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class UserApplicationServices(ApplicationService, part_of=User):

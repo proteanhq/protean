@@ -5,7 +5,6 @@ import sqlalchemy as sa
 
 from protean import Aggregate, DatabaseModel, Domain
 from protean.adapters.database.sqlalchemy import SqlalchemyModel
-from protean.fields import Integer, String
 
 domain = Domain()
 domain.config["databases"]["default"] = {
@@ -17,8 +16,8 @@ domain.config["databases"]["default"] = {
 
 
 class Provider(Aggregate):
-    name: String()
-    age: Integer()
+    name: str | None = None
+    age: int | None = None
 
 
 class ProviderCustomModel(DatabaseModel, part_of=Provider):

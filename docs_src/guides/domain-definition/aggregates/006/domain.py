@@ -1,14 +1,13 @@
 from protean import Aggregate, Domain
-from protean.fields import Float
 
 domain = Domain(name="Billing")
 
 
 # --8<-- [start:aggregate]
 class Invoice(Aggregate):
-    subtotal: Float(required=True)
-    tax_rate: Float(default=0.1)
-    total: Float()
+    subtotal: float
+    tax_rate: float = 0.1
+    total: float | None = None
 
     @classmethod
     def issue(

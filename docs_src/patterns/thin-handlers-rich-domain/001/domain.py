@@ -11,29 +11,29 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Date, Float, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="ThinHandlersAccounts")
 
 
 class MoneyWithdrawn(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    new_balance: Float(required=True)
+    account_id: str
+    amount: float
+    new_balance: float
 
 
 class WithdrawMoney(Command, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    amount: float
 
 
 class Account(Aggregate):
-    account_id: Auto(identifier=True)
-    balance: Float(default=0.0)
-    overdraft_limit: Float(default=0.0)
-    status: String(default="active")
-    daily_withdrawal_total: Float(default=0.0)
-    last_withdrawal_date: Date()
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
+    overdraft_limit: float = 0.0
+    status: str = "active"
+    daily_withdrawal_total: float = 0.0
+    last_withdrawal_date: date | None = None
 
     DAILY_WITHDRAWAL_LIMIT = 5000.0
 

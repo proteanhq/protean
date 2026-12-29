@@ -1,13 +1,13 @@
 import pytest
 
-from protean import Domain
+from protean import Aggregate, Domain, Event, ValueObject
 from protean.exceptions import (
     ConfigurationError,
     ObjectNotFoundError,
     TransactionError,
     ValidationError,
 )
-from protean.fields import String
+from protean.fields import field
 from protean.utils.globals import current_uow
 from tests.docs.support import load_example
 
@@ -78,25 +78,28 @@ def test_is_event_sourced_raises_after_its_removal_in_0_19():
 
     with pytest.raises(ConfigurationError, match="`is_event_sourced` is now"):
 
-        @domain.aggregate(is_event_sourced=True)
-        class Account: ...
+        class Account(Aggregate, event_sourced=True): ...
+
+        domain.register(Account)
 
 
 def test_passing_is_fact_event_raises_configuration_error():
     domain = Domain(name="Ordering")
 
-    @domain.aggregate
-    class Order:
-        customer = String()
+    class Order(Aggregate):
+        customer: str | None = None
+
+    domain.register(Order)
 
     with pytest.raises(
         ConfigurationError,
         match="`is_fact_event` are set by the framework and cannot be provided",
     ):
 
-        @domain.event(part_of=Order, is_fact_event=True)
-        class OrderPlaced:
-            customer = String()
+        class OrderPlaced(Event, part_of=Order, is_fact_event=True):
+            customer: str | None = None
+
+        domain.register(OrderPlaced)
 
 
 def test_the_event_handler_calls_the_application_notification_service():
@@ -113,9 +116,10 @@ def test_the_event_handler_calls_the_application_notification_service():
 def test_a_sanitizing_string_checks_the_length_after_escaping():
     domain = Domain(name="Notes")
 
-    @domain.value_object
-    class Note:
-        body = String(max_length=10, sanitize=True)
+    class Note(ValueObject):
+        body: str | None = field(max_length=10, sanitize=True, default=None)
+
+    domain.register(Note)
 
     with pytest.raises(ValidationError) as exc_info:
         Note(body="a & b & c")

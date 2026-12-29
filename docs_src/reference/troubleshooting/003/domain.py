@@ -7,7 +7,6 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, String
 
 domain = Domain(name="Sales")
 domain.config["command_processing"] = "sync"
@@ -15,8 +14,8 @@ domain.config["event_processing"] = "sync"
 
 
 class Order(Aggregate):
-    customer_id: String(required=True)
-    status: String(default="new")
+    customer_id: str
+    status: str = "new"
 
     def place(self):
         self.status = "placed"
@@ -24,11 +23,11 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id: String(required=True)
+    customer_id: str
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

@@ -1,11 +1,11 @@
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import String
+from protean.fields import String, field
 
 domain = Domain(name="ShadowFieldsRenamed")
 
 
 class Order(Aggregate):
-    placed_by: String(max_length=100)
+    placed_by: str | None = field(max_length=100, default=None)
 
 
 # isort: split
@@ -15,7 +15,7 @@ from protean.fields import Reference, String
 
 
 class LineItem(Entity, part_of="Order"):
-    description: String(max_length=200)
+    description: str | None = field(max_length=200, default=None)
     order = Reference("Order", referenced_as="order_number")
 
 
@@ -23,7 +23,6 @@ class LineItem(Entity, part_of="Order"):
 
 # --8<-- [start:value_object_referenced_as]
 from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
 
 
 class SupplierAddress(ValueObject):
@@ -32,8 +31,8 @@ class SupplierAddress(ValueObject):
 
 
 class Supplier(Aggregate):
-    name: String(max_length=100, required=True)
-    billing_address: ValueObjectField(SupplierAddress)
+    name: str = field(max_length=100)
+    billing_address: SupplierAddress | None = None
 
 
 # --8<-- [end:value_object_referenced_as]

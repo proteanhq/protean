@@ -2,7 +2,7 @@
 import os
 
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain(name="Accounts")
 domain.config["databases"]["default"] = {
@@ -14,8 +14,8 @@ domain.config["databases"]["default"] = {
 
 
 class User(Aggregate):
-    name: String(max_length=50)
-    age: Integer()
+    name: str | None = field(max_length=50, default=None)
+    age: int | None = None
 
 
 class UserModel(DatabaseModel, part_of=User, schema_name="users"):

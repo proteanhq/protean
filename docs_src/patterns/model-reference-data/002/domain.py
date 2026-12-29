@@ -1,15 +1,14 @@
 # --8<-- [start:value_object]
 from protean import Aggregate, Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto
 
 domain = Domain(name="ReferenceDataEnumeration")
 
 
 class OrderStatus(ValueObject):
-    code: String(required=True)
-    label: String(required=True)
+    code: str
+    label: str
 
     @invariant.post
     def code_must_be_known(self):
@@ -36,8 +35,8 @@ _ORDER_STATUSES = {
 
 # --8<-- [start:aggregate]
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    status = ValueObjectField(OrderStatus)
+    order_id: str = auto(identifier=True)
+    status: OrderStatus | None = None
 
 
 def valid_order() -> Order:

@@ -1,54 +1,53 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain, Event, ProcessManager, handle
-from protean.fields import Float, Identifier, String
 
 domain = Domain(__file__, "ecommerce")
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    total: float
 
 
 class PaymentConfirmed(Event, part_of="Payment"):
-    payment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    amount: Float(required=True)
+    payment_id: str
+    order_id: str
+    amount: float
 
 
 class PaymentFailed(Event, part_of="Payment"):
-    payment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    reason: String(required=True)
+    payment_id: str
+    order_id: str
+    reason: str
 
 
 class ShipmentDelivered(Event, part_of="Shipping"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
-    status: String(default="new")
+    customer_id: str
+    total: float
+    status: str = "new"
 
 
 class Payment(Aggregate):
-    order_id: Identifier(required=True)
-    amount: Float(required=True)
+    order_id: str
+    amount: float
 
 
 class Shipping(Aggregate):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderFulfillmentPM(
     ProcessManager,
     stream_categories=["ecommerce::order", "ecommerce::payment", "ecommerce::shipping"],
 ):
-    order_id: Identifier()
-    payment_id: Identifier()
-    status: String(default="new")
+    order_id: str | None = None
+    payment_id: str | None = None
+    status: str = "new"
 
     @handle(OrderPlaced, start=True, correlate="order_id")  # (1) (2)
     def on_order_placed(self, event: OrderPlaced) -> None:

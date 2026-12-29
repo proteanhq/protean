@@ -1,24 +1,23 @@
 # --8<-- [start:update_shipping_address]
 from protean import Aggregate, Domain, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Auto, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto
 
 domain = Domain(name="EncapsulateStateChangesAddresses")
 
 
 class ShippingAddress(ValueObject):
-    street: String(required=True)
-    city: String(required=True)
-    state: String(required=True)
-    postal_code: String(required=True)
-    country: String(required=True)
+    street: str
+    city: str
+    state: str
+    postal_code: str
+    country: str
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    status: String(default="draft")
-    shipping_address = ValueObjectField(ShippingAddress)
+    order_id: str = auto(identifier=True)
+    status: str = "draft"
+    shipping_address: ShippingAddress | None = None
 
     def update_shipping_address(self, new_address: ShippingAddress) -> None:
         if self.status != "draft":

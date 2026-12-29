@@ -1,3 +1,5 @@
+from typing import Any
+
 from protean import (
     Aggregate,
     Command,
@@ -10,8 +12,7 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, HasMany, Identifier, Integer, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="SmallAggregatesEvents")
@@ -20,24 +21,24 @@ domain.config["command_processing"] = "sync"
 
 
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, required=True)
+    amount: float
+    currency: str = field(max_length=3)
 
 
 # --8<-- [start:events]
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total_amount: Float(required=True)
-    items: List(required=True)  # Each item: product_id, quantity
+    order_id: str
+    customer_id: str
+    total_amount: float
+    items: list[Any]  # Each item: product_id, quantity
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    status: String(default="draft")
-    total = ValueObjectField(Money)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: Money | None = None
 
     def place(self):
         if self.status != "draft":
@@ -59,9 +60,9 @@ class Order(Aggregate):
 
 # A separate aggregate, changed only by its own command handler
 class CustomerLoyalty(Aggregate):
-    customer_id: Identifier(identifier=True)
-    points: Integer(default=0)
-    applied_order_ids: List(content_type=String)
+    customer_id: str = auto(identifier=True)
+    points: int = 0
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def add_points(self, order_id, points):
         self.points += points
@@ -69,9 +70,9 @@ class CustomerLoyalty(Aggregate):
 
 
 class AwardPoints(Command, part_of=CustomerLoyalty):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    points: Integer(required=True)
+    order_id: str
+    customer_id: str
+    points: int
 
 
 class OrderEventHandler(EventHandler, part_of=Order):
@@ -101,8 +102,8 @@ class LoyaltyCommandHandler(CommandHandler, part_of=CustomerLoyalty):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
 
 
 domain.init()

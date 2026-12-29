@@ -1,11 +1,11 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields import Decimal, HasMany, Integer, String
+from protean.fields import HasMany, field
 
 domain = Domain()
 
 
 class Order(Aggregate):
-    number: String(max_length=20)
+    number: str | None = field(max_length=20, default=None)
     items = HasMany("OrderItem")
 
 
@@ -14,10 +14,10 @@ import decimal
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer(default=1)
-    unit_price: Decimal(precision=19, scale=4)
-    line_total: Decimal(precision=19, scale=4)
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int = 1
+    unit_price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
+    line_total: decimal.Decimal | None = field(precision=19, scale=4, default=None)
 
     @classmethod
     def for_product(

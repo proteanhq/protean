@@ -1,21 +1,23 @@
+from typing import Any
+
 from protean import Aggregate, Domain, Event, EventHandler, current_domain, handle
-from protean.fields import Dict, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain(name="Orders")
 domain.config["event_processing"] = "sync"
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    quantity: int
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate):
-    quantity: Integer(required=True)
+    quantity: int
 
     def place(self):
         self.raise_(OrderPlaced(order_id=self.id, quantity=self.quantity))
@@ -26,8 +28,8 @@ class Order(Aggregate):
 
 # --8<-- [start:audit]
 class AuditEntry(Aggregate):
-    event_type: String(required=True)
-    payload: Dict()
+    event_type: str
+    payload: dict[str, Any] | list[Any] = field(default_factory=dict)
 
     @classmethod
     def from_event(cls, event):

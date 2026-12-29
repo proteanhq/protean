@@ -1,8 +1,8 @@
 from datetime import date, timedelta
 
+from protean import Aggregate
 import pytest
 
-from protean.core.aggregate import BaseAggregate
 from protean.core.entity import invariant
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -237,7 +237,7 @@ def test_a_subclass_invariant_replaces_the_inherited_one():
     assert len(blocks) == 1
 
     namespace = {
-        "BaseAggregate": BaseAggregate,
+        "BaseAggregate": Aggregate,
         "Float": Float,
         "ValidationError": ValidationError,
         "invariant": invariant,
@@ -257,8 +257,8 @@ def test_a_subclass_invariant_replaces_the_inherited_one():
 
 
 def test_the_page_prints_the_message_a_plain_method_raises():
-    class Order(BaseAggregate):
-        total: Float()
+    class Order(Aggregate):
+        total: float | None = None
 
         @invariant.post
         def total_within_limit(self):

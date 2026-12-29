@@ -1,26 +1,25 @@
 # --8<-- [start:domain]
 from protean import Aggregate, Domain, Event, ValueObject
-from protean.fields import Float, Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
 
 class ShippingAddress(ValueObject):
-    street: String(max_length=255, required=True)
-    city: String(max_length=100, required=True)
+    street: str = field(max_length=255)
+    city: str = field(max_length=100)
 
 
 class Order(Aggregate):
-    customer_name: String(max_length=100, required=True)
-    total: Float(min_value=0.0)
-    shipping_address: ValueObjectField(ShippingAddress, required=True)
+    customer_name: str = field(max_length=100)
+    total: float | None = field(min_value=0.0, default=None)
+    shipping_address: ShippingAddress
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_name: str
+    total: float
 
 
 domain.init()

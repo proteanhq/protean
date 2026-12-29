@@ -1,7 +1,6 @@
 import os
 
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import Float, String, Text
 
 domain = Domain(name="Catalog")
 domain.config["databases"]["default"] = {
@@ -13,9 +12,9 @@ domain.config["databases"]["default"] = {
 
 
 class Product(Aggregate):
-    name = String(required=True)
-    description = Text()
-    price = Float()
+    name: str
+    description: str | None = None
+    price: float | None = None
 
 
 # --8<-- [start:field_types]

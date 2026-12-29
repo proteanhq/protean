@@ -1,3 +1,5 @@
+from typing import Any
+
 from protean import (
     Aggregate,
     ApplicationService,
@@ -11,15 +13,15 @@ from protean import (
     use_case,
 )
 from protean.exceptions import InvalidStateError
-from protean.fields import Dict, Float, HasMany, Identifier, Integer, List, String
+from protean.fields import HasMany, field
 
 domain = Domain()
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
     items = HasMany("OrderItem")
-    status = String(default="draft")
+    status: str = "draft"
 
     @invariant.post
     def must_have_items(self):
@@ -33,19 +35,19 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, default=1)
-    price: Float(min_value=0.0, default=0.0)
+    product_id: str
+    quantity: int = field(min_value=1, default=1)
+    price: float = field(min_value=0.0, default=0.0)
 
 
 class Customer(Aggregate):
-    email: String(required=True, max_length=254)
+    email: str = field(max_length=254)
 
 
 # --8<-- [start:handler]
 class PlaceOrder(Command, part_of=Order):
-    customer_id: Identifier(required=True)
-    items: List(content_type=Dict)
+    customer_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

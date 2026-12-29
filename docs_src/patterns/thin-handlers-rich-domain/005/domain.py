@@ -10,37 +10,36 @@ from protean import (
     use_case,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Float, HasMany, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 domain = Domain(name="ThinHandlersOrdering")
 
 
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, required=True)
+    amount: float
+    currency: str = field(max_length=3)
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, required=True)
-    unit_price: Float(required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
+    unit_price: float
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
+    order_id: str
+    customer_id: str
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    total = ValueObjectField(Money)
-    status: String(default="draft")
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    total: Money | None = None
+    status: str = "draft"
 
     def add_item(self, product_id: str, quantity: int, unit_price: float) -> None:
-        self.add_items(
+        self.items.append(
             OrderItem(product_id=product_id, quantity=quantity, unit_price=unit_price)
         )
 

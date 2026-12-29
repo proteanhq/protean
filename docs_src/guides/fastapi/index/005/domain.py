@@ -5,7 +5,7 @@ from protean.exceptions import (
     InvalidStateError,
     ValidationError,
 )
-from protean.fields import String
+from protean.fields import field
 from protean.integrations.fastapi import DomainContextMiddleware
 
 # isort: split
@@ -30,7 +30,7 @@ domain = Domain(name="Identity")
 
 
 class Customer(Aggregate):
-    name = String(required=True, max_length=50)
+    name: str = field(max_length=50)
 
 
 app.add_middleware(DomainContextMiddleware, route_domain_map={"/": domain})

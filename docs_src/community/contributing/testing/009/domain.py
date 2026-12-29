@@ -3,14 +3,14 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from protean import Domain, ValueObject
-from protean.fields import Float, String
+from protean.fields import field
 
 domain = Domain(name="Shop")
 
 
 class Money(ValueObject):
-    amount = Float(required=True)
-    currency = String(max_length=3, required=True)
+    amount: float
+    currency: str = field(max_length=3)
 
 
 @pytest.fixture(scope="module", autouse=True)

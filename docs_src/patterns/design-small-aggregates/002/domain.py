@@ -1,31 +1,30 @@
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import Auto, Float, HasMany, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 domain = Domain(name="SmallAggregatesSnapshot")
 
 
 # --8<-- [start:snapshot]
 class CustomerSnapshot(ValueObject):
-    customer_id: String(required=True)
-    name: String(required=True)
-    email: String(required=True)
+    customer_id: str
+    name: str
+    email: str
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer = ValueObjectField(CustomerSnapshot)  # Snapshot, not the live aggregate
-    items = HasMany("OrderItem")
-    status: String(default="pending")
-    total: Float(default=0.0)
+    order_id: str = auto(identifier=True)
+    customer: CustomerSnapshot | None = None  # Snapshot, not the live aggregate
+    items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
+    status: str = "pending"
+    total: float = 0.0
 
 
 # --8<-- [end:snapshot]
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
 
 
 domain.init()

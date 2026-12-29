@@ -1,16 +1,15 @@
 from protean import Aggregate, Command, Domain
-from protean.fields import Identifier, String
 
 domain = Domain(name="Ordering")
 
 
 # --8<-- [start:place_order]
 class Order(Aggregate):
-    status = String()
+    status: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 # --8<-- [end:place_order]

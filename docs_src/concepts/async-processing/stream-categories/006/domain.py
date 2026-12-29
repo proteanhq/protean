@@ -1,13 +1,12 @@
 from protean import Aggregate, Domain
-from protean.fields import Float, String
 
 domain = Domain(name="ecommerce")
 
 
 # --8<-- [start:event_sourced]
 class Account(Aggregate, event_sourced=True):
-    account_number: String(required=True)
-    balance: Float(default=0.0)
+    account_number: str
+    balance: float = 0.0
 
 
 # --8<-- [end:event_sourced]

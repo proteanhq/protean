@@ -1,7 +1,7 @@
 # --8<-- [start:aggregate]
 from protean import Aggregate, Domain
 from protean.exceptions import ValidationError
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Staffing")
 
@@ -16,7 +16,7 @@ class EmailDomainValidator:
 
 
 class Employee(Aggregate):
-    email: String(validators=[EmailDomainValidator("mydomain.com")])
+    email: str | None = field(validators=[EmailDomainValidator("mydomain.com")], default=None)
 
 
 # --8<-- [end:aggregate]

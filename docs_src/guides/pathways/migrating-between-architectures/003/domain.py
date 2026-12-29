@@ -1,6 +1,5 @@
 # --8<-- [start:setup]
 from protean import Aggregate, Domain
-from protean.fields import Float, Identifier, String
 
 domain = Domain(name="Shop")
 # --8<-- [end:setup]
@@ -9,9 +8,9 @@ domain = Domain(name="Shop")
 # --8<-- [start:before]
 # Before (CQRS)
 class Order(Aggregate):
-    customer_id = Identifier(required=True)
-    status = String(default="draft")
-    total = Float()
+    customer_id: str
+    status: str = "draft"
+    total: float | None = None
 
 
 # --8<-- [end:before]

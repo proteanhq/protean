@@ -6,19 +6,19 @@ away from. `OrderPlaced` is at its implicit version 1.
 
 # --8<-- [start:v1]
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
-    amount = Integer(required=True)
-    customer_name = String(required=True)
+    order_id: str = field(identifier=True)
+    amount: int
+    customer_name: str
 
 
 # --8<-- [end:v1]

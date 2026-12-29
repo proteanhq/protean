@@ -1,5 +1,4 @@
 from protean import Aggregate, Domain
-from protean.fields import String
 
 domain = Domain(name="OrderTransitionMap")
 
@@ -31,7 +30,7 @@ class Order(Aggregate):
     }
     # --8<-- [end:transition_map]
 
-    status = String(default="draft")
+    status: str = "draft"
 
 
 domain.init()

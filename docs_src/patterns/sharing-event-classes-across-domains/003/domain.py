@@ -1,17 +1,19 @@
+from typing import Any
+
 from protean import Aggregate, Domain, Event
-from protean.fields import Auto, Identifier, List
+from protean.fields import auto
 
 domain = Domain(name="Fulfillment")
 
 
 class Shipment(Aggregate):
-    shipment_id: Auto(identifier=True)
+    shipment_id: str = auto(identifier=True)
 
 
 class ExternalOrderPlaced(Event, part_of=Shipment):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
 
 
 # --8<-- [start:consumer_test]

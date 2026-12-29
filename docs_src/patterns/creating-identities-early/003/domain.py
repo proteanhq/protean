@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain
-from protean.fields import Auto, Float
+from protean.fields import Auto
 
 domain = Domain(name="CreatingIdentitiesEarlyMeasurements")
 
@@ -18,7 +18,7 @@ class Measurement(Aggregate):
         identity_function=gen_epoch_id,
         identity_type="integer",
     )
-    value: Float()
+    value: float | None = None
 
 
 # --8<-- [end:function]

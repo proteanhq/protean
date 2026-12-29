@@ -1,6 +1,6 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain(name="Shop")
 domain.config["databases"]["default"] = {
@@ -10,8 +10,8 @@ domain.config["databases"]["default"] = {
 
 
 class Product(Aggregate):
-    name = String(max_length=50)
-    price = Integer()
+    name: str | None = field(max_length=50, default=None)
+    price: int | None = None
 
 
 domain.init()

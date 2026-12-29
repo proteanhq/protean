@@ -1,24 +1,24 @@
 # --8<-- [start:event_sourced]
 from protean import Aggregate, Domain, Event, apply
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, Identifier
+from protean.fields import auto
 
 domain = Domain(name="EncapsulateStateChangesLedger")
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    opening_balance: Float(required=True)
+    account_id: str
+    opening_balance: float
 
 
 class MoneyWithdrawn(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    amount: float
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id: Auto(identifier=True)
-    balance: Float(default=0.0)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
 
     @classmethod
     def open(cls, opening_balance: float) -> "Account":

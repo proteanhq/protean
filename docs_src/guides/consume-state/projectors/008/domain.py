@@ -1,28 +1,28 @@
 # --8<-- [start:elements]
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Shop")
 
 
 class Order(Aggregate):
-    customer_name: String(required=True)
+    customer_name: str
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(required=True)
+    order_id: str
+    customer_name: str
 
 
 class OrderDelivered(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ActiveOrder(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    status: String()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str | None = None
 
 
 # --8<-- [end:elements]

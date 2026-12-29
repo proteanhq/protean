@@ -8,23 +8,23 @@ from protean import (
     handle,
     use_case,
 )
-from protean.fields import Identifier, String, Text
+from protean.fields import field
 
 domain = Domain()
 
 
 # --8<-- [start:command]
 class Post(Aggregate):
-    title: String(max_length=100, required=True)
-    body: Text(required=True)
-    status: String(max_length=20, default="DRAFT")
+    title: str = field(max_length=100)
+    body: str
+    status: str = field(max_length=20, default="DRAFT")
 
     def publish(self):
         self.status = "PUBLISHED"
 
 
 class PublishPost(Command, part_of=Post):
-    post_id: Identifier(required=True)
+    post_id: str
 
 
 class PostCommandHandler(CommandHandler, part_of=Post):

@@ -6,7 +6,6 @@ domain = Domain(name="Ordering")
 # --8<-- [start:status]
 from enum import Enum
 
-from protean.fields import Status
 
 
 class OrderStatus(Enum):
@@ -19,7 +18,7 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    status = Status(OrderStatus, default="DRAFT")
+    status: OrderStatus = OrderStatus.DRAFT
 
 
 # --8<-- [end:status]

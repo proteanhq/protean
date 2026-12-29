@@ -1,13 +1,13 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain
-from protean.fields import List, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class User(Aggregate):
-    email: String(max_length=255, required=True, unique=True)
-    roles: List(content_type=String)
+    email: str = field(max_length=255, unique=True)
+    roles: list[str] = field(default_factory=list)
 
 
 # --8<-- [end:full]

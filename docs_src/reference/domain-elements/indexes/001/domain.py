@@ -1,6 +1,6 @@
 # --8<-- [start:aggregate]
 from protean import Aggregate, Domain, Index, Q
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
@@ -13,9 +13,9 @@ class Order(
         Index("status", where=Q(status__in=["pending", "failed"]), name="ix_active"),
     ],
 ):
-    email: String(max_length=254)
-    status: String(max_length=20)
-    priority: Integer()
+    email: str | None = field(max_length=254, default=None)
+    status: str | None = field(max_length=20, default=None)
+    priority: int | None = None
 
 
 # --8<-- [end:aggregate]

@@ -1,24 +1,24 @@
 # --8<-- [start:domain]
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="Banking")
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    holder: String(required=True)
+    account_id: str
+    holder: str
 
 
 class MoneyDeposited(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
+    account_id: str
+    amount: float
 
 
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    holder: String(required=True)
+    account_id: str = auto(identifier=True)
+    holder: str
 
     @classmethod
     def open(cls, account_id: str, holder: str) -> "Account":
@@ -31,9 +31,9 @@ class Account(Aggregate):
 
 
 class Balances(Projection):
-    account_id: Identifier(identifier=True)
-    holder: String()
-    balance: Float(default=0.0)
+    account_id: str = auto(identifier=True)
+    holder: str | None = None
+    balance: float = 0.0
 
 
 class BalancesProjector(Projector, projector_for=Balances, aggregates=[Account]):

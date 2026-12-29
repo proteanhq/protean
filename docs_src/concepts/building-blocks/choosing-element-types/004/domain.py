@@ -1,5 +1,4 @@
 from protean import Aggregate, Domain
-from protean.fields import String
 
 domain = Domain(name="ChoosingElementsPrimitiveObsession")
 
@@ -7,12 +6,12 @@ domain = Domain(name="ChoosingElementsPrimitiveObsession")
 # --8<-- [start:primitive_obsession]
 # ❌ Bad: Using primitives instead of value objects
 class User(Aggregate):
-    email: String()  # Should be ValueObject(Email)
-    phone: String()  # Should be ValueObject(Phone)
-    address_line1: String()  # Should be ValueObject(Address)
-    address_line2: String()
-    city: String()
-    postal_code: String()
+    email: str | None = None  # Should be ValueObject(Email)
+    phone: str | None = None  # Should be ValueObject(Phone)
+    address_line1: str | None = None  # Should be ValueObject(Address)
+    address_line2: str | None = None
+    city: str | None = None
+    postal_code: str | None = None
 
 
 # --8<-- [end:primitive_obsession]

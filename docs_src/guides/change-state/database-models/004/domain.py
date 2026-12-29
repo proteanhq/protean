@@ -3,7 +3,6 @@ import os
 from elasticsearch.dsl import Keyword
 
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import String
 
 domain = Domain(name="Customers")
 domain.config["databases"]["default"] = {
@@ -16,8 +15,8 @@ domain.config["databases"]["default"] = {
 
 # --8<-- [start:multi_database]
 class Customer(Aggregate):
-    name = String(required=True)
-    email = String()
+    name: str
+    email: str | None = None
 
 
 class CustomerWriteModel(

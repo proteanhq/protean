@@ -4,7 +4,7 @@ from enum import Enum
 
 from protean import Aggregate, Domain, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Date, Float, HasMany, Identifier, Integer, String
+from protean.fields import HasMany
 
 domain = Domain()
 
@@ -16,10 +16,10 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    customer_id: Identifier()
-    order_date: Date()
-    total_amount: Float()
-    status: String(max_length=50, choices=OrderStatus)
+    customer_id: str | None = None
+    order_date: date | None = None
+    total_amount: float | None = None
+    status: OrderStatus | None = None
     items = HasMany("OrderItem")
 
     @invariant.post
@@ -54,10 +54,10 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier()
-    quantity: Integer()
-    price: Float()
-    subtotal: Float()
+    product_id: str | None = None
+    quantity: int | None = None
+    price: float | None = None
+    subtotal: float | None = None
 
     @invariant.post
     def the_quantity_must_be_a_positive_integer_and_the_subtotal_must_be_correctly_calculated(

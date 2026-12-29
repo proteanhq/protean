@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, EventHandler, Projection, Projector
-from protean.fields import Identifier
+from protean.fields import auto
 
 domain = Domain(name="ecommerce")
 
@@ -9,7 +9,7 @@ class Order(Aggregate): ...
 
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderNotificationHandler(EventHandler, part_of=Order): ...

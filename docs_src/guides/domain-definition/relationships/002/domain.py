@@ -1,18 +1,18 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasMany, String
+from protean.fields import HasMany, field
 
 domain = Domain(name="Publishing")
 
 
 # --8<-- [start:aggregate]
 class Post(Aggregate):
-    title: String(max_length=100)
+    title: str | None = field(max_length=100, default=None)
     comments = HasMany("Comment")
 
 
 class Comment(Entity, part_of=Post):
-    content: String(max_length=500)
-    author: String(max_length=50)
+    content: str | None = field(max_length=500, default=None)
+    author: str | None = field(max_length=50, default=None)
 
 
 # --8<-- [end:aggregate]

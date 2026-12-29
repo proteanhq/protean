@@ -2,7 +2,7 @@ import pytest
 
 from protean import Aggregate, Domain
 from protean.exceptions import ValidationError
-from protean.fields import Auto
+from protean.fields import auto
 from protean.utils.eventing import Message
 from protean.utils.reflection import declared_fields
 from tests.docs.support import load_example
@@ -111,7 +111,7 @@ def test_the_shared_kernel_event_works_once_a_domain_registers_it():
     domain = Domain(name="SharedKernel")
 
     class Order(Aggregate):
-        order_id: Auto(identifier=True)
+        order_id: str = auto(identifier=True)
 
     domain.register(Order)
 

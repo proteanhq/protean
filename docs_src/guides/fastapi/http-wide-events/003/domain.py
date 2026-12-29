@@ -14,7 +14,6 @@ from protean.utils.logging import bind_event_context
 from fastapi import FastAPI
 
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Identifier, String
 from protean.integrations.fastapi import DomainContextMiddleware
 
 domain = Domain(
@@ -24,13 +23,13 @@ domain = Domain(
 
 
 class Order(Aggregate):
-    customer_id = Identifier(required=True)
-    book_id = String(required=True)
+    customer_id: str
+    book_id: str
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id = Identifier(required=True)
-    book_id = String(required=True)
+    customer_id: str
+    book_id: str
 
 
 class PlaceOrderHandler(CommandHandler, part_of=Order):

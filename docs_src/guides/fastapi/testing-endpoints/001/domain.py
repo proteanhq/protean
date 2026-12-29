@@ -10,8 +10,7 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.fields import Identifier, Integer, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 # --8<-- [end:domain-imports]
@@ -51,29 +50,29 @@ domain = Domain(name="Bookstore")
 
 
 class Customer(Aggregate):
-    name = String(required=True, max_length=100)
-    email = String(max_length=254)
+    name: str = field(max_length=100)
+    email: str | None = field(max_length=254, default=None)
 
 
 class OrderItemVO(ValueObject):
-    book_id = String(required=True)
-    quantity = Integer(required=True, min_value=1)
+    book_id: str
+    quantity: int = field(min_value=1)
 
 
 class Order(Aggregate):
-    customer_id = Identifier(required=True)
-    items = List(content_type=ValueObjectField(OrderItemVO))
-    status = String(default="PENDING")
+    customer_id: str
+    items: list[OrderItemVO] = field(default_factory=list)
+    status: str = "PENDING"
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    items = List(content_type=ValueObjectField(OrderItemVO))
+    order_id: str
+    items: list[OrderItemVO] = field(default_factory=list)
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id = Identifier(required=True)
-    items = List(content_type=ValueObjectField(OrderItemVO))
+    customer_id: str
+    items: list[OrderItemVO] = field(default_factory=list)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -89,8 +88,8 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 class Inventory(Aggregate):
-    book_id = String(required=True)
-    quantity = Integer(default=0)
+    book_id: str
+    quantity: int = 0
 
 
 class InventoryEventHandler(

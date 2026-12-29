@@ -6,7 +6,7 @@ import pytest
 
 from protean import Aggregate, Domain
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields import String
+from protean.fields import field
 from protean.utils.reflection import declared_fields, id_field
 from tests.docs.support import load_example
 
@@ -78,7 +78,7 @@ def test_the_identity_function_return_value_is_not_checked_against_identity_type
     )
 
     class Event(Aggregate):
-        name: String(max_length=100, required=True)
+        name: str = field(max_length=100)
 
     domain.register(Event)
 

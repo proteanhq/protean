@@ -1,13 +1,13 @@
 from protean import Aggregate, ApplicationService, Domain, current_domain, use_case
-from protean.fields import Identifier, String
+from protean.fields import Identifier, field
 
 domain = Domain(name="Auth")
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
-    status: String(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
+    email: str | None = None
+    name: str | None = None
+    status: str = field(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
 
     @classmethod
     def register(cls, email: str, name: str):

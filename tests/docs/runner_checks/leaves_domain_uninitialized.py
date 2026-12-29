@@ -1,11 +1,11 @@
 # The aggregate names a child entity that does not exist, and the file never
 # initializes its domain. It runs clean unless a loader calls init() after it.
 from protean import Aggregate, Domain
-from protean.fields import HasMany, String
+from protean.fields import HasMany
 
 domain = Domain(name="Broken")
 
 
 class Basket(Aggregate):
-    name: String()
+    name: str | None = None
     items = HasMany("Missing")

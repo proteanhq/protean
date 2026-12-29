@@ -1,19 +1,18 @@
 # --8<-- [start:aggregate]
 from protean import Aggregate, Domain, ValueObject
-from protean.fields import Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain(name="Banking")
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Float(min_value=0, required=True)
+    currency: str = field(max_length=3)
+    amount: float = field(min_value=0)
 
 
 class Account(Aggregate):
-    owner: String(max_length=100, required=True)
-    balance = ValueObjectField(Money)
+    owner: str = field(max_length=100)
+    balance: Money | None = None
 
 
 # --8<-- [end:aggregate]

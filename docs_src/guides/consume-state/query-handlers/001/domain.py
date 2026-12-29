@@ -1,31 +1,31 @@
 # --8<-- [start:handler]
 from protean import Domain, Projection, Query, QueryHandler, current_domain, read
-from protean.fields import Float, Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="Orders")
 
 
 # --8<-- [start:query]
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_id = Identifier()
-    customer_name = String(max_length=100)
-    status = String(max_length=20)
-    total_amount = Float()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    customer_name: str | None = field(max_length=100, default=None)
+    status: str | None = field(max_length=20, default=None)
+    total_amount: float | None = None
 
 
 class GetOrdersByCustomer(Query, part_of=OrderSummary):
-    customer_id = Identifier(required=True)
-    status = String()
-    page = Integer(default=1)
-    page_size = Integer(default=20)
+    customer_id: str
+    status: str | None = None
+    page: int = 1
+    page_size: int = 20
 
 
 # --8<-- [end:query]
 
 
 class GetOrderById(Query, part_of=OrderSummary):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):

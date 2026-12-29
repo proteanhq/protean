@@ -1,21 +1,21 @@
 # --8<-- [start:aggregate]
 from protean import Aggregate, Domain, Event, Repository, current_domain, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Boolean, Integer, String
+from protean.fields import field
 
 domain = Domain(name="ReferenceDataCurrencies")
 
 
 class CurrencyDeactivated(Event, part_of="Currency"):
-    code: String(required=True)
+    code: str
 
 
 class Currency(Aggregate):
-    code: String(identifier=True, max_length=3)  # "USD" is the identity
-    name: String(required=True)
-    symbol: String(max_length=4)
-    minor_units: Integer(default=2)  # 2 for USD, 0 for JPY
-    is_active: Boolean(default=True)
+    code: str = field(identifier=True, max_length=3)  # "USD" is the identity
+    name: str
+    symbol: str | None = field(max_length=4, default=None)
+    minor_units: int = 2  # 2 for USD, 0 for JPY
+    is_active: bool = True
 
     @invariant.post
     def code_must_be_iso_4217(self):

@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Index, Q
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain(name="Tasks")
 
@@ -15,9 +15,9 @@ ACTIVE_TASKS = Index(
 
 
 class Task(Aggregate, indexes=[ACTIVE_TASKS, Index("correlation_id")]):
-    status = String(max_length=32)
-    priority = Integer(default=0)
-    correlation_id = String(max_length=64)
+    status: str | None = field(max_length=32, default=None)
+    priority: int = 0
+    correlation_id: str | None = field(max_length=64, default=None)
 
 
 # --8<-- [end:aggregate]

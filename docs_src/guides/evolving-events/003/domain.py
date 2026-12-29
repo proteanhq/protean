@@ -6,18 +6,18 @@ and `lenient=True` lets them load without it.
 
 # --8<-- [start:lenient]
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier, Integer
+from protean.fields import auto, field
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order, lenient=True):
-    order_id = Identifier(identifier=True)
-    amount = Integer(required=True)
+    order_id: str = field(identifier=True)
+    amount: int
 
 
 # --8<-- [end:lenient]

@@ -19,28 +19,27 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.fields import Float, Identifier, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain()
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 
 
 class BookAdded(Event, part_of="Book"):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price_amount: Float()
+    book_id: str
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price_amount: float | None = None
 
 
 class BookPriceUpdated(Event, part_of="Book"):
-    book_id: Identifier(required=True)
-    new_price: Float(required=True)
+    book_id: str
+    new_price: float
 
 
 # --8<-- [start:aggregate]
@@ -52,11 +51,11 @@ class Book(
         Index("isbn", unique=True),
     ],
 ):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price = ValueObjectField(Money)
-    description: Text()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: Money | None = None
+    description: str | None = None
 
     def add_to_catalog(self):
         self.raise_(
@@ -84,11 +83,11 @@ class BookReport(Projection):
     ``BookReportHandler`` below maintains this projection automatically.
     """
 
-    book_id: Identifier(identifier=True, required=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price: Float()
-    isbn: String(max_length=13)
+    book_id: str = auto(identifier=True)
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price: float | None = None
+    isbn: str | None = field(max_length=13, default=None)
 
 
 # --8<-- [end:projection]

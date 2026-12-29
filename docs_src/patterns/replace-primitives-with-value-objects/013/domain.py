@@ -1,15 +1,14 @@
 from protean import Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain(name="NestedValueObjects")
 
 
 # --8<-- [start:nested]
 class GeoLocation(ValueObject):
-    latitude: Float(required=True)
-    longitude: Float(required=True)
+    latitude: float
+    longitude: float
 
     @invariant.post
     def coordinates_must_be_valid(self):
@@ -22,12 +21,12 @@ class GeoLocation(ValueObject):
 
 
 class Address(ValueObject):
-    street: String(required=True)
-    city: String(required=True)
-    state: String(required=True)
-    postal_code: String(required=True)
-    country: String(max_length=2, required=True)
-    location = ValueObjectField(GeoLocation)  # Optional geo coordinates
+    street: str
+    city: str
+    state: str
+    postal_code: str
+    country: str = field(max_length=2)
+    location: GeoLocation | None = None  # Optional geo coordinates
 
 
 # --8<-- [end:nested]

@@ -12,59 +12,59 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Auto, DateTime, Float, HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain(name="EncapsulateStateChangesOrders")
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1)
-    unit_price: Float()
+    product_id: str
+    quantity: int | None = field(min_value=1, default=None)
+    unit_price: float | None = None
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    tracking_number: String(required=True)
+    order_id: str
+    customer_id: str
+    tracking_number: str
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    reason: String()
+    order_id: str
+    customer_id: str
+    reason: str | None = None
 
 
 class OrderPaid(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Float()
+    order_id: str
+    customer_id: str
+    total: float | None = None
 
 
 class ShipOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    tracking_number: String(required=True)
+    order_id: str
+    tracking_number: str
 
 
 class CancelOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    reason: String()
+    order_id: str
+    reason: str | None = None
 
 
 class PayOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float(default=0.0)
-    shipped_at: DateTime()
-    tracking_number: String()
-    cancelled_at: DateTime()
-    cancellation_reason: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: float = 0.0
+    shipped_at: datetime | None = None
+    tracking_number: str | None = None
+    cancelled_at: datetime | None = None
+    cancellation_reason: str | None = None
 
     def ship(self, tracking_number: str) -> None:
         """Ship this order with the given tracking number."""

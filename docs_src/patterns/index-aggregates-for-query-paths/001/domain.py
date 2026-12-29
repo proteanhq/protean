@@ -4,7 +4,7 @@ domain = Domain(name="IndexedOutbox")
 
 # --8<-- [start:outbox]
 from protean import Index, Q
-from protean.fields import Integer, String
+from protean.fields import field
 
 
 class Outbox(
@@ -21,10 +21,10 @@ class Outbox(
         Index("correlation_id"),
     ],
 ):
-    message_id = String(max_length=255, required=True)
-    status = String(max_length=32, default="pending")
-    priority = Integer(default=0)
-    correlation_id = String(max_length=255)
+    message_id: str = field(max_length=255)
+    status: str = field(max_length=32, default="pending")
+    priority: int = 0
+    correlation_id: str | None = field(max_length=255, default=None)
 
 
 # --8<-- [end:outbox]

@@ -4,28 +4,21 @@ domain = Domain(name="Ordering")
 
 
 # --8<-- [start:place_order]
-from protean.fields import (
-    HasMany,
-    Identifier,
-    Integer,
-    List,
-    String,
-    ValueObjectFromEntity,
-)
+from protean.fields import HasMany, List, ValueObjectFromEntity, field
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
     items = HasMany("OrderItem")
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: String(max_length=50, required=True)
-    quantity: Integer(min_value=1)
+    product_id: str = field(max_length=50)
+    quantity: int | None = field(min_value=1, default=None)
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_id: Identifier(required=True)
+    customer_id: str
     items: List(content_type=ValueObjectFromEntity(OrderItem))
 
 

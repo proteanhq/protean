@@ -1,29 +1,30 @@
 # --8<-- [start:event_handler]
 from collections import defaultdict
+from typing import Any
 
 from protean import Aggregate, Domain, Event, EventHandler, current_domain, handle
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Dict, Identifier, Integer, List, String
+from protean.fields import auto, field
 
 domain = Domain(name="warehouse")
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    status: String(default="draft")
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    status: str = "draft"
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    items: List(content_type=Dict)
+    order_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available: Integer(default=0)
-    reserved: Integer(default=0)
-    reserved_for: List(content_type=String)
+    product_id: str = auto(identifier=True)
+    available: int = 0
+    reserved: int = 0
+    reserved_for: list[str] = field(default_factory=list)
 
     def reserve(self, order_id: str, quantities: list[int]) -> None:
         """Reserve stock for an order's lines, once per order."""

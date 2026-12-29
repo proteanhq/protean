@@ -1,32 +1,34 @@
+from typing import Any
+
 from protean import Aggregate, Domain, Event, EventHandler, handle
-from protean.fields import Auto, Float, Identifier, List, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="NewEventType")
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 # --8<-- [start:event_types]
 # Original event (keep for historical data)
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float
 
 
 # New event for the updated business process
 class OrderPlacedV2(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    line_items: List(required=True)  # Renamed from 'items'
-    subtotal: Float(required=True)  # Changed semantics
-    tax: Float(required=True)  # New required field
-    total: Float(required=True)
-    currency: String(required=True)  # New required field
+    order_id: str
+    customer_id: str
+    line_items: list[Any]  # Renamed from 'items'
+    subtotal: float  # Changed semantics
+    tax: float  # New required field
+    total: float
+    currency: str  # New required field
 
 
 # --8<-- [end:event_types]
@@ -34,10 +36,10 @@ class OrderPlacedV2(Event, part_of=Order):
 
 # --8<-- [start:handler]
 class Fulfillment(Aggregate):
-    order_id: Identifier(required=True)
-    items: List()
-    total: Float()
-    currency: String()
+    order_id: str
+    items: list[Any] = field(default_factory=list)
+    total: float | None = None
+    currency: str | None = None
 
 
 class FulfillmentEventHandler(

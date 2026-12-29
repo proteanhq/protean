@@ -2,13 +2,13 @@
 # succeeds. Only initializing the domain fails, when Protean resolves the
 # reference.
 from protean import Aggregate, Domain
-from protean.fields import HasMany, String
+from protean.fields import HasMany
 
 domain = Domain(name="Broken")
 
 
 class Basket(Aggregate):
-    name: String()
+    name: str | None = None
     items = HasMany("Missing")
 
 

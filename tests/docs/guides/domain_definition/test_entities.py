@@ -15,7 +15,7 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import HasMany, HasOne, String
+from protean.fields import HasMany, HasOne, field
 from protean.utils.reflection import attributes, declared_fields
 from tests.docs.support import load_example
 
@@ -47,7 +47,7 @@ def test_an_entity_without_part_of_raises_incorrect_usage_error():
     ):
 
         class Comment(Entity):
-            content = String(max_length=500)
+            content: str | None = field(max_length=500, default=None)
 
         publishing.register(Comment)
 
@@ -56,7 +56,7 @@ def test_an_abstract_entity_needs_no_aggregate_and_cannot_be_created():
     domain = Domain()
 
     class BaseLineItem(Entity, abstract=True):
-        sku = String(max_length=64)
+        sku: str | None = field(max_length=64, default=None)
 
     with activated(domain), pytest.raises(NotSupportedError, match="marked abstract"):
         BaseLineItem(sku="SKU-1")
@@ -68,7 +68,7 @@ def test_an_inner_meta_on_an_entity_raises_configuration_error():
     with pytest.raises(ConfigurationError, match="class keywords"):
 
         class LineItem(Entity, part_of="Order"):
-            sku = String(max_length=64)
+            sku: str | None = field(max_length=64, default=None)
 
             # The criterion's grep for an inner ``class Meta`` covers this
             # folder, so the test builds the class with ``type()``.
@@ -237,17 +237,17 @@ class TestCommonErrors:
         domain = Domain(name="Publishing")
 
         class Author(Aggregate):
-            name = String()
+            name: str | None = None
 
         domain.register(Author)
 
         class Post(Aggregate):
-            name = String()
+            name: str | None = None
 
         domain.register(Post)
 
         class Comment(Entity, part_of=Post):
-            content = String()
+            content: str | None = None
             author = HasOne(Author)
 
         domain.register(Comment)
@@ -262,12 +262,12 @@ class TestCommonErrors:
         domain = Domain(name="Publishing")
 
         class Post(Aggregate):
-            name = String()
+            name: str | None = None
 
         domain.register(Post)
 
         class Comment(Entity, part_of=Post):
-            content = String(required=True)
+            content: str
 
         domain.register(Comment)
 
@@ -281,13 +281,13 @@ class TestCommonErrors:
         domain = Domain(name="Publishing")
 
         class Post(Aggregate):
-            name = String()
+            name: str | None = None
             comments = HasMany("Comment")
 
         domain.register(Post)
 
         class Comment(Entity, part_of=Post):
-            content = String()
+            content: str | None = None
 
             def flag(self):
                 self.raise_(AuthorFlagged(reason="spam"))
@@ -295,12 +295,12 @@ class TestCommonErrors:
         domain.register(Comment)
 
         class Author(Aggregate):
-            name = String()
+            name: str | None = None
 
         domain.register(Author)
 
         class AuthorFlagged(Event, part_of=Author):
-            reason = String()
+            reason: str | None = None
 
         domain.register(AuthorFlagged)
 
@@ -319,15 +319,15 @@ def test_a_plain_mixin_contributes_no_fields():
     domain = Domain(name="Publishing")
 
     class Tagged:
-        tag = String()
+        tag: str | None = None
 
     class Post(Aggregate):
-        name = String()
+        name: str | None = None
 
     domain.register(Post)
 
     class Comment(Tagged, Entity, part_of=Post):
-        content = String()
+        content: str | None = None
 
     domain.register(Comment)
 

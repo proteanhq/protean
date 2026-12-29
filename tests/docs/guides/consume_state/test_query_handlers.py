@@ -6,7 +6,6 @@ from protean.exceptions import (
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields import Identifier, String
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
@@ -113,7 +112,7 @@ def test_dispatch_of_a_query_with_no_handler_raises_incorrect_usage():
     example = load_example("guides/consume-state/query-handlers/002/domain.py")
 
     class GetOrdersByStatus(Query, part_of=example.OrderSummary):
-        status = String()
+        status: str | None = None
 
     example.domain.register(GetOrdersByStatus)
 
@@ -130,7 +129,7 @@ def test_dispatch_of_an_unregistered_query_raises_incorrect_usage(typed):
     other = Domain(name="Other")
 
     class GetReport(Query, part_of="Report"):
-        report_id = Identifier()
+        report_id: str | None = None
 
     other.register(GetReport)
 

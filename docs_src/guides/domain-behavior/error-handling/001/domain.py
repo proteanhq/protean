@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Entity, invariant
-from protean.fields import Float, HasMany, Identifier, Integer, String
+from protean.fields import HasMany, field
 
 domain = Domain()
 
@@ -9,9 +9,9 @@ from protean.exceptions import ValidationError
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
     items = HasMany("OrderItem")
-    status = String(default="draft")
+    status: str = "draft"
 
     @invariant.post
     def must_have_items(self):
@@ -20,9 +20,9 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, default=1)
-    price: Float(min_value=0.0, default=0.0)
+    product_id: str
+    quantity: int = field(min_value=1, default=1)
+    price: float = field(min_value=0.0, default=0.0)
 
 
 # --8<-- [end:invariant]

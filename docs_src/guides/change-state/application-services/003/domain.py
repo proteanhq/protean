@@ -7,7 +7,7 @@ domain = Domain(name="Auth")
 class User(Aggregate):
     # A second user with the same email fails to save with a ValidationError.
     email: String(required=True, unique=True)
-    name: String()
+    name: str | None = None
 
     @classmethod
     def register(cls, email: str, name: str):

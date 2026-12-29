@@ -1,12 +1,12 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Task(Aggregate):
-    title: String(max_length=200, required=True)
+    title: str = field(max_length=200)
 
 
 def main():

@@ -1,3 +1,6 @@
+import datetime
+from typing import Any
+
 from protean import (
     Aggregate,
     Domain,
@@ -7,7 +10,7 @@ from protean import (
     Projector,
     handle,
 )
-from protean.fields import Auto, DateTime, Dict, Identifier, List, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain, g
 
 domain = Domain(name="SaasApp")
@@ -27,22 +30,22 @@ def enrich_event_with_audit(event, aggregate):
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    items: List(content_type=Dict)
+    order_id: str = auto(identifier=True)
+    items: list[dict[str, Any]] = field(default_factory=list)
 
     def place(self) -> None:
         self.raise_(OrderPlaced(order_id=self.order_id, items=self.items))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    items: List(content_type=Dict, required=True)
+    order_id: str
+    items: list[dict[str, Any]]
 
 
 # --8<-- [start:handler]
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    reservations: List(content_type=Dict)
+    product_id: str = auto(identifier=True)
+    reservations: list[dict[str, Any]] = field(default_factory=list)
 
     def reserve(self, order_id: str, quantity: int, tenant_id: str) -> None:
         self.reservations = [
@@ -77,12 +80,12 @@ class InventoryEventHandler(
 
 # --8<-- [start:projector]
 class OrderAuditProjection(Projection):
-    order_id: Identifier(identifier=True)
-    action: String(required=True)
-    performed_by: String()
-    request_id: String()
-    tenant_id: String()
-    timestamp: DateTime()
+    order_id: str = auto(identifier=True)
+    action: str
+    performed_by: str | None = None
+    request_id: str | None = None
+    tenant_id: str | None = None
+    timestamp: datetime.datetime | None = None
 
 
 class OrderAuditProjector(

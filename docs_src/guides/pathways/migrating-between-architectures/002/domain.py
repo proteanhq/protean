@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import FastAPI
 
 from protean import (
@@ -12,7 +14,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Float, HasMany, Identifier, Integer, List, String
+from protean.fields import HasMany, auto, field
 from protean.integrations.fastapi import DomainContextMiddleware
 
 domain = Domain(
@@ -22,18 +24,18 @@ domain = Domain(
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id = Identifier(required=True)
-    quantity = Integer(min_value=1, default=1)
+    product_id: str
+    quantity: int = field(min_value=1, default=1)
 
 
 class Order(Aggregate):
-    customer_id = Identifier(required=True)
-    status = String(default="draft")
-    total = Float()
+    customer_id: str
+    status: str = "draft"
+    total: float | None = None
     items = HasMany(OrderItem)
 
     def add_item(self, product_id, quantity=1):
-        self.add_items(OrderItem(product_id=product_id, quantity=quantity))
+        self.items.append(OrderItem(product_id=product_id, quantity=quantity))
 
     def place(self):
         self.status = "placed"
@@ -50,9 +52,9 @@ class Order(Aggregate):
 # --8<-- [start:command-handler]
 # 1. Define the command
 class PlaceOrder(Command, part_of=Order):
-    customer_id = Identifier(required=True)
-    items = List(required=True)
-    total = Float(required=True)
+    customer_id: str
+    items: list[Any]
+    total: float
 
 
 # 2. Create a command handler
@@ -88,10 +90,10 @@ async def create_order(payload: dict):
 
 # --8<-- [start:event]
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    total = Float()
-    item_count = Integer()
+    order_id: str
+    customer_id: str
+    total: float | None = None
+    item_count: int | None = None
 
 
 # --8<-- [end:event]
@@ -100,11 +102,11 @@ class OrderPlaced(Event, part_of=Order):
 # --8<-- [start:projection]
 # Define a read model
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_id = Identifier()
-    total = Float()
-    status = String()
-    item_count = Integer()
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    total: float | None = None
+    status: str | None = None
+    item_count: int | None = None
 
 
 # Populate it with a projector

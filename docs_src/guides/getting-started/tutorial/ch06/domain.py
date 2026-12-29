@@ -12,8 +12,7 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.fields import Float, HasMany, Identifier, Integer, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import HasMany, Identifier, field
 from protean.utils.globals import current_domain
 
 domain = Domain()
@@ -23,17 +22,17 @@ domain.config["event_processing"] = "sync"
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Float(required=True)
+    currency: str = field(max_length=3, default="USD")
+    amount: float
 
 
 # --8<-- [start:book_aggregate]
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price = ValueObjectField(Money)
-    description: Text()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: Money | None = None
+    description: str | None = None
 
     def add_to_catalog(self):
         """Raise a BookAdded event to notify the rest of the system."""
@@ -52,10 +51,10 @@ class Book(Aggregate):
 
 # --8<-- [start:book_event]
 class BookAdded(Event, part_of=Book):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    price_amount: Float()
+    book_id: str
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    price_amount: float | None = None
 
 
 # --8<-- [end:book_event]
@@ -69,10 +68,8 @@ class OrderStatus(Enum):
 
 # --8<-- [start:order_aggregate]
 class Order(Aggregate):
-    customer_name: String(max_length=150, required=True)
-    status: String(
-        max_length=20, choices=OrderStatus, default=OrderStatus.PENDING.value
-    )
+    customer_name: str = field(max_length=150)
+    status: OrderStatus = OrderStatus.PENDING
     items = HasMany("OrderItem")
 
     def confirm(self):
@@ -88,20 +85,20 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
-    unit_price = ValueObjectField(Money)
+    book_title: str = field(max_length=200)
+    quantity: int
+    unit_price: Money | None = None
 
 
 # --8<-- [start:order_events]
 class OrderConfirmed(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(max_length=150, required=True)
+    order_id: str
+    customer_name: str = field(max_length=150)
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_name: String(max_length=150, required=True)
+    order_id: str
+    customer_name: str = field(max_length=150)
 
 
 # --8<-- [end:order_events]
@@ -109,9 +106,9 @@ class OrderShipped(Event, part_of=Order):
 
 # --8<-- [start:inventory]
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    title: String(max_length=200, required=True)
-    quantity: Integer(default=0)
+    book_id: str
+    title: str = field(max_length=200)
+    quantity: int = 0
 
     def adjust_stock(self, amount: int):
         self.quantity += amount
@@ -157,26 +154,26 @@ class OrderEventHandler(EventHandler, part_of=Order):
 
 # --8<-- [start:commands]
 class AddBook(Command, part_of=Book):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price_amount: Float(required=True)
-    description: Text()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price_amount: float
+    description: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_name: String(max_length=150, required=True)
-    book_title: String(max_length=200, required=True)
-    quantity: Integer(required=True)
-    unit_price_amount: Float(required=True)
+    customer_name: str = field(max_length=150)
+    book_title: str = field(max_length=200)
+    quantity: int
+    unit_price_amount: float
 
 
 class ConfirmOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ShipOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 # --8<-- [end:commands]

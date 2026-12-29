@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from enum import Enum
 
 from protean import Aggregate, ApplicationService, Domain, Event, apply
-from protean.fields import Auto, DateTime, Float, Identifier, String
+from protean.fields import auto
 
 compliance = Domain(name="Compliance")
 
@@ -17,46 +17,43 @@ class VerificationStatus(Enum):
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id = Identifier()
-    holder_name = String()
-    email = String()
+    account_id: str | None = None
+    holder_name: str | None = None
+    email: str | None = None
 
 
 class IdentityVerified(Event, part_of="Account"):
-    account_id = Identifier()
-    verification_level = String()
-    verified_at = DateTime()
-    verified_by = String()
+    account_id: str | None = None
+    verification_level: str | None = None
+    verified_at: datetime | None = None
+    verified_by: str | None = None
 
 
 class TransactionLimitChanged(Event, part_of="Account"):
-    account_id = Identifier()
-    previous_limit = Float()
-    new_limit = Float()
-    reason = String()
+    account_id: str | None = None
+    previous_limit: float | None = None
+    new_limit: float | None = None
+    reason: str | None = None
 
 
 class AccountSuspended(Event, part_of="Account"):
-    account_id = Identifier()
-    reason = String()
-    suspended_at = DateTime()
+    account_id: str | None = None
+    reason: str | None = None
+    suspended_at: datetime | None = None
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id = Auto(identifier=True)
-    holder_name = String()
-    email = String()
-    verification_status = String(
-        choices=VerificationStatus,
-        default=VerificationStatus.UNVERIFIED.value,
-    )
-    verification_level = String()
-    verified_at = DateTime()
-    verified_by = String()
-    daily_transaction_limit = Float(default=1000.00)
-    status = String(default="active")
-    suspended_at = DateTime()
-    suspension_reason = String()
+    account_id: str = auto(identifier=True)
+    holder_name: str | None = None
+    email: str | None = None
+    verification_status: VerificationStatus = VerificationStatus.UNVERIFIED
+    verification_level: str | None = None
+    verified_at: datetime | None = None
+    verified_by: str | None = None
+    daily_transaction_limit: float = 1000.00
+    status: str = "active"
+    suspended_at: datetime | None = None
+    suspension_reason: str | None = None
 
     @classmethod
     def open(cls, account_id: str, holder_name: str, email: str) -> Account:

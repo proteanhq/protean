@@ -32,7 +32,7 @@ domain.init()
 
 with domain.domain_context():
     order = Order(customer="Ana", items=[OrderItem(sku="A-1")])
-    order.add_items(OrderItem(sku="B-2", quantity=2))
+    order.items.append(OrderItem(sku="B-2", quantity=2))
 
     # From child to parent
     item = order.items[0]

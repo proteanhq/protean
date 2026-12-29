@@ -1,13 +1,14 @@
+import datetime
+
 from protean import Aggregate, Domain, Entity
-from protean.fields import DateTime, HasMany, Integer, Reference
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
 
 # --8<-- [start:order_item]
 class OrderItem(Entity, part_of="Order"):
-    quantity: Integer()
-    order = Reference("Order", referenced_as="order_number")
+    quantity: int | None = None
     # Creates shadow field 'order_number' instead of 'order_id'
 
 
@@ -16,8 +17,8 @@ class OrderItem(Entity, part_of="Order"):
 
 # --8<-- [start:order]
 class Order(Aggregate):
-    ordered_at: DateTime()
-    items = HasMany(OrderItem, via="order_number")
+    ordered_at: datetime.datetime | None = None
+    items: list[OrderItem] = field(via="order_number", default_factory=list)
 
 
 # --8<-- [end:order]

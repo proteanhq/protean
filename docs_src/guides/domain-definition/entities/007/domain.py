@@ -1,17 +1,17 @@
 from protean import Aggregate, Command, CommandHandler, Domain, Entity
-from protean.fields import HasMany, Integer, String
+from protean.fields import HasMany, field
 
 domain = Domain()
 
 
 class Order(Aggregate):
-    number: String(max_length=20)
+    number: str | None = field(max_length=20, default=None)
     items = HasMany("OrderItem")
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
-    quantity: Integer()
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
 
 
 # --8<-- [start:place_order]
@@ -20,7 +20,7 @@ from protean.fields import List, ValueObjectFromEntity
 
 
 class PlaceOrder(Command, part_of=Order):
-    number: String(max_length=20)
+    number: str | None = field(max_length=20, default=None)
     items: List(content_type=ValueObjectFromEntity(OrderItem))
 
 

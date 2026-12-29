@@ -2,7 +2,6 @@ import pytest
 
 from protean import Event
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier
 from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
@@ -54,7 +53,7 @@ def test_raising_an_event_without_an_apply_handler_fails():
     example = load_example("guides/pathways/event-sourcing/001/domain.py")
 
     class OrderShipped(Event, part_of=example.Order):
-        order_id = Identifier(required=True)
+        order_id: str
 
     example.domain.register(OrderShipped)
 

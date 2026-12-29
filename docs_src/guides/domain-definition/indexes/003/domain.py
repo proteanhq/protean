@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Tasks")
 
@@ -14,7 +14,7 @@ class Task(
         Index("status", where=Q(status__in=["pending", "failed"]), name="ix_active"),
     ],
 ):
-    status = String(max_length=32)
+    status: str | None = field(max_length=32, default=None)
 
 
 # --8<-- [end:aggregate]

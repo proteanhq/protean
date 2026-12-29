@@ -6,7 +6,6 @@ from protean import Aggregate, Command, CommandHandler, Event, EventHandler, han
 
 # --8<-- [start:multiple-handlers]
 from protean import Domain, current_domain
-from protean.fields import Identifier, Integer, String
 
 domain = Domain(name="Bookshop")
 domain.config["event_processing"] = "sync"
@@ -14,27 +13,27 @@ domain.config["command_processing"] = "sync"
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 
 class Order(Aggregate):
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    status: String(default="PLACED")
+    book_id: str
+    quantity: int
+    status: str = "PLACED"
 
     def place(self):
         self.raise_(
@@ -57,20 +56,20 @@ class Order(Aggregate):
 
 
 class ReduceStock(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 
 class RestoreStock(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    in_stock: Integer(required=True)
+    book_id: str
+    in_stock: int
 
 
 class ManageInventory(EventHandler, part_of=Order):

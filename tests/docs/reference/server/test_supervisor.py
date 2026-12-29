@@ -4,7 +4,6 @@ import shutil
 import pytest
 
 from protean import Aggregate, Domain, Event, EventHandler, handle
-from protean.fields import Float
 from protean.server import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.server.supervisor import Supervisor
@@ -62,12 +61,12 @@ def test_the_prerequisite_config_selects_stream_subscriptions(tmp_path):
 
     # An event handler in that domain gets a stream subscription.
     class Order(Aggregate):
-        total = Float()
+        total: float | None = None
 
     domain.register(Order)
 
     class OrderPlaced(Event, part_of=Order):
-        total = Float()
+        total: float | None = None
 
     domain.register(OrderPlaced)
 

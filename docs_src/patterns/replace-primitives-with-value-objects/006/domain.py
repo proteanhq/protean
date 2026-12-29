@@ -1,23 +1,23 @@
 from protean import Aggregate, Domain
-from protean.fields import Auto, String
+from protean.fields import auto
 
 domain = Domain(name="PrimitiveCustomer")
 
 
 # --8<-- [start:customer]
 class Customer(Aggregate):
-    customer_id: Auto(identifier=True)
-    name: String(required=True)
-    shipping_street: String()
-    shipping_city: String()
-    shipping_state: String()
-    shipping_postal_code: String()
-    shipping_country: String()
-    billing_street: String()
-    billing_city: String()
-    billing_state: String()
-    billing_postal_code: String()
-    billing_country: String()
+    customer_id: str = auto(identifier=True)
+    name: str
+    shipping_street: str | None = None
+    shipping_city: str | None = None
+    shipping_state: str | None = None
+    shipping_postal_code: str | None = None
+    shipping_country: str | None = None
+    billing_street: str | None = None
+    billing_city: str | None = None
+    billing_state: str | None = None
+    billing_postal_code: str | None = None
+    billing_country: str | None = None
 
 
 # --8<-- [end:customer]

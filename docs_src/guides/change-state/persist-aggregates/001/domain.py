@@ -6,14 +6,14 @@ from protean import Aggregate, UnitOfWork
 # --8<-- [end:version_2_import]
 # isort: split
 from protean import Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True, max_length=50)
-    email: String(required=True, max_length=254)
+    name: str = field(max_length=50)
+    email: str = field(max_length=254)
 
 
 domain.init()

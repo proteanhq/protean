@@ -1,11 +1,10 @@
 from protean import Aggregate, Domain, Event, EventHandler, handle
-from protean.fields import Identifier
 
 domain = Domain(name="Shipping")
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate):

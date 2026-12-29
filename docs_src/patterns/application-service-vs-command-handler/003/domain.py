@@ -5,13 +5,13 @@ domain = Domain(name="ApplicationServiceProducts")
 # --8<-- [start:product_service]
 from protean import current_domain
 from protean.core.application_service import use_case
-from protean.fields import Auto, Float, String
+from protean.fields import auto, field
 
 
 class Product(Aggregate):
-    product_id: Auto(identifier=True)
-    name: String(required=True, max_length=100)
-    price: Float(required=True)
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    price: float
 
 
 class ProductService(ApplicationService, part_of=Product):

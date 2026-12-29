@@ -4,7 +4,7 @@
 from protean import Aggregate, Domain
 
 # --8<-- [end:domain_import]
-from protean.fields import Float, String
+from protean.fields import field
 
 # --8<-- [start:domain_instance]
 domain = Domain()
@@ -13,10 +13,10 @@ domain = Domain()
 
 # --8<-- [start:aggregate]
 class Book(Aggregate):
-    title: String(max_length=200, required=True)
-    author: String(max_length=150, required=True)
-    isbn: String(max_length=13)
-    price: Float()
+    title: str = field(max_length=200)
+    author: str = field(max_length=150)
+    isbn: str | None = field(max_length=13, default=None)
+    price: float | None = None
 
 
 # --8<-- [end:aggregate]

@@ -1,7 +1,7 @@
 import pytest
 
 from protean import Aggregate, Domain, Entity
-from protean.fields import Float, HasMany, Integer
+from protean.fields import HasMany
 
 domain = Domain(name="Ordering")
 
@@ -10,7 +10,7 @@ class Order(Aggregate):
     lines = HasMany("OrderLine")
 
     def add_line(self, price, quantity):
-        self.add_lines(OrderLine(price=price, quantity=quantity))
+        self.lines.append(OrderLine(price=price, quantity=quantity))
 
     @property
     def total(self):
@@ -18,8 +18,8 @@ class Order(Aggregate):
 
 
 class OrderLine(Entity, part_of=Order):
-    price = Float(required=True)
-    quantity = Integer(required=True)
+    price: float
+    quantity: int
 
 
 @pytest.fixture(scope="module", autouse=True)

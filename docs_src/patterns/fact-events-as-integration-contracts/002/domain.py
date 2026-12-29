@@ -1,26 +1,25 @@
 # --8<-- [start:customer]
 from protean import Aggregate, Domain, Event, EventHandler, ValueObject, handle
-from protean.fields import Auto, Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 customers = Domain(name="Customers")
 
 
 class Address(ValueObject):
-    street: String(max_length=200)
-    city: String(max_length=100)
-    zip_code: String(max_length=20)
-    country: String(max_length=50)
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
+    zip_code: str | None = field(max_length=20, default=None)
+    country: str | None = field(max_length=50, default=None)
 
 
 class Customer(Aggregate, fact_events=True):
-    customer_id: Auto(identifier=True)
-    first_name: String(required=True, max_length=50)
-    last_name: String(required=True, max_length=50)
-    email: String(required=True)
-    phone: String()
-    tier: String(default="STANDARD")
-    shipping_address = ValueObjectField(Address)
+    customer_id: str = auto(identifier=True)
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    email: str
+    phone: str | None = None
+    tier: str = "STANDARD"
+    shipping_address: Address | None = None
 
     def correct_name(self, first_name: str, last_name: str):
         self.first_name = first_name
@@ -71,21 +70,21 @@ def send_tier_upgrade_notification(**details):
 
 # --8<-- [start:delta_events]
 class CustomerNameCorrected(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    new_first_name: String(required=True)
-    new_last_name: String(required=True)
+    customer_id: str
+    new_first_name: str
+    new_last_name: str
 
 
 class CustomerAddressChanged(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    new_street: String(required=True)
-    new_city: String(required=True)
-    new_zip: String(required=True)
+    customer_id: str
+    new_street: str
+    new_city: str
+    new_zip: str
 
 
 class CustomerTierUpgraded(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    new_tier: String(required=True)
+    customer_id: str
+    new_tier: str
 
 
 class CustomerNotificationHandler(EventHandler, part_of=Customer):

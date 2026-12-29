@@ -1,12 +1,11 @@
 from protean import Domain, ValueObject
-from protean.fields import String
 
 domain = Domain(name="MutableValueObject")
 
 
 class Address(ValueObject):
-    street: String()
-    city: String()
+    street: str | None = None
+    city: str | None = None
 
 
 domain.init()

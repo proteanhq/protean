@@ -1,6 +1,8 @@
+import datetime
 import importlib.util
 import sys
 from pathlib import Path
+from typing import Any
 
 from protean import (
     Aggregate,
@@ -18,7 +20,7 @@ from protean.core.projector import on
 
 # --8<-- [start:subscriber_import]
 # --8<-- [end:subscriber_import]
-from protean.fields import DateTime, Dict, Float, Identifier, Integer, List, String
+from protean.fields import auto, field
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
 
@@ -37,24 +39,24 @@ domain = Domain(name="StorefrontWithMixin")
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_name: String(required=True)
-    items: List(content_type=Dict)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    customer_name: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    total: float
 
 
 class MarkOrderPaid(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    amount: Float(required=True)
+    order_id: str
+    amount: float
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    customer_name: String(required=True)
-    items: List(content_type=Dict)
-    total: Float(required=True)
-    status: String(default="new")
+    customer_id: str
+    customer_name: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    total: float
+    status: str = "new"
 
     def place(self):
         self.status = "placed"
@@ -79,17 +81,17 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 class OrderDashboard(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    status: String(required=True)
-    total: Float()
-    shipped_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str
+    total: float | None = None
+    shipped_at: datetime.datetime | None = None
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    on_hand: Integer(default=0)
-    reserved: Integer(default=0)
+    product_id: str = auto(identifier=True)
+    on_hand: int = 0
+    reserved: int = 0
 
     def reserve(self, order_id, quantity):
         self.on_hand -= quantity

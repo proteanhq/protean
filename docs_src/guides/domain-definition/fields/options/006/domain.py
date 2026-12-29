@@ -6,7 +6,7 @@ domain = Domain()
 
 
 class Person(Aggregate):
-    name: String(required=True)
+    name: str
     email: String(unique=True)
 
 

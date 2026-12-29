@@ -1,27 +1,26 @@
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import HasMany, Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import HasMany, field
 
 domain = Domain(name="Ordering")
 
 
 # --8<-- [start:aggregates]
 class Order(Aggregate):
-    customer_id = Identifier(required=True)  # References Customer aggregate
+    customer_id: str  # References Customer aggregate
     items = HasMany("OrderItem")
 
 
 class Customer(Aggregate):
-    name: String(max_length=100)
-    email = ValueObjectField("Email")
+    name: str | None = field(max_length=100, default=None)
+    email: "Email | None" = None
 
 
 class Email(ValueObject):
-    address: String(max_length=254, required=True)
+    address: str = field(max_length=254)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(max_length=100)
+    product_name: str | None = field(max_length=100, default=None)
 
 
 # --8<-- [end:aggregates]

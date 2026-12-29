@@ -2,7 +2,7 @@
 import re
 
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
@@ -21,8 +21,8 @@ class EmailValidator:
 
 
 class Person(Aggregate):
-    name: String(required=True, max_length=50)
-    email: String(required=True, max_length=254, validators=[EmailValidator()])
+    name: str = field(max_length=50)
+    email: str = field(max_length=254, validators=[EmailValidator()])
 
 
 # --8<-- [end:full]

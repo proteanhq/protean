@@ -19,59 +19,56 @@ from datetime import UTC, datetime
 
 from protean import Aggregate, Command, CommandHandler, Domain, Event
 from protean.exceptions import ValidationError
-from protean.fields import Auto, DateTime, Float, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="OrderStateMachine")
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    total = Float()
+    order_id: str
+    customer_id: str
+    total: float | None = None
 
 
 class OrderPaid(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
-    total = Float()
+    order_id: str
+    customer_id: str
+    total: float | None = None
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    tracking_number = String()
+    order_id: str
+    tracking_number: str | None = None
 
 
 class OrderDelivered(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    delivered_at = DateTime()
+    order_id: str
+    delivered_at: datetime | None = None
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    reason = String()
+    order_id: str
+    reason: str | None = None
 
 
 class OrderRefunded(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    refund_amount = Float()
+    order_id: str
+    refund_amount: float | None = None
 
 
 # --8<-- [start:status_field]
 class Order(Aggregate):
-    status = String(
-        choices=OrderStatus,
-        default=OrderStatus.DRAFT.value,
-    )
+    status: OrderStatus = OrderStatus.DRAFT
     # --8<-- [end:status_field]
-    order_id = Auto(identifier=True)
-    customer_id = Identifier(required=True)
-    total = Float(default=0.0)
-    tracking_number = String()
-    shipped_at = DateTime()
-    delivered_at = DateTime()
-    cancelled_at = DateTime()
-    cancellation_reason = String()
-    refunded_at = DateTime()
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    total: float = 0.0
+    tracking_number: str | None = None
+    shipped_at: datetime | None = None
+    delivered_at: datetime | None = None
+    cancelled_at: datetime | None = None
+    cancellation_reason: str | None = None
+    refunded_at: datetime | None = None
 
     # --- Transition: draft → placed ---
 
@@ -205,17 +202,17 @@ from protean import current_domain, handle
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class ShipOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
-    tracking_number = String(required=True)
+    order_id: str
+    tracking_number: str
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
-    reason = String()
+    order_id: str
+    reason: str | None = None
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

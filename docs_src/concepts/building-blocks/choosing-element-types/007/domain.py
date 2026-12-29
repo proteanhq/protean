@@ -1,5 +1,7 @@
+import decimal
+
 from protean import Domain, ValueObject
-from protean.fields import Auto, Decimal, String
+from protean.fields import Auto
 
 domain = Domain(name="ValueObjectWithIdentity")
 
@@ -8,8 +10,8 @@ domain = Domain(name="ValueObjectWithIdentity")
 # ❌ Bad: Adding identity to value object
 class Money(ValueObject):
     id: Auto(identifier=True)  # Will raise IncorrectUsageError
-    amount = Decimal()
-    currency: String()
+    amount: decimal.Decimal | None = None
+    currency: str | None = None
 
 
 # --8<-- [end:value_object_with_identity]

@@ -1,16 +1,8 @@
 from datetime import UTC, datetime
+from typing import Any
 
 from protean import Aggregate, Command, CommandHandler, Domain, Entity, Event, handle
-from protean.fields import (
-    Auto,
-    DateTime,
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    List,
-    String,
-)
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="CrossAggregateEventData")
@@ -18,33 +10,33 @@ domain.config["command_processing"] = "sync"
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(min_value=1, required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    customer_name: String(required=True)
-    customer_email: String(required=True)
-    items: List(required=True)
-    total: Float(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str
+    customer_id: str
+    customer_name: str
+    customer_email: str
+    items: list[Any]
+    total: float
+    placed_at: datetime
 
 
 # --8<-- [start:place]
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_name: String(required=True)
-    customer_email: String(required=True)
+    order_id: str
+    customer_name: str
+    customer_email: str
 
 
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer_id: Identifier(required=True)
-    items = HasMany(OrderItem)
-    status: String(default="draft")
-    total: Float(default=0.0)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    items: list[OrderItem] = field(via="order_order_id", default_factory=list)
+    status: str = "draft"
+    total: float = 0.0
 
     def place(self, customer_name: str, customer_email: str):
         self.status = "placed"

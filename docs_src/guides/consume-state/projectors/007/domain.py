@@ -4,7 +4,7 @@ import logging
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Float, Identifier, Integer, String
+from protean.fields import auto, field
 
 logger = logging.getLogger(__name__)
 
@@ -12,22 +12,22 @@ domain = Domain(name="Catalog")
 
 
 class Product(Aggregate):
-    name: String(required=True)
-    price: Float(required=True)
+    name: str
+    price: float
 
 
 class ProductAdded(Event, part_of=Product):
-    product_id: Identifier(required=True)
-    name: String(required=True)
-    price: Float(required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str
+    name: str
+    price: float
+    stock_quantity: int = 0
 
 
 class ProductInventory(Projection):
-    product_id: Identifier(identifier=True)
-    name: String(max_length=50)
-    price: Float()
-    stock_quantity: Integer(default=0)
+    product_id: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    price: float | None = None
+    stock_quantity: int = 0
 
 
 # --8<-- [end:elements]

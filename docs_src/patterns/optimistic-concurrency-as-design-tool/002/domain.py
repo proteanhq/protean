@@ -9,7 +9,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Auto, DateTime, Identifier, String
+from protean.fields import auto
 
 domain = Domain(name="OptimisticConcurrencySeats")
 domain.config["command_processing"] = "sync"
@@ -26,12 +26,12 @@ class SeatAlreadyTaken(Exception):
 
 
 class SeatReservation(Aggregate):
-    reservation_id: Auto(identifier=True, max_length=255)
-    event_id: Identifier(required=True)
-    seat_number: String(required=True)
-    status: String(default="available")
-    reserved_by: Identifier()
-    reserved_at: DateTime()
+    reservation_id: str = auto(identifier=True, max_length=255)
+    event_id: str
+    seat_number: str
+    status: str = "available"
+    reserved_by: str | None = None
+    reserved_at: datetime | None = None
 
     def reserve(self, customer_id: str) -> None:
         """Reserve this seat for a customer."""
@@ -56,16 +56,16 @@ class SeatReservation(Aggregate):
 
 
 class SeatReserved(Event, part_of=SeatReservation):
-    reservation_id: Identifier(required=True)
-    event_id: Identifier(required=True)
-    seat_number: String(required=True)
-    customer_id: Identifier(required=True)
+    reservation_id: str
+    event_id: str
+    seat_number: str
+    customer_id: str
 
 
 # --8<-- [start:handler]
 class ReserveSeat(Command, part_of=SeatReservation):
-    reservation_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
+    reservation_id: str
+    customer_id: str
 
 
 class ReservationCommandHandler(CommandHandler, part_of=SeatReservation):

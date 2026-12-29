@@ -11,7 +11,7 @@ from protean.adapters.database.sqlalchemy import SqliteDatabase
 from protean.adapters.event_store.message_db import MessageDBStore
 from protean.core.projector import on
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 from protean.ir.builder import validate_lint_table
 from protean.ir.diagnostics import REGISTRY, DiagnosticCode
 from protean.server import Engine
@@ -34,16 +34,16 @@ EXAMPLES = DOCS_SRC / "reference/configuration/index"
 
 
 class _Product(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class _Reviewed(Event, part_of=_Product):
-    product_id = Identifier()
+    product_id: str | None = None
 
 
 class _ProductStats(Projection):
-    product_id = Identifier(identifier=True)
-    total_reviews = Integer(default=0)
+    product_id: str = auto(identifier=True)
+    total_reviews: int = 0
 
 
 class _StatsProjector(
@@ -209,7 +209,7 @@ def test_env_key_does_not_select_an_overlay(tmp_path, no_env):
 
 def _with_note(domain):
     class Note(Aggregate):
-        body: String(max_length=100)
+        body: str | None = field(max_length=100, default=None)
 
     domain.register(Note)
 
@@ -490,7 +490,7 @@ def test_the_outbox_sample_states_the_defaults(load_toml):
     # The engine builds one outbox processor from these values for each
     # provider that stores an aggregate.
     class _Order(Aggregate):
-        name = String()
+        name: str | None = None
 
     domain.register(_Order)
     domain.init(traverse=False)

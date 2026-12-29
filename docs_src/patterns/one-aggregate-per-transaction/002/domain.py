@@ -8,28 +8,28 @@ domain.config["command_processing"] = "sync"
 # --8<-- [start:transfer]
 from protean import current_domain, handle
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Float, Identifier, List, String
+from protean.fields import auto, field
 
 
 class MoneyDebited(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Float(required=True)
-    transfer_id: Identifier(required=True)
-    target_account_id: Identifier(required=True)
+    account_id: str
+    amount: float
+    transfer_id: str
+    target_account_id: str
 
 
 class TransferMoney(Command, part_of="Account"):
-    transfer_id: Identifier(required=True)
-    from_account_id: Identifier(required=True)
-    to_account_id: Identifier(required=True)
-    amount: Float(required=True)
+    transfer_id: str
+    from_account_id: str
+    to_account_id: str
+    amount: float
 
 
 class Account(Aggregate):
-    account_id: Auto(identifier=True)
-    balance: Float(default=0.0)
-    overdraft_limit: Float(default=0.0)
-    applied_transfer_ids: List(content_type=String)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
+    overdraft_limit: float = 0.0
+    applied_transfer_ids: list[str] = field(default_factory=list)
 
     def debit(self, amount, transfer_id, target_account_id):
         if self.balance - amount < -self.overdraft_limit:

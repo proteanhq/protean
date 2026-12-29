@@ -2,14 +2,14 @@
 from datetime import date
 
 from protean import Aggregate, Domain, Entity, Event
-from protean.fields import Date, HasMany, Identifier, String
+from protean.fields import Date, HasMany, field
 
 domain = Domain()
 
 
 class Patron(Aggregate):
-    name: String(required=True, max_length=50)
-    status: String(choices=["ACTIVE", "INACTIVE"], default="ACTIVE")
+    name: str = field(max_length=50)
+    status: str = field(choices=["ACTIVE", "INACTIVE"], default="ACTIVE")
     holds = HasMany("Hold")
 
     def cancel_hold(self, hold_id):
@@ -17,15 +17,15 @@ class Patron(Aggregate):
 
 
 class HoldCanceled(Event, part_of="Patron"):
-    hold_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    patron_id: Identifier(required=True)
+    hold_id: str
+    book_id: str
+    patron_id: str
     canceled_on: Date(default=date.today())
 
 
 class Hold(Entity, part_of="Patron"):
-    book_id: Identifier(required=True)
-    status: String(choices=["ACTIVE", "EXPIRED", "CANCELLED"], default="ACTIVE")
+    book_id: str
+    status: str = field(choices=["ACTIVE", "EXPIRED", "CANCELLED"], default="ACTIVE")
     placed_on: Date(default=date.today())
 
     def cancel_hold(self):

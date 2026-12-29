@@ -2,14 +2,14 @@ import pytest
 
 from protean import Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, String
+from protean.fields import field
 
 domain = Domain(name="Shop")
 
 
 class Money(ValueObject):
-    amount = Float(required=True)
-    currency = String(max_length=3, required=True)
+    amount: float
+    currency: str = field(max_length=3)
 
     @invariant.post
     def amount_is_not_negative(self):
