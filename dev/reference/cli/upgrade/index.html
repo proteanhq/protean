@@ -6930,14 +6930,16 @@ decorator's options become keywords of the class statement:</p>
 <li><strong><code>register()</code> with options:</strong> the options move to the class statement of a
   class in the same module. The command deletes the call when the class sits in
   its domain's folder, and keeps <code>shop.register(Order)</code> outside every folder.
-  It deletes the call in both places when the class becomes abstract.
+  It deletes the call in both places when the class becomes abstract. It leaves
+  a call in a <code>with pytest.raises(...)</code> block unchanged.
   A decorator without options and one <code>register()</code> call with options merge
   into one class statement.</li>
 <li><strong><code>register()</code> without options:</strong> inside the domain's folder the command
   deletes the call when the class is declared in the same module. It also
   deletes the call when an import names the class and the module that declares
   the class sits in the same domain's folder. The command follows a name that
-  the imported module imports from another module.</li>
+  the imported module imports from another module. It keeps a call in a
+  <code>with pytest.raises(...)</code> block.</li>
 <li><strong>Renamed options:</strong> <code>is_event_sourced=</code> becomes <code>event_sourced=</code>. When both
   are given, <code>event_sourced=</code> wins.</li>
 <li><strong><code>Base*</code> names:</strong> each <code>Base*</code> name becomes the name <code>protean</code> exports, such
@@ -8111,8 +8113,22 @@ specific to <code>Custom</code>:</p>
   check the value with <code>validators=[...]</code>.</li>
 <li>The first argument is a project class whose only base is <code>Enum</code>, with no <code>__new__</code>
   method, and with literal values that are not all <code>str</code> or all <code>int</code>.</li>
-<li>The first argument is not a name or a dotted name, such as <code>list[str]</code> or
-  <code>int | None</code>. Write it as the annotation, with the options in <code>field(...)</code>.</li>
+<li>The first argument is a <code>Literal</code>, such as <code>Literal["web", "phone"]</code>, or an alias of
+  one. No field takes one. The form to write depends on the values, and <code>None</code> does not
+  count as a value:<ul>
+<li>The values are all <code>str</code> or all <code>int</code>: write that type and list the values in
+  <code>field(choices=[...])</code>. A field with no <code>required=True</code>, no <code>identifier=True</code> and
+  no default also needs <code>| None</code> and <code>default=None</code>. The same form replaces
+  <code>Optional[Literal[...]]</code> and <code>Literal[...] | None</code>. A <code>str</code> field that is an
+  identifier, is unique or is an index key also needs <code>max_length</code>.</li>
+<li>The values are of any other kind, or the <code>Literal</code> is inside a type such as
+  <code>list[...]</code> or <code>Annotated[...]</code>: write a type that a field takes and check the
+  value with <code>validators=[...]</code>.</li>
+</ul>
+</li>
+<li>The first argument holds no <code>Literal</code> and is not a name or a dotted name, such as
+  <code>list[str]</code> or <code>int | None</code>. Write it as the annotation, with the options in
+  <code>field(...)</code>.</li>
 <li>The first argument is an entity. The annotation would make it a child entity stored
   in a table of its own.</li>
 <li>The first argument is an aggregate. Hold its identifier in a plain field.</li>
@@ -8466,11 +8482,11 @@ as it was:</p>
 </table>
 <p>A <code>shop.aggregate(Order)</code> call that is not a decorator keeps a call in the two
 rows that give <code>domain=shop</code>. The class gets the <code>Aggregate</code> base and states
-no domain. The call becomes <code>shop.register(Order)</code> in its place. A call on a <code>test_domain</code> fixture becomes
-<code>test_domain.register(Order)</code> in the same way. The command deletes the call when
-<code>abstract=True</code> makes the class abstract, since <code>register()</code> refuses an abstract class.
-The domain's registry held the class before the rewrite, and holds only its concrete
-subclasses after it.</p>
+no domain. The call becomes <code>shop.register(Order)</code> in its place. A call on a
+<code>test_domain</code> fixture becomes <code>test_domain.register(Order)</code> in the same way. The
+command deletes the call when the class is abstract, since <code>register()</code> refuses an
+abstract class. The domain's registry held the class before the rewrite, and holds
+only its concrete subclasses after it.</p>
 <p>The command finds the domain files under the project root. The project root is
 the nearest folder at or above <code>&lt;path&gt;</code> that holds <code>pyproject.toml</code>. A domain
 file binds a call of <code>Domain</code> at module level, where a module-level import
@@ -8495,6 +8511,9 @@ that binds it that way, for a dotted name, and for another expression such as
 <code>get_domain()</code>. A function argument such as a <code>test_domain</code> fixture can name a
 domain.</p>
 <h2 id="forms-the-rewrite-leaves-unchanged">Forms the rewrite leaves unchanged</h2>
+<p>The command keeps a <code>register(Order)</code> call with no options in a
+<code>with pytest.raises(...)</code> block, because the test expects the call to fail. It
+lists such a call only when a rule below covers the call.</p>
 <p>The command lists each of these forms with the reason, and leaves the source as
 it was:</p>
 <ul>
@@ -8509,21 +8528,33 @@ it was:</p>
 <li>A call whose options name a value that the class statement cannot read, such
   as a name the module binds after the class, or a name local to the function
   that holds the call.</li>
+<li>A decorator or call that passes <code>internal</code>, <code>auto_generated</code> or <code>framework</code>, such as
+  <code>test_domain.register(Order, internal=True)</code>. A class statement has no keyword for
+  them. Drop an argument that is <code>False</code>. The release that removes the old forms also
+  removes these arguments from <code>register()</code>.</li>
+<li>A decorator or call that gives a class its element kind or its options, when the
+  command leaves another such statement of the same class.</li>
 <li>A class whose <code>abstract</code> option is a constant other than <code>True</code> or <code>False</code>, such as
   <code>abstract=1</code>. The class statement refuses that value.</li>
 <li>An abstract class when the same module holds a <code>register()</code> call on it with no
   options that the rewrite keeps. The rewrite deletes such a call in the domain's
   folder, or when it writes <code>domain=</code> on the class. <code>register()</code> refuses an
   abstract class, so the kept call would raise. The command does not look for such a
-  call in other modules. Delete a call in another module by hand.</li>
-<li>A class whose <code>abstract</code> option is not a constant, such as <code>abstract=flag</code>, when
-  the rewrite would write a <code>register()</code> call for the class. The rewrite writes that
-  call for a decorator on a <code>test_domain</code> fixture. It also writes one for a call it
-  keeps, such as <code>shop.register(Order, abstract=flag)</code> outside every domain folder.
-  The command also leaves the class when the same module holds a <code>register()</code> call
-  on it with no options that the rewrite keeps.</li>
+  call in other modules. Delete a call in another module by hand. The command still
+  rewrites the class when each call that it keeps is in a <code>with pytest.raises(...)</code>
+  block.</li>
+<li>A class whose <code>abstract</code> option is not a constant, such as <code>abstract=flag</code>, or
+  whose class statement unpacks its keywords with <code>**</code>, when the rewrite would write a
+  <code>register()</code> call for the class. The rewrite writes that call for a decorator on a
+  <code>test_domain</code> fixture. It also writes one for a call it keeps, such as
+  <code>shop.register(Order, abstract=flag)</code> outside every domain folder. With
+  <code>abstract=flag</code>, the command also leaves the class when the same module holds a
+  <code>register()</code> call on it with no options that the rewrite keeps.</li>
+<li>A call in a <code>with pytest.raises(...)</code> block that gives a class its element kind or its
+  options. The class statement can raise the error before the block starts.</li>
 <li>A <code>register()</code> call in a domain's folder on a class whose class statement the
-  command cannot find under the project root.</li>
+  command cannot find under the project root. A call with no options in a
+  <code>with pytest.raises(...)</code> block is not listed.</li>
 <li>A class in a module that binds the name of the added base, such as
   <code>Aggregate</code>, to a class other than Protean's.</li>
 <li>A decorator, or a <code>register()</code> call, that names a domain other than the one
