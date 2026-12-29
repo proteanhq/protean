@@ -40,7 +40,7 @@ class Address(ValueObject):
 
 
 class ContactInfo(ValueObject):
-    """Contact information containing nested Email and Phone."""
+    """How to reach a person, with an optional nested address."""
 
     email: str = field(max_length=254)
     phone: str = field(max_length=20)

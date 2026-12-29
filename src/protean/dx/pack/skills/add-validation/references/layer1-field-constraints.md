@@ -7,13 +7,13 @@ Field constraints validate each field's value when it is assigned, in `__init__`
 A field with no default is required: it must have a value, and a `str`, a `list` or a `dict`
 must not be empty. `| None = None` makes a field optional.
 
-### All fields
+### Fields that hold no child entity
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `default` | any | Value the field takes when none is passed |
 | `default_factory` | callable | Called to make the value when none is passed. A list or a dict needs it |
-| `choices` | list | Value must be one of the listed values. To allow the members of an Enum class only, annotate the field with the class |
+| `choices` | list | Value must be one of the listed values. A `list`, `set` or `dict` field does not take it. To allow the members of an Enum class only, annotate the field with the class |
 | `validators` | list | Custom validator callables (see [custom-validator](../../custom-validator/SKILL.md)) |
 
 ### `str` fields
@@ -36,7 +36,7 @@ must not be empty. `| None = None` makes a field optional.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `identifier` | bool | Marks the field as the entity's unique id. The field is then unique, and it is required when it has no default |
+| `identifier` | bool | Marks the field as the entity's unique id. The field is then unique and takes no `default`. The caller passes the value, unless the field has a `default_factory` or is declared with `auto(identifier=True)`, which generates one |
 | `unique` | bool | Value must be unique across all instances |
 
 ## Related

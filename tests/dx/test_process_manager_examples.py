@@ -1,4 +1,4 @@
-"""Read the info-level ``PROCESS_MANAGER_UNCLOSED`` diagnostic on each process-manager asset.
+"""Check each process-manager asset for ``PROCESS_MANAGER_UNCLOSED``, and run one flow.
 
 ``test_asset_diagnostics.py`` holds only findings at warning level and above.
 ``Domain.check`` reports this diagnostic for a flow that calls
@@ -58,3 +58,17 @@ def test_asset_reports_no_unclosed_process_manager(asset):
         if d["code"] == DiagnosticCode.PROCESS_MANAGER_UNCLOSED
     ]
     assert unclosed == []
+
+
+def test_the_onboarding_flow_stores_each_status():
+    example = load_asset(ASSETS_DIR / "pm_error_handling" / "domain.py")
+
+    with example.domain.domain_context():
+        onboarding = example.OnboardingPM(account_id="ACC-001")
+        onboarding.on_account_created(
+            example.AccountCreated(account_id="ACC-001", email="jane@example.com")
+        )
+        assert onboarding.status == "awaiting_email"
+
+        onboarding.on_email_verified(example.EmailVerified(account_id="ACC-001"))
+        assert onboarding.status == "verified"

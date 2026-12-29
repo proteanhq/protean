@@ -60,16 +60,18 @@ A concrete command inherits the fields of its abstract base commands, through an
 
 ### Supported field types
 
-Annotate a field with one of these types:
+Annotate a field with a type such as these:
 
 | Data | Annotation |
 |------|------------|
 | Text | `str` |
 | Numbers | `int`, `float`, `Decimal` |
 | True or false | `bool` |
-| Dates and times | `date`, `datetime` |
+| Dates and times | `date`, `datetime`, `time`, `timedelta` |
+| Binary data | `bytes` |
+| A UUID | `UUID` |
 | One of a fixed set | An `Enum` class |
-| A collection | `list[str]`, `dict[str, Any]` |
+| A collection | `list[str]`, `set[str]`, `dict[str, Any]` |
 | A value object, or a list of them | `Money`, `list[Money]` |
 
 An annotation that names an entity or an aggregate raises `IncorrectUsageError` when the class statement runs. A quoted name that is not defined yet raises at `domain.init()`.

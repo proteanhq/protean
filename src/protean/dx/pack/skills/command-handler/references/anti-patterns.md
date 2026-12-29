@@ -112,17 +112,21 @@ Protean raises `NotSupportedError: Command PlaceOrder cannot be handled by multi
 # fragment
 @handle(PlaceOrder)
 def handle_place_order(self, command):
-    order = Order(order_id=command.order_id)
+    order = Order(
+        order_id=command.order_id,
+        product_id=command.product_id,
+        quantity=command.quantity,
+    )
     order.place()
     domain.repository_for(Order).add(order)
 
-    # Persisting a SECOND aggregate root - bad practice!
+    # WRONG: the same transaction also writes a second aggregate root
     inventory = domain.repository_for(Inventory).get(command.product_id)
     inventory.reserve(command.order_id, command.quantity)
     domain.repository_for(Inventory).add(inventory)
 ```
 
-This code runs, and both writes commit together. Nothing in the framework stops it (SKILL.md rule 7).
+This handler runs without an error, and both writes commit in one transaction. Nothing in the framework stops it (SKILL.md rule 7).
 
 **Correct:** Persist only one aggregate root. The handler in section 1 places the order, and `Order.place()` raises `OrderPlaced`. An event handler in Order's cluster reacts to `OrderPlaced` and issues a command that belongs to Inventory. Inventory's command handler does the write in a transaction separate from the order's, and skips an order it has already applied, so a redelivered event does not reserve stock twice:
 

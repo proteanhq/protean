@@ -181,7 +181,7 @@ class OnboardingPM(ProcessManager, aggregates=[Account]):
     @handle(AccountCreated, start=True, correlate="account_id")
     def on_account_created(self, event) -> None:
         self.account_id = event.account_id
-        self.status = "awaiting_verification"
+        self.status = "awaiting_email"
 
     @handle(EmailVerified, correlate="account_id", end=True)
     def on_email_verified(self, event) -> None:

@@ -51,16 +51,18 @@ class GetOrderById(Query, part_of="OrderSummary"):
 
 ### Supported field types
 
-Annotate a field with one of these types:
+Annotate a field with a type such as these:
 
 | Data | Annotation |
 |------|------------|
 | Text | `str` |
 | Numbers | `int`, `float`, `Decimal` |
 | True or false | `bool` |
-| Dates and times | `date`, `datetime` |
+| Dates and times | `date`, `datetime`, `time`, `timedelta` |
+| Binary data | `bytes` |
+| A UUID | `UUID` |
 | One of a fixed set | An `Enum` class |
-| A collection | `list[str]`, `dict[str, Any]` |
+| A collection | `list[str]`, `set[str]`, `dict[str, Any]` |
 | A value object, or a list of them | `Money`, `list[Money]` |
 
 ## Quick example

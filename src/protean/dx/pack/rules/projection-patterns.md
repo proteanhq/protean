@@ -7,8 +7,8 @@ globs: "**/*.py"
 
 ## No Entity or Aggregate Fields
 
-Annotate a projection field with a basic type (`str`, `int`, `float`, `Decimal`,
-`bool`, `date`, `datetime`), a list or dict, or a value object. A value object
+Annotate a projection field with a basic type such as `str`, `int`, `Decimal` or
+`datetime`, an Enum class, a list, set or dict, or a value object. A value object
 is stored in one column per field. A field annotated with an entity or an
 aggregate raises `IncorrectUsageError`:
 

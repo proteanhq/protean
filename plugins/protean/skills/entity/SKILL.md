@@ -296,7 +296,10 @@ class LineItem(Entity, part_of="Order"):
 ```
 
 **Common field validation parameters**:
-- **Every field except a child entity field**: `default`, `default_factory`, `unique`, `validators`
+- **Every field**: `validators`
+- **Every field that holds no child entity**: `default`, `default_factory`, `unique`
+- **One optional child entity**: `default=None`
+- **A list of child entities**: `default_factory=list`, which makes the list optional
 - **Fields of one type, such as `str`, `int` or an Enum class, with or without `| None`**: `choices`
 - **`str`**: `max_length`, `min_length`, `sanitize`
 - **`int`, `float`, `Decimal`**: `min_value`, `max_value`

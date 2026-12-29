@@ -60,7 +60,7 @@ class ProductInventory(Projection):
 7. **Default query limit is 100**: Can be overridden; set to `None` or negative for unlimited
 8. **Schema name auto-derived**: Defaults to underscore-cased class name (e.g., `ProductInventory` -> `product_inventory`)
 9. **Identifier values are immutable**: Once set, the identifier field cannot be changed
-10. **The caller passes the identifier**: `field(identifier=True)` is required when it has no default. `auto(identifier=True)` generates a value when the caller passes none (a UUID by default), the same as on an aggregate. Take the identifier from the event in a projector, so a rebuild writes the same row
+10. **The caller passes the identifier**: `field(identifier=True)` takes no `default`, and it is required unless it has a `default_factory`. `auto(identifier=True)` generates a value when the caller passes none (a UUID by default), the same as on an aggregate. Take the identifier from the event in a projector, so a rebuild writes the same row
 
 ## Projection options
 
@@ -79,7 +79,7 @@ To control the database mapping, declare your own model with
 
 ## Supported field types
 
-Annotate a projection field with one of these types:
+Annotate a projection field with a type such as these:
 
 | Data | Annotation | Example |
 |------|------------|---------|
@@ -91,8 +91,12 @@ Annotate a projection field with one of these types:
 | True or false | `bool` | `active: bool = True` |
 | Date and time | `datetime` | `created_at: datetime` |
 | Date | `date` | `birth_date: date` |
+| Time of day | `time` | `opens_at: time` |
+| Duration | `timedelta` | `delivery_time: timedelta` |
+| Binary data | `bytes` | `thumbnail: bytes` |
+| A UUID | `UUID` | `tracking_id: UUID` |
 | One of a fixed set | An `Enum` class | `status: OrderStatus` |
-| A collection | `list` or `dict` | `tags: list[str] = field(default_factory=list)` |
+| A collection | `list`, `set` or `dict` | `tags: list[str] = field(default_factory=list)` |
 | Value object | The value object class | `shipping_address: Address` |
 
 Pass and read the value object as one object, as in `view.shipping_address.city`. The database stores it in one column per inner field (`shipping_address_street`, `shipping_address_city`, ...), and a repository filter names an inner field by its path, as in `filter(shipping_address__city="Pune")`. A column name in a filter, as a keyword or as an attribute raises an error.
