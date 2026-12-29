@@ -164,6 +164,11 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
   `author_id`. When the identifier of `Author` is `code`, an annotated field
   with no `via` still names the link `author_id`, and a rename of `author_code`
   raises `IncorrectUsageError`.
+- A model sets the column type of a link under the same name as a rename. When
+  an annotated field of `Author` sets `via="writer_uuid"`, declare
+  `writer_uuid = sa.Column(sa.String(40))`. A type declared for `author_id`
+  raises `IncorrectUsageError`, unless another field of `Author` links the child
+  through `author_id`.
 - The `via` of a `HasMany` or `HasOne` field names a link only when the child
   declares a field of that name. With no such field, the link keeps its default
   name, and a model renames `author_id`.

@@ -12,7 +12,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields.association import _ReferenceField
+from protean.fields.association import Association, Reference, _ReferenceField
 from protean.fields.embedded import ValueObject, stored_columns
 from protean.fields.resolved import identity_value, serialize_custom_value
 from protean.utils import (
@@ -854,6 +854,66 @@ def _refuse_replaced_link_renames(
         )
 
 
+def _refuse_replaced_link_columns(model_cls: type[BaseDatabaseModel]) -> None:
+    """Refuse a column declared under the default name of a link that ``via`` names.
+
+    Only a ``via`` on a parent field built from an annotation counts. A rename
+    is left to the other checks. The links of the target must already be wired.
+
+    Raises:
+        IncorrectUsageError: The model declares the default name, and its
+            target has no field or link of that name.
+    """
+    part_of = model_cls.meta_.part_of
+    undeclared = _undeclared_names(model_cls)
+    if not undeclared:
+        return
+    undeclared -= _readable_renames(model_cls).keys()
+    for name, field_obj in reference_fields(part_of).items():
+        reference = cast(Reference, field_obj)
+        if not reference._auto_generated or not _has_annotated_via(reference, part_of):
+            continue
+        # An annotated field links as ``<parent>_id``, and a ``Reference``
+        # by itself links as ``<parent>_<identifier>``.
+        defaults = {f"{name}_id", f"{name}_{reference.linked_attribute}"}
+        replaced = sorted(defaults & undeclared)
+        if replaced:
+            parent = cast(type, reference.to_cls).__name__
+            links = ", ".join(
+                sorted(f"`{link}`" for link, _ in reference.link_fields())
+            )
+            raise IncorrectUsageError(
+                f"Database Model `{model_cls.__name__}` declares `{replaced[0]}`, "
+                f"and `via` on `{parent}` gives `{part_of.__name__}` no link of "
+                f"that name. `{part_of.__name__}` links to `{parent}` through: "
+                f"{links}. Declare the column under the name of its link."
+            )
+
+
+def _has_annotated_via(reference: Reference, child: type) -> bool:
+    """Return whether an annotated field of the target of ``reference`` holds ``child`` and sets ``via``."""
+    parent = reference.to_cls
+    return not isinstance(parent, str) and any(
+        isinstance(field_obj, Association)
+        and getattr(field_obj, "_from_annotation", False)
+        and field_obj.to_cls is child
+        and bool(field_obj.via)
+        for field_obj in declared_fields(parent).values()
+    )
+
+
+def _readable_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
+    """Return the renames ``model_cls`` declares, or none when no adapter can read them."""
+    database_type = model_cls.meta_.database_type
+    if database_type is None:
+        return {}
+    try:
+        adapter_model = _adapter_model_or_error(model_cls, database_type)
+    except ConfigurationError:
+        return {}
+    return adapter_model._declared_renames(model_cls)
+
+
 def _check_rename_conflicts(
     model_cls: type[BaseDatabaseModel],
     renames: Mapping[str, str],
@@ -954,14 +1014,19 @@ def check_fields_and_register_stored_names(
 
     Raises:
         IncorrectUsageError: ``check_database_model_fields`` or
-            ``register_stored_names`` refuses the model.
+            ``register_stored_names`` refuses the model. Also, once the links
+            are added, when ``_refuse_replaced_link_columns`` refuses it.
     """
     if unresolved_value_objects(model_cls.meta_.part_of):
         return
     if STORED_NAME_RENAMES in vars(model_cls):
         _recheck_registered_renames(model_cls)
+        if links_wired:
+            _refuse_replaced_link_columns(model_cls)
         return
-    if not links_wired and _may_name_a_later_link(model_cls):
+    if links_wired:
+        _refuse_replaced_link_columns(model_cls)
+    elif _may_name_a_later_link(model_cls):
         return
     check_database_model_fields(model_cls)
     register_stored_names(model_cls)
