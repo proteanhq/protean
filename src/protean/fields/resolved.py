@@ -943,15 +943,19 @@ def serializer_output(field_obj: Any, lookup_name: str, value: Any) -> Any:
 
 
 def whole_collection_value(field_obj: Any, value: Any) -> Any:
-    """Return a collection to compare with a list or set field, in the field's stored form.
+    """Return a collection to store in a list or set field, or to compare with one, in the field's stored form.
 
     A list field gives a list in the order of ``value``. A set field reads a
-    list or a tuple as a set, so the result is sorted and holds no duplicate.
+    list or a tuple as a set, so the result is sorted and holds equal items once.
     ``None`` and an ``F`` reference come back unchanged.
     """
     if not isinstance(value, (list, tuple, set, frozenset)):
         return value
     if _is_set_field(field_obj):
+        if not is_converted_instance(field_obj, value):
+            # Equal items can have different stored forms, such as the text of
+            # ``Decimal("1.0")`` and ``Decimal("1.00")``.
+            value = _distinct(list(value))
         if field_obj.field_kind == "custom":
             items = _distinct([field_obj.as_dict(item) for item in value])
             return sorted(items, key=canonical_json)

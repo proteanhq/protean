@@ -121,13 +121,17 @@ def stored_filter_value(field_obj: Any, name: str, value: Any) -> Any:
 def stored_update_value(field_obj: Any, name: str, value: Any) -> Any:
     """Return the stored form of an update value, with text for a ``time`` field read as a ``time``.
 
-    A list or a tuple for a set field gives a sorted list with no duplicate, the
-    form an ``exact`` filter compares.
+    A list or a tuple for a set field gives a sorted list that holds equal items
+    once, the form an ``exact`` filter compares. The items must have the field's
+    item type. Text for a ``time`` item and the value of an Enum member are
+    accepted too, and so is text for a ``uuid.UUID`` item, except in a ``Custom``
+    field. Text for any other item type is not converted.
 
     Raises:
         ValidationError: The field refuses an aware ``time``, and the value is
             or holds an aware ``time``, text with a UTC offset or a number. The
             error names ``name``.
+        ValueError: The value for a ``Custom`` set field holds NaN or infinity.
     """
     if _validator_of(field_obj) is None:
         return _stored_form_of_update(field_obj, value)
