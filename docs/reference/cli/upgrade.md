@@ -829,14 +829,16 @@ class PlaceOrder(Command, part_of=Order):
 
 A field gets a class called `<Entity>ValueObject`, above the class that holds the field.
 The fields of one module that name the same entity share one class. The written class
-joins the same domain as the class that holds the field: it repeats a `domain=` keyword, and
-it gets a `register()` line where the other class has one.
+joins the same domain as the class that holds the field. It repeats a `domain=` keyword.
+When the command adds a `register()` line for the class that holds the field, it adds one
+for the written class too. Beside a `register()` call that your code already makes, it adds
+no line, and Protean registers the written class with the class that holds the field.
 
 The written class holds the fields of the entity and of its base classes, in declaration
 order:
 
-- It leaves out each `Reference`, each link to a parent, each private name and each name
-  in `exclude=`.
+- It leaves out each `Reference`, each private name and each name in `exclude=`. It also
+  leaves out a child's line that the command [deletes](#the-link-of-a-child).
 - A `HasMany` field becomes a list of the child's written value object. A `HasOne` field
   becomes an optional one. The command writes those classes too.
 - An identifier or a field with `unique=True` becomes optional, with `None` as its default.
