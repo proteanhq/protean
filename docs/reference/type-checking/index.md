@@ -173,7 +173,8 @@ plain annotations. A plain annotation such
 as `note: str` or `note: str = "draft"` is a pydantic field at runtime, and it is
 accepted as a keyword of its annotated type.
 
-In the class form, two kinds of field are required keywords:
+In the `__init__` that the plugin builds for a class-form element, two kinds of
+field are required keywords:
 
 - a public name annotated with a Python type and given no value, such as
   `note: str`
@@ -184,13 +185,21 @@ Every other keyword is optional, including the added `id` and each field
 declared with a factory such as `String(required=True)`. A subclass keeps the
 required keywords of its parent, unless it redeclares the field. With two
 parents, the first parent that has the field decides.
+[Known Limitations](#known-limitations) describes a parent whose fields the
+plugin does not read.
 
 On a class with an element decorator, every keyword of the `__init__` that the
-plugin builds is optional. The plugin builds no `__init__` for a process manager.
-It also builds none for a decorated class that extends its Protean base directly.
-mypy builds that `__init__` and makes the two kinds of field above required.
+plugin builds is optional.
 
-The `__init__` leaves out a field
+mypy builds the `__init__` of a process manager, and of a decorated class that
+extends its Protean base directly. These keywords are required in it:
+
+- the two kinds of field above
+- a private name with no value, such as `_cache: str`
+- on an aggregate or an entity, an annotated `HasMany`, `HasOne`, `Reference` or
+  `ValueObject` field, such as `items: list[Item] = HasMany(Item)`
+
+Each `__init__` leaves out a field
 declared with `field(init=False)`, so mypy reports a call that passes it. A
 class that redeclares a parent's field with `init=False` leaves it out too,
 and so do its subclasses. With two parents, the first parent that declares
@@ -298,6 +307,13 @@ Protean's own repository ships this configuration in its
 - **The added `id` without the plugin**: When an aggregate, entity or projection
   declares no identifier, mypy without the plugin and pyright report `id=` in a
   constructor call as an unknown keyword.
+
+- **A subclass of a decorated class that extends its Protean base**: When both
+  classes are in one module and only the parent has an element decorator, the
+  plugin leaves the parent's fields out of the subclass `__init__`. mypy then
+  reports a call that passes a parent field, and accepts a call that leaves out a
+  required one. Without the decorator on the parent, the plugin reads the
+  parent's fields.
 
 - **`abstract` and `auto_add_id_field` as a name**: The plugin reads only the
   literal `abstract=True` or `auto_add_id_field=False` in the class statement.

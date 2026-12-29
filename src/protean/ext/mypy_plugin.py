@@ -927,9 +927,10 @@ def _synthesize_init(
     one when ``add_id`` is false, when it marks another field as its identifier,
     or when its decorator call skips the automatic ``id``. ``rebuilt`` is
     described in ``_body_declares_identifier``. A keyword is required when
-    ``_required_field_names`` returns its name, or when a parent requires it and
-    the class does not redeclare it. A class with an element decorator requires
-    none.
+    ``_required_field_names`` returns its name, or when a parent's generated
+    ``__init__`` requires it and the class does not redeclare it. A parent that has
+    no ``__init__`` yet when this runs adds no keywords. A class with an element
+    decorator requires none.
 
     Mypy does not support ``@dataclass_transform()`` on instance methods, so a class
     registered with a decorator such as ``@domain.aggregate`` gets no ``__init__``
@@ -1000,11 +1001,12 @@ def _has_element_decorator(ctx: ClassDefContext) -> bool:
 
 
 def _required_field_names(ctx: ClassDefContext) -> set[str]:
-    """Return the names the class body annotates and gives no default.
+    """Return the names the class body annotates with a type and gives no default.
 
     Each has no value, or a ``field()`` call with neither ``default`` nor
-    ``default_factory``. A ``field(init=False)`` name is included, although it is
-    no constructor keyword.
+    ``default_factory``. A name annotated with a factory call, such as
+    ``note: String()``, is left out. The result can hold a name that is no
+    constructor keyword, such as a ``field(init=False)`` name.
     """
     calls_without_default = {
         id(call)
