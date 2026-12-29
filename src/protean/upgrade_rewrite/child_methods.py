@@ -261,10 +261,12 @@ class _ChildCalls:
         if isinstance(argument, ast.List):
             if not argument.elts:
                 return self._cleared(site)
-            reason = self.new_children.why_not_all(argument, child.target)
+            reason = self.new_children.why_not_all(
+                argument, child.target, site.func.value
+            )
             method = "extend"
         else:
-            reason = self.new_children.why_not(argument, child.target)
+            reason = self.new_children.why_not(argument, child.target, site.func.value)
             method = "append"
         if reason is not None:
             return f"{reason} `{site.func.attr}` updated a child already in the list, and an empty list removed every child. Delete the call when it adds nothing, or write `{self._list(site)}.append(...)` for each new child."

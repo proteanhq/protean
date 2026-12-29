@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterator
 
 from protean.upgrade_rewrite.classes import ClassRef
 from protean.upgrade_rewrite.receivers import NameBinding, ReceiverTracer
@@ -57,17 +58,24 @@ class NewChildren:
         self.classes = tracer.classes
         self.source = tracer.module.source
 
-    def why_not_all(self, children: ast.List, target: ClassRef | None) -> str | None:
-        """Return why an element of ``children`` is not a new child, or ``None`` when each one is."""
+    def why_not_all(
+        self, children: ast.List, target: ClassRef | None, owner: ast.expr
+    ) -> str | None:
+        """Return why ``extend`` can refuse ``children``, or ``None`` when each one is new."""
         names = [each.id for each in children.elts if isinstance(each, ast.Name)]
         repeated = next((name for name in names if names.count(name) > 1), None)
         if repeated is not None:
             return f"the list holds `{repeated}` more than once, and `extend` refuses a child already in the list."
-        reasons = (self.why_not(each, target) for each in children.elts)
+        reasons = (self.why_not(each, target, owner) for each in children.elts)
         return next((reason for reason in reasons if reason is not None), None)
 
-    def why_not(self, argument: ast.expr, target: ClassRef | None) -> str | None:
-        """Return why ``argument`` is not a new ``target``, or ``None`` when it is."""
+    def why_not(
+        self, argument: ast.expr, target: ClassRef | None, owner: ast.expr
+    ) -> str | None:
+        """Return why ``argument`` is not a new ``target``, or ``None`` when it is.
+
+        ``owner`` is the expression whose child list the call adds to.
+        """
         if self._builds(argument, target):
             return None
         text = ast.unparse(argument)
@@ -83,7 +91,7 @@ class NewChildren:
         before = [b for b in bindings if self.source.start(b.node) < used]
         if not before:
             return unknown
-        return self._why_held(argument, before)
+        return self._why_held(argument, before, owner)
 
     def _builds(self, expression: ast.expr | None, target: ClassRef | None) -> bool:
         """Return whether ``expression`` calls the constructor of ``target`` or of its subclass."""
@@ -92,7 +100,9 @@ class NewChildren:
             return False
         return target in {built, *self.classes.ancestors(built)}
 
-    def _why_held(self, name: ast.Name, before: list[NameBinding]) -> str | None:
+    def _why_held(
+        self, name: ast.Name, before: list[NameBinding], owner: ast.expr
+    ) -> str | None:
         """Return why a list can already hold the child that ``name`` stands for."""
         last = before[-1]
         always = self._always_runs(last, name)
@@ -100,8 +110,11 @@ class NewChildren:
         if loops and not (always and self._loops(last.node)[-len(loops) :] == loops):
             return f"the loop can add `{name.id}` more than once, and `append` refuses a child already in the list."
         since = self.source.start((last if always else before[0]).node)
-        if any(map(self._named_twice, before)) or self._handed_over(name, since):
+        reads = list(self._reads(name, since))
+        if any(map(self._named_twice, before)) or any(map(self._keeps, reads)):
             return f"earlier code stores `{name.id}`, gives it another name, yields it or passes it to a call. A list can therefore hold it already, and `append` refuses such a child."
+        if any(self._receives(each, owner) for each in reads):
+            return f"earlier code calls a method on `{name.id}` and passes it a value read from `{ast.unparse(owner)}`. The method can put `{name.id}` in the list, and `append` refuses a child already in the list."
         return None
 
     def _always_runs(self, binding: NameBinding, name: ast.Name) -> bool:
@@ -135,18 +148,32 @@ class NewChildren:
             current = self.source.parents.get(current)
         return found
 
-    def _handed_over(self, name: ast.Name, since: int) -> bool:
-        """Return whether code between ``since`` and ``name`` can put the child in a list."""
+    def _reads(self, name: ast.Name, since: int) -> Iterator[ast.Name]:
+        """Yield each read of the child between ``since`` and ``name``."""
         home = self.tracer.home(name)
         assert home is not None
-        return any(
-            isinstance(node, ast.Name)
-            and node.id == name.id
-            and isinstance(node.ctx, ast.Load)
-            and since < self.source.start(node) < self.source.start(name)
-            and self._keeps(node)
-            for node in ast.walk(home)
-        )
+        for node in ast.walk(home):
+            if (
+                isinstance(node, ast.Name)
+                and node.id == name.id
+                and isinstance(node.ctx, ast.Load)
+                and since < self.source.start(node) < self.source.start(name)
+            ):
+                yield node
+
+    def _receives(self, child: ast.Name, owner: ast.expr) -> bool:
+        """Return whether a method called on ``child`` gets an argument that reads ``owner``."""
+        if not isinstance(owner, ast.Name):
+            return False
+        node: ast.AST = child
+        parent = self.source.parents[node]
+        while isinstance(parent, ast.Attribute) or (
+            isinstance(parent, ast.Call) and node is parent.func
+        ):
+            if isinstance(parent, ast.Call) and _reads_name(parent, owner.id):
+                return True
+            node, parent = parent, self.source.parents[parent]
+        return False
 
     def _named_twice(self, binding: NameBinding) -> bool:
         """Return whether the statement of ``binding`` puts the child in a second place too."""
@@ -179,3 +206,13 @@ class NewChildren:
             and func.id in _READERS
             and not self.tracer.hides(func.id, call)
         )
+
+
+def _reads_name(call: ast.Call, name: str) -> bool:
+    """Return whether an argument of ``call`` reads ``name``."""
+    arguments = [*call.args, *(keyword.value for keyword in call.keywords)]
+    return any(
+        isinstance(node, ast.Name) and node.id == name
+        for argument in arguments
+        for node in ast.walk(argument)
+    )

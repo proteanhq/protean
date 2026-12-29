@@ -144,7 +144,8 @@ class ReceiverTracer:
         """Return each binding of ``name`` that the source shows, whatever the others are.
 
         The name can come from a function around it, or from the module. A value
-        that ``+=`` adds counts as a binding.
+        that ``+=`` adds counts as a binding, and so does the value at the place of
+        the name in ``first, second = one, two``.
         """
         if any(name.id in _targets(scope) for scope in self._scopes(name)):
             return []
@@ -226,14 +227,35 @@ class ReceiverTracer:
         return None
 
     def _part(self, name: ast.Name) -> NameBinding | None:
-        """Return the binding for a value that ``name`` holds beside another, as ``+=`` gives it."""
+        """Return the binding for a value that ``+=`` or an unpacking gives ``name``."""
         parent = self.parents[name]
         if isinstance(parent, ast.AugAssign):
             return NameBinding(name, parent.value)
         # ``first, *rest = ...`` gives ``rest`` a list.
         if isinstance(parent, ast.Starred):
             return NameBinding(name, ast.List([], ast.Load()))
-        return None
+        value = self._unpacked(name)
+        return NameBinding(name, value) if value is not None else None
+
+    def _unpacked(self, target: ast.expr) -> ast.expr | None:
+        """Return the element that an unpacking assigns to ``target``.
+
+        ``None`` means that the two sides do not pair up element by element.
+        """
+        parent = self.parents[target]
+        if not isinstance(parent, (ast.Tuple, ast.List)):
+            return None
+        outer = self.parents[parent]
+        value = outer.value if isinstance(outer, ast.Assign) else self._unpacked(parent)
+        if (
+            not isinstance(value, (ast.Tuple, ast.List))
+            or len(value.elts) != len(parent.elts)
+            or any(
+                isinstance(each, ast.Starred) for each in (*parent.elts, *value.elts)
+            )
+        ):
+            return None
+        return value.elts[parent.elts.index(target)]
 
     def _bound_class(self, binding: NameBinding) -> _Classes:
         """Return the classes that ``binding`` gives a name."""

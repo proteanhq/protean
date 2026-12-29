@@ -25,6 +25,10 @@ def _shop(tmp_path: Path, code: str = "pass", method: str = "pass") -> Result:
     return run(tmp_path, {"shop.py": text})
 
 
+def _joined(tmp_path: Path, code: str) -> Result:
+    return run(tmp_path, {"shop.py": case(CASES / "joined.py", code=code)})
+
+
 def _module(tmp_path: Path, name: str) -> Result:
     return run(tmp_path, {"shop.py": (CASES / name).read_text()})
 
@@ -227,6 +231,70 @@ class TestAdd:
 
         _rewritten(result, "order.add_items(item)", "order.items.append(item)")
 
+    @pytest.mark.parametrize(
+        "use",
+        [
+            "item.join(order)",
+            "item.join(order=order)",
+            "item.join_list(order.items)",
+            'item.rename("B").join(order)',
+        ],
+    )
+    def test_a_child_whose_method_gets_the_order_is_reported(self, tmp_path, use):
+        code = f'item = OrderItem(sku="A")\n{use}\norder.add_items(item)'
+        result = _joined(tmp_path, code)
+
+        reason = _left(result, "order.add_items(item)")
+
+        assert "calls a method on `item`" in reason
+        assert "a value read from `order`" in reason
+        script = """
+with d.domain_context():
+    print(len(change(Order(), None, None).items))
+"""
+        assert _outcome(tmp_path, result, script) == "1"
+
+    def test_a_list_with_a_child_whose_method_gets_the_order_is_reported(
+        self, tmp_path
+    ):
+        line = "order.add_items([OrderItem(), item])"
+        code = f"item = OrderItem()\nitem.join(order)\n{line}"
+
+        reason = _left(_joined(tmp_path, code), line)
+
+        assert "calls a method on `item`" in reason
+
+    def test_a_child_whose_method_gets_self_is_reported(self, tmp_path):
+        code = "item = OrderItem()\nitem.join(self)\nself.add_items(item)"
+
+        reason = _left(_shop(tmp_path, method=code), "self.add_items(item)")
+
+        assert "a value read from `self`" in reason
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            'item = OrderItem()\nitem.rename("B")',
+            "item = OrderItem()\nitem.rename(a)",
+            "item = OrderItem()\nitem.join(order)\nitem = OrderItem()",
+            "item = OrderItem()\na.join(order)",
+        ],
+        ids=["literal", "another-name", "an-earlier-child", "another-object"],
+    )
+    def test_a_child_whose_methods_do_not_get_the_order_is_appended(
+        self, tmp_path, code
+    ):
+        result = _joined(tmp_path, f"{code}\norder.add_items(item)")
+
+        _rewritten(result, "order.add_items(item)", "order.items.append(item)")
+
+    def test_a_child_that_an_unpacking_binds_is_reported(self, tmp_path):
+        code = "first, second = OrderItem(), OrderItem()\norder.add_items(first)"
+
+        reason = _left(_shop(tmp_path, code), "order.add_items(first)")
+
+        assert "does not show that `first` is a new child" in reason
+
     def test_a_child_that_the_loop_builds_is_appended(self, tmp_path):
         code = "for _ in range(2):\n    item = OrderItem()\n    order.add_items(item)"
 
@@ -338,6 +406,9 @@ class TestRemove:
             "first, *gone = obj\n{}",
             "gone = []\ndef inner(order: Order):\n    {}",
             "gone = obj.filter_items(sku=a)\n{}",
+            "first, gone = a, [b]\n{}",
+            "[first, gone] = [a, [b]]\n{}",
+            "(first, gone), last = (a, [b]), c\n{}",
         ],
     )
     def test_a_name_with_one_binding_to_a_list_is_reported(self, tmp_path, code):
@@ -346,6 +417,38 @@ class TestRemove:
         reason = _left(_shop(tmp_path, code.format(line)), line)
 
         assert "`gone` is a list" in reason
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "first, gone = [a], b",
+            "first, gone = obj",
+            "first, gone = [*obj, [a]]",
+            "first, *middle, gone = a, [b], c",
+            "for first, gone in obj:\n    pass",
+        ],
+    )
+    def test_a_name_that_an_unpacking_gives_no_known_list_is_removed(
+        self, tmp_path, code
+    ):
+        line = "order.remove_items(gone)"
+
+        result = _shop(tmp_path, f"{code}\n{line}")
+
+        _rewritten(result, line, "order.items.remove(gone)")
+
+    def test_the_old_call_removes_the_children_of_an_unpacked_list(self, tmp_path):
+        code = "first, stale = a, [b]\norder.remove_items(stale)"
+        result = _joined(tmp_path, code)
+
+        assert "`stale` is a list" in _left(result, "order.remove_items(stale)")
+        script = """
+with d.domain_context():
+    kept, gone = OrderItem(sku="A"), OrderItem(sku="B")
+    order = change(Order(items=[kept, gone]), kept, gone)
+    print([item.sku for item in order.items])
+"""
+        assert _outcome(tmp_path, result, script) == "['A']"
 
     def test_a_name_that_a_loop_binds_is_removed(self, tmp_path):
         code = "gone = []\n[order.remove_items(gone) for gone in wanted]"

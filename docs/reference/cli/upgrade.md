@@ -733,8 +733,9 @@ class in the project.
 child. The command therefore rewrites `add_<field>` only when the source shows that each
 child is new. The argument, or the name it reads, must be a call of the child class or of a
 class that extends it. No earlier code may store the child, give it another name, yield it
-or pass it to a call. The command does not follow a method that the code calls on the child
-itself.
+or pass it to a call. No earlier code may call a method on the child with an argument that
+reads the object of the `add_<field>` call, as in `item.join(order)`. The command does not
+look inside any other method that the code calls on the child.
 
 An aggregate can list the name of a removed field in
 [`reserved`](../domain-elements/element-bases.md#aggregate). The command rewrites `add_<name>`
@@ -766,15 +767,18 @@ hand:
 - `add_<field>` gets a child that earlier code stored, gave another name, yielded or passed
   to a call. A call of a builtin that only reads the child, such as `print(item)`, does not
   count.
+- `add_<field>` gets a child, and earlier code calls a method on that child with an argument
+  that reads the object, such as `item.join(order)` or `item.join(order.items)`. The method
+  can put the child in the list.
 - `add_<field>` gets a child that a loop can add more than once, or a list that names one
   child twice.
 - `add_<field>` or `remove_<field>` gets a keyword argument, an unpacked argument or a
   number of arguments other than one.
 - `remove_<field>` gets an empty list, or a value that the source shows to be a list, such
   as a slice, a `list(...)` call or a parameter annotated `list[OrderItem]`. A name counts
-  when one of the values that the source gives it is a list. The command
-  rewrites the call when the source does not show the type of the value, and the new
-  `remove` raises `ValueError` for a list.
+  when one of the values that the source gives it is a list. The values include `[item]` in
+  `first, stale = other, [item]`. The command rewrites the call when the source does not
+  show the type of the value, and the new `remove` raises `ValueError` for a list.
 - `remove_<field>` gets several children, and one of these conditions holds:
     - The call is part of a larger statement, shares its line or has parentheses around it.
     - The object is not a plain name, or it is an entity inside an aggregate.
