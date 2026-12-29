@@ -288,15 +288,20 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
 - An Enum has `Enum` as its only base and no `__new__` method, and it shows values
   that are not all `str` or all `int`, such as `0.5` or `datetime(2026, 1, 1)`. A field
   takes no such Enum. Change the values, then run the command again.
-- An Enum has a type such as `float` or `datetime.date` before `Enum` in its bases, as
-  in `class Rate(float, Enum)`, and no `__new__` method. Its values are not text or
-  whole numbers. Change the Enum, then run the command again.
+- An Enum with members has two bases, one of the types below and then `Enum`, as in
+  `class Rate(float, Enum)`, and it has no `__new__` method. Its values are not text or
+  whole numbers. Change the Enum, then run the command again. The types are `bytes`,
+  `complex`, `float`, `frozenset`, `tuple`, `datetime.date`, `datetime.datetime`,
+  `datetime.time`, `datetime.timedelta`, `decimal.Decimal` and `uuid.UUID`. The pass
+  rewrites a field whose Enum has another type there, such as `bytearray`. The class
+  raises an error when that type gives values other than text or whole numbers.
 - The call sets a length, a numeric bound, `pattern`, `precision`, `scale` or `sanitize`,
   and the new annotation does not take that option. Examples are `Integer(max_length=5)`,
   `DateTime(sanitize=True)` and `String(choices=Channel, pattern="x")`. Remove the option,
-  then run the command again. This rule does not cover `max_length`, `min_length` and
-  `sanitize` on a field with an Enum, because the pass drops them. It also does not cover
-  an option set to `None`.
+  then run the command again. When the pass rewrites a `Status(E)` call or a call that
+  passes an Enum to `choices=`, it drops `max_length`, `min_length` and `sanitize`. It
+  leaves a `Custom(E)` call that sets one of them. This rule does not cover an option set
+  to `None`.
 - A `List` or `Dict` call sets `choices`. Write the annotation by hand with an Enum as
   the type of each item, as in `list[Channel]`.
 - A list or tuple of `choices` is empty, or holds a literal of another type than the
@@ -1123,8 +1128,9 @@ No finding reports these errors, which the class raises when it loads:
   store.
 - A bound, such as `min_value`, does not fit the return type of the serializer.
 - An Enum has no members, or has values that are not all `str` or all `int`. The
-  command [leaves one such case unchanged](#custom-fields-left-unchanged) and rewrites
-  the others, such as an Enum with computed values or with a `__new__` method.
+  command [leaves an Enum unchanged](#custom-fields-left-unchanged) when the source
+  shows that its values have another type. It rewrites the others, such as an Enum with
+  no members, with a `__new__` method, or with values that a project function returns.
 - The converter or the serializer is an `async def` or a generator function.
 - No field takes the type, and the source does not show it, as with a `TypedDict` from
   another package. The finding `CUSTOM_OPTION_MISSING` does not name this cause.
@@ -1171,8 +1177,10 @@ specific to `Custom`:
 - The first argument is a name from `pydantic`, such as `HttpUrl`. No field takes one,
   with or without a converter. Write a type that a field takes, such as `str`, and
   check the value with `validators=[...]`.
-- The first argument is a project class whose only base is `Enum`, with no `__new__`
-  method, and with literal values that are not all `str` or all `int`.
+- The first argument is an Enum of the project that a field cannot take, such as one
+  with the value `0.5` or `datetime(2026, 1, 1)`, or one declared as
+  `class Rate(float, Enum)`. The two Enum rules under
+  [field declarations](#field-declarations) also apply here.
 - The first argument is a `Literal`, such as `Literal["web", "phone"]`, or an alias of
   one. No field takes one. The form to write depends on the values, and `None` does not
   count as a value:

@@ -408,7 +408,7 @@ def mixes_values(scope: Scope, cls: ast.ClassDef) -> bool:
     """Return whether the source shows that the values of an Enum are not all ``str`` or all ``int``.
 
     A ``__new__``, a base Enum or a class of the project can change the values. Only
-    a plain ``Enum``, and one with a builtin or standard library type before it, count.
+    a plain ``Enum``, and one with a type that ``_is_other_type`` accepts before it, count.
     """
     if class_binds(cls, "__new__"):
         return False
