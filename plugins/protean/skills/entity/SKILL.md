@@ -302,7 +302,7 @@ class LineItem(Entity, part_of="Order"):
 - **Every field that holds no child entity and no dict**: `unique`
 - **One optional child entity**: `default=None`
 - **A list of child entities**: `default_factory=list`, which makes the list optional
-- **Fields of one type, such as `str`, `int` or an Enum class, with or without `| None`**: `choices`
+- **A field that holds one simple value, such as a `str`, an `int` or an Enum member**: `choices`. A `list`, `set` or `dict` field does not take it
 - **`str`**: `max_length`, `min_length`, `sanitize`
 - **`int`, `float`, `Decimal`**: `min_value`, `max_value`
 - **`Decimal`**: `precision`, `scale` (use `field(precision=19, scale=4)` for money)

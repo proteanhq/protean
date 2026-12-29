@@ -1,8 +1,9 @@
-"""The skill pack's Markdown pages teach the new field form only.
+"""No fenced Python block on the skill pack's pages declares a field in the old form.
 
-The check writes each fenced Python block to its own file and runs
+The check writes each block that parses to its own file and runs
 ``protean upgrade --check`` over the files. Class-form findings belong to
-``test_pack_class_form.py``.
+``test_pack_class_form.py``, and the text around the blocks belongs to
+``test_pack_field_text.py``.
 """
 
 import ast

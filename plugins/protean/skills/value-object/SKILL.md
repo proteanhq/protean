@@ -76,8 +76,9 @@ class Balance(ValueObject):
 ```
 
 **Common field validation parameters**:
-- **All fields**: `default`, `default_factory`, `validators`
-- **Fields of one type, such as `str`, `int` or an Enum class, with or without `| None`**: `choices`
+- **Every field**: `default_factory`, `validators`
+- **Every field except a list, a set or a dict**: `default`
+- **A field that holds one simple value, such as a `str`, an `int` or an Enum member**: `choices`. A `list`, `set` or `dict` field does not take it
 - **`str`**: `max_length`, `min_length`, `sanitize`
 - **`int`, `float`, `Decimal`**: `min_value`, `max_value`
 - **`Decimal`**: `precision`, `scale`
