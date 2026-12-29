@@ -1779,6 +1779,9 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         super().__setstate__(state)
         # A write that was running on the pickled entity never ends on this one.
         self._open_writes = []
+        # Save numbers start again in each process, so one from the process that
+        # pickled the entity can be higher than every later save here.
+        self._state.last_save = 0
         # Unpickling skips ``model_post_init``.
         bind_fields(self)
 

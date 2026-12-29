@@ -2,6 +2,7 @@ import copy
 import pickle
 from contextlib import nullcontext
 from enum import Enum
+from itertools import count
 from typing import Any
 
 import pytest
@@ -1432,6 +1433,32 @@ class TestPreCheckEventsRollBack:
             repository.add(machine)
             pending_after.append(save_and_refuse)
             with pytest.raises(ValidationError):
+                machine.label = "fine"
+
+        assert pending_after == []
+        assert repository.get(machine.id).touched == 1
+        assert len(self._stored(test_domain)) == 1
+
+    def test_save_of_an_aggregate_unpickled_in_another_process_keeps_its_event(
+        self, machine, test_domain, monkeypatch
+    ):
+        def save_and_refuse(machine):
+            _touch_and_raise_event(machine)
+            repository.add(machine)
+            raise ValidationError({"_entity": ["Refused"]})
+
+        repository = test_domain.repository_for(Machine)
+        monkeypatch.setattr("protean.core.entity._save_numbers", count(50))
+        machine.speed = 2
+        repository.add(machine)
+        pickled = pickle.dumps(machine)
+        # A new process numbers its saves from 1.
+        monkeypatch.setattr("protean.core.entity._save_numbers", count(1))
+        machine = pickle.loads(pickled)
+
+        with UnitOfWork():
+            pending_after.append(save_and_refuse)
+            with pytest.raises(ValidationError, match="Refused"):
                 machine.label = "fine"
 
         assert pending_after == []
