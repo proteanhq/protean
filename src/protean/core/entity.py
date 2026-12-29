@@ -494,7 +494,8 @@ class _WriteUndo:
 
     Create it before the ``pre`` invariants run. It then also drops the events
     raised during the write, because they can describe the undone changes. It keeps
-    them when the aggregate was saved during the write.
+    them when the aggregate was saved during the write and that save was not rolled
+    back before the write failed.
     """
 
     def __init__(self, target: Any) -> None:
@@ -2649,8 +2650,8 @@ def _refuse_clearing_required_link(entity: BaseEntity, name: str, value: Any) ->
 def _snapshot_unchecked_write(entity: BaseEntity) -> None:
     """Add a snapshot of ``entity`` to every open write of its aggregate that lacks one.
 
-    A shadow field write and a ``del`` of a field run no invariants, so only an
-    enclosing write can undo them.
+    A shadow field write and a ``del`` of a field take no snapshot of their own, so
+    an enclosing write needs this one to undo them.
     """
     target = entity._root if entity._root is not None else entity
     # The copy of the containers is slow, so take it only when a write needs it.

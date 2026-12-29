@@ -1198,6 +1198,27 @@ class TestPreCheckChangeRollsBack:
         assert pending_after == []
         assert _state_of(machine) == before
 
+    @pytest.mark.parametrize("stage", ["pre", "post"])
+    def test_invariant_cannot_commit_its_saved_aggregate(
+        self, machine, stage, test_domain
+    ):
+        repository = test_domain.repository_for(Machine)
+        with UnitOfWork() as uow:
+            machine.speed = 1
+            repository.add(machine)
+            before = _state_of(machine)
+            queue = pending if stage == "pre" else pending_after
+            queue.append(lambda machine: uow.commit())
+
+            with pytest.raises(IncorrectUsageError, match="inside an invariant"):
+                machine.add_units(_good_unit())
+
+            assert queue == []
+            assert uow.in_progress
+            assert _state_of(machine) == before
+
+        assert repository.get(machine.id).speed == 1
+
     @pytest.mark.parametrize("write", ["child_has_one", "root_has_one"])
     def test_failed_has_one_assignment_undoes_a_change_of_the_second_pre_check(
         self, machine, write

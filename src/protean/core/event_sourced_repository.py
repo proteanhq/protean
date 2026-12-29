@@ -83,11 +83,8 @@ class BaseEventSourcedRepository(Element, OptionsMixin):
         aggregate's state.
 
         Raises:
-            IncorrectUsageError: ``aggregate`` is inside an open ``atomic_change``
-                block. Also raised inside a ``pre`` invariant that a write to the
-                aggregate runs, and inside a ``post`` invariant that a ``HasOne``
-                assignment, ``add_<field>()`` or ``remove_<field>()`` runs. No event is
-                stored.
+            IncorrectUsageError: ``aggregate`` is inside an open
+                ``atomic_change`` block. No event is stored.
             TransactionError: The active Unit of Work started in another
                 domain, or no Unit of Work is active and another domain's
                 context is. No event is stored.
