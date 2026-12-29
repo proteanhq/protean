@@ -109,6 +109,7 @@ def run(index: int, backend: str, urls: dict[str, str]) -> dict[str, Any]:
 def _measure(spec: scenarios.Scenario, backend: str, label: str) -> dict[str, Any]:
     run = analyze.Run(label, backend, list(spec.sizes), [])
     cpu: list[float] = []
+    wall: list[float] = []
     findings: list[analyze.Finding] = []
     for size in spec.sizes:
         domain, operation = spec.build(backend, size)
@@ -118,7 +119,9 @@ def _measure(spec: scenarios.Scenario, backend: str, label: str) -> dict[str, An
                 operation.run(operation.prepare())
             run.traces.append(_trace(operation))
             if not spec.engine:
-                cpu.append(_cpu(operation))
+                busy, real = _times(operation)
+                cpu.append(busy)
+                wall.append(real)
             findings += _at_one_size(spec, run, domain, operation)
     findings += analyze.growth(run, spec.expect)
     findings += analyze.statements(run)
@@ -126,6 +129,8 @@ def _measure(spec: scenarios.Scenario, backend: str, label: str) -> dict[str, An
         findings += analyze.over_budget(run, spec.needs)
     if cpu:
         findings += analyze.hidden_growth(run, cpu)
+    if cpu and backend == "memory":
+        findings += analyze.waits(run, cpu, wall)
     findings += _incomplete(spec, run)
     return {
         "lines": [trace.lines for trace in run.traces],
@@ -196,13 +201,18 @@ def _incomplete(spec: scenarios.Scenario, run: analyze.Run) -> list[analyze.Find
     ]
 
 
-def _cpu(operation: scenarios.Operation) -> float:
-    best = float("inf")
-    spent, rounds = 0.0, 0
-    while rounds < 3 or (spent < 0.1 and rounds < 200):
+def _times(operation: scenarios.Operation) -> tuple[float, float]:
+    """Return the lowest CPU time and the lowest elapsed time over many runs."""
+    busy: list[float] = []
+    real: list[float] = []
+    # ``prepare`` can cost far more than the operation, so the wait has a limit.
+    give_up = time.monotonic() + 1.0
+    while len(busy) < 3 or (
+        sum(busy) < 0.1 and len(busy) < 200 and time.monotonic() < give_up
+    ):
         given = operation.prepare()
-        start = time.thread_time()
+        cpu, clock = time.thread_time(), time.perf_counter()
         operation.run(given)
-        took = time.thread_time() - start
-        best, spent, rounds = min(best, took), spent + took, rounds + 1
-    return best
+        busy.append(time.thread_time() - cpu)
+        real.append(time.perf_counter() - clock)
+    return min(busy), min(real)

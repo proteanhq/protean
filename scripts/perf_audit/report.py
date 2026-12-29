@@ -13,6 +13,7 @@ SECTIONS = {
     "count after select": "Counts sent after a select",
     "blocks the event loop": "Calls that block the event loop",
     "no usable index": "Reads with no usable index (PostgreSQL)",
+    "waits": "Operations that sleep or wait for a lock",
     "busy at rest": "Engines that stay busy with no work",
     "slow at low load": "Slow delivery to an idle engine",
     "no index for the order": "Reads that sort every match (PostgreSQL)",

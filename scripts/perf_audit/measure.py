@@ -66,8 +66,10 @@ class IO:
     text: str
     params: str
     on_event_loop: bool
+    # The Protean function that needed the statement, outside the storage layer.
     owner: str
     raw: Any = None
+    sender: str = ""
 
 
 @dataclass
@@ -224,11 +226,32 @@ def _on_event_loop() -> bool:
     return True
 
 
-def _nearest_framework_code() -> CodeType | None:
+# The modules that every statement passes through on its way to a server.
+_STORAGE_LAYER = (
+    "adapters/database",
+    "adapters/event_store",
+    "core/queryset",
+    "infra",
+    "utils/globals",
+)
+
+
+def _callers() -> tuple[str, str]:
+    """Return the Protean function that sent a statement, and the one that asked.
+
+    The second is the nearest function outside the storage layer. Every select
+    leaves from one adapter function, so the first cannot tell two apart.
+    """
+    sender = ""
     frame = sys._getframe(2)
-    while frame is not None and not is_framework(frame.f_code):
+    while frame is not None:
+        if is_framework(frame.f_code):
+            name = where(frame.f_code)
+            sender = sender or name
+            if not name.startswith(_STORAGE_LAYER):
+                return sender, name
         frame = frame.f_back  # type: ignore[assignment]
-    return frame.f_code if frame else None
+    return sender or "?", sender or "?"
 
 
 @contextmanager
@@ -238,15 +261,16 @@ def observe_io(
     """Append every SQL statement and Redis command sent in the block to *log*."""
 
     def record(kind: str, text: str, params: Any) -> None:
-        owner = _nearest_framework_code()
+        sender, asker = _callers()
         log.append(
             IO(
                 kind,
                 " ".join(str(text).split()),
                 repr(params),
                 _on_event_loop(),
-                where(owner) if owner else "?",
+                asker,
                 params,
+                sender,
             )
         )
 

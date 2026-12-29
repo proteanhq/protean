@@ -687,7 +687,10 @@ def load_stream(backend: str, n: int) -> tuple[Domain, Operation]:
     repo = domain.repository_for(model.Account)
     with domain.domain_context():
         repo.add(open_account(model, n))
-    return domain, Operation(lambda _: repo.get("a-1"))
+    # The first event opens the account, and each later one adds 1 to the balance.
+    return domain, Operation(
+        lambda _: repo.get("a-1"), handled=lambda account: int(account.balance) + 1
+    )
 
 
 @scenario(

@@ -698,5 +698,6 @@ nav:
       - community/contributing/changelog.md
       - community/contributing/docstrings.md
       - community/contributing/mutation-testing.md
+      - community/contributing/performance-audit.md
       - community/contributing/telemetry.md
     - Quality Report: community/quality.md

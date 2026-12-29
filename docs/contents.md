@@ -559,4 +559,5 @@ Design reasoning and internal architecture for contributors and advanced users.
 - [Testing Protean](./community/contributing/testing.md): Test strategy, fixtures, and running the suite.
 - [Writing Docstrings and Comments](./community/contributing/docstrings.md): When Protean code gets a docstring or a comment, how each reads, and the ruff rules that check them.
 - [Mutation Testing](./community/contributing/mutation-testing.md): Find under-asserted code paths with `make mutation` and close them with new tests.
+- [Performance Audit](./community/contributing/performance-audit.md): Rank hidden costs in the framework with `make perf-audit`.
 - [Adding Telemetry](./community/contributing/telemetry.md): Conventions for adding a span or a metric to the framework.

@@ -14,8 +14,8 @@ from sqlalchemy.exc import DBAPIError
 
 from .measure import IO, Repeat, Trace, where
 
-# A flat scenario may grow by this share between the smallest and largest size.
-FLAT_TOLERANCE = 0.10
+# A flat operation may run less than this many more lines for each added item.
+FLAT_LINES_PER_ITEM = 1.0
 # Cost that grows as size to the power 1.0 is linear.
 LINEAR_POWER = 1.20
 # A repeated call matters when it takes this share of the operation's lines.
@@ -79,7 +79,7 @@ def growth(run: Run, expect: str) -> list[Finding]:
     """Return the functions whose lines grow faster than the scenario expects."""
     totals = [trace.lines for trace in run.traces]
     added = totals[-1] - totals[0]
-    if expect == "flat" and added <= FLAT_TOLERANCE * totals[0]:
+    if expect == "flat" and added < FLAT_LINES_PER_ITEM * run.sizes[-1]:
         return []
     flat = expect == "flat"
     kind = "grows with unrelated size" if flat else "grows faster than its input"
@@ -112,6 +112,19 @@ def hidden_growth(run: Run, cpu: list[float]) -> list[Finding]:
     share = 1 - per_line[0] / per_line[-1]
     micros = [round(seconds * 1e6, 1) for seconds in cpu]
     return [run.finding("c-code growth", run.label, detail, share, cpu_us=micros)]
+
+
+def waits(run: Run, cpu: list[float], wall: list[float]) -> list[Finding]:
+    """Return a finding when an operation in memory waits for something.
+
+    Nothing outside the process answers it, so the time that is not CPU time is
+    a sleep or a lock.
+    """
+    waited = min(real - busy for real, busy in zip(wall, cpu, strict=True))
+    if waited < 5e-4 or waited < 0.2 * wall[0]:
+        return []
+    detail = f"waits {1000 * waited:.1f} ms in every run without using the CPU"
+    return [run.finding("waits", run.label, detail, waited / wall[0])]
 
 
 def repeats(run: Run, trace: Trace, repeated: list[Repeat]) -> list[Finding]:
@@ -147,6 +160,13 @@ def shape(io: IO) -> str:
     text = re.sub(r"SELECT (?!count).*? FROM", "SELECT ... FROM", text, count=1)
     text = re.sub(r"\([^()]*\) VALUES .*", "...", text)
     return text[:160]
+
+
+def _asked(owner: str, text: str) -> str:
+    """Return the cause for a statement: who needs it, and on which table."""
+    verb = text.split(" ", 1)[0]
+    table = re.search(r'(?:FROM|INTO|UPDATE) (?:public\.)?"?(\w+)"?', text)
+    return f"{owner} ({verb} {table[1]})" if table else f"{owner} ({verb})"
 
 
 def statements(run: Run) -> list[Finding]:
@@ -189,7 +209,7 @@ def _per_item(run: Run) -> Iterator[Finding]:
             detail = f"{rate:.1f} per item: {text}"
             yield run.finding(
                 "statement per item",
-                owner,
+                _asked(owner, text),
                 detail,
                 run.share(counts[-1]),
                 counts=counts,
@@ -209,7 +229,11 @@ def _sent_again(run: Run) -> Iterator[Finding]:
         if count:
             detail = f"sent again with the same values: {text}"
             yield run.finding(
-                "duplicate statement", owner, detail, run.share(count), repeats=count
+                "duplicate statement",
+                _asked(owner, text),
+                detail,
+                run.share(count),
+                repeats=count,
             )
 
 
@@ -265,11 +289,17 @@ def index_gaps(run: Run, engine: Any) -> list[Finding]:
             plan = _plan(connection, io)
             if scan := next((line for line in plan if "Seq Scan on" in line), None):
                 found.append(
-                    run.finding("no usable index", owner, text, 0.0, plan=scan)
+                    run.finding(
+                        "no usable index", _asked(owner, text), text, 0.0, plan=scan
+                    )
                 )
             elif "LIMIT" in io.text and any("Sort Key" in line for line in plan):
                 detail = f"sorts every match to return a few: {text}"
-                found.append(run.finding("no index for the order", owner, detail, 0.0))
+                found.append(
+                    run.finding(
+                        "no index for the order", _asked(owner, text), detail, 0.0
+                    )
+                )
     return found
 
 
