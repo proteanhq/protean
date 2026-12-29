@@ -3,12 +3,14 @@
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import ForeignKeyConstraint, event
 
 from protean import Aggregate, Entity, UnitOfWork
 from protean.core import repository
 from protean.fields import HasMany, HasOne, Identifier, Reference, String, field
 from protean.infra.dao import DAO
 from protean.utils.globals import current_domain
+from tests.shared import provider_adapter
 
 _MODULE = "tests.repository.test_has_one_move"
 
@@ -676,3 +678,86 @@ class TestPromotionOfAnEnclosedChild:
 
         assert _stored(Node, "name") == ["b", "c"]
         assert _load(tree).top.name == "b"
+
+
+def _enforce_foreign_keys(connection, _record):
+    connection.execute("PRAGMA foreign_keys = ON")
+
+
+@pytest.fixture
+def enforced_foreign_key(test_domain):
+    """Recreate the ``Node`` table with an enforced foreign key from ``up_id`` to its parent row."""
+    provider = provider_adapter(test_domain, "default")
+    engine = getattr(provider, "_engine", None)
+    if engine is None:
+        pytest.skip("the provider has no foreign keys")
+    provider.drop_schema()
+    table = test_domain.repository_for(Node)._database_model.__table__
+    # SQL Server requires both columns of a foreign key to have the same type.
+    table.c.up_id.type = table.c.id.type
+    table.append_constraint(ForeignKeyConstraint([table.c.up_id], [table.c.id]))
+    if engine.dialect.name == "sqlite":
+        event.listen(engine, "connect", _enforce_foreign_keys)
+        engine.dispose()
+    provider.create_schema()
+
+
+@pytest.mark.basic_storage
+@pytest.mark.usefixtures("enforced_foreign_key")
+class TestPromotionWithAnEnforcedForeignKey:
+    def _tree(self):
+        lower = Node(name="c", inner=Node(name="d"))
+        tree = Tree(top=Node(name="a", inner=Node(name="b", inner=lower)))
+        _save(tree)
+        return _load(tree)
+
+    def test_the_database_refuses_to_delete_a_referenced_row(self):
+        tree = self._tree()
+
+        with pytest.raises(Exception, match="(?i)foreign key|reference constraint"):
+            current_domain.repository_for(Node)._dao.delete(tree.top)
+
+    @pytest.mark.parametrize("clear_first", [True, False])
+    def test_enclosed_child_with_a_new_link_replaces_its_parent(self, clear_first):
+        tree = self._tree()
+        child = tree.top.inner.inner
+
+        if clear_first:
+            tree.top.inner.inner = None
+        tree.top.inner = child
+        _save(tree)
+
+        assert _stored(Node, "name") == ["a", "c", "d"]
+        inner = _load(tree).top.inner
+        assert (inner.name, inner.inner.name) == ("c", "d")
+
+    @pytest.mark.parametrize("depth", [1, 2])
+    def test_enclosed_child_with_a_cleared_link_replaces_its_ancestor(self, depth):
+        tree = self._tree()
+        child = tree.top
+        for _ in range(depth):
+            child = child.inner
+
+        tree.top = child
+        child.up_id = None
+        _save(tree)
+
+        stored = ["b", "c", "d"][depth - 1 :]
+        assert _stored(Node, "name") == stored
+        top = _load(tree).top
+        assert (top.name, top.inner.name) == tuple(stored[:2])
+
+    def test_child_that_takes_its_old_parent_replaces_it(self):
+        tree = self._tree()
+        old, child = tree.top, tree.top.inner
+
+        old.inner = None
+        tree.top = child
+        child.up_id = None
+        old.tree_id = None
+        child.inner = old
+        _save(tree)
+
+        assert _stored(Node, "name") == ["a", "b"]
+        top = _load(tree).top
+        assert (top.name, top.inner.name) == ("b", "a")

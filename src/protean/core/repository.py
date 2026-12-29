@@ -764,20 +764,43 @@ def _sync_has_one_change(
         repo._persist_child(child_cls, item)
     elif change == "UPDATED":
         if replaced is not None:
-            if has_row(item):
-                # ``item`` can come from inside the child it replaces.
-                rows.kept.add((child_cls, _identity_of(item)))
-            _remove_with_descendants(repo, child_cls, replaced, rows)
-            if _identity_of(item) == _identity_of(replaced):
-                _mark_deleted_children(repo, item, rows)
+            _replace_child(repo, child_cls, item, replaced, rows)
         else:
             # A prior save can clear the entity's ``is_changed`` flag after
             # ``HasOne.__set__`` recorded the change in ``_temp_cache``.
             item.state_.mark_changed()
-
-        repo._persist_child(child_cls, item)
+            repo._persist_child(child_cls, item)
     elif replaced is not None:  # "DELETED"
         _remove_with_descendants(repo, child_cls, replaced, rows)
+
+
+def _replace_child(
+    repo: BaseRepository,
+    child_cls: type[Any],
+    item: Any,
+    replaced: Any,
+    rows: _SavedRows,
+) -> None:
+    """Delete the stored child ``replaced`` with the entities under it, and write ``item``.
+
+    The row of ``item`` stays when ``item`` comes from inside ``replaced``.
+    """
+    if has_row(item):
+        key = (child_cls, _identity_of(item))
+        rows.kept.add(key)
+        if _is_enclosed_in(replaced, key):
+            # The row of ``item`` still refers to a row that the delete removes. The
+            # flush writes the new link first, for a database that enforces the
+            # foreign key.
+            repo._persist_child(child_cls, item)
+            repo._dao.flush()
+            _remove_with_descendants(repo, child_cls, replaced, rows)
+            return
+
+    _remove_with_descendants(repo, child_cls, replaced, rows)
+    if _identity_of(item) == _identity_of(replaced):
+        _mark_deleted_children(repo, item, rows)
+    repo._persist_child(child_cls, item)
 
 
 def _stored_outside_field(entity: Any, field: HasMany | HasOne, child: Any) -> bool:
@@ -910,6 +933,25 @@ def _descendants_of(entity: Any) -> Iterator[tuple[type[Any], Any]]:
         for child in _children_in_field(entity, field_name, field):
             if child is not None and not _stored_outside_field(entity, field, child):
                 yield child_cls, child
+
+
+def _is_enclosed_in(entity: Any, key: tuple[type[Any], Any]) -> bool:
+    """Return whether the child with the ``(class, identity)`` ``key`` is under ``entity``, at any depth.
+
+    A child removed since the last save counts as under its old parent.
+    """
+    # A removed child can now hold its old parent, so the walk can meet a cycle.
+    seen: set[tuple[type[Any], Any]] = set()
+    pending = [entity]
+    while pending:
+        for child_cls, child in _descendants_of(pending.pop()):
+            found = (child_cls, _identity_of(child))
+            if found == key:
+                return True
+            if found not in seen:
+                seen.add(found)
+                pending.append(child)
+    return False
 
 
 def _children_in_field(
