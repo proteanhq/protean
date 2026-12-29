@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from protean.upgrade_rewrite.project import (
     DomainInfo,
     FolderStatus,
+    Function,
     Project,
     is_init_without_traverse,
     module_domains,
@@ -220,19 +221,56 @@ class Scope:
         parts = dotted(receiver)
         if not parts or self.is_local(parts[0], at):
             return None
+        if len(parts) == 1 and parts[0] in self.local_domains:
+            return self.project.domain(self.source.path, parts[0])
+        origin = self._import_origin(parts)
+        return self.project.find_domain(*origin) if origin else None
+
+    def called_function(self, call: ast.Call) -> Function | None:
+        """Return the top-level function of the project that ``call`` calls.
+
+        ``None`` means the source does not trace it, as for a method or a name
+        that a function around ``call`` binds.
+        """
+        parts = dotted(call.func)
+        if not parts or self.is_local(parts[0], call):
+            return None
+        if len(parts) == 1 and parts[0] in self.module_names:
+            return self.project.find_function(self.source.path, parts[0])
+        origin = self._import_origin(parts)
+        return self.project.find_function(*origin) if origin else None
+
+    def parameter(self, name: ast.expr) -> tuple[Function, str] | None:
+        """Return the function and the parameter that ``name`` reads.
+
+        ``None`` means that ``name`` is no parameter, or that the function binds it again.
+        """
+        if not isinstance(name, ast.Name):
+            return None
+        home = self.home(name.id, name)
+        if (
+            not isinstance(home, (ast.FunctionDef, ast.AsyncFunctionDef))
+            or name.id not in self._parameters(home)
+            or self.bindings(name.id, name)
+        ):
+            return None
+        return home, name.id
+
+    def _import_origin(self, parts: list[str]) -> tuple[Path, str] | None:
+        """Return the project file and the name in it that the dotted name ``parts`` reaches through an import."""
         if len(parts) == 1:
-            if parts[0] in self.local_domains:
-                return self.project.domain(self.source.path, parts[0])
             imported = self.imported.get(parts[0])
             if imported is None:
                 return None
             module, level, name = imported
-            return self._find(module, level, name)
-        module_parts, level = self.module_of(parts[0])
-        if module_parts is None:
-            return None
-        module = ".".join([*module_parts, *parts[1:-1]]) or None
-        return self._find(module, level, parts[-1])
+        else:
+            module_parts, level = self.module_of(parts[0])
+            if module_parts is None:
+                return None
+            module = ".".join([*module_parts, *parts[1:-1]]) or None
+            name = parts[-1]
+        file = self.project.resolve_import(self.source.path, module, level)
+        return (file, name) if file else None
 
     def module_of(self, name: str) -> tuple[list[str] | None, int]:
         """Return the module that the module-level ``name`` binds, and its import level."""
@@ -243,10 +281,6 @@ class Scope:
             return None, 0
         module, level, imported_name = imported
         return [*(module.split(".") if module else []), imported_name], level
-
-    def _find(self, module: str | None, level: int, name: str) -> DomainInfo | None:
-        file = self.project.resolve_import(self.source.path, module, level)
-        return self.project.find_domain(file, name) if file else None
 
     def may_be_domain(self, receiver: ast.expr, at: ast.AST) -> bool:
         """Return whether ``receiver`` can name a domain at ``at``.
@@ -481,19 +515,76 @@ def _statements(body: list[ast.stmt]) -> list[ast.stmt]:
 def load_project(target: Path) -> Project:
     """Read the project around ``target`` and settle the folder of each domain.
 
-    A domain that any module calls ``init(traverse=False)`` on has no folder.
+    A domain that any module calls ``init(traverse=False)`` on has no folder. The
+    same holds for a domain that a module passes to a project function that makes
+    this call on the parameter, or that passes the parameter on to such a function.
     """
     project = read_project(target)
+    for domain in _initialized_without_traverse(project):
+        if domain.status is FolderStatus.OWN:
+            domain.status = FolderStatus.NONE
+    project.settle_domains()
+    return project
+
+
+def _initialized_without_traverse(project: Project) -> Iterator[DomainInfo]:
+    """Yield each domain that an ``init(traverse=False)`` call reaches, once per route to it."""
+    pending = [
+        (Scope.of(source, project), node.func.value)  # type: ignore[attr-defined]
+        for source in project.sources
+        for node in ast.walk(source.tree)
+        if is_init_without_traverse(node)
+    ]
+    calls: dict[Function, list[tuple[Scope, ast.Call]]] | None = None
+    followed: set[tuple[Function, str]] = set()
+    while pending:
+        scope, receiver = pending.pop()
+        domain = scope.trace(receiver, receiver)
+        if domain is not None:
+            yield domain
+            continue
+        parameter = scope.parameter(receiver)
+        if parameter is None or parameter in followed:
+            continue
+        followed.add(parameter)
+        if calls is None:
+            calls = _calls_by_function(project)
+        function, name = parameter
+        for caller, call in calls.get(function, []):
+            value = _argument(function, name, call)
+            if value is not None:
+                pending.append((caller, value))
+
+
+def _calls_by_function(
+    project: Project,
+) -> dict[Function, list[tuple[Scope, ast.Call]]]:
+    """Return the calls of each top-level function of the project."""
+    found: dict[Function, list[tuple[Scope, ast.Call]]] = {}
     for source in project.sources:
         scope = Scope.of(source, project)
         for node in ast.walk(source.tree):
-            if not is_init_without_traverse(node):
-                continue
-            domain = scope.trace(node.func.value, node)  # type: ignore[attr-defined]
-            if domain is not None and domain.status is FolderStatus.OWN:
-                domain.status = FolderStatus.NONE
-    project.settle_domains()
-    return project
+            if isinstance(node, ast.Call):
+                function = scope.called_function(node)
+                if function is not None:
+                    found.setdefault(function, []).append((scope, node))
+    return found
+
+
+def _argument(function: Function, name: str, call: ast.Call) -> ast.expr | None:
+    """Return the expression that ``call`` passes for the parameter ``name`` of ``function``."""
+    for keyword in call.keywords:
+        if keyword.arg == name:
+            return keyword.value
+    positional = [a.arg for a in (*function.args.posonlyargs, *function.args.args)]
+    if name not in positional:
+        return None
+    before = call.args[: positional.index(name) + 1]
+    if len(before) <= positional.index(name) or any(
+        isinstance(each, ast.Starred) for each in before
+    ):
+        return None
+    return before[-1]
 
 
 # The bindings of each class body, kept while its class statement is in use. No pass

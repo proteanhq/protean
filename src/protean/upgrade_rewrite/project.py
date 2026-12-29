@@ -26,6 +26,10 @@ if TYPE_CHECKING:
     from protean.upgrade_rewrite.scope import Scope
 
 
+type Function = ast.FunctionDef | ast.AsyncFunctionDef
+_FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+
 class FolderStatus(Enum):
     """What the source settles about the folder of a domain."""
 
@@ -235,6 +239,20 @@ class Project:
         if origin is None:
             return None
         return self.find_domain(*origin, seen | {key})
+
+    def find_function(
+        self, file: Path, name: str, seen: frozenset[tuple[Path, str]] = frozenset()
+    ) -> Function | None:
+        """Return the function that a top-level ``def`` binds to ``name`` in ``file``, through its re-exports."""
+        source = self.parse(file).source
+        key = (self.resolved(file), name)
+        if source is None or key in seen:
+            return None
+        for statement in source.tree.body:
+            if isinstance(statement, _FUNCTIONS) and statement.name == name:
+                return statement
+        origin = self._imported_from(file, name)
+        return self.find_function(*origin, seen | {key}) if origin else None
 
     def unowned_domains(self, file: Path) -> list[DomainInfo]:
         """Return the domains that own no folder and whose domain file sits at or above ``file``.

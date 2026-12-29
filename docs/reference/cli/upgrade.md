@@ -285,6 +285,12 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
   `ValueObjectFromEntity`. Choose
   `dict[str, Any]` or a shared value-object type by hand.
 - The source cannot resolve an Enum or sort a default.
+- An Enum extends `Enum` directly, has no `__new__` method, and shows values that are
+  not all `str` or all `int`, such as `0.5` or `datetime(2026, 1, 1)`. A field takes
+  no such Enum. Change the values, then run the command again.
+- The call sets an option that `field()` refuses on the new annotation, such as
+  `Integer(max_length=5)`, `DateTime(sanitize=True)` or
+  `String(choices=Channel, pattern="x")`. Remove the option, then run the command again.
 - The source does not show that each state in `transitions` is a member of the Enum,
   or a comment sits inside a state that the pass would rewrite. Write the map in the
   call with members, then run the command again.
@@ -1516,6 +1522,12 @@ package's `__init__.py`. The command follows a name that a module imports from
 another module and binds again, such as `shop` in `from shop.core import shop`.
 With no `pyproject.toml` at or above `<path>`, the folder of `<path>` is the
 project root.
+
+A domain also counts as one that a module calls `init(traverse=False)` on when a module
+passes it to a project function that makes this call on the parameter. The function
+can pass the parameter on to another such function. The command follows a function
+that a top-level `def` declares and that the calling module declares or imports at
+module level.
 
 A call or decorator on a receiver that traces to no domain file is an old form
 only when the receiver can still name a domain. A name that `import x` binds

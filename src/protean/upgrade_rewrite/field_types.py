@@ -16,6 +16,15 @@ from protean.upgrade_rewrite.scope import Scope
 from protean.upgrade_rewrite.source import SourceFile
 
 _UNKNOWN_MEMBER = object()
+# Standard library classes whose instances are neither ``str`` nor ``int``.
+_OTHER_VALUE_CLASSES = {
+    "datetime.date",
+    "datetime.datetime",
+    "datetime.time",
+    "datetime.timedelta",
+    "decimal.Decimal",
+    "uuid.UUID",
+}
 _STANDARD_ENUMS = {"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"}
 _FUNCTION_SCOPES = (
     ast.FunctionDef,
@@ -34,6 +43,7 @@ class EnumInfo:
 
     annotation: str
     cls: ast.ClassDef
+    scope: Scope
 
     @cached_property
     def members(self) -> dict[str, object]:
@@ -250,8 +260,8 @@ class EnumResolver:
         found = self._class(expression)
         if found is None:
             return None
-        _source, cls = found
-        return EnumInfo(annotation, cls)
+        source, cls = found
+        return EnumInfo(annotation, cls, Scope.of(source, self.module.project))
 
     def _class(self, expression: ast.expr) -> tuple[SourceFile, ast.ClassDef] | None:
         parts = _dotted(expression)
@@ -405,7 +415,29 @@ def mixes_values(scope: Scope, cls: ast.ClassDef) -> bool:
         for value in enum_members(cls).values()
         if value is not _UNKNOWN_MEMBER
     }
-    return bool(kinds) and kinds not in ({str}, {int})
+    return _holds_other_class(scope, cls) or (
+        bool(kinds) and kinds not in ({str}, {int})
+    )
+
+
+def refused_enum_reason(text: str) -> str:
+    """Return why a field cannot take the Enum ``text``, whose values ``mixes_values`` refuses."""
+    return f"Left unchanged: a field takes an Enum whose values are all `str` or all `int`, and `{text}` has other values. Change the values, then run the command again."
+
+
+def _holds_other_class(scope: Scope, cls: ast.ClassDef) -> bool:
+    """Return whether a member's value calls a class of ``_OTHER_VALUE_CLASSES``."""
+    members = enum_members(cls)
+    return any(
+        isinstance(statement.value, ast.Call)
+        and scope.import_path(statement.value.func, statement) in _OTHER_VALUE_CLASSES
+        for statement in cls.body
+        if isinstance(statement, (ast.Assign, ast.AnnAssign))
+        and any(
+            isinstance(target, ast.Name) and target.id in members
+            for target in _binding_targets(statement)
+        )
+    )
 
 
 def is_enum(scope: Scope, cls: ast.ClassDef) -> bool:

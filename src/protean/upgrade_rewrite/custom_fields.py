@@ -15,6 +15,7 @@ from protean.upgrade_rewrite.field_types import (
     class_binds,
     is_enum,
     mixes_values,
+    refused_enum_reason,
 )
 from protean.upgrade_rewrite.scope import class_bindings, dotted
 from protean.upgrade_rewrite.source import SourceFile
@@ -71,13 +72,14 @@ _KINDS = {
 # The identity type that each type an identifier can hold stands for.
 _IDENTITY_TYPES = {"int": "integer", "str": "string", "uuid.UUID": "uuid"}
 _NUMBER_KINDS = {"Decimal", "Float", "Integer"}
+_SIZED_KINDS = {"Dict", "List", "Text"}
 # The kinds whose type takes each of these options.
 _FITTING_KINDS = {
     "greater_than": _NUMBER_KINDS,
     "less_than": _NUMBER_KINDS,
-    "max_length": {"Text"},
+    "max_length": _SIZED_KINDS,
     "max_value": _NUMBER_KINDS,
-    "min_length": {"Text"},
+    "min_length": _SIZED_KINDS,
     "min_value": _NUMBER_KINDS,
     "pattern": {"Text"},
     "precision": {"Decimal"},
@@ -118,11 +120,19 @@ class CustomType:
 
         An embedded value object refuses more options, which the caller checks.
         """
-        if option == "transitions":
-            return self.enum is not None
         if option in _BOUNDS and self.needs_functions:
             return True  # A bound limits what the serializer returns.
-        return option not in _FITTING_KINDS or self.kind in _FITTING_KINDS[option]
+        return kind_takes(self.kind, option, enum=self.enum is not None)
+
+
+def kind_takes(kind: str, option: str, *, enum: bool = False) -> bool:
+    """Return whether the annotation of a field of ``kind`` takes ``option``.
+
+    ``enum`` is whether the annotation is an Enum.
+    """
+    if option == "transitions":
+        return enum
+    return option not in _FITTING_KINDS or kind in _FITTING_KINDS[option]
 
 
 @dataclass(frozen=True)
@@ -356,8 +366,8 @@ def _project_type(
     family = [found, *classes.ancestors(found)]
     if any(is_enum(each.module.scope, each.cls) for each in family):
         if mixes_values(found.module.scope, found.cls):
-            return f"Left unchanged: a field takes an Enum whose values are all `str` or all `int`, and `{text}` has other values. Change the values, then run the command again."
-        return CustomType(enum=EnumInfo(text, found.cls))
+            return refused_enum_reason(text)
+        return CustomType(enum=EnumInfo(text, found.cls, found.module.scope))
     if any(_has_typing_base(each, "TypedDict") for each in family):
         return _no_custom_class_reason(text, "a `TypedDict`")
     if _has_typing_base(found, "Protocol") and not _runtime_checkable(found.cls):
