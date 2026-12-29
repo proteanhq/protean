@@ -9265,6 +9265,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#a-rename-on-a-database-model-needs-database_type">A rename on a database model needs <code>database_type</code></a></li>
 <li><a href="#a-string-attribute-on-a-memory-or-elasticsearch-model-renames-its-field">A string attribute on a memory or Elasticsearch model renames its field</a></li>
 <li><a href="#a-string-attribute-on-a-sqlalchemy-model-is-refused">A string attribute on a SQLAlchemy model is refused</a></li>
+<li><a href="#an-unknown-name-on-a-database-model-of-an-entity-raises-at-domaininit">An unknown name on a database model of an entity raises at <code>domain.init()</code></a></li>
 <li><a href="#a-renamed-sql-column-takes-not-null-and-unique-from-its-field">A renamed SQL column takes NOT NULL and UNIQUE from its field</a></li>
 </ul>
 </li>
@@ -9634,18 +9635,23 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="a-rename-on-a-database-model-needs-database_type">A rename on a database model needs <code>database_type</code></strong></td>
-<td>Registering a database model that declares <code>name = sa.Column("full_name")</code> or <code>name = "full_name"</code> with <code>database_type</code> unset raises <code>IncorrectUsageError</code>. The message names the model, the attribute and <code>database_type</code>.</td>
+<td>A database model that declares <code>name = sa.Column("full_name")</code> or <code>name = "full_name"</code> with <code>database_type</code> unset raises <code>IncorrectUsageError</code>. The message names the model, the attribute and <code>database_type</code>.</td>
 <td>Set <code>database_type</code> to the database type the rename serves.</td>
 </tr>
 <tr>
 <td><strong id="a-string-attribute-on-a-memory-or-elasticsearch-model-renames-its-field">A string attribute on a memory or Elasticsearch model renames its field</strong></td>
-<td>On a model with <code>database_type="memory"</code> or <code>"elasticsearch"</code>, a class attribute such as <code>name = "full_name"</code> sets the stored name that <code>stored_names()</code> reports for the field <code>name</code>. Elasticsearch stores the value under <code>full_name</code>. The memory adapter keeps the value under <code>full_name</code> too. Registration removes the attribute from the class.</td>
+<td>On a model with <code>database_type="memory"</code> or <code>"elasticsearch"</code>, a class attribute such as <code>name = "full_name"</code> sets the stored name that <code>stored_names()</code> reports for the field <code>name</code>. Elasticsearch stores the value under <code>full_name</code>. The memory adapter keeps the value under <code>full_name</code> too. Protean removes the attribute from the class.</td>
 <td>Remove each string attribute that is not meant as a rename.</td>
 </tr>
 <tr>
 <td><strong id="a-string-attribute-on-a-sqlalchemy-model-is-refused">A string attribute on a SQLAlchemy model is refused</strong></td>
-<td>Registering a model with a SQLAlchemy <code>database_type</code> that declares a class attribute such as <code>name = "full_name"</code> raises <code>IncorrectUsageError</code>. The message names the model and the <code>sa.Column("full_name")</code> form.</td>
+<td>A model with a SQLAlchemy <code>database_type</code> that declares a class attribute such as <code>name = "full_name"</code> raises <code>IncorrectUsageError</code>. The message names the model and the <code>sa.Column("full_name")</code> form.</td>
 <td>Remove the string attribute, or rename the column with <code>name = sa.Column("full_name")</code>.</td>
+</tr>
+<tr>
+<td><strong id="an-unknown-name-on-a-database-model-of-an-entity-raises-at-domaininit">An unknown name on a database model of an entity raises at <code>domain.init()</code></strong></td>
+<td>A database model can declare a name that its entity does not have. When the model registers before Protean adds the links of the entity, registration accepts it. The next <code>domain.init()</code> or <code>domain.check()</code> adds the links and raises <code>IncorrectUsageError</code>. In 0.18, a model whose <code>part_of</code> is a class raised the error at registration. The message is the same.</td>
+<td>Correct the name, or remove the attribute. In a test that expects the error from <code>domain.register()</code>, call <code>domain.init()</code> inside the <code>pytest.raises</code> block.</td>
 </tr>
 <tr>
 <td><strong id="a-renamed-sql-column-takes-not-null-and-unique-from-its-field">A renamed SQL column takes NOT NULL and UNIQUE from its field</strong></td>

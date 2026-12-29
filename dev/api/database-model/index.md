@@ -76,10 +76,10 @@ Return the stored name of each attribute the model stores, keyed by domain name.
 
 A field is keyed by its name, and a value object's attribute by `<field>__<attribute>`. A `Reference` that holds one link keys it by `<field>_<linked attribute>`, such as `order_id`, even when `referenced_as`, or `via` on the parent's field, names it otherwise. A `Reference` that holds more than one link keys each by the link's own name. A `via` link that the child declares as a field is keyed by that field's name. `_version` has no entry. Each value is the rename the model declares in its adapter's form, else the field's `referenced_as`, else the attribute name. The method opens no connection.
 
-| RAISES                | DESCRIPTION                                                                                                                               |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError` | part_of, or the value object of one of its fields, is still a name, which domain.init() resolves, or the model inherits a rename string.  |
-| `ConfigurationError`  | The model declares an attribute, and the adapter of its database_type fails to load or no registered adapter provides that database_type. |
+| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | part_of, or the value object of one of its fields, is still a name, which domain.init() resolves, or the model inherits a rename string. A model of an entity that sets database_type also raises before domain.init() when it renames a name that the entity does not have. |
+| `ConfigurationError`  | The model declares an attribute, and the adapter of its database_type fails to load or no registered adapter provides that database_type.                                                                                                                                    |
 
 Source code in `src/protean/core/database_model.py`
 
@@ -102,7 +102,10 @@ def stored_names(cls) -> dict[str, str]:
     Raises:
         IncorrectUsageError: ``part_of``, or the value object of one of
             its fields, is still a name, which ``domain.init()`` resolves,
-            or the model inherits a rename string.
+            or the model inherits a rename string. A model of an entity
+            that sets ``database_type`` also raises before
+            ``domain.init()`` when it renames a name that the entity does
+            not have.
         ConfigurationError: The model declares an attribute, and the
             adapter of its ``database_type`` fails to load or no
             registered adapter provides that ``database_type``.
