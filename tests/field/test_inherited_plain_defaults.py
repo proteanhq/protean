@@ -6,7 +6,7 @@ from enum import Enum
 from typing import Any
 
 import pytest
-from pydantic import BaseModel, PydanticUserError
+from pydantic import BaseModel, Field, PydanticUserError
 
 from protean import (
     Aggregate,
@@ -692,6 +692,29 @@ class TestWhatStaysTheSame:
 
         with pytest.raises(PydanticUserError, match="opens"):
             type("Child", (Base,), {"__module__": __name__, "opens": time(1)})
+
+    @pytest.mark.parametrize(
+        "name, value, message",
+        [
+            ("label", "abcdef", "which the field rejects"),
+            ("count", "two", "which the field rejects"),
+            ("tags", ["a"], "has the mutable default"),
+            ("count", int, "a function or class"),
+        ],
+    )
+    def test_a_body_value_that_a_field_of_a_model_outside_protean_rejects(
+        self, name, value, message
+    ):
+        class Outside(BaseModel):
+            label: str = Field("a", max_length=3)
+            count: int = 1
+            tags: list[str] = Field(default_factory=list)
+
+        class Base(Outside, Aggregate):
+            pass
+
+        with pytest.raises(IncorrectUsageError, match=f"Field `{name}` .*{message}"):
+            type("Child", (Base,), {"__module__": __name__, name: value})
 
     def test_a_list_field_function_still_refuses_a_mutable_body_value(self):
         class Base(Aggregate):

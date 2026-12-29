@@ -541,8 +541,9 @@ When the mixin's annotation has no value and a Pydantic base class, such as
 another element, has a field of the same name, the element takes the field of the
 Pydantic base class, with the checks that field has.
 
-A plain value over an inherited field, in the class body or on a plain mixin,
-replaces only the default. The field keeps the check and its other constraints.
+A plain value over a field inherited from another Protean element, in the class
+body or on a plain mixin, replaces only the default. The field keeps the check and
+its other constraints.
 
 An untyped `List()` field keeps unchecked content, also when it is annotated
 `items: list[Any] = List()`.

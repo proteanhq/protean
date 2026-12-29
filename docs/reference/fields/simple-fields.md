@@ -220,9 +220,9 @@ skips the rule and keeps each `datetime` as given. So does a field that a plain
 mixin annotates without `field()`. To apply the rule, declare the field on the
 element class.
 
-A plain value over an inherited field, such as `at = datetime(2026, 1, 1)`,
-replaces only the default. The field keeps the rule. The value can come from the
-class body or from a plain mixin.
+A plain value over a field inherited from another Protean element, such as
+`at = datetime(2026, 1, 1)`, replaces only the default. The field keeps the rule.
+The value can come from the class body or from a plain mixin.
 
 A `Status` field whose Enum has `datetime` values keeps each value as the Enum
 declares it. So does a `List()` field whose `content_type` is a `Literal` of
@@ -460,9 +460,9 @@ plain mixin, holds a time with no `tzinfo` or UTC offset. The field raises
 `"09:00:00Z"`, and for a number. The rule covers each `time` in a list, a set or
 a dict.
 
-A plain value over an inherited field, such as `opens = time(1)`, replaces only
-the default. The field keeps these checks. The value can come from the class body
-or from a plain mixin. A value with a `tzinfo` raises `IncorrectUsageError`.
+A plain value over a field inherited from another Protean element, such as
+`opens = time(1)`, replaces only the default. The field keeps these checks. The
+value can come from the class body or from a plain mixin. A value with a `tzinfo` raises `IncorrectUsageError`.
 
 When you declare such a field by its annotation, a default or a choice with a
 `tzinfo` raises `IncorrectUsageError`. The error comes as Python creates the

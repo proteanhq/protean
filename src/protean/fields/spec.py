@@ -2847,7 +2847,8 @@ DEFERRED_FIELDS = "__protean_deferred_fields__"
 _UNRESOLVED_FIELDS = "__protean_unresolved_fields__"
 
 # Class attribute with the names of the inherited fields that take only another
-# default on the class. Protean writes the annotation of these fields.
+# default on the class. An entry in the class's own annotations for one of these
+# names is no declaration of the field.
 _REPLACED_DEFAULTS = "__protean_replaced_defaults__"
 
 # The class attribute that holds the annotations ``check_annotations_beside``
@@ -4331,12 +4332,32 @@ def _defaults_from_bases(
 ) -> Iterator[_DeclaredDefault]:
     """Yield the defaults of fields that ``cls`` takes from its bases unchecked.
 
-    These are the annotated fields of each base that is not a Pydantic model,
-    which Pydantic folds into the class's fields. A base that a Pydantic base
-    already holds was checked with that base.
+    These are an inherited field that the class body assigns a plain value with
+    no annotation, and each annotated field of a base that is not a Pydantic
+    model. Pydantic folds both into the class's fields. A base that a Pydantic
+    base already holds was checked with that base. ``own_annots`` holds the
+    names that ``_replace_inherited_defaults`` checked, so they are left out.
     """
+    yield from _body_defaults(cls, own_annots)
     for mixin, mixin_annots in _mixin_annotations(cls, own_annots):
         yield from _mixin_defaults(cls, mixin, mixin_annots)
+
+
+def _body_defaults(
+    cls: type, own_annots: Mapping[str, Any]
+) -> Iterator[_DeclaredDefault]:
+    """Yield each inherited field that the class body assigns a plain value with no annotation."""
+    inherited: Mapping[str, FieldInfo] = getattr(cls, "model_fields", {})
+    for name, info in inherited.items():
+        value = vars(cls).get(name, _UNSET)
+        if name in own_annots or value is _UNSET:
+            continue
+        if isinstance(value, _NoClassValue) or not is_plain_value(value):
+            continue
+        annotation: Any = info.annotation
+        if info.metadata:
+            annotation = Annotated[annotation, *info.metadata]
+        yield _DeclaredDefault(name, value, annotation, _type_name(info.annotation))
 
 
 def _mixin_annotations(
@@ -4564,8 +4585,9 @@ class _ReplacedDefaults:
 
     ``annotations`` holds the annotation of each field with its rules and new
     default, and ``specs`` its spec. ``deferred`` holds each ``field()`` that waits
-    for ``Domain.init()``. ``unresolved`` names the fields whose annotation did not
-    resolve when the base was created, and ``names`` every field.
+    for ``Domain.init()``. ``unresolved`` names the fields in ``annotations`` whose
+    annotation did not resolve when the class that declares them was created, and
+    ``names`` every field.
     """
 
     annotations: dict[str, Any] = dataclass_field(default_factory=dict)
@@ -4581,12 +4603,13 @@ def _replace_inherited_defaults(
     """Give each field that ``cls`` inherits the plain value that reaches it as its default.
 
     The value leaves ``cls``. A field whose annotation holds a name that does not
-    resolve yet stays a class attribute for Pydantic, a ``FieldInfo`` with the
-    rules of the base's field.
+    resolve yet, or a value object class named by a string, stays a class attribute
+    for Pydantic, a ``FieldInfo`` with the rules of the base's field.
 
     Raises:
         IncorrectUsageError: A value breaks a rule of its field, or replaces the
-            value of a ``timestamp()`` field or of a ``field(identifier=True)``.
+            value of a ``timestamp()`` field. A value other than ``...`` replaces
+            the value of a ``field(identifier=True)`` or ``auto(identifier=True)``.
     """
     replaced = _ReplacedDefaults()
     _hide_held_values(cls, own_annots)
@@ -5812,9 +5835,10 @@ def resolve_fieldspecs(
     the same kind of collection. The items of the base's collection get a floor
     only when both item types are the same.
 
-    A plain value over an inherited field replaces only the field's default. The
-    value comes from the class body, or from a plain mixin before or after the
-    base in the MRO.
+    A plain value over a field inherited from another element replaces only the
+    field's default. The value comes from the class body, or from a plain mixin
+    before or after the base in the MRO. A field that a Pydantic model outside
+    Protean declares does not follow this rule.
 
     Raises:
         IncorrectUsageError: A ``field()`` declaration has no annotation, or
@@ -5870,8 +5894,9 @@ def resolve_fieldspecs(
             missing, does not evaluate, or is neither a scalar type nor a
             free-form JSON form. A plain value over an inherited field that
             breaks a rule of the field, or that replaces the value of a
-            ``timestamp()`` field or of a ``field(identifier=True)``. A
-            refused annotation raises before any check on its ``field()``
+            ``timestamp()`` field. A plain value other than ``...`` over an
+            inherited ``field(identifier=True)`` or ``auto(identifier=True)``.
+            A refused annotation raises before any check on its ``field()``
             call.
     """
     own_annots = inspect.get_annotations(cls)
@@ -5985,7 +6010,7 @@ def _record_unresolved_fields(
 ) -> None:
     """Store the names of the fields whose annotation ``Domain.init()`` resolves.
 
-    ``inherited`` names the fields that take only another default on ``cls``.
+    ``inherited`` is ``_ReplacedDefaults.unresolved``.
     """
     if vars(cls).get(FRAMEWORK_BUILT):
         return

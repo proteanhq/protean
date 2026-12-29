@@ -265,7 +265,8 @@ for a function or class passed as the default, and for a default the field
 rejects. It covers the class's own annotations and two cases where the class
 takes a field from a base: an inherited field that gets a plain value with no
 annotation, and an annotated attribute of a base that is not a Pydantic model.
-The plain value can come from the class body or from a plain mixin. A `list`,
+The plain value can come from the class body. Over a field that a Protean
+element declares, it can also come from a plain mixin. A `list`,
 `dict` or `set` value from a mixin is allowed, and each instance gets its own
 copy. The check skips an inherited field that the class body assigns a
 `Field(...)`. A Pydantic `Field(...)` default on the class's own annotation or
