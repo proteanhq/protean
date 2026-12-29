@@ -5990,8 +5990,8 @@ def _read_isoformat(v: Any) -> Any:
         return v
     if parsed.isoformat() == v:
         return parsed
-    # Some Python releases, 3.12.13 and 3.13.12 among them, read an offset under
-    # one second as zero.
+    # Some Python releases, such as 3.12.13, 3.13.12 and 3.14.3, read an offset
+    # under one second as zero.
     match = _SUB_SECOND_OFFSET.search(v)
     if match is None:
         return v
@@ -5999,7 +5999,7 @@ def _read_isoformat(v: Any) -> Any:
     offset = _dt.timedelta(microseconds=int(sign + digits))
     restored = parsed.replace(tzinfo=_dt.timezone(offset))
     # ``fromisoformat()`` also reads forms that ``isoformat()`` never writes,
-    # such as a space separator with seconds in the offset.
+    # such as a space separator with an offset under one second.
     return restored if restored.isoformat() == v else v
 
 

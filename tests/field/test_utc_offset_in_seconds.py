@@ -1,4 +1,4 @@
-"""The constructor reads the ``isoformat()`` text of a datetime whose UTC offset has seconds."""
+"""The constructor reads ``isoformat()`` text whose UTC offset has seconds or is under one second."""
 
 import json
 from datetime import UTC, datetime, timedelta, timezone
@@ -20,24 +20,52 @@ COMPACT_TEXT = "19000101T100000+055328"
 IN_UTC = datetime(1900, 1, 1, 4, 6, 32, tzinfo=UTC)
 UTC_TEXT = "1900-01-01T04:06:32+00:00"
 
-HALF_SECOND = timedelta(microseconds=500000)
-AHEAD_TEXT = "1900-01-01T10:00:00+00:00:00.500000"
-BEHIND_TEXT = "1900-01-01T10:00:00-00:00:00.500000"
-AHEAD_IN_UTC = datetime(1900, 1, 1, 9, 59, 59, 500000, tzinfo=UTC)
-BEHIND_IN_UTC = datetime(1900, 1, 1, 10, 0, 0, 500000, tzinfo=UTC)
+SPACED_SUB_SECOND_TEXT = "1900-01-01 10:00:00+00:00:00.500000"
 
 sub_second_texts = pytest.mark.parametrize(
     ("text", "in_utc"),
     [
-        pytest.param(AHEAD_TEXT, AHEAD_IN_UTC, id="ahead"),
-        pytest.param(BEHIND_TEXT, BEHIND_IN_UTC, id="behind"),
+        pytest.param(
+            "1900-01-01T10:00:00+00:00:00.500000",
+            datetime(1900, 1, 1, 9, 59, 59, 500000, tzinfo=UTC),
+            id="+500000",
+        ),
+        pytest.param(
+            "1900-01-01T10:00:00-00:00:00.500000",
+            datetime(1900, 1, 1, 10, 0, 0, 500000, tzinfo=UTC),
+            id="-500000",
+        ),
+        pytest.param(
+            "1900-01-01T10:00:00+00:00:00.000001",
+            datetime(1900, 1, 1, 9, 59, 59, 999999, tzinfo=UTC),
+            id="+1",
+        ),
+        pytest.param(
+            "1900-01-01T10:00:00-00:00:00.000001",
+            datetime(1900, 1, 1, 10, 0, 0, 1, tzinfo=UTC),
+            id="-1",
+        ),
+        pytest.param(
+            "1900-01-01T10:00:00+00:00:00.999999",
+            datetime(1900, 1, 1, 9, 59, 59, 1, tzinfo=UTC),
+            id="+999999",
+        ),
+        pytest.param(
+            "1900-01-01T10:00:00-00:00:00.999999",
+            datetime(1900, 1, 1, 10, 0, 0, 999999, tzinfo=UTC),
+            id="-999999",
+        ),
     ],
 )
 sub_second_offsets = pytest.mark.parametrize(
     "offset",
     [
-        pytest.param(HALF_SECOND, id="ahead"),
-        pytest.param(-HALF_SECOND, id="behind"),
+        pytest.param(timedelta(microseconds=500000), id="+500000"),
+        pytest.param(timedelta(microseconds=-500000), id="-500000"),
+        pytest.param(timedelta(microseconds=1), id="+1"),
+        pytest.param(timedelta(microseconds=-1), id="-1"),
+        pytest.param(timedelta(microseconds=999999), id="+999999"),
+        pytest.param(timedelta(microseconds=-999999), id="-999999"),
     ],
 )
 
@@ -310,7 +338,7 @@ class TestOtherText:
             SPACED_TEXT,
             COMPACT_TEXT,
             "hello",
-            pytest.param("1900-01-01 10:00:00+00:00:00.500000", id="sub-second-spaced"),
+            pytest.param(SPACED_SUB_SECOND_TEXT, id="sub-second-spaced"),
             pytest.param("1900-01-01T10:00:00+00:00:00.5", id="sub-second-short"),
             pytest.param("1900-01-01T10:00:00+00:00:00.000000", id="sub-second-zero"),
             pytest.param("19000101T100000+000000.500000", id="sub-second-compact"),
@@ -323,7 +351,9 @@ class TestOtherText:
             ("moments", lambda text: [text]),
             ("maybe_moments", lambda text: [text]),
             ("seen", lambda text: [text]),
+            ("maybe_seen", lambda text: [text]),
             ("named", lambda text: {"a": text}),
+            ("maybe_named", lambda text: {"a": text}),
         ],
     )
     def test_text_isoformat_does_not_write_raises_on_the_field(self, name, wrap, text):
@@ -340,11 +370,12 @@ class TestOtherText:
             ("maybe_moments", ["hello"]),
             ("seen", ["hello"]),
             ("named", {"a": "hello"}),
+            ("at", SPACED_SUB_SECOND_TEXT),
+            ("seen", [SPACED_SUB_SECOND_TEXT]),
+            ("named", {"a": SPACED_SUB_SECOND_TEXT}),
         ],
     )
-    def test_text_that_is_no_datetime_raises_with_the_pydantic_message(
-        self, name, value
-    ):
+    def test_refused_text_raises_with_the_pydantic_message(self, name, value):
         with pytest.raises(ValidationError) as exc:
             Venue(**{name: value})
 
