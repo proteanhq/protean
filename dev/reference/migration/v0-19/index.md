@@ -58,6 +58,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
    - [Optional value objects get nullable columns](#optional-value-objects-get-nullable-columns)
    - [A value object field takes only a value object](#a-value-object-field-takes-only-a-value-object)
    - [Replace a unique dict field in an existing table](#replace-a-unique-dict-field-in-an-existing-table)
+   - [A field named `element_type` raises](#a-field-named-element_type-raises)
    - [A constructor refuses a dict where an object is expected](#a-constructor-refuses-a-dict-where-an-object-is-expected)
    - [`Custom` becomes `field(converter=..., serializer=...)`](#custom-becomes-fieldconverter-serializer)
    - [Queries and indexes take domain names](#queries-and-indexes-take-domain-names)
@@ -3499,6 +3500,71 @@ For an optional value object, such as `opens: Hours | None`, leave out the two
 `alter_column()` calls. Keep every other change that the generated revision
 makes to the table.
 4. Run `protean db upgrade`.
+
+---
+
+## A field named `element_type` raises
+
+`element_type` is a reserved field name. An aggregate, entity, value object,
+command, event, query, projection or process manager that declares a field with
+this name raises `IncorrectUsageError` when Python creates the class. So does a
+class that lists its element base and a mixin that declares the field, as in
+`class Book(LabelMixin, Aggregate)`. The message names the field and the class.
+When an element decorator turns a plain `class Book(LabelMixin)` into the
+element, Protean drops the mixin. That class has no such field and raises
+nothing.
+
+In 0.18, a class registered when its body declared the field in one of these
+forms:
+
+- A bare annotation, such as `element_type: str`. The element's kind, such as
+`"AGGREGATE"`, became the default.
+- A scalar field function, such as `String(default="retail")`. The element's
+kind replaced the declared default.
+- A plain default, such as `element_type: str = "retail"`. The field kept its
+default.
+
+A plain mixin listed before the element base registered with a bare annotation,
+and the element's kind became the default. With a plain default or a field
+function on that mixin, the class raised an error that did not name the field. A
+mixin listed after the element base registered and added no field.
+
+### Rename the field
+
+1. Rename the field, such as to `category`.
+2. On an aggregate, entity or projection that a database provider stores, keep
+the stored name with `category = String(referenced_as="element_type")`.
+3. On a value object that such an element holds in a field `label`, keep the
+column with `category = String(referenced_as="label_element_type")`.
+4. When you declared the field with a bare annotation or a field function,
+correct each stored value that holds the element's kind.
+5. Delete the cached entries of a cache-backed projection. A cache stores a
+projection under its field names, and an entry with the old key raises
+`ValidationError` when read.
+6. On a process manager, or on a value object that one holds, let every active
+instance complete before you deploy. A saved instance with the old key loads
+with `category` set to `None`, also with `renamed_from`. A held value object
+with the old key loads as a plain dict.
+7. On a command or event, add
+[`renamed_from="element_type"`](https://docs.proteanhq.com/dev/reference/fields/arguments/#renamed_from) to the
+renamed field. Stored messages that hold the old key then load.
+8. On a value object that a command holds, process every stored command that
+still waits for its handler before you deploy. A stored command or event
+with the old key in its nested dict raises `DeserializationError` when read,
+also with `renamed_from` on the value object's field.
+9. On a value object that an event holds, bump the event's `__version__` and
+register an [upcaster](https://docs.proteanhq.com/dev/guides/consume-state/event-upcasting/index.md) that
+renames the key inside the nested dict:
+
+```
+
+# fragment
+
+class BookAdded(Event, part_of=Book): __version__ = 2 book_id = Identifier() label = ValueObject(Label)
+
+class UpcastBookAddedV1ToV2( Upcaster, event_type=BookAdded, from_version=1, to_version=2, ): def upcast(self, data: dict) -> dict: label = data["label"] if label is not None: label["category"] = label.pop("element_type") return data
+
+```
 
 ---
 

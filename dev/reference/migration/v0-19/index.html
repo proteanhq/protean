@@ -4665,6 +4665,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-field-named-element_type-raises" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A field named element_type raises
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="A field named element_type raises">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rename-the-element_type-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rename the field
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-constructor-refuses-a-dict-where-an-object-is-expected" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8677,6 +8705,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-field-named-element_type-raises" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A field named element_type raises
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="A field named element_type raises">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#rename-the-element_type-field" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Rename the field
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-constructor-refuses-a-dict-where-an-object-is-expected" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9305,6 +9361,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <li><a href="#optional-value-objects-get-nullable-columns">Optional value objects get nullable columns</a></li>
 <li><a href="#a-value-object-field-takes-only-a-value-object">A value object field takes only a value object</a></li>
 <li><a href="#replace-a-unique-dict-field-in-an-existing-table">Replace a unique dict field in an existing table</a></li>
+<li><a href="#a-field-named-element_type-raises">A field named <code>element_type</code> raises</a></li>
 <li><a href="#a-constructor-refuses-a-dict-where-an-object-is-expected">A constructor refuses a dict where an object is expected</a></li>
 <li><a href="#custom-becomes-fieldconverter-serializer"><code>Custom</code> becomes <code>field(converter=..., serializer=...)</code></a></li>
 <li><a href="#queries-and-indexes-take-domain-names">Queries and indexes take domain names</a></li>
@@ -13943,6 +14000,78 @@ with the required fields <code>mon: int</code> and <code>tue: int</code>.</p>
 <code>alter_column()</code> calls. Keep every other change that the generated revision
 makes to the table.
 4. Run <code>protean db upgrade</code>.</p>
+</li>
+</ol>
+<hr />
+<h2 id="a-field-named-element_type-raises">A field named <code>element_type</code> raises</h2>
+<p><code>element_type</code> is a reserved field name. An aggregate, entity, value object,
+command, event, query, projection or process manager that declares a field with
+this name raises <code>IncorrectUsageError</code> when Python creates the class. So does a
+class that lists its element base and a mixin that declares the field, as in
+<code>class Book(LabelMixin, Aggregate)</code>. The message names the field and the class.
+When an element decorator turns a plain <code>class Book(LabelMixin)</code> into the
+element, Protean drops the mixin. That class has no such field and raises
+nothing.</p>
+<p>In 0.18, a class registered when its body declared the field in one of these
+forms:</p>
+<ul>
+<li>A bare annotation, such as <code>element_type: str</code>. The element's kind, such as
+  <code>"AGGREGATE"</code>, became the default.</li>
+<li>A scalar field function, such as <code>String(default="retail")</code>. The element's
+  kind replaced the declared default.</li>
+<li>A plain default, such as <code>element_type: str = "retail"</code>. The field kept its
+  default.</li>
+</ul>
+<p>A plain mixin listed before the element base registered with a bare annotation,
+and the element's kind became the default. With a plain default or a field
+function on that mixin, the class raised an error that did not name the field. A
+mixin listed after the element base registered and added no field.</p>
+<h3 id="rename-the-element_type-field">Rename the field</h3>
+<ol>
+<li>Rename the field, such as to <code>category</code>.</li>
+<li>On an aggregate, entity or projection that a database provider stores, keep
+   the stored name with <code>category = String(referenced_as="element_type")</code>.</li>
+<li>On a value object that such an element holds in a field <code>label</code>, keep the
+   column with <code>category = String(referenced_as="label_element_type")</code>.</li>
+<li>When you declared the field with a bare annotation or a field function,
+   correct each stored value that holds the element's kind.</li>
+<li>Delete the cached entries of a cache-backed projection. A cache stores a
+   projection under its field names, and an entry with the old key raises
+   <code>ValidationError</code> when read.</li>
+<li>On a process manager, or on a value object that one holds, let every active
+   instance complete before you deploy. A saved instance with the old key loads
+   with <code>category</code> set to <code>None</code>, also with <code>renamed_from</code>. A held value object
+   with the old key loads as a plain dict.</li>
+<li>On a command or event, add
+   <a href="../../fields/arguments/#renamed_from"><code>renamed_from="element_type"</code></a> to the
+   renamed field. Stored messages that hold the old key then load.</li>
+<li>On a value object that a command holds, process every stored command that
+   still waits for its handler before you deploy. A stored command or event
+   with the old key in its nested dict raises <code>DeserializationError</code> when read,
+   also with <code>renamed_from</code> on the value object's field.</li>
+<li>
+<p>On a value object that an event holds, bump the event's <code>__version__</code> and
+   register an <a href="../../../guides/consume-state/event-upcasting/">upcaster</a> that
+   renames the key inside the nested dict:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">BookAdded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
+    <span class="n">__version__</span> <span class="o">=</span> <span class="mi">2</span>
+    <span class="n">book_id</span> <span class="o">=</span> <span class="n">Identifier</span><span class="p">()</span>
+    <span class="n">label</span> <span class="o">=</span> <span class="n">ValueObject</span><span class="p">(</span><span class="n">Label</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">UpcastBookAddedV1ToV2</span><span class="p">(</span>
+    <span class="n">Upcaster</span><span class="p">,</span>
+    <span class="n">event_type</span><span class="o">=</span><span class="n">BookAdded</span><span class="p">,</span>
+    <span class="n">from_version</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+    <span class="n">to_version</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+<span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">upcast</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+        <span class="n">label</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"label"</span><span class="p">]</span>
+        <span class="k">if</span> <span class="n">label</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">label</span><span class="p">[</span><span class="s2">"category"</span><span class="p">]</span> <span class="o">=</span> <span class="n">label</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"element_type"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">data</span>
+</code></pre></div>
 </li>
 </ol>
 <hr />

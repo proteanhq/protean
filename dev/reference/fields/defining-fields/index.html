@@ -6215,6 +6215,10 @@
 </div>
 <p>Protean supports three ways to define fields on domain elements. A class can
 mix the three. Choose the style that reads best for each field.</p>
+<p>The field name <code>element_type</code> is reserved, because Protean stores the element's
+kind in the class attribute of that name. A domain element that declares a field
+named <code>element_type</code> raises <code>IncorrectUsageError</code> when Python creates the class.
+So does <code>class Memo(LabelMixin, Aggregate)</code> when <code>LabelMixin</code> declares the field.</p>
 <h2 id="field-function-annotation-style">Field-function annotation style</h2>
 <p>Fields are declared as type annotations using Protean's field functions:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Entity</span>
