@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from protean import Aggregate, Entity
-from protean.fields import field
+from protean.fields import Auto, HasMany, HasOne, field
 
 
 class Post(Aggregate):
@@ -41,12 +41,25 @@ class Seat(Entity, part_of=Room):
     label: str = field(max_length=10, unique=True)
 
 
+# An annotated list refuses two children with one identity before the save. ``Wagon``
+# and ``Crate`` use ``HasMany``, so the save sees both.
 class Wagon(Aggregate):
-    fitted: list["Wheel"] = field(default_factory=list, via="fitted_to")
-    spare: list["Wheel"] = field(default_factory=list, via="spare_of")
+    fitted = HasMany("tests.repository.child_entities.Wheel", via="fitted_to")
+    spare = HasMany("tests.repository.child_entities.Wheel", via="spare_of")
+    steering = HasOne("tests.repository.child_entities.Wheel", via="steers")
 
 
 class Wheel(Entity, part_of=Wagon):
     name: str = field(max_length=20)
     fitted_to: str | None = None
     spare_of: str | None = None
+    steers: str | None = None
+
+
+class Crate(Aggregate):
+    bottles = HasMany("tests.repository.child_entities.Bottle")
+
+
+class Bottle(Entity, part_of=Crate):
+    number = Auto(identifier=True, default=None)
+    name: str = field(max_length=20)

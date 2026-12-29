@@ -1,12 +1,19 @@
 from collections import Counter
 
 import pytest
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from protean.core.repository import BaseRepository
-from protean.utils.globals import current_domain
+from protean.core.unit_of_work import UnitOfWork
+from protean.exceptions import ValidationError
+from protean.utils.globals import current_domain, current_uow
+from tests.shared import provider_adapter
 
 from .child_entities import (
+    Bottle,
     Comment,
+    Crate,
     Member,
     Post,
     PostMeta,
@@ -29,6 +36,8 @@ def register_elements(test_domain):
     test_domain.register(Seat)
     test_domain.register(Wagon)
     test_domain.register(Wheel)
+    test_domain.register(Crate)
+    test_domain.register(Bottle)
     test_domain.init(traverse=False)
 
 
@@ -273,10 +282,32 @@ class TestHasManyWriteCount:
         assert reloaded.fitted == []
         assert [(w.id, w.name) for w in reloaded.spare] == [(wheel.id, "changed")]
 
-    def test_two_objects_of_a_child_moved_to_another_field_are_written_once(
+    def test_an_edited_copy_of_a_moved_child_added_later_is_written_once(
         self, test_domain, monkeypatch
     ):
-        """A removed child and then its edited copy, added to another field in one call, get one write (#3062)."""
+        """The save stores the copy, which the field holds, and skips the first object (#3062)."""
+        wagon_repo = test_domain.repository_for(Wagon)
+        wagon = Wagon(fitted=[Wheel(name="original")])
+        wagon_repo.add(wagon)
+
+        wagon = wagon_repo.get(wagon.id)
+        wheel = wagon.fitted[0]
+        copy = wagon_repo.get(wagon.id).fitted[0]
+        wagon.remove_fitted(wheel)
+        wagon.add_spare(wheel)
+        copy.name = "changed"
+        wagon.add_spare(copy)
+        writes = _writes_of_save(monkeypatch, wagon_repo, wagon)
+
+        assert writes == {wheel.id: 1}
+        reloaded = wagon_repo.get(wagon.id)
+        assert reloaded.fitted == []
+        assert [(w.id, w.name) for w in reloaded.spare] == [(wheel.id, "changed")]
+
+    def test_the_last_of_two_objects_of_a_moved_child_stays_stored(
+        self, test_domain, monkeypatch
+    ):
+        """A second save writes no child after a removed child and its edited copy are added to another field (#3062)."""
         wagon_repo = test_domain.repository_for(Wagon)
         wagon = Wagon(fitted=[Wheel(name="original")])
         wagon_repo.add(wagon)
@@ -288,12 +319,47 @@ class TestHasManyWriteCount:
         wheel.name = "first"
         copy.name = "last"
         wagon.add_spare([wheel, copy])
-        writes = _writes_of_save(monkeypatch, wagon_repo, wagon)
+        wagon_repo.add(wagon)
 
-        assert writes == {wheel.id: 1}
         reloaded = wagon_repo.get(wagon.id)
         assert reloaded.fitted == []
         assert [(w.id, w.name) for w in reloaded.spare] == [(wheel.id, "last")]
+
+        assert _writes_of_save(monkeypatch, wagon_repo, wagon) == {}
+        reloaded = wagon_repo.get(wagon.id)
+        assert [(w.id, w.name) for w in reloaded.spare] == [(wheel.id, "last")]
+
+    def test_two_added_children_given_one_identity_are_refused(self, test_domain):
+        """The save raises, and drops neither child in silence."""
+        crate_repo = test_domain.repository_for(Crate)
+        crate = Crate()
+        first, second = Bottle(name="first"), Bottle(name="second")
+        crate.add_bottles([first, second])
+        first.number = second.number = "9"
+
+        with pytest.raises(ValidationError) as exc:
+            crate_repo.add(crate)
+
+        assert exc.value.messages == {
+            "number": ["Bottle with number '9' is already present."]
+        }
+
+    def test_a_child_that_a_new_parent_saved_is_kept(self, test_domain):
+        """The save of the old parent keeps the row of a removed child that another parent has stored."""
+        wagon_repo = test_domain.repository_for(Wagon)
+        old, new = Wagon(fitted=[Wheel(name="moved")]), Wagon()
+        wagon_repo.add(old)
+        wagon_repo.add(new)
+
+        old, new = wagon_repo.get(old.id), wagon_repo.get(new.id)
+        wheel = old.fitted[0]
+        old.remove_fitted(wheel)
+        new.steering = wheel
+        wagon_repo.add(new)
+        wagon_repo.add(old)
+
+        assert wagon_repo.get(old.id).fitted == []
+        assert wagon_repo.get(new.id).steering.id == wheel.id
 
 
 @pytest.mark.database
@@ -319,6 +385,68 @@ class TestHasManyUniqueValue:
         assert writes == {seats["b"].id: 1}
         reloaded = room_repo.get(room.id)
         assert [(s.id, s.label) for s in reloaded.seats] == [(seats["b"].id, "a")]
+
+    def test_the_delete_comes_first_when_the_session_holds_the_rows(self, test_domain):
+        """The save deletes the removed child first when the caller's session holds each row (#3062)."""
+        if getattr(provider_adapter(test_domain, "default"), "_engine", None) is None:
+            pytest.skip("the provider has no SQLAlchemy session")
+        room_repo = test_domain.repository_for(Room)
+        room = Room(seats=[Seat(label="a"), Seat(label="b")])
+        room_repo.add(room)
+
+        with UnitOfWork():
+            room = room_repo.get(room.id)
+            # The session forgets a row object once nothing refers to it.
+            model = test_domain.repository_for(Seat)._database_model
+            session = current_uow.get_session("default")
+            rows = session.execute(select(model)).scalars().all()
+            assert len(rows) == 2
+            seats = {seat.label: seat for seat in room.seats}
+            room.remove_seats(seats["a"])
+            seats["b"].label = "a"
+            room_repo.add(room)
+
+        reloaded = room_repo.get(room.id)
+        assert [(s.id, s.label) for s in reloaded.seats] == [(seats["b"].id, "a")]
+
+    def test_an_edited_child_cannot_take_the_unique_value_of_a_later_child(
+        self, test_domain
+    ):
+        """The save writes the earlier child while the later one still holds the value (#3062)."""
+        if getattr(provider_adapter(test_domain, "default"), "_engine", None) is None:
+            pytest.skip("the provider does not enforce the constraint on an update")
+        room_repo = test_domain.repository_for(Room)
+        room = Room(seats=[Seat(label="p"), Seat(label="q")])
+        room_repo.add(room)
+
+        room = room_repo.get(room.id)
+        first, second = room.seats
+        stored = {first.id: first.label, second.id: second.label}
+        first.label = second.label
+        second.label = "z"
+        with pytest.raises(IntegrityError):
+            room_repo.add(room)
+
+        reloaded = room_repo.get(room.id)
+        assert {s.id: s.label for s in reloaded.seats} == stored
+
+    def test_a_new_child_takes_the_unique_value_of_an_edited_child(self, test_domain):
+        """The save writes the edited child before it writes the added one (#3062)."""
+        room_repo = test_domain.repository_for(Room)
+        room = Room(seats=[Seat(label="a")])
+        room_repo.add(room)
+
+        room = room_repo.get(room.id)
+        edited, added = room.seats[0], Seat(label="a")
+        edited.label = "b"
+        room.add_seats(added)
+        room_repo.add(room)
+
+        reloaded = room_repo.get(room.id)
+        assert {s.id: s.label for s in reloaded.seats} == {
+            edited.id: "b",
+            added.id: "a",
+        }
 
     @pytest.mark.parametrize("added_again", [[], [0], [1], [0, 1], [1, 0]])
     def test_an_edited_child_takes_the_unique_value_of_an_earlier_child(

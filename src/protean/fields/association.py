@@ -1005,7 +1005,9 @@ class HasMany(Association):
         The parent's ``_temp_cache`` records an entity whose identity is not yet
         linked as added, unless the add cancels a removal. It records an entity
         that cancels a removal, and a linked entity that is persisted and changed,
-        as updated. The repository reads this record to decide what to persist.
+        as updated. When that linked entity is still recorded as added, the added
+        record takes the new object too. The repository reads this record to decide
+        what to persist.
 
         A new parent can have the identity of a stored parent. When its constructor
         did not set the field, the first read of the field loads the entities stored
@@ -1070,6 +1072,10 @@ class HasMany(Association):
             elif item.state_.is_persisted and item.state_.is_changed:
                 _link_has_many_child(self, instance, item, instance_id_name)
                 cache.updated[key] = item
+                if key in cache.added:
+                    # The save writes the object in ``added``, so it must be the one
+                    # the field holds.
+                    cache.added[key] = item
                 _replace_by_identity(data, item)
 
         _postcheck_root(instance)

@@ -598,27 +598,20 @@ def _sync_has_many(
     cache = entity._temp_cache.get(field_name)
     if cache is None:
         cache = HasManyChanges()
-    cache.rekey()
 
     # An edited child can take a unique value that a removed child still holds in
     # storage, so the removals come first.
     for item in cache.removed.values():
         if not _stored_outside_field(entity, field, item):
             _remove_with_descendants(repo, child_cls, item, rows)
+    if cache.removed:
+        # A later write runs no query when the session already holds its row, so
+        # nothing flushes before the commit. The ORM then sends that update before
+        # the deletes.
+        repo._dao.flush()
 
     for item in _changed_and_not_added(getattr(entity, field_name), cache):
         repo._persist_child(child_cls, item)
-
-    for key, item in cache.updated.items():
-        # A child moved here and then added again is in ``cache.added`` too, and the
-        # loop below writes it. Any other child the field holds is already written,
-        # and has no change left.
-        if (
-            key not in cache.added
-            and item.state_.is_changed
-            and not item.state_.is_destroyed
-        ):
-            repo._persist_child(child_cls, item)
 
     # The loop takes each child out of ``cache.added``, so it reads a copy.
     for key, item in list(cache.added.items()):
@@ -654,13 +647,11 @@ def _write_added(
 
 
 def _changed_and_not_added(children: list[Any], cache: HasManyChanges) -> Iterator[Any]:
-    """Yield each changed child whose ``child_key`` is not in ``cache.added``.
-
-    The keys of ``cache`` must be current.
-    """
+    """Yield each changed child in ``children`` that ``cache`` does not hold as added."""
     # An added child can have no row to update.
+    added = {id(item) for item in cache.added.values()}
     for item in children:
-        if item.state_.is_changed and child_key(item) not in cache.added:
+        if item.state_.is_changed and id(item) not in added:
             yield item
 
 
