@@ -186,7 +186,7 @@ class TestAdd:
             pytest.param(
                 "item = OrderItem()\nyield item\norder.add_items(item)",
                 "order.add_items(item)",
-                "earlier code stores `item`",
+                "yields it",
                 id="yielded",
             ),
             pytest.param(

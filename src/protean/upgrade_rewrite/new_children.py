@@ -101,7 +101,7 @@ class NewChildren:
             return f"the loop can add `{name.id}` more than once, and `append` refuses a child already in the list."
         since = self.source.start((last if always else before[0]).node)
         if any(map(self._named_twice, before)) or self._handed_over(name, since):
-            return f"earlier code stores `{name.id}`, gives it another name or passes it to a call. A list can therefore hold it already, and `append` refuses such a child."
+            return f"earlier code stores `{name.id}`, gives it another name, yields it or passes it to a call. A list can therefore hold it already, and `append` refuses such a child."
         return None
 
     def _always_runs(self, binding: NameBinding, name: ast.Name) -> bool:
@@ -156,7 +156,7 @@ class NewChildren:
         return isinstance(parent, ast.NamedExpr) and self._keeps(parent)
 
     def _keeps(self, use: ast.expr) -> bool:
-        """Return whether the code around ``use`` stores the child or passes it to a call."""
+        """Return whether the code around ``use`` stores, renames or yields the child, or passes it to a call."""
         held: ast.AST = use
         node = self.source.parents[use]
         while isinstance(node, _HOLDERS):

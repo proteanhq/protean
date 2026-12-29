@@ -122,8 +122,8 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   use of the field is left and `__all__` does not list the name, the command
   removes the import.
 
-The command keeps the text outside each rewrite byte for byte, except for these
-changes around a rewrite:
+The command keeps the text outside each rewrite byte for byte. The exceptions are
+these changes to blank lines, comments and statements around a rewrite:
 
 - It removes the blank lines before a deleted call when a blank line or the
   end of the file follows the call.
@@ -732,8 +732,9 @@ class in the project.
 `add_<field>` updated a child that the list already held, and `append` refuses such a
 child. The command therefore rewrites `add_<field>` only when the source shows that each
 child is new. The argument, or the name it reads, must be a call of the child class or of a
-class that extends it, and no earlier code may store the child or pass it to a call. The
-command does not follow a method that the code calls on the child itself.
+class that extends it. No earlier code may store the child, give it another name, yield it
+or pass it to a call. The command does not follow a method that the code calls on the child
+itself.
 
 An aggregate can list the name of a removed field in
 [`reserved`](../domain-elements/element-bases.md#aggregate). The command rewrites `add_<name>`
@@ -762,8 +763,8 @@ hand:
 - The source shows one class for the object, and only a class that extends it has the
   child list.
 - `add_<field>` gets a value that the source does not show to be a new child.
-- `add_<field>` gets a child that earlier code stored, gave another name or passed to a
-  call. A call of a builtin that only reads the child, such as `print(item)`, does not
+- `add_<field>` gets a child that earlier code stored, gave another name, yielded or passed
+  to a call. A call of a builtin that only reads the child, such as `print(item)`, does not
   count.
 - `add_<field>` gets a child that a loop can add more than once, or a list that names one
   child twice.
