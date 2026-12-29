@@ -33,6 +33,7 @@ from protean.core.entity import (
     _bind_reference_shadows,
     _EntitySnapshot,
     _EntityState,
+    _EventMark,
     _init_reference_shadows,
     _restore_entities,
     _rewind_stamps,
@@ -608,14 +609,21 @@ class BaseAggregate(BaseEntity):
             self._rewind_events(mark)
             raise
 
-    def _event_mark(self) -> tuple[int, int, int]:
+    def _event_mark(self) -> _EventMark:
         """Record the event bookkeeping so ``_rewind_events`` can go back to it."""
-        return len(self._events), self._version, self._event_position
+        return list(self._events), self._version, self._event_position
 
-    def _rewind_events(self, mark: tuple[int, int, int]) -> None:
-        """Drop events raised since ``mark`` and restore the version counters."""
-        events_count, self._version, self._event_position = mark
-        del self._events[events_count:]
+    def _rewind_events(self, mark: _EventMark) -> None:
+        """Drop events raised since ``mark`` and restore the counters they moved."""
+        events, version, self._event_position = mark
+        # Only an event-sourced aggregate moves its version when it raises an event.
+        # On any other, a rollback since the mark can have set the version back.
+        if self.meta_.is_event_sourced:
+            self._version = version
+        # A rollback since the mark can have removed a fact event, so the count of
+        # events does not show which ones are new.
+        known = {id(event) for event in events}
+        self._events[:] = [event for event in self._events if id(event) in known]
 
     def _record_event(self, event: Any, stream: str) -> None:
         """Enrich ``event`` with metadata and append it to ``_events``.
@@ -1397,7 +1405,7 @@ class atomic_change:
     def __init__(self, aggregate: Any) -> None:
         self.aggregate = aggregate
         self._entity_snapshots: list[_EntitySnapshot] = []
-        self._event_mark: tuple[int, int, int] = (0, 0, 0)
+        self._event_mark: _EventMark = ([], 0, 0)
         self._checks_were_disabled = False
         self._stamps: tuple[_ApplyRun, dict[int, Any]] | None = None
 

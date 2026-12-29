@@ -98,7 +98,7 @@ class _StateUndo:
     def __init__(self) -> None:
         # Holding each object keeps it alive, so its ``id()`` is not reused.
         self._flags: dict[int, tuple[str, Any, tuple[bool, bool, bool, bool]]] = {}
-        self._save_counts: dict[int, tuple[str, Any, int]] = {}
+        self._last_saves: dict[int, tuple[str, Any, int]] = {}
         self._trackers: dict[
             tuple[int, str], tuple[str, Any, list[HasManyChanges | HasOneChanges]]
         ] = {}
@@ -106,15 +106,15 @@ class _StateUndo:
         self._loaded: list[tuple[str, Any, str, dict[int, Any]]] = []
 
     def record_flags(self, provider_name: str, entity: Any) -> None:
-        """Keep the flags and the save count of ``entity`` from before its first save.
+        """Keep the flags and the last save number of ``entity`` from before its first save.
 
         The changed flag is kept true when ``entity`` was changed before any
         save, because the rollback undoes the write of that change. It is also
         kept true when a save in this transaction deleted ``entity`` before.
         """
         state = entity.state_
-        self._save_counts.setdefault(
-            id(entity), (provider_name, entity, state.save_count)
+        self._last_saves.setdefault(
+            id(entity), (provider_name, entity, state.last_save)
         )
         _, _, (new, changed, destroyed, due) = self._flags.setdefault(
             id(entity),
@@ -164,9 +164,9 @@ class _StateUndo:
             for key, record in self._flags.items()
             if record[0] != provider_name
         }
-        self._save_counts = {
+        self._last_saves = {
             key: record
-            for key, record in self._save_counts.items()
+            for key, record in self._last_saves.items()
             if record[0] != provider_name
         }
         self._trackers = {
@@ -206,9 +206,9 @@ class _StateUndo:
                 ) and not new
                 state._new, state._destroyed = new, destroyed
                 state.fact_event_due = due
-        for provider_name, entity, save_count in self._save_counts.values():
+        for provider_name, entity, last_save in self._last_saves.values():
             if undone(provider_name):
-                entity.state_.save_count = save_count
+                entity.state_.last_save = last_save
 
     def _restore_trackers(self, undone: Callable[[str], bool]) -> None:
         # Every tracker is merged before one is settled, because settling a tracker

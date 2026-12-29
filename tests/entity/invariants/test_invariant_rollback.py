@@ -228,6 +228,19 @@ class Machine(Aggregate):
             raise ValidationError({"_entity": ["Machine has no main unit"]})
 
 
+class GaugeRead(Event, part_of="Gauge"):
+    level: int | None = None
+
+
+class Gauge(Aggregate, fact_events=True):
+    level: int = 0
+
+    @invariant.post
+    def run_pending_change_after(self):
+        if pending_after:
+            pending_after.pop()(self)
+
+
 class Unit(Entity, part_of=Machine):
     label: str | None = field(max_length=50, default=None)
     note: str | None = field(max_length=50, default=None)
@@ -273,7 +286,18 @@ def register_elements(test_domain):
     test_domain.register(LineTag)
     test_domain.register(Score)
     test_domain.register(Playlist)
-    for element in (Size, Maker, Machine, Touched, Unit, Bolt, Cover, Plate):
+    for element in (
+        Size,
+        Maker,
+        Machine,
+        Touched,
+        Unit,
+        Bolt,
+        Cover,
+        Plate,
+        Gauge,
+        GaugeRead,
+    ):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -1435,6 +1459,95 @@ class TestPreCheckEventsRollBack:
         assert pending_after == []
         assert _state_of(machine) == before
         assert self._stored(test_domain) == []
+
+    def test_rollback_of_an_earlier_save_drops_the_event_of_the_failed_write(
+        self, machine, test_domain
+    ):
+        """The rollback undoes a save made before the write and one made in it."""
+
+        def save_and_roll_back(machine):
+            _touch_and_raise_event(machine)
+            repository.add(machine)
+            uow.rollback()
+            raise ValidationError({"_entity": ["Refused"]})
+
+        repository = test_domain.repository_for(Machine)
+        version = machine._version
+        uow = UnitOfWork()
+        uow.start()
+        machine.speed = 2
+        machine.raise_(Touched(touched=0))
+        repository.add(machine)
+        pending_after.append(save_and_roll_back)
+        with pytest.raises(ValidationError, match="Refused"):
+            machine.label = "fine"
+
+        assert pending_after == []
+        assert [event.touched for event in machine._events] == [0]
+        assert machine._version == version
+
+    @pytest.mark.parametrize("machine", ["stored"], indirect=True)
+    def test_save_after_a_rollback_in_the_post_check_keeps_its_event(
+        self, machine, test_domain
+    ):
+        def roll_back_and_save(machine):
+            uow.rollback()
+            retry.start()
+            _touch_and_raise_event(machine)
+            repository.add(machine)
+            raise ValidationError({"_entity": ["Refused"]})
+
+        repository = test_domain.repository_for(Machine)
+        uow, retry = UnitOfWork(), UnitOfWork()
+        uow.start()
+        machine.speed = 2
+        repository.add(machine)
+        pending_after.append(roll_back_and_save)
+        with pytest.raises(ValidationError, match="Refused"):
+            machine.label = "fine"
+        retry.commit()
+
+        assert pending_after == []
+        assert repository.get(machine.id).touched == 1
+        assert len(self._stored(test_domain)) == 1
+
+    def test_rollback_that_removes_a_fact_event_drops_the_event_of_the_failed_write(
+        self, test_domain
+    ):
+        def save_and_roll_back(gauge):
+            gauge.raise_(GaugeRead(level=1))
+            repository.add(gauge)
+            uow.rollback()
+            raise ValidationError({"_entity": ["Refused"]})
+
+        repository = test_domain.repository_for(Gauge)
+        gauge = Gauge(level=1)
+        uow = UnitOfWork()
+        uow.start()
+        repository.add(gauge)
+        assert len(gauge._events) == 1
+        pending_after.append(save_and_roll_back)
+        with pytest.raises(ValidationError, match="Refused"):
+            gauge.level = 2
+
+        assert pending_after == []
+        assert gauge._events == []
+
+    def test_failed_block_keeps_the_version_a_rollback_set(self, machine, test_domain):
+        repository = test_domain.repository_for(Machine)
+        version = machine._version
+        uow = UnitOfWork()
+        uow.start()
+        machine.speed = 2
+        repository.add(machine)
+        with pytest.raises(ValidationError):
+            with atomic_change(machine):
+                machine.raise_(Touched(touched=1))
+                uow.rollback()
+                machine.label = "bad"
+
+        assert machine._events == []
+        assert machine._version == version
 
 
 class TestStatusCheckOfABlock:

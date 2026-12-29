@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from enum import Enum
 from functools import partial
+from itertools import count
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -489,6 +490,10 @@ def _add_to_open_writes(target: Any, snapshots: list[_EntitySnapshot]) -> None:
         _add_missing_snapshots(write, snapshots)
 
 
+# The events an aggregate holds, its ``_version`` and its ``_event_position``.
+type _EventMark = tuple[list[Any], int, int]
+
+
 class _WriteUndo:
     """What undoes one write to ``target`` or to an entity below it.
 
@@ -503,13 +508,13 @@ class _WriteUndo:
         self.snapshots: list[_EntitySnapshot] = []
         # With the checks off, no invariant runs that could raise an event. A child
         # that no aggregate holds cannot raise one.
-        self._event_mark: tuple[int, int, int] | None = (
+        self._event_mark: _EventMark | None = (
             target._event_mark()
             if target.element_type == DomainObjects.AGGREGATE
             and not target._disable_invariant_checks
             else None
         )
-        self._save_count = target._state.save_count
+        self._last_save = target._state.last_save
 
     def add(self, snapshots: list[_EntitySnapshot]) -> None:
         """Add each of ``snapshots`` whose entity has no earlier snapshot here."""
@@ -543,8 +548,9 @@ class _WriteUndo:
         except BaseException:
             mark = self._event_mark
             # A ``post`` invariant can save the aggregate. The events then belong to
-            # that save, and dropping them would leave its row without them.
-            if mark is not None and self._target._state.save_count == self._save_count:
+            # that save, and dropping them would leave its row without them. A
+            # rollback puts back the number of an earlier save, which is not higher.
+            if mark is not None and self._target._state.last_save <= self._last_save:
                 self._target._rewind_events(mark)
             raise
 
@@ -559,6 +565,11 @@ class _FieldsCacheDescriptor:
         return res
 
 
+# Never goes back, so a save made after a rollback cannot repeat the number of a
+# save that the rollback undid.
+_save_numbers = count(1)
+
+
 class _EntityState:
     def __init__(self) -> None:
         self._new = True
@@ -568,9 +579,10 @@ class _EntityState:
         # failed before it raised the fact event. The changed flag cannot carry
         # this, because a rollback keeps that flag as an edit made after the save.
         self.fact_event_due = False
-        # The saves that wrote the row. A repeat save in one Unit of Work leaves the
-        # version of an aggregate as it is, so the version cannot show such a save.
-        self.save_count = 0
+        # The number of the last save that wrote the row and was not rolled back. A
+        # repeat save in one Unit of Work leaves the version of an aggregate as it
+        # is, so the version cannot show such a save.
+        self.last_save = 0
 
     @property
     def is_new(self) -> bool:
@@ -593,6 +605,10 @@ class _EntityState:
         # to another parent, must accept later edits and deletes.
         self._new = True
         self._destroyed = False
+
+    def number_save(self) -> None:
+        """Give the save that wrote the row a number higher than every earlier save."""
+        self.last_save = next(_save_numbers)
 
     def mark_saved(self) -> None:
         self._new = False
@@ -621,7 +637,7 @@ class _EntityState:
         other._changed = self._changed
         other._destroyed = self._destroyed
         other.fact_event_due = self.fact_event_due
-        other.save_count = self.save_count
+        other.last_save = self.last_save
         cache = self.fields_cache
         assert isinstance(cache, dict)
         # ``_restore_entities`` writes into a cached list in place, so the copy
