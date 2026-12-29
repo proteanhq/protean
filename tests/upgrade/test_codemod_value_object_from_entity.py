@@ -416,6 +416,14 @@ class TestFields:
             result, "BoxValueObject"
         )
 
+    def test_an_empty_value_that_the_entity_refused_is_covered_by_the_limits(
+        self, tmp_path
+    ):
+        found = _shop(tmp_path, entity="extra = String(required=True)").at(FIELD)
+
+        assert set(found) == {CODE}
+        assert found[CODE].endswith(LIMITS)
+
     def test_a_value_that_the_choices_refused_already_is_not_reported(self, tmp_path):
         entity = 'extra = String(max_length=9, choices=["a", "b"], default="a")'
 

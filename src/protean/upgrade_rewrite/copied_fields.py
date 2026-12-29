@@ -75,7 +75,7 @@ class CopiedField:
     several: bool = False
     # The generated class made a new value for an absent field, and the copy gives ``None``.
     generated: bool = False
-    # The empty values that the copy refuses and the generated class accepted.
+    # The empty values that the copy refuses, and the entity and generated class accepted.
     refuses: list[str] = field(default_factory=list)
     # The copy holds an Enum member, and the generated class held its value.
     holds_member: bool = False

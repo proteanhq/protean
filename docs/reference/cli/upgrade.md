@@ -901,13 +901,14 @@ order:
   value and precision. A custom field keeps its converter and serializer. No other option
   is copied.
 
-The generated class checked `choices` and `min_length`. The written class also checks the
-entity's maximum length and its limits on value and precision. A command with a value
-outside them raises `ValidationError`.
+The class that Protean 0.18 generated checked types and `choices`. The written class also
+checks the entity's limits on length, value and precision, and refuses `""` in a required
+text field as the entity does. A command with a value outside these limits raises
+`ValidationError`. The fix of each finding states that the written class checks the limits.
 
-The written class can also refuse an empty value that the generated class accepted, such as
-`""` for `String(default="USD")` or `[]` for a required `List`. The finding
-`FIELD_REFUSES_EMPTY` at the rewritten line names each such field of the class.
+The written class can also refuse an empty value that both the entity and the generated
+class accepted, such as `""` for `String(default="USD")` or `[]` for a required `List`. The
+finding `FIELD_REFUSES_EMPTY` at the rewritten line names each such field of the class.
 
 A field with `choices` from an Enum holds the Enum member in the written class. It held the
 value of the member in the generated class. The finding `FIELD_HOLDS_ENUM_MEMBER` at the

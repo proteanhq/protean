@@ -1403,7 +1403,7 @@ class _Statement:
         return values
 
     def newly_refused(self) -> list[str]:
-        """Return the empty values that a copy of the field refuses and a generated class accepted."""
+        """Return the empty values that a copy refuses, and the entity and the generated class accepted."""
         # The generated class checked ``choices`` too.
         if self.role is not None or self.identifier or "choices" in self.by_name:
             return []
