@@ -88,7 +88,8 @@ first change stays.
 A `pre` invariant can itself change the aggregate. When the assignment, or the
 `add_<field>()`, `remove_<field>()` or list call that ran it, then fails, Protean
 undoes those changes too. They include a field the invariant deleted with `del`.
-Protean also discards the events raised on the aggregate during the failed write.
+Protean also discards the events raised on the aggregate during the failed write,
+unless a `post` invariant saved the aggregate in that write.
 Two kinds of change stay:
 
 - A change that the invariant made to another aggregate.

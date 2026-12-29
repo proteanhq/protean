@@ -27,9 +27,11 @@ The write operations keep these guarantees:
   raised one that already has a ``location``. A projection, or an entity
   saved on its own, gets no undo and no ``location``.
 - No save inside ``atomic_change``. A save of an aggregate, or of one of its
-  entities, inside an open ``atomic_change`` block, or while a write to the
-  aggregate runs its ``pre`` invariants, raises
-  ``IncorrectUsageError`` before any hook runs or any row is written.
+  entities, inside an open ``atomic_change`` block raises
+  ``IncorrectUsageError`` before any hook runs or any row is written. So does
+  a save inside a ``pre`` invariant that a write to the aggregate runs, or
+  inside a ``post`` invariant that a ``HasOne`` assignment, ``add_<field>()``
+  or ``remove_<field>()`` runs.
 - Uniqueness. A create, through ``create`` or a ``save`` of a new entity,
   checks every unique field that holds a value. It skips a field that is
   ``None`` or empty. A ``save`` of a persisted entity checks none. A
@@ -325,9 +327,10 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
     row.
 
     Raises:
-        IncorrectUsageError: The entity's aggregate is inside an open
-            ``atomic_change`` block, or a write to the aggregate is running its
-            ``pre`` invariants.
+        IncorrectUsageError: The entity's aggregate is inside an open ``atomic_change``
+            block. Also raised inside a ``pre`` invariant that a write to the aggregate
+            runs, and inside a ``post`` invariant that a ``HasOne`` assignment,
+            ``add_<field>()`` or ``remove_<field>()`` runs.
         _UniqueKeyTaken: With ``if_absent``, another row holds a unique key of
             the entity.
     """

@@ -1470,7 +1470,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             # The snapshot holds the link, so a failed post-check restores it.
             _drop_stale_links(self, name, before, self.__dict__[name])
 
-            # A failed post-check undoes this one assignment.
+            # A failed post-check undoes this assignment and the changes of its
+            # ``pre`` invariants.
             with undo.on_failure():
                 check_after(target)
 

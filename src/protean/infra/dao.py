@@ -930,8 +930,10 @@ class DAO:
 
         Raises:
             IncorrectUsageError: The entity's aggregate is inside an open
-                ``atomic_change`` block, or a write to the aggregate is
-                running its ``pre`` invariants. Nothing is written and no hook runs.
+                ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
+                write to the aggregate runs, and inside a ``post`` invariant that a
+                ``HasOne`` assignment, ``add_<field>()`` or ``remove_<field>()`` runs.
+                Nothing is written and no hook runs.
             ValidationError: A field value or a uniqueness constraint fails
                 validation.
         """
@@ -984,9 +986,10 @@ class DAO:
 
         Raises:
             IncorrectUsageError: The entity's aggregate is inside an open
-                ``atomic_change`` block, or a write to the aggregate is
-                running its ``pre`` invariants. Nothing is written, even when another
-                row holds the unique key.
+                ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
+                write to the aggregate runs, and inside a ``post`` invariant that a
+                ``HasOne`` assignment, ``add_<field>()`` or ``remove_<field>()`` runs.
+                Nothing is written, even when another row holds the unique key.
             ValidationError: ``save`` rejected the entity, and no other row
                 holds the unique key.
             ExpectedVersionError: The stored version of a saved aggregate
@@ -1007,9 +1010,10 @@ class DAO:
         raises.
 
         Raises:
-            IncorrectUsageError: An aggregate is inside an open
-                ``atomic_change`` block, or a write to it is running its
-                ``pre`` invariants.
+            IncorrectUsageError: An aggregate is inside an open ``atomic_change`` block.
+                Also raised inside a ``pre`` invariant that a write to the aggregate
+                runs, and inside a ``post`` invariant that a ``HasOne`` assignment,
+                ``add_<field>()`` or ``remove_<field>()`` runs.
         """
         dao_write._save_all_if_absent(self, aggregates)
 
@@ -1061,8 +1065,10 @@ class DAO:
 
         Raises:
             IncorrectUsageError: The entity's aggregate is inside an open
-                ``atomic_change`` block, or a write to the aggregate is
-                running its ``pre`` invariants. Nothing is applied or written.
+                ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
+                write to the aggregate runs, and inside a ``post`` invariant that a
+                ``HasOne`` assignment, ``add_<field>()`` or ``remove_<field>()`` runs.
+                Nothing is applied or written.
             ObjectNotFoundError: ``entity_obj`` was never persisted.
             TransactionError: The Unit of Work started in another domain than
                 this DAO's. Nothing is applied or written.
