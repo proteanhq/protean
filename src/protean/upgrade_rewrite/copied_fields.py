@@ -25,6 +25,7 @@ from protean.upgrade_rewrite.field_names import (
     bound_arguments,
     entity_projections,
     field_value,
+    quoted_expression,
     quoted_text,
     resolve_from,
 )
@@ -34,6 +35,7 @@ from protean.upgrade_rewrite.identity import identity_settings
 from protean.upgrade_rewrite.imports import ImportChanges
 from protean.upgrade_rewrite.moved_names import FIELD, LeftUnchanged
 from protean.upgrade_rewrite.scope import class_bindings, dotted
+from protean.upgrade_rewrite.source import SourceFile
 
 # The limits that the written class shares with the entity.
 _LIMITS = {
@@ -284,7 +286,7 @@ class FieldCopier:
         self, copied: CopiedField, statement: ast.AnnAssign, declared: CatalogField
     ) -> CopiedField:
         source = copied.module.source
-        annotation = source.segment(statement.annotation)
+        annotation = _segment(source, statement.annotation)
         assert declared.shape is not None
         if self._fills(copied.module, statement.annotation, statement):
             raise LeftUnchanged(
@@ -293,7 +295,7 @@ class FieldCopier:
         call = declared.value
         if call is None:
             assigned = statement.value
-            default = f" = {source.segment(assigned)}" if assigned is not None else ""
+            default = f" = {_segment(source, assigned)}" if assigned is not None else ""
             copied.text = f"{copied.name}: {annotation}{default}"
             return copied
         arguments = bound_arguments(call.kind, call.call)
@@ -307,7 +309,7 @@ class FieldCopier:
         copied.generated = call.kind == "auto" and not keyed
         kept = _LIMITS | _CONVERSIONS | (set() if optional else _DEFAULTS)
         options = [
-            f"{name}={source.segment(value)}"
+            f"{name}={_segment(source, value)}"
             for name, value in arguments.items()
             if name in kept
         ]
@@ -394,6 +396,12 @@ def _reduced(
     ]
     call = ast.copy_location(ast.Call(value.call.func, [], keywords), value.call)
     return FieldCall(value.kind, call, statement, holder.cls, holder.cls, name)
+
+
+def _segment(source: SourceFile, expression: ast.expr) -> str:
+    """Return the text of ``expression``, in parentheses when it cannot stand without them."""
+    text = source.segment(expression)
+    return text if quoted_expression(text) is not None else f"({text})"
 
 
 def _with_none(annotation: ast.expr, text: str, shape: Shape) -> str:

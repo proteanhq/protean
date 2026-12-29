@@ -859,6 +859,33 @@ class TestMovedNames:
         assert "from shop.kinds import Size\n" in result.after["src/shop/use.py"]
 
     @pytest.mark.parametrize(
+        ("field", "written"),
+        [
+            (
+                "mode: (str |\n        None) = None",
+                ["mode: (str |", "None) = None"],
+            ),
+            (
+                "mode: (str |\n        int) = field(unique=True, max_length=3)",
+                ["mode: (str |", "int) | None = field(max_length=3, default=None)"],
+            ),
+            (
+                'mode: str = ("a"\n        "b")',
+                ['mode: str = ("a"', '"b")'],
+            ),
+        ],
+    )
+    def test_an_expression_on_several_lines_keeps_its_parentheses(
+        self, tmp_path, field, written
+    ):
+        old = 'mode: str = field(choices=["a", "b"], default="a")'
+        result = self._run(tmp_path, ("names", old, field))
+
+        lines = _class(result, "LineValueObject", "use.py")
+        start = lines.index(written[0])
+        assert lines[start : start + 2] == written
+
+    @pytest.mark.parametrize(
         ("line", "name"),
         [
             ("from builtins import str as Text", "Text"),
