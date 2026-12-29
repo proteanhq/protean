@@ -1695,6 +1695,49 @@ def _modelled_child_ir(
     return ir
 
 
+def _two_link_ir(
+    identifier: str,
+    *,
+    annotated: bool = True,
+    has_many: bool = True,
+    annotated_first: bool = True,
+    declares_link: bool = False,
+    **columns: str,
+) -> dict:
+    """Return the IR of a ``Product`` that can hold its ``Part`` through two fields.
+
+    *columns* are the renames in the database model of ``Part``. With
+    *declares_link*, ``Part`` declares ``product_<identifier>`` as a field.
+    """
+    domain = Domain(name="TwoLinks", root_path=".")
+    link = f"product_{identifier}"
+    declared = {link: String(max_length=20)} if declares_link else {}
+    Part = type("Part", (Entity,), {"name": String(), **declared})
+
+    namespace: dict = {
+        "__annotations__": {identifier: str},
+        identifier: field(identifier=True, max_length=20),
+    }
+    if annotated and annotated_first:
+        namespace["parts"] = field(default_factory=list)
+    if has_many:
+        namespace["spares"] = HasMany("Part", via=link if declares_link else None)
+    if annotated:
+        namespace["__annotations__"]["parts"] = list[Part]
+        namespace.setdefault("parts", field(default_factory=list))
+    Product = type("Product", (Aggregate,), namespace)
+    PartModel = type(
+        "PartModel", (DatabaseModel,), columns, part_of=Part, database_type="memory"
+    )
+    domain.register(Product)
+    domain.register(Part, part_of=Product)
+    domain.register(PartModel)
+    domain.init(traverse=False)
+    ir = IRBuilder(domain).build()
+    domain.close()
+    return ir
+
+
 def _stored_name_changes(left: dict, right: dict) -> list[str]:
     return [
         change.message
@@ -1773,3 +1816,69 @@ class TestTheLinkOfAModelledChild:
         assert _about(report.breaking_changes, "app.Part") == [
             ("stored_name_changed", "product_id")
         ]
+
+
+@pytest.mark.no_test_domain
+class TestAModelledChildWithTwoLinks:
+    """``Product`` holds ``Part`` through ``product_id`` and ``product_<identifier>``."""
+
+    @pytest.mark.parametrize("annotated_first", [True, False])
+    def test_the_model_records_both_links(self, annotated_first):
+        ir = _two_link_ir("sku", annotated_first=annotated_first)
+
+        assert _model_entry(ir, "PartModel")["stored_names"] == {
+            "product_id": "product_id",
+            "product_sku": "product_sku",
+        }
+        validate(ir, load_schema())
+
+    def test_a_link_that_the_child_declares_is_not_recorded(self):
+        ir = _two_link_ir("sku", declares_link=True)
+
+        assert _model_entry(ir, "PartModel")["stored_names"] == {
+            "product_id": "product_id"
+        }
+
+    @pytest.mark.parametrize("annotated_first", [True, False])
+    @pytest.mark.parametrize("link", ["product_id", "product_sku"])
+    @pytest.mark.parametrize("old", [None, "old"])
+    def test_a_new_stored_name_of_either_link_is_reported_once(
+        self, link, old, annotated_first
+    ):
+        left = _two_link_ir(
+            "sku", annotated_first=annotated_first, **({link: old} if old else {})
+        )
+        right = _two_link_ir("sku", annotated_first=annotated_first, **{link: "new"})
+
+        (message,) = _stored_name_changes(left, right)
+
+        assert f"from '{old or link}' to 'new'" in message
+
+    def test_a_new_stored_name_of_a_declared_link_names_its_field(self):
+        left = _two_link_ir("sku", declares_link=True, product_sku="old")
+        right = _two_link_ir("sku", declares_link=True, product_sku="new")
+
+        (message,) = _stored_name_changes(left, right)
+
+        assert "Field 'product_sku' changes its stored name from 'old' to 'new'" in (
+            message
+        )
+
+    def test_another_identifier_name_moves_only_the_has_many_link(self):
+        (message,) = _stored_name_changes(_two_link_ir("sku"), _two_link_ir("code"))
+
+        assert "from 'product_sku' to 'product_code'" in message
+
+    @pytest.mark.parametrize("dropped", ["annotated", "has_many"])
+    def test_a_second_link_leaves_the_first_in_place(self, dropped):
+        one, both = _two_link_ir("sku", **{dropped: False}), _two_link_ir("sku")
+
+        assert _stored_name_changes(one, both) == []
+        assert _stored_name_changes(both, one) == []
+
+    def test_a_second_link_leaves_a_renamed_first_link_in_place(self):
+        one = _two_link_ir("sku", annotated=False, product_sku="ref")
+        both = _two_link_ir("sku", product_sku="ref")
+
+        assert _stored_name_changes(one, both) == []
+        assert _stored_name_changes(both, one) == []

@@ -364,7 +364,11 @@ When several fields hold one child through separate links, each link has its own
 name as its default. The map then holds each link that the model renames, and
 each link that the child declares as a field with `referenced_as`. It also holds
 the link of an annotated field with no `via` when the parent's identifier is not
-`id`.
+`id`. If another field of that parent links the child through
+`<parent>_<identifier>`, the map holds that link too, unless the child declares
+it as a field. An `Order` with the identifier `order_code`, the field
+`items: list[Item]` and the field `extras = HasMany(Item)` gives
+`{"order_id": "order_id", "order_order_code": "order_order_code"}`.
 
 The key is absent when the map has no entry.
 

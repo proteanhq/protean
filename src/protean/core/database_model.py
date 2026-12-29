@@ -588,16 +588,20 @@ def renamed_stored_names(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
 
     That is each stored name other than the default, which is the name with no
     ``referenced_as`` and no rename. It is also the link of an annotated field
-    with no ``via`` when the parent's identifier is not named ``id``. The keys
-    are sorted.
+    with no ``via`` when the parent's identifier is not named ``id``, and the
+    ``<parent>_<identifier>`` link beside it, unless the child declares that link
+    as a field. The keys are sorted.
     """
     part_of = model_cls.meta_.part_of
     entries = _stored_name_entries(part_of)
     replaced = _replaced_link_names(part_of)
+    # Without the second link, the IR of a child with two links would match that
+    # of a child with one.
+    links = set(replaced.values()) | (replaced.keys() - set(declared_fields(part_of)))
     return {
         key: stored
         for key, stored in sorted(model_cls.stored_names().items())
-        if stored != entries[key].default or key in replaced.values()
+        if stored != entries[key].default or key in links
     }
 
 

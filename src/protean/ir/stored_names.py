@@ -118,8 +118,10 @@ class _Column:
     path: str  # The name a report gives the field.
     entry: Mapping[str, Any]
     # The key of a link that an annotated field of the parent names. It is looked
-    # up before ``key``.
+    # up before ``key``, unless the reference holds a link under each key.
     link_key: str | None = None
+    # Whether ``key`` is also the name of a field that the element declares.
+    key_is_field: bool = False
 
 
 @dataclass(frozen=True)
@@ -143,10 +145,27 @@ class _ModelPair:
     right: Mapping[str, Any]
 
     def old_name(self, column: _Column) -> str:
-        return _stored_name(self.left, column)
+        return self._stored_name(self.left, column)
 
     def new_name(self, column: _Column) -> str:
-        return _stored_name(self.right, column)
+        return self._stored_name(self.right, column)
+
+    def holds_two_links(self, column: _Column) -> bool:
+        """Return whether one side records a link under each key of a reference column."""
+        if column.link_key is None or column.key_is_field:
+            return False
+        keys = {column.key, column.link_key}
+        return any(
+            keys <= (side.get("stored_names") or {}).keys()
+            for side in (self.left, self.right)
+        )
+
+    def _stored_name(self, side: Mapping[str, Any], column: _Column) -> str:
+        names: Mapping[str, str] = side.get("stored_names") or {}
+        link_key = column.link_key
+        if link_key and link_key in names and not self.holds_two_links(column):
+            return names[link_key]
+        return names.get(column.key, column.default)
 
     def records(self, old: _Column, new: _Column) -> bool:
         """Return whether the IRs show the stored names of the two columns.
@@ -207,13 +226,6 @@ def compare_stored_names(left: StoredElement, right: StoredElement) -> StoredNam
     return diff
 
 
-def _stored_name(model: Mapping[str, Any], column: _Column) -> str:
-    names: Mapping[str, str] = model.get("stored_names") or {}
-    if column.link_key is not None and column.link_key in names:
-        return names[column.link_key]
-    return names.get(column.key, column.default)
-
-
 def _pair_models(left: StoredElement, right: StoredElement) -> list[_ModelPair]:
     """Pair the database models by FQN, or give one empty pair when neither side has any."""
     names = sorted(left.models.keys() | right.models.keys())
@@ -231,7 +243,8 @@ def _stored_field(name: str, element: StoredElement) -> _StoredField:
     A reference gets one column, keyed ``<field>_<linked attribute>``. The
     column of a generated reference is also looked up under ``<field>_id``, the
     link of a parent's annotated field, unless the element declares a field of
-    that name. A model's ``stored_names`` can have other keys when the link is a
+    that name. When a model records a link under each of the two keys, the
+    column has the first key only. A model's ``stored_names`` can have other keys when the link is a
     declared field, or when the reference holds more than one link.
 
     The default names ignore ``referenced_as``, which the IR records only in a
@@ -251,7 +264,12 @@ def _stored_field(name: str, element: StoredElement) -> _StoredField:
         own_link = f"{name}_id"
         by_own_name = entry.get("auto_generated") and own_link not in element.fields
         columns[None] = _Column(
-            link, link, name, entry, link_key=own_link if by_own_name else None
+            link,
+            link,
+            name,
+            entry,
+            link_key=own_link if by_own_name else None,
+            key_is_field=link in element.fields,
         )
     elif kind not in _CHILD_KINDS:
         columns[None] = _Column(name, name, name, entry)
@@ -508,18 +526,20 @@ def _compare_unmatched_keys(
     models: list[_ModelPair],
     diff: StoredNameDiff,
 ) -> None:
-    """Compare each ``stored_names`` key that no field gives, such as a second link to one parent.
+    """Compare each ``stored_names`` key that no column reads, such as a second link to one parent.
 
     Its default stored name is the key itself.
     """
-    known = {
-        key
+    columns = [
+        column
         for fields in (old_fields, new_fields)
         for stored in fields.values()
         for column in stored.columns.values()
-        for key in (column.key, column.link_key)
-    }
+    ]
     for model in models:
+        known = {column.key for column in columns} | {
+            column.link_key for column in columns if not model.holds_two_links(column)
+        }
         recorded = (model.left.get("stored_names") or {}).keys() | (
             model.right.get("stored_names") or {}
         ).keys()
