@@ -142,7 +142,7 @@ changes:
   at module level and one in an indented block, such as a function body.
 - It adds blank lines above a [value object class that it writes](#value-objects-made-from-an-entity)
   until there are two. It does the same below a class that replaces a
-  `value_object_from_entity()` assignment.
+  `value_object_from_entity()` assignment, unless the file ends there.
 
 ## Field declarations
 
