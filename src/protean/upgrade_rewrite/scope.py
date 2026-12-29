@@ -26,15 +26,10 @@ if TYPE_CHECKING:
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
 # The nodes whose bodies bind names in a scope of their own.
-_SCOPES = (
-    *FUNCTIONS,
-    ast.ClassDef,
-    ast.ListComp,
-    ast.SetComp,
-    ast.DictComp,
-    ast.GeneratorExp,
-)
+_SCOPES = (*FUNCTIONS, ast.ClassDef, *_COMPREHENSIONS)
 
 # The words of a dotted or snake-case name, so that ``test_domain`` holds ``domain``
 # and ``subdomain`` does not.
@@ -309,11 +304,17 @@ class Scope:
         and no other statement binds the name between the two. When ``at`` is in a
         loop that starts below ``cls``, no statement of that loop may bind the name
         either. The ``registrations`` of ``cls`` do not count, because a statement
-        such as ``Order = domain.aggregate(Order)`` keeps the class.
+        such as ``Order = domain.aggregate(Order)`` keeps the class. A function that
+        binds the name through ``global`` or ``nonlocal`` can run at any time, so the
+        answer is then no.
         """
+        if cls.name in self._bound_from_inside:
+            return False
+        # A star import can bind any name, so one below the class counts.
+        stars = [s for s in self.bindings("*", at) if _start(s) > _start(cls)]
         others = [
             statement
-            for statement in self.bindings(cls.name, at)
+            for statement in [*self.bindings(cls.name, at), *stars]
             if statement is not cls and statement not in registrations
         ]
         if not others:
@@ -332,6 +333,18 @@ class Scope:
         ]
         end = _end(loops[-1]) if loops else _start(at)
         return not any(_start(cls) < _start(other) < end for other in others)
+
+    @cached_property
+    def _bound_from_inside(self) -> set[str]:
+        """Return the names that functions bind through ``global`` or ``nonlocal``."""
+        return {
+            name
+            for node in ast.walk(self.source.tree)
+            if isinstance(node, (ast.Global, ast.Nonlocal))
+            for function in self.enclosing_functions(node)[:1]
+            for name in node.names
+            if name in self._binders_in(function)
+        }
 
     def _parents(self, node: ast.AST) -> Iterator[ast.AST]:
         """Yield the nodes that hold ``node``, innermost first."""
@@ -473,6 +486,13 @@ def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:
         return {(a.asname or a.name).split(".")[0] for a in node.names}
     if isinstance(node, (*FUNCTIONS[:2], ast.ClassDef)) and node is not function:
         return {node.name}
+    if isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+        return {node.name} if node.name else set()
+    if isinstance(node, ast.MatchMapping):
+        return {node.rest} if node.rest else set()
+    if isinstance(node, _COMPREHENSIONS):
+        # ``:=`` in a comprehension binds its name in the scope around the comprehension.
+        return {n.target.id for n in ast.walk(node) if isinstance(n, ast.NamedExpr)}
     return set()
 
 
@@ -512,11 +532,10 @@ def _own_bindings(statement: ast.stmt) -> set[str]:
         return {statement.name}
     if isinstance(statement, (ast.Import, ast.ImportFrom)):
         return _bound_names(statement, statement)
-    return {
-        node.id
-        for node in _walk_scope(statement, statements=False)
-        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
-    }
+    names: set[str] = set()
+    for node in _walk_scope(statement, statements=False):
+        names |= _bound_names(node, statement)
+    return names
 
 
 def _statements(body: list[ast.stmt]) -> list[ast.stmt]:
