@@ -85,7 +85,8 @@ When `withdraw()` is called, the flow is:
 The rollback undoes only the assignment that failed. If a method changes two
 fields and the second change breaks a post-invariant, the first change stays.
 A `pre` invariant can change fields and associations of the aggregate when an
-assignment runs it. If that assignment then fails, those changes are undone too.
+assignment runs it. If that assignment then fails, those changes are undone too,
+including a field the invariant deleted with `del`.
 An event that the `pre` invariant raised stays on the aggregate.
 
 Rollback applies to every kind of field, on the aggregate and on its child

@@ -1404,8 +1404,9 @@ class atomic_change:
             self.aggregate._precheck()
         self._entity_snapshots = self._take_snapshots()
         self._stamps = _stamp_mark()
-        # Assignments in the block take no snapshot. When a ``pre`` invariant opens
-        # the block, the write that runs the invariant needs these to undo it.
+        # A plain, value object or ``Reference`` assignment in the block takes no
+        # snapshot. When a ``pre`` invariant opens the block, the write that runs
+        # the invariant needs these to undo it.
         self.aggregate._add_to_open_blocks(self._entity_snapshots)
         self.aggregate._atomic_snapshots.append(self._entity_snapshots)
         self._event_mark = self.aggregate._event_mark()

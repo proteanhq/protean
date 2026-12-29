@@ -350,10 +350,11 @@ def _snapshot_entity(entity: Any, copy_containers: bool = True) -> _EntitySnapsh
 
     Pass ``copy_containers=False`` for a snapshot that undoes one assignment.
     Restoring it puts back the field's old container. It keeps an in-place
-    change that a validator or an invariant made to another field's list, dict
-    or set during the assignment. Copying every container on each assignment
-    would slow the assignments of every entity. A snapshot that has to outlast
-    arbitrary code, such as an ``atomic_change`` block, needs the copies.
+    change made to another field's list, dict or set after the snapshot, such as
+    one a validator or a ``post`` invariant makes. Copying every container on
+    each assignment would slow the assignments of every entity. A snapshot that
+    has to outlast arbitrary code, such as an ``atomic_change`` block, needs the
+    copies.
     """
     state = entity._state
     cache = state.fields_cache
