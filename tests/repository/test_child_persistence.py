@@ -257,7 +257,7 @@ class TestHasManyWriteCount:
     def test_two_objects_of_a_child_moved_to_another_field_are_written_once(
         self, test_domain, monkeypatch
     ):
-        """A save writes only the last object of an identity given in one ``add_<field>`` call (#3062)."""
+        """A removed child and then its edited copy, added to another field in one call, get one write (#3062)."""
         wagon_repo = test_domain.repository_for(Wagon)
         wagon = Wagon(fitted=[Wheel(name="original")])
         wagon_repo.add(wagon)
