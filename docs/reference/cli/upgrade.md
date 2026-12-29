@@ -294,7 +294,9 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
 - The call sets a length, a numeric bound, `pattern`, `precision`, `scale` or `sanitize`,
   and the new annotation does not take that option. Examples are `Integer(max_length=5)`,
   `DateTime(sanitize=True)` and `String(choices=Channel, pattern="x")`. Remove the option,
-  then run the command again.
+  then run the command again. This rule does not cover `max_length`, `min_length` and
+  `sanitize` on a field with an Enum, because the pass drops them. It also does not cover
+  an option set to `None`.
 - A `List` or `Dict` call sets `choices`. Write the annotation by hand with an Enum as
   the type of each item, as in `list[Channel]`.
 - A list or tuple of `choices` is empty, or holds a literal of another type than the
