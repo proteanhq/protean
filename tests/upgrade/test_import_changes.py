@@ -10,7 +10,7 @@ def test_each_added_import_is_listed_by_the_name_it_binds():
     changes.aliased["sqlalchemy"] = "sa"
     changes.plain.add("os.path")
 
-    assert changes.bound() == {
+    assert dict(changes.bindings()) == {
         "LIMIT": "shop.limits.LIMIT",
         "MAX_SIZE": "shop.limits.SIZE",
         "sa": "sqlalchemy",

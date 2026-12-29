@@ -724,6 +724,67 @@ class TestNames:
         assert "needs `LIMIT`, and this module" in found[CODE]
         assert "ScrewValueObject" not in result.after["commands.py"]
 
+    @staticmethod
+    def _same_names(tmp_path: Path, *swaps: tuple[str, str, str]) -> Result:
+        """Rewrite the ``same_names`` case after each ``(module, old, new)`` swap."""
+        files = modules(CASES / "same_names")
+        for module, old, new in swaps:
+            assert old in files[module], old
+            files[module] = files[module].replace(old, new)
+        return run(tmp_path, files, STRING)
+
+    def test_a_name_that_an_earlier_class_imports_from_another_module_is_reported(
+        self, tmp_path
+    ):
+        result = self._same_names(tmp_path)
+
+        reason = _left(result, "box = ValueObjectFromEntity(Box)", "use.py")
+        assert "two different things called `LIMIT`" in reason
+        assert "size: int = LIMIT" in _class(result, "LidValueObject", "use.py")
+        assert "from lids import LIMIT, Lid\n" in result.after["use.py"]
+        assert "class BoxValueObject" not in result.after["use.py"]
+
+    def test_a_name_that_a_nested_class_imports_from_another_module_is_reported(
+        self, tmp_path
+    ):
+        result = self._same_names(
+            tmp_path, ("use.py", "lid = ValueObjectFromEntity(Lid)", "lid: str")
+        )
+
+        line = "crate = ValueObjectFromEntity(Crate)"
+        assert "two different things called `LIMIT`" in _left(result, line, "use.py")
+        assert "size: int = LIMIT" in _class(result, "BoxValueObject", "use.py")
+
+    def test_a_site_left_unchanged_takes_no_name(self, tmp_path):
+        held = "held = ValueObjectFromEntity(Crate)"
+        result = self._same_names(
+            tmp_path, ("use.py", "lid = ValueObjectFromEntity(Lid)", held)
+        )
+
+        assert "two different things called `LIMIT`" in _left(result, held, "use.py")
+        assert "size: int = LIMIT" in _class(result, "BoxValueObject", "use.py")
+
+    def test_two_classes_share_one_imported_name(self, tmp_path):
+        result = self._same_names(tmp_path, ("boxes.py", "default=LIMIT", "default=3"))
+
+        assert result.has("box: BoxValueObject | None = None", "use.py")
+        assert "from stock import SHARED, Stock\n" in result.after["use.py"]
+        for name in ("LidValueObject", "BoxValueObject", "CrateValueObject"):
+            assert _class(result, name, "use.py")
+        for name in ("LidValueObject", "BoxValueObject"):
+            assert "max_length=SHARED" in "".join(_class(result, name, "use.py"))
+
+    def test_an_import_that_takes_the_name_of_a_written_class_is_reported(
+        self, tmp_path
+    ):
+        result = self._same_names(
+            tmp_path,
+            ("boxes.py", "LIMIT", "LidValueObject"),
+        )
+
+        reason = _left(result, "box = ValueObjectFromEntity(Box)", "use.py")
+        assert "two different things called `LidValueObject`" in reason
+
     def test_a_module_that_imports_the_command_back_is_reported(self, tmp_path):
         kinds = (CASES / "kinds.py").read_text()
         result = _catalog(tmp_path, **{"kinds.py": f"{kinds}\n\nimport commands\n"})
@@ -1221,13 +1282,12 @@ class TestMovedNames:
         assert "size: int = LIMIT" in _class(result, "BoxValueObject", "use.py")
         assert "from boxes import LIMIT, Box, Shelf, d\n" in result.after["use.py"]
         reason = _left(result, "crate = ValueObjectFromEntity(Crate)", "use.py")
-        assert "needs `LIMIT` from `crates.LIMIT`" in reason
-        assert "imports `boxes.LIMIT`" in reason
+        assert "two different things called `LIMIT`" in reason
         assert "CrateValueObject" not in result.after["use.py"]
 
         # A class and the class nested in it.
         reason = _left(result, "pallet = ValueObjectFromEntity(Pallet)", "nested.py")
-        assert "needs `LIMIT` from `crates.LIMIT`" in reason
+        assert "two different things called `LIMIT`" in reason
         assert "PalletValueObject" not in result.after["nested.py"]
 
     def test_a_constant_bound_below_the_class_is_reported(self, tmp_path):

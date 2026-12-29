@@ -70,6 +70,10 @@ class _WrittenClass:
             [header, *(f"    {each}" for each in self.fields or ["pass"])]
         )
 
+    def bindings(self) -> list[tuple[str, str]]:
+        """Return each name that the class adds to the module, with what it stands for."""
+        return [(self.name, f"class {self.name}"), *self.changes.bindings()]
+
 
 @dataclass
 class Projection:
@@ -239,6 +243,11 @@ class WrittenClasses:
     def shared(self, key: _Key) -> _WrittenClass | None:
         """Return the class that an earlier site already added for ``key``."""
         return self._written.get(key)
+
+    def committed(self) -> list[_WrittenClass]:
+        """Return each class that the pass writes to the module."""
+        before = [each for classes in self._before.values() for each in classes]
+        return [*before, *self._replaced.values()]
 
     def taken(self, name: str) -> bool:
         """Return whether the module, or a class that this pass adds, binds ``name``."""
@@ -518,11 +527,10 @@ class _Request:
             classes.field_name,
         )
         texts = [self._field(each, mover) for each in copied]
-        self._check_imports(ref, mover.changes.bound())
         generated = [each.name for each in copied if each.generated]
         refuses = {each.name: each.refuses for each in copied if each.refuses}
         members = [each.name for each in copied if each.holds_member]
-        return _WrittenClass(
+        written = _WrittenClass(
             name,
             self.form,
             texts,
@@ -533,16 +541,18 @@ class _Request:
             members,
             self._nested(copied),
         )
+        self._check_bindings(written)
+        return written
 
-    def _check_imports(self, ref: ClassRef, bound: dict[str, str]) -> None:
-        """Raise when another class that this pass writes imports a name of ``bound`` from elsewhere."""
-        added = [each.changes for each in self.projection.added.values()]
-        for changes in (self.classes.changes, *added):
-            for name, meaning in changes.bound().items():
-                if bound.get(name, meaning) != meaning:
-                    raise LeftUnchanged(
-                        f"the class for `{ref.name}` needs `{name}` from `{bound[name]}`, and another class that the command writes imports `{meaning}` under that name. Rename one of the two, then run the command again."
-                    )
+    def _check_bindings(self, written: _WrittenClass) -> None:
+        """Raise when ``written`` and the other added classes need one name for two things."""
+        added = [*self.classes.committed(), *self.projection.added.values(), written]
+        meanings: dict[str, str] = {}
+        for name, meaning in (pair for each in added for pair in each.bindings()):
+            if meanings.setdefault(name, meaning) != meaning:
+                raise LeftUnchanged(
+                    f"the classes that the command writes to this module need two different things called `{name}`. Rename one of them, then run the command again."
+                )
 
     def _nested(self, copied: list[CopiedField]) -> list[_WrittenClass]:
         """Return the classes that the fields hold, each after the classes it holds itself."""
