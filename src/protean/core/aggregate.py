@@ -1533,11 +1533,14 @@ def _check_status_transition(
 
 
 class _SaveInsideAtomicChangeError(IncorrectUsageError):
-    """A save, or a ``UnitOfWork`` commit, of an aggregate inside an open ``atomic_change`` block."""
+    """A save, or a ``UnitOfWork`` commit, of an aggregate that has a snapshot list open."""
 
 
 def _reject_save_inside_atomic_change(entity_obj: Any) -> None:
-    """Raise ``IncorrectUsageError`` when ``entity_obj``'s aggregate is inside an open ``atomic_change`` block.
+    """Raise ``IncorrectUsageError`` when ``entity_obj``'s aggregate has a snapshot list open.
+
+    An open ``atomic_change`` block holds one. So does a write while its ``pre``
+    invariants run, and an ``add_<name>`` or ``remove_<name>`` call until it returns.
 
     A projection, or an entity saved on its own, has no aggregate, so it passes.
     """

@@ -1289,8 +1289,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
 
         The entry snapshot of an ``atomic_change`` block holds only the entities
         present at entry, so a child linked inside the block is added here for the
-        block to undo. The list of a pre-check starts empty and holds only what is
-        added here.
+        block to undo. The list of a running write gets each entity that a
+        pre-check changes.
         """
         for block in self._atomic_snapshots:
             _add_missing_snapshots(block, snapshots)
@@ -1436,7 +1436,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         elif _is_shadow_field_write(self, name):
             refuse_event_sourced_assignment(self, name)
             _refuse_clearing_required_link(self, name, value)
-            _snapshot_shadow_write(self)
+            _snapshot_unchecked_write(self)
             _set_shadow_field(self, name, value)
         else:
             _refuse_flattened_value_object_name(self, name)
@@ -1450,6 +1450,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
             _refuse_clearing_required_link(self, name, None)
             if name in type(self).model_fields:
                 refuse_frozen_assignment(self, name)
+            _snapshot_unchecked_write(self)
         super().__delattr__(name)
 
     def _set_root_and_owner(self, root: Any, owner: Any) -> None:
@@ -2346,8 +2347,7 @@ def check_before(target: BaseEntity) -> None:
 def _check_before_write(target: BaseEntity) -> list[_EntitySnapshot]:
     """Run ``check_before`` and return snapshots that undo what the invariants changed.
 
-    The list is empty when they changed nothing. When one of them raises, their
-    changes are undone.
+    When one of them raises, their changes are undone.
     """
     snapshots: list[_EntitySnapshot] = []
     with _undo_on_failure(snapshots), _collect_changes(target, snapshots):
@@ -2573,11 +2573,11 @@ def _refuse_clearing_required_link(entity: BaseEntity, name: str, value: Any) ->
             reference.fail("required")
 
 
-def _snapshot_shadow_write(entity: BaseEntity) -> None:
+def _snapshot_unchecked_write(entity: BaseEntity) -> None:
     """Add a snapshot of ``entity`` to every open snapshot list of its aggregate.
 
-    A shadow field write runs no checks, so only an enclosing write or block can
-    undo it.
+    A shadow field write and a ``del`` of a field run no checks, so only an
+    enclosing write or block can undo them.
     """
     target = entity._root if entity._root is not None else entity
     if target._atomic_snapshots:

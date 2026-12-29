@@ -191,7 +191,8 @@ class Machine(Aggregate):
             self.label == "bad"
             or "bad" in self.tags
             or self.size.width < 0
-            or self.maker_id == "bad"
+            # ``del`` of the link removes the attribute.
+            or getattr(self, "maker_id", None) == "bad"
         ):
             raise ValidationError({"_entity": ["Machine is bad"]})
 
@@ -924,6 +925,18 @@ def _add_unit(machine):
     machine.add_units(_good_unit())
 
 
+def _delete_reference(machine):
+    del machine.maker
+
+
+def _delete_reference_id(machine):
+    del machine.maker_id
+
+
+def _delete_value_object(machine):
+    del machine.units[-1].size
+
+
 def _change_in_block(machine):
     with atomic_change(machine):
         machine.touched = 1
@@ -935,6 +948,9 @@ PRE_CHECK_CHANGES = {
     "list_append": lambda machine: machine.tags.append("new"),
     "value_object": lambda machine: setattr(machine, "size", Size(width=9)),
     "reference_id": lambda machine: setattr(machine, "maker_id", "maker-2"),
+    "reference_delete": _delete_reference,
+    "reference_id_delete": _delete_reference_id,
+    "value_object_delete": _delete_value_object,
     "sibling_field": lambda machine: setattr(machine.units[0], "note", "changed"),
     "same_child_field": lambda machine: setattr(machine.units[-1], "note", "changed"),
     "add": _add_unit,
