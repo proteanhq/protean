@@ -8,6 +8,7 @@ ADR-0051 decisions 1 to 4.
 from __future__ import annotations
 
 import ast
+import copy
 from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import Enum
@@ -223,7 +224,20 @@ def _forms_of(node: ast.AST, scope: Scope) -> list[Form]:
 
 
 def collect(scope: Scope) -> ModuleForms:
-    """Return every old form in the module of ``scope``."""
+    """Return every old form in the module of ``scope``.
+
+    Each call returns new copies of the forms, so a caller may assign their fields.
+    """
+    if scope.forms is None:
+        scope.forms = _collect(scope)
+    found = scope.forms
+    by_class: dict[ast.ClassDef, list[Form]] = defaultdict(list)
+    for cls, class_forms in found.by_class.items():
+        by_class[cls] = [copy.copy(form) for form in class_forms]
+    return ModuleForms(by_class, [copy.copy(form) for form in found.unmatched])
+
+
+def _collect(scope: Scope) -> ModuleForms:
     found = ModuleForms()
     for node in ast.walk(scope.source.tree):
         for form in _forms_of(node, scope):

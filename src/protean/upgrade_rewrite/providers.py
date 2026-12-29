@@ -59,7 +59,7 @@ def _configured(project: Project, file: Path, database: str) -> Adapter:
     if domains:
         found = {_of_domain(project, info, database) for info in domains}
     else:
-        tables = config_tables(project, file.resolve().parent)
+        tables = config_tables(project, project.resolved(file).parent)
         found = {_of_tables(tables, database)}
         found |= {
             _of_domain(project, info, database)

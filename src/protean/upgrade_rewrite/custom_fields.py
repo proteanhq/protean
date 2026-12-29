@@ -424,7 +424,7 @@ def _is_new_type(module: ModuleContext, name: str) -> bool:
 
 
 def called_function(
-    source: SourceFile, expression: ast.expr, readable: set[str]
+    source: SourceFile, expression: ast.expr, readable: frozenset[str]
 ) -> ast.Lambda | ast.FunctionDef | None:
     """Return the function that ``expression`` is or names, when the module shows it.
 

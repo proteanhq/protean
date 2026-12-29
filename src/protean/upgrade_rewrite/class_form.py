@@ -67,7 +67,7 @@ class ModuleContext:
     added: ImportChanges = field(default_factory=ImportChanges)
 
     def __post_init__(self) -> None:
-        self.scope = Scope(self.source, self.project)
+        self.scope = Scope.of(self.source, self.project)
 
 
 @dataclass

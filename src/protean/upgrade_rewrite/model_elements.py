@@ -85,8 +85,8 @@ class ModelElements:
         self.places = places
         self.classes: ProjectClasses = places.classes
         self._plans: dict[SourceFile, dict[ast.ClassDef, object]] = {}
-        self._targets = {path.resolve() for path in project.targets}
-        self._blocked = {path.resolve() for path in project.blocked}
+        self._targets = {project.resolved(path) for path in project.targets}
+        self._blocked = {project.resolved(path) for path in project.blocked}
 
     # --- options ----------------------------------------------------------
 
@@ -144,12 +144,12 @@ class ModelElements:
 
     def writable(self, source: SourceFile) -> bool:
         """Return whether the command writes the rewritten text of ``source``."""
-        path = source.path.resolve()
+        path = self.project.resolved(source.path)
         return path in self._targets and path not in self._blocked
 
     def locked(self, ref: ClassRef) -> str | None:
         """Return why the command cannot write the class statement of ``ref``."""
-        path = ref.module.source.path.resolve()
+        path = self.project.resolved(ref.module.source.path)
         if path not in self._targets:
             return f"`{ref.name}` is in a file outside the path given to the command"
         if path in self._blocked:

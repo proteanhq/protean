@@ -554,7 +554,7 @@ def _event_sourced_fields(module: ModuleContext, catalog: FieldCatalog) -> _Foun
     project = module.project
     if project.unapplied is None:
         project.unapplied = unapplied_fields(catalog)
-    for declared in project.unapplied.get(module.source.path.resolve(), []):
+    for declared in project.unapplied.get(project.resolved(module.source.path), []):
         reference = declared.role is Role.REFERENCE
         name = (catalog.link(declared) if reference else None) or declared.name
         cause = (

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import weakref
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cached_property
@@ -10,6 +11,7 @@ from pathlib import Path
 
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.imports import ImportChanges
+from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.scope import Scope
 from protean.upgrade_rewrite.source import SourceFile
 
@@ -177,36 +179,48 @@ def shadows(module: ModuleContext, cls: ast.ClassDef, name: str) -> bool:
     return class_binds(cls, name) or module.scope.is_local(name, cls)
 
 
+# The names that each class body binds, kept while its class statement is in use. No
+# pass changes a syntax tree, so the answer for a class statement never changes.
+# ``*`` stands for a star import, which may bind any name.
+_class_names: weakref.WeakKeyDictionary[ast.ClassDef, frozenset[str]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
 def class_binds(cls: ast.ClassDef, name: str) -> bool:
     """Return whether the class body binds ``name``."""
+    if cls not in _class_names:
+        _class_names[cls] = _class_bound_names(cls)
+    names = _class_names[cls]
+    return name in names or "*" in names
+
+
+def _class_bound_names(cls: ast.ClassDef) -> frozenset[str]:
+    names: set[str] = set()
     for statement in cls.body:
-        if _definition_binds(statement, name) or _import_binds(statement, name):
-            return True
-        if any(
-            isinstance(node, ast.Name) and node.id == name
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(statement.name)
+            continue
+        if isinstance(statement, (ast.Import, ast.ImportFrom)):
+            names.update(
+                alias.name
+                if alias.name == "*"
+                else alias.asname or alias.name.split(".", 1)[0]
+                for alias in statement.names
+            )
+            continue
+        names.update(
+            node.id
             for target in _binding_targets(statement)
             for node in ast.walk(target)
-        ):
-            return True
-        if _walrus_binds(statement, name):
-            return True
-    return False
-
-
-def _definition_binds(statement: ast.stmt, name: str) -> bool:
-    return (
-        isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-        and statement.name == name
-    )
-
-
-def _import_binds(statement: ast.stmt, name: str) -> bool:
-    if not isinstance(statement, (ast.Import, ast.ImportFrom)):
-        return False
-    return any(
-        alias.name == "*" or (alias.asname or alias.name.split(".", 1)[0]) == name
-        for alias in statement.names
-    )
+            if isinstance(node, ast.Name)
+        )
+        names.update(
+            node.target.id
+            for node in ast.walk(statement)
+            if isinstance(node, ast.NamedExpr) and isinstance(node.target, ast.Name)
+        )
+    return frozenset(names)
 
 
 def _binding_targets(statement: ast.stmt) -> list[ast.AST]:
@@ -219,23 +233,11 @@ def _binding_targets(statement: ast.stmt) -> list[ast.AST]:
     return []
 
 
-def _walrus_binds(statement: ast.stmt, name: str) -> bool:
-    if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-        return False
-    return any(
-        isinstance(node, ast.NamedExpr)
-        and isinstance(node.target, ast.Name)
-        and node.target.id == name
-        for node in ast.walk(statement)
-    )
-
-
 class EnumResolver:
     """Read Enum classes without importing application code."""
 
     def __init__(self, module: ModuleContext) -> None:
         self.module = module
-        self._trusted: dict[Path, set[str]] = {}
 
     def resolve(self, expression: ast.expr) -> EnumInfo | None:
         """Return the Enum declaration ``expression`` resolves to.
@@ -308,7 +310,7 @@ class EnumResolver:
         key = (file, name)
         if source is None or key in seen or not self._bound_once(source, name):
             return None
-        cls = _enum_in_module(Scope(source, self.module.project), name)
+        cls = _enum_in_module(Scope.of(source, self.module.project), name)
         if cls is not None:
             return source, cls
         origin = self._reexported(source, name)
@@ -318,9 +320,7 @@ class EnumResolver:
         return self._in_file(target, imported_name, seen | {key})
 
     def _bound_once(self, source: SourceFile, name: str) -> bool:
-        if source.path not in self._trusted:
-            self._trusted[source.path] = single_top_level_bindings(source)
-        return name in self._trusted[source.path]
+        return name in single_top_level_bindings(source, self.module.project)
 
     def _reexported(self, source: SourceFile, name: str) -> tuple[Path, str] | None:
         """Return the module and name whose import re-exports ``name``."""
@@ -448,12 +448,19 @@ def _dotted(node: ast.AST) -> list[str]:
     return []
 
 
-def single_top_level_bindings(source: SourceFile) -> set[str]:
+def single_top_level_bindings(source: SourceFile, project: Project) -> frozenset[str]:
     """Return names bound once in module and class scopes, by a top-level statement.
 
     A second binding, a conditional one, a class attribute or a ``global``
     write leaves the value at a field declaration unknown from source alone.
     """
+    scope = Scope.of(source, project)
+    if scope.top_level_names is None:
+        scope.top_level_names = _single_top_level_bindings(source)
+    return scope.top_level_names
+
+
+def _single_top_level_bindings(source: SourceFile) -> frozenset[str]:
     tree = source.tree
     counts: dict[str, int] = {}
     declared_global: set[str] = set()
@@ -471,11 +478,11 @@ def single_top_level_bindings(source: SourceFile) -> set[str]:
         for name in _bound_names(node)
         if _top_level_binding(statement, node)
     }
-    return {
+    return frozenset(
         name
         for name, count in counts.items()
         if count == 1 and name in top_level and name not in declared_global
-    }
+    )
 
 
 def _bound_names(node: ast.AST) -> list[str]:

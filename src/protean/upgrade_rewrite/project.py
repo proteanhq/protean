@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from protean.upgrade_rewrite.database_models import Moves
     from protean.upgrade_rewrite.field_catalog import CatalogField, FieldCatalog
     from protean.upgrade_rewrite.forms import Form
+    from protean.upgrade_rewrite.scope import Scope
 
 
 class FolderStatus(Enum):
@@ -90,13 +91,34 @@ class Project:
     config_writes: list[ConfigWrite] | None = None
     # The files whose rewritten text failed the compile check, so no model may move there.
     blocked: set[Path] = field(default_factory=set)
+    # The one ``Scope`` of each module. Only ``Scope.of`` writes it.
+    scopes: dict[SourceFile, Scope] = field(default_factory=dict)
     _parsed: dict[Path, ParseResult] = field(default_factory=dict)
     _unparsed: dict[Path, str | None] | None = None
     _configs: dict[Path, dict[str, Any] | None] = field(default_factory=dict)
+    # The source does not change while a scan runs, so each answer below is kept
+    # for the length of the scan.
+    _resolved: dict[Path, Path] = field(default_factory=dict)
+    _imports: dict[tuple[Path | None, str | None, int], Path | None] = field(
+        default_factory=dict
+    )
+    # Whether each folder ends the walk up from a file to its domain.
+    _outermost: dict[Path, bool] = field(default_factory=dict)
+    # The domains by file and name. ``None`` until first read.
+    _by_name: dict[tuple[Path, str], DomainInfo] | None = None
+    # The domains that own a folder, by folder. ``settle_domains`` builds it once
+    # each status is final.
+    _owners: dict[Path, list[DomainInfo]] | None = None
+
+    def resolved(self, path: Path) -> Path:
+        """Return ``path`` made absolute with its symlinks resolved."""
+        if path not in self._resolved:
+            self._resolved[path] = path.resolve()
+        return self._resolved[path]
 
     def parse(self, path: Path) -> ParseResult:
         """Return the parsed file at ``path``, parsing it once."""
-        path = path.resolve()
+        path = self.resolved(path)
         if path not in self._parsed:
             try:
                 self._parsed[path] = ParseResult(read_source(path))
@@ -127,30 +149,42 @@ class Project:
 
     def domain(self, file: Path, name: str) -> DomainInfo | None:
         """Return the domain that module-level ``name`` binds in ``file``."""
-        file = file.resolve()
-        return next(
-            (d for d in self.domains if d.file == file and d.name == name), None
-        )
+        if self._by_name is None:
+            self._by_name = {}
+            for info in self.domains:
+                self._by_name.setdefault((info.file, info.name), info)
+        return self._by_name.get((self.resolved(file), name))
 
     def folder_domains(self, file: Path) -> list[DomainInfo]:
         """Return the domains of the deepest folder that holds ``file``.
 
         More than one domain in the list means domain files share the folder.
         """
-        directory = file.resolve().parent
-        best: list[DomainInfo] = []
-        best_depth = -1
-        for info in self.domains:
-            if info.status not in (FolderStatus.OWN, FolderStatus.SHARED):
-                continue
-            if not _contains(info.folder, directory):
-                continue
-            depth = len(info.folder.parts)
-            if depth > best_depth:
-                best, best_depth = [info], depth
-            elif depth == best_depth:
-                best.append(info)
-        return best
+        owners = self._settled_owners()
+        for folder in self._folders_around(self.resolved(file).parent):
+            if folder in owners:
+                return list(owners[folder])
+        return []
+
+    def _folders_around(self, directory: Path) -> list[Path]:
+        """Return ``directory`` and each folder above it whose domain would hold it, deepest first.
+
+        A skipped folder or a folder with a config file puts the folders above it
+        outside, as ``domain.init()`` does. The list also stops at the project root.
+        """
+        around: list[Path] = []
+        for folder in (directory, *directory.parents):
+            around.append(folder)
+            if self._is_outermost(folder):
+                break
+        return around
+
+    def _is_outermost(self, folder: Path) -> bool:
+        if folder not in self._outermost:
+            self._outermost[folder] = (
+                folder == self.root or _skipped(folder) or folders.holds_config(folder)
+            )
+        return self._outermost[folder]
 
     def resolve_import(
         self, module_file: Path, module: str | None, level: int
@@ -161,9 +195,17 @@ class Project:
         or the same paths under ``<root>/src``. A relative import resolves
         through the folder of ``module_file``.
         """
+        base = self.resolved(module_file).parent if level else None
+        key = (base, module, level)
+        if key not in self._imports:
+            self._imports[key] = self._find_import(base, module, level)
+        return self._imports[key]
+
+    def _find_import(
+        self, base: Path | None, module: str | None, level: int
+    ) -> Path | None:
         parts = module.split(".") if module else []
-        if level:
-            base = module_file.resolve().parent
+        if base is not None:
             for _ in range(level - 1):
                 base = base.parent
             candidates = [base.joinpath(*parts)]
@@ -186,7 +228,7 @@ class Project:
         A module-level ``from x import name`` in ``file`` leads to the module ``x``.
         """
         found = self.domain(file, name)
-        key = (file.resolve(), name)
+        key = (self.resolved(file), name)
         if found is not None or key in seen:
             return found
         origin = self._imported_from(file, name)
@@ -200,13 +242,33 @@ class Project:
         A skipped folder or a folder with a config file between the two leaves the
         domain out.
         """
-        directory = file.resolve().parent
+        owners = self._settled_owners()
+        around = self._folders_around(self.resolved(file).parent)
         return [
             info
             for info in self.domains
-            if info.status in (FolderStatus.NONE, FolderStatus.UNSETTLED)
-            and _contains(info.folder, directory)
+            if info.folder in around and info not in owners.get(info.folder, [])
         ]
+
+    def settle_domains(self) -> None:
+        """Mark the domains whose files share a folder, and index the domains by folder.
+
+        Call it after the status of each domain is final. ``folder_domains`` and
+        ``unowned_domains`` raise ``RuntimeError`` before it runs.
+        """
+        self._owners = defaultdict(list)
+        for info in self.domains:
+            if info.status in (FolderStatus.OWN, FolderStatus.SHARED):
+                self._owners[info.folder].append(info)
+        for infos in self._owners.values():
+            if len(infos) > 1:
+                for info in infos:
+                    info.status = FolderStatus.SHARED
+
+    def _settled_owners(self) -> dict[Path, list[DomainInfo]]:
+        if self._owners is None:
+            raise RuntimeError("The domains are not settled. Call settle_domains().")
+        return self._owners
 
     def class_file(self, file: Path, name: str) -> Path | None:
         """Return the file that declares the class ``name`` of ``file``, as ``class_origin`` finds it."""
@@ -221,7 +283,7 @@ class Project:
         The lookup follows re-exports, and an alias leads to the name in the class
         statement. ``None`` means the command cannot find that class statement.
         """
-        key = (file.resolve(), name)
+        key = (self.resolved(file), name)
         source = self.parse(file).source
         if source is None or key in seen:
             return None
@@ -256,24 +318,6 @@ def _text(path: Path) -> str | None:
         return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
-
-
-def _contains(root: Path, directory: Path) -> bool:
-    """Return whether the folder of a domain rooted at ``root`` holds ``directory``.
-
-    A skipped folder or a folder with a config file between them puts
-    ``directory`` outside, as ``domain.init()`` does.
-    """
-    try:
-        parts = directory.relative_to(root).parts
-    except ValueError:
-        return False
-    current = root
-    for part in parts:
-        current = current / part
-        if _skipped(current) or folders.holds_config(current):
-            return False
-    return True
 
 
 def _skipped(path: Path) -> bool:
@@ -357,18 +401,6 @@ def _domains_in(source: SourceFile) -> list[DomainInfo]:
             status = FolderStatus.OWN
         found.append(DomainInfo(source.path.resolve(), name, status, call))
     return found
-
-
-def mark_shared(found: list[DomainInfo]) -> None:
-    """Mark the domains whose files share one folder as ``SHARED``."""
-    by_folder: dict[Path, list[DomainInfo]] = defaultdict(list)
-    for info in found:
-        if info.status is FolderStatus.OWN:
-            by_folder[info.folder].append(info)
-    for infos in by_folder.values():
-        if len(infos) > 1:
-            for info in infos:
-                info.status = FolderStatus.SHARED
 
 
 _DOMAIN_MODULES = ("protean", "protean.domain")

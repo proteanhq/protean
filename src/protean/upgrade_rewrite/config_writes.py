@@ -79,7 +79,7 @@ class _Reader:
     def __init__(self, source: SourceFile, project: Project) -> None:
         self.source = source
         self.project = project
-        self.scope = Scope(source, project)
+        self.scope = Scope.of(source, project)
 
     def writes(self) -> Iterator[ConfigWrite]:
         for node in ast.walk(self.source.tree):

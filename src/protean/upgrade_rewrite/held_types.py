@@ -90,15 +90,8 @@ class HeldTypes:
 
     def _quoted(self, text: object) -> Iterator[tuple[ModuleContext, ast.stmt]]:
         """Yield each class of the project that ``text`` names."""
-        for ref in self._by_name.get(text, []) if isinstance(text, str) else []:
+        for ref in self.classes.named(text) if isinstance(text, str) else []:
             yield ref.module, ref.cls
-
-    @cached_property
-    def _by_name(self) -> dict[str, list[ClassRef]]:
-        found: dict[str, list[ClassRef]] = {}
-        for ref in self.classes.all_classes():
-            found.setdefault(ref.name, []).append(ref)
-        return found
 
     def _changes(self, module: ModuleContext) -> dict[str, list[ast.stmt]]:
         """Return the statements of ``module`` that change a value in place, by the name they change.

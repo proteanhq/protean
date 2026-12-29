@@ -30,7 +30,7 @@ def unapplied_fields(catalog: FieldCatalog) -> dict[Path, list[CatalogField]]:
                 found.setdefault(declared.statement, declared)
     by_file: dict[Path, list[CatalogField]] = {}
     for declared in found.values():
-        path = declared.holder.module.source.path.resolve()
+        path = catalog.classes.project.resolved(declared.holder.module.source.path)
         by_file.setdefault(path, []).append(declared)
     return by_file
 
