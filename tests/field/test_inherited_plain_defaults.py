@@ -7,7 +7,14 @@ from enum import Enum, StrEnum
 from typing import Any, ClassVar
 
 import pytest
-from pydantic import BaseModel, ConfigDict, Field, PydanticUserError, field_validator
+from pydantic import (
+    VERSION,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PydanticUserError,
+    field_validator,
+)
 
 from protean import (
     Aggregate,
@@ -39,6 +46,8 @@ from protean.fields import ValueObject as ValueObjectField
 from tests.field import plain_defaults_declared_late as late
 from tests.field.coupons import CouponCode, dump_coupon, make_coupon
 from tests.ir.support import shared_types as shared
+
+PYDANTIC = tuple(int(part) for part in VERSION.split(".")[:2])
 
 TIME_MESSAGE = (
     "A `time` field takes a time with no `tzinfo` or UTC offset. Pass a naive "
@@ -1007,7 +1016,19 @@ class TestConstantsOfTheBases:
 
 
 class TestWhatStaysTheSame:
-    @pytest.mark.parametrize("before", [True, False])
+    @pytest.mark.parametrize(
+        "before",
+        [
+            True,
+            pytest.param(
+                False,
+                marks=pytest.mark.skipif(
+                    PYDANTIC < (2, 13),
+                    reason="Pydantic 2.12 keeps the rules of a base listed before the mixin",
+                ),
+            ),
+        ],
+    )
     def test_a_mixin_that_annotates_the_name_replaces_the_field(self, held, before):
         class Defaults:
             label: str = "x"
