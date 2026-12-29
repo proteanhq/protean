@@ -299,31 +299,39 @@ class Scope:
                 return None
         return None
 
-    def settles_class(self, cls: ast.ClassDef, at: ast.AST) -> bool:
+    def settles_class(
+        self, cls: ast.ClassDef, at: ast.stmt, registrations: list[ast.AST]
+    ) -> bool:
         """Return whether the source shows that the name of ``cls`` means ``cls`` at ``at``.
 
         It does when no other statement binds the name in that scope. It also does
         when ``cls`` is above ``at``, in a block around it and in the same function,
-        and no other statement binds the name between the two. An assignment that
-        passes the class to a call, such as ``Order = wrap(Order)``, does not count.
+        and no other statement binds the name between the two. When ``at`` is in a
+        loop that starts below ``cls``, no statement of that loop may bind the name
+        either. The ``registrations`` of ``cls`` do not count, because a statement
+        such as ``Order = domain.aggregate(Order)`` keeps the class.
         """
         others = [
             statement
             for statement in self.bindings(cls.name, at)
-            if statement not in (cls, at) and not _passes_on(statement, cls.name)
+            if statement is not cls and statement not in registrations
         ]
         if not others:
             return True
         if self.enclosing_functions(cls) != self.enclosing_functions(at):
             return False
-        around = {at, *self._parents(at)}
+        around = list(self._parents(at))
         block = _block_of(self.source.parents[cls], cls)
-        start, end = cls.lineno, at.lineno  # type: ignore[attr-defined]
-        return (
-            start < end
-            and not around.isdisjoint(block)
-            and not any(start < other.lineno < end for other in others)
-        )
+        if _start(at) < _start(cls) or not any(n in block for n in (at, *around)):
+            return False
+        loops = [
+            node
+            for node in around
+            if isinstance(node, (ast.For, ast.AsyncFor, ast.While))
+            and _start(node) > _start(cls)
+        ]
+        end = _end(loops[-1]) if loops else _start(at)
+        return not any(_start(cls) < _start(other) < end for other in others)
 
     def _parents(self, node: ast.AST) -> Iterator[ast.AST]:
         """Yield the nodes that hold ``node``, innermost first."""
@@ -448,11 +456,14 @@ def _block_of(parent: ast.AST, child: ast.AST) -> list[ast.AST]:
     return next(block for block in blocks if child in block)
 
 
-def _passes_on(statement: ast.stmt, name: str) -> bool:
-    """Return whether ``statement`` assigns the result of a call that takes ``name`` first."""
-    value = statement.value if isinstance(statement, ast.Assign) else None
-    first = value.args[0] if isinstance(value, ast.Call) and value.args else None
-    return isinstance(first, ast.Name) and first.id == name
+def _start(statement: ast.stmt) -> tuple[int, int]:
+    return statement.lineno, statement.col_offset
+
+
+def _end(statement: ast.stmt) -> tuple[int, int]:
+    assert statement.end_lineno is not None
+    assert statement.end_col_offset is not None
+    return statement.end_lineno, statement.end_col_offset
 
 
 def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:

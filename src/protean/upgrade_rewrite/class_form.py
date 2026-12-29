@@ -445,11 +445,12 @@ class _Rewriter:
 
     def _names_its_class(self, form: Form) -> bool:
         """Return whether the source settles the class of ``form``, as it does for a decorator."""
-        return (
-            form.is_decorator
-            or form.class_node is None
-            or self.scope.settles_class(form.class_node, form.node)
-        )
+        cls = form.class_node
+        if form.is_decorator or cls is None:
+            return True
+        assert isinstance(form.node, ast.stmt)
+        registrations = [other.node for other in collect(self.scope).by_class[cls]]
+        return self.scope.settles_class(cls, form.node, registrations)
 
     def _late_options(self, form: Form) -> list[str]:
         """Return the names in the options of a call that the class statement cannot read."""

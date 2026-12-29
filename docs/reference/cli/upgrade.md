@@ -1549,10 +1549,11 @@ it was:
   module declares, when another statement also binds the name of the class. An example is
   a class in a `try` block with a fallback in the `except` block. The command still
   rewrites the call when the class statement is above it, in a block around the call and
-  in the same function, and no other statement binds the name between the two. An
-  assignment such as `Order = wrap(Order)`, which passes the class to a call, does not
-  count as another binding. A `register()` call with no options is listed only in a
-  domain's folder and outside a `with pytest.raises(...)` block.
+  in the same function, and no other statement binds the name between the two. When the
+  call is in a loop that starts below the class, no statement of that loop may bind the
+  name either. An assignment such as `Order = domain.aggregate(Order)`, which registers
+  the class, does not count as another binding. A `register()` call with no options is
+  listed only in a domain's folder and outside a `with pytest.raises(...)` block.
 - A call whose options name a value that the class statement cannot read, such
   as a name the module binds after the class, or a name local to the function
   that holds the call.
