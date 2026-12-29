@@ -1,6 +1,7 @@
 # A field's validators run in list order and stop at the first failure. Empty
 # values skip the validators. A field annotated with a value object, or with a
-# list of them, follows the same rule.
+# list of them, follows the same rule. A child entity field runs the whole list,
+# and an empty list of child entities reaches the validators.
 # ``tests/dx/test_plugin.py`` checks only that the render matches the pack. That
 # test stays green when a pack edit brings back the "errors are collected"
 # claim. A change that collects errors fails the behaviour tests. The skill then
@@ -15,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from protean import Aggregate, ValueObject, dx
+from protean import Aggregate, Entity, ValueObject, dx
 from protean.dx.pack import REFERENCES_DIR as REFERENCES_DIRNAME
 from protean.exceptions import ValidationError
 from protean.fields import field
@@ -240,6 +241,51 @@ def test_value_object_list_field_stops_at_the_first_failure(test_domain) -> None
     assert exc.value.messages["emails"] == ["first rule"]
     assert first.calls == [[email]]
     assert second.calls == []
+
+
+def test_child_entity_field_runs_the_whole_list(test_domain) -> None:
+    first = _Rejects("first rule")
+    second = _Rejects("second rule")
+
+    class Order(Aggregate):
+        lines: list["Line"] = field(default_factory=list, validators=[first, second])
+
+    class Line(Entity, part_of=Order):
+        sku: str = field(max_length=20)
+
+    test_domain.register(Order)
+    test_domain.register(Line)
+
+    test_domain.init(traverse=False)
+
+    line = Line(sku="A1")
+    with pytest.raises(ValidationError) as exc:
+        Order(lines=[line])
+
+    assert exc.value.messages["lines"] == ["first rule", "second rule"]
+    assert first.calls == [[line]]
+    assert second.calls == [[line]]
+
+
+def test_empty_list_of_child_entities_reaches_the_validators(test_domain) -> None:
+    first = _Rejects("first rule")
+
+    class Order(Aggregate):
+        lines: list["Line"] = field(default_factory=list, validators=[first])
+
+    class Line(Entity, part_of=Order):
+        sku: str = field(max_length=20)
+
+    test_domain.register(Order)
+    test_domain.register(Line)
+
+    test_domain.init(traverse=False)
+
+    with pytest.raises(ValidationError) as exc:
+        Order()
+
+    assert exc.value.messages["lines"] == ["first rule"]
+    assert first.calls == [[]]
 
 
 @pytest.mark.no_test_domain

@@ -77,7 +77,7 @@ class Balance(ValueObject):
 
 **Common field validation parameters**:
 - **Every field**: `default`, `default_factory`, `validators`. A default value that is a list, a set or a dict needs `default_factory`
-- **A field that holds one simple value, such as a `str`, an `int` or an Enum member**: `choices`. A `list`, `set` or `dict` field does not take it
+- **A field that holds one value, such as a `str`, an `int`, an Enum member or another value object**: `choices`. A `list`, `set` or `dict` field does not take it
 - **`str`**: `max_length`, `min_length`, `sanitize`
 - **`int`, `float`, `Decimal`**: `min_value`, `max_value`
 - **`Decimal`**: `precision`, `scale`
@@ -344,7 +344,7 @@ See [Anti-patterns](references/anti-patterns.md) for detailed examples of each m
 
 ### Diagnostic reported by `check`
 
-- `VALUE_OBJECT_ENTITY_MISMATCH`: a method converts the value object with `OrderItem.from_value_object(item)`, and the value object lacks a field of `OrderItem` or declares a different type or limit for one. The message names the field and the call. Declare the field on the value object with the entity's type and limits, such as `sku: str = field(max_length=20)` on both. The rule skips the `id` that Protean adds, an `auto()` field and a `timestamp()` field, among others. No declaration clears the finding on a field that holds a child entity, so suppress it there.
+- `VALUE_OBJECT_ENTITY_MISMATCH`: a method converts the value object with `OrderItem.from_value_object(item)`, and the value object lacks a field of `OrderItem` or declares a different type or limit for one. The message names the field and the call. Declare the field on the value object with the entity's type and limits, such as `sku: str = field(max_length=20)` on both. The rule skips the `id` that Protean adds, an `auto()` field and a `timestamp()` field, among others. No declaration clears the finding on a field that holds a child entity, or on a field in the old form that links to another aggregate. Suppress it there.
 
 ### Diagnostic raised at run time
 

@@ -226,8 +226,8 @@ Protean checks invariants at these points:
    start and defers the post-invariants to the end of the block. Use it when
    several fields must change together and are invalid in between.
 
-`repository.add()` does not check invariants again. A broken rule raises at the
-assignment that breaks it, before the aggregate reaches the repository.
+A broken rule raises at the assignment that breaks it, before the aggregate
+reaches the repository.
 
 ```python
 from decimal import Decimal

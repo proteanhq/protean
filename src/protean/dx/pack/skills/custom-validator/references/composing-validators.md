@@ -1,6 +1,6 @@
 # Composing Validators
 
-When a single field needs to satisfy multiple rules (format, business logic, deny-list), compose validators by passing a list to the `validators=[]` parameter. Validators run in list order, and validation stops at the first failing validator.
+When a single field needs to satisfy multiple rules (format, business logic, deny-list), compose validators by passing a list to the `validators=[]` parameter. Validators run in list order. On a field that holds no child entity, validation stops at the first failing validator.
 
 ## Code
 
@@ -69,7 +69,7 @@ class UserAccount(Aggregate):
     display_name: str = field(max_length=100)
 ```
 
-**Execution order**:
+**Execution order** on a field that holds no child entity:
 1. Empty values (`None`, `""`, `[]`, `()`, `{}`) skip the validators entirely. Give the field no default to reject a missing value.
 2. Built-in constraints such as `max_length` and `min_value` run first. A value that fails one of them never reaches the custom validators.
 3. Validators run in list order.
@@ -78,7 +78,7 @@ class UserAccount(Aggregate):
 
 The user sees one error for the field at a time. Once the user fixes that, the next rule in the list fails on the next attempt.
 
-These rules hold for a value object field too.
+These rules hold for a value object field too. A child entity field runs its whole list of validators and adds a message for each failure. An empty list of child entities reaches the validators.
 
 ## Combining RegexValidator with Custom Validators
 

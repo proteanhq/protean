@@ -86,7 +86,7 @@ class Product(Aggregate):
 - **Every field that holds no child entity and no dict**: `unique`
 - **One optional child entity**: `default=None`
 - **A list of child entities**: `default_factory=list`, which makes the list optional
-- **A field that holds one simple value, such as a `str`, an `int` or an Enum member**: `choices`. A `list`, `set` or `dict` field does not take it
+- **A field that holds one value, such as a `str`, an `int`, an Enum member or a value object**: `choices`. A `list`, `set`, `dict` or child entity field does not take it
 - **`str`**: `max_length`, `min_length`, `sanitize`
 - **`int`, `float`, `Decimal`**: `min_value`, `max_value`
 - **`Decimal`**: `precision`, `scale` (use `field(precision=19, scale=4)` for money)
@@ -215,7 +215,7 @@ class LineItem(Entity, part_of=Order):
 
 ## Invariants (business rules)
 
-Protean checks post-invariants at the end of `__init__`. Every field assignment runs the pre-invariants before the new value is set and the post-invariants after it. Adding, removing or changing a child entity checks the root's invariants too. To change several fields that are only valid together, wrap the changes in `with atomic_change(order):` (`from protean import atomic_change`), which runs the pre-invariants once at the start and the post-invariants once at the end of the block. `repository.add()` does not check invariants again. When an invariant fails on a field assignment, the field keeps its old value.
+Protean checks post-invariants at the end of `__init__`. Every field assignment runs the pre-invariants before the new value is set and the post-invariants after it. Adding, removing or changing a child entity checks the root's invariants too. To change several fields that are only valid together, wrap the changes in `with atomic_change(order):` (`from protean import atomic_change`), which runs the pre-invariants once at the start and the post-invariants once at the end of the block. When an invariant fails on a field assignment, the field keeps its old value.
 
 Use `@invariant.pre` (checked before changes) and `@invariant.post` (checked after changes):
 

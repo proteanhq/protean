@@ -85,7 +85,7 @@ class LineItem(Entity, part_of="Order"):
     quantity: int
 ```
 
-**Why string references?** Aggregates, entities, and value objects are often defined in the same file. The aggregate names the entity in an annotation, `list["LineItem"]`, and the entity names the aggregate in `part_of`. If the entity uses a class reference (`part_of=Order`), it must be defined *after* the aggregate, but the aggregate's annotation needs the entity to exist too. Using string references on both sides (`list["LineItem"]` and `part_of="Order"`) breaks this circular dependency and allows elements to be defined in any order.
+**Why string references?** Aggregates, entities, and value objects are often defined in the same file. The aggregate names the entity in an annotation, `list["LineItem"]`, and the entity names the aggregate in `part_of`. A class written without quotes must be defined first. With `part_of=Order`, the entity comes *after* the aggregate, and the aggregate names it in quotes. With quotes on both sides (`list["LineItem"]` and `part_of="Order"`), you can define the two classes in any order.
 
 ## Child entities
 
@@ -302,7 +302,7 @@ class LineItem(Entity, part_of="Order"):
 - **Every field that holds no child entity and no dict**: `unique`
 - **One optional child entity**: `default=None`
 - **A list of child entities**: `default_factory=list`, which makes the list optional
-- **A field that holds one simple value, such as a `str`, an `int` or an Enum member**: `choices`. A `list`, `set` or `dict` field does not take it
+- **A field that holds one value, such as a `str`, an `int`, an Enum member or a value object**: `choices`. A `list`, `set`, `dict` or child entity field does not take it
 - **`str`**: `max_length`, `min_length`, `sanitize`
 - **`int`, `float`, `Decimal`**: `min_value`, `max_value`
 - **`Decimal`**: `precision`, `scale` (use `field(precision=19, scale=4)` for money)
@@ -361,7 +361,7 @@ class LineItem(Entity, part_of="Order"):
         return base - discount
 ```
 
-**Note**: Entity invariants are validated as part of the aggregate's validation. An aggregate runs the post-invariants of each entity it holds, when the entity joins and after every later change in the aggregate. An entity built on its own runs its field checks and status transitions only. A change to an entity in an aggregate also runs the aggregate root's post-invariants. `repository.add()` does not check them again, so an invalid change fails at the assignment, not at save time.
+**Note**: Entity invariants are validated as part of the aggregate's validation. An aggregate runs the post-invariants of each entity it holds, when the entity joins and after every later change in the aggregate. An entity built on its own runs its field checks and status transitions only. A change to an entity in an aggregate also runs the aggregate root's post-invariants. An invalid change raises at the assignment, or at the end of an `atomic_change` block.
 
 ## Common mistakes
 

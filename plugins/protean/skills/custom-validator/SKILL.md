@@ -48,7 +48,7 @@ class Phone(ValueObject):
 2. **Raise `ValidationError` on failure**: Import from `protean.exceptions`. The error message string gets wrapped into `{field_name: [message]}` automatically. If the validator has an `error` attribute, that string is the message instead.
 3. **Return nothing on success**: If the value is valid, return nothing.
 4. **Validators run AFTER type casting**: The value passed to `__call__` is already of the annotated type: a `str` field passes a `str`, and an `int` field passes an `int`. A value object field passes the value object.
-5. **Multiple validators are chained**: Use `validators=[V1(), V2()]`. They run in list order, and validation stops at the first failing validator. The user sees one error for the field at a time. The rule holds for a value object field too.
+5. **Multiple validators are chained**: Use `validators=[V1(), V2()]`. They run in list order. On a field that holds no child entity, validation stops at the first failing validator, and the user sees one error for the field at a time. A child entity field runs its whole list of validators and adds a message for each failure.
 6. **Validators are for single-field rules**: For cross-field validation, use `@invariant.post` instead (see [add-validation](../add-validation/SKILL.md)).
 7. **Keep validators reusable**: Make them configurable via `__init__` parameters so they work across multiple fields and domain elements.
 
@@ -57,10 +57,10 @@ class Phone(ValueObject):
 When a field value is set, Protean validates in this order:
 
 1. **Empty check**: A field with no default and no value raises an error
-2. **Choices check**: The value must be in the `choices` list
-3. **Type check**: The value must be of the annotated type, or convert to it
+2. **Type check**: The value must be of the annotated type, or convert to it
+3. **Choices check**: The converted value must be in the `choices` list
 4. **Built-in constraints**: `max_length`, `min_length`, `min_value`, `max_value`, and sanitization. A value that fails one of these never reaches the custom validators.
-5. **Validators**: Validators in the `validators=[]` list run in order. Validation stops at the first failure. Empty values (`None`, `""`, `[]`, `()`, `{}`) skip the validators.
+5. **Validators**: Validators in the `validators=[]` list run in order. Empty values (`None`, `""`, `[]`, `()`, `{}`) skip the validators, except that an empty list of child entities reaches them.
 
 ## Built-in validators
 
@@ -134,7 +134,7 @@ partner_email: str | None = field(
 
 ## Composing multiple validators
 
-Chain validators for layered validation. They run in list order, and validation stops at the first failing validator, so put the most basic check first:
+Chain validators for layered validation. On a field that holds no child entity, validation stops at the first failing validator, so put the most basic check first:
 
 ```python
 class ReservedWordValidator:

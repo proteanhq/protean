@@ -1,11 +1,11 @@
-"""A message in the dx pack accepts every value its aggregate accepts.
+"""The text fields of a message in the dx pack have the limits of its aggregate.
 
-An event or command field that has the name of a field on its aggregate, or on
-an entity of that aggregate, states that field's ``max_length`` or none. A
-shorter limit makes the message raise ``ValidationError`` for a value the
-aggregate holds, and a longer one accepts a value the aggregate refuses. The
-rule compares the elements of one page, fragments included, or of one asset
-folder.
+A ``str`` or ``str | None`` field of an event or command can have the name of
+such a field on its aggregate, or on an entity of that aggregate. The message
+field then states the same ``max_length`` or none. A shorter limit makes the
+message raise ``ValidationError`` for a value the aggregate holds, and a longer
+one accepts a value the aggregate refuses. The rule compares the elements of
+one page, fragments included, or of one asset folder.
 """
 
 import ast
