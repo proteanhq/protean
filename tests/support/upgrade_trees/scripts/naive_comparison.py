@@ -1,7 +1,8 @@
 """Print how many items an old lookup and its advised comparison find.
 
 Usage: ``python naive_comparison.py <tree>``, for a ``shop`` module whose ``change``
-returns both results. The stored time has no time zone, and the times to find have one.
+returns both results. The stored time has no time zone. The old lookup gets that
+time, and the advised comparison gets it with UTC as its time zone.
 The last value is whether the stored time still equals the time with no time zone.
 """
 

@@ -392,6 +392,27 @@ class TestFields:
             f"{LIMITS} `code` no longer generates a value when none is given."
         )
 
+    def test_a_unique_field_that_generated_no_value_is_not_named(self, tmp_path):
+        text = _text(entity="code = Auto(unique=True)").replace(
+            "    HasMany,\n", "    Auto,\n    HasMany,\n"
+        )
+        result = run(tmp_path, {"shop.py": text}, STRING)
+
+        assert "code: str | None = None" in _class(result, "OrderItemValueObject")
+        assert result.at(FIELD)[CODE].endswith(LIMITS)
+
+    def test_a_unique_field_in_the_annotation_form_is_not_named(self, tmp_path):
+        text = (CASES / "annotated.py").read_text()
+        old = "code: str = auto()"
+        assert old in text
+        text = text.replace(old, "code: str = auto(unique=True, max_length=40)")
+        result = run(tmp_path, {"shop.py": text}, STRING)
+
+        written = _class(result, "OrderItemValueObject")
+        assert "code: str | None = field(max_length=40, default=None)" in written
+        found = result.at("item = ValueObjectFromEntity(OrderItem)")
+        assert found[CODE].endswith(LIMITS)
+
     def test_from_value_object_needs_a_value_for_a_field_that_was_generated(
         self, tmp_path
     ):
@@ -621,6 +642,38 @@ class TestNames:
         found = result.at("lines = List(", "commands.py")
 
         assert "The new import would make a cycle." in found[CODE]
+
+    @pytest.mark.parametrize(
+        "block",
+        [
+            "try:\n    {}\nexcept ImportError:\n    pass\n",
+            "if LIMIT:\n    {}\n",
+            "if TYPE_CHECKING:\n    pass\nelse:\n    {}\n",
+            "class Holder:\n    {}\n",
+        ],
+    )
+    def test_an_import_back_in_a_block_that_runs_on_load_is_reported(
+        self, tmp_path, block
+    ):
+        kinds = (CASES / "kinds.py").read_text()
+        back = block.format("import commands")
+        result = _catalog(tmp_path, **{"kinds.py": f"{kinds}\n\n{back}"})
+
+        found = result.at("lines = List(", "commands.py")
+
+        assert "The new import would make a cycle." in found[CODE]
+
+    @pytest.mark.parametrize(
+        "block", ["if TYPE_CHECKING:\n    {}\n", "def late():\n    {}\n"]
+    )
+    def test_an_import_back_that_does_not_run_on_load_makes_no_cycle(
+        self, tmp_path, block
+    ):
+        kinds = (CASES / "kinds.py").read_text()
+        back = block.format("import commands")
+        result = _catalog(tmp_path, **{"kinds.py": f"{kinds}\n\n{back}"})
+
+        assert "class LineItemValueObject(ValueObject" in result.after["commands.py"]
 
     def test_a_local_name_of_the_entity_module_is_imported(self, tmp_path):
         text = (CASES / "commands.py").read_text()

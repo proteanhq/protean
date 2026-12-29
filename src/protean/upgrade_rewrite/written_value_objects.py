@@ -53,7 +53,7 @@ class _WrittenClass:
     fields: list[str]
     changes: ImportChanges
     uses_field: bool
-    # The fields that the generated class gave a value and this class gives none.
+    # The absent fields that the generated class made a new value for and this class sets to ``None``.
     generated: list[str]
     # The empty values that each field newly refuses, by the name of the field.
     refuses: dict[str, list[str]]

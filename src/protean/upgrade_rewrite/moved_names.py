@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from protean.upgrade_rewrite.class_form import ModuleContext
@@ -11,7 +12,7 @@ from protean.upgrade_rewrite.field_names import declared_name, quoted_expression
 from protean.upgrade_rewrite.field_types import TypeNames, class_binds
 from protean.upgrade_rewrite.field_values import Binding
 from protean.upgrade_rewrite.imports import ImportChanges
-from protean.upgrade_rewrite.scope import dotted
+from protean.upgrade_rewrite.scope import FUNCTIONS, dotted, last_name
 from protean.upgrade_rewrite.source import Edit, SourceFile
 
 # The name that stands for ``field`` in a statement before the move. No source binds it.
@@ -240,7 +241,7 @@ class NameMover:
         return "." * level + ".".join(parts)
 
     def _imports_back(self, file: Path) -> bool:
-        """Return whether loading ``file`` loads the target module too."""
+        """Return whether the imports that run when ``file`` loads lead to the target module."""
         target = self.target.source.path.resolve()
         waiting, seen = [file], {file}
         while waiting:
@@ -253,14 +254,14 @@ class NameMover:
         return False
 
     def _imported_files(self, file: Path) -> set[Path]:
-        """Return each project file that a top-level import of ``file`` loads."""
+        """Return each project file that an import names, for the imports that run when ``file`` loads."""
         project = self.classes.project
         source = project.parse(file).source
         named: list[tuple[str | None, int]] = []
-        for statement in source.tree.body if source is not None else []:
+        for statement in _load_imports(source.tree.body if source is not None else []):
             if isinstance(statement, ast.Import):
                 named.extend((alias.name, 0) for alias in statement.names)
-            elif isinstance(statement, ast.ImportFrom):
+            else:
                 path = statement.module
                 named.append((path, statement.level))
                 # ``from package import module`` loads the module too.
@@ -270,6 +271,19 @@ class NameMover:
                 )
         found = (project.resolve_import(file, path, level) for path, level in named)
         return {each for each in found if each is not None}
+
+
+def _load_imports(nodes: Iterable[ast.AST]) -> Iterator[ast.Import | ast.ImportFrom]:
+    """Yield each import under ``nodes``, except in a function or an ``if TYPE_CHECKING`` body."""
+    for node in nodes:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            yield node
+        elif isinstance(node, ast.If) and last_name(node.test) == "TYPE_CHECKING":
+            yield from _load_imports(node.orelse)
+        elif isinstance(
+            node, (ast.stmt, ast.ExceptHandler, ast.match_case)
+        ) and not isinstance(node, FUNCTIONS):
+            yield from _load_imports(ast.iter_child_nodes(node))
 
 
 class _Move:

@@ -70,7 +70,7 @@ class CopiedField:
     # The child entity of an association, in place of ``text``.
     child: ClassRef | None = None
     several: bool = False
-    # The generated class gave the field a value of its own, and the copy gives none.
+    # The generated class made a new value for an absent field, and the copy gives ``None``.
     generated: bool = False
     # The empty values that the copy refuses and the generated class accepted.
     refuses: list[str] = field(default_factory=list)
@@ -253,7 +253,11 @@ class FieldCopier:
                 declared.name, declared.name, value.kind, arguments
             )
             identity = self._identity(module, stated)
-            copied.generated = value.kind == "Auto" and not identifies
+            copied.generated = (
+                value.kind == "Auto"
+                and not identifies
+                and not _flag(arguments, "unique")
+            )
         kept = _LIMITS | _TYPES
         if value.kind == "Custom":
             kept |= _CUSTOM_FUNCTIONS
@@ -297,12 +301,9 @@ class FieldCopier:
                 "the field statement holds no field call that the command can read. Write the class by hand."
             )
         identifies = _flag(arguments, "identifier")
-        optional = (
-            call.kind in {"auto", "timestamp"}
-            or identifies
-            or _flag(arguments, "unique")
-        )
-        copied.generated = call.kind == "auto" and not identifies
+        keyed = identifies or _flag(arguments, "unique")
+        optional = call.kind in {"auto", "timestamp"} or keyed
+        copied.generated = call.kind == "auto" and not keyed
         kept = _LIMITS | _CONVERSIONS | (set() if optional else _DEFAULTS)
         options = [
             f"{name}={source.segment(value)}"

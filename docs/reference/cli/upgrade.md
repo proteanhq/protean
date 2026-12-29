@@ -860,8 +860,9 @@ order:
 - An entity with no declared identifier gives the class an optional `id`, with the
   [identity type](#identity-settings) of the domain. The class gets no `id` when the
   entity is abstract or sets `auto_add_id_field=False`, or when `exclude=` names `id`.
-- An `Auto` or `auto()` field that is not the identifier becomes optional and no longer
-  generates a value. The fix of the finding names it.
+- An `Auto` or `auto()` field that is not the identifier becomes optional, with `None` as
+  its default. The generated class generated a value for such a field unless the field was
+  unique. The fix of the finding names each field that no longer generates a value.
 - A `@computed` method becomes a field with the return type of the method.
 - Every other field keeps its type, its default, its `choices`, and its limits on length,
   value and precision. A custom field keeps its converter and serializer. No other option
