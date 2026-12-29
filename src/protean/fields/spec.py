@@ -4823,9 +4823,11 @@ def takes_plain_default(mro: Iterable[type], base: type, name: str) -> bool:
 def _plain_value_holder(cls: type, name: str, base: type) -> type | None:
     """Return the class whose body gives the field ``name`` that ``cls`` takes from ``base`` a plain value, or ``None``.
 
-    The first class in the MRO with a value counts. A class that ``base`` holds is
-    passed over, because ``base`` resolved its own default. So is a class whose value
-    another base replaced. A class that annotates the name declares another field.
+    The search passes over a class that ``base`` holds, because ``base`` resolved its
+    own default. It also passes over a class whose value another base replaced. Of the
+    other classes with a value, only the first in the MRO counts. The result is
+    ``None`` when that class is a base that annotates the name, when it is a Pydantic
+    model outside Protean, or when its value is not a plain value.
 
     Raises:
         IncorrectUsageError: The value is a Pydantic ``Field(...)`` on a base.
@@ -4884,10 +4886,11 @@ def is_plain_value(value: Any) -> bool:
 def _hide_other_values(
     cls: type, own_annots: Mapping[str, Any], replaced: set[str]
 ) -> None:
-    """Hide each base's plain value for an inherited field that is not in ``replaced``.
+    """Hide a base's plain value for each field outside ``replaced`` that ``takes_plain_default`` accepts.
 
-    Pydantic then copies the base's field. A mixin that annotates the name is
-    left to ``_apply_mixin_floors``.
+    Pydantic then copies the base's field. ``_hide_base_value`` states which
+    values stay visible. A mixin that annotates the name is left to
+    ``_apply_mixin_floors``.
     """
     for name, base in inherited_field_bases(cls.__bases__).items():
         if name in own_annots or name in replaced:
@@ -4899,8 +4902,9 @@ def _hide_other_values(
 def _hide_base_value(cls: type, name: str, *, include_annotated: bool = False) -> None:
     """Hide the plain value that Pydantic would read from a base for the field ``name`` of ``cls``.
 
-    A method of an element class stays visible. So does a value on a class that
-    annotates the name, unless ``include_annotated`` is ``True``.
+    These values stay visible: a function or a class on an element class, any value
+    on a Pydantic model outside Protean, and a value on a class that annotates the
+    name, unless ``include_annotated`` is ``True``.
     """
     holder = next((held for held in cls.__mro__ if name in vars(held)), None)
     if holder in (None, cls):
@@ -4923,11 +4927,12 @@ def _refuse_value_without_default(
     spec: FieldSpec | None,
     declaration: _FieldDeclaration | None,
 ) -> None:
-    """Raise when the inherited field takes no default.
+    """Raise when the inherited field refuses the plain value as a default.
 
     Raises:
-        IncorrectUsageError: The base declares the field with ``timestamp()``, or
-            with ``identifier=True`` in ``field()`` or ``auto()``.
+        IncorrectUsageError: The base declares the field with ``timestamp()``. Or
+            the base declares it with ``identifier=True`` in ``field()`` or
+            ``auto()``, and the value is not ``...``.
     """
     name, value, base, _ = inherited
     options = declaration.options if declaration is not None else {}
@@ -4987,8 +4992,9 @@ def _spec_with_default(
 ) -> FieldSpec:
     """Return a copy of ``spec`` with the plain value as its default.
 
-    ``...`` leaves the field with no default. With ``drop_shared``, the copy
-    names no shared type, and the IR lists the options on the field.
+    ``...`` clears the default of the copy and sets ``required``. With
+    ``drop_shared``, the copy names no shared type, and the IR lists the options
+    on the field.
     """
     value = inherited.value
     copied = copy.copy(spec)
@@ -5017,9 +5023,11 @@ def _declaration_with_default(
 def _info_with_default(
     info: FieldInfo, spec: FieldSpec | None, value: Any
 ) -> FieldInfo:
-    """Return a Pydantic field with the attributes of ``info``, no constraints, and ``value`` as its default.
+    """Return a Pydantic field with the attributes of ``info``, a new default and no constraints.
 
-    ``...`` gives the field no default.
+    With a ``spec``, the default comes from ``spec.resolve_field_kwargs()``, which
+    can generate an identity. Without one, ``value`` is the default, and ``...``
+    sets none.
     """
     attributes = {
         name: set_value
@@ -6014,10 +6022,11 @@ def resolve_fieldspecs(
             missing, does not evaluate, or is neither a scalar type nor a
             free-form JSON form. A plain value over an inherited field that
             breaks a rule of the field, or that replaces the value of a
-            ``timestamp()`` field, a ``ValueObject()`` field of an entity, or an
-            association. A ``list``, ``dict`` or ``set`` in the class body over an
-            inherited field. A plain value other than ``...`` over an
-            inherited ``field(identifier=True)`` or ``auto(identifier=True)``.
+            ``timestamp()`` field, or of a ``ValueObject()``, ``Reference()``,
+            ``HasOne()`` or ``HasMany()`` field of an entity or a projection. A
+            ``list``, ``dict`` or ``set`` in the class body over an inherited
+            field. A plain value other than ``...`` over an inherited
+            ``field(identifier=True)`` or ``auto(identifier=True)``.
             A refused annotation raises before any check on its ``field()``
             call.
     """

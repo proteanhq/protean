@@ -1,4 +1,4 @@
-"""Subclasses that replace a default of a field whose type the module imports below the classes."""
+"""Subclasses that replace a default of a field whose type the module binds below the classes."""
 
 from __future__ import annotations
 
