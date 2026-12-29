@@ -1,26 +1,23 @@
 import pytest
 
-from protean import UnitOfWork
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity, UnitOfWork
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Integer, Reference, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
-class Posting(BaseEntity):
-    memo: String(max_length=100, required=False)
-    register = Reference("Register")
+class Posting(Entity):
+    memo: str | None = field(max_length=100, default=None)
 
 
-class Register(BaseAggregate):
-    title: String(max_length=100, required=False)
-    postings = HasMany(Posting)
+class Register(Aggregate):
+    title: str | None = field(max_length=100, default=None)
+    postings: list[Posting] = field(default_factory=list)
 
 
-class Wallet(BaseAggregate):
-    name: String(max_length=50, required=True, unique=True)
-    balance: Integer(default=0)
+class Wallet(Aggregate):
+    name: str = field(max_length=50, unique=True)
+    balance: int = 0
 
 
 @pytest.fixture(autouse=True)
@@ -117,7 +114,7 @@ class TestUoWAtomicity:
         uow = UnitOfWork()
         uow.start()
         register = Register(title="temp")
-        register.add_postings(Posting(memo="p1"))
+        register.postings.append(Posting(memo="p1"))
         repo.add(register)
         uow.rollback()
 
@@ -128,8 +125,8 @@ class TestUoWAtomicity:
         repo = test_domain.repository_for(Register)
         with UnitOfWork():
             register = Register(title="kept")
-            register.add_postings(Posting(memo="a"))
-            register.add_postings(Posting(memo="b"))
+            register.postings.append(Posting(memo="a"))
+            register.postings.append(Posting(memo="b"))
             repo.add(register)
 
         assert _total(test_domain, Register) == 1

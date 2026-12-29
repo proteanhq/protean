@@ -3,13 +3,13 @@
 import pytest
 
 from protean import Aggregate
-from protean.fields import List, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
 class ArrayHolder(Aggregate):
-    name: String(max_length=100, required=True)
-    items: List(content_type=String)
+    name: str = field(max_length=100)
+    items: list[str] = field(default_factory=list)
 
 
 @pytest.fixture(autouse=True)

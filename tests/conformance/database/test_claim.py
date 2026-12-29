@@ -8,17 +8,17 @@ These rules come from the claim contract (ADR-0013) and the conformance tiers
 (ADR-0023).
 """
 
+import dataclasses
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
 
 import pytest
 
 from protean import Aggregate, DatabaseModel, Entity, Projection, invariant
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.infra import dao as dao_module
 from protean.port.dao import HoldBack
 from protean.port.database import DatabaseCapabilities
@@ -26,24 +26,24 @@ from protean.utils.query import Q
 
 
 class ClaimJob(Aggregate):
-    status: String(max_length=20, default="ready")
-    priority: Integer(default=0)
-    seq: Integer()
-    locked_by: String(max_length=50)
+    status: str = field(max_length=20, default="ready")
+    priority: int = 0
+    seq: int | None = None
+    locked_by: str | None = field(max_length=50, default=None)
 
 
 class KeyedJob(Aggregate):
-    status: String(max_length=20, default="ready")
-    key: String(max_length=20)
-    priority: Integer(default=0)
-    seq: Integer(required=True)
+    status: str = field(max_length=20, default="ready")
+    key: str | None = field(max_length=20, default=None)
+    priority: int = 0
+    seq: int
 
 
 class KeyedBatch(Aggregate):
-    status: String(max_length=20, default="ready")
-    key: String(max_length=20)
-    seq: Integer(required=True)
-    parts = HasMany("BatchPart")
+    status: str = field(max_length=20, default="ready")
+    key: str | None = field(max_length=20, default=None)
+    seq: int
+    parts: list["BatchPart"] = field(default_factory=list)
 
     @invariant.post
     def a_claimed_batch_has_two_parts(self):
@@ -52,12 +52,12 @@ class KeyedBatch(Aggregate):
 
 
 class BatchPart(Entity, part_of=KeyedBatch):
-    name: String(max_length=20)
+    name: str | None = field(max_length=20, default=None)
 
 
 class ClaimJobView(Projection):
-    job_id: Identifier(identifier=True)
-    status: String(max_length=20, default="ready")
+    job_id: str = auto(identifier=True)
+    status: str = field(max_length=20, default="ready")
 
 
 # Its own table name: a local database can still hold a uuid-keyed
@@ -799,7 +799,7 @@ class TestClaimInsideAUnitOfWork:
         uow = UnitOfWork()
         uow.start()
         batch = batches.get("b1")
-        batch.add_parts(BatchPart(name="two"))
+        batch.parts.append(BatchPart(name="two"))
 
         (claimed,) = self._claim(batches, hold_back)
 
@@ -814,7 +814,7 @@ class TestClaimInsideAUnitOfWork:
         batches = self._batches(test_domain, "one")
         with UnitOfWork():
             batch = batches.get("b1")
-            batch.add_parts(BatchPart(name="two"))
+            batch.parts.append(BatchPart(name="two"))
             self._claim(batches, hold_back)
             batches.add(batch)
 
@@ -835,7 +835,7 @@ class TestClaimInsideAUnitOfWork:
 
         with UnitOfWork():
             batch = batches.get("b1")
-            batch.remove_parts(batch.parts[0])
+            batch.parts.remove(batch.parts[0])
 
             with pytest.raises(ValidationError) as err:
                 self._claim(batches, hold_back)
@@ -934,15 +934,15 @@ def test_a_class_with_no_version_is_claimed_as_before(test_domain):
     assert repo.get("j1").status == "claimed"
 
 
-@dataclass
+@dataclasses.dataclass
 class _KeyOrderRun:
     """The state the workers of one key-order contention run share."""
 
     start: threading.Barrier
-    done: set[str] = field(default_factory=set)
-    out_of_order: list[str] = field(default_factory=list)
-    lock: threading.Lock = field(default_factory=threading.Lock)
-    errors: list[Exception] = field(default_factory=list)
+    done: set[str] = dataclasses.field(default_factory=set)
+    out_of_order: list[str] = dataclasses.field(default_factory=list)
+    lock: threading.Lock = dataclasses.field(default_factory=threading.Lock)
+    errors: list[Exception] = dataclasses.field(default_factory=list)
 
 
 def _claim_in_key_order(test_domain, run: _KeyOrderRun) -> None:

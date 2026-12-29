@@ -1,18 +1,18 @@
 import pytest
 
 from protean import Aggregate
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
 class Book(Aggregate):
-    isbn: String(identifier=True)
-    title: String(max_length=50)
+    isbn: str = field(identifier=True, max_length=255)
+    title: str | None = field(max_length=50, default=None)
 
 
 class Invoice(Aggregate):
-    number: Integer(identifier=True)
-    customer: String(max_length=50)
+    number: int = field(identifier=True)
+    customer: str | None = field(max_length=50, default=None)
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD)

@@ -5,27 +5,26 @@ import pytest
 from protean import Aggregate, F, ValueObject
 from protean.core.queryset import QuerySet
 from protean.exceptions import TooManyObjectsError
-from protean.fields import DateTime, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import String, field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
 
 class Person(Aggregate):
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50, required=True)
-    age: Integer(default=21)
-    created_at: DateTime(default=datetime.now())
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    age: int = 21
+    created_at: datetime = field(default_factory=datetime.now)
 
 
 class Address(ValueObject):
-    street: String(max_length=50)
-    city: String(max_length=50)
+    street: str | None = field(max_length=50, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Shipment(Aggregate):
     code: String(max_length=50, referenced_as="shipment_code")
-    to: ValueObjectField(Address)
+    to: Address | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -462,10 +461,10 @@ class TestDAOLookupRegistration:
 
 
 class Contact(Aggregate):
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50, required=True)
-    age: Integer(default=21)
-    nickname: String(max_length=50)
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    age: int = 21
+    nickname: str | None = field(max_length=50, default=None)
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
@@ -517,8 +516,8 @@ class TestIsNullAndRangeLookups:
 
 
 class RetryTask(Aggregate):
-    retry_count: Integer(default=0)
-    max_retries: Integer(default=3)
+    retry_count: int = 0
+    max_retries: int = 3
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)

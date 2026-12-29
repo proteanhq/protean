@@ -6,7 +6,6 @@ from decimal import Decimal
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
@@ -22,7 +21,7 @@ class Slot(Aggregate):
     length: timedelta | None = None
     tags: set[str] = field(default_factory=set)
     counts: set[int] = field(default_factory=set)
-    window = ValueObjectField(Window)
+    window: Window | None = None
 
 
 class Opening(Aggregate):
@@ -57,7 +56,7 @@ class Basket(Aggregate):
     readings: list[datetime | None] = field(default_factory=list)
     days: set[date] = field(default_factory=set)
     rates: list[Decimal] = field(default_factory=list)
-    labels = ValueObjectField(Labels)
+    labels: Labels | None = None
 
 
 def make_slot(**kwargs):

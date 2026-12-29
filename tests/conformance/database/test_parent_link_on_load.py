@@ -1,22 +1,24 @@
 """A child invariant that reads its parent runs on load with a ``uuid`` identity."""
 
+from uuid import UUID
+
 import pytest
 
 from protean import Aggregate, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Auto, HasMany, HasOne, Integer, String
+from protean.fields import auto, field
 from protean.port.database import DatabaseCapabilities
 
 
 class Blog(Aggregate):
-    blog_id = Auto(identifier=True, identity_type="uuid")
-    limit = Integer(default=10)
-    notes = HasMany("Note")
-    banner = HasOne("Banner")
+    blog_id: UUID = auto(identifier=True)
+    limit: int = 10
+    notes: list["Note"] = field(via="blog_blog_id", default_factory=list)
+    banner: "Banner | None" = field(via="blog_blog_id", default=None)
 
 
 class Note(Entity, part_of=Blog):
-    text = String(max_length=50, required=True)
+    text: str = field(max_length=50)
 
     @invariant.post
     def text_fits_the_blog_limit(self):
@@ -25,7 +27,7 @@ class Note(Entity, part_of=Blog):
 
 
 class Banner(Entity, part_of=Blog):
-    text = String(max_length=50, required=True)
+    text: str = field(max_length=50)
 
     @invariant.post
     def text_fits_the_blog_limit(self):
@@ -35,6 +37,7 @@ class Banner(Entity, part_of=Blog):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
+    test_domain.config["identity_type"] = "uuid"
     test_domain.register(Blog)
     test_domain.register(Note)
     test_domain.register(Banner)

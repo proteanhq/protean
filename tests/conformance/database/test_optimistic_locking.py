@@ -5,15 +5,14 @@ import pytest
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError, ObjectNotFoundError
-from protean.fields import HasMany, HasOne, Identifier, Integer, Reference, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_uow
 
 
 class Counter(Aggregate):
-    name: String(max_length=100, required=True)
-    value: Integer(default=0)
+    name: str = field(max_length=100)
+    value: int = 0
 
     def bump(self):
         self.value += 1
@@ -21,55 +20,47 @@ class Counter(Aggregate):
 
 
 class CounterBumped(Event, part_of=Counter):
-    counter_id: Identifier(required=True)
-    value: Integer(required=True)
+    counter_id: str
+    value: int
 
 
 class Money(ValueObject):
-    currency: String(max_length=3)
-    amount: Integer()
+    currency: str | None = field(max_length=3, default=None)
+    amount: int | None = None
 
 
 class Order(Aggregate):
-    label: String(max_length=50, required=False)
-    lines = HasMany("OrderLine")
+    label: str | None = field(max_length=50, default=None)
+    lines: list["OrderLine"] = field(default_factory=list)
 
 
 class OrderLine(Entity, part_of=Order):
-    sku: String(max_length=20, required=True)
-    quantity: Integer(default=1)
-    price = ValueObjectField(Money)
-
-    order = Reference(Order)
+    sku: str = field(max_length=20)
+    quantity: int = 1
+    price: Money | None = None
 
 
 class Account(Aggregate):
-    label: String(max_length=50, required=False)
-    profile = HasOne("Profile")
+    label: str | None = field(max_length=50, default=None)
+    profile: "Profile | None" = None
 
 
 class Profile(Entity, part_of=Account):
-    handle: String(max_length=50, required=True)
-
-    account = Reference(Account)
+    handle: str = field(max_length=50)
 
 
 class Warehouse(Aggregate):
-    label: String(max_length=50, required=False)
-    zones = HasMany("Zone")
+    label: str | None = field(max_length=50, default=None)
+    zones: list["Zone"] = field(default_factory=list)
 
 
 class Zone(Entity, part_of=Warehouse):
-    name: String(max_length=50, required=True)
-    bins = HasMany("Bin")
-
-    warehouse = Reference(Warehouse)
+    name: str = field(max_length=50)
+    bins: list["Bin"] = field(default_factory=list)
 
 
 class Bin(Entity, part_of=Zone):
-    code: String(max_length=50, required=True)
-
-    zone = Reference(Zone)
+    code: str = field(max_length=50)
 
 
 @pytest.fixture(autouse=True)
@@ -279,7 +270,7 @@ class TestChildOnlyMutationVersioning:
         """Persist an order with one line at version 0 and return its id."""
         with UnitOfWork():
             order = Order(label="seed")
-            order.add_lines(
+            order.lines.append(
                 OrderLine(sku="A", quantity=1, price=Money(currency="USD", amount=5))
             )
             test_domain.repository_for(Order).add(order)
@@ -331,8 +322,8 @@ class TestChildOnlyMutationVersioning:
         with UnitOfWork():
             warehouse = Warehouse(label="seed")
             zone = Zone(name="A")
-            zone.add_bins(Bin(code="A-1"))
-            warehouse.add_zones(zone)
+            zone.bins.append(Bin(code="A-1"))
+            warehouse.zones.append(zone)
             test_domain.repository_for(Warehouse).add(warehouse)
         warehouse_id = warehouse.id
         assert test_domain.repository_for(Warehouse).get(warehouse_id)._version == 0
@@ -361,7 +352,7 @@ class TestChildOnlyMutationVersioning:
 
         with UnitOfWork():
             loaded = test_domain.repository_for(Order).get(order_id)
-            loaded.add_lines(OrderLine(sku="B", quantity=2))
+            loaded.lines.append(OrderLine(sku="B", quantity=2))
             test_domain.repository_for(Order).add(loaded)
 
         persisted = test_domain.repository_for(Order).get(order_id)
@@ -371,14 +362,14 @@ class TestChildOnlyMutationVersioning:
     def test_removing_a_child_alone_bumps_root_version(self, test_domain):
         with UnitOfWork():
             order = Order(label="seed")
-            order.add_lines(OrderLine(sku="A", quantity=1))
-            order.add_lines(OrderLine(sku="B", quantity=2))
+            order.lines.append(OrderLine(sku="A", quantity=1))
+            order.lines.append(OrderLine(sku="B", quantity=2))
             test_domain.repository_for(Order).add(order)
         order_id = order.id
 
         with UnitOfWork():
             loaded = test_domain.repository_for(Order).get(order_id)
-            loaded.remove_lines(loaded.lines[0])
+            loaded.lines.remove(loaded.lines[0])
             test_domain.repository_for(Order).add(loaded)
 
         persisted = test_domain.repository_for(Order).get(order_id)
@@ -389,17 +380,17 @@ class TestChildOnlyMutationVersioning:
         repo = test_domain.repository_for(Warehouse)
         warehouse = Warehouse(label="seed")
         zone = Zone(name="A")
-        zone.add_bins(Bin(code="A-1"))
-        warehouse.add_zones(zone)
+        zone.bins.append(Bin(code="A-1"))
+        warehouse.zones.append(zone)
         repo.add(warehouse)
 
         loaded = repo.get(warehouse.id)
-        loaded.zones[0].add_bins(Bin(code="A-2"))
+        loaded.zones[0].bins.append(Bin(code="A-2"))
         repo.add(loaded)
         assert repo.get(warehouse.id)._version == 1
 
         loaded = repo.get(warehouse.id)
-        loaded.zones[0].remove_bins(loaded.zones[0].bins[0])
+        loaded.zones[0].bins.remove(loaded.zones[0].bins[0])
         repo.add(loaded)
 
         persisted = repo.get(warehouse.id)
@@ -414,8 +405,8 @@ class TestChildOnlyMutationVersioning:
 
         loaded = repo.get(order_id)
         line = OrderLine(sku="B", quantity=2)
-        loaded.add_lines(line)
-        loaded.remove_lines(line)
+        loaded.lines.append(line)
+        loaded.lines.remove(line)
         repo.add(loaded)
 
         persisted = repo.get(order_id)
@@ -430,11 +421,11 @@ class TestChildOnlyMutationVersioning:
         copy1 = repo.get(order_id)
         copy2 = repo.get(order_id)
 
-        copy1.add_lines(OrderLine(sku="B"))
+        copy1.lines.append(OrderLine(sku="B"))
         with UnitOfWork():
             repo.add(copy1)
 
-        copy2.add_lines(OrderLine(sku="C"))
+        copy2.lines.append(OrderLine(sku="C"))
         with pytest.raises(ExpectedVersionError), UnitOfWork():
             repo.add(copy2)
 
@@ -451,11 +442,11 @@ class TestChildOnlyMutationVersioning:
         copy1 = repo.get(order.id)
         copy2 = repo.get(order.id)
 
-        copy1.remove_lines(copy1.get_one_from_lines(sku="A"))
+        copy1.lines.remove(next(line for line in copy1.lines if line.sku == "A"))
         with UnitOfWork():
             repo.add(copy1)
 
-        copy2.remove_lines(copy2.get_one_from_lines(sku="B"))
+        copy2.lines.remove(next(line for line in copy2.lines if line.sku == "B"))
         with pytest.raises(ExpectedVersionError), UnitOfWork():
             repo.add(copy2)
 

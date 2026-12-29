@@ -1,16 +1,18 @@
 """A free-form list keeps the type of each item through a save and a load."""
 
+from typing import Any
+
 import pytest
 
 from protean import Aggregate
-from protean.fields import List, String
+from protean.fields import field
 from protean.fields.tracked import _TrackedDict
 from protean.port.database import DatabaseCapabilities
 
 
 class Journal(Aggregate):
-    name: String(max_length=50)
-    history: List()
+    name: str | None = field(max_length=50, default=None)
+    history: list[Any] = field(default_factory=list)
 
 
 @pytest.fixture(autouse=True)

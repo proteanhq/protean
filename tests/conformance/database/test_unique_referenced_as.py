@@ -2,7 +2,7 @@ import pytest
 
 from protean import Aggregate
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, Integer, String
+from protean.fields import Identifier, Integer, String, field
 from protean.port.database import DatabaseCapabilities
 
 
@@ -13,7 +13,7 @@ class Member(Aggregate):
 
 class Badge(Aggregate):
     code: Identifier(identifier=True, referenced_as="badge_code")
-    label: String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)

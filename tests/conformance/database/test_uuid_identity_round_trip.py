@@ -4,27 +4,27 @@ import pytest
 
 from protean import Aggregate
 from protean.exceptions import ValidationError
-from protean.fields import Auto, String, field
+from protean.fields import auto, field
 from protean.port.database import DatabaseCapabilities
 
 
 class Account(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Book(Aggregate):
-    isbn = String(identifier=True, max_length=13)
-    title: String(max_length=50)
+    isbn: str = field(identifier=True, max_length=13)
+    title: str | None = field(max_length=50, default=None)
 
 
 class Ticket(Aggregate):
-    ref = Auto(identifier=True)
-    title: String(max_length=50)
+    ref: str = auto(identifier=True)
+    title: str | None = field(max_length=50, default=None)
 
 
 class Voucher(Aggregate):
     ref: UUID = field(identifier=True)
-    label: String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD)

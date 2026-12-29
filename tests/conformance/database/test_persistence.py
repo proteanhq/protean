@@ -8,15 +8,14 @@ from protean import Aggregate, Repository, ValueObject
 from protean.core.entity import invariant
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError, ValidationError
-from protean.fields import DateTime, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
 class Person(Aggregate):
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50, required=True)
-    age: Integer(default=21)
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    age: int = 21
 
 
 class PersonRepository(Repository, part_of=Person):
@@ -27,7 +26,7 @@ class PersonRepository(Repository, part_of=Person):
 class Email(ValueObject):
     REGEXP = r"\"?([-a-zA-Z0-9.`?{}]+@\w+\.\w+)\"?"
 
-    address: String(max_length=254, required=True)
+    address: str = field(max_length=254)
 
     @invariant.post
     def validate_email_address(self):
@@ -36,14 +35,14 @@ class Email(ValueObject):
 
 
 class User(Aggregate):
-    email = ValueObjectField(Email, required=True)
-    password: String(required=True, max_length=255)
+    email: Email
+    password: str = field(max_length=255)
 
 
 class Event(Aggregate):
-    name: String(max_length=255, required=True)
-    created_at: DateTime(default=datetime.now)
-    sequence_id: Integer()
+    name: str = field(max_length=255)
+    created_at: datetime = field(default_factory=datetime.now)
+    sequence_id: int | None = None
 
 
 @pytest.fixture(autouse=True)

@@ -12,7 +12,7 @@ from protean.core.aggregate import atomic_change
 from protean.core.index import Index
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Auto, Identifier, String
+from protean.fields import Auto, field
 from protean.port.dao import InsertIfAbsentPort
 from protean.port.database import DatabaseCapabilities
 from protean.utils import occ_trace
@@ -20,34 +20,34 @@ from tests.shared import provider_adapter
 
 
 class KeyedRow(Aggregate, indexes=[Index("key_a", "key_b", unique=True)]):
-    key_a: String(max_length=50)
-    key_b: String(max_length=50)
-    note: String(max_length=50)
+    key_a: str | None = field(max_length=50, default=None)
+    key_b: str | None = field(max_length=50, default=None)
+    note: str | None = field(max_length=50, default=None)
 
 
 class RawKeyedRow(Aggregate):
-    token: String(max_length=50)
+    token: str | None = field(max_length=50, default=None)
 
 
 class UniqueFieldKeyRow(Aggregate, indexes=[Index("email", unique=True)]):
-    email: String(max_length=50, unique=True)
+    email: str | None = field(max_length=50, unique=True, default=None)
 
 
 class UnnumberedRow(Aggregate):
     row_no = Auto(identifier=True, default=None)
-    code: String(max_length=50)
+    code: str | None = field(max_length=50, default=None)
 
 
 class Shipment(Aggregate):
-    carrier = String()
+    carrier: str | None = None
 
     def dispatch(self) -> None:
         self.raise_(ShipmentDispatched(shipment_id=str(self.id), carrier=self.carrier))
 
 
 class ShipmentDispatched(Event, part_of=Shipment, published=True):
-    shipment_id = Identifier(required=True)
-    carrier = String()
+    shipment_id: str
+    carrier: str | None = None
 
 
 def _raw_unique_token_indexes():

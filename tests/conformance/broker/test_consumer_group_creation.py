@@ -1,7 +1,6 @@
 import pytest
 
 from protean import Aggregate, Event, Subscriber
-from protean.fields import Identifier, String
 from protean.port.broker import BrokerCapabilities
 from protean.server import Engine
 from protean.utils import fqn
@@ -9,25 +8,25 @@ from protean.utils.mixins import handle
 
 
 class UserRegistered(Event, part_of="User"):
-    id: Identifier()
-    email: String()
-    name: String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class OrderPlaced(Event, part_of="Order"):
-    id: Identifier()
-    user_id: Identifier()
-    amount: String()
+    id: str | None = None
+    user_id: str | None = None
+    amount: str | None = None
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class Order(Aggregate):
-    user_id: Identifier()
-    amount: String()
+    user_id: str | None = None
+    amount: str | None = None
 
 
 class UserSubscriber(Subscriber, stream="user"):

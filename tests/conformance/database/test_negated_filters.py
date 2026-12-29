@@ -1,14 +1,14 @@
 import pytest
 
 from protean import Aggregate
-from protean.fields import String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
 
 class Pet(Aggregate):
-    kind: String(max_length=20)
-    name: String(max_length=20)
+    kind: str | None = field(max_length=20, default=None)
+    name: str | None = field(max_length=20, default=None)
 
 
 @pytest.fixture(autouse=True)

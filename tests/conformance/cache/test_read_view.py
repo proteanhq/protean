@@ -2,18 +2,18 @@ import pytest
 
 from protean import Projection
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.port.cache import CacheCapabilities
 
 
 class OrderSummary(Projection, cache="default"):
-    order_id: Identifier(identifier=True)
-    status: String(required=True)
+    order_id: str = auto(identifier=True)
+    status: str
 
 
 class CustomerSummary(Projection, cache="default"):
-    customer_id: Identifier(identifier=True)
-    name: String(required=True)
+    customer_id: str = auto(identifier=True)
+    name: str
 
 
 @pytest.fixture

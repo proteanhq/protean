@@ -3,16 +3,18 @@
 Memory and SQLite store JSON as serialized text.
 """
 
+from typing import Any
+
 import pytest
 
 from protean import Aggregate
-from protean.fields import Dict, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
 class JsonDocument(Aggregate):
-    name: String(max_length=100, required=True)
-    data: Dict()
+    name: str = field(max_length=100)
+    data: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 @pytest.fixture(autouse=True)

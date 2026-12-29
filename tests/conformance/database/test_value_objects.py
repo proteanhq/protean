@@ -1,34 +1,33 @@
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
 class Email(ValueObject, part_of="Customer"):
-    address: String(max_length=254, required=True)
+    address: str = field(max_length=254)
 
 
 class Address(ValueObject, part_of="Customer"):
-    street: String(max_length=100)
-    city: String(max_length=50)
-    zip_code: String(max_length=10)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=50, default=None)
+    zip_code: str | None = field(max_length=10, default=None)
 
 
 class Customer(Aggregate):
-    name: String(max_length=100, required=True)
-    email = ValueObjectField(Email, required=True)
-    billing_address = ValueObjectField(Address)
+    name: str = field(max_length=100)
+    email: Email
+    billing_address: Address | None = None
 
 
 class Phone(ValueObject, part_of="Subscriber"):
-    number: String(max_length=20, required=True)
+    number: str = field(max_length=20)
 
 
 class Subscriber(Aggregate):
-    name: String(max_length=100, required=True)
-    phone = ValueObjectField(Phone)
+    name: str = field(max_length=100)
+    phone: Phone | None = None
 
 
 @pytest.fixture(autouse=True)

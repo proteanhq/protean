@@ -3,7 +3,7 @@ import pytest
 from protean import Aggregate, Domain
 from protean.adapters.database.memory import MemoryDatabase, MemorySession
 from protean.exceptions import ConfigurationError
-from protean.fields import String
+from protean.fields import field
 from protean.infra.database import Database, Databases
 from protean.infra.registry import databases as database_registry
 from protean.port.database import DatabaseCapabilities, DatabaseHealth
@@ -11,12 +11,12 @@ from tests.shared import provider_adapter
 
 
 class User(Aggregate):
-    name: String(required=True)
-    email: String(required=True)
+    name: str
+    email: str
 
 
 class MismatchedAgg(Aggregate, database="analytics"):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture

@@ -4,14 +4,14 @@ import pytest
 
 from protean import Aggregate
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
 
 class Parcel(Aggregate):
-    batch: Identifier()
-    label: String(max_length=36)
+    batch: str | None = None
+    label: str | None = field(max_length=36, default=None)
 
 
 @pytest.fixture(autouse=True)
@@ -33,8 +33,8 @@ class TestUUIDLookupOnStringIdentifier:
     def saved(self, db, test_domain):
         repo = test_domain.repository_for(Parcel)
         batch = uuid4()
-        match = Parcel(batch=batch, label="match")
-        other = Parcel(batch=uuid4(), label="other")
+        match = Parcel(batch=str(batch), label="match")
+        other = Parcel(batch=str(uuid4()), label="other")
         repo.add(match)
         repo.add(other)
         return repo, batch, match, other
@@ -69,7 +69,7 @@ class TestUUIDLookupOnStringIdentifier:
     def test_an_identifier_created_from_a_uuid_is_stored_as_its_string(self, saved):
         repo, *_ = saved
         identifier = uuid4()
-        repo._dao.create(id=identifier, batch=uuid4(), label="created")
+        repo._dao.create(id=identifier, batch=str(uuid4()), label="created")
 
         parcel = repo.get(identifier)
 
@@ -119,7 +119,7 @@ class TestUUIDLookupOnStringIdentifier:
 
     def test_a_uuid_on_a_string_field_finds_the_row(self, saved):
         repo, _, match, _ = saved
-        repo.add(Parcel(batch=uuid4(), label=str(UUID(int=7))))
+        repo.add(Parcel(batch=str(uuid4()), label=str(UUID(int=7))))
 
         results = repo.query.filter(label=UUID(int=7)).all()
 
@@ -144,8 +144,8 @@ class TestUUIDLookupOnUUIDIdentity:
     @pytest.fixture
     def saved(self, db, test_domain):
         repo = test_domain.repository_for(Parcel)
-        match = Parcel(batch=uuid4(), label="match")
-        other = Parcel(batch=uuid4(), label="other")
+        match = Parcel(batch=str(uuid4()), label="match")
+        other = Parcel(batch=str(uuid4()), label="other")
         repo.add(match)
         repo.add(other)
         return repo, match, other

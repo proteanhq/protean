@@ -1,39 +1,39 @@
 import pytest
 
 from protean import Aggregate, Entity, Projection
-from protean.fields import HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.port.database import DatabaseCapabilities
 from tests.shared import provider_adapter
 
 
 class SchemaUser(Aggregate):
-    name: String(max_length=100, required=True)
-    email: String(max_length=255, required=True)
+    name: str = field(max_length=100)
+    email: str = field(max_length=255)
 
 
 class SchemaOrder(Aggregate):
-    customer_name: String(max_length=100, required=True)
-    total: Integer(default=0)
-    line_items = HasMany("SchemaLineItem")
+    customer_name: str = field(max_length=100)
+    total: int = 0
+    line_items: list["SchemaLineItem"] = field(default_factory=list)
 
 
 class SchemaLineItem(Entity, part_of=SchemaOrder):
-    sku: String(max_length=50, required=True)
-    quantity: Integer(default=1)
+    sku: str = field(max_length=50)
+    quantity: int = 1
 
 
 class SchemaEventSourcedOrder(Aggregate, event_sourced=True):
-    name: String(max_length=100, required=True)
-    items = HasMany("SchemaEventSourcedItem")
+    name: str = field(max_length=100)
+    items: list["SchemaEventSourcedItem"] = field(default_factory=list)
 
 
 class SchemaEventSourcedItem(Entity, part_of=SchemaEventSourcedOrder):
-    sku: String(max_length=50, required=True)
+    sku: str = field(max_length=50)
 
 
 class SchemaCachedLeaderboard(Projection, cache="default"):
-    entry_id: Identifier(identifier=True)
-    score: Integer()
+    entry_id: str = auto(identifier=True)
+    score: int | None = None
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.SCHEMA_MANAGEMENT)

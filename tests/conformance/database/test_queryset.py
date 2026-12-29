@@ -1,50 +1,50 @@
 import pytest
 
 from protean import Aggregate, Entity, Record
-from protean.fields import Float, HasMany, Integer, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: String(max_length=50)
-    quantity: Integer()
-    price: Float()
+    product_id: str | None = field(max_length=50, default=None)
+    quantity: int | None = None
+    price: float | None = None
 
 
 class Order(Aggregate):
-    items = HasMany(OrderItem)
+    items: list[OrderItem] = field(default_factory=list)
 
 
 class OrderItemWithoutLimit(Entity, part_of="OrderWithUnlimitedItems", limit=None):
-    product_id: String(max_length=50)
-    quantity: Integer()
-    price: Float()
+    product_id: str | None = field(max_length=50, default=None)
+    quantity: int | None = None
+    price: float | None = None
 
 
 class OrderWithUnlimitedItems(Aggregate):
-    items = HasMany(OrderItemWithoutLimit)
+    items: list[OrderItemWithoutLimit] = field(default_factory=list)
 
 
 class OrderItemLimitedToTen(Entity, part_of="OrderWithTenItemLimit", limit=10):
-    product_id: String(max_length=50)
-    quantity: Integer()
-    price: Float()
+    product_id: str | None = field(max_length=50, default=None)
+    quantity: int | None = None
+    price: float | None = None
 
 
 class OrderWithTenItemLimit(Aggregate):
-    items = HasMany(OrderItemLimitedToTen)
+    items: list[OrderItemLimitedToTen] = field(default_factory=list)
 
 
 class OrderItemWithNegativeLimit(
     Entity, part_of="OrderWithNegativeItemLimit", limit=-1
 ):
-    product_id: String(max_length=50)
-    quantity: Integer()
-    price: Float()
+    product_id: str | None = field(max_length=50, default=None)
+    quantity: int | None = None
+    price: float | None = None
 
 
 class OrderWithNegativeItemLimit(Aggregate):
-    items = HasMany(OrderItemWithNegativeLimit)
+    items: list[OrderItemWithNegativeLimit] = field(default_factory=list)
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
@@ -131,10 +131,10 @@ class TestQuerySetLimit:
 
 
 class Member(Aggregate):
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50, required=True)
-    age: Integer(default=21)
-    nickname: String(max_length=50)
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    age: int = 21
+    nickname: str | None = field(max_length=50, default=None)
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
@@ -182,10 +182,10 @@ class TestQuerySetCount:
 
 
 class Article(Aggregate):
-    title: String(max_length=50, required=True)
-    status: String(max_length=20, default="draft")
-    body: String(max_length=5000)
-    views: Integer(default=0)
+    title: str = field(max_length=50)
+    status: str = field(max_length=20, default="draft")
+    body: str | None = field(max_length=5000, default=None)
+    views: int = 0
 
 
 @pytest.mark.requires(
