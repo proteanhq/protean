@@ -6,7 +6,7 @@ the Unit of Work stays in progress, so the caller can finish it under its own
 domain's context.
 """
 
-from dataclasses import dataclass, field
+import dataclasses
 from typing import Any
 
 import pytest
@@ -15,17 +15,17 @@ from protean import Aggregate, Domain, Event, EventHandler
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils.globals import _uow_context_stack
 from protean.utils.mixins import handle
 
 
-@dataclass
+@dataclasses.dataclass
 class Built:
     domain: Domain
     user_cls: type
     renamed_cls: type
-    handled: list[str] = field(default_factory=list)
+    handled: list[str] = dataclasses.field(default_factory=list)
 
 
 def _build(
@@ -43,11 +43,11 @@ def _build(
     handled: list[str] = []
 
     class Renamed(Event, domain=domain, part_of="User"):
-        user_id: Identifier()
-        name: String(max_length=50)
+        user_id: str | None = None
+        name: str | None = field(max_length=50, default=None)
 
     class User(Aggregate, domain=domain, event_sourced=event_sourced):
-        name: String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
         def rename(self, new_name: str) -> None:
             if not event_sourced:

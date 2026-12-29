@@ -9,14 +9,14 @@ the SQLAlchemy single-statement path.
 import pytest
 
 from protean import Aggregate
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.infra.dao import portable_delete_top
 from protean.utils.query import Q
 
 
 class Widget(Aggregate):
-    status = String(max_length=20, default="active")
-    rank = Integer(default=0)
+    status: str = field(max_length=20, default="active")
+    rank: int = 0
 
 
 @pytest.fixture(autouse=True)

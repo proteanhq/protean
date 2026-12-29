@@ -4,28 +4,27 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
-from protean.fields import String
-from protean.fields.basic import Identifier
+from protean.fields import field
 from protean.utils.eventing import Message
 
 
 class Registered(Event, part_of="User"):
-    id = Identifier()
-    email = String()
+    id: str | None = None
+    email: str | None = None
 
 
 class Activated(Event, part_of="User"):
-    id = Identifier(required=True)
+    id: str
 
 
 class Renamed(Event, part_of="User"):
-    id = Identifier(required=True)
-    name = String(required=True, max_length=50)
+    id: str
+    name: str = field(max_length=50)
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
-    name = String(max_length=50)
+    email: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
     @apply
     def on_registered(self, event: Registered):

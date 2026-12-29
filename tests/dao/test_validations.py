@@ -1,22 +1,30 @@
 import pytest
 
-from protean import Aggregate
+from protean import Aggregate, DatabaseModel
 from protean._deprecation import RemovedInProtean020Warning
 from protean.exceptions import ValidationError
-from protean.fields import Auto, Integer, String
+from protean.fields import field
 
 from .elements import Person, PersonRepository, User
 
 
 class Member(Aggregate):
-    name = String(required=True, unique=True, referenced_as="fullname")
-    age = Integer()
+    name: str = field(max_length=50, unique=True)
+    age: int | None = None
+
+
+class MemberModel(DatabaseModel, part_of=Member, database_type="memory"):
+    name = "fullname"
 
 
 class Tag(Aggregate):
-    id = Auto(identifier=True, referenced_as="tag_ref")
-    label = String(unique=True, referenced_as="tag_label")
-    rank = Integer()
+    label: str | None = field(max_length=50, unique=True, default=None)
+    rank: int | None = None
+
+
+class TagModel(DatabaseModel, part_of=Tag, database_type="memory"):
+    id = "tag_ref"
+    label = "tag_label"
 
 
 class TestValidations:
@@ -25,8 +33,8 @@ class TestValidations:
         test_domain.register(Person)
         test_domain.register(PersonRepository)
         test_domain.register(User)
-        test_domain.register(Member)
-        test_domain.register(Tag)
+        for element in (Member, MemberModel, Tag, TagModel):
+            test_domain.register(element)
 
     def test_unique(self, test_domain):
         test_domain.repository_for(User)._dao.create(
@@ -41,7 +49,7 @@ class TestValidations:
             "email": ["User with email 'john.doe@gmail.com' is already present."]
         }
 
-    def test_unique_field_with_referenced_as_rejects_a_duplicate(self, test_domain):
+    def test_unique_field_with_a_stored_name_rejects_a_duplicate(self, test_domain):
         repo = test_domain.repository_for(Member)
         repo.add(Member(name="Ann"))
 
@@ -53,7 +61,7 @@ class TestValidations:
         }
         assert len(repo.query.all().items) == 1
 
-    def test_unique_field_with_referenced_as_allows_saving_the_same_aggregate(
+    def test_unique_field_with_a_stored_name_allows_saving_the_same_aggregate(
         self, test_domain
     ):
         repo = test_domain.repository_for(Member)
@@ -67,7 +75,7 @@ class TestValidations:
         assert repo.get(member.id).age == 31
         assert len(repo.query.all().items) == 1
 
-    def test_dao_update_of_a_unique_field_with_referenced_as_skips_its_own_row(
+    def test_dao_update_of_a_unique_field_with_a_stored_name_skips_its_own_row(
         self, test_domain
     ):
         dao = test_domain.repository_for(Member)._dao
@@ -78,7 +86,7 @@ class TestValidations:
 
         assert dao.get(member.id).age == 31
 
-    def test_dao_update_to_a_taken_value_of_a_unique_field_with_referenced_as(
+    def test_dao_update_to_a_taken_value_of_a_unique_field_with_a_stored_name(
         self, test_domain
     ):
         dao = test_domain.repository_for(Member)._dao
@@ -94,7 +102,7 @@ class TestValidations:
         }
         assert dao.get(bob.id).name == "Bob"
 
-    def test_dao_update_skips_its_own_row_when_the_identifier_has_referenced_as(
+    def test_dao_update_skips_its_own_row_when_the_identifier_has_a_stored_name(
         self, test_domain
     ):
         dao = test_domain.repository_for(Tag)._dao
@@ -105,7 +113,7 @@ class TestValidations:
 
         assert dao.get(tag.id).rank == 2
 
-    def test_unique_field_with_referenced_as_allows_many_empty_values(
+    def test_unique_field_with_a_stored_name_allows_many_empty_values(
         self, test_domain
     ):
         repo = test_domain.repository_for(Tag)

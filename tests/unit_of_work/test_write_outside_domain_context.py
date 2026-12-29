@@ -3,7 +3,7 @@
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields import Identifier
+from protean.fields import auto
 
 NO_CONTEXT = "No active domain context"
 
@@ -12,7 +12,7 @@ def _build_domain() -> tuple[Domain, type]:
     domain = Domain(name="WriteOutsideContext")
 
     class Order(Aggregate, domain=domain):
-        order_id: Identifier(identifier=True)
+        order_id: str = auto(identifier=True)
 
     return domain, Order
 

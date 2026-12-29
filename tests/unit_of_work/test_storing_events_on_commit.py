@@ -5,30 +5,28 @@ import pytest
 from protean import Aggregate, Command, CommandHandler, Event
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import String
-from protean.fields.basic import Identifier
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
 class Register(Command, part_of="User"):
-    id = Identifier()
-    email = String()
-    name = String()
-    password_hash = String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class Registered(Event, part_of="User"):
-    id = Identifier()
-    email = String()
-    name = String()
-    password_hash = String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
-    name = String()
-    password_hash = String()
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
     @classmethod
     def register(cls, command: Register) -> "User":

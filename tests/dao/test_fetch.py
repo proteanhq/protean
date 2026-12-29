@@ -7,7 +7,7 @@ from protean import Aggregate, Entity
 from protean.core.queryset import Record
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import NotSupportedError, TooManyObjectsError
-from protean.fields import HasMany, Integer, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_uow
 from protean.utils.query import Q
@@ -16,13 +16,13 @@ from .elements import Person
 
 
 class Shelf(Aggregate):
-    name: String(max_length=50, required=True)
-    books = HasMany("Book")
+    name: str = field(max_length=50)
+    books: list["Book"] = field(default_factory=list)
 
 
 class Book(Entity, part_of=Shelf):
-    title: String(max_length=50, required=True)
-    pages: Integer(default=0)
+    title: str = field(max_length=50)
+    pages: int = 0
 
 
 def _tracked(person):

@@ -8,7 +8,6 @@ from protean.adapters.database.memory import MemoryDatabase, MemoryModel
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, NotSupportedError
-from protean.fields import String
 from protean.infra.database import Database
 from protean.infra.registry import databases as database_registry
 from protean.integrations.pytest.query_assertions import (
@@ -24,7 +23,7 @@ from protean.port.database import (
 
 
 class Note(Aggregate):
-    text: String()
+    text: str | None = None
 
 
 class PlainAdapter(DatabasePort):

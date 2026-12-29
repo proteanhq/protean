@@ -8,22 +8,22 @@ import pytest
 from protean import Aggregate, Entity, Projection
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.infra.database import owns
 
 
 class Account(Aggregate):
     """An account with no child entities."""
 
-    balance: Integer()
+    balance: int | None = None
 
 
 class AccountInGhostDatabase(Aggregate, database="ghost"):
-    balance: Integer()
+    balance: int | None = None
 
 
 class AccountInSecondaryDatabase(Aggregate, database="secondary"):
-    balance: Integer()
+    balance: int | None = None
 
 
 # ``"".join`` yields a fresh, non-interned object.
@@ -31,49 +31,49 @@ _SECONDARY_DB_NAME = "".join(["secondary", "-", "db"])  # noqa: FLY002  # a lite
 
 
 class AccountInSecondaryDb(Aggregate, database=_SECONDARY_DB_NAME):
-    balance: Integer()
+    balance: int | None = None
 
 
 class Order(Aggregate):
-    name: String(required=True)
-    items = HasMany("LineItem")
+    name: str
+    items: list["LineItem"] = field(default_factory=list)
 
 
 class LineItem(Entity, part_of=Order):
-    sku: String(required=True)
-    sub_items = HasMany("SubLineItem")
+    sku: str
+    sub_items: list["SubLineItem"] = field(default_factory=list)
 
 
 class SubLineItem(Entity, part_of=LineItem):
     """A part of a line item, two levels below the order."""
 
-    detail: String()
+    detail: str | None = None
 
 
 class OrderEventSourced(Aggregate, event_sourced=True):
-    name: String(required=True)
-    items = HasMany("LineItemOfEventSourcedOrder")
+    name: str
+    items: list["LineItemOfEventSourcedOrder"] = field(default_factory=list)
 
 
 class LineItemOfEventSourcedOrder(Entity, part_of=OrderEventSourced):
-    sku: String(required=True)
-    sub_items = HasMany("SubLineItemOfEventSourcedOrder")
+    sku: str
+    sub_items: list["SubLineItemOfEventSourcedOrder"] = field(default_factory=list)
 
 
 class SubLineItemOfEventSourcedOrder(Entity, part_of=LineItemOfEventSourcedOrder):
     """A part of a line item, two levels below the order."""
 
-    detail: String()
+    detail: str | None = None
 
 
 class Leaderboard(Projection):
-    entry_id: Identifier(identifier=True)
-    score: Integer()
+    entry_id: str = auto(identifier=True)
+    score: int | None = None
 
 
 class LeaderboardInCache(Projection, cache="default"):
-    entry_id: Identifier(identifier=True)
-    score: Integer()
+    entry_id: str = auto(identifier=True)
+    score: int | None = None
 
 
 def _register_order_cluster(domain, *, event_sourced: bool) -> None:

@@ -5,12 +5,12 @@ The database-backed and cache-backed projections cover both truncation paths.
 
 from protean import Aggregate, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
     @classmethod
     def register(cls, email: str, name: str):
@@ -20,21 +20,21 @@ class User(Aggregate):
 
 
 class Registered(Event, part_of=User):
-    user_id: Identifier()
-    email: String()
-    name: String()
+    user_id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class ProfileUpdated(Event, part_of=User):
     """A user changed their profile name. No projector handles this event, so a rebuild skips it."""
 
-    user_id: Identifier()
-    new_name: String()
+    user_id: str | None = None
+    new_name: str | None = None
 
 
 class Transaction(Aggregate):
-    user_id: Identifier()
-    amount: Float()
+    user_id: str | None = None
+    amount: float | None = None
 
     @classmethod
     def transact(cls, user_id: str, amount: float):
@@ -44,14 +44,14 @@ class Transaction(Aggregate):
 
 
 class Transacted(Event, part_of=Transaction):
-    user_id: Identifier()
-    amount: Float()
+    user_id: str | None = None
+    amount: float | None = None
 
 
 class Balances(Projection):
-    user_id: Identifier(identifier=True)
-    name: String()
-    balance: Float(default=0.0)
+    user_id: str = auto(identifier=True)
+    name: str | None = None
+    balance: float = 0.0
 
 
 class TransactionProjector(
@@ -73,9 +73,9 @@ class TransactionProjector(
 
 
 class UserDirectory(Projection):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class UserDirectoryProjector(Projector, projector_for=UserDirectory, aggregates=[User]):
@@ -88,8 +88,8 @@ class UserDirectoryProjector(Projector, projector_for=UserDirectory, aggregates=
 class CachedSummary(Projection, cache="default"):
     """A user summary held in a cache. A rebuild removes its entries from the cache."""
 
-    user_id: Identifier(identifier=True)
-    name: String()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class CachedSummaryProjector(Projector):

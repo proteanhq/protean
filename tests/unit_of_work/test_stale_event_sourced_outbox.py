@@ -25,24 +25,24 @@ from protean.exceptions import (
     ExpectedVersionError,
     ValidationError,
 )
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 from protean.infra import dao_write
 from protean.utils.globals import current_uow
 from tests.shared import MESSAGE_DB_URI, POSTGRES_URI, provider_adapter
 
 
 class Opened(Event, part_of="Account"):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class Deposited(Event, part_of="Account", published=True):
-    account_id = Identifier(required=True)
-    amount = Integer(required=True)
+    account_id: str
+    amount: int
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id = Identifier(identifier=True)
-    balance = Integer(default=0)
+    account_id: str = auto(identifier=True)
+    balance: int = 0
 
     @classmethod
     def open(cls, account_id):
@@ -64,14 +64,14 @@ class Account(Aggregate, event_sourced=True):
 
 
 class Renamed(Event, part_of="Wallet"):
-    wallet_id = Identifier(required=True)
-    name = String(required=True)
+    wallet_id: str
+    name: str
 
 
 class Wallet(Aggregate):
     """A state-based aggregate, so the relational version guard catches its stale write before the event store."""
 
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def rename(self, name):
         self.name = name

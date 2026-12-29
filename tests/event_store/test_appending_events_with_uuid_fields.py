@@ -10,7 +10,7 @@ import uuid
 import pytest
 
 from protean import Aggregate, Event
-from protean.fields import Identifier
+from protean.fields import auto, field
 
 
 class Color(enum.Enum):
@@ -19,11 +19,11 @@ class Color(enum.Enum):
 
 
 class Swatch(Aggregate):
-    swatch_id = Identifier(identifier=True)
+    swatch_id: str = auto(identifier=True)
 
 
 class SwatchPainted(Event, part_of=Swatch):
-    swatch_id = Identifier(identifier=True)
+    swatch_id: str = field(identifier=True)
     ref: uuid.UUID
     color: Color
 

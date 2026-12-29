@@ -21,7 +21,7 @@ import pytest
 from protean import Aggregate, Event, UnitOfWork
 from protean.adapters.database.memory import MemorySession
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import PAGE_SIZE, Outbox, OutboxStatus
 
@@ -30,13 +30,13 @@ CATEGORY = "test::counter"
 
 
 class Counter(Aggregate):
-    name: String(max_length=50, required=True)
-    count: Integer(default=0)
+    name: str = field(max_length=50)
+    count: int = 0
 
 
 class Bumped(Event, part_of=Counter):
-    counter_id: String(required=True)
-    count: Integer(required=True)
+    counter_id: str
+    count: int
 
 
 @pytest.fixture(autouse=True)

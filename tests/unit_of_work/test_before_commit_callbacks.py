@@ -7,20 +7,19 @@ from protean.exceptions import (
     ObjectNotFoundError,
     TransactionError,
 )
-from protean.fields import String
 from protean.infra.dao import DAO
 from protean.infra.event_store import EventStore
 
 
 class Ticket(Aggregate):
-    title = String()
+    title: str | None = None
 
     def open(self) -> None:
         self.raise_(TicketOpened(title=self.title))
 
 
 class TicketOpened(Event, part_of=Ticket):
-    title = String()
+    title: str | None = None
 
 
 @pytest.fixture(scope="session")

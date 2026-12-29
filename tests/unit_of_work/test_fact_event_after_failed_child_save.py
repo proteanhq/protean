@@ -5,12 +5,11 @@ from unittest.mock import PropertyMock, patch
 
 import pytest
 
-from protean import Aggregate, Entity, Event
+from protean import Aggregate, Entity, Event, Repository
 from protean.adapters.database.memory import MemorySession
-from protean.core.repository import BaseRepository
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import HasMany, HasOne, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_domain
 
@@ -18,39 +17,39 @@ _MODULE = "tests.unit_of_work.test_fact_event_after_failed_child_save"
 
 
 class Order(Aggregate, fact_events=True):
-    name: String(default="o")
-    lines = HasMany(f"{_MODULE}.Line")
-    note = HasOne(f"{_MODULE}.Note")
+    name: str = "o"
+    lines: list["Line"] = field(default_factory=list)
+    note: "Note | None" = None
 
 
 class Line(Entity, part_of=Order):
-    name: String(default="l")
-    tag = HasOne(f"{_MODULE}.Tag")
+    name: str = "l"
+    tag: "Tag | None" = None
 
 
 class Tag(Entity, part_of=Line):
-    text: String(default="t")
+    text: str = "t"
 
 
 class Note(Entity, part_of=Order):
-    text: String(default="n")
+    text: str = "n"
 
 
 class OrderTouched(Event, part_of=Order):
-    name: String()
+    name: str | None = None
 
 
 class Cart(Aggregate):
-    items = HasMany(f"{_MODULE}.Item")
+    items: list["Item"] = field(default_factory=list)
 
 
 class Item(Entity, part_of=Cart):
-    name: String(default="i")
-    label = HasOne(f"{_MODULE}.Label")
+    name: str = "i"
+    label: "Label | None" = None
 
 
 class Label(Entity, part_of=Item):
-    text: String(default="b")
+    text: str = "b"
 
 
 @pytest.fixture(autouse=True)
@@ -103,7 +102,7 @@ def _stored_order(*, line_tag=None, note=None):
 
 def _fail_once(monkeypatch, method, child_cls):
     """Make the first ``method`` call for ``child_cls`` raise before it writes."""
-    original = getattr(BaseRepository, method)
+    original = getattr(Repository, method)
     failures = []
 
     def failing(self, cls, item):
@@ -112,12 +111,12 @@ def _fail_once(monkeypatch, method, child_cls):
             raise RuntimeError("store down")
         original(self, cls, item)
 
-    monkeypatch.setattr(BaseRepository, method, failing)
+    monkeypatch.setattr(Repository, method, failing)
 
 
 def _fail_second_child(monkeypatch):
     """Make the second child write raise, after the first one is written."""
-    original = BaseRepository._persist_child
+    original = Repository._persist_child
     calls = []
 
     def failing(self, cls, item):
@@ -126,32 +125,32 @@ def _fail_second_child(monkeypatch):
             raise RuntimeError("store down")
         original(self, cls, item)
 
-    monkeypatch.setattr(BaseRepository, "_persist_child", failing)
+    monkeypatch.setattr(Repository, "_persist_child", failing)
 
 
 def _added_line():
     order = _stored_order()
-    order.add_lines(Line(name="b"))
+    order.lines.append(Line(name="b"))
     return order
 
 
 def _two_added_lines():
     order = _stored_order()
-    order.add_lines([Line(name="b"), Line(name="c")])
+    order.lines.extend([Line(name="b"), Line(name="c")])
     return order
 
 
 def _added_line_with_tag():
     order = _stored_order()
-    order.add_lines(Line(name="b", tag=Tag(text="t1")))
+    order.lines.append(Line(name="b", tag=Tag(text="t1")))
     return order
 
 
 def _replaced_line_with_the_same_id():
     order = _stored_order(line_tag=Tag(text="t1"))
     line = order.lines[0]
-    order.remove_lines(line)
-    order.add_lines(Line(id=line.id, name="b", tag=Tag(text="t2")))
+    order.lines.remove(line)
+    order.lines.append(Line(id=line.id, name="b", tag=Tag(text="t2")))
     return order
 
 
@@ -163,7 +162,7 @@ def _added_line_and_note():
 
 def _removed_line():
     order = _stored_order()
-    order.remove_lines(order.lines[0])
+    order.lines.remove(order.lines[0])
     return order
 
 
@@ -318,7 +317,7 @@ class TestProviderWithoutTransactions:
             cart = Cart()
             _repo(Cart).add(cart)
             cart = _repo(Cart).get(cart.id)
-            cart.add_items(Item(name="a", label=Label()))
+            cart.items.append(Item(name="a", label=Label()))
         _fail_once(monkeypatch, "_persist_child", Label)
         with pytest.raises(RuntimeError, match="store down"):
             _repo(Cart).add(cart)
@@ -348,7 +347,7 @@ class TestProviderWithoutTransactions:
     ):
         cart = self._cart_with_an_unstored_label(monkeypatch, new_cart=new_cart)
         other = _repo(Cart).get(cart.id)
-        other.add_items(Item(name="c"))
+        other.items.append(Item(name="c"))
         _repo(Cart).add(other)
 
         with pytest.raises(ExpectedVersionError):
@@ -363,7 +362,7 @@ class TestProviderWithoutTransactions:
         with pytest.raises(RuntimeError, match="store down"):
             _repo().add(order)
 
-        order.remove_lines(order.lines[0])
+        order.lines.remove(order.lines[0])
         _repo().add(order)
 
         assert _repo().get(order.id).lines == []
@@ -424,7 +423,7 @@ class TestProviderThatUndoesWrites:
 
         assert not order.state_.is_changed
 
-        order.remove_lines(added)
+        order.lines.remove(added)
         _repo().add(order)
 
         assert len(_facts(order)) == 1

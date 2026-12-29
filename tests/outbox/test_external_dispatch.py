@@ -8,7 +8,7 @@ import pytest
 from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
-from protean.fields import Float, Identifier, Integer, String
+from protean.fields import field
 from protean.server import Engine
 from protean.server.outbox_processor import OutboxProcessor
 from protean.utils.eventing import (
@@ -21,8 +21,8 @@ from protean.utils.outbox import Outbox, OutboxStatus
 
 
 class Order(Aggregate):
-    customer_id: Identifier()
-    total: Float()
+    customer_id: str | None = None
+    total: float | None = None
 
     @classmethod
     def place(cls, customer_id: str, total: float):
@@ -39,20 +39,20 @@ class Order(Aggregate):
 class OrderPlaced(Event, part_of=Order, published=True):
     """A customer placed an order. The event is published as part of the bounded context's public API."""
 
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    total: float
 
 
 class OrderCancelled(Event, part_of=Order):
     """An order was cancelled. The event stays inside the bounded context."""
 
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Inventory(Aggregate):
-    sku: String(max_length=50, required=True)
-    qty: Integer(default=0)
+    sku: str = field(max_length=50)
+    qty: int = 0
 
     def adjust(self, delta: int):
         self.qty += delta
@@ -60,8 +60,8 @@ class Inventory(Aggregate):
 
 
 class StockAdjusted(Event, part_of=Inventory):
-    sku: String(required=True)
-    qty: Integer(required=True)
+    sku: str
+    qty: int
 
 
 @pytest.fixture

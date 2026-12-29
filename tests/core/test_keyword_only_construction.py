@@ -13,32 +13,32 @@ from protean import (
     Query,
     ValueObject,
 )
-from protean.fields import Identifier, String, field
+from protean.fields import field
 from protean.utils.eventing import DomainMeta, Metadata
 from protean.utils.mixins import handle
 
 
 class Customer(Aggregate):
-    name: String(max_length=50)
-    email: String(max_length=254)
+    name: str | None = field(max_length=50, default=None)
+    email: str | None = field(max_length=254, default=None)
 
 
 class Address(Entity, part_of=Customer):
-    street: String(max_length=50)
+    street: str | None = field(max_length=50, default=None)
 
 
 class Email(ValueObject):
-    address: String(max_length=254)
+    address: str | None = field(max_length=254, default=None)
 
 
 class Registered(Event, part_of=Customer):
-    customer_id: Identifier()
-    name: String(max_length=50)
+    customer_id: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
 
 class Register(Command, part_of=Customer):
-    customer_id: Identifier(identifier=True)
-    name: String(max_length=50)
+    customer_id: str = field(identifier=True)
+    name: str | None = field(max_length=50, default=None)
 
 
 class CustomerSummary(Projection):
@@ -47,11 +47,11 @@ class CustomerSummary(Projection):
 
 
 class GetCustomer(Query, part_of=CustomerSummary):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Onboarding(ProcessManager, aggregates=[Customer]):
-    customer_id: Identifier()
+    customer_id: str | None = None
 
     @handle(Registered, start=True, correlate="customer_id")
     def on_registered(self, event: Registered) -> None:

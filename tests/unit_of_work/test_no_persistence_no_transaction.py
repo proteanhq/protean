@@ -23,7 +23,6 @@ import pytest
 
 from protean import Aggregate, Command, Domain, Event, EventHandler
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Identifier, String
 from protean.utils.globals import _uow_context_stack, current_domain
 from protean.utils.mixins import handle
 from tests.shared import provider_adapter
@@ -64,15 +63,15 @@ def _record(label: str) -> None:
 
 
 class Order(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class Placed(Event, part_of=Order):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class Ship(Command, part_of=Order):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class Reactions(EventHandler, part_of=Order):

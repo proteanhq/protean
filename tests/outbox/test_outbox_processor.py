@@ -9,7 +9,7 @@ from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.server import Engine
 from protean.server.outbox_processor import OutboxProcessor
 from protean.utils.eventing import (
@@ -35,8 +35,8 @@ class MockEngine:
 class DummyAggregate(Aggregate):
     """A named counter that raises an event on each increment."""
 
-    name: String(max_length=50, required=True)
-    count: Integer(default=0)
+    name: str = field(max_length=50)
+    count: int = 0
 
     def increment(self):
         self.count += 1
@@ -44,7 +44,7 @@ class DummyAggregate(Aggregate):
 
 
 class Ledger(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 def _register_an_aggregate(domain):
@@ -58,9 +58,9 @@ def _register_an_aggregate(domain):
 class DummyEvent(Event, part_of=DummyAggregate):
     """A counter's name and count after an increment."""
 
-    aggregate_id: String(required=True)
-    name: String(required=True)
-    count: Integer(required=True)
+    aggregate_id: str
+    name: str
+    count: int
 
 
 @pytest.fixture

@@ -2,30 +2,28 @@ import pytest
 
 from protean import Aggregate, DatabaseModel, Entity, F, UnitOfWork, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasMany, Integer, Reference, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.infra.name_translation import query_names
 from protean.port.dao import HoldBack
 from protean.utils.query import Q
 
 
 class Address(ValueObject):
-    street: String(max_length=50)
-    city: String(max_length=50)
-    contains: String(max_length=50)
+    street: str | None = field(max_length=50, default=None)
+    city: str | None = field(max_length=50, default=None)
+    contains: str | None = field(max_length=50, default=None)
 
 
 class Shipment(Aggregate):
-    name: String(max_length=50)
-    retries: Integer(default=0)
-    cap: Integer(default=0)
-    ship: ValueObjectField(Address)
-    boxes = HasMany("Box")
+    name: str | None = field(max_length=50, default=None)
+    retries: int = 0
+    cap: int = 0
+    ship: Address | None = None
+    boxes: list["Box"] = field(default_factory=list)
 
 
 class Box(Entity, part_of=Shipment):
-    label: String(max_length=50)
-    shipment = Reference(Shipment)
+    label: str | None = field(max_length=50, default=None)
 
 
 class ShipmentModel(DatabaseModel, part_of=Shipment, database_type="memory"):
@@ -35,8 +33,8 @@ class ShipmentModel(DatabaseModel, part_of=Shipment, database_type="memory"):
 
 
 class Swapped(Aggregate):
-    a: String(max_length=10)
-    b: String(max_length=10)
+    a: str | None = field(max_length=10, default=None)
+    b: str | None = field(max_length=10, default=None)
 
 
 class SwappedModel(DatabaseModel, part_of=Swapped, database_type="memory"):
@@ -45,7 +43,7 @@ class SwappedModel(DatabaseModel, part_of=Swapped, database_type="memory"):
 
 
 class Wide(Aggregate):
-    name: String(max_length=10)
+    name: str | None = field(max_length=10, default=None)
 
 
 class WideModel(DatabaseModel, part_of=Wide, database_type="memory"):

@@ -15,7 +15,7 @@ from protean.adapters.database.sqlalchemy import (
     SqliteDatabase,
 )
 from protean.exceptions import ConfigurationError
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.infra.dao import DAO, portable_claim, portable_delete_top
 from protean.port.dao import DAOPort, HoldBack, NativeClaimPort
 from protean.port.database import DatabaseCapabilities
@@ -23,9 +23,9 @@ from protean.utils.query import Q
 
 
 class Task(Aggregate):
-    status = String(max_length=20, default="ready")
-    key = String(max_length=20)
-    seq = Integer(default=0)
+    status: str = field(max_length=20, default="ready")
+    key: str | None = field(max_length=20, default=None)
+    seq: int = 0
 
 
 @pytest.fixture(autouse=True)

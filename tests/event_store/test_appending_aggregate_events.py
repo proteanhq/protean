@@ -4,29 +4,27 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
-from protean.fields import String
-from protean.fields.basic import Identifier
 
 
 class Registered(Event, part_of="User"):
-    id = Identifier()
-    name = String()
-    email = String()
+    id: str | None = None
+    name: str | None = None
+    email: str | None = None
 
 
 class Activated(Event, part_of="User"):
-    id = Identifier()
+    id: str | None = None
 
 
 class Renamed(Event, part_of="User"):
-    id = Identifier()
-    name = String()
+    id: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
-    name = String()
-    status = String(default="INACTIVE")
+    email: str | None = None
+    name: str | None = None
+    status: str = "INACTIVE"
 
     @classmethod
     def register(cls, id, email, name):

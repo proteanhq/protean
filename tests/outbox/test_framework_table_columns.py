@@ -108,26 +108,26 @@ def make_domain(database):
         class Order(Aggregate):
             number: str = field(identifier=True, max_length=36)
 
-        class OrderPlaced(Event):
+        class OrderPlaced(Event, part_of=Order):
             number: str
 
         class OrderSummary(Projection):
             number: str = field(identifier=True, max_length=36)
 
-        class OrderSummaryProjector(Projector):
+        class OrderSummaryProjector(
+            Projector,
+            projector_for=OrderSummary,
+            aggregates=[Order],
+            idempotent=True,
+        ):
             @on(OrderPlaced)
             def on_placed(self, event: OrderPlaced) -> None:
                 pass
 
         domain.register(Order)
-        domain.register(OrderPlaced, part_of=Order)
+        domain.register(OrderPlaced)
         domain.register(OrderSummary)
-        domain.register(
-            OrderSummaryProjector,
-            projector_for=OrderSummary,
-            aggregates=[Order],
-            idempotent=True,
-        )
+        domain.register(OrderSummaryProjector)
         domain.init(traverse=False)
         built.append(domain)
         return domain

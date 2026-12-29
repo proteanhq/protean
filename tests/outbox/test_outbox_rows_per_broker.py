@@ -5,14 +5,13 @@ import pytest
 from protean import Aggregate, Event, EventHandler
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
-from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 from protean.utils.processing import processing_priority
 
 
 class Shipment(Aggregate):
-    client_id = Identifier()
-    carrier = String()
+    client_id: str | None = None
+    carrier: str | None = None
 
     def dispatch(self) -> None:
         self.raise_(
@@ -25,9 +24,9 @@ class Shipment(Aggregate):
 
 
 class ShipmentDispatched(Event, part_of=Shipment, published=True):
-    shipment_id = Identifier(required=True)
-    client_id = Identifier(required=True)
-    carrier = String()
+    shipment_id: str
+    client_id: str
+    carrier: str | None = None
 
 
 class ShipmentEventHandler(EventHandler, part_of=Shipment, sequential_by="client_id"):

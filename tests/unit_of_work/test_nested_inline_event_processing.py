@@ -1,11 +1,11 @@
+from datetime import datetime
 from uuid import uuid4
 
 import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.core.aggregate import apply
-from protean.fields import DateTime, Identifier, String, Text
-from protean.fields.basic import Boolean
+from protean.fields import field
 from protean.utils import _utcnow_func
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
@@ -14,26 +14,26 @@ published_count = 0
 
 
 class Create(Command, part_of="Post"):
-    id = Identifier(identifier=True)
-    topic = String()
-    content = Text()
+    id: str = field(identifier=True)
+    topic: str | None = None
+    content: str | None = None
 
 
 class Created(Event, part_of="Post"):
-    id = Identifier(identifier=True)
-    topic = String()
-    content = Text()
+    id: str = field(identifier=True)
+    topic: str | None = None
+    content: str | None = None
 
 
 class Published(Event, part_of="Post"):
-    id = Identifier(required=True)
-    published_time = DateTime(default=_utcnow_func)
+    id: str
+    published_time: datetime = field(default_factory=_utcnow_func)
 
 
 class Post(Aggregate, event_sourced=True):
-    topic = String()
-    content = Text()
-    is_published = Boolean(default=False)
+    topic: str | None = None
+    content: str | None = None
+    is_published: bool = False
 
     @classmethod
     def initialize(cls, identifier, topic, content):

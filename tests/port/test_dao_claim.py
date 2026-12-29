@@ -4,28 +4,29 @@ These tests run on the in-memory adapter. The SQLAlchemy ``FOR UPDATE SKIP
 LOCKED`` path has its own tests under ``tests/adapters/database/``.
 """
 
+import datetime
 import threading
 
 import pytest
 
 from protean import Aggregate, Entity, UnitOfWork, invariant
 from protean.exceptions import ValidationError
-from protean.fields import DateTime, HasMany, Integer, String
+from protean.fields import field
 from protean.infra import dao as dao_module
 from protean.infra.dao import _read_claim_candidates
 from protean.utils.query import Q
 
 
 class Job(Aggregate):
-    status = String(max_length=20, default="ready")
-    priority = Integer(default=0)
-    locked_by = String(max_length=50)
-    locked_until = DateTime()
+    status: str = field(max_length=20, default="ready")
+    priority: int = 0
+    locked_by: str | None = field(max_length=50, default=None)
+    locked_until: datetime.datetime | None = None
 
 
 class Batch(Aggregate):
-    status = String(max_length=20, default="open")
-    parts = HasMany("Part")
+    status: str = field(max_length=20, default="open")
+    parts: list["Part"] = field(default_factory=list)
 
     @invariant.post
     def closed_batch_has_two_parts(self):
@@ -34,7 +35,7 @@ class Batch(Aggregate):
 
 
 class Part(Entity, part_of=Batch):
-    name = String(max_length=20)
+    name: str | None = field(max_length=20, default=None)
 
     @invariant.post
     def part_is_not_scrap(self):
@@ -216,7 +217,7 @@ class TestClaimWithUnsavedChildren:
         uow = UnitOfWork()
         uow.start()
         batch = batches.get("b1")
-        batch.add_parts(Part(name="two"))
+        batch.parts.append(Part(name="two"))
 
         (claimed,) = batches._dao.claim(Q(id="b1"), self.CLOSE, limit=1)
 
@@ -228,7 +229,7 @@ class TestClaimWithUnsavedChildren:
     def test_an_unsaved_removal_breaks_the_invariant(self, batches):
         with UnitOfWork():
             batch = batches.get("b2")
-            batch.remove_parts(batch.parts[0])
+            batch.parts.remove(batch.parts[0])
             version = batch._version
 
             with pytest.raises(ValidationError) as err:
@@ -247,7 +248,7 @@ class TestClaimWithUnsavedChildren:
         monkeypatch.setattr(dao, "_update_all_unlocked", lambda criteria, values: 0)
         with UnitOfWork():
             batch = batches.get("b1")
-            batch.add_parts(Part(name="two"))
+            batch.parts.append(Part(name="two"))
 
             assert dao.claim(Q(id="b1"), self.CLOSE, limit=1) == []
 

@@ -14,7 +14,7 @@ import pytest
 from protean import Aggregate, Command, CommandHandler
 from protean.core.unit_of_work import UnitOfWork, run_after_commit
 from protean.exceptions import DuplicateCommandError, ExpectedVersionError
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
@@ -78,19 +78,19 @@ retry_runs = {"open": 0, "write": 0, "close": 0}
 
 
 class Account(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OpenAccount(Command, part_of=Account):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class WriteAccount(Command, part_of=Account):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class CloseAccount(Command, part_of=Account):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class AccountWriteHandler(CommandHandler, part_of=Account):

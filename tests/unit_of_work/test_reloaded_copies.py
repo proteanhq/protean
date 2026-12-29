@@ -6,17 +6,17 @@ from protean import Aggregate, Event
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 
 
 class Bumped(Event, part_of="Tally"):
-    tally_id: Identifier()
-    value: Integer()
+    tally_id: str | None = None
+    value: int | None = None
 
 
 class Tally(Aggregate):
-    name: String(max_length=50)
-    value: Integer(default=0)
+    name: str | None = field(max_length=50, default=None)
+    value: int = 0
 
     def bump(self) -> None:
         self.value += 1
@@ -24,27 +24,27 @@ class Tally(Aggregate):
 
 
 class Pinged(Event, part_of="Marker"):
-    marker_id: Identifier()
+    marker_id: str | None = None
 
 
 class Marker(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def ping(self) -> None:
         self.raise_(Pinged(marker_id=self.id))
 
 
 class Opened(Event, part_of="Ledger"):
-    ledger_id: Identifier()
+    ledger_id: str | None = None
 
 
 class Renamed(Event, part_of="Ledger"):
-    ledger_id: Identifier()
-    name: String(max_length=50)
+    ledger_id: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
 
 class Ledger(Aggregate, event_sourced=True, fact_events=True):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     @apply
     def opened(self, event: Opened) -> None:

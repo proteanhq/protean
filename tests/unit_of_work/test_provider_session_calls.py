@@ -4,15 +4,15 @@ import pytest
 
 from protean import Aggregate, UnitOfWork
 from protean.adapters.database.memory import MemoryDatabase
-from protean.fields import Integer, String
+from protean.fields import field
 
 
 class Ledger(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Counter(Aggregate, database="secondary"):
-    value = Integer(default=0)
+    value: int = 0
 
 
 @pytest.fixture
