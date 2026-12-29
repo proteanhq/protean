@@ -1540,8 +1540,8 @@ it was:
   `test_domain.register(Order, internal=True)`. A class statement has no keyword for
   them. Drop an argument that is `False`. The release that removes the old forms also
   removes these arguments from `register()`.
-- A decorator or call that needs no other change, when the command leaves another
-  statement that gives the same class its options.
+- A decorator or call that gives a class its element kind or its options, when the
+  command leaves another such statement of the same class.
 - A class whose `abstract` option is a constant other than `True` or `False`, such as
   `abstract=1`. The class statement refuses that value.
 - An abstract class when the same module holds a `register()` call on it with no
@@ -1558,7 +1558,8 @@ it was:
   `shop.register(Order, abstract=flag)` outside every domain folder. With
   `abstract=flag`, the command also leaves the class when the same module holds a
   `register()` call on it with no options that the rewrite keeps.
-- A class whose `abstract=True` comes from a call in a `with pytest.raises(...)` block.
+- A class with `abstract=True`, when a call that gives the class its element kind or its
+  options is in a `with pytest.raises(...)` block.
 - A `register()` call in a domain's folder on a class whose class statement the
   command cannot find under the project root.
 - A class in a module that binds the name of the added base, such as

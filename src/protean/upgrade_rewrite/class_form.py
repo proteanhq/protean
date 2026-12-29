@@ -306,6 +306,8 @@ class _Rewriter:
 
         - The class statement would refuse the value of ``abstract``.
         - The class is abstract, and the rewritten module would raise.
+        - The class is abstract, and the rewrite would delete a call in a
+          ``raises`` block.
         - The rewrite would write or keep a ``register()`` call, and the source
           does not say whether the class is abstract.
         """
