@@ -202,25 +202,25 @@ or the `str` factory.
 
 A `transitions` map names each state as a member of the Enum. In a map written in the
 call, the pass writes the member for each value, so `"DRAFT"` becomes
-`OrderStatus.DRAFT`. A map or a list of targets passed by name keeps its source when
-all of these are true:
+`OrderStatus.DRAFT`. A map passed by name keeps its source when all of these are true.
+The same conditions cover a list, a tuple or a set of targets passed by name:
 
-- One module-level statement assigns the name a map or a list written in that
+- One module-level statement assigns the name a map or targets written in that
   statement, and the name meets the binding rule for a named default. The pass leaves
   the call unchanged when the statement assigns another name (`MOVES = OTHER`), when the
   class body binds the name or when an import provides it.
-- Each state that the assigned map or list holds is a member.
-- Each use of the name in the module only reads the map or the list. These uses count
+- Each state that the assigned map or targets hold is a member.
+- Each use of the name in the module only reads the map or the targets. These uses count
   as reads: a comparison such as `state in MOVES[current]`, a `for` loop or a
   comprehension over the name, star unpacking such as `[*MOVES]`, a call of `keys()`,
   `index()` or `count()`, and the `transitions` of a field. When the module assigns the
-  map, one of its lists or a dict that holds the map to a second name, the same rule
-  covers that name.
+  map, its targets or a dict that holds the map to a second name, the same rule covers
+  that name.
   Any other use counts as a change. Two examples are passing the map to a function and
   calling `get()`, `items()`, `values()` or `copy()`, because the code can then edit its
   lists.
 
-The pass leaves a call with any other map unchanged.
+The pass leaves a call with any other named map or named targets unchanged.
 
 The pass adds `field`, `auto` or `timestamp` from `protean.fields` only when a
 statement needs it. It reuses an existing import of the same function, including
