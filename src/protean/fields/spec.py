@@ -3542,8 +3542,8 @@ def _time_checked_field(
     _check_default(
         _skip_type_check(declared, _fields_with_input_validators(cls)),
         cls.model_config,
-        # Class creation refused a mutable default, except one from a plain mixin,
-        # which each instance copies.
+        # Class creation refused a mutable default in the class body. Each instance
+        # copies one that comes from a base.
         allow_mutable=True,
     )
     return FieldInfo.from_annotated_attribute(checked, default)
