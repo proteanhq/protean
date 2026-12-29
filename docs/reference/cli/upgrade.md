@@ -1493,8 +1493,10 @@ it was:
   that holds the call.
 - A class whose `abstract` option is a constant other than `True` or `False`, such as
   `abstract=1`. The class statement refuses that value.
-- An abstract class that another call registers with no options, outside the class's
-  domain folder. `register()` refuses an abstract class, so that call would raise.
+- An abstract class when the same module holds a `register()` call on it with no
+  options, and the folder rule does not delete that call. `register()` refuses an
+  abstract class, so the kept call would raise. The command does not look for such a
+  call in other modules. Delete a call in another module by hand.
 - A class whose `abstract` option is not a constant, such as `abstract=flag`, when
   the rewrite would write a `register()` call for the class. The rewrite writes that
   call for a decorator on a `test_domain` fixture. It also writes one for a call it

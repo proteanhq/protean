@@ -299,8 +299,8 @@ class _Rewriter:
 
         Returns ``False``, and lists each form as left, when the class statement
         would refuse the value of ``abstract``, when the rewrite would write such
-        a call and the value is not a constant, or when a call in ``plain``
-        registers the abstract class.
+        a call and the value is not a constant, or when the class is abstract and
+        the folder rule does not delete a call in ``plain``.
         """
         value = _abstract_value(plan)
         if value is None:
