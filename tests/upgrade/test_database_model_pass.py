@@ -1067,6 +1067,115 @@ class TestFileThatWouldNotParse:
         ]
 
 
+class TestTreeThatHoldsProtean:
+    """The scanned tree holds the source of Protean beside the application."""
+
+    @staticmethod
+    def _run(tmp_path: Path, header: str, indexes: str, *before: str) -> Result:
+        package = Path(upgrade_rewrite.__file__).parents[1]
+        files = {
+            "src/protean/__init__.py": "from .core.index import Index\n",
+            "src/protean/core/__init__.py": "",
+            "src/protean/core/index.py": (package / "core" / "index.py").read_text(),
+            "shop.py": "\n".join(
+                [
+                    "from protean import Domain",
+                    header,
+                    "from protean.fields import String",
+                    "",
+                    'domain = Domain(name="Shop")',
+                    *before,
+                    "",
+                    "",
+                    f"@domain.aggregate(indexes={indexes})",
+                    "class Order:",
+                    "    status = String(max_length=20)",
+                    "",
+                ]
+            ),
+        }
+        return run(tmp_path, files, _config("sqlite"))
+
+    @staticmethod
+    def _raw(result: Result) -> list[str]:
+        return [
+            entry["element"].rpartition("/")[2]
+            for entry in result.findings
+            if entry["code"] == "OLD_ELEMENT_RAW_INDEX"
+        ]
+
+    @pytest.mark.parametrize(
+        ("header", "indexes", "before"),
+        [
+            ("from protean import Index", '[Index("status")]', []),
+            ("from protean import Index as DbIndex", '[DbIndex("status")]', []),
+            ("from protean.core.index import Index", '[Index("status")]', []),
+            ("from protean import Index", "[STATUS]", ['STATUS = Index("status")']),
+        ],
+        ids=["direct", "alias", "module", "name"],
+    )
+    def test_a_portable_index_stays_and_is_not_listed(
+        self, tmp_path, header, indexes, before
+    ):
+        result = self._run(tmp_path, header, indexes, *before)
+
+        assert self._raw(result) == []
+        assert result.exit_code == 0, result.output
+        assert f"indexes={indexes}" in result.after["shop.py"]
+        assert "status: str | None = field(" in result.after["shop.py"]
+
+    def test_a_direct_raw_index_moves(self, tmp_path):
+        call = 'Index.from_sql("sqlite", "CREATE INDEX a ON order (status)")'
+        result = self._run(tmp_path, "from protean import Index", f"[{call}]")
+
+        assert self._raw(result) == ["shop.py:8"]
+        aggregate, found, model = result.after["shop.py"].partition("class OrderModel(")
+        assert found, result.after["shop.py"]
+        assert "class Order(Aggregate):" in aggregate
+        assert f"indexes=[{call}]" in model
+
+    @pytest.mark.parametrize(
+        ("header", "indexes", "before"),
+        [
+            (
+                "from protean import Index",
+                "[RAW]",
+                ['RAW = Index.from_sql("sqlite", "CREATE INDEX a ON order (status)")'],
+            ),
+            (
+                "from protean.core.index import RawIndex",
+                "[RAW]",
+                [
+                    (
+                        'RAW = RawIndex(dialect="sqlite", '
+                        'ddl="CREATE INDEX a ON order (status)")'
+                    )
+                ],
+            ),
+            (
+                "from protean import Index as Portable",
+                "[Index.build()]",
+                [
+                    "",
+                    "class Index:",
+                    "    @staticmethod",
+                    "    def build():",
+                    '        return Portable.from_sql("sqlite", "CREATE INDEX a")',
+                ],
+            ),
+        ],
+        ids=["name", "constructor", "own_class"],
+    )
+    def test_a_raw_index_behind_a_name_is_listed(
+        self, tmp_path, header, indexes, before
+    ):
+        result = self._run(tmp_path, header, indexes, *before)
+
+        assert len(self._raw(result)) == 1
+        assert result.exit_code == 1
+        assert f"indexes={indexes}" in result.after["shop.py"]
+
+
 class TestModelNotes:
     """A model declaration whose meaning changes is listed and stays."""
 

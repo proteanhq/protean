@@ -6,6 +6,7 @@ import ast
 from dataclasses import dataclass, field
 from functools import cached_property
 
+from protean.core.index import Index
 from protean.upgrade_rewrite.class_form import ModuleContext, class_plans
 from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses, literal_name
 from protean.upgrade_rewrite.forms import Form, Placement
@@ -17,6 +18,9 @@ from protean.upgrade_rewrite.scope import class_bindings, last_name
 from protean.upgrade_rewrite.source import SourceFile
 from protean.upgrade_rewrite.stored_places import StoredPlaces
 from protean.upgrade_rewrite.value_object_uses import STORED_KINDS
+
+# The end of the path to the module that declares ``Index``.
+_INDEX_FILE = (*Index.__module__.split(".")[:-1], "index.py")
 
 
 @dataclass(eq=False)
@@ -124,6 +128,7 @@ class ModelElements:
             (isinstance(node, ast.Attribute) and node.attr == "from_sql")
             or (isinstance(node, ast.Name) and node.id == "RawIndex")
             for step in HeldTypes(self.classes, [start]).steps()
+            if not _is_protean_index(step.module, step.node)
             for node in ast.walk(step.node)
         )
 
@@ -399,6 +404,18 @@ class ModelElements:
             if not form.is_decorator and form.node not in nodes
         ]
         return _calls(ref, kept), _calls(ref, separate)
+
+
+def _is_protean_index(module: ModuleContext, node: ast.AST) -> bool:
+    """Return whether ``node`` is the statement of Protean's own ``Index`` class.
+
+    Its body names ``from_sql`` and ``RawIndex``, and a scanned tree can hold it.
+    """
+    return (
+        isinstance(node, ast.ClassDef)
+        and node.name == Index.__name__
+        and module.source.path.parts[-3:] == _INDEX_FILE
+    )
 
 
 def _calls(ref: ClassRef, forms: list[Form]) -> list[tuple[ast.stmt, str]]:
