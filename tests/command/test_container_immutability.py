@@ -6,10 +6,9 @@ from typing import Any
 
 import pytest
 
-from protean import Aggregate, Command, handle
-from protean.core.command_handler import BaseCommandHandler
+from protean import Aggregate, Command, CommandHandler, handle
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, field
+from protean.fields import field
 from tests.support.read_only_containers import (
     DICT_VALUE,
     FIELD_CHANGES,
@@ -29,7 +28,7 @@ class Person(Aggregate):
 
 
 class Tag(Command, part_of=Person):
-    person_id: Identifier(identifier=True)
+    person_id: str = field(identifier=True)
     tags: list[str] = field(default_factory=list)
     attrs: dict[str, Any] = field(default_factory=dict)
     labels: set[str] = field(default_factory=set)
@@ -39,7 +38,7 @@ class ChangePrefs(Command, part_of=Person):
     prefs: dict[str, Any] = field(default_factory=dict)
 
 
-class TagHandler(BaseCommandHandler):
+class TagHandler(CommandHandler, part_of=Person):
     @handle(Tag)
     def tag(self, command: Tag) -> None:
         received.append(command)
@@ -49,9 +48,9 @@ class TagHandler(BaseCommandHandler):
 def register_elements(test_domain):
     received.clear()
     test_domain.register(Person)
-    test_domain.register(Tag, part_of=Person)
-    test_domain.register(ChangePrefs, part_of=Person)
-    test_domain.register(TagHandler, part_of=Person)
+    test_domain.register(Tag)
+    test_domain.register(ChangePrefs)
+    test_domain.register(TagHandler)
     test_domain.init(traverse=False)
 
 

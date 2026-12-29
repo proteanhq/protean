@@ -4,7 +4,7 @@ import pytest
 
 from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import Processing
 from protean.utils.mixins import handle
@@ -13,18 +13,18 @@ counter = 0
 
 
 class User(Aggregate):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Register(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
 
 
 class Login(Command):
-    user_id: Identifier()
+    user_id: str | None = None
 
 
 class UserCommandHandlers(CommandHandler, part_of=User):

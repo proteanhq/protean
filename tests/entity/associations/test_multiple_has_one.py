@@ -1,23 +1,23 @@
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields import HasOne, Integer, String
+from protean.fields import field
 from protean.utils.reflection import declared_fields
 
 
 class Department(Aggregate):
-    name: String(max_length=50)
-    dean = HasOne("Dean")
-    location = HasOne("Location")
+    name: str | None = field(max_length=50, default=None)
+    dean: "Dean | None" = None
+    location: "Location | None" = None
 
 
 class Dean(Entity, part_of=Department):
-    name: String(max_length=50)
-    age: Integer(min_value=21)
+    name: str | None = field(max_length=50, default=None)
+    age: int | None = field(min_value=21, default=None)
 
 
 class Location(Entity, part_of=Department):
-    building: String(max_length=50)
+    building: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture(autouse=True)

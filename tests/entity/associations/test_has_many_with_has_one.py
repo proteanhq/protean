@@ -1,23 +1,23 @@
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields import HasMany, HasOne, Integer, String
+from protean.fields import field
 from protean.utils.reflection import declared_fields
 
 
 class University(Aggregate):
-    name: String(max_length=50)
-    departments = HasMany("Department")
+    name: str | None = field(max_length=50, default=None)
+    departments: list["Department"] = field(default_factory=list)
 
 
 class Department(Entity, part_of=University):
-    name: String(max_length=50)
-    dean = HasOne("Dean")
+    name: str | None = field(max_length=50, default=None)
+    dean: "Dean | None" = None
 
 
 class Dean(Entity, part_of=Department):
-    name: String(max_length=50)
-    age: Integer(min_value=21)
+    name: str | None = field(max_length=50, default=None)
+    age: int | None = field(min_value=21, default=None)
 
 
 @pytest.fixture(autouse=True)
@@ -67,7 +67,7 @@ class TestHasManyWithHasOne:
 
     def test_add_department_to_university(self, test_domain, university):
         department = Department(id="dept-3", name="Mechanical Engineering")
-        university.add_departments(department)
+        university.departments.append(department)
 
         test_domain.repository_for(University).add(university)
 

@@ -4,7 +4,7 @@ import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.core.aggregate import apply
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
@@ -12,18 +12,18 @@ audit_log: list[str] = []
 
 
 class Register(Command, part_of="User"):
-    user_id = Identifier()
-    name = String()
+    user_id: str | None = None
+    name: str | None = None
 
 
 class Registered(Event, part_of="User"):
-    user_id = Identifier()
-    name = String()
+    user_id: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    user_id = Identifier(identifier=True)
-    name = String()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
 
     @classmethod
     def register(cls, command: Register) -> "User":

@@ -6,32 +6,23 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Entity
+from protean import Aggregate, Entity, Event
 from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
-from protean.core.event import BaseEvent
 from protean.exceptions import (
     ConfigurationError,
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import (
-    Boolean,
-    HasMany,
-    HasOne,
-    Identifier,
-    Integer,
-    List,
-    String,
-)
+from protean.fields import auto, field
 
 
-class OrderPacked(BaseEvent):
-    name = String()
+class OrderPacked(Event, part_of="Order"):
+    name: str | None = None
 
 
-class Part(Entity):
-    code = String(max_length=10)
+class Part(Entity, part_of="Item"):
+    code: str | None = field(max_length=10, default=None)
 
     @invariant.post
     def no_blank_code(self):
@@ -39,12 +30,12 @@ class Part(Entity):
             raise ValidationError({"code": ["must not be blank"]})
 
 
-class Item(Entity):
-    sku = String(max_length=10)
-    qty = Integer()
-    sealed = Boolean(default=False)
-    tags = List(content_type=String())
-    parts = HasMany(Part)
+class Item(Entity, part_of="Order"):
+    sku: str | None = field(max_length=10, default=None)
+    qty: int | None = None
+    sealed: bool = False
+    tags: list[str] = field(default_factory=list)
+    parts: list[Part] = field(default_factory=list)
 
     @invariant.pre
     def no_change_once_sealed(self):
@@ -63,8 +54,8 @@ class Item(Entity):
 
 
 class Order(Aggregate):
-    name = String(max_length=20)
-    items = HasMany(Item)
+    name: str | None = field(max_length=20, default=None)
+    items: list[Item] = field(default_factory=list)
 
     @invariant.post
     def at_most_ten_units(self):
@@ -77,27 +68,27 @@ class Order(Aggregate):
             raise ValidationError({"items": ["holds a recalled part"]})
 
 
-class ParcelOpened(BaseEvent):
-    parcel_id = Identifier(identifier=True)
+class ParcelOpened(Event, part_of="Parcel"):
+    parcel_id: str = field(identifier=True)
 
 
-class BoxChanged(BaseEvent):
-    parcel_id = Identifier(identifier=True)
+class BoxChanged(Event, part_of="Parcel"):
+    parcel_id: str = field(identifier=True)
 
 
-class Label(Entity):
-    text = String(max_length=10)
+class Label(Entity, part_of="Box"):
+    text: str | None = field(max_length=10, default=None)
 
 
-class Seal(Entity):
-    number = String(max_length=10)
+class Seal(Entity, part_of="Box"):
+    number: str | None = field(max_length=10, default=None)
 
 
-class Box(Entity):
-    low = Integer()
-    high = Integer()
-    labels = HasMany(Label)
-    seal = HasOne(Seal)
+class Box(Entity, part_of="Parcel"):
+    low: int | None = None
+    high: int | None = None
+    labels: list[Label] = field(default_factory=list)
+    seal: Seal | None = None
 
     @invariant.post
     def low_is_at_most_high(self):
@@ -105,14 +96,14 @@ class Box(Entity):
             raise ValidationError({"low": ["must be at most high"]})
 
 
-class Parcel(Aggregate):
-    parcel_id = Identifier(identifier=True)
-    boxes = HasMany(Box)
+class Parcel(Aggregate, event_sourced=True):
+    parcel_id: str = auto(identifier=True)
+    boxes: list[Box] = field(via="parcel_parcel_id", default_factory=list)
 
     @apply
     def opened(self, event: ParcelOpened):
         self.parcel_id = event.parcel_id
-        self.add_boxes(Box(low=1, high=2, labels=[Label(text="a")]))
+        self.boxes.append(Box(low=1, high=2, labels=[Label(text="a")]))
 
     @apply
     def box_changed(self, event: BoxChanged):
@@ -126,15 +117,15 @@ BOX_CHANGE: dict = {}
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(Item, part_of=Order)
-    test_domain.register(Part, part_of=Item)
-    test_domain.register(OrderPacked, part_of=Order)
-    test_domain.register(Parcel, event_sourced=True)
-    test_domain.register(Box, part_of=Parcel)
-    test_domain.register(Label, part_of=Box)
-    test_domain.register(Seal, part_of=Box)
-    test_domain.register(ParcelOpened, part_of=Parcel)
-    test_domain.register(BoxChanged, part_of=Parcel)
+    test_domain.register(Item)
+    test_domain.register(Part)
+    test_domain.register(OrderPacked)
+    test_domain.register(Parcel)
+    test_domain.register(Box)
+    test_domain.register(Label)
+    test_domain.register(Seal)
+    test_domain.register(ParcelOpened)
+    test_domain.register(BoxChanged)
     test_domain.init(traverse=False)
 
 
@@ -347,9 +338,9 @@ class TestShallowCopy:
     @pytest.mark.parametrize(
         "change",
         [
-            lambda item: item.add_parts(Part(code="q")),
+            lambda item: item.parts.append(Part(code="q")),
             lambda item: item.add_parts(item.parts[0]),
-            lambda item: item.remove_parts(item.parts[0]),
+            lambda item: item.parts.remove(item.parts[0]),
         ],
         ids=["add", "add-shared", "remove"],
     )
@@ -373,8 +364,8 @@ class TestShallowCopy:
     ):
         copy_ = shallow_copy(Item(sku="s", sealed=True, parts=[Part(code="p")]))
 
-        copy_.add_parts(Part(code="q"))
-        copy_.remove_parts(copy_.parts[0])
+        copy_.parts.append(Part(code="q"))
+        copy_.parts.remove(copy_.parts[0])
 
         assert [part.code for part in copy_.parts] == ["q"]
 
@@ -496,8 +487,8 @@ class TestEventSourcedChild:
         def replace_box(parcel):
             box = parcel.boxes[0]
             copy_ = box.model_copy(update={"low": 10, "high": 20})
-            parcel.remove_boxes(box)
-            parcel.add_boxes(copy_)
+            parcel.boxes.remove(box)
+            parcel.boxes.append(copy_)
 
         self._change_box(parcel, replace_box)
 
@@ -514,7 +505,7 @@ class TestEventSourcedChild:
         with pytest.raises(
             IncorrectUsageError, match="This `Label` belongs to an `Parcel`"
         ):
-            self._change_box(parcel, lambda parcel: parcel.add_boxes(copy_))
+            self._change_box(parcel, lambda parcel: parcel.boxes.append(copy_))
 
         assert label._root is other
         assert label._owner is other.boxes[0]
@@ -535,7 +526,7 @@ class TestEventSourcedChild:
         with pytest.raises(
             IncorrectUsageError, match="This `Seal` belongs to an `Parcel`"
         ):
-            self._change_box(parcel, lambda parcel: parcel.add_boxes(copy_))
+            self._change_box(parcel, lambda parcel: parcel.boxes.append(copy_))
 
         assert seal._root is other
 
@@ -546,8 +537,8 @@ class TestEventSourcedChild:
             box = parcel.boxes[0]
             assert box.seal is None
             copy_ = shallow_copy(box)
-            parcel.remove_boxes(box)
-            parcel.add_boxes(copy_)
+            parcel.boxes.remove(box)
+            parcel.boxes.append(copy_)
 
         self._change_box(parcel, replace_box)
 
@@ -560,8 +551,8 @@ class TestEventSourcedChild:
         def replace_box(parcel):
             box = parcel.boxes[0]
             copy_ = shallow_copy(box)
-            parcel.remove_boxes(box)
-            parcel.add_boxes(copy_)
+            parcel.boxes.remove(box)
+            parcel.boxes.append(copy_)
 
         self._change_box(parcel, replace_box)
 
@@ -586,8 +577,8 @@ class TestAddDuringConstruction:
         self, test_domain
     ):
         class Crate(Aggregate):
-            sealed = Boolean(default=False)
-            parts = HasMany("Bolt")
+            sealed: bool = False
+            parts: list["Bolt"] = field(default_factory=list)
 
             @invariant.pre
             def no_change_once_sealed(self):
@@ -597,18 +588,18 @@ class TestAddDuringConstruction:
             @invariant.post
             def has_a_part(self):
                 if not self.parts:
-                    self.add_parts(Bolt(code="spare"))
+                    self.parts.append(Bolt(code="spare"))
 
-        class Bolt(Entity):
-            code = String(max_length=10)
+        class Bolt(Entity, part_of=Crate):
+            code: str | None = field(max_length=10, default=None)
 
         test_domain.register(Crate)
-        test_domain.register(Bolt, part_of=Crate)
+        test_domain.register(Bolt)
         test_domain.init(traverse=False)
 
         crate = Crate(sealed=True)
 
         assert [part.code for part in crate.parts] == ["spare"]
         with pytest.raises(ValidationError) as exc:
-            crate.add_parts(Bolt(code="extra"))
+            crate.parts.append(Bolt(code="extra"))
         assert exc.value.messages == {"sealed": ["must not change once sealed"]}

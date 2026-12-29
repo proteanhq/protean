@@ -2,7 +2,7 @@ import pytest
 
 from protean import Aggregate, Entity, UnitOfWork, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Boolean, HasMany, HasOne, Identifier, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 from .child_entities import Comment, Post, PostMeta
@@ -11,32 +11,32 @@ _MODULE = "tests.repository.test_has_one_state_tracking"
 
 
 class Order(Aggregate):
-    name: String(default="o")
-    note = HasOne(f"{_MODULE}.Note")
+    name: str = "o"
+    note: "Note | None" = None
 
 
 class Note(Entity, part_of=Order):
-    text: String(default="n")
-    tags = HasMany(f"{_MODULE}.Tag")
-    stamp = HasOne(f"{_MODULE}.Stamp")
+    text: str = "n"
+    tags: list["Tag"] = field(default_factory=list)
+    stamp: "Stamp | None" = None
 
 
 class Tag(Entity, part_of=Note):
-    name: String(default="t")
+    name: str = "t"
 
 
 class Stamp(Entity, part_of=Note):
-    name: String(default="s")
-    seals = HasMany(f"{_MODULE}.Seal")
+    name: str = "s"
+    seals: list["Seal"] = field(default_factory=list)
 
 
 class Seal(Entity, part_of=Stamp):
-    name: String(default="w")
+    name: str = "w"
 
 
 class Parcel(Aggregate, fact_events=True):
-    needs_mark: Boolean(default=False)
-    label = HasOne(f"{_MODULE}.Label")
+    needs_mark: bool = False
+    label: "Label | None" = None
 
     @invariant.post
     def label_must_have_a_mark(self):
@@ -45,28 +45,26 @@ class Parcel(Aggregate, fact_events=True):
 
 
 class Label(Entity, part_of=Parcel):
-    text: String(default="l")
-    marks = HasMany(f"{_MODULE}.Mark")
+    text: str = "l"
+    marks: list["Mark"] = field(default_factory=list)
 
 
 class Mark(Entity, part_of=Label):
-    name: String(default="m")
+    name: str = "m"
 
 
 class Binder(Aggregate):
-    front = HasOne(f"{_MODULE}.Page", via="front_id")
-    back = HasOne(f"{_MODULE}.Page", via="back_id")
+    front: "Page | None" = field(default=None, via="front_id")
+    back: "Page | None" = field(default=None, via="back_id")
 
 
 class Page(Entity, part_of=Binder):
-    text: String(default="p")
-    front_id: Identifier()
-    back_id: Identifier()
-    seal = HasOne(f"{_MODULE}.PageSeal")
+    text: str = "p"
+    seal: "PageSeal | None" = None
 
 
 class PageSeal(Entity, part_of=Page):
-    name: String(default="ps")
+    name: str = "ps"
 
 
 @pytest.fixture(autouse=True)
@@ -139,7 +137,7 @@ class TestHasOneUpdateStateTracking:
     ):
         post_repo = current_domain.repository_for(Post)
 
-        # The HasOne field records an "UPDATED" change when the test assigns the
+        # The child field records an "UPDATED" change when the test assigns the
         # changed child again.
         post = post_repo.get(post_with_meta.id)
         meta = post.post_meta
@@ -247,7 +245,7 @@ class TestHasOneUpdateStateTracking:
     ):
         order.note = Note(id=order.note.id, text="n2")
         assert [tag.name for tag in order.note.tags] == ["t1"]
-        order.note.add_tags(Tag(name="t2"))
+        order.note.tags.append(Tag(name="t2"))
         _save(order)
 
         assert [tag.name for tag in order.note.tags] == ["t2"]
@@ -289,8 +287,8 @@ class TestHasOneUpdateStateTracking:
     ):
         copy = _load(order).note
         assert [tag.name for tag in copy.tags] == ["t1"]
-        order.note.remove_tags(order.note.tags[0])
-        order.note.add_tags(Tag(name="t2"))
+        order.note.tags.remove(order.note.tags[0])
+        order.note.tags.append(Tag(name="t2"))
         _save(order)
 
         current = _load(order)
@@ -523,7 +521,7 @@ class TestHasOneUpdateStateTracking:
                 _save(order)
                 assert order.note.tags == []
                 assert order.note.stamp is None
-                order.note.add_tags(Tag(name="t2"))
+                order.note.tags.append(Tag(name="t2"))
                 raise RuntimeError("roll back")
 
         assert [tag.name for tag in order.note.tags] == ["t1", "t2"]
@@ -678,7 +676,7 @@ class TestReplacementIsCheckedAndReportedAsStored:
         assert [mark.name for mark in label.marks] == ["m1"]
         with pytest.raises(ValidationError):
             repo.add(parcel)
-        label.add_marks(Mark(name="m2"))
+        label.marks.append(Mark(name="m2"))
         repo.add(parcel)
         stored = repo.get(parcel.id).label
         assert (stored.text, [mark.name for mark in stored.marks]) == ("l2", ["m2"])

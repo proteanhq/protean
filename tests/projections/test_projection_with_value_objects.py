@@ -2,8 +2,9 @@ import pytest
 
 from protean import Projection, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String, field
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
+from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.reflection import (
     _FIELDS,
     attributes,
@@ -24,16 +25,16 @@ class CustomerView(Projection):
 
 
 class CustomerViewAnnotation(Projection):
-    customer_id: Identifier(identifier=True)
-    name: String()
+    customer_id: str = auto(identifier=True)
+    name: str | None = None
     shipping_address: ValueObjectField(Address)
 
 
 class CustomerViewMultiVO(Projection):
     customer_id: str = field(identifier=True, max_length=50)
     name: str = field(default="", min_length=0)
-    billing_address = ValueObjectField(Address)
-    shipping_address = ValueObjectField(Address)
+    billing_address: Address | None = None
+    shipping_address: Address | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -83,8 +84,8 @@ class TestVOFieldsStructure:
         cf = getattr(CustomerViewMultiVO, _FIELDS, {})
         assert "billing_address" in cf
         assert "shipping_address" in cf
-        assert isinstance(cf["billing_address"], ValueObjectField)
-        assert isinstance(cf["shipping_address"], ValueObjectField)
+        assert embedded_value_object_cls(cf["billing_address"]) is Address
+        assert embedded_value_object_cls(cf["shipping_address"]) is Address
 
     def test_multiple_vo_shadow_fields_distinct(self):
         attr = attributes(CustomerViewMultiVO)

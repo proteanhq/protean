@@ -1,13 +1,13 @@
 import pytest
 
 from protean import Aggregate
-from protean.fields import String
+from protean.fields import field
 
 
 class User(Aggregate):
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=["ACTIVE", "ARCHIVED"], default="ACTIVE")
+    name: str = field(max_length=50)
+    email: str
+    status: str = field(choices=["ACTIVE", "ARCHIVED"], default="ACTIVE")
 
 
 @pytest.fixture(autouse=True)

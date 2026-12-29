@@ -6,20 +6,20 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
-from protean.fields import Identifier, String, field
+from protean.fields import auto, field
 
 
 class BoardOpened(Event, part_of="Board"):
-    board_id: Identifier(required=True)
+    board_id: str
 
 
 class CardPinned(Event, part_of="Board"):
-    board_id: Identifier(required=True)
-    card: String(required=True)
+    board_id: str
+    card: str
 
 
 class Board(Aggregate, event_sourced=True):
-    board_id: Identifier(identifier=True)
+    board_id: str = auto(identifier=True)
     cards: list[str] = field(default_factory=list)
 
     @classmethod

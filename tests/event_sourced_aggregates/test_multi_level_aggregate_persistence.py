@@ -2,59 +2,58 @@ import pytest
 
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import apply
-from protean.fields import HasMany, HasOne, Identifier, Integer, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Department(Entity, part_of="University"):
-    name: String(max_length=50)
-    dean = HasOne("Dean")
+    name: str | None = field(max_length=50, default=None)
+    dean: "Dean | None" = None
 
 
 class Dean(Entity, part_of=Department):
-    name: String(max_length=50)
-    age: Integer(min_value=21)
-    office = HasOne("Office")
+    name: str | None = field(max_length=50, default=None)
+    age: int | None = field(min_value=21, default=None)
+    office: "Office | None" = None
 
 
 class Office(Entity, part_of=Dean):
-    building: String(max_length=25)
-    room: Integer(min_value=1)
+    building: str | None = field(max_length=25, default=None)
+    room: int | None = field(min_value=1, default=None)
 
 
 class OfficeVO(ValueObject):
-    id: Identifier()
-    building: String(max_length=25)
-    room: Integer(min_value=1)
+    id: str | None = None
+    building: str | None = field(max_length=25, default=None)
+    room: int | None = field(min_value=1, default=None)
 
 
 class DeanVO(ValueObject):
-    id: Identifier()
-    name: String(max_length=50)
-    age: Integer(min_value=21)
-    office = ValueObjectField(OfficeVO)
+    id: str | None = None
+    name: str | None = field(max_length=50, default=None)
+    age: int | None = field(min_value=21, default=None)
+    office: OfficeVO | None = None
 
 
 class DepartmentVO(ValueObject):
-    id: Identifier()
-    name: String(max_length=50)
-    dean = ValueObjectField(DeanVO)
+    id: str | None = None
+    name: str | None = field(max_length=50, default=None)
+    dean: DeanVO | None = None
 
 
 class UniversityCreated(Event, part_of="University"):
-    id: Identifier(identifier=True)
-    name: String(max_length=50)
-    departments: List(content_type=ValueObjectField(DepartmentVO))
+    id: str = field(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    departments: list[DepartmentVO] = field(default_factory=list)
 
 
 class NameChanged(Event, part_of="University"):
-    id: Identifier(identifier=True)
-    name: String(max_length=50)
+    id: str = field(identifier=True)
+    name: str | None = field(max_length=50, default=None)
 
 
 class University(Aggregate, event_sourced=True):
-    name: String(max_length=50)
-    departments = HasMany(Department)
+    name: str | None = field(max_length=50, default=None)
+    departments: list[Department] = field(default_factory=list)
 
     def raise_event(self):
         payload = self.to_dict()

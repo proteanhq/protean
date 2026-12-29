@@ -12,7 +12,7 @@ from protean import Aggregate, Command, CommandHandler, Domain, Event, UnitOfWor
 from protean.core import unit_of_work
 from protean.core.aggregate import apply
 from protean.exceptions import DuplicateCommandError, TransactionError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.idempotency import ACCEPTED
 from protean.utils.mixins import handle
 from tests.shared import REDIS_URI
@@ -26,14 +26,14 @@ call_counter = 0
 
 
 class User(Aggregate):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Register(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
 
 
 class UserCommandHandlers(CommandHandler, part_of=User):
@@ -46,7 +46,7 @@ class UserCommandHandlers(CommandHandler, part_of=User):
 
 # A second handler for Register would fail with the multiple-handlers error.
 class Activate(Command, part_of=User):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 activate_fail_once = {"should_fail": True}
@@ -62,8 +62,8 @@ class ActivateHandlers(CommandHandler, part_of=User):
 
 
 class UpdateEmail(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
 
 
 update_email_fail_flag = {"should_fail": True}
@@ -79,8 +79,8 @@ class UpdateEmailHandlers(CommandHandler, part_of=User):
 
 
 class ChargePayment(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    amount: String()
+    user_id: str = field(identifier=True)
+    amount: str | None = None
 
 
 class ChargePaymentHandlers(CommandHandler, part_of=User):
@@ -318,11 +318,11 @@ class TestFullFlowIntegration:
 
 
 class WalletOpened(Event, part_of="Wallet"):
-    wallet_id: Identifier()
+    wallet_id: str | None = None
 
 
 class Wallet(Aggregate, event_sourced=True):
-    wallet_id: Identifier(identifier=True)
+    wallet_id: str = auto(identifier=True)
 
     @apply
     def opened(self, event: WalletOpened) -> None:
@@ -382,17 +382,17 @@ class TestAKeyWhoseCommandIsLost:
         self, test_domain, monkeypatch, caplog
     ):
         class LedgerOpened(Event, part_of="Ledger"):
-            ledger_id: Identifier()
+            ledger_id: str | None = None
 
         class Ledger(Aggregate, event_sourced=True, database="ledgers"):
-            ledger_id: Identifier(identifier=True)
+            ledger_id: str = auto(identifier=True)
 
             @apply
             def opened(self, event: LedgerOpened) -> None:
                 self.ledger_id = event.ledger_id
 
         class AuditLedger(Command, part_of=Ledger):
-            ledger_id: Identifier(identifier=True)
+            ledger_id: str = field(identifier=True)
 
         test_domain.config["databases"]["ledgers"] = {"provider": "memory"}
         for element in (Ledger, LedgerOpened, AuditLedger):

@@ -1,17 +1,17 @@
 from protean import Aggregate, ValueObject
-from protean.fields import Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
+from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.reflection import declared_fields
 
 
 class Account(Aggregate):
-    balance = ValueObjectField("Balance", required=True)
-    kind: String(max_length=15, required=True)
+    balance: "Balance"
+    kind: str = field(max_length=15)
 
 
 class Balance(ValueObject):
-    currency: String(max_length=3)
-    amount: Float()
+    currency: str | None = field(max_length=3, default=None)
+    amount: float | None = None
 
 
 def test_value_object_class_resolution(test_domain):
@@ -21,4 +21,4 @@ def test_value_object_class_resolution(test_domain):
     # ``init`` resolves the class named by the string.
     test_domain.init(traverse=False)
 
-    assert declared_fields(Account)["balance"].value_object_cls == Balance
+    assert embedded_value_object_cls(declared_fields(Account)["balance"]) is Balance

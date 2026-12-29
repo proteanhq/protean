@@ -183,10 +183,13 @@ field with a `None` default gets `min_length=1`, so it keeps refusing `""`. A
 literal stays a value default. A mutable display, a lambda, a builtin type, a function or class
 in the module, and a recognized `datetime` or `uuid` callable become factories.
 A named default counts only when one unconditional module-level statement binds
-the name and no other module-level, class-body or `global` statement binds it.
+the name and no other module-level, class-body or `global` statement binds it. A
+name that a function around the class binds does not count.
 A named mutable display also needs every read of the name to be a `default=`.
-An Enum name and a named `indexes` value follow the same binding rule, and the
-class body must not bind the Enum name. A class counts as an Enum when its module
+An Enum name follows the same binding rule, and the class body must not bind it. A
+named `indexes` value follows the rule too, except that the command does not check the
+functions around the class. When such a function binds the name, the command still reads
+the module-level value. A class counts as an Enum when its module
 imports the base class from `enum` itself, and binds that name to nothing else. A named
 `indexes` list or set also needs every read of the name to be an `indexes` value.
 A default that the source cannot sort stays unchanged, and the fix names both
@@ -198,6 +201,28 @@ A tuple of `choices` becomes a list. `pickled` on `List` goes away. `error_messa
 to `type` and `invalid_choice` to `choices`. An optional text field with no
 `min_length` gets `min_length=0` when its default is `""`, a module constant that holds `""`,
 or the `str` factory.
+
+A `transitions` map names each state as a member of the Enum. In a map written in the
+call, the pass writes the member for each value, so `"DRAFT"` becomes
+`OrderStatus.DRAFT`. A map passed by name keeps its source when all of these are true.
+The same conditions cover a list, a tuple or a set of targets passed by name:
+
+- One module-level statement assigns the name a map or targets written in that
+  statement, and the name meets the binding rule for a named default. The pass leaves
+  the call unchanged when the statement assigns another name (`MOVES = OTHER`), when the
+  class body binds the name or when an import provides it.
+- Each state that the assigned map or targets hold is a member.
+- Each use of the name in the module only reads the map or the targets. These uses count
+  as reads: a comparison such as `state in MOVES[current]`, a `for` loop or a
+  comprehension over the name, star unpacking such as `[*MOVES]`, a call of `keys()`,
+  `index()` or `count()`, and the `transitions` of a field. When the module assigns the
+  map, its targets or a dict that holds the map to a second name, the same rule covers
+  that name.
+  Any other use counts as a change. Two examples are passing the map to a function and
+  calling `get()`, `items()`, `values()` or `copy()`, because the code can then edit its
+  lists.
+
+The pass leaves a call with any other named map or named targets unchanged.
 
 The pass adds `field`, `auto` or `timestamp` from `protean.fields` only when a
 statement needs it. It reuses an existing import of the same function, including
@@ -257,6 +282,15 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
   `ValueObjectFromEntity`. Choose
   `dict[str, Any]` or a shared value-object type by hand.
 - The source cannot resolve an Enum or sort a default.
+- The source does not show that each state in `transitions` is a member of the Enum,
+  or a comment sits inside a state that the pass would rewrite. Write the map in the
+  call with members, then run the command again.
+- The field has no Enum, its default breaks a limit of the same call, and the source
+  shows both values, as in `Integer(min_value=1, default=0)`. The pass compares a number with `min_value`,
+  `max_value`, `greater_than` and `less_than`, and a text with `min_length` and
+  `max_length`. It compares a text or a number with a list or tuple of `choices` that
+  is not an Enum. `field()` refuses such a default. Change one of the two, then run
+  the command again.
 - A required `String`, `Text` or `Identifier` has the default `""`, which the old
   field refuses. Remove `default=` or `required=True`.
 - `error_messages` is not a readable dictionary with string-literal keys, or a
@@ -484,6 +518,11 @@ The pass drops `required` and `referenced_as` from `HasMany` and `HasOne`, becau
 Protean 0.18 ignored both. It keeps `min_length` and `max_length` on `HasMany`,
 and `validators`, `frozen` and `init` on both. Protean 0.18 ignored these options
 too, and the new field applies them.
+
+`from_dict` names a failure inside the value object by the inner key alone once the
+pass has rewritten a `ValueObject` field. A missing `city` in `address` has the
+key `city`. The old field gives it the key `address.city`. Change each test and each
+caller that reads the old key.
 
 The pass keeps the `default` of a `ValueObject`, and the new field applies it at a
 different time. Protean 0.18 used the default when the code passed or assigned
@@ -1618,7 +1657,8 @@ An aggregate, an entity, a value object, a command, an event, a query, a project
 process manager can use the flattened name or the stored name of another element for its
 own field, property, method or link. That name is correct somewhere, so the command
 reports no use of it. A name on a base class of one of these counts too. A name on any
-other class, such as a repository method, does not count. The command also reports no query by an association name in two cases. In the
+other class, such as a repository method, does not count. The private attributes that
+Protean gives an aggregate, such as `_version`, count as correct too. The command also reports no query by an association name in two cases. In the
 first, an element gives that name to a field other than a `Reference`. In the second, the
 name is the link name of a `Reference`, such as `order_id`.
 
@@ -1657,10 +1697,10 @@ An aggregate can also set a field through a method that its `@apply` method call
 The rule does not follow that call, so it reports the field.
 
 The source does not show the class of the object in `response.status_code` or the
-table in `select(orders).order_by("full_name")`. The rules compare the name alone. A name
-that is [correct somewhere](#which-names-the-rules-read) gives no
-`FLATTENED_VALUE_OBJECT_NAME` or `STORED_NAME_QUERY_KEY` finding. Any other name follows
-these rules:
+table in `select(orders).order_by("full_name")`. The rules compare the name alone. Two
+kinds of name give no `FLATTENED_VALUE_OBJECT_NAME` or `STORED_NAME_QUERY_KEY` finding: a
+name that is [correct somewhere](#which-names-the-rules-read), and a private attribute
+that Protean gives an aggregate, such as `_version`. Any other name follows these rules:
 
 - An attribute gets a finding when it has the text of a flattened name. A method call such
   as `response.status_code()` and a name read from an imported module get none. One

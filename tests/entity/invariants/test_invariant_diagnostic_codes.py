@@ -6,7 +6,7 @@ from protean import Aggregate, Entity
 from protean.core.aggregate import atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Boolean, Float, HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.ir.diagnostics import DiagnosticCode, resolve
 
 POST = DiagnosticCode.INVARIANT_POST_FAILED.value
@@ -14,9 +14,9 @@ PRE = DiagnosticCode.INVARIANT_PRE_FAILED.value
 
 
 class Account(Aggregate):
-    account_number: Identifier(identifier=True)
-    balance: Float(default=0.0)
-    status: String(choices=["ACTIVE", "FROZEN"], default="ACTIVE")
+    account_number: str = auto(identifier=True)
+    balance: float = 0.0
+    status: str = field(choices=["ACTIVE", "FROZEN"], default="ACTIVE")
 
     @invariant.pre
     def account_must_be_active_to_transact(self):
@@ -33,9 +33,9 @@ class Account(Aggregate):
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    total: Float(default=0.0)
-    status: String(default="PENDING")
+    order_id: str = auto(identifier=True)
+    total: float = 0.0
+    status: str = "PENDING"
 
     @invariant.post(code="ORDER_TOTAL_NEGATIVE")
     def total_non_negative(self):
@@ -49,9 +49,9 @@ class Order(Aggregate):
 
 
 class Widget(Aggregate):
-    widget_id: Identifier(identifier=True)
-    a: Integer(default=0)
-    b: Integer(default=0)
+    widget_id: str = auto(identifier=True)
+    a: int = 0
+    b: int = 0
 
     @invariant.post
     def a_non_negative(self):
@@ -65,8 +65,8 @@ class Widget(Aggregate):
 
 
 class Inventory(Aggregate):
-    name: String(max_length=50)
-    products = HasMany("Product")
+    name: str | None = field(max_length=50, default=None)
+    products: list["Product"] = field(default_factory=list)
 
     @invariant.post(code="INV_NAME_RESERVED")
     def name_is_not_reserved(self):
@@ -75,8 +75,8 @@ class Inventory(Aggregate):
 
 
 class Product(Entity, part_of=Inventory):
-    name: String(max_length=50, required=True)
-    price: Float(required=True)
+    name: str = field(max_length=50)
+    price: float
 
     @invariant.post
     def price_must_be_positive(self):
@@ -85,12 +85,12 @@ class Product(Entity, part_of=Inventory):
 
 
 class Kit(Aggregate):
-    name: String(max_length=50)
-    parts = HasMany("Part")
+    name: str | None = field(max_length=50, default=None)
+    parts: list["Part"] = field(default_factory=list)
 
 
 class Part(Entity, part_of=Kit):
-    locked: Boolean(default=False)
+    locked: bool = False
 
     @invariant.pre(code="PART_LOCKED")
     def must_be_unlocked_to_change(self):
@@ -99,9 +99,9 @@ class Part(Entity, part_of=Kit):
 
 
 class Gadget(Aggregate):
-    gadget_id: Identifier(identifier=True)
-    value: Integer(default=0)
-    status: String(choices=["ON", "OFF"], default="ON")
+    gadget_id: str = auto(identifier=True)
+    value: int = 0
+    status: str = field(choices=["ON", "OFF"], default="ON")
 
     @invariant.pre(code="GADGET_OFF")
     def must_be_on_to_change(self):
@@ -242,7 +242,7 @@ class TestMultipleInvariantsFailingTogether:
 class TestChildEntityRecursion:
     def test_child_invariant_failure_carries_a_code_at_the_root(self):
         inventory = Inventory(name="Store")
-        inventory.add_products(Product(name="Widget", price=10.0))
+        inventory.products.append(Product(name="Widget", price=10.0))
         product = inventory.products[0]
 
         with pytest.raises(ValidationError) as exc:
@@ -256,7 +256,7 @@ class TestChildEntityRecursion:
 
     def test_child_pre_invariant_runs_when_the_root_changes(self):
         kit = Kit(name="Toolkit")
-        kit.add_parts(Part())
+        kit.parts.append(Part())
         kit.parts[0].locked = True
 
         with pytest.raises(ValidationError) as exc:
@@ -269,7 +269,7 @@ class TestChildEntityRecursion:
 
     def test_parent_and_child_invariants_failing_together_carry_both_codes(self):
         inventory = Inventory(name="Store")
-        inventory.add_products(Product(name="Widget", price=10.0))
+        inventory.products.append(Product(name="Widget", price=10.0))
         product = inventory.products[0]
 
         # Batch both mutations so the checks run once, on exit, at the root: the

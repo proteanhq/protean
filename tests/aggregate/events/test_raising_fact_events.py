@@ -9,31 +9,22 @@ import pytest
 from protean import Aggregate, Entity, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Date,
-    DateTime,
-    HasMany,
-    Identifier,
-    List,
-    Status,
-    String,
-    field,
-)
+from protean.fields import Date, DateTime, List, Status, field
 from protean.fields import Decimal as DecimalField
 
 
 class User(Aggregate, fact_events=True):
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=["ACTIVE", "ARCHIVED"])
+    name: str = field(max_length=50)
+    email: str
+    status: str | None = field(choices=["ACTIVE", "ARCHIVED"], default=None)
 
 
 class Member(Aggregate, fact_events=True):
-    name: String(max_length=50, required=True)
+    name: str = field(max_length=50)
 
 
 class MemberJoined(Event, part_of=Member):
-    member_id: Identifier(required=True)
+    member_id: str
 
 
 @pytest.fixture(autouse=True)
@@ -171,7 +162,7 @@ class Color(Enum):
     BLUE = "blue"
 
 
-class Closure(Entity):
+class Closure(Entity, part_of="Venue"):
     day: date = field(choices=[date(2024, 5, 1), date(2024, 6, 1)])
 
 
@@ -186,7 +177,7 @@ class Venue(Aggregate, fact_events=True):
     code: UUID = field(choices=[UUID(int=1), UUID(int=2)])
     seal: bytes = field(choices=[b"\x00\xff", b"wax"])
     color: Color = field(choices=[Color.RED, Color.BLUE])
-    closures = HasMany(Closure)
+    closures: list[Closure] = field(default_factory=list)
 
 
 VENUE = {
@@ -204,11 +195,11 @@ VENUE = {
 @pytest.fixture
 def venue_fact(test_domain):
     test_domain.register(Venue)
-    test_domain.register(Closure, part_of=Venue)
+    test_domain.register(Closure)
     test_domain.init(traverse=False)
 
     venue = Venue(**VENUE)
-    venue.add_closures(Closure(day=date(2024, 6, 1)))
+    venue.closures.append(Closure(day=date(2024, 6, 1)))
     test_domain.repository_for(Venue).add(venue)
 
     [message] = test_domain.event_store.read(f"test::venue-fact-{venue.id}")

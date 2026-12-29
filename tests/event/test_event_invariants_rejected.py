@@ -8,19 +8,19 @@ import pytest
 from protean import Aggregate, Event
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.fields.validators import MinLengthValidator
 
 HINT = "field constraints and `validators=[...]`"
 
 
 class User(Aggregate):
-    email = String()
+    email: str | None = None
 
 
 class Registered(Event, part_of=User):
-    user_id = Identifier(identifier=True)
-    name = String(validators=[MinLengthValidator(3)])
+    user_id: str = field(identifier=True)
+    name: str | None = field(validators=[MinLengthValidator(3)], default=None)
 
 
 class NameMustBeLong:
@@ -36,8 +36,8 @@ def test_a_post_invariant_on_an_event_with_part_of_raises(test_domain):
     with pytest.raises(IncorrectUsageError, match="`Registered`.*`name_is_set`") as exc:
 
         class Registered(Event, part_of=User):
-            user_id = Identifier(identifier=True)
-            name = String()
+            user_id: str = field(identifier=True)
+            name: str | None = None
 
             @invariant.post
             def name_is_set(self):
@@ -53,8 +53,8 @@ def test_a_pre_invariant_on_an_event_with_part_of_raises(test_domain):
     with pytest.raises(IncorrectUsageError, match="`Registered`.*`name_is_set`"):
 
         class Registered(Event, part_of=User):
-            user_id = Identifier(identifier=True)
-            name = String()
+            user_id: str = field(identifier=True)
+            name: str | None = None
 
             @invariant.pre
             def name_is_set(self):
@@ -66,8 +66,8 @@ def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
     with pytest.raises(IncorrectUsageError, match="`Registered`.*`name_must_be_long`"):
 
         class Registered(NameMustBeLong, Event):
-            user_id = Identifier(identifier=True)
-            name = String()
+            user_id: str = field(identifier=True)
+            name: str | None = None
 
 
 def test_an_invariant_inherited_from_a_mixin_raises_on_an_event_with_part_of(
@@ -80,8 +80,8 @@ def test_an_invariant_inherited_from_a_mixin_raises_on_an_event_with_part_of(
     ) as exc:
 
         class Registered(NameMustBeLong, Event, part_of=User):
-            user_id = Identifier(identifier=True)
-            name = String()
+            user_id: str = field(identifier=True)
+            name: str | None = None
 
     assert HINT in str(exc.value)
     assert test_domain.registry.events == {}
@@ -91,8 +91,8 @@ def test_a_subclassed_event_raises_at_class_definition():
     with pytest.raises(IncorrectUsageError, match="`Registered`.*`name_is_set`"):
 
         class Registered(Event):
-            user_id = Identifier(identifier=True)
-            name = String()
+            user_id: str = field(identifier=True)
+            name: str | None = None
 
             @invariant.post
             def name_is_set(self):
@@ -103,7 +103,7 @@ def test_the_message_points_to_field_constraints_and_validators():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class Registered(Event):
-            name = String()
+            name: str | None = None
 
             @invariant.post
             def name_is_set(self):

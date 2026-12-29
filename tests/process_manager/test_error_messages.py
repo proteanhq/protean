@@ -6,24 +6,24 @@ import pytest
 
 from protean import Aggregate, Event, ProcessManager
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, field
+from protean.fields import field
 from protean.utils.mixins import handle
 
 
 class Order(Aggregate):
-    customer_id: Identifier()
+    customer_id: str | None = None
 
 
 class OrderStarted(Event, part_of=Order):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class OrderEmptied(Event, part_of=Order):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class FulfillmentPM(ProcessManager, stream_categories=["test::order"]):
-    order_id: Identifier()
+    order_id: str | None = None
     count: int = field(
         default=1,
         min_value=1,

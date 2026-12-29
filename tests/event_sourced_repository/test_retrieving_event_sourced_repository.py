@@ -2,13 +2,12 @@ import pytest
 
 from protean import Aggregate, EventSourcedRepository
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Integer, String
 from protean.utils import DomainObjects
 
 
 class User(Aggregate, event_sourced=True):
-    name: String()
-    age: Integer()
+    name: str | None = None
+    age: int | None = None
 
 
 class CustomUserRepository(EventSourcedRepository):
@@ -59,16 +58,16 @@ def test_that_an_event_sourced_repository_can_only_be_associated_with_an_event_s
 
 
 class Account(Aggregate, event_sourced=True):
-    name: String()
+    name: str | None = None
 
 
 class Ledger(Aggregate, event_sourced=True):
-    name: String()
+    name: str | None = None
 
 
 def _another_account_aggregate() -> type[Aggregate]:
     class Account(Aggregate, event_sourced=True):
-        name: String()
+        name: str | None = None
 
     return Account
 

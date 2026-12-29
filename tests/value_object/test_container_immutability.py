@@ -64,7 +64,7 @@ def register_elements(test_domain):
     test_domain.register(Layout)
     test_domain.register(Board)
     test_domain.register(Person)
-    test_domain.register(PrefsChanged, part_of=Person)
+    test_domain.register(PrefsChanged)
     test_domain.init(traverse=False)
 
 

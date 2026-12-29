@@ -9,8 +9,7 @@ import pytest
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Float, HasMany, Identifier, Reference, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 
 class UserStatus(Enum):
@@ -19,25 +18,25 @@ class UserStatus(Enum):
 
 
 class UserRegistered(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
+    user_id: str
+    name: str = field(max_length=50)
+    email: str
 
 
 class UserActivated(Event, part_of="User"):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class UserRenamed(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=UserStatus)
+    user_id: str = auto(identifier=True)
+    name: str = field(max_length=50)
+    email: str
+    status: UserStatus | None = None
 
     @classmethod
     def register(cls, user_id, name, email):
@@ -68,20 +67,20 @@ class User(Aggregate, event_sourced=True):
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_number: String(required=True)
-    holder_name: String(required=True)
-    initial_balance: Float(required=True)
+    account_number: str
+    holder_name: str
+    initial_balance: float
 
 
 class DepositMade(Event, part_of="Account"):
-    account_number: String(required=True)
-    amount: Float(required=True)
+    account_number: str
+    amount: float
 
 
 class Account(Aggregate, event_sourced=True):
-    account_number: String(identifier=True)
-    holder_name: String(required=True)
-    balance: Float(default=0.0)
+    account_number: str = field(identifier=True, max_length=255)
+    holder_name: str
+    balance: float = 0.0
 
     @classmethod
     def open(cls, account_number, holder_name, initial_balance):
@@ -110,21 +109,21 @@ class Account(Aggregate, event_sourced=True):
 
 
 class Address(ValueObject):
-    street: String(max_length=100)
-    city: String(max_length=50)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class PersonCreated(Event, part_of="Person"):
-    person_id: Identifier(required=True)
-    name: String(required=True)
-    street: String()
-    city: String()
+    person_id: str
+    name: str
+    street: str | None = None
+    city: str | None = None
 
 
 class Person(Aggregate, event_sourced=True):
-    person_id: Identifier(identifier=True)
-    name: String(required=True)
-    address: ValueObjectField(Address)
+    person_id: str = auto(identifier=True)
+    name: str
+    address: Address | None = None
 
     @classmethod
     def create(cls, person_id, name, street=None, city=None):
@@ -143,25 +142,25 @@ class Person(Aggregate, event_sourced=True):
 
 
 class LineItem(Entity, part_of="Order"):
-    product_name: String(max_length=100)
-    quantity: Float(default=1.0)
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: float = 1.0
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer: String(required=True)
+    order_id: str
+    customer: str
 
 
 class ItemAdded(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    product_name: String(required=True)
-    quantity: Float(required=True)
+    order_id: str
+    product_name: str
+    quantity: float
 
 
 class Order(Aggregate, event_sourced=True):
-    order_id: Identifier(identifier=True)
-    customer: String(required=True)
-    items: HasMany(LineItem)
+    order_id: str = auto(identifier=True)
+    customer: str
+    items: list[LineItem] = field(via="order_order_id", default_factory=list)
 
     @classmethod
     def place(cls, order_id, customer):
@@ -185,20 +184,20 @@ class Order(Aggregate, event_sourced=True):
 
     @apply
     def on_item_added(self, event: ItemAdded):
-        self.add_items(
+        self.items.append(
             LineItem(product_name=event.product_name, quantity=event.quantity)
         )
 
 
 class ItemCreated(Event, part_of="Item"):
-    item_id: Identifier(required=True)
-    name: String(required=True)
+    item_id: str
+    name: str
 
 
 class Item(Aggregate, event_sourced=True):
-    item_id: Identifier(identifier=True)
-    name: String(required=True)
-    audit_log: String(default="")
+    item_id: str = auto(identifier=True)
+    name: str
+    audit_log: str = field(min_length=0, default="")
 
     @apply
     def on_created_set_fields(self, event: ItemCreated):
@@ -211,18 +210,18 @@ class Item(Aggregate, event_sourced=True):
 
 
 class Team(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class PlayerSigned(Event, part_of="Player"):
-    player_id: Identifier(required=True)
-    name: String(required=True)
+    player_id: str
+    name: str
 
 
 class Player(Aggregate, event_sourced=True):
-    player_id: Identifier(identifier=True)
-    name: String()
-    team = Reference("Team")
+    player_id: str = auto(identifier=True)
+    name: str | None = None
+    team_id: str | None = None
 
     @apply
     def signed(self, event: PlayerSigned):
@@ -231,27 +230,27 @@ class Player(Aggregate, event_sourced=True):
 
 
 class Simple(Aggregate):
-    msg: String()
+    msg: str | None = None
 
 
 class SimpleEvent(Event, part_of=Simple):
-    msg: String()
+    msg: str | None = None
 
 
 class Orphan(Aggregate, event_sourced=True):
-    data: String()
+    data: str | None = None
 
 
 class OrphanEvent(Event, part_of=Orphan):
-    data: String()
+    data: str | None = None
 
 
 class Opened(Event, part_of="ReplayedOrphan"):
-    data: String()
+    data: str | None = None
 
 
 class ReplayedOrphan(Aggregate, event_sourced=True):
-    data: String()
+    data: str | None = None
 
     @apply
     def opened(self, event: Opened) -> None:
@@ -259,7 +258,7 @@ class ReplayedOrphan(Aggregate, event_sourced=True):
 
 
 class ReplayedOrphanEvent(Event, part_of=ReplayedOrphan):
-    data: String()
+    data: str | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -290,12 +289,12 @@ class TestRaiseAppliesState:
         user = User.register(user_id=str(uuid4()), name="John", email="j@example.com")
         assert user.name == "John"
         assert user.email == "j@example.com"
-        assert user.status == UserStatus.INACTIVE.value
+        assert user.status == UserStatus.INACTIVE
 
     def test_raise_applies_subsequent_events(self):
         user = User.register(user_id=str(uuid4()), name="John", email="j@example.com")
         user.activate()
-        assert user.status == UserStatus.ACTIVE.value
+        assert user.status == UserStatus.ACTIVE
 
         user.change_name("Jane")
         assert user.name == "Jane"
@@ -564,8 +563,8 @@ class TestMissingApplyHandler:
 
 
 class MemberJoined(Event, part_of="Member"):
-    member_id: Identifier(required=True)
-    name: String(required=True)
+    member_id: str
+    name: str
 
 
 # Names of the event classes `Member._apply_handler` received, in order.
@@ -573,8 +572,8 @@ member_applied_event_types: list[str] = []
 
 
 class Member(Aggregate, event_sourced=True, fact_events=True):
-    member_id: Identifier(identifier=True)
-    name: String(required=True)
+    member_id: str = auto(identifier=True)
+    name: str
 
     def _apply_handler(self, event):
         member_applied_event_types.append(type(event).__name__)

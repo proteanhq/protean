@@ -1,24 +1,23 @@
 from protean import Aggregate, Event, EventHandler, Subscriber
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils.mixins import handle
 
 
 class Order(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    client_id = Identifier()
+    order_id: str
+    client_id: str | None = None
 
 
 class Return(Aggregate, stream_category="all_orders"):
-    reason = String()
+    reason: str | None = None
 
 
 class ReturnRequested(Event, part_of=Return):
-    return_id = Identifier(required=True)
+    return_id: str
 
 
 received: list[str] = []

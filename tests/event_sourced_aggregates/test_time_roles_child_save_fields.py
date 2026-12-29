@@ -7,8 +7,8 @@ from datetime import UTC, timedelta
 import pytest
 
 from protean import Aggregate, Entity, Event, apply
-from protean.exceptions import ValidationError
-from protean.fields import DateTime, HasMany, Identifier, String, timestamp
+from protean.exceptions import ObjectNotFoundError, ValidationError
+from protean.fields import field, timestamp
 from tests.shared import FrozenClock
 
 T1 = datetime.datetime(2026, 3, 1, 9, 30, tzinfo=UTC)
@@ -17,58 +17,64 @@ CHOSEN = datetime.datetime(2025, 6, 1, 12, 0, tzinfo=UTC)
 
 
 class BookShelved(Event, part_of="Shelf"):
-    shelf_id: Identifier(identifier=True)
-    book_id: Identifier()
+    shelf_id: str = field(identifier=True)
+    book_id: str | None = None
 
 
 class BookChecked(Event, part_of="Shelf"):
-    shelf_id: Identifier(identifier=True)
-    book_id: Identifier()
-    title: String()
-    checked_at: DateTime()
+    shelf_id: str = field(identifier=True)
+    book_id: str | None = None
+    title: str | None = None
+    checked_at: datetime.datetime | None = None
 
 
 class BookRetitled(Event, part_of="Shelf"):
-    shelf_id: Identifier(identifier=True)
-    book_id: Identifier()
-    title: String()
+    shelf_id: str = field(identifier=True)
+    book_id: str | None = None
+    title: str | None = None
 
 
 class BookRestamped(Event, part_of="Shelf"):
-    shelf_id: Identifier(identifier=True)
-    book_id: Identifier()
-    title: String()
+    shelf_id: str = field(identifier=True)
+    book_id: str | None = None
+    title: str | None = None
 
 
-class Book(Entity):
-    title: String(max_length=5)
+class Book(Entity, part_of="Shelf"):
+    title: str | None = field(max_length=5, default=None)
     updated_at: datetime.datetime = timestamp(on="save")
     checked_at: datetime.datetime = timestamp(on="save")
 
 
 class Shelf(Aggregate, event_sourced=True):
-    books = HasMany(Book)
+    books: list[Book] = field(default_factory=list)
 
     @apply
     def shelved(self, event: BookShelved):
         self.id = event.shelf_id
-        self.add_books(Book(id=event.book_id, title="a"))
+        self.books.append(Book(id=event.book_id, title="a"))
 
     @apply
     def checked(self, event: BookChecked):
-        book = self.get_one_from_books(id=event.book_id)
+        book = next((c for c in self.books if c.id == event.book_id), None)
+        if book is None:
+            raise ObjectNotFoundError("No linked entities matching criteria found")
         book.checked_at = event.checked_at
         book.title = event.title
 
     @apply
     def retitled(self, event: BookRetitled):
-        book = self.get_one_from_books(id=event.book_id)
+        book = next((c for c in self.books if c.id == event.book_id), None)
+        if book is None:
+            raise ObjectNotFoundError("No linked entities matching criteria found")
         with contextlib.suppress(ValidationError):
             book.title = event.title
 
     @apply
     def restamped(self, event: BookRestamped):
-        book = self.get_one_from_books(id=event.book_id)
+        book = next((c for c in self.books if c.id == event.book_id), None)
+        if book is None:
+            raise ObjectNotFoundError("No linked entities matching criteria found")
         with contextlib.suppress(ValidationError):
             book.checked_at = "not a time"
         book.title = event.title
@@ -77,7 +83,7 @@ class Shelf(Aggregate, event_sourced=True):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Shelf)
-    test_domain.register(Book, part_of=Shelf)
+    test_domain.register(Book)
     for event in (BookShelved, BookChecked, BookRetitled, BookRestamped):
         test_domain.register(event)
     test_domain.init(traverse=False)
@@ -96,7 +102,7 @@ def _shelf_with_a_book(test_domain):
 
 
 def _book(shelf):
-    return shelf.get_one_from_books(id="b1")
+    return next(b for b in shelf.books if b.id == "b1")
 
 
 def _rebuilt(test_domain, shelf):

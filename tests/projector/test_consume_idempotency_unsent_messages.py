@@ -8,7 +8,7 @@ from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto
 from protean.utils import fqn
 from protean.utils.eventing import (
     DomainMeta,
@@ -24,16 +24,16 @@ OUT = "out"
 
 
 class Product(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class ReviewApproved(Event, part_of=Product):
-    product_id = Identifier()
+    product_id: str | None = None
 
 
 class ProductStats(Projection):
-    product_id = Identifier(identifier=True)
-    total_reviews = Integer(default=0)
+    product_id: str = auto(identifier=True)
+    total_reviews: int = 0
 
 
 class AnnouncingProjector(

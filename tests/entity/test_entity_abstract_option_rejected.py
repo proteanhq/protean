@@ -2,38 +2,38 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import IncorrectUsageError, NotSupportedError
-from protean.fields import HasMany, String
+from protean.fields import field
 from protean.utils.reflection import declared_fields
 
 
 class AbstractComment(Entity, abstract=True):
-    body = String()
+    body: str | None = None
 
 
 class CommentWithoutAggregate(Entity):
-    body = String()
+    body: str | None = None
 
 
 class CommentRegisteredAbstract(Entity):
-    body = String()
+    body: str | None = None
 
 
 class Post(Aggregate):
-    title = String()
-    comments = HasMany("Comment")
-    reactions = HasMany("Reaction")
+    title: str | None = None
+    comments: list["Comment"] = field(default_factory=list)
+    reactions: list["Reaction"] = field(default_factory=list)
 
 
 class Authored(Entity, abstract=True):
-    author = String(max_length=50, required=True)
+    author: str = field(max_length=50)
 
 
 class Comment(Authored, Entity, part_of=Post):
-    body = String()
+    body: str | None = None
 
 
 class Reaction(Authored, Entity, part_of=Post):
-    emoji = String(max_length=8)
+    emoji: str | None = field(max_length=8, default=None)
 
 
 def test_registering_an_entity_with_abstract_marks_it_abstract(test_domain):

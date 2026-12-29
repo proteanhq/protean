@@ -12,7 +12,6 @@ import pytest
 
 from protean import Aggregate, Event, ProcessManager
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Float, Identifier, String
 from protean.testing import given
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
@@ -20,8 +19,8 @@ from protean.utils.mixins import handle
 
 
 class Order(Aggregate):
-    customer_id: Identifier()
-    total: Float()
+    customer_id: str | None = None
+    total: float | None = None
 
     @classmethod
     def place(cls, customer_id: str, total: float):
@@ -33,28 +32,28 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier()
-    customer_id: Identifier()
-    total: Float()
+    order_id: str | None = None
+    customer_id: str | None = None
+    total: float | None = None
 
 
 class StockReserved(Event):
     """Stock was reserved for an order in the Inventory domain."""
 
     __version__ = 1
-    inventory_item_id: Identifier()
-    reservation_id: Identifier()
-    order_id: Identifier()
-    quantity: Float()
+    inventory_item_id: str | None = None
+    reservation_id: str | None = None
+    order_id: str | None = None
+    quantity: float | None = None
 
 
 class PaymentSucceeded(Event):
     """A payment for an order succeeded in the Payments domain."""
 
     __version__ = 1
-    payment_id: Identifier()
-    order_id: Identifier()
-    amount: Float()
+    payment_id: str | None = None
+    order_id: str | None = None
+    amount: float | None = None
 
 
 class CrossDomainPM(
@@ -65,10 +64,10 @@ class CrossDomainPM(
         "payments::payment",
     ],
 ):
-    order_id: Identifier()
-    reservation_id: Identifier()
-    payment_id: Identifier()
-    status: String(default="new")
+    order_id: str | None = None
+    reservation_id: str | None = None
+    payment_id: str | None = None
+    status: str = "new"
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:
@@ -88,7 +87,7 @@ class CrossDomainPM(
 
 
 class UnhandledExternalEvent(Event):
-    some_field: Identifier()
+    some_field: str | None = None
 
 
 @pytest.fixture(autouse=True)

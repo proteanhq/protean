@@ -8,7 +8,7 @@ import pytest
 from protean import Aggregate, DatabaseModel, Entity, Index, Projection, Q
 from protean.core.index import RENDERED_INDEX_DIALECTS, RawIndex
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 
 
 class TestIndexAPI:
@@ -62,117 +62,117 @@ class JobWithIndexes(
     Aggregate,
     indexes=[Index("status", "priority"), Index("message_id", unique=True)],
 ):
-    status = String(max_length=32)
-    priority = Integer()
-    message_id = String(max_length=64)
+    status: str | None = field(max_length=32, default=None)
+    priority: int | None = None
+    message_id: str | None = field(max_length=64, default=None)
 
 
 class Plain(Aggregate):
-    name = String(max_length=32)
+    name: str | None = field(max_length=32, default=None)
 
 
 class OrderWithName(Aggregate):
-    name = String(max_length=32)
+    name: str | None = field(max_length=32, default=None)
 
 
 class ItemWithUniqueSku(
     Entity, part_of=OrderWithName, indexes=[Index("sku", unique=True)]
 ):
-    sku = String(max_length=64)
+    sku: str | None = field(max_length=64, default=None)
 
 
 class OrderViewWithIndexes(
     Projection,
     indexes=[Index("status"), Index("ref", unique=True)],
 ):
-    id = Identifier(identifier=True)
-    status = String(max_length=32)
-    ref = String(max_length=64)
+    id: str = auto(identifier=True)
+    status: str | None = field(max_length=32, default=None)
+    ref: str | None = field(max_length=64, default=None)
 
 
 class BadView(Projection, indexes=[Index("ghost")]):
-    id = Identifier(identifier=True)
-    status = String(max_length=32)
+    id: str = auto(identifier=True)
+    status: str | None = field(max_length=32, default=None)
 
 
 class JobWithUnknownField(Aggregate, indexes=[Index("nonexistent")]):
-    status = String(max_length=32)
+    status: str | None = field(max_length=32, default=None)
 
 
 class JobWithUnknownDescField(Aggregate, indexes=[Index("status", desc=("priority",))]):
-    status = String(max_length=32)
-    priority = Integer()
+    status: str | None = field(max_length=32, default=None)
+    priority: int | None = None
 
 
 class JobWithUnknownIncludeField(
     Aggregate, indexes=[Index("status", include=("ghost",))]
 ):
-    status = String(max_length=32)
+    status: str | None = field(max_length=32, default=None)
 
 
 class JobWithStringIndex(Aggregate, indexes=["status"]):
-    status = String(max_length=32)
+    status: str | None = field(max_length=32, default=None)
 
 
 class JobWithIndexOutsideList(Aggregate, indexes=Index("status")):
-    status = String(max_length=32)
+    status: str | None = field(max_length=32, default=None)
 
 
 class JobWithFalseIndexes(Aggregate, indexes=False):
-    status = String(max_length=32)
+    status: str | None = field(max_length=32, default=None)
 
 
 class JobWithZeroIndexes(Aggregate, indexes=0):
-    status = String(max_length=32)
+    status: str | None = field(max_length=32, default=None)
 
 
 class JobWithEmptyStringIndexes(Aggregate, indexes=""):
-    status = String(max_length=32)
+    status: str | None = field(max_length=32, default=None)
 
 
 class JobWithEmptySetIndexes(Aggregate, indexes=set()):
-    status = String(max_length=32)
+    status: str | None = field(max_length=32, default=None)
 
 
 class RawIndexInList:
     class Order(Aggregate, indexes=[RAW]):
-        name = String(max_length=32)
+        name: str | None = field(max_length=32, default=None)
 
 
 class RawIndexAlone:
     class Order(Aggregate, indexes=RAW):
-        name = String(max_length=32)
+        name: str | None = field(max_length=32, default=None)
 
 
 class RawIndexInSet:
     class Order(Aggregate, indexes={RAW}):
-        name = String(max_length=32)
+        name: str | None = field(max_length=32, default=None)
 
 
 class Item(Entity, part_of=OrderWithName, indexes=[Index("sku"), RAW]):
-    sku = String(max_length=64)
+    sku: str | None = field(max_length=64, default=None)
 
 
 class OrderView(Projection, indexes=[RAW]):
-    id = Identifier(identifier=True)
-    name = String(max_length=32)
+    id: str = auto(identifier=True)
+    name: str | None = field(max_length=32, default=None)
 
 
 class OrderWithStatusIndex(Aggregate, indexes=[Index("status")]):
-    status = String(max_length=32)
+    status: str | None = field(max_length=32, default=None)
 
 
 class ItemWithSkuIndex(Entity, part_of=OrderWithStatusIndex, indexes=[Index("sku")]):
-    sku = String(max_length=64)
+    sku: str | None = field(max_length=64, default=None)
 
 
 class OrderViewWithStatusIndex(Projection, indexes=[Index("status")]):
-    id = Identifier(identifier=True)
-    status = String(max_length=32)
+    id: str = auto(identifier=True)
+    status: str | None = field(max_length=32, default=None)
 
 
 class OrderWithTags(Aggregate):
-    tags = String(max_length=32)
+    tags: str | None = field(max_length=32, default=None)
 
 
 class OrderWithTagsModel(DatabaseModel, part_of=OrderWithTags, indexes=[RAW_TAGS]):
@@ -180,7 +180,7 @@ class OrderWithTagsModel(DatabaseModel, part_of=OrderWithTags, indexes=[RAW_TAGS
 
 
 class Order(Aggregate):
-    status = String(max_length=32)
+    status: str | None = field(max_length=32, default=None)
 
 
 class OrderModelWithoutIndexes(DatabaseModel, part_of=Order):
@@ -220,7 +220,7 @@ class OrderModelWithIndexesNone(DatabaseModel, part_of=Order, indexes=None):
 
 
 class Job(Aggregate):
-    status = String(max_length=32)
+    status: str | None = field(max_length=32, default=None)
 
 
 class TestIndexDecoratorOption:

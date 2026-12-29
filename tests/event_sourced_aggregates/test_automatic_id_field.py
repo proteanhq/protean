@@ -1,23 +1,25 @@
+import datetime
+
 from protean import Aggregate
-from protean.fields import DateTime, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.fields.resolved import ResolvedField
 from protean.utils import _utcnow_func
 from protean.utils.reflection import declared_fields, fields, id_field
 
 
 class User(Aggregate):
-    name: String()
-    age: Integer()
+    name: str | None = None
+    age: int | None = None
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    placed_at: DateTime()
+    order_id: str = auto(identifier=True)
+    placed_at: datetime.datetime | None = None
 
 
 class TimeStamped(Aggregate, event_sourced=True, auto_add_id_field=False):
-    created_at: DateTime(default=_utcnow_func)
-    updated_at: DateTime(default=_utcnow_func)
+    created_at: datetime.datetime = field(default_factory=_utcnow_func)
+    updated_at: datetime.datetime = field(default_factory=_utcnow_func)
 
 
 def test_auto_id_field_generation():

@@ -3,17 +3,17 @@ import pytest
 from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, Integer, String
+from protean.fields import field
 
 
 class Store(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Item(Entity, part_of=Store):
-    name: String(max_length=10, required=True)
-    price: Float(required=True)
-    quantity: Integer(default=0)
+    name: str = field(max_length=10)
+    price: float
+    quantity: int = 0
 
     @invariant.post
     def check_price_is_positive(self):

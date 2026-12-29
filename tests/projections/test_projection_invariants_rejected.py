@@ -9,7 +9,7 @@ import pytest
 from protean import Projection
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.fields.validators import MinLengthValidator
 
 
@@ -21,8 +21,8 @@ class NameMustBeSet:
 
 
 class ProductInventory(Projection):
-    product_id = Identifier(identifier=True)
-    name = String(validators=[MinLengthValidator(3)])
+    product_id: str = auto(identifier=True)
+    name: str | None = field(validators=[MinLengthValidator(3)], default=None)
 
 
 def test_a_post_invariant_on_a_projection_raises_at_class_creation():
@@ -31,8 +31,8 @@ def test_a_post_invariant_on_a_projection_raises_at_class_creation():
     ) as exc:
 
         class ProductInventory(Projection):
-            product_id = Identifier(identifier=True)
-            name = String()
+            product_id: str = auto(identifier=True)
+            name: str | None = None
 
             @invariant.post
             def name_is_set(self):
@@ -46,8 +46,8 @@ def test_a_pre_invariant_on_a_projection_raises_at_class_creation():
     with pytest.raises(IncorrectUsageError, match="`ProductInventory`.*`name_is_set`"):
 
         class ProductInventory(Projection):
-            product_id = Identifier(identifier=True)
-            name = String()
+            product_id: str = auto(identifier=True)
+            name: str | None = None
 
             @invariant.pre
             def name_is_set(self):
@@ -60,8 +60,8 @@ def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
     ):
 
         class ProductInventory(NameMustBeSet, Projection):
-            product_id = Identifier(identifier=True)
-            name = String()
+            product_id: str = auto(identifier=True)
+            name: str | None = None
 
 
 def test_an_invariant_inherited_from_a_mixin_raises_before_registration(
@@ -72,8 +72,8 @@ def test_an_invariant_inherited_from_a_mixin_raises_before_registration(
     ) as exc:
 
         class ProductInventory(NameMustBeSet, Projection):
-            product_id = Identifier(identifier=True)
-            name = String()
+            product_id: str = auto(identifier=True)
+            name: str | None = None
 
     assert "validators=" not in str(exc.value)
     assert test_domain.registry.projections == {}
@@ -83,8 +83,8 @@ def test_a_subclassed_projection_raises_at_class_definition():
     with pytest.raises(IncorrectUsageError, match="`ProductInventory`.*`name_is_set`"):
 
         class ProductInventory(Projection):
-            product_id = Identifier(identifier=True)
-            name = String()
+            product_id: str = auto(identifier=True)
+            name: str | None = None
 
             @invariant.post
             def name_is_set(self):
@@ -95,7 +95,7 @@ def test_the_message_leaves_out_the_command_and_event_hint():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class ProductInventory(Projection):
-            product_id = Identifier(identifier=True)
+            product_id: str = auto(identifier=True)
 
             @invariant.post
             def name_is_set(self):

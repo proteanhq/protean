@@ -1,7 +1,6 @@
 import pytest
 
 from protean import Aggregate, Event, EventHandler, ProcessManager
-from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
 from .elements import (
@@ -17,11 +16,11 @@ from .elements import (
 
 
 class User(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class UserRegistered(Event, part_of=User):
-    user_id: Identifier()
+    user_id: str | None = None
 
 
 class UserEventHandlers(EventHandler, part_of=User):
@@ -31,11 +30,11 @@ class UserEventHandlers(EventHandler, part_of=User):
 
 
 class SomeEvent(Event):
-    ext_order_id: Identifier()
+    ext_order_id: str | None = None
 
 
 class DictCorrelatePM(ProcessManager):
-    my_order_id: Identifier()
+    my_order_id: str | None = None
 
     @handle(SomeEvent, start=True, correlate={"my_order_id": "ext_order_id"})
     def on_something(self, event: SomeEvent) -> None:

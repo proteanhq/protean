@@ -10,7 +10,7 @@ from protean import Aggregate, Event
 from protean._deprecation import RemovedInProtean021Warning
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier, String, auto, field
+from protean.fields import auto, field
 
 
 def refuse_leading_x(value):
@@ -19,15 +19,15 @@ def refuse_leading_x(value):
 
 
 class TicketOpened(Event, part_of="Ticket"):
-    ref: Identifier(required=True)
-    name: String()
+    ref: str
+    name: str | None = None
 
 
 with pytest.warns(RemovedInProtean021Warning):
 
     class Ticket(Aggregate):
-        ref: Identifier(identifier=True)
-        name: String()
+        ref: str = auto(identifier=True)
+        name: str | None = None
 
         @field_validator("ref")
         @classmethod
@@ -44,7 +44,7 @@ with pytest.warns(RemovedInProtean021Warning):
 with pytest.warns(RemovedInProtean021Warning):
 
     class LowerCased(Aggregate):
-        ref: String(identifier=True, max_length=50)
+        ref: str = field(identifier=True, max_length=50)
 
         model_config = ConfigDict(str_to_lower=True)
 
@@ -94,7 +94,7 @@ class TestValidatorOnTheIdentifier:
         with pytest.warns(RemovedInProtean021Warning):
 
             class Parcel(Aggregate):
-                ref: Identifier(identifier=True)
+                ref: str = auto(identifier=True)
 
                 @field_validator("*")
                 @classmethod
@@ -132,7 +132,7 @@ class TestValidatorOnTheIdentifier:
         ):
 
             class Parcel(Aggregate):
-                ref: Identifier(identifier=True)
+                ref: str = auto(identifier=True)
 
                 @validator("ref")
                 def check_ref(cls, value):
@@ -149,8 +149,8 @@ class TestValidatorOnTheIdentifier:
         with pytest.warns(RemovedInProtean021Warning):
 
             class Parcel(Aggregate):
-                ref: Identifier(identifier=True)
-                name: String()
+                ref: str = auto(identifier=True)
+                name: str | None = None
 
                 @field_validator("name", "ref", mode="before")
                 @classmethod
@@ -192,7 +192,7 @@ class TestValidatorOnTheIdentifier:
         with pytest.warns(RemovedInProtean021Warning):
 
             class Parcel(Aggregate):
-                ref: Identifier(identifier=True)
+                ref: str = auto(identifier=True)
 
                 model_config = ConfigDict(str_to_lower=True)
 
@@ -219,7 +219,7 @@ class TestValidatorOnTheIdentifier:
         with pytest.warns(RemovedInProtean021Warning):
 
             class Parcel(Aggregate):
-                name: String()
+                name: str | None = None
 
                 @field_validator("id", check_fields=False)
                 @classmethod
@@ -249,7 +249,7 @@ class TestModelConfig:
         with pytest.warns(RemovedInProtean021Warning):
 
             class Parcel(Aggregate):
-                ref: Identifier(identifier=True)
+                ref: str = auto(identifier=True)
 
                 model_config = config
 
@@ -278,8 +278,8 @@ class TestClassesThatStillCreate:
         with pytest.warns(RemovedInProtean021Warning):
 
             class Parcel(Aggregate):
-                ref: Identifier(identifier=True)
-                name: String()
+                ref: str = auto(identifier=True)
+                name: str | None = None
 
                 # Protean sets the same value.
                 model_config = ConfigDict(extra="forbid")
@@ -357,7 +357,7 @@ class TestOtherPathsWithAHook:
 
     def test_from_events_rebuilds_an_aggregate_with_a_config(self, test_domain):
         class LabelPrinted(Event, part_of="Label"):
-            ref: String(required=True, max_length=50)
+            ref: str = field(max_length=50)
 
         with pytest.warns(RemovedInProtean021Warning):
 

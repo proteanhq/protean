@@ -3,26 +3,26 @@ import pytest
 from protean import Aggregate, Entity
 from protean.core.entity import BaseEntity
 from protean.exceptions import ConfigurationError
-from protean.fields import HasMany, String
+from protean.fields import field
 
 # A custom model attaches to an entity through
 # ``@domain.database_model(part_of=<Entity>)``.
 
 
 class Post(Aggregate):
-    title = String()
-    comments = HasMany("Comment")
+    title: str | None = None
+    comments: list["Comment"] = field(default_factory=list)
 
 
 class Comment(Entity, part_of=Post):
-    body = String()
+    body: str | None = None
 
 
 def test_registering_an_entity_with_database_model_raises(test_domain):
     test_domain.register(Post)
 
     class Comment(BaseEntity):
-        body = String()
+        body: str | None = None
 
     with pytest.raises(ConfigurationError) as exc:
         test_domain.register(Comment, part_of=Post, database_model="CommentModel")
@@ -36,7 +36,7 @@ def test_declaring_an_entity_with_database_model_raises(test_domain):
     with pytest.raises(ConfigurationError) as exc:
 
         class Comment(Entity, part_of=Post, database_model="CommentModel"):
-            body = String()
+            body: str | None = None
 
     assert "Unknown class keyword" in str(exc.value)
     assert "database_model" in str(exc.value)

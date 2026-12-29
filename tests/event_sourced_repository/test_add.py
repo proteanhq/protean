@@ -5,19 +5,19 @@ import pytest
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 
 class UserRegistered(Event, part_of="User"):
-    id: Identifier(required=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
+    id: str
+    name: str = field(max_length=50)
+    email: str
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
     @classmethod
     def register(cls, id, name, email):

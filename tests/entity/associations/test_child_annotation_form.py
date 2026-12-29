@@ -4,11 +4,9 @@ from typing import Annotated
 
 import pytest
 
-from protean import Aggregate, Entity
-from protean.core.command import BaseCommand
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, Command, Entity, ValueObject
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import HasMany, HasOne, Reference, String, field
+from protean.fields import HasMany, HasOne, Reference, field
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from protean.utils.reflection import attributes, fields
@@ -38,7 +36,7 @@ class TestDeclaration:
 
     def test_a_child_list_becomes_a_has_many_field(self):
         order = Order(items=[OrderItem(sku="A-1")])
-        order.add_items(OrderItem(sku="B-2"))
+        order.items.append(OrderItem(sku="B-2"))
 
         assert isinstance(fields(Order)["items"], HasMany)
         assert [item.sku for item in order.items] == ["A-1", "B-2"]
@@ -67,13 +65,15 @@ class TestDeclaration:
 
 class TestQuotedTarget:
     def test_a_quoted_child_resolves_at_domain_init(self, test_domain):
-        @test_domain.aggregate
         class Basket(Aggregate):
             lines: list["Line"] = field(default_factory=list)
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             sku: str
+
+        test_domain.register(Line)
 
         test_domain.init(traverse=False)
 
@@ -86,7 +86,7 @@ class TestQuotedTarget:
         class Line(Entity):
             sku: str
 
-        class Parcel(Entity):
+        class Parcel(Entity, part_of="Basket"):
             code: str
 
         class Basket(Aggregate):
@@ -95,7 +95,7 @@ class TestQuotedTarget:
 
         test_domain.register(Basket)
         test_domain.register(Line, part_of=Basket)
-        test_domain.register(Parcel, part_of=Basket)
+        test_domain.register(Parcel)
         test_domain.init(traverse=False)
 
         basket = Basket(lines=[Line(sku="A-1")], parcel=Parcel(code="P-1"))
@@ -135,13 +135,15 @@ class TestQuotedTarget:
         assert order.items[0].sku == "A-1"
 
     def test_a_misspelled_child_raises_naming_the_field(self, test_domain):
-        @test_domain.aggregate
         class Basket(Aggregate):
             lines: list["Linee"] = field(default_factory=list)  # noqa: F821
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             sku: str
+
+        test_domain.register(Line)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -150,13 +152,15 @@ class TestQuotedTarget:
         assert "Linee" in str(exc.value)
 
     def test_an_optional_quoted_child_list_raises_at_domain_init(self, test_domain):
-        @test_domain.aggregate
         class Basket(Aggregate):
             lines: list["Line"] | None = None
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             sku: str
+
+        test_domain.register(Line)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -219,14 +223,16 @@ class TestLinkNames:
     def test_a_parent_with_a_named_identifier_links_through_parent_id(
         self, test_domain
     ):
-        @test_domain.aggregate
         class Book(Aggregate):
-            isbn = String(identifier=True, max_length=13)
+            isbn: str = field(identifier=True, max_length=13)
             chapters: list["Chapter"] = field(default_factory=list)
 
-        @test_domain.entity(part_of=Book)
-        class Chapter(Entity):
+        test_domain.register(Book)
+
+        class Chapter(Entity, part_of=Book):
             title: str
+
+        test_domain.register(Chapter)
 
         test_domain.init(traverse=False)
         book = Book(isbn="978-0", chapters=[Chapter(title="One")])
@@ -238,14 +244,16 @@ class TestLinkNames:
         assert "book_isbn" not in attributes(Chapter)
 
     def test_the_descriptor_form_keeps_parent_and_identifier_name(self, test_domain):
-        @test_domain.aggregate
         class Book(Aggregate):
-            isbn = String(identifier=True, max_length=13)
+            isbn: str = field(identifier=True, max_length=13)
             chapters = HasMany("Chapter")
 
-        @test_domain.entity(part_of=Book)
-        class Chapter(Entity):
+        test_domain.register(Book)
+
+        class Chapter(Entity, part_of=Book):
             title: str
+
+        test_domain.register(Chapter)
 
         test_domain.init(traverse=False)
         book = Book(isbn="978-0", chapters=[Chapter(title="One")])
@@ -253,13 +261,15 @@ class TestLinkNames:
         assert book.chapters[0].book_isbn == book.isbn
 
     def test_via_names_the_link(self, test_domain):
-        @test_domain.aggregate
         class Basket(Aggregate):
             lines: list["Line"] = field(default_factory=list, via="basket_ref")
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             sku: str
+
+        test_domain.register(Line)
 
         test_domain.init(traverse=False)
         basket = Basket(lines=[Line(sku="A-1")])
@@ -271,14 +281,16 @@ class TestLinkNames:
         assert "basket_id" not in attributes(Line)
 
     def test_one_child_type_in_two_lists_links_through_each_via(self, test_domain):
-        @test_domain.entity(part_of="Person")
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
-        @test_domain.aggregate
+        test_domain.register(Worker)
+
         class Person(Aggregate):
             employees: list[Worker] = field(default_factory=list, via="employer_id")
             contractors: list[Worker] = field(default_factory=list, via="client_id")
+
+        test_domain.register(Person)
 
         test_domain.init(traverse=False)
         person = Person(employees=[Worker(name="E")], contractors=[Worker(name="C")])
@@ -295,25 +307,29 @@ class TestLinkNames:
     def test_a_reference_to_another_aggregate_keeps_the_parent_link(
         self, test_domain, form
     ):
-        @test_domain.aggregate
         class Warehouse(Aggregate):
             name: str
 
+        test_domain.register(Warehouse)
+
         if form == "annotation":
 
-            @test_domain.aggregate
             class Basket(Aggregate):
                 lines: list["Line"] = field(default_factory=list)
 
+            test_domain.register(Basket)
+
         else:
 
-            @test_domain.aggregate
             class Basket(Aggregate):
                 lines = HasMany("Line")
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+            test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             warehouse = Reference(Warehouse)
+
+        test_domain.register(Line)
 
         test_domain.init(traverse=False)
         basket = Basket(lines=[Line()])
@@ -330,19 +346,22 @@ class TestLinkNames:
         )
         if form == "annotation":
 
-            @test_domain.aggregate
             class Basket(Aggregate):
                 lines: list["Line"] = field(default_factory=list)
 
+            test_domain.register(Basket)
+
         else:
 
-            @test_domain.aggregate
             class Basket(Aggregate):
                 lines = HasMany("Line")
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+            test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             source = Reference(other_basket)
+
+        test_domain.register(Line)
 
         test_domain.init(traverse=False)
         basket = Basket(lines=[Line()])
@@ -358,20 +377,23 @@ class TestReferenceToAnUnregisteredClassNamedLikeTheParent:
 
     @pytest.fixture
     def elements(self, test_domain, other_order):
-        @test_domain.aggregate
         class Order(Aggregate):
             items = HasMany("OrderItem")
             shipment = HasOne("Shipment")
 
-        @test_domain.entity(part_of="Order")
-        class OrderItem(Entity):
-            sku = String()
+        test_domain.register(Order)
+
+        class OrderItem(Entity, part_of="Order"):
+            sku: str | None = None
             source = Reference(other_order)
 
-        @test_domain.entity(part_of="Order")
-        class Shipment(Entity):
-            sku = String()
+        test_domain.register(OrderItem)
+
+        class Shipment(Entity, part_of="Order"):
+            sku: str | None = None
             source = Reference(other_order)
+
+        test_domain.register(Shipment)
 
         test_domain.init(traverse=False)
         return Order, OrderItem, Shipment
@@ -423,15 +445,17 @@ class TestReferenceToAnUnregisteredClassNamedLikeTheParent:
     def test_a_child_in_two_parent_fields_links_through_each(
         self, test_domain, other_order
     ):
-        @test_domain.entity(part_of="Order")
-        class OrderItem(Entity):
-            sku = String()
+        class OrderItem(Entity, part_of="Order"):
+            sku: str | None = None
             source = Reference(other_order)
 
-        @test_domain.aggregate
+        test_domain.register(OrderItem)
+
         class Order(Aggregate):
             items = HasMany(OrderItem)
             extras: list[OrderItem] = field(default_factory=list, via="extra_of")
+
+        test_domain.register(Order)
 
         test_domain.init(traverse=False)
         order = Order(items=[OrderItem(sku="A1")], extras=[OrderItem(sku="B2")])
@@ -444,18 +468,21 @@ class TestReferenceToAnUnregisteredClassNamedLikeTheParent:
     def test_a_child_of_an_entity_links_to_its_parent(self, test_domain):
         other_item = type("Item", (Aggregate,), {"__module__": "tests.elsewhere"})
 
-        @test_domain.aggregate
         class Order(Aggregate):
             items = HasMany("Item")
 
-        @test_domain.entity(part_of=Order)
-        class Item(Entity):
+        test_domain.register(Order)
+
+        class Item(Entity, part_of=Order):
             notes = HasMany("Note")
 
-        @test_domain.entity(part_of="Item")
-        class Note(Entity):
-            text = String()
+        test_domain.register(Item)
+
+        class Note(Entity, part_of="Item"):
+            text: str | None = None
             source = Reference(other_item)
+
+        test_domain.register(Note)
 
         test_domain.init(traverse=False)
         order = Order(items=[Item(notes=[Note(text="Fragile")])])
@@ -467,13 +494,15 @@ class TestReferenceToAnUnregisteredClassNamedLikeTheParent:
     def test_a_child_that_no_parent_field_holds_gets_the_reference(
         self, test_domain, other_order
     ):
-        @test_domain.aggregate
         class Order(Aggregate):
-            name = String()
+            name: str | None = None
 
-        @test_domain.entity(part_of="Order")
-        class OrderItem(Entity):
+        test_domain.register(Order)
+
+        class OrderItem(Entity, part_of="Order"):
             source = Reference(other_order)
+
+        test_domain.register(OrderItem)
 
         test_domain.init(traverse=False)
 
@@ -483,14 +512,16 @@ class TestReferenceToAnUnregisteredClassNamedLikeTheParent:
     def test_a_reference_to_the_parent_class_adds_no_second_reference(
         self, test_domain, other_order
     ):
-        @test_domain.aggregate
         class Order(Aggregate):
-            name = String()
+            name: str | None = None
 
-        @test_domain.entity(part_of="Order")
-        class OrderItem(Entity):
+        test_domain.register(Order)
+
+        class OrderItem(Entity, part_of="Order"):
             owner = Reference(Order)
             source = Reference(other_order)
+
+        test_domain.register(OrderItem)
 
         test_domain.init(traverse=False)
 
@@ -548,13 +579,15 @@ class TestClashes:
         assert "Line.basket" in str(exc.value)
 
     def test_a_quoted_child_with_a_field_named_as_the_link_raises(self, test_domain):
-        @test_domain.aggregate
         class Basket(Aggregate):
             lines: list["Line"] = field(default_factory=list)
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             basket_id: str | None = None
+
+        test_domain.register(Line)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -564,13 +597,15 @@ class TestClashes:
         assert "via" in str(exc.value)
 
     def test_a_reference_to_the_parent_under_another_name_raises(self, test_domain):
-        @test_domain.aggregate
         class Post(Aggregate):
             comments: list["Comment"] = field(default_factory=list)
 
-        @test_domain.entity(part_of=Post)
-        class Comment(Entity):
+        test_domain.register(Post)
+
+        class Comment(Entity, part_of=Post):
             article = Reference(Post)
+
+        test_domain.register(Comment)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -581,13 +616,15 @@ class TestClashes:
     def test_the_descriptor_form_refuses_a_reference_under_another_name(
         self, test_domain
     ):
-        @test_domain.aggregate
         class Post(Aggregate):
             comments = HasMany("Comment")
 
-        @test_domain.entity(part_of=Post)
-        class Comment(Entity):
+        test_domain.register(Post)
+
+        class Comment(Entity, part_of=Post):
             article = Reference(Post)
+
+        test_domain.register(Comment)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -598,13 +635,15 @@ class TestClashes:
         assert "post_id" in message
 
     def test_the_descriptor_form_refuses_a_field_named_as_the_parent(self, test_domain):
-        @test_domain.aggregate
         class Basket(Aggregate):
             lines = HasMany("Line")
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
-            basket = String()
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
+            basket: str | None = None
+
+        test_domain.register(Line)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -612,13 +651,15 @@ class TestClashes:
         assert "Line.basket" in str(exc.value)
 
     def test_the_descriptor_form_accepts_a_field_named_as_the_link(self, test_domain):
-        @test_domain.aggregate
         class Basket(Aggregate):
             lines = HasMany("Line")
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
-            basket_id = String()
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
+            basket_id: str | None = None
+
+        test_domain.register(Line)
 
         test_domain.init(traverse=False)
         basket = Basket(lines=[Line(basket_id="x")])
@@ -653,26 +694,30 @@ class TestIR:
         assert annotated == described
 
     def test_a_required_child_list_records_min_length_one(self, test_domain):
-        @test_domain.aggregate
         class Basket(Aggregate):
             items: list["Line"]
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             sku: str
+
+        test_domain.register(Line)
 
         test_domain.init(traverse=False)
 
         assert _items_entry(test_domain, Basket)["min_length"] == 1
 
     def test_a_child_list_with_a_default_records_no_min_length(self, test_domain):
-        @test_domain.aggregate
         class Basket(Aggregate):
             items: list["Line"] = field(default_factory=list)
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             sku: str
+
+        test_domain.register(Line)
 
         test_domain.init(traverse=False)
 
@@ -689,7 +734,7 @@ class TestParentObject:
 
     def test_an_added_child_links_to_the_parent(self):
         order = Order()
-        order.add_items(OrderItem(sku="A-1"))
+        order.items.append(OrderItem(sku="A-1"))
 
         assert order.items[0].order is order
         assert order.items[0].order_id == order.id
@@ -712,14 +757,16 @@ class TestParentObject:
 class TestSharedChild:
     @pytest.fixture
     def person_cls(self, test_domain):
-        @test_domain.entity(part_of="Person")
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
-        @test_domain.aggregate
+        test_domain.register(Worker)
+
         class Person(Aggregate):
             employees: list[Worker] = field(default_factory=list, via="employer_id")
             contractors: list[Worker] = field(default_factory=list, via="client_id")
+
+        test_domain.register(Person)
 
         test_domain.init(traverse=False)
         return Person
@@ -733,8 +780,8 @@ class TestSharedChild:
         person = test_domain.repository_for(person_cls).get(person.id)
 
         worker = person.employees[0]
-        person.remove_employees(worker)
-        person.add_contractors(worker)
+        person.employees.remove(worker)
+        person.contractors.append(worker)
         test_domain.repository_for(person_cls).add(person)
         loaded = test_domain.repository_for(person_cls).get(person.id)
 
@@ -748,8 +795,8 @@ class TestSharedChild:
         person = person_cls(
             employees=[worker_cls(name="E")], contractors=[worker_cls(name="C")]
         )
-        person.add_contractors(worker_cls(name="D"))
-        person.remove_contractors(person.contractors[0])
+        person.contractors.append(worker_cls(name="D"))
+        person.contractors.remove(person.contractors[0])
         test_domain.repository_for(person_cls).add(person)
 
         loaded = test_domain.repository_for(person_cls).get(person.id)
@@ -766,14 +813,16 @@ class TestSharedLinkClashes:
         def options(via):
             return {"via": via} if via else {}
 
-        @test_domain.entity(part_of="Team")
-        class Member(Entity):
+        class Member(Entity, part_of="Team"):
             name: str
 
-        @test_domain.aggregate
+        test_domain.register(Member)
+
         class Team(Aggregate):
             leads: list[Member] = field(default_factory=list, **options(vias[0]))
             members: list[Member] = field(default_factory=list, **options(vias[1]))
+
+        test_domain.register(Team)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -807,13 +856,15 @@ class TestSharedLinkClashes:
     def test_via_naming_an_attribute_of_the_child_raises(
         self, test_domain, via, message
     ):
-        @test_domain.aggregate
         class Basket(Aggregate):
             lines: list["Line"] = field(default_factory=list, via=via)
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             sku: str
+
+        test_domain.register(Line)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -821,14 +872,16 @@ class TestSharedLinkClashes:
         assert str(exc.value) == message
 
     def test_an_annotation_field_with_via_sits_beside_a_descriptor(self, test_domain):
-        @test_domain.entity(part_of="Person")
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
-        @test_domain.aggregate
+        test_domain.register(Worker)
+
         class Person(Aggregate):
             employees = HasMany(Worker)
             contractors: list[Worker] = field(default_factory=list, via="client_id")
+
+        test_domain.register(Person)
 
         test_domain.init(traverse=False)
         person = Person(employees=[Worker(name="E")], contractors=[Worker(name="C")])
@@ -842,14 +895,16 @@ class TestSharedLinkClashes:
         assert [w.name for w in loaded.contractors] == ["C"]
 
     def test_an_annotation_field_on_a_descriptor_link_raises(self, test_domain):
-        @test_domain.entity(part_of="Person")
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
-        @test_domain.aggregate
+        test_domain.register(Worker)
+
         class Person(Aggregate):
             employees = HasMany(Worker)
             contractors: list[Worker] = field(default_factory=list)
+
+        test_domain.register(Person)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -858,14 +913,16 @@ class TestSharedLinkClashes:
         assert "via" in str(exc.value)
 
     def test_two_descriptor_fields_on_one_link_pass_init(self, test_domain):
-        @test_domain.entity(part_of="Person")
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
-        @test_domain.aggregate
+        test_domain.register(Worker)
+
         class Person(Aggregate):
             employees = HasMany(Worker)
             contractors = HasMany(Worker)
+
+        test_domain.register(Person)
 
         test_domain.init(traverse=False)
 
@@ -875,13 +932,15 @@ class TestSharedLinkClashes:
 
 class TestDescriptorParentReference:
     def test_a_reference_under_another_name_with_the_link_raises(self, test_domain):
-        @test_domain.aggregate
         class Post(Aggregate):
             comments = HasMany("Comment")
 
-        @test_domain.entity(part_of=Post)
-        class Comment(Entity):
+        test_domain.register(Post)
+
+        class Comment(Entity, part_of=Post):
             article = Reference(Post, referenced_as="post_id")
+
+        test_domain.register(Comment)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -890,17 +949,20 @@ class TestDescriptorParentReference:
         assert "`post`" in str(exc.value)
 
     def test_a_reference_named_as_the_parent_to_another_class_raises(self, test_domain):
-        @test_domain.aggregate
         class Warehouse(Aggregate):
             name: str
 
-        @test_domain.aggregate
+        test_domain.register(Warehouse)
+
         class Order(Aggregate):
             items = HasMany("Item")
 
-        @test_domain.entity(part_of=Order)
-        class Item(Entity):
+        test_domain.register(Order)
+
+        class Item(Entity, part_of=Order):
             order = Reference(Warehouse)
+
+        test_domain.register(Item)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -916,13 +978,15 @@ class TestDescriptorParentReference:
             type("Order", (Aggregate,), {"__module__": "tests.elsewhere"})
         )
 
-        @test_domain.aggregate
         class Order(Aggregate):
             items = HasMany("Item")
 
-        @test_domain.entity(part_of=Order)
-        class Item(Entity):
+        test_domain.register(Order)
+
+        class Item(Entity, part_of=Order):
             order = Reference(other_order)
+
+        test_domain.register(Item)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -946,9 +1010,10 @@ class TestQuotedTargetRefusals:
         )
         test_domain.register(basket_cls)
 
-        @test_domain.entity(part_of=basket_cls)
-        class Line(Entity):
+        class Line(Entity, part_of=basket_cls):
             sku: str
+
+        test_domain.register(Line)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -959,13 +1024,15 @@ class TestQuotedTargetRefusals:
     def test_an_option_with_no_meaning_for_a_child_raises_at_domain_init(
         self, test_domain
     ):
-        @test_domain.aggregate
         class Basket(Aggregate):
             lines: list["Line"] = field(default_factory=list, unique=True)
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             sku: str
+
+        test_domain.register(Line)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -976,13 +1043,15 @@ class TestQuotedTargetRefusals:
     def test_a_quoted_aggregate_in_a_field_call_raises_at_domain_init(
         self, test_domain
     ):
-        @test_domain.aggregate
         class Basket(Aggregate):
             store: "Store | None" = field(default=None)
 
-        @test_domain.aggregate
+        test_domain.register(Basket)
+
         class Store(Aggregate):
             name: str
+
+        test_domain.register(Store)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -991,17 +1060,20 @@ class TestQuotedTargetRefusals:
         assert "only by its identifier" in str(exc.value)
 
     def test_a_quoted_entity_on_a_command_raises_at_init(self, test_domain):
-        @test_domain.aggregate
         class Basket(Aggregate):
             lines: list["Line"] = field(default_factory=list)
 
-        @test_domain.command(part_of=Basket)
-        class AddLine(BaseCommand):
+        test_domain.register(Basket)
+
+        class AddLine(Command, part_of=Basket):
             line: "Line | None" = None
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+        test_domain.register(AddLine)
+
+        class Line(Entity, part_of=Basket):
             sku: str
+
+        test_domain.register(Line)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -1045,13 +1117,13 @@ class TestFieldOnAnEntityOutsideAChildField:
                 "holds another aggregate only by its identifier",
             ),
             (
-                BaseValueObject,
+                ValueObject,
                 OrderItem | None,
                 field(default=None),
                 "Declare a value object with the fields `Basket.held` needs",
             ),
             (
-                BaseCommand,
+                Command,
                 list[OrderItem],
                 field(default_factory=list),
                 "Declare a value object with the fields `Basket.held` needs",

@@ -12,14 +12,14 @@ from protean import Aggregate, Entity
 from protean.core.aggregate import atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Dict, HasMany, List, String, field
+from protean.fields import field
 
 
 class Post(Aggregate):
     tags: list[str] = field(default_factory=list)
     meta: dict[str, Any] = field(default_factory=dict)
-    words = List(content_type=String())
-    attrs = Dict()
+    words: list[str] = field(default_factory=list)
+    attrs: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class Capped(Aggregate):
@@ -58,7 +58,7 @@ class GuardedMeta(Aggregate):
 
 
 class Shelf(Aggregate):
-    books = HasMany("Book")
+    books: list["Book"] = field(default_factory=list)
 
     @invariant.post
     def refuses_x(self):
@@ -66,7 +66,7 @@ class Shelf(Aggregate):
             raise ValidationError({"tags": ["x is not allowed"]})
 
 
-class Book(Entity):
+class Book(Entity, part_of=Shelf):
     tags: list[str] = field(default_factory=list)
 
 
@@ -74,7 +74,7 @@ class Book(Entity):
 def register(test_domain):
     for element in (Post, Capped, Frozen, Guarded, PreGuarded, GuardedMeta, Shelf):
         test_domain.register(element)
-    test_domain.register(Book, part_of=Shelf)
+    test_domain.register(Book)
     test_domain.init(traverse=False)
 
 

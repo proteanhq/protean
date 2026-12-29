@@ -6,46 +6,46 @@ from protean import Aggregate, Event
 from protean.core.aggregate import apply
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Boolean, Float, Identifier, String
+from protean.fields import auto, field
 
 
 class WalletOpened(Event, part_of="Wallet"):
-    wallet_id: Identifier(required=True)
+    wallet_id: str
 
 
 class AmountSet(Event, part_of="Wallet"):
-    wallet_id: Identifier(required=True)
-    amount: Float(required=True)
+    wallet_id: str
+    amount: float
 
 
 class NoteAdded(Event, part_of="Wallet"):
-    wallet_id: Identifier(required=True)
-    note: String(required=True)
+    wallet_id: str
+    note: str
 
 
 class WalletLocked(Event, part_of="Wallet"):
-    wallet_id: Identifier(required=True)
+    wallet_id: str
 
 
 class LabelChanged(Event, part_of="Wallet"):
-    wallet_id: Identifier(required=True)
-    label: String(required=True)
+    wallet_id: str
+    label: str
 
 
 class Unhandled(Event, part_of="Wallet"):
-    wallet_id: Identifier(required=True)
+    wallet_id: str
 
 
 class ChainStarted(Event, part_of="Wallet"):
-    wallet_id: Identifier(required=True)
+    wallet_id: str
 
 
 class ChainThenForbid(Event, part_of="Wallet"):
-    wallet_id: Identifier(required=True)
+    wallet_id: str
 
 
 class WalletAborted(Event, part_of="Wallet"):
-    wallet_id: Identifier(required=True)
+    wallet_id: str
 
 
 class Abort(BaseException):
@@ -53,11 +53,11 @@ class Abort(BaseException):
 
 
 class Wallet(Aggregate, event_sourced=True):
-    wallet_id: Identifier(identifier=True)
-    amount: Float(min_value=0.01)
-    note: String(max_length=50)
-    label: String(max_length=50)
-    locked: Boolean(default=False)
+    wallet_id: str = auto(identifier=True)
+    amount: float | None = field(min_value=0.01, default=None)
+    note: str | None = field(max_length=50, default=None)
+    label: str | None = field(max_length=50, default=None)
+    locked: bool = False
 
     @classmethod
     def open(cls, wallet_id):

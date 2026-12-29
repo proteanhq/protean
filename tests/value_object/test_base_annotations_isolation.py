@@ -51,7 +51,7 @@ class TestBaseValueObjectAnnotationsStayClean:
             coordinates = ValueObjectField(Coordinates)
 
         class Tag(ValueObject):
-            label: String()
+            label: str | None = None
 
         assert set(declared_fields(Tag)) == {"label"}
         assert Tag(label="x").to_dict() == {"label": "x"}

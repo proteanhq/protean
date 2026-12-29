@@ -1,26 +1,25 @@
 import pytest
 
 from protean import Aggregate, Event, ValueObject
-from protean.fields import Float, Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 from .elements import Person, PersonRepository
 
 
 class Balance(ValueObject, part_of="Account"):
-    currency: String(max_length=3)
-    amount: Float()
+    currency: str | None = field(max_length=3, default=None)
+    amount: float | None = None
 
 
 class BalanceUpdated(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    old_amount: Float()
-    new_amount: Float()
+    account_id: str
+    old_amount: float | None = None
+    new_amount: float | None = None
 
 
 class Account(Aggregate):
-    name: String(max_length=50, required=True)
-    balance = ValueObjectField(Balance)
+    name: str = field(max_length=50)
+    balance: Balance | None = None
 
     def update_balance(self, new_balance: Balance) -> None:
         old_amount = self.balance.amount if self.balance else 0.0

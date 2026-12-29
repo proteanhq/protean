@@ -6,8 +6,7 @@ from protean import Aggregate, Entity, ValueObject
 from protean.core.entity import invariant
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, HasOne, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.from_dict import UNDERSCORE_KEY_MESSAGE
 
 REFUSED = [UNDERSCORE_KEY_MESSAGE]
@@ -16,32 +15,32 @@ NOTE_ERROR = "Value assigned to 'note' is not of type 'Note'"
 CRATES_ERROR = "Value assigned to 'crates' is not of type 'Crate'"
 
 
-class Addr(ValueObject):
-    city: String(required=True)
+class Addr(ValueObject, part_of="Order"):
+    city: str
 
 
-class Item(Entity):
-    qty: Integer()
+class Item(Entity, part_of="Order"):
+    qty: int | None = None
 
 
-class Note(Entity):
-    text: String(required=True)
+class Note(Entity, part_of="Order"):
+    text: str
 
 
 class Order(Aggregate):
-    name: String(required=True)
-    addr = ValueObjectField(Addr)
-    items = HasMany(Item)
-    note = HasOne(Note)
+    name: str
+    addr: Addr | None = None
+    items: list[Item] = field(default_factory=list)
+    note: Note | None = None
 
 
-class Crate(Entity):
-    qty: Integer()
+class Crate(Entity, part_of="Guarded"):
+    qty: int | None = None
 
 
 class Guarded(Aggregate):
-    name: String(required=True)
-    crates = HasMany(Crate)
+    name: str
+    crates: list[Crate] = field(default_factory=list)
 
     @invariant.post
     def has_crates(self):
@@ -49,22 +48,22 @@ class Guarded(Aggregate):
             raise ValidationError({"_entity": ["needs crates"]})
 
 
-class Part(Entity):
-    code: String()
+class Part(Entity, part_of="Assembly"):
+    code: str | None = None
 
 
-class Assembly(Entity):
-    name: String(required=True)
-    parts = HasMany(Part)
+class Assembly(Entity, part_of="Machine"):
+    name: str
+    parts: list[Part] = field(default_factory=list)
 
 
 class Machine(Aggregate):
-    name: String(required=True)
-    assemblies = HasMany(Assembly)
+    name: str
+    assemblies: list[Assembly] = field(default_factory=list)
 
 
-class Parcel(Entity):
-    weight: Integer()
+class Parcel(Entity, part_of="Shipment"):
+    weight: int | None = None
 
 
 def fail_on_every_value(value):
@@ -72,26 +71,26 @@ def fail_on_every_value(value):
 
 
 class Shipment(Aggregate):
-    carrier: String(required=True, validators=[fail_on_every_value])
-    parcels = HasMany(Parcel)
+    carrier: str = field(validators=[fail_on_every_value])
+    parcels: list[Parcel] = field(default_factory=list)
 
 
-class Bolt(Entity):
-    size: Integer()
+class Bolt(Entity, part_of="Rack"):
+    size: int | None = None
 
 
-class LongBolt(Bolt):
-    length: Integer()
+class LongBolt(Bolt, part_of="Rack"):
+    length: int | None = None
 
 
 class Rack(Aggregate):
-    name: String(required=True)
-    bolts = HasMany(Bolt)
-    spare = HasOne(Bolt)
+    name: str
+    bolts: list[Bolt] = field(default_factory=list)
+    spare: Bolt | None = field(default=None, via="spare_rack_id")
 
 
-class Screw(Entity):
-    size: Integer()
+class Screw(Entity, part_of="Kit"):
+    size: int | None = None
 
 
 class BaseKit(Aggregate, abstract=True):
@@ -104,28 +103,28 @@ class BaseKit(Aggregate, abstract=True):
 
 
 class Kit(BaseKit):
-    name: String(required=True)
-    screws = HasMany(Screw)
+    name: str
+    screws: list[Screw] = field(default_factory=list)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(Addr, part_of=Order)
-    test_domain.register(Item, part_of=Order)
-    test_domain.register(Note, part_of=Order)
+    test_domain.register(Addr)
+    test_domain.register(Item)
+    test_domain.register(Note)
     test_domain.register(Guarded)
-    test_domain.register(Crate, part_of=Guarded)
+    test_domain.register(Crate)
     test_domain.register(Machine)
-    test_domain.register(Assembly, part_of=Machine)
-    test_domain.register(Part, part_of=Assembly)
+    test_domain.register(Assembly)
+    test_domain.register(Part)
     test_domain.register(Shipment)
-    test_domain.register(Parcel, part_of=Shipment)
+    test_domain.register(Parcel)
     test_domain.register(Kit)
-    test_domain.register(Screw, part_of=Kit)
+    test_domain.register(Screw)
     test_domain.register(Rack)
-    test_domain.register(Bolt, part_of=Rack)
-    test_domain.register(LongBolt, part_of=Rack)
+    test_domain.register(Bolt)
+    test_domain.register(LongBolt)
     test_domain.init(traverse=False)
 
 
@@ -173,7 +172,7 @@ class TestAssociationTypeErrors:
         data = {"name": "a", "addr": {}, "items": 42}
 
         assert errors_of(Order.from_dict, data) == {
-            "addr.city": ["is required"],
+            "city": ["is required"],
             "_entity": [ITEMS_ERROR],
         }
 
@@ -302,9 +301,9 @@ class TestValuesWithNoAssociationError:
 
     def test_a_target_that_is_still_a_name_is_not_checked(self):
         class Basket(Aggregate):
-            name: String(required=True)
-            fruits = HasMany("Fruit")
-            label = HasOne("Label")
+            name: str
+            fruits: list["Fruit"] = field(default_factory=list)  # noqa: F821
+            label: "Label | None" = None  # noqa: F821
 
         data = {"name": "a", "_version": 3, "fruits": 42, "label": 42}
 

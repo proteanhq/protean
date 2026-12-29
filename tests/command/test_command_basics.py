@@ -2,20 +2,19 @@ import pytest
 
 from protean import Aggregate, Command, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Register(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 def test_domain_stores_command_type_for_easy_retrieval(test_domain):
@@ -62,14 +61,14 @@ def test_non_dict_positional_arg_raises_type_error(test_domain):
     )
 
 
-class Addr(ValueObject):
-    city: String(required=True)
+class Addr(ValueObject, part_of=User):
+    city: str
 
 
 class Relocate(Command, part_of=User):
-    name: String(required=True)
+    name: str
     addrs: list[Addr] = field(default_factory=list)
-    home = ValueObjectField(Addr)
+    home: Addr | None = None
 
 
 class TestCommandFromDict:
@@ -78,7 +77,7 @@ class TestCommandFromDict:
         test_domain.register(User)
         test_domain.register(Register)
         test_domain.register(Relocate)
-        test_domain.register(Addr, part_of=User)
+        test_domain.register(Addr)
         test_domain.init(traverse=False)
 
     def test_builds_command(self):
@@ -102,11 +101,11 @@ class TestCommandFromDict:
 
         assert exc.value.messages == {"city": ["is required"]}
 
-    def test_keys_a_value_object_error_under_the_outer_field(self):
+    def test_keys_a_value_object_error_by_the_inner_field(self):
         with pytest.raises(ValidationError) as exc:
             Relocate.from_dict({"name": "a", "home": {}})
 
-        assert exc.value.messages == {"home.city": ["is required"]}
+        assert exc.value.messages == {"city": ["is required"]}
 
     def test_sets_the_metadata_the_constructor_sets(self):
         command = Register.from_dict({"user_id": "1", "name": "a"})

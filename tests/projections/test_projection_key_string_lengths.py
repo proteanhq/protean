@@ -11,8 +11,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import Identifier, auto, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 
 class TestDatabaseProjection:
@@ -74,7 +73,7 @@ class TestDatabaseProjection:
             city: str = field(max_length=5)
 
         class Balance(Projection):
-            address = ValueObjectField(Address)
+            address: Address | None = None
 
         test_domain.register(Address)
         test_domain.register(Balance)
@@ -85,7 +84,7 @@ class TestDatabaseProjection:
 
         assert exc.value.messages == {
             "id": ["String should have at most 36 characters"],
-            "address": ["Value is not a valid type for this field."],
+            "address": ["Input should be an instance of Address"],
         }
 
     def test_a_long_id_and_an_invalid_field_raise_together(self, test_domain):
@@ -161,7 +160,7 @@ class TestCacheProjection:
 
     def test_a_37_character_identifier_field_value_raises(self, test_domain):
         class Session(Projection, cache="default"):
-            token = Identifier(identifier=True)
+            token: str = auto(identifier=True)
 
         test_domain.register(Session)
         test_domain.init(traverse=False)

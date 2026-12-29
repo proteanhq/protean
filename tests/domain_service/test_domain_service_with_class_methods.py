@@ -5,8 +5,7 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, DomainService, Entity, Event, ValueObject
-from protean.fields import DateTime, Float, HasMany, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class OrderStatus(Enum):
@@ -17,42 +16,42 @@ class OrderStatus(Enum):
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    confirmed_at: DateTime(required=True)
+    order_id: str
+    confirmed_at: datetime
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    status: String(choices=OrderStatus, default=OrderStatus.PENDING.value)
-    payment_id: Identifier()
+    customer_id: str
+    items: list["OrderItem"] = field(default_factory=list)
+    status: OrderStatus = OrderStatus.PENDING
+    payment_id: str | None = None
 
     def confirm(self):
-        self.status = OrderStatus.CONFIRMED.value
+        self.status = OrderStatus.CONFIRMED
         self.raise_(OrderConfirmed(order_id=self.id, confirmed_at=datetime.now(UTC)))
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer()
-    price: Float()
+    product_id: str
+    quantity: int | None = None
+    price: float | None = None
 
 
 class Warehouse(ValueObject, part_of="Inventory"):
-    location: String()
-    contact: String()
+    location: str | None = None
+    contact: str | None = None
 
 
 class StockReserved(Event, part_of="Inventory"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    reserved_at: DateTime(required=True)
+    product_id: str
+    quantity: int
+    reserved_at: datetime
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(required=True)
-    quantity: Integer()
-    warehouse = ValueObjectField(Warehouse)
+    product_id: str
+    quantity: int | None = None
+    warehouse: Warehouse | None = None
 
     def reserve_stock(self, quantity: int):
         self.quantity -= quantity
@@ -97,7 +96,7 @@ def register_elements(test_domain):
 class TestOrderPlacement:
     def test_order_placement(self):
         order = Order(customer_id=str(uuid4()), payment_id=str(uuid4()))
-        order.add_items(OrderItem(product_id=str(uuid4()), quantity=10, price=100))
+        order.items.append(OrderItem(product_id=str(uuid4()), quantity=10, price=100))
 
         inventory = Inventory(
             product_id=order.items[0].product_id,
@@ -107,7 +106,7 @@ class TestOrderPlacement:
 
         order, inventories = OrderPlacementService.place_order(order, [inventory])
 
-        assert order.status == OrderStatus.CONFIRMED.value
+        assert order.status == OrderStatus.CONFIRMED
         assert inventories[0].quantity == 90
         assert len(order._events) == 1
         assert isinstance(order._events[0], OrderConfirmed)

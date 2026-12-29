@@ -2,15 +2,15 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasMany, String
+from protean.fields import field
 
 
 class Account(Aggregate, event_sourced=True):
-    emails = HasMany("Email")
+    emails: list["Email"] = field(default_factory=list)
 
 
 class AbstractEmail(Entity, abstract=True):
-    address = String(unique=True, max_length=50)
+    address: str | None = field(unique=True, max_length=50, default=None)
 
 
 class Email(AbstractEmail, Entity, part_of=Account):

@@ -3,16 +3,16 @@ import pytest
 from protean import Aggregate, Entity, Event, Index
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasMany, HasOne, Identifier, String
+from protean.fields import field
 
 
 def _register_account(test_domain, **opts):
     class Opened(Event, part_of="Account"):
-        account_id = Identifier(required=True)
+        account_id: str
 
     class Account(Aggregate, **opts):
-        email = String(max_length=50)
-        phone = String(max_length=20)
+        email: str | None = field(max_length=50, default=None)
+        phone: str | None = field(max_length=20, default=None)
 
         @apply
         def opened(self, event: Opened) -> None:
@@ -29,7 +29,7 @@ class UniqueIndexOnAccount:
         event_sourced=True,
         indexes=[Index("email", unique=True)],
     ):
-        email = String(max_length=50)
+        email: str | None = field(max_length=50, default=None)
 
 
 class UniqueIndexOnAbstractAccount:
@@ -39,24 +39,24 @@ class UniqueIndexOnAbstractAccount:
         abstract=True,
         indexes=[Index("email", unique=True)],
     ):
-        email = String(max_length=50)
+        email: str | None = field(max_length=50, default=None)
 
 
 class Customer(Aggregate, indexes=[Index("email", unique=True)]):
-    email = String(max_length=50)
+    email: str | None = field(max_length=50, default=None)
 
 
 class UniqueIndexOnEmail:
     class Account(Aggregate, event_sourced=True):
-        emails = HasMany("Email")
+        emails: list["Email"] = field(default_factory=list)  # noqa: F821
 
     class Email(Entity, part_of=Account, indexes=[Index("address", unique=True)]):
-        address = String(max_length=50)
+        address: str | None = field(max_length=50, default=None)
 
 
 class UniqueIndexOnAbstractEmail:
     class Account(Aggregate, event_sourced=True):
-        email = String(max_length=50)
+        email: str | None = field(max_length=50, default=None)
 
     class Email(
         Entity,
@@ -64,38 +64,38 @@ class UniqueIndexOnAbstractEmail:
         abstract=True,
         indexes=[Index("address", unique=True)],
     ):
-        address = String(max_length=50)
+        address: str | None = field(max_length=50, default=None)
 
 
 class UniqueIndexOnNestedEmail:
     class Account(Aggregate, event_sourced=True):
-        profile = HasOne("Profile")
+        profile: "Profile | None" = None  # noqa: F821
 
     class Profile(Entity, part_of=Account):
-        emails = HasMany("Email")
+        emails: list["Email"] = field(default_factory=list)  # noqa: F821
 
     class Email(Entity, part_of=Profile, indexes=[Index("address", unique=True)]):
-        address = String(max_length=50)
+        address: str | None = field(max_length=50, default=None)
 
 
 class AccountWithIndexedEmails(Aggregate, event_sourced=True):
-    emails = HasMany("IndexedEmail")
+    emails: list["IndexedEmail"] = field(default_factory=list)
 
 
 class IndexedEmail(
     Entity, part_of=AccountWithIndexedEmails, indexes=[Index("address")]
 ):
-    address = String(max_length=50)
+    address: str | None = field(max_length=50, default=None)
 
 
 class CustomerWithEmails(Aggregate):
-    emails = HasMany("CustomerEmail")
+    emails: list["CustomerEmail"] = field(default_factory=list)
 
 
 class CustomerEmail(
     Entity, part_of=CustomerWithEmails, indexes=[Index("address", unique=True)]
 ):
-    address = String(max_length=50)
+    address: str | None = field(max_length=50, default=None)
 
 
 class TestUniqueIndexOnEventSourcedAggregate:

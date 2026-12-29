@@ -1,19 +1,18 @@
-"""A loaded ``HasOne`` child links to its parent with the parent's identity value (#2588)."""
+"""A single child loaded with its aggregate links to its parent with the parent's identity value (#2588)."""
 
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields import HasOne, String
 from protean.infra.dao import DAO
 
 
 class Order(Aggregate):
-    number = String(required=True)
-    receipt = HasOne("Receipt")
+    number: str
+    receipt: "Receipt | None" = None
 
 
 class Receipt(Entity, part_of=Order):
-    text = String(required=True)
+    text: str
 
 
 @pytest.fixture(autouse=True)

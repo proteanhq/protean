@@ -6,7 +6,7 @@ from datetime import UTC, timedelta
 import pytest
 
 from protean import Aggregate, Entity, Event
-from protean.fields import DateTime, HasMany, HasOne, String, timestamp
+from protean.fields import field, timestamp
 from tests.shared import FrozenClock
 
 T0 = datetime.datetime(2026, 1, 1, 8, 0, tzinfo=UTC)
@@ -14,39 +14,39 @@ T1 = T0 + timedelta(hours=1)
 
 
 class Order(Aggregate, fact_events=True):
-    name: String()
-    items = HasMany("Item")
-    note = HasOne("Note")
+    name: str | None = None
+    items: list["Item"] = field(default_factory=list)
+    note: "Note | None" = None
 
     def add_and_announce(self, item):
-        self.add_items(item)
+        self.items.append(item)
         self.raise_(ItemAdded(sku=item.sku))
 
 
 class Item(Entity, part_of=Order):
-    sku: String()
-    parts = HasMany("Part")
-    created_at = DateTime(auto_now_add=True)
-    updated_at = DateTime(auto_now=True)
+    sku: str | None = None
+    parts: list["Part"] = field(default_factory=list)
+    created_at: datetime.datetime = timestamp(on="create")
+    updated_at: datetime.datetime = timestamp(on="save")
     saved_at: datetime.datetime = timestamp(on="save")
 
 
 class Part(Entity, part_of=Item):
-    code: String()
-    created_at = DateTime(auto_now_add=True)
-    updated_at = DateTime(auto_now=True)
+    code: str | None = None
+    created_at: datetime.datetime = timestamp(on="create")
+    updated_at: datetime.datetime = timestamp(on="save")
     saved_at: datetime.datetime = timestamp(on="save")
 
 
 class Note(Entity, part_of=Order):
-    text: String()
-    created_at = DateTime(auto_now_add=True)
-    updated_at = DateTime(auto_now=True)
+    text: str | None = None
+    created_at: datetime.datetime = timestamp(on="create")
+    updated_at: datetime.datetime = timestamp(on="save")
     saved_at: datetime.datetime = timestamp(on="save")
 
 
 class ItemAdded(Event, part_of=Order):
-    sku: String()
+    sku: str | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -114,7 +114,7 @@ def test_a_new_aggregate_gives_the_stored_times_of_every_child(
 def test_an_added_child_and_grandchild_have_their_stored_times(
     test_domain, repo, order
 ):
-    order.add_items(Item(sku="2", parts=[Part(code="p2")]))
+    order.items.append(Item(sku="2", parts=[Part(code="p2")]))
     repo.add(order)
 
     fact, stored = facts(test_domain, order)[-1], repo.get(order.id)

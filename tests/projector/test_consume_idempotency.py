@@ -15,7 +15,7 @@ from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, ObjectNotFoundError
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto
 from protean.utils import fqn
 from protean.utils.consume_idempotency import (
     ProcessedMessage,
@@ -33,16 +33,16 @@ from tests.shared import FrozenClock, provider_adapter
 
 
 class Product(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class ReviewApproved(Event, part_of=Product):
-    product_id = Identifier()
+    product_id: str | None = None
 
 
 class ProductStats(Projection):
-    product_id = Identifier(identifier=True)
-    total_reviews = Integer(default=0)
+    product_id: str = auto(identifier=True)
+    total_reviews: int = 0
 
 
 def _count_review(event: ReviewApproved) -> None:

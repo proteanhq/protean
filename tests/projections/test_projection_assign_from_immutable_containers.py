@@ -12,7 +12,7 @@ import pytest
 
 from protean import Aggregate, Event, ProcessManager, Projection, handle
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Dict, Identifier, List, field
+from protean.fields import auto, field
 
 
 class Order(Aggregate):
@@ -27,20 +27,20 @@ class OrderPlaced(Event, part_of=Order):
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
     lines: list[Any] = field(default_factory=list)
     prefs: dict[str, Any] = field(default_factory=dict)
     rows: list[dict[str, Any]] = field(default_factory=list)
 
 
 class OrderNotes(Projection):
-    order_id = Identifier(identifier=True)
-    lines = List()
-    prefs = Dict()
+    order_id: str = auto(identifier=True)
+    lines: list[Any] = field(default_factory=list)
+    prefs: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class OrderFulfillment(ProcessManager, stream_categories=["order"]):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
     lines: list[Any] = field(default_factory=list)
     prefs: dict[str, Any] = field(default_factory=dict)
     rows: list[dict[str, Any]] = field(default_factory=list)
@@ -53,10 +53,10 @@ class OrderFulfillment(ProcessManager, stream_categories=["order"]):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderPlaced)
     test_domain.register(OrderSummary)
     test_domain.register(OrderNotes)
-    test_domain.register(OrderFulfillment, stream_categories=["order"])
+    test_domain.register(OrderFulfillment)
     test_domain.init(traverse=False)
 
 

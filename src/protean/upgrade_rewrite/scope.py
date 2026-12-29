@@ -297,7 +297,7 @@ class Scope:
         binding of the name leaves its value open.
         """
         parts = dotted(expression)
-        if not parts or self._class_around_binds(parts[0], at):
+        if not parts or self.class_around_binds(parts[0], at):
             return None
         root = parts[0]
         paths = {_imported_paths(s).get(root) for s in self.bindings(root, at)}
@@ -306,13 +306,15 @@ class Scope:
             return ".".join([path, *parts[1:]]) if path else None
         return None
 
-    def _class_around_binds(self, name: str, at: ast.AST) -> bool:
-        """Return whether the class body that holds ``at`` binds ``name``."""
+    def class_around_binds(self, name: str, at: ast.AST) -> bool:
+        """Return whether the class body that holds ``at`` binds ``name`` in a statement other than ``at``."""
         current = self.source.parents.get(at)
         while current is not None and not isinstance(current, _SCOPES):
             current = self.source.parents.get(current)
         return isinstance(current, ast.ClassDef) and any(
-            name in names for _statement, names in class_bindings(current)
+            name in names
+            for statement, names in class_bindings(current)
+            if statement is not at
         )
 
     def late_names(self, expr: ast.expr, cls: ast.ClassDef, at: ast.AST) -> list[str]:

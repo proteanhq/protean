@@ -4,36 +4,27 @@ from contextlib import nullcontext
 
 import pytest
 
-from protean import Aggregate, Entity, invariant
+from protean import Aggregate, Entity, Event, invariant
 from protean.core.aggregate import apply, atomic_change
-from protean.core.event import BaseEvent as Event
 from protean.exceptions import (
     IncorrectUsageError,
     ObjectNotFoundError,
     ValidationError,
 )
-from protean.fields import (
-    HasMany,
-    HasOne,
-    Identifier,
-    Integer,
-    Reference,
-    String,
-    field,
-)
+from protean.fields import HasMany, HasOne, Integer, auto, field
 from protean.utils.reflection import attributes
 
 REFUSED = "refused-writer"
 
 
 class Writer(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     posts = HasMany("Post", via="writer_uuid")
 
 
 class Post(Entity, part_of=Writer):
-    title: String(max_length=100)
-    writer_uuid: String()
+    title: str | None = field(max_length=100, default=None)
+    writer_uuid: str | None = None
 
     @invariant.post
     def writer_is_not_refused(self):
@@ -42,80 +33,75 @@ class Post(Entity, part_of=Writer):
 
 
 class Product(Aggregate):
-    sku: String(identifier=True, max_length=20)
-    manual = HasOne("Manual", via="manual_sku")
+    sku: str = field(identifier=True, max_length=20)
+    manual: "Manual | None" = field(via="manual_sku", default=None)
 
 
 class Manual(Entity, part_of=Product):
-    content: String()
-    manual_sku: String()
+    content: str | None = None
 
 
 class Blog(Aggregate):
-    name: String()
-    notes = HasMany("Note")
+    name: str | None = None
+    notes: list["Note"] = field(default_factory=list)
 
 
 class Note(Entity, part_of=Blog):
-    text: String()
+    text: str | None = None
 
 
 class Author(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     posts_default = HasMany("BlogPost")
     posts_custom = HasMany("BlogPost", via="author_uuid")
 
 
 class BlogPost(Entity, part_of=Author):
-    title: String(max_length=100)
-    author_id: String()
-    author_uuid: String()
+    title: str | None = field(max_length=100, default=None)
+    author_id: str | None = None
+    author_uuid: str | None = None
 
 
 class Profile(Aggregate):
-    avatar = HasOne("Avatar")
-    badges = HasMany("Badge")
-    pins_default = HasMany("Pin")
-    pins_custom = HasMany("Pin", via="pinned_by")
-    pin_of_the_day = HasOne("Pin", via="daily_for")
+    avatar: "Avatar | None" = None
+    badges: list["Badge"] = field(default_factory=list)
+    pins_default: list["Pin"] = field(default_factory=list)
+    pins_custom: list["Pin"] = field(via="pinned_by", default_factory=list)
+    pin_of_the_day: "Pin | None" = field(via="daily_for", default=None)
 
 
 class Avatar(Entity, part_of=Profile):
-    url: String()
+    url: str | None = None
 
 
 class Badge(Entity, part_of=Profile):
-    label: String()
+    label: str | None = None
 
 
 class Pin(Entity, part_of=Profile):
-    title: String()
-    pinned_by: String()
-    daily_for: String()
+    title: str | None = None
 
 
 class Department(Aggregate):
-    name: String()
+    name: str | None = None
     # The association with ``via`` comes first on purpose.
     deputy = HasOne("Manager", via="deputy_of")
     head = HasOne("Manager")
 
 
 class Manager(Entity, part_of=Department):
-    name: String()
-    deputy_of: String()
+    name: str | None = None
+    deputy_of: str | None = None
 
 
 class Organization(Aggregate):
-    org_code: String(identifier=True, max_length=10)
-    employees = HasMany("Person", via="employer_code")
-    contractors = HasMany("Person", via="contractor_for")
+    org_code: str = field(identifier=True, max_length=10)
+    employees: list["Person"] = field(via="employer_code", default_factory=list)
+    contractors: list["Person"] = field(via="contractor_for", default_factory=list)
 
 
 class Person(Entity, part_of=Organization):
-    name: String()
-    employer_code: String()
-    contractor_for: String()
+    name: str | None = None
 
 
 ELEMENTS = [
@@ -161,11 +147,11 @@ class TestStoredAttributes:
         ("child", "expected"),
         [
             (Post, ["title", "writer_uuid", "id"]),
-            (Manual, ["content", "manual_sku", "id"]),
+            (Manual, ["content", "id", "manual_sku"]),
             (Note, ["text", "id", "blog_id"]),
             (BlogPost, ["title", "author_id", "author_uuid", "id"]),
             (Manager, ["name", "deputy_of", "id", "department_id"]),
-            (Person, ["name", "employer_code", "contractor_for", "id"]),
+            (Person, ["name", "id", "employer_code", "contractor_for"]),
         ],
         ids=lambda value: value.__name__ if isinstance(value, type) else "",
     )
@@ -440,10 +426,10 @@ class TestSharedChild:
 
 
 class Shop(Aggregate):
-    name: String()
-    limit: Integer(default=5)
-    open_orders = HasMany("Order")
-    late_orders = HasMany("Order", via="late_shop")
+    name: str | None = None
+    limit: int = 5
+    open_orders: list["Order"] = field(default_factory=list)
+    late_orders: list["Order"] = field(via="late_shop", default_factory=list)
 
     @invariant.post
     def holds_no_more_than_the_limit(self):
@@ -452,8 +438,7 @@ class Shop(Aggregate):
 
 
 class Order(Entity, part_of=Shop):
-    title: String()
-    late_shop: String()
+    title: str | None = None
 
     @invariant.post
     def has_a_shop(self):
@@ -484,7 +469,7 @@ class TestChangesOfASharedChild:
         order = Order(title="o")
         shop = Shop(name="s", late_orders=[order])
 
-        shop.remove_late_orders(order)
+        shop.late_orders.remove(order)
 
         assert shop.late_orders == []
         assert order.late_shop is None
@@ -492,47 +477,47 @@ class TestChangesOfASharedChild:
 
 
 class Studio(Aggregate):
-    name: String()
+    name: str | None = None
     films = HasMany("Film", via="studio_ref")
     drafts = HasMany("Film")
 
 
 class Film(Entity, part_of=Studio):
-    title: String()
-    studio_ref: String(required=True, unique=True, max_length=77)
+    title: str | None = None
+    studio_ref: str = field(unique=True, max_length=77)
 
 
 class Gallery(Aggregate):
-    name: String()
+    name: str | None = None
     shown = HasMany("Painting")
     stored = HasMany("Painting", via="store_ref")
 
 
 class Painting(Entity, part_of=Gallery):
-    title: String()
-    gallery_id: String(default="none yet")
-    store_ref: String()
+    title: str | None = None
+    gallery_id: str = "none yet"
+    store_ref: str | None = None
 
 
 class Museum(Aggregate):
-    name: String()
+    name: str | None = None
     exhibits = HasMany("Exhibit", via="museum_ref")
 
 
 class Exhibit(Entity, part_of=Museum):
-    title: String()
-    museum_ref: String(required=True, max_length=77)
+    title: str | None = None
+    museum_ref: str = field(max_length=77)
 
 
 class Archive(Aggregate):
-    name: String()
+    name: str | None = None
     papers = HasMany("Scroll")
     seal = HasOne("Scroll", via="sealed_in")
 
 
 class Scroll(Entity, part_of=Archive):
-    title: String()
-    sealed_in: String(frozen=True)
+    title: str | None = None
+    sealed_in: str | None = field(frozen=True, default=None)
 
 
 def _assign_none(film):
@@ -568,11 +553,11 @@ class TestDeclaredFieldChecks:
 
     def test_a_required_link_loads_and_leaves_with_its_child(self, test_domain):
         museum = Museum(name="m")
-        museum.add_exhibits(Exhibit(title="e", museum_ref="none yet"))
+        museum.exhibits.append(Exhibit(title="e", museum_ref="none yet"))
         loaded = _stored(test_domain, museum)
         assert loaded.exhibits[0].museum_ref == museum.id
 
-        loaded.remove_exhibits(loaded.exhibits[0])
+        loaded.exhibits.remove(loaded.exhibits[0])
 
         assert _stored(test_domain, loaded).exhibits == []
 
@@ -603,7 +588,7 @@ class TestDeclaredFieldChecks:
     def test_a_refused_unlink_leaves_every_link_of_the_child(self, unlink, in_block):
         studio = Studio(name="s", films=[Film(title="f", studio_ref="none yet")])
         film = studio.films[0]
-        studio.add_drafts(film)
+        studio.drafts.append(film)
 
         with atomic_change(studio) if in_block else nullcontext():
             with pytest.raises(ValidationError) as exc:
@@ -619,7 +604,7 @@ class TestDeclaredFieldChecks:
         archive = Archive(name="a")
         scroll = Scroll(title="s", sealed_in="elsewhere")
 
-        archive.add_papers(scroll)
+        archive.papers.append(scroll)
 
         assert (scroll.archive_id, scroll.sealed_in) == (archive.id, "elsewhere")
 
@@ -642,7 +627,7 @@ class TestDeclaredFieldChecks:
         studio = Studio(name="s", films=[Film(title="f", studio_ref="none yet")])
         film = studio.films[0]
 
-        studio.remove_films(film)
+        studio.films.remove(film)
 
         assert studio.films == []
         assert film.studio_ref == studio.id
@@ -651,35 +636,35 @@ class TestDeclaredFieldChecks:
         gallery = Gallery(name="g", shown=[Painting(title="p")])
         painting = gallery.shown[0]
 
-        gallery.remove_shown(painting)
+        gallery.shown.remove(painting)
 
         assert gallery.shown == []
         assert painting.gallery_id == gallery.id
 
 
 class LedgerOpened(Event):
-    ledger_id: Identifier()
+    ledger_id: str | None = None
 
 
 class EntryAdded(Event):
-    ledger_id: Identifier()
-    entry_id: Identifier()
+    ledger_id: str | None = None
+    entry_id: str | None = None
 
 
 class EntryFlagged(Event):
-    ledger_id: Identifier()
-    entry_id: Identifier()
+    ledger_id: str | None = None
+    entry_id: str | None = None
 
 
 class EntryDropped(Event):
-    ledger_id: Identifier()
-    entry_id: Identifier()
+    ledger_id: str | None = None
+    entry_id: str | None = None
 
 
 class Ledger(Aggregate, event_sourced=True):
-    ledger_id: Identifier(identifier=True)
-    entries = HasMany("Entry")
-    flagged = HasMany("Entry", via="flagged_in")
+    ledger_id: str = auto(identifier=True)
+    entries: list["Entry"] = field(via="ledger_ledger_id", default_factory=list)
+    flagged: list["Entry"] = field(via="flagged_in", default_factory=list)
 
     @apply
     def opened(self, event: LedgerOpened):
@@ -687,21 +672,23 @@ class Ledger(Aggregate, event_sourced=True):
 
     @apply
     def added(self, event: EntryAdded):
-        self.add_entries(Entry(id=event.entry_id))
+        self.entries.append(Entry(id=event.entry_id))
 
     @apply
     def moved(self, event: EntryFlagged):
-        entry = self.get_one_from_entries(id=event.entry_id)
-        self.remove_entries(entry)
-        self.add_flagged(entry)
+        entry = next((c for c in self.entries if c.id == event.entry_id), None)
+        if entry is None:
+            raise ObjectNotFoundError("No linked entities matching criteria found")
+        self.entries.remove(entry)
+        self.flagged.append(entry)
 
     @apply
     def dropped(self, event: EntryDropped):
-        self.remove_flagged(self.get_one_from_flagged(id=event.entry_id))
+        self.flagged.remove(next(f for f in self.flagged if f.id == event.entry_id))
 
 
 class Entry(Entity, part_of=Ledger):
-    flagged_in: String()
+    pass
 
 
 class TestEventSourcedParent:
@@ -754,12 +741,12 @@ class TestEventSourcedParent:
 
 
 class Track(Entity, part_of="Album"):
-    title: String()
-    bonus_of: String()
+    title: str | None = None
+    bonus_of: str | None = None
 
 
 class Album(Aggregate):
-    code: String(identifier=True, max_length=10)
+    code: str = field(identifier=True, max_length=10)
     bonus = HasMany("Track", via="bonus_of")
     tracks: list[Track] = field(default_factory=list)
 
@@ -784,22 +771,21 @@ class TestDescriptorBesideAnnotation:
 
 
 class Garage(Aggregate):
-    name: String()
+    name: str | None = None
     cars = HasMany("Car", via="garage_uuid")
 
 
 class Car(Entity, part_of=Garage):
-    plate: String()
+    plate: str | None = None
 
 
 class Shelf(Aggregate):
-    code: String(identifier=True, max_length=10)
-    items = HasMany("Item", via="shelf_code")
+    code: str = field(identifier=True, max_length=10)
+    items: list["Item"] = field(via="shelf_code", default_factory=list)
 
 
 class Item(Entity, part_of=Shelf):
-    label: String()
-    shelf = Reference("Shelf", referenced_as="shelf_code")
+    label: str | None = None
 
 
 class TestOtherChildren:
@@ -872,7 +858,7 @@ class TestChildThatAlreadyHasItsParent:
         post = getattr(self, make)(author)
         assert post.author_id == author.id
 
-        author.add_posts_custom(post)
+        author.posts_custom.append(post)
 
         assert (post.author_id, post.author_uuid) == (None, author.id)
         assert post.author is author
@@ -907,7 +893,7 @@ class TestChildThatAlreadyHasItsParent:
         first, second = Author(name="a"), Author(name="b")
         post = BlogPost(title="p", author=first)
 
-        second.add_posts_custom(post)
+        second.posts_custom.append(post)
 
         assert (post.author_id, post.author_uuid) == (None, second.id)
         assert post.author is second
@@ -916,11 +902,11 @@ class TestChildThatAlreadyHasItsParent:
         author = Author(name="a", posts_default=[BlogPost(title="p")])
         post = author.posts_default[0]
 
-        author.add_posts_custom(post)
+        author.posts_custom.append(post)
 
         assert (post.author_id, post.author_uuid) == (author.id, author.id)
 
-        author.remove_posts_default(post)
+        author.posts_default.remove(post)
 
         assert (post.author_id, post.author_uuid) == (None, author.id)
         # The author is not stored, so a read could not fetch it again.
@@ -951,7 +937,7 @@ class TestChildThatAlreadyHasItsParent:
         assert pin.profile_id == profile.id
 
         if name == "pins_custom":
-            profile.add_pins_custom(pin)
+            profile.pins_custom.append(pin)
         else:
             profile.pin_of_the_day = pin
 
@@ -970,7 +956,7 @@ class TestChildThatAlreadyHasItsParent:
         held = author.posts_default[0]
         copy = BlogPost(id=held.id, title="p", author=author)
 
-        author.add_posts_custom(copy)
+        author.posts_custom.append(copy)
 
         assert (copy.author_id, copy.author_uuid) == (author.id, author.id)
 
@@ -1033,25 +1019,25 @@ class TestUnlinkedParent:
 
 
 class Song(Entity, part_of="Band"):
-    title: String()
+    title: str | None = None
 
 
 class Band(Aggregate):
-    name: String()
+    name: str | None = None
     songs: list[Song] = field(default_factory=list)
     covers: list[Song] = field(default_factory=list, via="covered_by")
 
 
 class Depot(Aggregate):
-    name: String()
+    name: str | None = None
     stored = HasMany("Crate", via="store_ref")
     lent = HasMany("Crate", via="lent_ref")
 
 
 class Crate(Entity, part_of=Depot):
-    title: String()
-    store_ref: String(default="none yet")
-    lent_ref: String()
+    title: str | None = None
+    store_ref: str = "none yet"
+    lent_ref: str | None = None
 
 
 class TestLinkWithADefault:
@@ -1104,7 +1090,7 @@ class TestLinkWithADefault:
 
 
 class Library(Aggregate):
-    name: String()
+    name: str | None = None
     photos = HasMany("Photo", via="photo_of")
     videos = HasMany("Video", via="video_of")
 
@@ -1116,17 +1102,20 @@ class TestSubclassOfAChild:
 
         # Each subclass is declared after its base is registered, so it inherits
         # the ``Reference`` that registration gave the base.
-        @test_domain.entity(part_of=request.param)
-        class Media:
-            title: String()
+        class Media(Entity, part_of=request.param):
+            title: str | None = None
 
-        @test_domain.entity(part_of=request.param)
-        class Photo(Media):
-            photo_of: String()
+        test_domain.register(Media)
 
-        @test_domain.entity(part_of=request.param)
-        class Video(Media):
-            video_of: String()
+        class Photo(Media, Entity, part_of=request.param):
+            photo_of: str | None = None
+
+        test_domain.register(Photo)
+
+        class Video(Media, Entity, part_of=request.param):
+            video_of: str | None = None
+
+        test_domain.register(Video)
 
         test_domain.init(traverse=False)
         return {Media: "library_id", Photo: "photo_of", Video: "video_of"}
@@ -1158,43 +1147,42 @@ class TestSubclassOfAChild:
 
 
 class Kiosk(Aggregate):
-    name: String()
+    name: str | None = None
     papers = HasMany("Paper", via="kiosk_ref")
 
 
 class Paper(Entity, part_of=Kiosk):
-    title: String()
-    kiosk_ref: String(required=True, max_length=5)
+    title: str | None = None
+    kiosk_ref: str = field(max_length=5)
 
 
 class Tower(Aggregate):
-    name: String()
+    name: str | None = None
     floors = HasMany("Floor", via="tower_id")
 
 
 class Floor(Entity, part_of=Tower):
-    title: String()
-    tower_id: String(required=True, max_length=77)
+    title: str | None = None
+    tower_id: str = field(max_length=77)
 
 
 class Slot(Aggregate):
-    number: Integer(identifier=True)
+    number: int = field(identifier=True)
     coins = HasMany("Coin", via="slot_number")
 
 
 class Coin(Entity, part_of=Slot):
-    title: String()
+    title: str | None = None
     slot_number: Integer(referenced_as="slot_column")
 
 
 class Crew(Aggregate):
-    name: String()
-    sailors = HasMany("Sailor", via="crew_ref")
+    name: str | None = None
+    sailors: list["Sailor"] = field(via="crew_ref", default_factory=list)
 
 
 class Sailor(Entity, part_of=Crew):
-    title: String()
-    crew_ref: String()
+    title: str | None = None
 
     @invariant.post
     def crew_matches_its_link(self):
@@ -1235,7 +1223,7 @@ class TestParentGivenToADeclaredLink:
         assert Floor(title="f", tower_id="t-1").tower_id == "t-1"
 
         tower = Tower(name="t")
-        tower.add_floors(Floor(title="f", tower=tower))
+        tower.floors.append(Floor(title="f", tower=tower))
         loaded = _stored(test_domain, tower)
 
         assert loaded.floors[0].tower_id == tower.id
@@ -1272,12 +1260,12 @@ class TestParentGivenToADeclaredLink:
 
 
 class Stamp(Entity, part_of="Binder"):
-    title: String()
-    rare_in: String()
+    title: str | None = None
+    rare_in: str | None = None
 
 
 class Binder(Aggregate):
-    code: String(identifier=True, max_length=10)
+    code: str = field(identifier=True, max_length=10)
     # The annotated field comes first on purpose.
     loose: list[Stamp] = field(default_factory=list)
     rare = HasMany("Stamp", via="rare_in")
@@ -1305,7 +1293,7 @@ class TestAnnotationBeforeDescriptors:
 
 
 class Leaflet(Entity, part_of="Rack"):
-    title: String()
+    title: str | None = None
 
 
 class Rack(Aggregate):

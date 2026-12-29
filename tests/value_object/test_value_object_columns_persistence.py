@@ -6,18 +6,18 @@ import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Float, String, field
+from protean.fields import String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes
 
 
 class Location(ValueObject):
-    latitude: Float()
-    longitude: Float()
+    latitude: float | None = None
+    longitude: float | None = None
 
 
 class Address(ValueObject):
-    city: String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
     location: Location | None = None
 
 
@@ -26,17 +26,17 @@ class Postcode(ValueObject):
 
 
 class Money(ValueObject):
-    amount: Float()
+    amount: float | None = None
 
 
 class Phone(ValueObject):
-    country_code: String(max_length=4)
-    number: String(max_length=15)
+    country_code: str | None = field(max_length=4, default=None)
+    number: str | None = field(max_length=15, default=None)
 
 
 class Order(Aggregate):
     shipping_address: Address | None = None
-    billing_address = ValueObjectField(Address)
+    billing_address: Address | None = None
     postcode: Postcode | None = None
 
 
@@ -53,7 +53,7 @@ class Lead(Aggregate):
 
 
 class Tag(ValueObject):
-    label: String(max_length=20)
+    label: str | None = field(max_length=20, default=None)
     meta: dict[str, Any] | None = None
 
 
@@ -62,11 +62,11 @@ class PlainTag(Tag):
 
 
 class Badge(Aggregate):
-    tag = ValueObjectField(Tag, unique=True)
+    tag: Tag | None = field(unique=True, default=None)
 
 
 class Site(Aggregate):
-    address = ValueObjectField(Address, unique=True)
+    address: Address | None = field(unique=True, default=None)
 
 
 class Card(Aggregate):

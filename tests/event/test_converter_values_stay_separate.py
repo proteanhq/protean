@@ -7,8 +7,7 @@ from pydantic import ConfigDict
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler, ValueObject
 from protean.core.aggregate import apply
-from protean.fields import Identifier, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from protean.testing import given
 from protean.utils.mixins import handle
 
@@ -56,38 +55,38 @@ class Price(ValueObject):
 
 
 class Offer(ValueObject):
-    title: String()
-    price = ValueObjectField(Price)
+    title: str | None = None
+    price: Price | None = None
 
 
 class Label(ValueObject):
-    text: String()
+    text: str | None = None
 
 
 class InvoiceRaised(Event, part_of="Invoice"):
-    invoice_id: Identifier(identifier=True)
+    invoice_id: str = field(identifier=True)
     total: Money | None = field(
         default=None, converter=make_money, serializer=dump_money
     )
     parts: list[Amount] | None = None
-    offer = ValueObjectField(Offer)
+    offer: Offer | None = None
     offers: list[Offer] | None = None
     by_name: dict[str, Offer] | None = None
     unique: set[Label] | None = None
     fees: set[AmountDict] | None = None
-    label = ValueObjectField(Label)
+    label: Label | None = None
 
 
 class DiscountsAgreed(Event, part_of="Invoice"):
     model_config = ConfigDict(strict=True)
 
-    invoice_id: Identifier(identifier=True)
+    invoice_id: str = field(identifier=True)
     prices: set[Price] | None = None
     amounts: set[Amount] | None = None
 
 
 class Invoice(Aggregate, event_sourced=True):
-    invoice_id: Identifier(identifier=True)
+    invoice_id: str = auto(identifier=True)
 
     @apply
     def raised(self, event: InvoiceRaised) -> None:
@@ -99,17 +98,17 @@ class Invoice(Aggregate, event_sourced=True):
 
 
 class RaiseInvoice(Command, part_of=Invoice):
-    invoice_id: Identifier(identifier=True)
+    invoice_id: str = field(identifier=True)
     total: Money | None = field(
         default=None, converter=make_money, serializer=dump_money
     )
     parts: list[Amount] | None = None
-    offer = ValueObjectField(Offer)
+    offer: Offer | None = None
     offers: list[Offer] | None = None
     by_name: dict[str, Offer] | None = None
     unique: set[Label] | None = None
     fees: set[AmountDict] | None = None
-    label = ValueObjectField(Label)
+    label: Label | None = None
 
 
 class RaiseInvoiceHandler(CommandHandler, part_of=Invoice):
@@ -120,7 +119,7 @@ class RaiseInvoiceHandler(CommandHandler, part_of=Invoice):
 class AgreeDiscounts(Command, part_of=Invoice):
     model_config = ConfigDict(strict=True)
 
-    invoice_id: Identifier(identifier=True)
+    invoice_id: str = field(identifier=True)
     prices: set[Price] | None = None
     amounts: set[Amount] | None = None
 

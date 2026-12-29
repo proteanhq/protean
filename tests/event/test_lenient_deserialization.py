@@ -3,17 +3,17 @@ import pytest
 from protean import Aggregate, Command, Event
 from protean.domain.config import _default_config
 from protean.exceptions import DeserializationError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.eventing import Message
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
-    name = String()
+    order_id: str = field(identifier=True)
+    name: str | None = None
 
 
 # `_raw` names the type `Test.OrderPlaced.v1`, and the type string reads the
@@ -21,7 +21,10 @@ class OrderPlaced(Event, part_of=Order):
 OrderPlacedWithRequiredName = type(
     "OrderPlaced",
     (Event,),
-    {"order_id": Identifier(identifier=True), "name": String(required=True)},
+    {
+        "__annotations__": {"order_id": str, "name": str},
+        "order_id": field(identifier=True),
+    },
     part_of=Order,
 )
 
@@ -29,16 +32,17 @@ OrderPlacedWithRenamedField = type(
     "OrderPlaced",
     (Event,),
     {
-        "order_id": Identifier(identifier=True),
-        "customer_name": String(renamed_from="name"),
+        "__annotations__": {"order_id": str, "customer_name": str | None},
+        "order_id": field(identifier=True),
+        "customer_name": field(renamed_from="name", default=None),
     },
     part_of=Order,
 )
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
-    name = String()
+    order_id: str = field(identifier=True)
+    name: str | None = None
 
 
 def _raw(data: dict, type_string: str = "Test.OrderPlaced.v1", kind: str = "EVENT"):
@@ -88,8 +92,8 @@ class TestLenientConfig:
         test_domain.config["lenient_deserialization"] = lenient
 
         class OrderPlaced(Event, part_of=Order):
-            order_id = Identifier(identifier=True)
-            name = String()
+            order_id: str = field(identifier=True)
+            name: str | None = None
 
         test_domain.register(Order)
         test_domain.register(OrderPlaced)
@@ -132,8 +136,8 @@ class TestPerEventOverride:
         opts = {} if event_lenient is None else {"lenient": event_lenient}
 
         class OrderPlaced(Event, part_of=Order, **opts):
-            order_id = Identifier(identifier=True)
-            name = String()
+            order_id: str = field(identifier=True)
+            name: str | None = None
 
         test_domain.register(Order)
         test_domain.register(OrderPlaced)

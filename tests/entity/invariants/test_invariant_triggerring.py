@@ -7,7 +7,7 @@ from protean import Aggregate, Entity
 from protean.core.aggregate import atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Date, Float, HasMany, Identifier, Integer, String
+from protean.fields import field
 
 
 class OrderStatus(Enum):
@@ -17,16 +17,16 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    customer_id: Identifier()
-    order_date: Date()
-    total_amount: Float()
-    status: String(max_length=50, choices=OrderStatus)
-    items = HasMany("OrderItem")
+    customer_id: str | None = None
+    order_date: date | None = None
+    total_amount: float | None = None
+    status: OrderStatus | None = None
+    items: list["OrderItem"] = field(default_factory=list)
 
     @invariant.pre
     def order_date_must_be_in_the_past_and_status_pending_to_update_order(self):
         if (
-            self.status != OrderStatus.PENDING.value
+            self.status != OrderStatus.PENDING
             or self.order_date >= datetime.today().date()
         ):
             raise ValidationError(
@@ -44,9 +44,7 @@ class Order(Aggregate):
 
     @invariant.post
     def order_date_must_be_within_the_last_30_days_if_status_is_pending(self):
-        if self.status == OrderStatus.PENDING.value and self.order_date < date(
-            2020, 1, 1
-        ):
+        if self.status == OrderStatus.PENDING and self.order_date < date(2020, 1, 1):
             raise ValidationError(
                 {
                     "_entity": [
@@ -67,14 +65,14 @@ class Order(Aggregate):
             )
 
     def mark_shipped(self):
-        self.status = OrderStatus.SHIPPED.value
+        self.status = OrderStatus.SHIPPED
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier()
-    quantity: Integer()
-    price: Float()
-    subtotal: Float()
+    product_id: str | None = None
+    quantity: int | None = None
+    price: float | None = None
+    subtotal: float | None = None
 
     @invariant.post
     def the_quantity_must_be_a_positive_integer_and_the_subtotal_must_be_correctly_calculated(
@@ -264,7 +262,7 @@ class TestEntityInvariantsOnAttributeChanges:
 
     def test_when_invalid_item_is_added(self, order):
         with pytest.raises(ValidationError) as exc:
-            order.add_items(
+            order.items.append(
                 OrderItem(product_id="3", quantity=2, price=10.0, subtotal=40.0)
             )
 
@@ -279,7 +277,7 @@ class TestEntityInvariantsOnAttributeChanges:
         try:
             with atomic_change(order):
                 order.total_amount = 120.0
-                order.add_items(
+                order.items.append(
                     OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0)
                 )
         except ValidationError:
@@ -295,7 +293,7 @@ class TestEntityInvariantsOnAttributeChanges:
 
     def test_when_invalid_item_is_added_after_initialization(self, order):
         with pytest.raises(ValidationError) as exc:
-            order.add_items(
+            order.items.append(
                 OrderItem(product_id="3", quantity=2, price=10.0, subtotal=40.0)
             )
 
@@ -321,7 +319,7 @@ class TestEntityPreInvariantsChecks:
     ):
         order.mark_shipped()
         with pytest.raises(ValidationError) as exc, atomic_change(order):
-            order.add_items(
+            order.items.append(
                 OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0)
             )
             order.total_amount = 120.0
@@ -343,7 +341,7 @@ class TestEntityPreInvariantsChecks:
     def test_add_items_triggers_pre_invariant_without_atomic_change(self, order):
         order.mark_shipped()
         with pytest.raises(ValidationError) as exc:
-            order.add_items(
+            order.items.append(
                 OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0)
             )
 
@@ -354,7 +352,7 @@ class TestEntityPreInvariantsChecks:
     def test_remove_items_triggers_pre_invariant(self, order):
         order.mark_shipped()
         with pytest.raises(ValidationError) as exc:
-            order.remove_items(order.items[0])
+            order.items.remove(order.items[0])
 
         assert exc.value.messages["_entity"] == [
             "Order date must be in the past and status PENDING to update order"
@@ -365,7 +363,7 @@ class TestEntityPostInvariantsOnRemove:
     def test_remove_item_violating_post_invariant(self, order):
         # The total still counts the removed item.
         with pytest.raises(ValidationError) as exc:
-            order.remove_items(order.items[0])
+            order.items.remove(order.items[0])
 
         assert exc.value.messages["_entity"] == ["Total should be sum of item prices"]
 
@@ -374,7 +372,7 @@ class TestEntityPostInvariantsOnRemove:
         new_total = order.total_amount - item_to_remove.subtotal
         try:
             with atomic_change(order):
-                order.remove_items(item_to_remove)
+                order.items.remove(item_to_remove)
                 order.total_amount = new_total
         except ValidationError:
             pytest.fail("Failed to remove item with atomic_change")

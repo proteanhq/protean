@@ -94,6 +94,7 @@ class TestEntityMeta:
             "age",
             "id",
             "account_id",
+            "relative_id",
         ]
         assert list(attributes(PersonAutoSSN).keys()) == [
             "ssn",

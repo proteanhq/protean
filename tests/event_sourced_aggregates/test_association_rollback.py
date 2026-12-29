@@ -9,21 +9,21 @@ from protean import Aggregate, Entity, Event
 from protean.core.aggregate import apply
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, Identifier, String
+from protean.fields import auto, field
 
 
 class CartOpened(Event, part_of="Cart"):
-    cart_id: Identifier(required=True)
+    cart_id: str
 
 
 class LineAdded(Event, part_of="Cart"):
-    cart_id: Identifier(required=True)
-    name: String(required=True)
+    cart_id: str
+    name: str
 
 
 class Cart(Aggregate, event_sourced=True):
-    cart_id: Identifier(identifier=True)
-    lines = HasMany("Line")
+    cart_id: str = auto(identifier=True)
+    lines: list["Line"] = field(via="cart_cart_id", default_factory=list)
 
     @classmethod
     def open(cls, cart_id):
@@ -42,11 +42,11 @@ class Cart(Aggregate, event_sourced=True):
 
     @apply
     def line_added(self, event: LineAdded):
-        self.add_lines(Line(name=event.name))
+        self.lines.append(Line(name=event.name))
 
 
 class Line(Entity, part_of=Cart):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture(autouse=True)
@@ -70,7 +70,7 @@ def test_add_outside_apply_raises_and_keeps_the_old_lines(cart):
     extra = Line(name="extra")
 
     with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
-        cart.add_lines(extra)
+        cart.lines.append(extra)
 
     assert cart.lines == lines_before
     assert extra._root is None

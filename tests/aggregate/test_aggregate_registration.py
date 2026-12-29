@@ -2,20 +2,20 @@ import pytest
 
 from protean import Aggregate
 from protean.exceptions import ConfigurationError
-from protean.fields import String
+from protean.fields import field
 from protean.utils import _fully_qualified_name
 
 
 class User(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class UserWithDatabase(Aggregate, database="foobar"):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Cat(Aggregate, database="foobar"):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class TestAggregateRegistration:
@@ -60,7 +60,7 @@ class TestDatabaseModelOptionIsRejected:
         with pytest.raises(ConfigurationError) as exc:
 
             class User(Aggregate, database="foobar", database_model="UserModel"):
-                name: String(max_length=50)
+                name: str | None = field(max_length=50, default=None)
 
         assert "Unknown class keyword" in str(exc.value)
         assert "database_model" in str(exc.value)

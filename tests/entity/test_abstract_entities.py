@@ -2,11 +2,11 @@ import pytest
 
 from protean import Aggregate
 from protean.exceptions import NotSupportedError
-from protean.fields import String
+from protean.fields import field
 
 
 class AbstractRole(Aggregate, abstract=True):
-    foo: String(max_length=25)
+    foo: str | None = field(max_length=25, default=None)
 
 
 def test_that_abstract_entities_cannot_be_initialized(test_domain):

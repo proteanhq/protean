@@ -3,12 +3,12 @@ import pytest
 from protean import ValueObject
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, Integer, String
+from protean.fields import field
 
 
 class Balance(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Float(required=True)
+    currency: str = field(max_length=3)
+    amount: float
 
     @invariant.post
     def check_balance_is_positive_if_currency_is_USD(self):
@@ -19,10 +19,10 @@ class Balance(ValueObject):
 class NotedBalance(ValueObject):
     """`Balance`'s fields and invariant, plus two optional fields the invariant never reads."""
 
-    currency: String(max_length=3, required=True)
-    amount: Float(required=True)
-    note: String(max_length=5)
-    label: Integer()
+    currency: str = field(max_length=3)
+    amount: float
+    note: str | None = field(max_length=5, default=None)
+    label: int | None = None
 
     @invariant.post
     def check_balance_is_positive_if_currency_is_USD(self):

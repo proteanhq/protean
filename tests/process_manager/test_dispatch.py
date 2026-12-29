@@ -6,7 +6,6 @@ from protean import Aggregate, Domain, Event, ProcessManager
 from protean.core.process_manager import _resolve_correlation_value
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.testing import given
 from protean.utils.globals import current_domain
@@ -27,20 +26,20 @@ from .elements import (
 class OrderNoteAdded(Event, part_of=Order):
     """A note on an order. The order fulfillment process manager has no handler for this event."""
 
-    order_id: Identifier()
-    note: String()
+    order_id: str | None = None
+    note: str | None = None
 
 
 class Parcel(Aggregate):
-    label: String()
+    label: str | None = None
 
 
 class ParcelSent(Event, part_of=Parcel):
-    parcel_id: Identifier()
+    parcel_id: str | None = None
 
 
 class ParcelPM(ProcessManager, stream_categories=["unstarted::parcel"]):
-    parcel_id: Identifier()
+    parcel_id: str | None = None
 
     @handle(ParcelSent, start=True, correlate="parcel_id")
     def on_sent(self, event: ParcelSent) -> None:
@@ -50,15 +49,15 @@ class ParcelPM(ProcessManager, stream_categories=["unstarted::parcel"]):
 # Registered only with a domain that never runs ``init()`` or ``check()``, so
 # no transition event class is ever generated for ``CratePM``.
 class Crate(Aggregate):
-    label: String()
+    label: str | None = None
 
 
 class CrateSent(Event, part_of=Crate):
-    crate_id: Identifier()
+    crate_id: str | None = None
 
 
 class CratePM(ProcessManager, stream_categories=["uninitialized::crate"]):
-    crate_id: Identifier()
+    crate_id: str | None = None
 
     @handle(CrateSent, start=True, correlate="crate_id")
     def on_sent(self, event: CrateSent) -> None:

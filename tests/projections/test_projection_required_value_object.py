@@ -3,43 +3,43 @@ import pytest
 from protean import Projection, ValueObject
 from protean.core.projection import _projection_init_context
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, String
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from tests.shared import provider_adapter
 
 
 class Money(ValueObject):
-    amount = Float()
+    amount: float | None = None
 
 
 class Cost(ValueObject):
-    amount = Float()
-    currency = String(max_length=3)
+    amount: float | None = None
+    currency: str | None = field(max_length=3, default=None)
 
 
 class Price(Projection):
-    pid = Identifier(identifier=True)
+    pid: str = auto(identifier=True)
     price = ValueObjectField(Money, required=True)
 
 
 class OptionalPrice(Projection):
-    pid = Identifier(identifier=True)
+    pid: str = auto(identifier=True)
     price = ValueObjectField(Money)
 
 
 class CachedPrice(Projection, cache="default"):
-    pid = Identifier(identifier=True)
+    pid: str = auto(identifier=True)
     price = ValueObjectField(Money, required=True)
 
 
 class NamedPrice(Projection):
-    pid = Identifier(identifier=True)
-    name = String(required=True)
+    pid: str = auto(identifier=True)
+    name: str
     price = ValueObjectField(Money, required=True)
 
 
 class CostedItem(Projection):
-    pid = Identifier(identifier=True)
+    pid: str = auto(identifier=True)
     cost = ValueObjectField(Cost, required=True)
 
 

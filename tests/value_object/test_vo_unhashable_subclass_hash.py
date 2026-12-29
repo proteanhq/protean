@@ -4,8 +4,7 @@ from uuid import UUID
 import pytest
 
 from protean import ValueObject
-from protean.fields import Custom, Date, DateTime, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import String, field
 
 
 class UnhashableDate(date):
@@ -42,45 +41,45 @@ class ValueErrorDate(date):
 
 
 class Delivery(ValueObject):
-    on: Date()
+    on: date | None = None
 
 
 class Appointment(ValueObject):
-    at: DateTime()
+    at: datetime | None = None
 
 
 class OpeningHours(ValueObject):
-    opens: Custom(time)
+    opens: time | None = None
 
 
 class Shift(ValueObject):
-    length: Custom(timedelta)
+    length: timedelta | None = None
 
 
 class Checksum(ValueObject):
-    digest: Custom(bytes)
+    digest: bytes | None = None
 
 
 class Reference(ValueObject):
-    token: Custom(UUID)
+    token: UUID | None = None
 
 
 class Period(ValueObject):
-    starts: Date()
+    starts: date | None = None
 
 
 class Booking(ValueObject):
-    period: ValueObjectField(Period)
+    period: Period | None = None
 
 
 class Window(ValueObject):
-    opens: Date()
-    closes: Date()
+    opens: date | None = None
+    closes: date | None = None
 
 
 class Agenda(ValueObject):
-    on: Date()
-    topics: List(content_type=String)
+    on: date | None = None
+    topics: list[str] = field(default_factory=list)
 
 
 class Badge(ValueObject):

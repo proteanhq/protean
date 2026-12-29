@@ -1,21 +1,21 @@
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import ObjectNotFoundError, TooManyObjectsError
-from protean.fields import Date, Float, HasMany, Integer, String
+from protean.fields import field
 
 
 class Order(Aggregate):
-    ordered_on: Date()
-    items = HasMany("OrderItem")
+    ordered_on: date | None = None
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: String(max_length=50)
-    quantity: Integer()
-    price: Float()
+    product_id: str | None = field(max_length=50, default=None)
+    quantity: int | None = None
+    price: float | None = None
 
 
 @pytest.fixture(autouse=True)

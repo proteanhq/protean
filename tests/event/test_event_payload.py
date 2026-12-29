@@ -3,20 +3,19 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Event, apply
-from protean.fields import String
-from protean.fields.basic import Identifier
+from protean.fields import auto, field
 from protean.utils import fqn
 from protean.utils.eventing import MessageEnvelope
 
 
 class UserLoggedIn(Event, part_of="User"):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
     def login(self):
         self.raise_(UserLoggedIn(user_id=self.id))

@@ -10,15 +10,15 @@ import pytest
 from protean import ValueObject
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, String
+from protean.fields import field
 from protean.ir.diagnostics import DiagnosticCode, resolve
 
 VO_CODE = DiagnosticCode.VALUE_OBJECT_INVARIANT_FAILED.value
 
 
 class Balance(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Float(required=True)
+    currency: str = field(max_length=3)
+    amount: float
 
     @invariant.post
     def amount_non_negative(self):
@@ -27,7 +27,7 @@ class Balance(ValueObject):
 
 
 class Email(ValueObject):
-    address: String(required=True)
+    address: str
 
     @invariant.post(code="EMAIL_MALFORMED")
     def has_at_sign(self):
@@ -36,8 +36,8 @@ class Email(ValueObject):
 
 
 class Coordinate(ValueObject):
-    lat: Float(required=True)
-    lng: Float(required=True)
+    lat: float
+    lng: float
 
     @invariant.post(code="LAT_OUT_OF_RANGE")
     def lat_in_range(self):
@@ -51,7 +51,7 @@ class Coordinate(ValueObject):
 
 
 class Weight(ValueObject):
-    grams: Float(required=True)
+    grams: float
 
     @invariant.post(code=DiagnosticCode.VALUE_OBJECT_INVARIANT_FAILED)
     def grams_non_negative(self):

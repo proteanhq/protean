@@ -5,7 +5,7 @@ import pytest
 from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, Integer
+from protean.fields import field
 
 
 class Order(Aggregate):
@@ -13,19 +13,19 @@ class Order(Aggregate):
 
 
 class PostOverrideOrder(Aggregate):
-    lines = HasMany("LineWithPostOverride")
+    lines: list["LineWithPostOverride"] = field(default_factory=list)
 
 
 class PreOverrideOrder(Aggregate):
-    lines = HasMany("LineWithPreOverride")
+    lines: list["LineWithPreOverride"] = field(default_factory=list)
 
 
 class PlainOrder(Aggregate):
-    lines = HasMany("LineWithoutOverride")
+    lines: list["LineWithoutOverride"] = field(default_factory=list)
 
 
 class BaseLine(Entity):
-    n: Integer()
+    n: int | None = None
 
     @invariant.post
     def n_rule(self):

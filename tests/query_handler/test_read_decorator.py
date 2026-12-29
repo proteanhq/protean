@@ -1,22 +1,22 @@
 import pytest
 
 from protean import Projection, Query, QueryHandler
-from protean.fields import Float, Identifier, String
+from protean.fields import auto, field
 from protean.utils.mixins import read
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_name = String(max_length=100)
-    total_amount = Float()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    total_amount: float | None = None
 
 
 class GetOrdersByCustomer(Query, part_of=OrderSummary):
-    customer_id = Identifier(required=True)
+    customer_id: str
 
 
 class GetOrderById(Query, part_of=OrderSummary):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):

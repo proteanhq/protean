@@ -1,7 +1,6 @@
 import pytest
 
 from protean.exceptions import IncorrectUsageError, NotSupportedError, ValidationError
-from protean.fields import Float
 from protean.utils.reflection import attributes, declared_fields
 
 from .elements import (
@@ -17,7 +16,7 @@ from .elements import (
 
 
 class AbstractBalance(Balance, abstract=True):
-    amount: Float()
+    amount: float | None = None
 
 
 def test_vo_marked_abstract_cannot_be_instantiated():
@@ -139,7 +138,7 @@ class TestBalanceVOBehavior:
     def test_init(self):
         balance = Balance(currency=Currency.CAD.value, amount=0.0)
         assert balance is not None
-        assert balance.currency == "CAD"
+        assert balance.currency == Currency.CAD
         assert balance.amount == 0.0
 
     def test_equivalence(self):
@@ -176,8 +175,8 @@ class TestBalanceVOBehavior:
         assert balance3.amount == 150.0
 
         balance4 = balance1.replace(currency="INR")
-        assert balance1.currency == Currency.CAD.value
-        assert balance4.currency == Currency.INR.value
+        assert balance1.currency == Currency.CAD
+        assert balance4.currency == Currency.INR
 
 
 class TestEmailVOBehavior:

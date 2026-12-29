@@ -2,27 +2,27 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, HasOne, Integer, Reference, String
+from protean.fields import Reference, field
 from protean.utils.reflection import fields
 
 
 class University(Aggregate):
-    name: String(max_length=50)
-    departments = HasMany("Department")
+    name: str | None = field(max_length=50, default=None)
+    departments: list["Department"] = field(default_factory=list)
 
 
 class Department(Entity, part_of=University):
-    name: String(max_length=50)
-    dean = HasOne("Dean")
+    name: str | None = field(max_length=50, default=None)
+    dean: "Dean | None" = None
 
 
 class Dean(Entity, part_of=Department):
-    name: String(max_length=50)
-    age: Integer(min_value=21)
+    name: str | None = field(max_length=50, default=None)
+    age: int | None = field(min_value=21, default=None)
 
 
 class Library(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 def _reads_departments(value):
@@ -31,7 +31,7 @@ def _reads_departments(value):
 
 
 class Book(Entity, part_of=Library):
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
     university = Reference("University", validators=[_reads_departments])
 
 
@@ -51,7 +51,7 @@ def test_assignment_of_wrong_association_type_to_has_many():
 
     with pytest.raises(ValidationError):
         university = University(name="MIT")
-        university.add_departments(Dean(name="John Doe", age=45))
+        university.departments.append(Dean(name="John Doe", age=45))
 
     with pytest.raises(ValidationError):
         university = University(name="MIT")
@@ -138,21 +138,21 @@ class TestPlainValueAssignedToHasMany:
 
         assert exc.value.messages == DEPARTMENTS_TYPE_ERROR
 
-    def test_plain_value_passed_to_add_raises_validation_error(self):
+    def test_plain_value_passed_to_append_raises_validation_error(self):
         university = University(name="MIT")
 
         with pytest.raises(ValidationError) as exc:
-            university.add_departments("x")
+            university.departments.append("x")
 
         assert exc.value.messages == DEPARTMENTS_TYPE_ERROR
 
-    def test_failed_add_leaves_departments_unchanged(self):
+    def test_failed_append_leaves_departments_unchanged(self):
         department = Department(name="Computer Science")
         university = University(name="MIT", departments=[department])
         university._temp_cache["departments"].added.clear()
 
         with pytest.raises(ValidationError):
-            university.add_departments("x")
+            university.departments.append("x")
 
         assert university.departments == [department]
         assert university._temp_cache["departments"].added == {}

@@ -15,8 +15,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, HasOne, Identifier, Integer, Status, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 TOO_MANY = {"quantity": ["Over the order's maximum"]}
 PART_BROKEN = {"name": ["Part is broken"]}
@@ -33,11 +32,11 @@ class Stage(Enum):
 
 
 class Order(Aggregate):
-    max_quantity: Integer(default=10)
-    max_items: Integer(default=10)
-    first_quantity: Integer()
-    items = HasMany("OrderItem")
-    label = HasOne("Label")
+    max_quantity: int = 10
+    max_items: int = 10
+    first_quantity: int | None = None
+    items: list["OrderItem"] = field(default_factory=list)
+    label: "Label | None" = None
 
     def model_post_init(self, context):
         super().model_post_init(context)
@@ -51,15 +50,14 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    quantity: Integer(default=1)
-    note: String(max_length=5)
-    stage: Status(
-        Stage,
-        default="OPEN",
-        transitions={"OPEN": ["PACKED"], "PACKED": ["SENT"]},
+    quantity: int = 1
+    note: str | None = field(max_length=5, default=None)
+    stage: Stage = field(
+        transitions={Stage.OPEN: [Stage.PACKED], Stage.PACKED: [Stage.SENT]},
+        default=Stage.OPEN,
     )
-    parts = HasMany("Part")
-    tag = HasOne("Tag")
+    parts: list["Part"] = field(default_factory=list)
+    tag: "Tag | None" = None
 
     @invariant.post(code="ITEM_OVER_MAXIMUM")
     def quantity_must_fit_the_order(self):
@@ -74,7 +72,7 @@ class OrderItem(Entity, part_of=Order):
 
 
 class Part(Entity, part_of=OrderItem):
-    name: String(max_length=20)
+    name: str | None = field(max_length=20, default=None)
 
     @invariant.post(code="PART_BROKEN")
     def part_must_not_be_broken(self):
@@ -83,7 +81,7 @@ class Part(Entity, part_of=OrderItem):
 
 
 class Tag(Entity, part_of=OrderItem):
-    name: String(max_length=20)
+    name: str | None = field(max_length=20, default=None)
 
     @invariant.post
     def tag_must_not_be_broken(self):
@@ -92,8 +90,8 @@ class Tag(Entity, part_of=OrderItem):
 
 
 class Label(Entity, part_of=Order):
-    text: String(max_length=20)
-    stamp = HasOne("Stamp")
+    text: str | None = field(max_length=20, default=None)
+    stamp: "Stamp | None" = None
 
     @invariant.post(code="LABEL_BROKEN")
     def label_must_not_be_broken(self):
@@ -103,7 +101,7 @@ class Label(Entity, part_of=Order):
 
 
 class Stamp(Entity, part_of=Label):
-    ink: String(max_length=20)
+    ink: str | None = field(max_length=20, default=None)
 
     @invariant.post
     def ink_must_not_be_dry(self):
@@ -112,14 +110,14 @@ class Stamp(Entity, part_of=Label):
 
 
 class Vault(Aggregate):
-    boxes = HasMany("Box")
+    boxes: list["Box"] = field(default_factory=list)
 
 
 class Box(Entity, part_of=Vault):
-    content: String(max_length=20)
-    sealed: String(max_length=20)
-    coins = HasMany("Coin")
-    lock = HasOne("Lock")
+    content: str | None = field(max_length=20, default=None)
+    sealed: str | None = field(max_length=20, default=None)
+    coins: list["Coin"] = field(default_factory=list)
+    lock: "Lock | None" = None
 
     @invariant.pre
     def sealed_box_takes_no_change(self):
@@ -128,20 +126,20 @@ class Box(Entity, part_of=Vault):
 
 
 class Coin(Entity, part_of=Box):
-    metal: String(max_length=20)
+    metal: str | None = field(max_length=20, default=None)
 
 
 class Lock(Entity, part_of=Box):
-    metal: String(max_length=20)
+    metal: str | None = field(max_length=20, default=None)
 
 
 class Shelf(Aggregate):
-    books = HasMany("Book")
+    books: list["Book"] = field(default_factory=list)
 
 
 class Book(Entity, part_of=Shelf):
-    pages: Integer(default=1)
-    trim_to: Integer()
+    pages: int = 1
+    trim_to: int | None = None
 
     @invariant.post
     def pages_must_be_positive(self):
@@ -155,8 +153,8 @@ class Book(Entity, part_of=Shelf):
 
 
 class Counter(Aggregate):
-    value: Integer(default=1)
-    start_at: Integer()
+    value: int = 1
+    start_at: int | None = None
 
     def model_post_init(self, context):
         super().model_post_init(context)
@@ -170,13 +168,13 @@ class Counter(Aggregate):
 
 
 class Size(ValueObject):
-    width: Integer(default=1)
+    width: int = 1
 
 
 class Crate(Aggregate):
-    fill_to: Integer()
-    size = ValueObjectField(Size, required=True)
-    jars = HasMany("Jar")
+    fill_to: int | None = None
+    size: Size
+    jars: list["Jar"] = field(default_factory=list)
 
     def model_post_init(self, context):
         super().model_post_init(context)
@@ -185,8 +183,8 @@ class Crate(Aggregate):
 
 
 class Jar(Entity, part_of=Crate):
-    volume: Integer(default=1)
-    lids = HasMany("Lid")
+    volume: int = 1
+    lids: list["Lid"] = field(default_factory=list)
 
     @invariant.post
     def volume_must_be_positive(self):
@@ -195,7 +193,7 @@ class Jar(Entity, part_of=Crate):
 
 
 class Lid(Entity, part_of=Jar):
-    width: Integer(default=1)
+    width: int = 1
 
     @invariant.post
     def width_must_be_positive(self):
@@ -209,7 +207,7 @@ def _refuse_bent(valves):
 
 
 class Garage(Aggregate):
-    engines = HasMany("Engine")
+    engines: list["Engine"] = field(default_factory=list)
 
 
 class Engine(Entity, part_of=Garage):
@@ -224,30 +222,30 @@ class Engine(Entity, part_of=Garage):
 
 
 class Piston(Entity, part_of=Engine):
-    size: Integer(default=1)
+    size: int = 1
 
 
 class Valve(Entity, part_of=Engine):
-    shape: String(max_length=20)
+    shape: str | None = field(max_length=20, default=None)
 
 
 class Casing(Entity, part_of=Engine):
-    metal: String(max_length=20)
+    metal: str | None = field(max_length=20, default=None)
 
 
 class CartOpened(Event, part_of="Cart"):
-    cart_id: Identifier(required=True)
+    cart_id: str
 
 
 class LineAdded(Event, part_of="Cart"):
-    cart_id: Identifier(required=True)
-    name: String(required=True)
-    entries: Integer(default=0)
+    cart_id: str
+    name: str
+    entries: int = 0
 
 
 class Cart(Aggregate, event_sourced=True):
-    cart_id: Identifier(identifier=True)
-    lines = HasMany("Line")
+    cart_id: str = auto(identifier=True)
+    lines: list["Line"] = field(via="cart_cart_id", default_factory=list)
 
     @apply
     def opened(self, event: CartOpened):
@@ -257,8 +255,8 @@ class Cart(Aggregate, event_sourced=True):
     def line_added(self, event: LineAdded):
         line = Line(name=event.name)
         for _ in range(event.entries):
-            line.add_entries(Entry())
-        self.add_lines(line)
+            line.entries.append(Entry())
+        self.lines.append(line)
 
 
 def _refuse_over_limit(entries):
@@ -267,7 +265,7 @@ def _refuse_over_limit(entries):
 
 
 class Line(Entity, part_of=Cart):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     entries: list["Entry"] = field(
         default_factory=list, validators=[_refuse_over_limit]
     )
@@ -279,7 +277,7 @@ class Line(Entity, part_of=Cart):
 
 
 class Entry(Entity, part_of=Line):
-    amount: Integer(default=1)
+    amount: int = 1
 
 
 @pytest.fixture(autouse=True)
@@ -344,13 +342,13 @@ class TestUnattachedEntity:
     @pytest.mark.parametrize(
         "change, metals",
         [
-            pytest.param(lambda b: b.add_coins(_coin()), ["gold", "tin"], id="add"),
+            pytest.param(lambda b: b.coins.append(_coin()), ["gold", "tin"], id="add"),
             pytest.param(
                 lambda b: b.coins.append(_coin()), ["gold", "tin"], id="append"
             ),
             pytest.param(_add_coin_in_place, ["gold", "tin"], id="iadd"),
             pytest.param(lambda b: setattr(b, "coins", [_coin()]), ["tin"], id="list"),
-            pytest.param(lambda b: b.remove_coins(b.coins[0]), [], id="remove"),
+            pytest.param(lambda b: b.coins.remove(b.coins[0]), [], id="remove"),
             pytest.param(lambda b: b.coins.clear(), [], id="clear"),
         ],
     )
@@ -401,12 +399,12 @@ class TestUnattachedEntity:
             item.stage = "SENT"
 
         assert list(exc.value.messages) == ["stage"]
-        assert item.stage == "OPEN"
+        assert item.stage == Stage.OPEN
 
     @pytest.mark.parametrize(
         "attach",
         [
-            pytest.param(lambda item, part: item.add_parts(part), id="add"),
+            pytest.param(lambda item, part: item.parts.append(part), id="add"),
             pytest.param(lambda item, part: item.parts.append(part), id="append"),
             pytest.param(lambda item, part: setattr(item, "parts", [part]), id="list"),
         ],
@@ -418,7 +416,7 @@ class TestUnattachedEntity:
 
         order = Order()
         with pytest.raises(ValidationError) as exc:
-            order.add_items(item)
+            order.items.append(item)
 
         assert exc.value.messages == PART_BROKEN
         assert exc.value.codes == ["PART_BROKEN"]
@@ -444,7 +442,7 @@ class TestChildFieldChecksOnAnUnattachedEntity:
             pytest.param(lambda e: e.pistons.pop(), id="pop"),
             pytest.param(lambda e: e.pistons.clear(), id="clear"),
             pytest.param(lambda e: e.pistons.__delitem__(0), id="del"),
-            pytest.param(lambda e: e.remove_pistons(e.pistons[0]), id="remove-method"),
+            pytest.param(lambda e: e.pistons.remove(e.pistons[0]), id="remove-method"),
             pytest.param(lambda e: setattr(e, "pistons", []), id="empty-list"),
         ],
     )
@@ -519,7 +517,7 @@ class TestChildFieldChecksOnAnUnattachedEntity:
 
         with atomic_change(garage):
             engine.pistons.clear()
-            engine.add_pistons(Piston(size=2))
+            engine.pistons.append(Piston(size=2))
 
         assert [piston.size for piston in engine.pistons] == [2]
 
@@ -529,7 +527,7 @@ def _extend_in_place(order, item):
 
 
 ATTACH = [
-    pytest.param(lambda order, item: order.add_items(item), id="add"),
+    pytest.param(lambda order, item: order.items.append(item), id="add"),
     pytest.param(lambda order, item: order.items.append(item), id="append"),
     pytest.param(lambda order, item: order.items.extend([item]), id="extend"),
     pytest.param(_extend_in_place, id="iadd"),
@@ -565,10 +563,10 @@ class TestAttach:
     def test_a_refused_item_joins_an_order_that_allows_it(self):
         item = OrderItem(quantity=50)
         with pytest.raises(ValidationError):
-            Order().add_items(item)
+            Order().items.append(item)
 
         order = Order(max_quantity=50)
-        order.add_items(item)
+        order.items.append(item)
 
         assert order.items == [item]
 
@@ -608,7 +606,7 @@ class TestAttach:
         order = Order()
 
         with pytest.raises(ValidationError) as exc:
-            order.add_items(item)
+            order.items.append(item)
 
         assert exc.value.messages == messages
         assert exc.value.location == "Order"
@@ -628,7 +626,7 @@ class TestAttach:
         order = Order(max_items=1, items=[OrderItem()])
 
         with pytest.raises(ValidationError) as exc:
-            order.add_items(OrderItem())
+            order.items.append(OrderItem())
 
         assert set(exc.value.messages["_entity"]) == {"The order holds too many items"}
         assert len(order.items) == 1
@@ -671,7 +669,7 @@ class TestAfterAttach:
     def test_a_removed_item_runs_the_checks_of_the_order_it_left(self):
         item = OrderItem(quantity=5)
         order = Order(items=[item, OrderItem(), OrderItem()])
-        order.remove_items(item)
+        order.items.remove(item)
         checked.clear()
 
         item.quantity = 50
@@ -683,7 +681,7 @@ class TestAfterAttach:
     def test_a_removed_item_joins_a_second_order_through_its_constructor(self):
         item = OrderItem(quantity=5)
         first = Order(items=[item])
-        first.remove_items(item)
+        first.items.remove(item)
         # The item no longer fits the order it left.
         first.max_quantity = 1
 
@@ -697,7 +695,7 @@ class TestAfterAttach:
         Order(items=[item])
 
         with pytest.raises(ValidationError) as exc:
-            item.add_parts(Part(name="broken"))
+            item.parts.append(Part(name="broken"))
 
         assert exc.value.messages == PART_BROKEN
         assert exc.value.location == "Order"
@@ -706,7 +704,7 @@ class TestAfterAttach:
     def test_a_pre_invariant_runs_once_the_entity_is_held(self):
         box = Box(content="gold", sealed="yes")
         vault = Vault()
-        vault.add_boxes(box)
+        vault.boxes.append(box)
         assert vault.boxes == [box]
 
         with pytest.raises(ValidationError) as exc:
@@ -721,7 +719,7 @@ class TestAfterAttach:
         item = OrderItem(quantity=50)
 
         with atomic_change(order):
-            order.add_items(item)
+            order.items.append(item)
             assert checked == []
             order.max_quantity = 50
 
@@ -734,7 +732,7 @@ class TestAfterAttach:
         with atomic_change(order):
             item = OrderItem(quantity=50)
             item.quantity = 9
-            order.add_items(item)
+            order.items.append(item)
             item.quantity = 8
             assert checked == []
 
@@ -745,7 +743,7 @@ class TestAfterAttach:
         order = Order()
 
         with pytest.raises(ValidationError) as exc, atomic_change(order):
-            order.add_items(OrderItem(quantity=50))
+            order.items.append(OrderItem(quantity=50))
 
         assert exc.value.messages == TOO_MANY
         assert order.items == []
@@ -875,7 +873,7 @@ class TestAfterARefusedOrUnattachedConstructor:
         "attach",
         [
             pytest.param(lambda item: Order(items=[item]), id="constructor"),
-            pytest.param(lambda item: Order().add_items(item), id="add"),
+            pytest.param(lambda item: Order().items.append(item), id="add"),
         ],
     )
     def test_a_held_part_that_a_new_item_takes_still_runs_its_invariants(self, attach):
@@ -902,7 +900,7 @@ class TestAfterARefusedOrUnattachedConstructor:
     def test_a_refused_add_leaves_the_item_unattached(self):
         item = OrderItem(quantity=50)
         with pytest.raises(ValidationError):
-            Order().add_items(item)
+            Order().items.append(item)
         checked.clear()
 
         item.quantity = 60

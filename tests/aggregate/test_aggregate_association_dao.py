@@ -64,8 +64,8 @@ class TestHasMany:
         comment1 = Comment(id="101", content="First Comment")
         comment2 = Comment(id="102", content="Second Comment")
 
-        post.add_comments(comment1)
-        post.add_comments(comment2)
+        post.comments.append(comment1)
+        post.comments.append(comment2)
         test_domain.repository_for(Post).add(post)
 
         refreshed_post = test_domain.repository_for(Post).get(post.id)
@@ -84,7 +84,7 @@ class TestHasMany:
         comment1 = Comment(id="101", content="First Comment")
         comment2 = Comment(id="102", content="Second Comment")
 
-        post.add_comments([comment1, comment2])
+        post.comments.extend([comment1, comment2])
         test_domain.repository_for(Post).add(post)
 
         refreshed_post = test_domain.repository_for(Post).get(post.id)

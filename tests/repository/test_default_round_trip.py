@@ -1,14 +1,14 @@
 import pytest
 
 from protean import Aggregate
-from protean.fields import Boolean, Integer, String
+from protean.fields import field
 
 
 class Ticket(Aggregate):
-    title = String(max_length=50, default="untitled")
-    qty = Integer(default="3")
-    urgent = Boolean(default=False)
-    note = String()
+    title: str = field(max_length=50, default="untitled")
+    qty: int = "3"
+    urgent: bool = False
+    note: str | None = None
 
 
 @pytest.fixture(autouse=True)

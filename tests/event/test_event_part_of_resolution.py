@@ -1,18 +1,17 @@
 import pytest
 
 from protean import Aggregate, Event
-from protean.fields import String
-from protean.fields.basic import Identifier
+from protean.fields import auto, field
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class UserLoggedIn(Event, part_of="User"):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 @pytest.fixture(autouse=True)

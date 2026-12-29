@@ -4,22 +4,22 @@
 import pytest
 
 from protean import Aggregate, Event, Projection, Projector
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.mixins import handle
 
 
 class Order(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(identifier=True)
-    name: String()
+    order_id: str = field(identifier=True)
+    name: str | None = None
 
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    name: String(max_length=50)
+    order_id: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OrderProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):

@@ -24,7 +24,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import HasOne, Identifier, List, String, field
+from protean.fields import HasOne, String, auto, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
@@ -36,15 +36,15 @@ from . import vo_annotation_elements, vo_cross_module_geo
 
 
 class Address(ValueObject):
-    city: String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Email(ValueObject):
-    address: String(max_length=254)
+    address: str | None = field(max_length=254, default=None)
 
 
 class Tag(ValueObject):
-    label: String(max_length=20)
+    label: str | None = field(max_length=20, default=None)
 
 
 # Only DeferredParcel is registered in the test that uses this chain. Building
@@ -97,7 +97,7 @@ def _aggregate(domain, written):
 
 def _entity(domain, written):
     class Order(Aggregate):
-        item = HasOne("OrderItem")
+        item: "OrderItem | None" = None
 
     class OrderItem(Entity, part_of=Order):
         __annotations__ = {"shipping_address": written}
@@ -148,8 +148,8 @@ def _command(domain, written):
 
 def _projection(domain, written):
     class OrderView(Projection):
-        __annotations__ = {"shipping_address": written}
-        order_id = Identifier(identifier=True)
+        __annotations__ = {"order_id": str, "shipping_address": written}
+        order_id = auto(identifier=True)
         shipping_address = None
 
     class Destination(ValueObject):
@@ -162,7 +162,7 @@ def _projection(domain, written):
 
 def _query(domain, written):
     class OrderView(Projection):
-        order_id = Identifier(identifier=True)
+        order_id: str = auto(identifier=True)
 
     class FindOrders(Query, part_of=OrderView):
         __annotations__ = {"shipping_address": written}
@@ -182,7 +182,7 @@ def _process_manager(domain, written):
         name: str | None = None
 
     class OrderPlaced(Event, part_of=Order):
-        order_id = Identifier()
+        order_id: str | None = None
 
     class OrderFlow(ProcessManager, stream_categories=["test::order"]):
         __annotations__ = {"order_id": str | None, "shipping_address": written}
@@ -231,7 +231,7 @@ class TestBareAnnotation:
 
     def test_entity_holds_one_nested_value(self, test_domain):
         class Order(Aggregate):
-            item = HasOne("OrderItem")
+            item: "OrderItem | None" = None
 
         class OrderItem(Entity, part_of=Order):
             shipping_address: Address | None = None
@@ -391,7 +391,7 @@ class TestCollections:
 
     def test_list_of_a_value_object_named_later(self, test_domain):
         class Order(Aggregate):
-            stops = List(content_type=ValueObjectField("Destination"))
+            stops: list["Destination"] = field(default_factory=list)
 
         class Destination(ValueObject):
             city: str
@@ -639,7 +639,7 @@ class TestQuotedNames:
             code: str | None = None
 
         test_domain.register(Order)
-        test_domain.register(Shipment, part_of=Order)
+        test_domain.register(Shipment)
 
         test_domain.init(traverse=False)
 
@@ -655,7 +655,7 @@ class TestQuotedNames:
             code: str | None = None
 
         test_domain.register(Order)
-        test_domain.register(Shipment, part_of=Order)
+        test_domain.register(Shipment)
         test_domain.init(traverse=False)
 
         assert isinstance(fields(Order)["shipment"], HasOne)
@@ -664,14 +664,14 @@ class TestQuotedNames:
     def test_field_call_with_an_earlier_entity_name_builds_a_child_field(
         self, test_domain
     ):
-        class Shipment(Entity):
+        class Shipment(Entity, part_of="Order"):
             code: str | None = None
 
         class Order(Aggregate):
             shipment: "Shipment | None" = field(default=None)
 
         test_domain.register(Order)
-        test_domain.register(Shipment, part_of=Order)
+        test_domain.register(Shipment)
         test_domain.init(traverse=False)
 
         assert isinstance(fields(Order)["shipment"], HasOne)
@@ -805,7 +805,7 @@ class TestDeferredFieldCallChecks:
         if kind == "query":
 
             class Owner(Projection):
-                order_id = Identifier(identifier=True)
+                order_id: str = auto(identifier=True)
         else:
 
             class Owner(Aggregate):
@@ -1133,16 +1133,14 @@ class TestLookup:
             code: str | None = None
 
         test_domain.register(Order)
-        test_domain.register(Placed, part_of=Order)
+        test_domain.register(Placed)
 
         with pytest.raises(IncorrectUsageError, match="`placed`"):
             test_domain.init(traverse=False)
 
     def test_a_module_entity_name_builds_a_child_field(self, test_domain):
         test_domain.register(vo_annotation_elements.Depot)
-        test_domain.register(
-            vo_annotation_elements.Crate, part_of=vo_annotation_elements.Depot
-        )
+        test_domain.register(vo_annotation_elements.Crate)
         test_domain.init(traverse=False)
 
         assert isinstance(fields(vo_annotation_elements.Depot)["crate"], HasOne)
@@ -1183,7 +1181,7 @@ class TestLookup:
 class TestIRPlacement:
     def test_entity_field_gives_a_value_object_entry(self, test_domain):
         class Order(Aggregate):
-            item = HasOne("OrderItem")
+            item: "OrderItem | None" = None
 
         class OrderItem(Entity, part_of=Order):
             shipping_address: Address | None = None

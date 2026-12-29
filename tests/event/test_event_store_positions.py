@@ -3,21 +3,20 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Event, EventHandler, apply, handle
-from protean.fields import String
-from protean.fields.basic import Identifier
+from protean.fields import auto, field
 from protean.testing import drain
 from protean.utils import Processing
 from protean.utils.eventing import Message
 
 
 class Registered(Event, part_of="User"):
-    user_id: Identifier(identifier=True)
-    email: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    email: String()
+    user_id: str = auto(identifier=True)
+    email: str | None = None
 
     @classmethod
     def register(cls, user_id, email):

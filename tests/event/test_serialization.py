@@ -5,29 +5,29 @@ from uuid import UUID, uuid4
 import pytest
 
 from protean import Aggregate, Event
-from protean.fields import Date, DateTime, Identifier, String
+from protean.fields import field
 from protean.utils.eventing import Message
 from tests.event.elements import Person, PersonAdded
 
 
 class PersonWithDates(Aggregate):
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50, required=True)
-    registered_at: DateTime()
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    registered_at: datetime | None = None
 
 
 class PersonRegisteredWithDate(Event, part_of=PersonWithDates):
-    id: Identifier(required=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50, required=True)
-    registered_at: DateTime()
+    id: str
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    registered_at: datetime | None = None
 
 
 class PersonScheduled(Event, part_of=PersonWithDates):
-    id: Identifier(required=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50, required=True)
-    scheduled_on: Date()
+    id: str
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    scheduled_on: date | None = None
 
 
 @pytest.fixture(autouse=True)

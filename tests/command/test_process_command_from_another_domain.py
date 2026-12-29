@@ -3,17 +3,17 @@ import pytest
 from protean import Aggregate, Command
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    name: String()
+    account_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class OpenAccount(Command, part_of=Account):
-    account_id: Identifier(identifier=True)
-    name: String()
+    account_id: str = field(identifier=True)
+    name: str | None = None
 
 
 def test_processing_a_command_registered_in_another_domain_raises(test_domain):

@@ -1,27 +1,29 @@
+from typing import Any
+
 import pytest
 
 from protean import Entity
 from protean.exceptions import ValidationError
-from protean.fields import Boolean, Dict, Integer, List
+from protean.fields import field
 from protean.utils.reflection import fields
 
 
 class LotteryWithRequiredList(Entity):
-    jackpot: Boolean()
-    numbers: List(content_type=Integer, required=True)
+    jackpot: bool | None = None
+    numbers: list[int]
 
 
 class LotteryWithRequiredDict(Entity):
-    jackpot: Boolean()
-    numbers: Dict(required=True)
+    jackpot: bool | None = None
+    numbers: dict[str, Any] | list[Any]
 
 
 class LotteryWithDescription(Entity):
-    jackpot: Boolean(description="Jackpot won or not")
+    jackpot: bool | None = field(description="Jackpot won or not", default=None)
 
 
 class Lottery(Entity):
-    jackpot: Boolean()
+    jackpot: bool | None = None
 
 
 class TestFields:

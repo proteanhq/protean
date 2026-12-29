@@ -4,7 +4,7 @@ import pytest
 
 from protean import Aggregate, Event, apply
 from protean.exceptions import ConfigurationError, ProteanDeprecationWarning
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 
 def _capture(order, *events):
@@ -18,11 +18,11 @@ def _capture(order, *events):
 
 
 class Order(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class OrderConfirmed(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderPlaced(
@@ -30,17 +30,17 @@ class OrderPlaced(
     part_of=Order,
     deprecated={"since": "0.15", "removal": "0.18.0"},
 ):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderPlacedNotDeprecated(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderPlacedDeprecatedWithoutRemoval(
     Event, part_of=Order, deprecated={"since": "0.15"}
 ):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderPlacedSupersededByClass(
@@ -49,7 +49,7 @@ class OrderPlacedSupersededByClass(
     deprecated={"since": "0.15", "removal": "0.18.0"},
     superseded_by=OrderConfirmed,
 ):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderPlacedSupersededByName(
@@ -58,23 +58,23 @@ class OrderPlacedSupersededByName(
     deprecated={"since": "0.15"},
     superseded_by="OrderConfirmed",
 ):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderPlacedWithStringDeprecated(Event, part_of=Order, deprecated="0.15"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderPlacedSupersededWithoutDeprecation(
     Event, part_of=Order, superseded_by=OrderConfirmed
 ):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderPlacedWithInvalidSuccessor(
     Event, part_of=Order, superseded_by={"not": "valid"}
 ):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class MoneyDeposited(
@@ -82,13 +82,13 @@ class MoneyDeposited(
     part_of="Account",
     deprecated={"since": "0.15", "removal": "0.18.0"},
 ):
-    account_id = Identifier(identifier=True)
-    amount = String()
+    account_id: str = field(identifier=True)
+    amount: str | None = None
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id = Identifier(identifier=True)
-    balance = String()
+    account_id: str = auto(identifier=True)
+    balance: str | None = None
 
     @apply
     def on_deposit(self, event: MoneyDeposited):

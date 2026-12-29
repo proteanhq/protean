@@ -4,32 +4,32 @@ from protean import Aggregate, Entity
 from protean.core.aggregate import BaseAggregate
 from protean.core.entity import BaseEntity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasMany, String
+from protean.fields import field
 
 
 class Account(Aggregate, event_sourced=True):
-    emails = HasMany("Email")
+    emails: list["Email"] = field(default_factory=list)
 
 
 class Email(Entity, part_of=Account):
-    address = String(unique=True, max_length=50)
+    address: str | None = field(unique=True, max_length=50, default=None)
 
 
 class AccountWithIdentifiedEmails(Aggregate, event_sourced=True):
-    emails = HasMany("EmailWithOnlyIdentifier")
+    emails: list["EmailWithOnlyIdentifier"] = field(default_factory=list)
 
 
 class EmailWithOnlyIdentifier(Entity, part_of=AccountWithIdentifiedEmails):
-    code = String(identifier=True, max_length=20)
-    address = String(max_length=50)
+    code: str = field(identifier=True, max_length=20)
+    address: str | None = field(max_length=50, default=None)
 
 
 class StoredAccount(Aggregate):
-    emails = HasMany("EmailOfStoredAccount")
+    emails: list["EmailOfStoredAccount"] = field(default_factory=list)
 
 
 class EmailOfStoredAccount(Entity, part_of=StoredAccount):
-    address = String(unique=True, max_length=50)
+    address: str | None = field(unique=True, max_length=50, default=None)
 
 
 class TestEntityUnderEventSourcedAggregate:
@@ -47,11 +47,11 @@ class TestEntityUnderEventSourcedAggregate:
     def test_abstract_entity_raises_at_init(self, test_domain):
         @test_domain.aggregate(event_sourced=True)
         class Account(BaseAggregate):
-            name = String(max_length=50)
+            name: str | None = field(max_length=50, default=None)
 
         @test_domain.entity(part_of=Account, abstract=True)
         class BaseEmail(BaseEntity):
-            address = String(unique=True, max_length=50)
+            address: str | None = field(unique=True, max_length=50, default=None)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)

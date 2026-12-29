@@ -9,23 +9,22 @@ such field.
 import pytest
 
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier, String
 
 
 class Order(Aggregate):
-    name: String()
-    updated_by: String()
+    name: str | None = None
+    updated_by: str | None = None
 
     def place(self) -> None:
         self.raise_(Placed(order_id=self.id))
 
 
 class Placed(Event, part_of=Order):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class Unregistered(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 def _domain(*, outbox: bool = False) -> tuple[Domain, list[str]]:

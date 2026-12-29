@@ -7,23 +7,23 @@ import pytest
 
 from protean import Aggregate, Command, Event
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, String
+from protean.fields import field
 
 
 class User(Aggregate, fact_events=True):
-    name: String()
+    name: str | None = None
 
 
 class SomeEvent(Event, part_of=User):
-    id: Identifier(identifier=True)
-    name: String()
+    id: str = field(identifier=True)
+    name: str | None = None
 
 
 class TestIsFactEventRejected:
     def test_register_event_with_is_fact_event_raises(self, test_domain):
         class SomeEvent(Event):
-            id: Identifier(identifier=True)
-            name: String()
+            id: str = field(identifier=True)
+            name: str | None = None
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.register(SomeEvent, part_of=User, is_fact_event=True)
@@ -35,8 +35,8 @@ class TestIsFactEventRejected:
         with pytest.raises(ConfigurationError) as exc:
 
             class SomeEvent(Event, part_of=User, is_fact_event=True):
-                id: Identifier(identifier=True)
-                name: String()
+                id: str = field(identifier=True)
+                name: str | None = None
 
         assert "is_fact_event" in str(exc.value)
         # The unknown-option message also names "is_fact_event", so "framework"
@@ -47,8 +47,8 @@ class TestIsFactEventRejected:
         with pytest.raises(ConfigurationError) as exc:
 
             class SomeCommand(Command, part_of=User, is_fact_event=True):
-                id: Identifier(identifier=True)
-                name: String()
+                id: str = field(identifier=True)
+                name: str | None = None
 
         assert "is_fact_event" in str(exc.value)
         assert "framework" in str(exc.value)

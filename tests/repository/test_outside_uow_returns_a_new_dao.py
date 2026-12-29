@@ -1,9 +1,9 @@
 from protean import Aggregate, UnitOfWork
-from protean.fields import String
+from protean.fields import field
 
 
 class Note(Aggregate):
-    body = String(max_length=100)
+    body: str | None = field(max_length=100, default=None)
 
 
 def _repo(test_domain):

@@ -1,37 +1,38 @@
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from pydantic import PlainValidator
 
 from protean import Aggregate, Command, Event
-from protean.fields import Custom, Dict, Float, Identifier, Integer, List, String
+from protean.fields import Custom, field
 from protean.utils.eventing import MessageHeaders, Metadata
 
 
 class Order(Aggregate):
-    note: String()
+    note: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(identifier=True)
-    note: String()
+    order_id: str = field(identifier=True)
+    note: str | None = None
 
 
 class OrderNoted(Event, part_of=Order):
-    order_id: Identifier(identifier=True)
-    note: String()
+    order_id: str = field(identifier=True)
+    note: str | None = None
 
 
 class OrderPriced(Event, part_of=Order):
-    order_id: Identifier(identifier=True)
-    price: Float()
-    tags: List()
-    extras: Dict()
+    order_id: str = field(identifier=True)
+    price: float | None = None
+    tags: list[Any] = field(default_factory=list)
+    extras: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    note: String()
+    order_id: str = field(identifier=True)
+    note: str | None = None
 
 
 class Opaque:
@@ -48,13 +49,13 @@ class EqualsOne(Opaque):
 
 
 class OrderWrapped(Event, part_of=Order):
-    order_id: Identifier(identifier=True)
+    order_id: str = field(identifier=True)
     blob: Custom(Opaque, validators=[PlainValidator(lambda v: v)])
 
 
 class OrderCounted(Event, part_of=Order):
-    order_id: Identifier(identifier=True)
-    count: Integer()
+    order_id: str = field(identifier=True)
+    count: int | None = None
 
 
 @pytest.fixture(autouse=True)

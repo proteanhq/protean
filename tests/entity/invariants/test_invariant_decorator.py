@@ -1,10 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 
 from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Date, Float, HasMany, Integer, String
+from protean.fields import field
 
 
 class OrderStatus(Enum):
@@ -14,17 +14,15 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    ordered_on: Date()
-    total: Float()
-    items = HasMany("OrderItem")
-    status: String(
-        max_length=50, choices=OrderStatus, default=OrderStatus.PENDING.value
-    )
+    ordered_on: date | None = None
+    total: float | None = None
+    items: list["OrderItem"] = field(default_factory=list)
+    status: OrderStatus = OrderStatus.PENDING
 
     @invariant.pre
     def order_date_must_be_in_the_past_and_status_pending_to_update_order(self):
         if (
-            self.status != OrderStatus.PENDING.value
+            self.status != OrderStatus.PENDING
             or self.order_date >= datetime.today().date()
         ):
             raise ValidationError(
@@ -53,9 +51,9 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: String(max_length=50)
-    quantity: Integer()
-    price: Float()
+    product_id: str | None = field(max_length=50, default=None)
+    quantity: int | None = None
+    price: float | None = None
 
     @invariant.post
     def price_should_be_non_negative(self):

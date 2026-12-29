@@ -10,28 +10,28 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Event, ProcessManager
-from protean.fields import Decimal, Identifier, String
+from protean.fields import field
 from protean.utils.mixins import handle
 
 
 class Invoice(Aggregate):
-    customer_id: Identifier()
+    customer_id: str | None = None
 
 
 class InvoiceIssued(Event, part_of=Invoice):
-    invoice_id: Identifier()
-    total: Decimal(precision=19, scale=4)
+    invoice_id: str | None = None
+    total: D | None = field(precision=19, scale=4, default=None)
 
 
 class PaymentReceived(Event, part_of=Invoice):
-    invoice_id: Identifier()
-    amount: Decimal(precision=19, scale=4)
+    invoice_id: str | None = None
+    amount: D | None = field(precision=19, scale=4, default=None)
 
 
 class CollectionPM(ProcessManager, stream_categories=["test::invoice"]):
-    invoice_id: Identifier()
-    outstanding: Decimal(precision=19, scale=4)
-    status: String(default="open")
+    invoice_id: str | None = None
+    outstanding: D | None = field(precision=19, scale=4, default=None)
+    status: str = "open"
 
     @handle(InvoiceIssued, start=True, correlate="invoice_id")
     def on_issued(self, event: InvoiceIssued) -> None:

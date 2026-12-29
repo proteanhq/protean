@@ -1,19 +1,19 @@
 from protean import Aggregate, ApplicationService, Command, Event
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 
 class PersonCommand(Command):
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50, required=True)
-    age: Integer(default=21)
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    age: int = 21
 
 
 class Person(Aggregate):
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50, required=True)
-    age: Integer(default=21)
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    age: int = 21
 
     @classmethod
     def add_newcomer(cls, person_dict):
@@ -29,10 +29,10 @@ class Person(Aggregate):
 
 
 class PersonAdded(Event, part_of=Person):
-    id: Identifier(required=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50, required=True)
-    age: Integer(default=21)
+    id: str
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    age: int = 21
 
 
 class PersonService(ApplicationService):

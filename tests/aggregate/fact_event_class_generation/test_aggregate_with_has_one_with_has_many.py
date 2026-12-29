@@ -1,34 +1,28 @@
+import datetime
+
 import pytest
 
 from protean import Aggregate, Entity, Event
 from protean.core.aggregate import element_to_fact_event
-from protean.fields import (
-    Date,
-    Float,
-    HasMany,
-    HasOne,
-    Integer,
-    String,
-    ValueObject,
-)
+from protean.fields import ValueObject, field
 from protean.fields.basic import ValueObjectList
 from protean.utils.reflection import declared_fields
 
 
 class Shipment(Aggregate):
-    tracking_id: String(max_length=50)
-    order = HasOne("Order")
+    tracking_id: str | None = field(max_length=50, default=None)
+    order: "Order | None" = None
 
 
 class Order(Entity, part_of=Shipment):
-    ordered_on: Date()
-    items = HasMany("OrderItem")
+    ordered_on: datetime.date | None = None
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: String(max_length=50)
-    quantity: Integer()
-    price: Float()
+    product_id: str | None = field(max_length=50, default=None)
+    quantity: int | None = None
+    price: float | None = None
 
 
 @pytest.fixture(autouse=True)

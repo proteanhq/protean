@@ -1,35 +1,35 @@
 from protean import Projection, Query, QueryHandler
-from protean.fields import Float, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.utils.mixins import read
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_name = String(max_length=100)
-    status = String(max_length=20)
-    total_amount = Float()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    status: str | None = field(max_length=20, default=None)
+    total_amount: float | None = None
 
 
 class ProductCatalog(Projection):
-    product_id = Identifier(identifier=True)
-    name = String(max_length=200)
-    category = String(max_length=50)
+    product_id: str = auto(identifier=True)
+    name: str | None = field(max_length=200, default=None)
+    category: str | None = field(max_length=50, default=None)
 
 
 class GetOrdersByCustomer(Query):
-    customer_id = Identifier(required=True)
-    status = String()
-    page = Integer(default=1)
-    page_size = Integer(default=20)
+    customer_id: str
+    status: str | None = None
+    page: int = 1
+    page_size: int = 20
 
 
 class GetOrderById(Query):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class SearchProducts(Query):
-    keyword = String(required=True)
-    category = String()
+    keyword: str
+    category: str | None = None
 
 
 class OrderSummaryQueryHandler(QueryHandler):

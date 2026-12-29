@@ -2,27 +2,25 @@ import pytest
 
 from protean import Aggregate, Entity, Event
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import HasMany, Integer, Reference, String
+from protean.fields import field
 
 
 class User(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class Client(Aggregate):
-    name: String(required=True, max_length=100)
-    contacts = HasMany("tests.repository.test_tracking_seen_objects.Contact")
+    name: str = field(max_length=100)
+    contacts: list["Contact"] = field(default_factory=list)
 
 
 class Contact(Entity, part_of=Client):
-    email: String(required=True, max_length=200)
-    is_active: Integer(default=1)
-
-    client = Reference(Client)
+    email: str = field(max_length=200)
+    is_active: int = 1
 
 
 class ClientContactAdded(Event, part_of=Client):
-    contact_email: String()
+    contact_email: str | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -171,7 +169,7 @@ class TestIdentityMapEventTracking:
         uow.start()
 
         contact = Contact(email="bob@example.com")
-        persisted_client.add_contacts(contact)
+        persisted_client.contacts.append(contact)
 
         persisted_client.raise_(ClientContactAdded(contact_email="bob@example.com"))
 

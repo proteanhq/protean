@@ -8,14 +8,14 @@ import pytest
 
 from protean import Projection
 from protean.exceptions import NotSupportedError, ObjectNotFoundError
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.infra.registry import caches as cache_registry
 from tests.cache.test_cache_service import KeyValueCache
 
 
 class Contact(Projection, cache="plain"):
-    contact_id: Identifier(identifier=True)
-    name: String(required=True)
+    contact_id: str = auto(identifier=True)
+    name: str
 
 
 @pytest.fixture(autouse=True)

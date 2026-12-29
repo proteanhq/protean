@@ -8,7 +8,7 @@ from protean import Aggregate, Entity, Event, Projection
 from protean.core.aggregate import apply
 from protean.core.entity import applying_aggregate
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, Identifier, String, field
+from protean.fields import auto, field
 
 FROZEN = "is frozen and cannot be changed"
 OUTSIDE_APPLY = "only an `@apply` method may change it"
@@ -21,37 +21,37 @@ TARGETS: dict = {}
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    channel: String(required=True)
+    account_id: str
+    channel: str
 
 
 class LineAdded(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    sku: String(required=True)
+    account_id: str
+    sku: str
 
 
 class LineRelabelled(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    sku: String(required=True)
+    account_id: str
+    sku: str
 
 
 class AccountBroken(Event, part_of="Account"):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class AccountNested(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    channel: String(required=True)
+    account_id: str
+    channel: str
 
 
 class AccountTagged(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    tag: String(required=True)
+    account_id: str
+    tag: str
 
 
 class AccountMeddled(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    target: String(required=True)
+    account_id: str
+    target: str
 
 
 class Ledger(Aggregate):
@@ -64,10 +64,10 @@ class AccountView(Projection):
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
+    account_id: str = auto(identifier=True)
     channel: str | None = field(default=None, frozen=True)
     tag: str | None = field(default=None)
-    lines = HasMany("Line")
+    lines: list["Line"] = field(via="account_account_id", default_factory=list)
 
     @classmethod
     def open(cls, account_id: str, channel: str) -> "Account":
@@ -85,7 +85,7 @@ class Account(Aggregate, event_sourced=True):
     def line_added(self, event: LineAdded) -> None:
         line = Line()
         line.sku = event.sku
-        self.add_lines(line)
+        self.lines.append(line)
 
     @apply
     def line_relabelled(self, event: LineRelabelled) -> None:

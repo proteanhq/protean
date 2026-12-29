@@ -3,18 +3,17 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Event, apply
-from protean.fields import String
-from protean.fields.basic import Identifier
+from protean.fields import auto, field
 
 
 class UserLoggedIn(Event, part_of="User"):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class User(Aggregate, event_sourced=True, stream_category="authentication"):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
     @apply
     def on_logged_in(self, event: UserLoggedIn) -> None:

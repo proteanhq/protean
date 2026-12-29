@@ -3,24 +3,24 @@
 import pytest
 
 from protean import Projection, Query, QueryHandler
-from protean.fields import Float, Identifier, String
+from protean.fields import auto, field
 from protean.utils.mixins import read
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_name = String(max_length=100)
-    status = String(max_length=20)
-    total_amount = Float()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    status: str | None = field(max_length=20, default=None)
+    total_amount: float | None = None
 
 
 class GetOrdersByCustomer(Query, part_of=OrderSummary):
-    customer_id = Identifier(required=True)
-    status = String()
+    customer_id: str
+    status: str | None = None
 
 
 class GetOrderById(Query, part_of=OrderSummary):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
@@ -82,7 +82,7 @@ class TestDispatchBasic:
 
 
 class GetOrderSummary(Query, part_of=OrderSummary):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class ViewBasedHandler(QueryHandler, part_of=OrderSummary):

@@ -4,28 +4,28 @@ import pytest
 
 from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import Identifier, String, Text
+from protean.fields import auto
 from protean.utils.mixins import handle
 
 
 class UnknownCommand(Command):
-    foo: String()
+    foo: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Register(Command, part_of=User):
-    user_id: Identifier()
-    email: String()
+    user_id: str | None = None
+    email: str | None = None
 
 
 class ChangeAddress(Command, part_of=User):
-    user_id: Identifier()
-    full_address: String()
+    user_id: str | None = None
+    full_address: str | None = None
 
 
 class UserCommandHandlers(CommandHandler, part_of=User):
@@ -41,14 +41,14 @@ class AdminUserCommandHandlers(CommandHandler, part_of=User):
 
 
 class Post(Aggregate, event_sourced=True):
-    topic: String()
-    content: Text()
+    topic: str | None = None
+    content: str | None = None
 
 
 class Create(Command, part_of=Post):
-    id: Identifier()
-    topic: String()
-    content: Text()
+    id: str | None = None
+    topic: str | None = None
+    content: str | None = None
 
 
 class PostCommandHandler(CommandHandler, part_of=Post):

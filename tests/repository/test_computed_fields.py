@@ -7,7 +7,6 @@ import pytest
 
 from protean import Aggregate, Entity, Projection, Q, ValueObject
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import computed, field
 
 type Amount = Annotated[Decimal, field(precision=19, scale=4)]
@@ -65,7 +64,7 @@ class Plate(ValueObject):
 
 
 class Car(Aggregate):
-    plate = ValueObjectField(Plate, unique=True)
+    plate: Plate | None = field(unique=True, default=None)
 
 
 class Badge(ValueObject):
@@ -76,11 +75,11 @@ class Badge(ValueObject):
 
 class Member(Aggregate):
     badge: Badge | None = None
-    pin = ValueObjectField(Badge)
+    pin: Badge | None = None
 
 
 class Holder(Aggregate):
-    badge = ValueObjectField(Badge, unique=True)
+    badge: Badge | None = field(unique=True, default=None)
 
 
 class Wallet(Aggregate):
@@ -173,7 +172,7 @@ class TestEveryDatabase:
 
     def test_an_update_stores_the_new_values(self, repo):
         order = repo.get(_saved(repo, 10).id)
-        order.add_items(OrderItem(price=7))
+        order.items.append(OrderItem(price=7))
         order.price = Money(amount=6)
         repo.add(order)
 
@@ -191,7 +190,7 @@ class TestEveryDatabase:
     def test_a_removed_child_stores_the_new_parent_value(self, repo):
         order = repo.get(_saved(repo, 10, 5).id)
         [ten] = [item for item in order.items if item.price == 10]
-        order.remove_items(ten)
+        order.items.remove(ten)
         repo.add(order)
 
         assert [o.id for o in repo.query.filter(total=5).all()] == [order.id]

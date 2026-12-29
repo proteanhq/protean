@@ -11,15 +11,15 @@ import pytest
 
 from protean import Aggregate, Event, EventHandler
 from protean.exceptions import TransactionError
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils.mixins import handle
 
 ran: list[str] = []
 
 
 class User(Aggregate):
-    user_id = Identifier(identifier=True)
-    name = String()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
 
     @classmethod
     def register(cls, user_id: str, name: str) -> "User":
@@ -29,7 +29,7 @@ class User(Aggregate):
 
 
 class Registered(Event, part_of=User):
-    user_id = Identifier()
+    user_id: str | None = None
 
 
 class FirstReaction(EventHandler, part_of=User):

@@ -11,6 +11,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from enum import Enum, auto
 
+from protean.core.aggregate import BaseAggregate
 from protean.upgrade_rewrite.annotation_shapes import Shape, ShapeReader
 from protean.upgrade_rewrite.associations import Links
 from protean.upgrade_rewrite.classes import ClassRef, literal_name
@@ -123,9 +124,13 @@ class FieldCatalog:
             for ref in self.classes.all_classes()
             if self.classes.kind(ref) in FIELD_HOLDERS
         ]
-        # ``id``, the link names, and each name that a class in ``holders`` or one of its
-        # project bases binds.
-        self.correct = {"id", *links.child_names()}
+        # ``id``, the link names, the private attributes that Protean gives an aggregate,
+        # and each name that a class in ``holders`` or one of its project bases binds.
+        self.correct = {
+            "id",
+            *links.child_names(),
+            *BaseAggregate.__private_attributes__,
+        }
         # The names a query can use: links, and fields other than a ``Reference``.
         self.queryable: set[str] = set()
         # The names of fields that can hold a dict.

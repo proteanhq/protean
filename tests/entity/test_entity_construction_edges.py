@@ -4,17 +4,17 @@ from protean import Aggregate, Entity, Projection, ValueObject
 from protean.core import entity as entity_module
 from protean.core.entity import _init_context
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, Identifier, String
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 
 class Address(ValueObject):
-    street: String(max_length=50)
+    street: str | None = field(max_length=50, default=None)
 
 
 class Shop(Aggregate):
-    name: String(max_length=5)
-    city: String(max_length=5)
+    name: str | None = field(max_length=5, default=None)
+    city: str | None = field(max_length=5, default=None)
     address = ValueObjectField(Address, required=True)
 
 
@@ -94,24 +94,34 @@ ShadowingOrder = type(
     "ShadowingOrder",
     (Aggregate,),
     {
-        "name": String(max_length=10),
-        "address": ValueObjectField(Address),
-        "lines": HasMany("ShadowingLine"),
+        "__annotations__": {
+            "name": str | None,
+            "address": Address | None,
+            "lines": list["ShadowingLine"],
+        },
+        "name": field(max_length=10, default=None),
+        "address": None,
+        "lines": field(default_factory=list),
         **_SAME_NAMED_METHODS,
     },
 )
 ShadowingLine = type(
     "ShadowingLine",
     (Entity,),
-    {"sku": String(max_length=10), **_SAME_NAMED_METHODS},
+    {
+        "__annotations__": {"sku": str | None},
+        "sku": field(max_length=10, default=None),
+        **_SAME_NAMED_METHODS,
+    },
     part_of=ShadowingOrder,
 )
 ShadowingView = type(
     "ShadowingView",
     (Projection,),
     {
-        "view_id": Identifier(identifier=True),
-        "address": ValueObjectField(Address),
+        "__annotations__": {"view_id": str, "address": Address | None},
+        "view_id": auto(identifier=True),
+        "address": None,
         **_SAME_NAMED_METHODS,
     },
 )

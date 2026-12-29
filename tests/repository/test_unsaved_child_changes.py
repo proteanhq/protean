@@ -7,7 +7,7 @@ A stored child that was replaced or removed is deleted once.
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields import Auto, HasOne, String
+from protean.fields import Auto, auto
 
 from .child_entities import Comment, Post, PostMeta
 
@@ -169,7 +169,7 @@ class TestRemovingAHasManyChildBeforeTheFirstSave:
     def test_the_save_stores_no_comment(self, test_domain):
         comment = Comment(content="First")
         post = _new_post(comments=[comment])
-        post.remove_comments(comment)
+        post.comments.remove(comment)
 
         test_domain.repository_for(Post).add(post)
 
@@ -180,7 +180,7 @@ class TestRemovingAHasManyChildBeforeTheFirstSave:
         removed = Comment(content="Removed")
         kept = Comment(content="Kept")
         post = _new_post(comments=[removed, kept])
-        post.remove_comments(removed)
+        post.comments.remove(removed)
 
         test_domain.repository_for(Post).add(post)
 
@@ -208,28 +208,27 @@ class TestRemovingAnEditedStoredHasManyChild:
 
         loaded = post.comments[0]
         loaded.content = "Edited"
-        post.add_comments(loaded)
-        post.remove_comments(loaded)
+        post.comments.remove(loaded)
         post_repo.add(post)
 
         assert _stored_comments(test_domain, post) == []
 
 
 class Ticket(Aggregate):
-    title: String(required=True)
+    title: str
 
-    receipt = HasOne("Receipt")
-    refund = HasOne("Refund")
+    receipt: "Receipt | None" = None
+    refund: "Refund | None" = None
 
 
 class Receipt(Entity, part_of=Ticket):
-    id = Auto(identifier=True)
-    note: String()
+    id: str = auto(identifier=True)
+    note: str | None = None
 
 
 class Refund(Entity, part_of=Ticket):
     number = Auto(identifier=True, default=None)
-    note: String()
+    note: str | None = None
 
 
 class TestAssigningAHasOneChildWithAnAutoIdentifier:

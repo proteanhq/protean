@@ -2,12 +2,11 @@ import pytest
 
 from protean import Aggregate, ApplicationService
 from protean.exceptions import IncorrectUsageError, NotSupportedError
-from protean.fields import String
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class UserApplicationServiceWithPartOf(ApplicationService, part_of=User):

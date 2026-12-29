@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils import Processing
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
@@ -13,19 +13,19 @@ event_counter2 = 0
 
 
 class User(Aggregate):
-    user_id: Identifier(identifier=True)
-    name: String()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class LoginCommand(Command, part_of=User):
-    user_id: Identifier()
-    name: String()
-    password: String()
+    user_id: str | None = None
+    name: str | None = None
+    password: str | None = None
 
 
 class UserRegisteredEvent(Event, part_of=User):
-    user_id: Identifier()
-    name: String()
+    user_id: str | None = None
+    name: str | None = None
 
 
 class UserCommandHandler(CommandHandler, part_of=User):

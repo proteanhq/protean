@@ -3,7 +3,7 @@ import pytest
 from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.ir.diagnostics import DiagnosticCode
 
 POST = DiagnosticCode.INVARIANT_POST_FAILED.value
@@ -11,14 +11,14 @@ PRE = DiagnosticCode.INVARIANT_PRE_FAILED.value
 
 
 class Inventory(Aggregate):
-    name: String(max_length=50)
-    products = HasMany("Product")
+    name: str | None = field(max_length=50, default=None)
+    products: list["Product"] = field(default_factory=list)
 
 
 class Product(Entity, part_of=Inventory):
-    name: String(max_length=10, required=True)
-    price: Float(required=True)
-    quantity: Integer(required=True)
+    name: str = field(max_length=10)
+    price: float
+    quantity: int
 
     @invariant.post
     def check_price_is_positive(self):
@@ -27,9 +27,9 @@ class Product(Entity, part_of=Inventory):
 
 
 class Account(Aggregate):
-    account_number: Identifier(identifier=True)
-    balance: Float(default=0.0)
-    status: String(choices=["ACTIVE", "FROZEN"], default="ACTIVE")
+    account_number: str = auto(identifier=True)
+    balance: float = 0.0
+    status: str = field(choices=["ACTIVE", "FROZEN"], default="ACTIVE")
 
     @invariant.pre
     def account_must_be_active_to_transact(self):
@@ -56,7 +56,7 @@ def test_entity_invariant_raises_when_the_entity_joins_its_aggregate():
 
     inventory = Inventory(name="Store")
     with pytest.raises(ValidationError) as exc:
-        inventory.add_products(product)
+        inventory.products.append(product)
 
     assert exc.value.messages == {"price": ["Price must be positive"]}
     assert inventory.products == []
@@ -150,7 +150,7 @@ class TestInvariantErrorMessagesArePlainDicts:
 
     def test_child_entity_failure_reaching_the_root_on_update(self):
         inventory = Inventory(name="Store")
-        inventory.add_products(Product(name="Widget", price=10.0, quantity=1))
+        inventory.products.append(Product(name="Widget", price=10.0, quantity=1))
         product = inventory.products[0]
 
         with pytest.raises(ValidationError) as exc:

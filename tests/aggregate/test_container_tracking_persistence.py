@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from protean import Domain
-from protean.fields import Dict, HasMany, HasOne, List, String, field
+from protean import Aggregate, Domain, Entity
+from protean.fields import field
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -14,29 +14,33 @@ pytestmark = pytest.mark.no_test_domain
 def _build_domain(config: dict[str, Any]) -> SimpleNamespace:
     domain = Domain(name="Container Tracking", config=config)
 
-    @domain.aggregate
-    class Shelf:
-        name = String()
-        tags = List(content_type=String())
-        attrs = Dict()
-        books = HasMany("Book")
-        sign = HasOne("Sign")
+    class Shelf(Aggregate):
+        name: str | None = None
+        tags: list[str] = field(default_factory=list)
+        attrs: dict[str, Any] | list[Any] = field(default_factory=dict)
+        books: list["Book"] = field(default_factory=list)
+        sign: "Sign | None" = None
 
-    @domain.entity(part_of=Shelf)
-    class Book:
-        title = String()
-        tags = List(content_type=String())
-        attrs = Dict()
+    domain.register(Shelf)
 
-    @domain.entity(part_of=Shelf)
-    class Sign:
-        text = String()
-        tags = List(content_type=String())
-        attrs = Dict()
+    class Book(Entity, part_of=Shelf):
+        title: str | None = None
+        tags: list[str] = field(default_factory=list)
+        attrs: dict[str, Any] | list[Any] = field(default_factory=dict)
 
-    @domain.aggregate
-    class Profile:
+    domain.register(Book)
+
+    class Sign(Entity, part_of=Shelf):
+        text: str | None = None
+        tags: list[str] = field(default_factory=list)
+        attrs: dict[str, Any] | list[Any] = field(default_factory=dict)
+
+    domain.register(Sign)
+
+    class Profile(Aggregate):
         prefs: dict[str, Any] = field(default_factory=dict)
+
+    domain.register(Profile)
 
     domain.init(traverse=False)
     return SimpleNamespace(

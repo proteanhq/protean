@@ -5,25 +5,24 @@ import pytest
 from protean import Aggregate, Event, ValueObject
 from protean.core.aggregate import apply
 from protean.domain import Domain
-from protean.fields import Identifier, Integer
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto
 from tests.shared import MESSAGE_DB_URI
 
 
 class StockLevels(ValueObject):
-    on_hand = Integer(default=0)
-    reserved = Integer(default=0)
-    available = Integer(default=0)
+    on_hand: int = 0
+    reserved: int = 0
+    available: int = 0
 
 
 class StockInitialized(Event, part_of="InventoryItem"):
-    item_id = Identifier(required=True)
-    initial_quantity = Integer(required=True)
+    item_id: str
+    initial_quantity: int
 
 
 class InventoryItem(Aggregate, event_sourced=True):
-    item_id = Identifier(identifier=True)
-    levels = ValueObjectField(StockLevels)
+    item_id: str = auto(identifier=True)
+    levels: StockLevels | None = None
 
     @classmethod
     def initialize(cls, item_id, initial_quantity):

@@ -93,7 +93,7 @@ class TestHasManyPersistence:
         post_repo = current_domain.repository_for(Post)
 
         comment = Comment(content="So La Ti Do")
-        persisted_post.add_comments(comment)
+        persisted_post.comments.append(comment)
 
         post_repo.add(persisted_post)
 
@@ -107,8 +107,8 @@ class TestHasManyPersistence:
 
         comment1 = Comment(content="So La Ti Do")
         comment2 = Comment(content="Do Re Mi Fa")
-        persisted_post.add_comments(comment1)
-        persisted_post.add_comments(comment2)
+        persisted_post.comments.append(comment1)
+        persisted_post.comments.append(comment2)
 
         post_repo.add(persisted_post)
 
@@ -124,12 +124,12 @@ class TestHasManyPersistence:
         post_repo = current_domain.repository_for(Post)
 
         comment = Comment(content="So La Ti Do")
-        persisted_post.add_comments(comment)
+        persisted_post.comments.append(comment)
 
         post_repo.add(persisted_post)
 
         post_to_alter = post_repo.get(persisted_post.id)
-        post_to_alter.remove_comments(comment)
+        post_to_alter.comments.remove(comment)
 
         post_repo.add(post_to_alter)
 
@@ -145,13 +145,13 @@ class TestHasManyPersistence:
 
         comment1 = Comment(content="So La Ti Do")
         comment2 = Comment(content="Do Re Mi Fa")
-        persisted_post.add_comments(comment1)
-        persisted_post.add_comments(comment2)
+        persisted_post.comments.append(comment1)
+        persisted_post.comments.append(comment2)
 
         post_repo.add(persisted_post)
 
         post_to_alter = post_repo.get(persisted_post.id)
-        post_to_alter.remove_comments(comment1)
+        post_to_alter.comments.remove(comment1)
 
         post_repo.add(post_to_alter)
 
@@ -170,8 +170,8 @@ class TestHasManyFetchObjectsState:
         team = Team(name="Alpha")
         m1 = Member(name="Alice", score=10)
         m2 = Member(name="Bob", score=20)
-        team.add_members(m1)
-        team.add_members(m2)
+        team.members.append(m1)
+        team.members.append(m2)
         test_domain.repository_for(Team).add(team)
         return team.id
 
@@ -244,7 +244,7 @@ class TestHasManyFetchObjectsState:
             assert not member.state_.is_changed
 
         new_member = Member(name="Charlie", score=30)
-        team.add_members(new_member)
+        team.members.append(new_member)
 
         for member in existing:
             assert not member.state_.is_changed

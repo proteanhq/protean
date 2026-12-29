@@ -3,7 +3,7 @@ import pytest
 from protean import Aggregate, Event, EventHandler, Projection, Projector, Upcaster
 from protean.core.aggregate import apply
 from protean.core.projector import on
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 
@@ -12,15 +12,15 @@ class OrderPlaced(Event, part_of="Order"):
     """An order was placed, in the version 2 schema that renamed 'amount' to 'total' and added the currency."""
 
     __version__ = 2
-    order_id = Identifier(required=True)
-    total = Float(required=True)
-    currency = String(required=True)
+    order_id: str
+    total: float
+    currency: str
 
 
 class Order(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
-    total = Float(default=0.0)
-    currency = String(default="USD")
+    order_id: str = auto(identifier=True)
+    total: float = 0.0
+    currency: str = "USD"
 
     @apply
     def on_placed(self, event: OrderPlaced) -> None:
@@ -54,9 +54,9 @@ class OrderAnalyticsHandler(EventHandler, part_of=Order):
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    total = Float()
-    currency = String()
+    order_id: str = auto(identifier=True)
+    total: float | None = None
+    currency: str | None = None
 
 
 class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):

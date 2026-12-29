@@ -7,7 +7,7 @@ import redis
 
 from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import DuplicateCommandError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.idempotency import IdempotencyStore
 from protean.utils.mixins import handle
 from tests.shared import REDIS_URI
@@ -16,14 +16,14 @@ REDIS_IDEMPOTENCY_URL = f"{REDIS_URI}/5"
 
 
 class User(Aggregate):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Register(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
 
 
 class UserCommandHandlers(CommandHandler, part_of=User):

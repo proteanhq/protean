@@ -12,18 +12,18 @@ from protean.core.entity import invariant
 from protean.core.index import Index
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, Identifier, String
+from protean.fields import auto, field
 from protean.port.database import DatabaseCapabilities
 
 
 class Note(Entity, part_of="Ledger"):
-    body: String(max_length=50)
+    body: str | None = field(max_length=50, default=None)
 
 
 class Ledger(Aggregate):
-    updated_by: String(max_length=50)
-    reviewer: String(max_length=50)
-    notes = HasMany(Note)
+    updated_by: str | None = field(max_length=50, default=None)
+    reviewer: str | None = field(max_length=50, default=None)
+    notes: list[Note] = field(default_factory=list)
 
     @invariant.post
     def updater_is_not_the_reviewer(self):
@@ -34,25 +34,25 @@ class Ledger(Aggregate):
 
 
 class Badge(Aggregate, indexes=[Index("code", unique=True)]):
-    code: String(max_length=20, unique=True)
+    code: str | None = field(max_length=20, unique=True, default=None)
 
 
 class LedgerSummary(Projection):
-    ledger_id: Identifier(identifier=True)
-    reviewer: String(max_length=50)
+    ledger_id: str = auto(identifier=True)
+    reviewer: str | None = field(max_length=50, default=None)
 
 
 class WalletOpened(Event, part_of="Wallet"):
-    wallet_id: Identifier(required=True)
+    wallet_id: str
 
 
 class OwnerSet(Event, part_of="Wallet"):
-    wallet_id: Identifier(required=True)
-    owner: String(required=True)
+    wallet_id: str
+    owner: str
 
 
 class Wallet(Aggregate, event_sourced=True):
-    owner: String(max_length=50)
+    owner: str | None = field(max_length=50, default=None)
 
     @classmethod
     def open(cls) -> "Wallet":
@@ -238,12 +238,12 @@ class TestDaoBackedSaveInsideTheBlock:
     def test_a_removal_only_add_deletes_no_child_row(self, test_domain):
         repo = test_domain.repository_for(Ledger)
         ledger = _stored_ledger(test_domain)
-        ledger.add_notes(Note(body="first"))
+        ledger.notes.append(Note(body="first"))
         repo.add(ledger)
         ledger = repo.get(ledger.id)
 
         with atomic_change(ledger):
-            ledger.remove_notes(ledger.notes[0])
+            ledger.notes.remove(ledger.notes[0])
             with pytest.raises(IncorrectUsageError, match="atomic_change"):
                 repo.add(ledger)
 
@@ -252,7 +252,7 @@ class TestDaoBackedSaveInsideTheBlock:
     def test_a_child_save_raises_while_its_root_is_in_a_block(self, test_domain):
         repo = test_domain.repository_for(Ledger)
         ledger = _stored_ledger(test_domain)
-        ledger.add_notes(Note(body="first"))
+        ledger.notes.append(Note(body="first"))
         repo.add(ledger)
         ledger = repo.get(ledger.id)
         note = ledger.notes[0]

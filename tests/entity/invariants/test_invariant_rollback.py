@@ -1,32 +1,24 @@
+from typing import Any
+
 import pytest
 
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Dict,
-    Float,
-    HasMany,
-    HasOne,
-    Integer,
-    List,
-    Reference,
-    String,
-)
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Reference, field
 
 
 class Money(ValueObject):
-    amount: Float()
-    currency: String(max_length=3)
+    amount: float | None = None
+    currency: str | None = field(max_length=3, default=None)
 
 
 class Account(Aggregate):
-    name: String(max_length=50)
-    balance: Float(default=0.0)
-    nickname: String(max_length=50)
-    limit = ValueObjectField(Money)
+    name: str | None = field(max_length=50, default=None)
+    balance: float = 0.0
+    nickname: str | None = field(max_length=50, default=None)
+    limit: Money | None = None
 
     @invariant.pre
     def name_must_not_be_frozen(self):
@@ -57,13 +49,13 @@ class Account(Aggregate):
 
 
 class AccountRenamed(Event, part_of=Account):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Order(Aggregate):
-    total: Float(default=0.0)
-    items = HasMany("OrderItem")
-    note = HasOne("OrderNote")
+    total: float = 0.0
+    items: list["OrderItem"] = field(default_factory=list)
+    note: "OrderNote | None" = None
 
     @invariant.post
     def total_must_match_items(self):
@@ -77,20 +69,20 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of=Order):
-    quantity: Integer()
-    price: Float()
+    quantity: int | None = None
+    price: float | None = None
 
 
 class OrderNote(Entity, part_of=Order):
-    text: String(max_length=100)
+    text: str | None = field(max_length=100, default=None)
 
 
 class Customer(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Invoice(Aggregate):
-    amount: Float()
+    amount: float | None = None
     customer = Reference(Customer)
 
     @invariant.post
@@ -105,7 +97,7 @@ class Invoice(Aggregate):
 
 
 class CreditLine(Aggregate):
-    limit = ValueObjectField(Money)
+    limit: Money | None = None
 
     @invariant.post
     def limit_is_required(self):
@@ -114,7 +106,7 @@ class CreditLine(Aggregate):
 
 
 class Basket(Aggregate):
-    lines = HasMany("BasketLine")
+    lines: list["BasketLine"] = field(default_factory=list)
 
     @invariant.post
     def must_have_a_line(self):
@@ -129,16 +121,16 @@ class Basket(Aggregate):
 
 
 class BasketLine(Entity, part_of=Basket):
-    price = ValueObjectField(Money)
-    tags = HasMany("LineTag")
+    price: Money | None = None
+    tags: list["LineTag"] = field(default_factory=list)
 
 
 class LineTag(Entity, part_of=BasketLine):
-    label: String(max_length=20)
+    label: str | None = field(max_length=20, default=None)
 
 
 class Score(Aggregate):
-    points: Integer()
+    points: int | None = None
 
     @invariant.post
     def points_must_not_be_negative(self):
@@ -148,8 +140,8 @@ class Score(Aggregate):
 
 
 class Playlist(Aggregate):
-    tags = List(content_type=String)
-    settings = Dict()
+    tags: list[str] = field(default_factory=list)
+    settings: dict[str, Any] | list[Any] = field(default_factory=dict)
 
     @invariant.post
     def tags_must_not_be_banned(self):
@@ -421,7 +413,7 @@ class TestAssociationAssignmentRollsBack:
         old_items = list(order.items)
 
         with pytest.raises(ValidationError):
-            order.add_items(OrderItem(quantity=1, price=1.0))
+            order.items.append(OrderItem(quantity=1, price=1.0))
 
         assert order.items == old_items
         assert len(order._temp_cache["items"].added) == 2
@@ -430,7 +422,7 @@ class TestAssociationAssignmentRollsBack:
         old_items = list(order.items)
 
         with pytest.raises(ValidationError):
-            order.remove_items(order.items[0])
+            order.items.remove(order.items[0])
 
         assert order.items == old_items
         assert order._temp_cache["items"].removed == {}
@@ -440,7 +432,7 @@ class TestAssociationAssignmentRollsBack:
         tag = line.tags[0]
 
         with pytest.raises(ValidationError) as exc:
-            basket.remove_lines(line)
+            basket.lines.remove(line)
 
         assert exc.value.messages == {"_entity": ["Basket needs a line"]}
         assert basket.lines == [line]
@@ -462,7 +454,7 @@ class TestAssociationAssignmentRollsBack:
         rejected = OrderItem(quantity=1, price=1.0)
 
         with pytest.raises(ValidationError):
-            order.add_items(rejected)
+            order.items.append(rejected)
 
         assert rejected._root is None
         assert rejected._owner is None
@@ -481,10 +473,10 @@ class TestAssociationAssignmentRollsBack:
     def test_successful_add_and_remove_still_apply(self, order):
         new_item = OrderItem(quantity=0, price=1.0)
 
-        order.add_items(new_item)
+        order.items.append(new_item)
         assert new_item in order.items
 
-        order.remove_items(new_item)
+        order.items.remove(new_item)
         assert new_item not in order.items
 
 
@@ -629,8 +621,8 @@ class TestAtomicChangeRollsBack:
         with pytest.raises(ValidationError):
             with atomic_change(order):
                 first.quantity = 3
-                order.add_items(OrderItem(quantity=1, price=1.0))
-                order.remove_items(old_items[1])
+                order.items.append(OrderItem(quantity=1, price=1.0))
+                order.items.remove(old_items[1])
                 order.total = 25.0
 
         assert order.items == old_items
@@ -647,7 +639,7 @@ class TestAtomicChangeRollsBack:
 
         with pytest.raises(ValidationError):
             with atomic_change(order):
-                order.add_items(new_item)
+                order.items.append(new_item)
                 order.note = new_note
                 order.total = -1.0
 
@@ -708,7 +700,7 @@ class TestAtomicChangeRollsBack:
 
     def test_passing_block_keeps_its_changes(self, order):
         with atomic_change(order):
-            order.add_items(OrderItem(quantity=1, price=1.0))
+            order.items.append(OrderItem(quantity=1, price=1.0))
             order.total = 21.0
 
         assert order.total == 21.0

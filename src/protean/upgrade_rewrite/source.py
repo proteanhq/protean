@@ -179,6 +179,14 @@ class SourceFile:
                 return self.token_offset(token.end)
         raise ValueError("unclosed type parameter list")
 
+    def holds_comment(self, start: int, end: int) -> bool:
+        """Return whether a comment starts between the offsets ``start`` and ``end``."""
+        return any(
+            token.type == tokenize.COMMENT
+            and start <= self.token_offset(token.start) < end
+            for token in self.tokens()
+        )
+
     # --- edits -----------------------------------------------------------
 
     def fills_lines(self, node: ast.stmt) -> bool:

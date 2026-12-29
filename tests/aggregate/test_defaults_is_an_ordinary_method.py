@@ -3,11 +3,11 @@
 import pytest
 
 from protean import Aggregate, Projection, ValueObject
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 
 class Ticket(Aggregate):
-    status: String(default="OPEN")
+    status: str = "OPEN"
 
     def defaults(self):
         type(self).calls.append(self)
@@ -15,7 +15,7 @@ class Ticket(Aggregate):
 
 
 class Label(ValueObject):
-    text: String(default="plain")
+    text: str = "plain"
 
     def defaults(self):
         type(self).calls.append(self)
@@ -23,8 +23,8 @@ class Label(ValueObject):
 
 
 class TicketView(Projection):
-    ticket_id: Identifier(identifier=True)
-    status: String(default="OPEN")
+    ticket_id: str = auto(identifier=True)
+    status: str = "OPEN"
 
     def defaults(self):
         type(self).calls.append(self)

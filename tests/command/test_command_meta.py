@@ -10,54 +10,53 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import String
-from protean.fields.basic import Identifier
+from protean.fields import auto, field
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class UserWithCustomStream(Aggregate, event_sourced=True, stream_category="foo"):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Register(Command):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class RegisterPartOfUser(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class RegisterPartOfUserWithCustomStream(Command, part_of=UserWithCustomStream):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class AbstractCommand(Command, abstract=True):
-    foo: String()
+    foo: str | None = None
 
 
 class ConcreteCommand(AbstractCommand, part_of=User):
-    bar: String()
+    bar: str | None = None
 
 
 class Suspend(Command):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class Reinstate(Command):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 def test_command_definition_without_aggregate_or_stream(test_domain):
@@ -96,7 +95,7 @@ def test_that_abstract_commands_cannot_be_instantiated(test_domain):
 
 def test_that_truthy_abstract_flag_also_refuses_command_instantiation(test_domain):
     class AbstractCommand(Command):
-        foo: String()
+        foo: str | None = None
 
     test_domain.register(AbstractCommand, abstract=1)
     test_domain.init(traverse=False)
@@ -114,7 +113,7 @@ def test_that_a_non_bool_abstract_flag_is_rejected_at_class_creation():
     with pytest.raises(ConfigurationError) as exc:
 
         class AbstractCommand(Command, abstract=1):
-            foo: String()
+            foo: str | None = None
 
     assert exc.value.args[0] == (
         "`abstract` on `AbstractCommand` takes `True` or `False`, got 1."
@@ -184,7 +183,7 @@ def test_aggregate_cluster_of_event(test_domain):
 
 def test_class_statement_sets_version_without_registration():
     class Placed(Command, version=2):
-        order_id: Identifier(identifier=True)
+        order_id: str = field(identifier=True)
 
     assert Placed.__version__ == 2
 
@@ -194,12 +193,12 @@ def test_class_statement_rejects_invalid_version_without_registration(bad):
     with pytest.raises(IncorrectUsageError, match="must be a positive integer"):
 
         class Placed(Command, version=bad):
-            order_id: Identifier(identifier=True)
+            order_id: str = field(identifier=True)
 
 
 def test_abstract_class_statement_leaves_version_unapplied(test_domain):
     class PlaceBase(Command, abstract=True, version=2):
-        order_id: Identifier(identifier=True)
+        order_id: str = field(identifier=True)
 
     class Place(PlaceBase, domain=test_domain, part_of=User):
         pass
@@ -212,7 +211,7 @@ def test_abstract_class_statement_leaves_version_unapplied(test_domain):
 
 def test_abstract_class_statement_accepts_invalid_version():
     class PlaceBase(Command, abstract=True, version=0):
-        order_id: Identifier(identifier=True)
+        order_id: str = field(identifier=True)
 
     assert PlaceBase.__version__ == 1
 
@@ -225,7 +224,7 @@ class TestRemovedPublishedOption:
         ):
 
             class Approve(Command, part_of=User, published=True):
-                user_id: Identifier(identifier=True)
+                user_id: str = field(identifier=True)
 
     def test_register_raises_for_published(self, test_domain):
         with pytest.raises(ConfigurationError, match="Unknown option.*published"):
@@ -242,14 +241,14 @@ class TestRemovedPublishedOption:
         ):
 
             class Archive(Command, part_of=User, published=False):
-                user_id: Identifier(identifier=True)
+                user_id: str = field(identifier=True)
 
     def test_command_without_published_registers_with_no_warning(self, test_domain):
         with warnings.catch_warnings():
             warnings.simplefilter("error", ProteanDeprecationWarning)
 
             class Activate(Command, part_of=User):
-                user_id: Identifier(identifier=True)
+                user_id: str = field(identifier=True)
 
             test_domain.register(Activate)
 
@@ -261,7 +260,7 @@ class TestRemovedPublishedOption:
             warnings.simplefilter("always")
 
             class OrderPlaced(Event, part_of=User, published=True):
-                order_id: Identifier(identifier=True)
+                order_id: str = field(identifier=True)
 
             test_domain.register(OrderPlaced)
 

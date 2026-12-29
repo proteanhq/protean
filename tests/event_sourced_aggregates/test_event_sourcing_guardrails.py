@@ -5,29 +5,29 @@ import pytest
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto
 from protean.utils import fqn
 
 
 class AccountCreated(Event, part_of="Account"):
-    account_id: Identifier()
-    owner: String()
+    account_id: str | None = None
+    owner: str | None = None
 
 
 class FundsDeposited(Event, part_of="Account"):
-    account_id: Identifier()
-    amount: Integer()
+    account_id: str | None = None
+    amount: int | None = None
 
 
 class FundsWithdrawn(Event, part_of="Account"):
-    account_id: Identifier()
-    amount: Integer()
+    account_id: str | None = None
+    amount: int | None = None
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
-    owner: String()
-    balance: Integer(default=0)
+    account_id: str = auto(identifier=True)
+    owner: str | None = None
+    balance: int = 0
 
     @classmethod
     def open(cls, account_id: str, owner: str) -> "Account":

@@ -9,7 +9,6 @@ import pytest
 from protean import Aggregate, Event, Upcaster
 from protean.domain import Domain
 from protean.exceptions import DeserializationError
-from protean.fields import String
 from protean.ir.builder import IRBuilder
 from protean.utils.eventing import Message
 from protean.utils.upcasting import missing_upcaster_source_versions
@@ -36,26 +35,26 @@ class TestMissingUpcasterSourceVersions:
 
 
 class Order(Aggregate, event_sourced=True):
-    name = String()
+    name: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
     __version__ = 3
-    name = String()
+    name: str | None = None
 
 
 class OrderPlacedAtVersion2(Event, part_of=Order):
     __version__ = 2
-    name = String()
+    name: str | None = None
 
 
 class OrderPlacedAtVersion1(Event, part_of=Order):  # The default version is 1.
-    name = String()
+    name: str | None = None
 
 
 class BaseOrderEvent(Event, part_of=Order, abstract=True):
     __version__ = 2
-    name = String()
+    name: str | None = None
 
 
 class UpcastV1ToV2(

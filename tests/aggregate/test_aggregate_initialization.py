@@ -7,8 +7,7 @@ import pytest
 from protean import Aggregate, Entity, ValueObject
 from protean.core.entity import invariant
 from protean.exceptions import NotSupportedError, ValidationError
-from protean.fields import HasMany, HasOne, Integer, String, field, timestamp
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field, timestamp
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import attributes, declared_fields
 
@@ -65,7 +64,7 @@ class TestAggregateStructure:
         assert declared_fields_keys == ["author", "comments", "content", "id"]
 
     def test_declared_has_one_fields_in_an_aggregate(self, test_domain):
-        # `author` is a HasOne field, so it should be:
+        # `author` holds one child entity, so it should be:
         #   absent in attributes
         #   present as `author` in declared_fields
         assert all(
@@ -90,7 +89,7 @@ class TestAggregateStructure:
         )
 
     def test_declared_has_many_fields_in_an_aggregate(self, test_domain):
-        # `comments` is a HasMany field, so it should be:
+        # `comments` holds a list of child entities, so it should be:
         #   absent in attributes
         #   present as `comments` in declared_fields
         assert all(
@@ -211,40 +210,40 @@ class TestAggregateFieldValues:
             Person(first_name="John", age="Young")
 
 
-class Addr(ValueObject):
-    city: String(required=True)
+class Addr(ValueObject, part_of="Order"):
+    city: str
 
 
-class Item(Entity):
-    qty: Integer()
+class Item(Entity, part_of="Order"):
+    qty: int | None = None
     code: str | None = field(default=None, init=False)
 
 
-class Note(Entity):
-    text: String(required=True)
+class Note(Entity, part_of="Order"):
+    text: str
 
 
 class Order(Aggregate):
-    name: String(required=True)
-    addr = ValueObjectField(Addr)
+    name: str
+    addr: Addr | None = None
     shipping: Addr | None = None
-    items = HasMany(Item)
-    note = HasOne(Note)
+    items: list[Item] = field(default_factory=list)
+    note: Note | None = None
 
 
 UNDERSCORE_KEY_MESSAGE = "is an internal key, and from_dict does not take it"
 
 
 class Depot(Aggregate):
-    name: String(required=True)
+    name: str
     addrs: dict[str, Addr] = field(default_factory=dict)
     stops: list[Addr] = field(default_factory=list)
     optional_stops: list[Addr | None] = field(default_factory=list)
     zones: set[Addr] = field(default_factory=set)
 
 
-class Site(ValueObject):
-    city: String(required=True)
+class Site(ValueObject, part_of="Branch"):
+    city: str
 
     @invariant.post(code="CITY_UNKNOWN")
     def city_is_known(self):
@@ -258,18 +257,18 @@ def refuse_x(value):
 
 
 class Branch(Aggregate):
-    name: String(required=True, validators=[refuse_x])
-    site = ValueObjectField(Site, required=True)
+    name: str = field(validators=[refuse_x])
+    site: Site
 
 
-class Crate(Entity):
-    qty: Integer()
+class Crate(Entity, part_of="Guarded"):
+    qty: int | None = None
 
 
 class Guarded(Aggregate):
-    name: String(required=True)
-    addr = ValueObjectField(Addr)
-    crates = HasMany(Crate)
+    name: str
+    addr: Addr | None = None
+    crates: list[Crate] = field(default_factory=list)
 
     @invariant.post
     def city_is_not_x(self):
@@ -283,11 +282,11 @@ class Guarded(Aggregate):
 
 
 class Ledger(Aggregate, event_sourced=True):
-    name: String(required=True)
+    name: str
 
 
 class Signup(Aggregate):
-    name: String(required=True)
+    name: str
     created_at: datetime = timestamp(on="create")
     signup_channel: str = field(max_length=20, frozen=True)
     reference: str | None = field(default=None, init=False)
@@ -305,14 +304,14 @@ class TestAggregateFromDict:
     @pytest.fixture(autouse=True)
     def register_from_dict_elements(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(Addr, part_of=Order)
-        test_domain.register(Item, part_of=Order)
-        test_domain.register(Note, part_of=Order)
+        test_domain.register(Addr)
+        test_domain.register(Item)
+        test_domain.register(Note)
         test_domain.register(Depot)
         test_domain.register(Branch)
-        test_domain.register(Site, part_of=Branch)
+        test_domain.register(Site)
         test_domain.register(Guarded)
-        test_domain.register(Crate, part_of=Guarded)
+        test_domain.register(Crate)
         test_domain.register(Ledger)
         test_domain.register(Signup)
         test_domain.init(traverse=False)
@@ -433,10 +432,10 @@ class TestAggregateFromDict:
         "data, messages",
         [
             ({"items": [{"qty": "abc"}]}, {"qty": [BAD_INTEGER]}),
-            ({"addr": {}}, {"addr.city": ["is required"]}),
+            ({"addr": {}}, {"city": ["is required"]}),
             ({"note": {}}, {"note.text": ["is required"]}),
             ({"shipping": {}}, {"city": ["is required"]}),
-            ({"addr": "Pune"}, {"addr": ["Value is not a valid type for this field."]}),
+            ({"addr": "Pune"}, {"addr": ["Input should be an instance of Addr"]}),
         ],
     )
     def test_reports_the_error_of_one_bad_value(self, data, messages):
@@ -452,27 +451,27 @@ class TestAggregateFromDict:
             Order.from_dict({"name": "a", "addr": {}})
 
         assert list(qty_exc.value.messages) == ["qty"]
-        assert city_exc.value.messages == {"addr.city": ["is required"]}
+        assert city_exc.value.messages == {"city": ["is required"]}
 
     def test_reports_every_failure_in_one_error(self):
         with pytest.raises(ValidationError) as exc:
             Order.from_dict({"addr": {}, "items": [{"qty": "abc"}]})
 
-        assert set(exc.value.messages) == {"name", "addr.city", "qty"}
+        assert set(exc.value.messages) == {"name", "city", "qty"}
         assert exc.value.messages["name"] == ["is required"]
 
     def test_leaves_out_the_root_error_on_a_failed_nested_field(self):
         with pytest.raises(ValidationError) as exc:
             Branch.from_dict({"name": "a", "site": {}})
 
-        assert exc.value.messages == {"site.city": ["is required"]}
+        assert exc.value.messages == {"city": ["is required"]}
 
     def test_keeps_the_codes_of_nested_and_root_failures(self):
         with pytest.raises(ValidationError) as exc:
             Branch.from_dict({"name": "x", "site": {"city": "nowhere"}})
 
         assert exc.value.messages == {
-            "site.city": ["is unknown"],
+            "city": ["is unknown"],
             "name": ["cannot be x"],
         }
         assert exc.value.codes == ["CITY_UNKNOWN", "NAME_IS_X"]
@@ -480,8 +479,8 @@ class TestAggregateFromDict:
     @pytest.mark.parametrize(
         "data, messages",
         [
-            ({"addr": {}}, {"addr.city": ["is required"]}),
-            ({"addr": {}, "crates": [{"qty": 1}]}, {"addr.city": ["is required"]}),
+            ({"addr": {}}, {"city": ["is required"]}),
+            ({"addr": {}, "crates": [{"qty": 1}]}, {"city": ["is required"]}),
             ({"crates": [{"qty": "abc"}]}, {"qty": [BAD_INTEGER]}),
         ],
     )

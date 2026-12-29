@@ -14,7 +14,6 @@ import pytest
 from pydantic._internal._model_construction import ModelMetaclass
 
 from protean import Command, Event, ValueObject
-from protean.fields import String
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import declared_fields
 
@@ -31,7 +30,7 @@ def metaclass_annotations_read() -> Iterator[None]:
 
 
 class Address(ValueObject):
-    street: String()
+    street: str | None = None
 
 
 @pytest.mark.usefixtures("metaclass_annotations_read")
@@ -43,7 +42,7 @@ def test_assignment_style_value_object_does_not_reach_the_base(base_cls):
         address = ValueObjectField(Address)
 
     class Later(base_cls):
-        note: String()
+        note: str | None = None
 
     assert "address" in declared_fields(WithAddress)
     assert inspect.get_annotations(base_cls) == base_annotations

@@ -2,23 +2,22 @@ import pytest
 
 from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import NotSupportedError
-from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class Register(Command, part_of=User):
-    user_id: Identifier()
-    email: String()
+    user_id: str | None = None
+    email: str | None = None
 
 
 class ChangeAddress(Command, part_of=User):
-    user_id: Identifier()
-    full_address: String()
+    user_id: str | None = None
+    full_address: str | None = None
 
 
 class UserCommandHandlers(CommandHandler, part_of=User):

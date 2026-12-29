@@ -1,23 +1,21 @@
 # ``BaseValueObject.__bool__`` reports a value object whose fields all hold
-# default or falsy values as falsy. The ``ValueObject`` field still treats it as
+# default or falsy values as falsy. An aggregate still treats it as
 # present: assignment keeps it, and ``to_dict()`` and ``as_dict()`` include it.
 
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.fields import Boolean, Integer, String
-from protean.fields import ValueObject as ValueObjectField
 
 
 class StockLevels(ValueObject):
-    on_hand = Integer(default=0)
-    reserved = Integer(default=0)
-    available = Integer(default=0)
+    on_hand: int = 0
+    reserved: int = 0
+    available: int = 0
 
 
 class InventoryItem(Aggregate):
-    sku = String()
-    levels = ValueObjectField(StockLevels)
+    sku: str | None = None
+    levels: StockLevels | None = None
 
 
 def test_all_default_vo_is_falsy_but_present():
@@ -50,7 +48,7 @@ def test_never_set_vo_stays_none(test_domain):
     item = InventoryItem(sku="SKU-1")
 
     assert item.levels is None
-    assert "levels" not in item.to_dict()
+    assert item.to_dict()["levels"] is None
 
 
 def test_all_default_vo_stores_its_columns(test_domain):
@@ -94,22 +92,22 @@ class TestStandardRepositoryRoundTrip:
 
 
 class Flag(ValueObject):
-    enabled = Boolean(default=False)
+    enabled: bool = False
 
 
 class FeatureToggle(Aggregate):
-    name = String()
-    flag = ValueObjectField(Flag)
+    name: str | None = None
+    flag: Flag | None = None
 
 
 class AllNoneVO(ValueObject):
-    note = String()
-    label = String()
+    note: str | None = None
+    label: str | None = None
 
 
 class Tag(Aggregate):
-    name = String()
-    meta = ValueObjectField(AllNoneVO)
+    name: str | None = None
+    meta: AllNoneVO | None = None
 
 
 # ``Flag`` is falsy, but its column holds ``False``, which is not NULL.

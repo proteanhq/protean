@@ -12,17 +12,17 @@ import pytest
 from protean import Aggregate, ApplicationService, Command, CommandHandler
 from protean.core.application_service import use_case
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
 class Account(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class WriteAccount(Command, part_of=Account):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 inner_runs = 0

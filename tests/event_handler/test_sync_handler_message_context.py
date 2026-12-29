@@ -9,16 +9,16 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.server import Engine
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
-    customer_name = String()
-    status = String(default="pending")
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str = "pending"
 
     def place(self) -> None:
         self.raise_(
@@ -31,32 +31,32 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier()
-    customer_name = String()
+    order_id: str | None = None
+    customer_name: str | None = None
 
 
 class OrderConfirmed(Event, part_of=Order):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class Shipment(Aggregate):
-    shipment_id = Identifier(identifier=True, max_length=50)
-    order_id = Identifier()
+    shipment_id: str = auto(identifier=True, max_length=50)
+    order_id: str | None = None
 
 
 class ShipmentRequested(Event, part_of=Shipment):
-    shipment_id = Identifier()
-    order_id = Identifier()
+    shipment_id: str | None = None
+    order_id: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
-    customer_name = String()
+    order_id: str = field(identifier=True)
+    customer_name: str | None = None
 
 
 class RequestShipment(Command, part_of=Shipment):
-    shipment_id = Identifier(identifier=True)
-    order_id = Identifier()
+    shipment_id: str = field(identifier=True)
+    order_id: str | None = None
 
 
 class PlaceOrderHandler(CommandHandler, part_of=Order):

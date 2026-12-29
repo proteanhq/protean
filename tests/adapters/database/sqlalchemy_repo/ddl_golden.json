@@ -414,7 +414,7 @@
   "mariadb/repository_elements/User": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE user (\n\temail_address VARCHAR(254) NOT NULL, \n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -895,7 +895,7 @@
   "mssql/repository_elements/User": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE dbo.[user] (\n\tpassword VARCHAR(255) NOT NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE dbo.[user] (\n\temail_address VARCHAR(254) NOT NULL, \n\tpassword VARCHAR(255) NOT NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -1366,7 +1366,7 @@
   "mysql/repository_elements/User": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "table": "CREATE TABLE user (\n\temail_address VARCHAR(254) NOT NULL, \n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
       "version_id_col": "_version"
     }
   },
@@ -1848,7 +1848,7 @@
   "postgresql/repository_elements/User": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE public.\"user\" (\n\tpassword VARCHAR(255) NOT NULL, \n\tid UUID NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE public.\"user\" (\n\temail_address VARCHAR(254) NOT NULL, \n\tpassword VARCHAR(255) NOT NULL, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },
@@ -2341,7 +2341,7 @@
   "sqlite/repository_elements/User": {
     "model": {
       "indexes": [],
-      "table": "CREATE TABLE user (\n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\temail_address VARCHAR(254) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
+      "table": "CREATE TABLE user (\n\temail_address VARCHAR(254) NOT NULL, \n\tpassword VARCHAR(255) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id)\n)",
       "version_id_col": "_version"
     }
   },

@@ -1,56 +1,54 @@
 from datetime import UTC, datetime
 
 from protean import Aggregate, Entity, ValueObject
-from protean.fields import DateTime, HasMany, HasOne, Integer, Reference, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils import _utcnow_func
 
 
 class PostWithoutComments(Aggregate):
-    title: String(required=True, max_length=1000)
-    slug: String(required=True, max_length=1024)
-    content: Text(required=True)
+    title: str = field(max_length=1000)
+    slug: str = field(max_length=1024)
+    content: str
 
 
 class PostWithPostedAt(Aggregate):
-    title: String(required=True, max_length=1000)
-    slug: String(required=True, max_length=1024)
-    content: Text(required=True)
-    posted_at: DateTime(default=_utcnow_func)
+    title: str = field(max_length=1000)
+    slug: str = field(max_length=1024)
+    content: str
+    posted_at: datetime = field(default_factory=_utcnow_func)
 
 
 class Comment(Entity, part_of="Post"):
-    content: Text(required=True)
-    post = Reference("Post")
+    content: str
 
 
 class Post(Aggregate):
-    title: String(required=True, max_length=1000)
-    slug: String(required=True, max_length=1024)
-    content: Text(required=True)
+    title: str = field(max_length=1000)
+    slug: str = field(max_length=1024)
+    content: str
 
-    comments = HasMany(Comment)
+    comments: list[Comment] = field(default_factory=list)
 
 
 class PostWithMeta(Aggregate):
-    title: String(required=True, max_length=1000)
-    slug: String(required=True, max_length=1024)
-    content: Text(required=True)
+    title: str = field(max_length=1000)
+    slug: str = field(max_length=1024)
+    content: str
 
-    meta = HasOne("PostMeta")
+    meta: "PostMeta | None" = None
 
 
 class PostMeta(Entity, part_of=PostWithMeta):
-    likes: Integer(default=0)
+    likes: int = 0
 
 
 class Email(ValueObject):
-    address: String(max_length=254, required=True)
+    address: str = field(max_length=254)
 
 
 class User(Aggregate):
-    email = ValueObjectField(Email, required=True)
-    password: String(required=True, max_length=255)
+    email: Email
+    password: str = field(max_length=255)
 
 
 class TestAggregateWithNoEnclosedEntitiesOrValueObjects:
@@ -99,7 +97,7 @@ class TestAggregateWithNoEnclosedEntitiesOrValueObjects:
         post = Post(title="Test Post", slug="test-post", content="Do Re Mi Fa")
         comment1 = Comment(content="first comment")
         comment2 = Comment(content="second comment")
-        post.add_comments([comment1, comment2])
+        post.comments.extend([comment1, comment2])
 
         assert post.to_dict() == {
             "id": post.id,
@@ -123,7 +121,7 @@ class TestAggregateWithNoEnclosedEntitiesOrValueObjects:
         post = Post(title="Test Post", slug="test-post", content="Do Re Mi Fa")
         comment1 = Comment(content="first comment", post=post)
         comment2 = Comment(content="second comment", post=post)
-        post.add_comments([comment1, comment2])
+        post.comments.extend([comment1, comment2])
 
         assert post.to_dict() == {
             "id": post.id,

@@ -16,7 +16,7 @@ import pytest
 from protean import Aggregate, Event, ValueObject
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ConfigurationError, ValidationError
-from protean.fields import List, String, computed
+from protean.fields import List, computed
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes, fields
 
@@ -33,17 +33,17 @@ from .vo_unknown_geo_address import Outer as OuterOfAddressWithUnknownGeo
 
 
 class AddressWithOptionalGeo(ValueObject):
-    city = String()
+    city: str | None = None
     geo = ValueObjectField("GeoPoint")
 
 
 class AddressWithRequiredGeo(ValueObject):
-    city = String()
+    city: str | None = None
     geo = ValueObjectField("GeoPoint", required=True)
 
 
 class AddressWithGeoAnnotation(ValueObject):
-    city = String()
+    city: str | None = None
     geo: "GeoPoint | None" = None
 
 
@@ -60,26 +60,26 @@ class ChainAddress(ValueObject):
 
 
 class EmbeddedAddress(ValueObject):
-    city = String()
+    city: str | None = None
     geo = ValueObjectField("GeoPoint")
 
 
 class UnregisteredAddress(ValueObject):
-    city = String()
+    city: str | None = None
     geo = ValueObjectField("GeoPoint")
 
 
 class UnregisteredListAddress(ValueObject):
-    city = String()
+    city: str | None = None
     geo = ValueObjectField("GeoPoint")
 
 
 class GeoPoint(ValueObject):
-    lat = String()
+    lat: str | None = None
 
 
 class AddressWithGeoClass(ValueObject):
-    city = String()
+    city: str | None = None
     geo = ValueObjectField(GeoPoint)
 
 
@@ -88,7 +88,7 @@ class AddressWithGeoDefault(ValueObject):
 
 
 class CustomerWithEmbeddedAddress(Aggregate):
-    name = String()
+    name: str | None = None
     addr = ValueObjectField(EmbeddedAddress)
 
 
@@ -116,13 +116,13 @@ class Holder(ValueObject):
 # messages under test read, beside the other `Address` classes of the module.
 class UnknownAnnotation:
     class Address(ValueObject):
-        city = String()
+        city: str | None = None
         geo: "Unknown | None" = None  # noqa: F821
 
 
 class UnknownComputedField:
     class Address(ValueObject):
-        city = String()
+        city: str | None = None
 
         @computed
         def geo(self) -> "Unknown":  # noqa: F821
@@ -131,7 +131,7 @@ class UnknownComputedField:
 
 class SharedGeoName:
     class Address(ValueObject):
-        city = String()
+        city: str | None = None
         geo = ValueObjectField("Geo")
 
 
@@ -307,7 +307,7 @@ def test_unknown_name_report_leaves_out_module_names(test_domain):
 
 def test_unknown_name_report_leaves_out_names_local_to_the_function(test_domain):
     class Local(ValueObject):
-        lat = String()
+        lat: str | None = None
 
     class Address(ValueObject):
         geo: "Local | Unknown | None" = None  # noqa: F821
@@ -388,14 +388,14 @@ def test_computed_field_naming_an_unknown_type_fails_init(test_domain):
 
 def _geo_class() -> type[ValueObject]:
     class Geo(ValueObject):
-        lat = String()
+        lat: str | None = None
 
     return Geo
 
 
 def _other_geo_class() -> type[ValueObject]:
     class Geo(ValueObject):
-        lng = String()
+        lng: str | None = None
 
     return Geo
 
@@ -441,7 +441,7 @@ def test_descriptor_naming_a_class_that_is_not_a_value_object_fails_init(
     test_domain, target
 ):
     class Owner(Aggregate):
-        name = String()
+        name: str | None = None
 
     DT = datetime  # noqa: F841
 
@@ -516,7 +516,7 @@ def test_complete_value_object_rebuilds_after_the_value_object_it_embeds(
     test_domain,
 ):
     class Geo(ValueObject):
-        lat = String()
+        lat: str | None = None
 
     class Address(ValueObject):
         geo = ValueObjectField("Geo")
@@ -525,7 +525,7 @@ def test_complete_value_object_rebuilds_after_the_value_object_it_embeds(
         address: Address | None = None
 
     class Geo(ValueObject):  # noqa: F811
-        lng = String()
+        lng: str | None = None
 
     test_domain.register(Geo)
     test_domain.register(Outer)
@@ -538,7 +538,7 @@ def test_complete_value_object_rebuilds_after_the_value_object_it_embeds(
 
 def test_value_object_naming_a_rebuilt_value_object_rebuilds_after_it(test_domain):
     class Geo(ValueObject):
-        lat = String()
+        lat: str | None = None
 
     class Outer(ValueObject):
         address = ValueObjectField("Address")
@@ -547,7 +547,7 @@ def test_value_object_naming_a_rebuilt_value_object_rebuilds_after_it(test_domai
         geo = ValueObjectField("Geo")
 
     class Geo(ValueObject):  # noqa: F811
-        lng = String()
+        lng: str | None = None
 
     test_domain.register(Outer)
     test_domain.register(Address)
@@ -562,13 +562,13 @@ def test_value_object_naming_a_rebuilt_value_object_rebuilds_after_it(test_domai
 
 def test_elements_embedding_a_rebuilt_value_object_rebuild(test_domain):
     class Geo(ValueObject):
-        lat = String()
+        lat: str | None = None
 
     class Address(ValueObject):
         geo = ValueObjectField("Geo")
 
     class Geo(ValueObject):  # noqa: F811
-        lng = String()
+        lng: str | None = None
 
     class Customer(Aggregate):
         address: Address | None = None
@@ -590,17 +590,17 @@ def test_elements_embedding_a_rebuilt_value_object_rebuild(test_domain):
 
 def test_value_object_projected_from_an_entity_rebuilds(test_domain):
     class Geo(ValueObject):
-        lat = String()
+        lat: str | None = None
 
     class Address(ValueObject):
         geo = ValueObjectField("Geo")
 
     class Geo(ValueObject):  # noqa: F811
-        lng = String()
+        lng: str | None = None
 
     class Customer(Aggregate):
-        name = String()
-        address = ValueObjectField(Address)
+        name: str | None = None
+        address: Address | None = None
 
     CustomerValueObject = value_object_from_entity(Customer)
 

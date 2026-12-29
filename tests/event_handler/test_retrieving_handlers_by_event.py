@@ -1,41 +1,42 @@
+import datetime
+
 import pytest
 
 from protean import Aggregate, Event, EventHandler
-from protean.fields import DateTime, Identifier, String
 from protean.utils.mixins import handle
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
-    name = String()
-    password_hash = String()
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class Email(Aggregate, event_sourced=True):
-    email = String()
-    sent_at = DateTime()
+    email: str | None = None
+    sent_at: datetime.datetime | None = None
 
 
 class Registered(Event, part_of=User):
-    id = Identifier()
-    email = String()
-    name = String()
-    password_hash = String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class Activated(Event, part_of=User):
-    id = Identifier()
-    activated_at = DateTime()
+    id: str | None = None
+    activated_at: datetime.datetime | None = None
 
 
 class Renamed(Event, part_of=User):
-    id = Identifier()
-    name = String()
+    id: str | None = None
+    name: str | None = None
 
 
 class Sent(Event, part_of=Email):
-    email = String()
-    sent_at = DateTime()
+    email: str | None = None
+    sent_at: datetime.datetime | None = None
 
 
 class UserEventHandler(EventHandler, part_of=User):
@@ -82,7 +83,7 @@ class UserAuditHandler(EventHandler, part_of=User):
 
 
 class ExternalEvent(Event):
-    foo = String()
+    foo: str | None = None
 
 
 @pytest.fixture(autouse=True)

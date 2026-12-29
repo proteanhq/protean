@@ -1,40 +1,40 @@
 from protean import Aggregate, Command, Event, Upcaster
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils import fqn as get_fqn
 from protean.utils.eventing import Message
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
-    customer_name = String(renamed_from=["name", "cust"])
+    order_id: str = field(identifier=True)
+    customer_name: str | None = field(renamed_from=["name", "cust"], default=None)
 
 
 class PlacedWithAliasOfLiveField(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
-    name = String()
-    customer_name = String(renamed_from="name")
+    order_id: str = field(identifier=True)
+    name: str | None = None
+    customer_name: str | None = field(renamed_from="name", default=None)
 
 
 class PlacedWithSharedAlias(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
-    first = String(renamed_from="old")
-    second = String(renamed_from="old")
+    order_id: str = field(identifier=True)
+    first: str | None = field(renamed_from="old", default=None)
+    second: str | None = field(renamed_from="old", default=None)
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
-    customer_name = String(renamed_from="name")
+    order_id: str = field(identifier=True)
+    customer_name: str | None = field(renamed_from="name", default=None)
 
 
 class OrderPlacedV2(Event, part_of=Order):
     __version__ = 2
-    order_id = Identifier(identifier=True)
-    customer_name = String(renamed_from="name")
-    currency = String(default="USD")
+    order_id: str = field(identifier=True)
+    customer_name: str | None = field(renamed_from="name", default=None)
+    currency: str = "USD"
 
 
 class UpcastOrderPlaced(

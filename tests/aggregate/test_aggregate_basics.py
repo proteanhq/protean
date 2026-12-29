@@ -5,7 +5,7 @@ import pytest
 from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import NotSupportedError, ValidationError
-from protean.fields import HasMany, field
+from protean.fields import field
 
 
 class Person(Aggregate):
@@ -30,7 +30,7 @@ class Account(Aggregate):
     )
     name: str = field(max_length=50)
     balance: float = 0.0
-    items = HasMany("Item")
+    items: list["Item"] = field(default_factory=list)
 
     @invariant.post
     def balance_must_not_be_negative(self):

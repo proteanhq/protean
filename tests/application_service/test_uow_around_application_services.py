@@ -2,24 +2,23 @@ from unittest import mock
 
 from protean import Aggregate, ApplicationService, Event
 from protean.core.application_service import use_case
-from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class Registered(Event, part_of=User):
-    user_id: Identifier()
-    email: String()
-    name: String()
+    user_id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         user = User(email=email, name=name)
         user.raise_(Registered(user_id=user.id, email=user.email, name=user.name))
         current_domain.repository_for(User).add(user)

@@ -121,7 +121,7 @@ class TestHasMany:
     def test_temp_cache_tracks_added_items(self):
         order = Order(order_number="ORD-007")
         item = OrderItem(product_name="Widget")
-        order.add_items(item)
+        order.items.append(item)
 
         assert "items" in order._temp_cache
         assert hasattr(order._temp_cache["items"], "added")
@@ -131,7 +131,7 @@ class TestHasMany:
         # round-trip.
         order = Order(order_number="ORD-050")
         item = OrderItem(product_name="Widget")
-        order.add_items(item)
+        order.items.append(item)
 
         items_field = Order.__dict__["items"]
         assert items_field.is_cached(order)
@@ -146,7 +146,7 @@ class TestHasMany:
         item2 = OrderItem(product_name="Gadget")
         order = Order(order_number="ORD-051", items=[item1, item2])
 
-        order.remove_items(item1)
+        order.items.remove(item1)
 
         items_field = Order.__dict__["items"]
         assert items_field.is_cached(order)
@@ -159,8 +159,8 @@ class TestHasMany:
         item1 = OrderItem(product_name="Widget")
         item2 = OrderItem(product_name="Gadget")
 
-        order.add_items(item1)
-        order.add_items(item2)
+        order.items.append(item1)
+        order.items.append(item2)
 
         items_field = Order.__dict__["items"]
         cached = items_field.get_cached_value(order)
@@ -196,7 +196,7 @@ class TestHasMany:
         # ``_temp_cache``, with no database fetch.
         order = Order(order_number="ORD-055")
         item = OrderItem(product_name="Widget")
-        order.add_items(item)
+        order.items.append(item)
 
         items_field = Order.__dict__["items"]
 
@@ -287,7 +287,7 @@ class TestStateTracking:
     def test_adding_has_many_updates_temp_cache(self):
         order = Order(order_number="ORD-030")
         item = OrderItem(product_name="Widget")
-        order.add_items(item)
+        order.items.append(item)
 
         assert "items" in order._temp_cache
         cache = order._temp_cache["items"]

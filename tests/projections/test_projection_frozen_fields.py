@@ -6,7 +6,7 @@ import pytest
 
 from protean import Projection
 from protean.exceptions import InvalidOperationError, ValidationError
-from protean.fields import String, field
+from protean.fields import field
 
 FROZEN = ["is frozen and cannot be changed"]
 
@@ -20,7 +20,7 @@ class Tier(Enum):
 class CustomerSummary(Projection):
     customer_id: str = field(identifier=True, frozen=True, max_length=50)
     channel: str = field(frozen=True)
-    region = String(max_length=10, frozen=True)
+    region: str | None = field(max_length=10, frozen=True, default=None)
     name: str | None = field(default=None)
     tier: Tier = field(
         default=Tier.BASIC, transitions={Tier.BASIC: [Tier.GOLD]}, frozen=True

@@ -2,30 +2,30 @@ import pytest
 
 from protean import Aggregate, Event, Upcaster
 from protean.exceptions import ConfigurationError
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 
 
 class Order(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
-    status = String(default="draft")
+    order_id: str = auto(identifier=True)
+    status: str = "draft"
 
 
 class OrderPlacedV3(Event, part_of=Order):
     """Current OrderPlaced schema, which older stored payloads upcast to."""
 
     __version__ = 3
-    order_id = Identifier(required=True)
-    total_amount = Float(required=True)
-    currency = String(required=True)
+    order_id: str
+    total_amount: float
+    currency: str
 
 
 class OrderShipped(Event, part_of=Order):
     """Target of one upcast step, from version 1 to version 2."""
 
     __version__ = 2
-    order_id = Identifier(required=True)
-    tracking_number = String(required=True)
-    carrier = String(default="unknown")
+    order_id: str
+    tracking_number: str
+    carrier: str = "unknown"
 
 
 class UpcastOrderPlacedV1ToV2(

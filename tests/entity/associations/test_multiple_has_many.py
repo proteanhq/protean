@@ -1,27 +1,27 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields import Date, HasMany, String
+from protean.fields import field
 from protean.utils.reflection import declared_fields
 
 
 class Customer(Aggregate):
-    name: String(max_length=50)
-    orders = HasMany("Order")
-    addresses = HasMany("Address")
+    name: str | None = field(max_length=50, default=None)
+    orders: list["Order"] = field(default_factory=list)
+    addresses: list["Address"] = field(default_factory=list)
 
 
 class Order(Entity, part_of=Customer):
-    ordered_on: Date()
+    ordered_on: date | None = None
 
 
 class Address(Entity, part_of=Customer):
-    street: String(max_length=50)
-    city: String(max_length=50)
-    state: String(max_length=50)
-    zip_code: String(max_length=10)
+    street: str | None = field(max_length=50, default=None)
+    city: str | None = field(max_length=50, default=None)
+    state: str | None = field(max_length=50, default=None)
+    zip_code: str | None = field(max_length=10, default=None)
 
 
 @pytest.fixture(autouse=True)

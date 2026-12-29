@@ -4,7 +4,7 @@ import pytest
 
 from protean import Aggregate, Entity, Event
 from protean.exceptions import ConfigurationError
-from protean.fields import HasMany, HasOne, Integer, String
+from protean.fields import HasOne, field
 from protean.ir.builder import IRBuilder
 from protean.port.database import element_database
 from protean.utils import fqn
@@ -12,58 +12,58 @@ from protean.utils.class_form import public_options
 
 
 class Department(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     dean = HasOne("Dean")
 
 
 class Dean(Entity, part_of=Department):
-    name: String(max_length=50)
-    age: Integer(min_value=21)
+    name: str | None = field(max_length=50, default=None)
+    age: int | None = field(min_value=21, default=None)
 
 
 class Order(Aggregate, database="other"):
-    items = HasMany("Item")
+    items: list["Item"] = field(default_factory=list)
 
 
 class Item(Entity, part_of=Order):
-    name: String()
+    name: str | None = None
 
 
 class OrderWithNotedItems(Aggregate, database="other"):
-    items = HasMany("NotedItem")
+    items: list["NotedItem"] = field(default_factory=list)
 
 
 class NotedItem(Entity, part_of=OrderWithNotedItems):
-    notes = HasMany("Note")
+    notes: list["Note"] = field(default_factory=list)
 
 
 class Note(Entity, part_of=NotedItem):
-    text: String()
+    text: str | None = None
 
 
 class First(Entity, part_of="Second"):
-    name: String()
+    name: str | None = None
 
 
 class Second(Entity, part_of=First):
-    name: String()
+    name: str | None = None
 
 
 class Orphan(Entity, part_of="Missing"):
-    name: String()
+    name: str | None = None
 
 
 class Placed(Event, part_of=Order):
-    name: String()
+    name: str | None = None
 
 
 class Named(Entity, abstract=True):
-    name: String()
+    name: str | None = None
 
 
 class Shelf(Aggregate):
-    label: String()
-    books = HasMany("Book")
+    label: str | None = None
+    books: list["Book"] = field(default_factory=list)
 
 
 class Book(Named, Entity, part_of=Shelf):
@@ -71,11 +71,11 @@ class Book(Named, Entity, part_of=Shelf):
 
 
 class OrderWithoutItems(Aggregate, database="other"):
-    name: String()
+    name: str | None = None
 
 
 class ItemRegisteredAfterInit(Entity, part_of=OrderWithoutItems):
-    name: String()
+    name: str | None = None
 
 
 class TestEntityUsesTheAggregateDatabase:
@@ -209,7 +209,7 @@ class TestEntityRefusesTheDatabaseOption:
 
             @test_domain.entity(part_of=Department, **{option: "other"})
             class Item:
-                name: String()
+                name: str | None = None
 
         assert exc.value.args[0] == f"Unknown option(s) {{'{option}'}}"
 
@@ -225,7 +225,7 @@ class TestEntityRefusesTheDatabaseOption:
         with pytest.raises(ConfigurationError) as exc:
 
             class Item(Entity, part_of=Department, **{option: "other"}):
-                name: String()
+                name: str | None = None
 
         assert exc.value.args[0].startswith(
             f"Unknown class keyword(s) on `Item`: `{option}`."

@@ -5,7 +5,7 @@ import pytest
 from protean import Aggregate, Entity, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ConfigurationError
-from protean.fields import Auto, HasOne, Identifier, String
+from protean.fields import Identifier, auto, field
 from protean.utils.globals import current_domain
 
 
@@ -15,7 +15,7 @@ class UserStatus(Enum):
 
 
 class Account(Entity, part_of="User"):
-    password_hash: String(max_length=512)
+    password_hash: str | None = field(max_length=512, default=None)
 
     def change_password(self, password):
         self.password_hash = password
@@ -23,16 +23,16 @@ class Account(Entity, part_of="User"):
 
 
 class PasswordChanged(Event, part_of="User"):
-    account_id: Identifier(required=True)
-    user_id: Identifier(required=True)
+    account_id: str
+    user_id: str
 
 
 class User(Aggregate):
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=UserStatus)
+    name: str = field(max_length=50)
+    email: str
+    status: UserStatus | None = None
 
-    account = HasOne(Account)
+    account: Account | None = None
 
     def activate(self):
         self.raise_(UserActivated(user_id=self.id))
@@ -42,34 +42,34 @@ class User(Aggregate):
 
 
 class UserActivated(Event, part_of=User):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class UserRenamed(Event, part_of=User):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 class Order(Aggregate):
-    id = Auto(identifier=True)
-    customer: String(required=True)
+    id: str = auto(identifier=True)
+    customer: str
 
     def place(self):
         self.raise_(OrderPlaced(order_id=self.id, customer=self.customer))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier()
-    customer: String()
+    order_id: str | None = None
+    customer: str | None = None
 
 
 class Coupon(Aggregate):
     code: Identifier(identifier=True, default=None)
-    name: String()
+    name: str | None = None
 
 
 class CouponIssued(Event, part_of=Coupon):
-    name: String()
+    name: str | None = None
 
 
 @pytest.fixture(autouse=True)

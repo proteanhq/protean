@@ -3,7 +3,7 @@ from enum import Enum
 import pytest
 
 from protean import Aggregate, Entity, Event
-from protean.fields import HasOne, Identifier, String
+from protean.fields import field
 
 
 class UserStatus(Enum):
@@ -13,7 +13,7 @@ class UserStatus(Enum):
 
 
 class Account(Entity, part_of="User"):
-    password_hash: String(max_length=512)
+    password_hash: str | None = field(max_length=512, default=None)
 
     def change_password(self, password):
         self.password_hash = password
@@ -21,16 +21,16 @@ class Account(Entity, part_of="User"):
 
 
 class PasswordChanged(Event, part_of="User"):
-    account_id: Identifier(required=True)
-    user_id: Identifier(required=True)
+    account_id: str
+    user_id: str
 
 
 class User(Aggregate):
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=UserStatus, default=UserStatus.INACTIVE.value)
+    name: str = field(max_length=50)
+    email: str
+    status: UserStatus = UserStatus.INACTIVE
 
-    account = HasOne(Account)
+    account: Account | None = None
 
     @classmethod
     def register(cls, name, email):
@@ -53,18 +53,18 @@ class User(Aggregate):
 
 
 class UserRegistered(Event, part_of=User):
-    user_id: Identifier(required=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
+    user_id: str
+    name: str = field(max_length=50)
+    email: str
 
 
 class UserActivated(Event, part_of=User):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class UserRenamed(Event, part_of=User):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 @pytest.fixture(autouse=True)

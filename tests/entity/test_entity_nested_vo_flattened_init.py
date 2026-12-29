@@ -4,8 +4,7 @@ import pytest
 
 from protean import Aggregate, Entity, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Location(ValueObject):
@@ -16,12 +15,12 @@ class Location(ValueObject):
 class Address(ValueObject):
     street: str = field(default="", min_length=0)
     city: str = field(default="", min_length=0)
-    location = ValueObjectField(Location)
+    location: Location | None = None
 
 
 class Shop(Entity, part_of="Mall"):
     name: str = field(default="", min_length=0)
-    address = ValueObjectField(Address)
+    address: Address | None = None
 
 
 class Mall(Aggregate):
@@ -29,16 +28,16 @@ class Mall(Aggregate):
         identifier=True, default_factory=lambda: str(uuid4()), max_length=50
     )
     name: str = field(default="", min_length=0)
-    shops = HasMany(Shop)
+    shops: list[Shop] = field(default_factory=list)
 
 
 class Node(ValueObject):
     name: str = field(default="", min_length=0)
-    child = ValueObjectField("Node")
+    child: "Node | None" = None
 
 
 class Tree(Aggregate):
-    root = ValueObjectField(Node)
+    root: Node | None = None
 
 
 @pytest.fixture(autouse=True)

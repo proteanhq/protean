@@ -10,19 +10,19 @@ import pytest
 from protean import Aggregate, Command
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.fields.validators import MinLengthValidator
 
 HINT = "field constraints and `validators=[...]`"
 
 
 class User(Aggregate):
-    email = String()
+    email: str | None = None
 
 
 class Register(Command, part_of=User):
-    user_id = Identifier(identifier=True)
-    name = String(validators=[MinLengthValidator(3)])
+    user_id: str = field(identifier=True)
+    name: str | None = field(validators=[MinLengthValidator(3)], default=None)
 
 
 class NameMustBeLong:
@@ -38,8 +38,8 @@ def test_a_post_invariant_on_a_command_with_part_of_raises(test_domain):
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`") as exc:
 
         class Register(Command, part_of=User):
-            user_id = Identifier(identifier=True)
-            name = String()
+            user_id: str = field(identifier=True)
+            name: str | None = None
 
             @invariant.post
             def name_is_set(self):
@@ -55,8 +55,8 @@ def test_a_pre_invariant_on_a_command_with_part_of_raises(test_domain):
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`"):
 
         class Register(Command, part_of=User):
-            user_id = Identifier(identifier=True)
-            name = String()
+            user_id: str = field(identifier=True)
+            name: str | None = None
 
             @invariant.pre
             def name_is_set(self):
@@ -68,8 +68,8 @@ def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_must_be_long`"):
 
         class Register(NameMustBeLong, Command):
-            user_id = Identifier(identifier=True)
-            name = String()
+            user_id: str = field(identifier=True)
+            name: str | None = None
 
 
 def test_an_invariant_inherited_from_a_mixin_raises_on_a_command_with_part_of(
@@ -82,8 +82,8 @@ def test_an_invariant_inherited_from_a_mixin_raises_on_a_command_with_part_of(
     ) as exc:
 
         class Register(NameMustBeLong, Command, part_of=User):
-            user_id = Identifier(identifier=True)
-            name = String()
+            user_id: str = field(identifier=True)
+            name: str | None = None
 
     assert HINT in str(exc.value)
     assert test_domain.registry.commands == {}
@@ -93,8 +93,8 @@ def test_a_subclassed_command_raises_at_class_definition():
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`"):
 
         class Register(Command):
-            user_id = Identifier(identifier=True)
-            name = String()
+            user_id: str = field(identifier=True)
+            name: str | None = None
 
             @invariant.post
             def name_is_set(self):
@@ -106,8 +106,8 @@ def test_an_invariant_wrapped_in_classmethod_or_staticmethod_raises(wrapper):
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`"):
 
         class Register(Command):
-            user_id = Identifier(identifier=True)
-            name = String()
+            user_id: str = field(identifier=True)
+            name: str | None = None
 
             name_is_set = wrapper(invariant.post(lambda *args: None))
 
@@ -124,15 +124,15 @@ def test_an_inherited_invariant_wrapped_in_classmethod_or_staticmethod_raises(
     with pytest.raises(IncorrectUsageError, match="`Register`.*`name_is_set`"):
 
         class Register(Mixin, Command, part_of=User):
-            user_id = Identifier(identifier=True)
-            name = String()
+            user_id: str = field(identifier=True)
+            name: str | None = None
 
 
 def test_the_message_points_to_field_constraints_and_validators():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class Register(Command):
-            name = String()
+            name: str | None = None
 
             @invariant.post
             def name_is_set(self):

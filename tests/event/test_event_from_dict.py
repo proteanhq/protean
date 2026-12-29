@@ -2,16 +2,15 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String
 
 
 class User(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class Registered(Event, part_of=User):
-    user_id: Identifier()
-    name: String(required=True)
+    user_id: str | None = None
+    name: str
 
 
 @pytest.fixture(autouse=True)

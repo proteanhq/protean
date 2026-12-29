@@ -13,7 +13,7 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import Auto, HasMany, Identifier, String, field, timestamp
+from protean.fields import Auto, auto, field, timestamp
 from protean.fields.tempdata import HasManyChanges, _merge_has_many
 from protean.utils.globals import current_domain
 
@@ -59,11 +59,11 @@ class Shifting:
 
 
 class Line(Entity, part_of="Cart"):
-    sku: String()
+    sku: str | None = None
 
 
 class Cart(Aggregate):
-    lines = HasMany("Line")
+    lines: list["Line"] = field(default_factory=list)
 
 
 class Ticket(Entity, part_of="Queue"):
@@ -327,7 +327,7 @@ class TestRecordedCalls:
         order = stored_order("a", "b")
 
         for item in list(order.items):
-            order.remove_items(item)
+            order.items.remove(item)
 
         assert store(order).items == []
 
@@ -818,7 +818,6 @@ class TestChecks:
         assert sorted(part.name for part in loaded.items[0].parts) == ["1", "3"]
 
     def test_a_nested_list_call_runs_the_invariants_of_the_root(self, test_domain):
-        @test_domain.aggregate
         class Machine(Aggregate):
             units: list[Unit] = field(default_factory=list)
 
@@ -826,6 +825,8 @@ class TestChecks:
             def holds_one_bolt_at_most(self):
                 if sum(len(unit.bolts) for unit in self.units) > 1:
                     raise ValidationError({"_entity": ["One bolt at most"]})
+
+        test_domain.register(Machine)
 
         test_domain.register(Unit)
         test_domain.register(Bolt)
@@ -964,8 +965,7 @@ class TestInvariantThatChangesAnotherEntity:
 class TestChildClassesWithTheirOwnMethods:
     @pytest.fixture
     def shelf_cls(self, test_domain):
-        @test_domain.entity(part_of="Shelf")
-        class Box(Entity):
+        class Box(Entity, part_of="Shelf"):
             sku: str
 
             def __len__(self):
@@ -978,9 +978,12 @@ class TestChildClassesWithTheirOwnMethods:
 
             __hash__ = Entity.__hash__
 
-        @test_domain.aggregate
+        test_domain.register(Box)
+
         class Shelf(Aggregate):
             boxes: list[Box] = field(default_factory=list)
+
+        test_domain.register(Shelf)
 
         test_domain.init(traverse=False)
         return Shelf
@@ -1032,16 +1035,17 @@ def _filled(shelf, fill):
 class TestTwoFieldsOfOneChildClass:
     @pytest.fixture
     def firm_cls(self, test_domain):
-        @test_domain.entity(part_of="Desk")
-        class Drawer(Entity):
+        class Drawer(Entity, part_of="Desk"):
             name: str
 
-        @test_domain.entity(part_of="Firm")
-        class Desk(Entity):
+        test_domain.register(Drawer)
+
+        class Desk(Entity, part_of="Firm"):
             name: str
             drawers: list[Drawer] = field(default_factory=list)
 
-        @test_domain.aggregate
+        test_domain.register(Desk)
+
         class Firm(Aggregate):
             used: list[Desk] = field(default_factory=list, via="used_by")
             spare: list[Desk] = field(default_factory=list, via="spare_of")
@@ -1062,6 +1066,8 @@ class TestTwoFieldsOfOneChildClass:
             def refuses_a_bad_desk(self):
                 if any(desk.name == "bad" for desk in self.used):
                     raise ValidationError({"_entity": ["Bad desk"]})
+
+        test_domain.register(Firm)
 
         test_domain.init(traverse=False)
         leaving.clear()
@@ -1325,7 +1331,7 @@ class TestAssignment:
 
     @pytest.mark.parametrize("loaded", [False, True], ids=["new", "loaded"])
     def test_a_cart_stores_only_the_assigned_child(self, loaded):
-        """An assignment to a ``HasMany`` field replaces its children (#2379)."""
+        """An assignment to a child list replaces its children (#2379)."""
         cart = Cart(lines=[Line(sku="a")])
         if loaded:
             cart = store(cart)
@@ -1626,22 +1632,22 @@ class TestEventSourced:
 
 
 class EntryAdded(Event, part_of="Ledger"):
-    id: Identifier()
-    entry_id: Identifier()
+    id: str | None = None
+    entry_id: str | None = None
 
 
 class EntryDropped(Event, part_of="Ledger"):
-    id: Identifier()
-    entry_id: Identifier()
+    id: str | None = None
+    entry_id: str | None = None
 
 
 class Entry(Entity, part_of="Ledger"):
-    id: Identifier(identifier=True)
+    id: str = auto(identifier=True)
     added_at: datetime.datetime = timestamp(on="create")
 
 
 class Ledger(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
+    id: str = auto(identifier=True)
     entries: list[Entry] = field(default_factory=list)
 
     @apply
@@ -1655,16 +1661,16 @@ class Ledger(Aggregate, event_sourced=True):
 
 
 class LineAdded(Event, part_of="Receipt"):
-    id: Identifier()
-    sku: String()
+    id: str | None = None
+    sku: str | None = None
 
 
 class ReceiptLine(Entity, part_of="Receipt"):
-    sku: String()
+    sku: str | None = None
 
 
 class Receipt(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
+    id: str = auto(identifier=True)
     lines: list[ReceiptLine] = field(default_factory=list, frozen=True)
 
     @apply

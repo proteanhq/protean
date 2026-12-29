@@ -1,31 +1,30 @@
 import pytest
 
 from protean import Aggregate
-from protean.fields import Integer, String
 
 
 class User(Aggregate, event_sourced=True):
-    name: String()
-    age: Integer()
+    name: str | None = None
+    age: int | None = None
 
 
 class AdminUser(Aggregate, event_sourced=True):
-    name: String()
+    name: str | None = None
 
 
 class Person(Aggregate, event_sourced=True, stream_category="people"):
-    name: String()
-    age: Integer()
+    name: str | None = None
+    age: int | None = None
 
 
 class Adult(Aggregate, event_sourced=True):
-    name: String()
-    age: Integer()
+    name: str | None = None
+    age: int | None = None
 
 
 class Child(Aggregate, event_sourced=True, stream_category="children"):
-    name: String()
-    age: Integer()
+    name: str | None = None
+    age: int | None = None
 
 
 @pytest.fixture(autouse=True)

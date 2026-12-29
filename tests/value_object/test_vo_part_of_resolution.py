@@ -2,37 +2,37 @@ import pytest
 
 from protean import Aggregate, Entity, ValueObject
 from protean.exceptions import ConfigurationError
-from protean.fields import Float, HasMany, String
+from protean.fields import field
 
 from .vo_tier_price_of_line import TierPrice as TierPriceOfLine
 
 
 class Product(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class Order(Aggregate):
-    lines = HasMany("Line")
+    lines: list["Line"] = field(default_factory=list)
 
 
 class Line(Entity, part_of=Order):
-    sku: String()
+    sku: str | None = None
 
 
 class TierPriceOfProductByName(ValueObject, part_of="Product"):
-    amount: Float(required=True)
+    amount: float
 
 
 class TierPriceOfProduct(ValueObject, part_of=Product):
-    amount: Float(required=True)
+    amount: float
 
 
 class TierPriceWithoutPartOf(ValueObject):
-    amount: Float(required=True)
+    amount: float
 
 
 class TierPrice(ValueObject, part_of="Prodct"):
-    amount: Float(required=True)
+    amount: float
 
 
 def test_string_part_of_resolves_to_aggregate_class(test_domain):

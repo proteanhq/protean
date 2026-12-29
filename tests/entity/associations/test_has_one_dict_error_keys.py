@@ -4,16 +4,15 @@ from protean import Aggregate, Entity, ValueObject
 from protean.core.entity import invariant
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import HasOne, String
 from protean.fields import ValueObject as ValueObjectField
 
 
 class Email(ValueObject):
-    address: String(required=True)
+    address: str
 
 
 class Badge(Entity, part_of="User"):
-    code: String(required=True)
+    code: str
 
     @invariant.post(code="BADGE_LOWERCASE")
     def code_is_uppercase(self):
@@ -22,7 +21,7 @@ class Badge(Entity, part_of="User"):
 
 
 class Medal(Entity, part_of="Profile"):
-    code: String(required=True)
+    code: str
 
     @invariant.post(code="BADGE_LOWERCASE")
     def code_is_uppercase(self):
@@ -31,16 +30,16 @@ class Medal(Entity, part_of="Profile"):
 
 
 class Profile(Entity, part_of="User"):
-    code: String()
+    code: str | None = None
     email = ValueObjectField(Email)
-    badge = HasOne(Medal)
+    badge: Medal | None = None
 
 
 class User(Aggregate, fact_events=True):
-    code: String()
+    code: str | None = None
     email = ValueObjectField(Email)
-    badge = HasOne(Badge)
-    profile = HasOne(Profile)
+    badge: Badge | None = None
+    profile: Profile | None = None
 
 
 @pytest.fixture(autouse=True)

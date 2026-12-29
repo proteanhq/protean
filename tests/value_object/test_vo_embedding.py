@@ -36,7 +36,7 @@ class Location(ValueObject):
 class ShippingAddress(ValueObject):
     street: str = field(default="", min_length=0)
     city: str = field(default="", min_length=0)
-    location = ValueObjectField(Location)
+    location: Location | None = None
 
 
 class Store(Aggregate):
@@ -44,7 +44,7 @@ class Store(Aggregate):
         identifier=True, default_factory=lambda: str(uuid4()), max_length=50
     )
     name: str = field(default="", min_length=0)
-    shipping_address = ValueObjectField(ShippingAddress)
+    shipping_address: ShippingAddress | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -64,7 +64,7 @@ class Inner(ValueObject):
 
 class Outer(ValueObject):
     label: str = field(default="", min_length=0)
-    point = ValueObjectField(Inner)
+    point: Inner | None = None
 
 
 class Venue(ValueObject):
@@ -73,7 +73,7 @@ class Venue(ValueObject):
 
 
 class Event(Aggregate):
-    venue = ValueObjectField(Venue)
+    venue: Venue | None = None
 
 
 class TestVOFieldsBridge:

@@ -26,7 +26,7 @@ from protean.exceptions import (
     ExpectedVersionError,
     TransactionError,
 )
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 from protean.server import Engine
 from protean.server.engine import CommandDispatcher
 from protean.server.subscription.event_store_subscription import (
@@ -58,8 +58,8 @@ def _close_built_domains():
 
 
 class Notification(Aggregate):
-    status = String(max_length=20, default="PENDING")
-    touched = Integer(default=0)
+    status: str = field(max_length=20, default="PENDING")
+    touched: int = 0
 
     @classmethod
     def start(cls) -> "Notification":
@@ -73,23 +73,23 @@ class Notification(Aggregate):
 
 
 class DispatchStarted(Event, part_of=Notification):
-    notification_id = Identifier(required=True)
+    notification_id: str
 
 
 class ResultRecorded(Event, part_of=Notification):
-    notification_id = Identifier(required=True)
-    status = String(required=True)
+    notification_id: str
+    status: str
 
 
 class RecordResult(Command, part_of=Notification):
-    notification_id = Identifier(identifier=True)
-    status = String(required=True)
+    notification_id: str = field(identifier=True)
+    status: str
 
 
 class ArchiveNotification(Command, part_of=Notification):
     """A command this domain registers no handler for."""
 
-    notification_id = Identifier(identifier=True)
+    notification_id: str = field(identifier=True)
 
 
 class Probe:

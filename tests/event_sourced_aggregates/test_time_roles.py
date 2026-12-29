@@ -10,16 +10,8 @@ import pytest
 
 from protean import Aggregate, Entity, Event, ValueObject, apply, atomic_change
 from protean.core.entity import invariant
-from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import (
-    DateTime,
-    HasMany,
-    HasOne,
-    Identifier,
-    String,
-    timestamp,
-)
-from protean.fields import ValueObject as ValueObjectField
+from protean.exceptions import IncorrectUsageError, ObjectNotFoundError, ValidationError
+from protean.fields import field, timestamp
 from tests.shared import FrozenClock
 
 T1 = datetime.datetime(2026, 3, 1, 9, 30, tzinfo=UTC)
@@ -28,120 +20,120 @@ CHOSEN = datetime.datetime(2025, 6, 1, 12, 0, tzinfo=UTC)
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    name: String(required=True)
-    placed_at: DateTime()
+    order_id: str
+    name: str
+    placed_at: datetime.datetime | None = None
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    carrier: String(required=True)
+    order_id: str
+    carrier: str
 
 
 class ItemAdded(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    item_id: Identifier(required=True)
-    name: String(required=True)
-    added_at: DateTime()
+    order_id: str
+    item_id: str
+    name: str
+    added_at: datetime.datetime | None = None
 
 
 class ItemRenamed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    item_id: Identifier(required=True)
-    name: String(required=True)
-    renamed_at: DateTime()
+    order_id: str
+    item_id: str
+    name: str
+    renamed_at: datetime.datetime | None = None
 
 
 class ItemRelabelled(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    item_id: Identifier(required=True)
-    name: String(required=True)
-    renamed_at: DateTime(required=True)
+    order_id: str
+    item_id: str
+    name: str
+    renamed_at: datetime.datetime
 
 
 class PartAttached(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    item_id: Identifier(required=True)
-    label: String(required=True)
+    order_id: str
+    item_id: str
+    label: str
 
 
 class NoteWritten(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    text: String(required=True)
+    order_id: str
+    text: str
 
 
 class ItemPriced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    added_at: DateTime(required=True)
+    order_id: str
+    added_at: datetime.datetime
 
 
 class OrderRevised(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    revised_at: DateTime(required=True)
+    order_id: str
+    revised_at: datetime.datetime
 
 
 class ItemBackdated(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    item_id: Identifier(required=True)
-    added_at: DateTime(required=True)
+    order_id: str
+    item_id: str
+    added_at: datetime.datetime
 
 
 class PartRelabelled(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    item_id: Identifier(required=True)
-    label: String(required=True)
+    order_id: str
+    item_id: str
+    label: str
 
 
 class PartDetached(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    item_id: Identifier(required=True)
+    order_id: str
+    item_id: str
 
 
 class NoteTagged(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    tag: String(required=True)
+    order_id: str
+    tag: str
 
 
 class ItemImported(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    name: String(required=True)
+    order_id: str
+    name: str
 
 
 class Tag(ValueObject):
-    name: String(max_length=20)
+    name: str | None = field(max_length=20, default=None)
 
 
 class ItemDraft(ValueObject):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     added_at: datetime.datetime = timestamp(on="create")
 
 
-class Part(Entity):
-    label: String(max_length=50)
+class Part(Entity, part_of="OrderItem"):
+    label: str | None = field(max_length=50, default=None)
     attached_at: datetime.datetime = timestamp(on="create")
 
 
-class OrderItem(Entity):
-    name: String(max_length=50)
+class OrderItem(Entity, part_of="Order"):
+    name: str | None = field(max_length=50, default=None)
     added_at: datetime.datetime = timestamp(on="create")
     updated_at: datetime.datetime = timestamp(on="save")
-    parts = HasMany(Part)
+    parts: list[Part] = field(default_factory=list)
 
 
-class Note(Entity):
-    text: String(max_length=100)
-    tag = ValueObjectField(Tag)
+class Note(Entity, part_of="Order"):
+    text: str | None = field(max_length=100, default=None)
+    tag: Tag | None = None
     written_at: datetime.datetime = timestamp(on="create")
     revised_at: datetime.datetime = timestamp(on="save")
 
 
 class Order(Aggregate, event_sourced=True):
-    name: String(max_length=50)
-    carrier: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
+    carrier: str | None = field(max_length=50, default=None)
     placed_at: datetime.datetime = timestamp(on="create")
     updated_at: datetime.datetime = timestamp(on="save")
-    items = HasMany(OrderItem)
-    note = HasOne(Note)
+    items: list[OrderItem] = field(default_factory=list)
+    note: Note | None = None
 
     @invariant.post
     def carrier_is_known(self):
@@ -170,25 +162,31 @@ class Order(Aggregate, event_sourced=True):
         item = OrderItem(id=event.item_id, name=event.name)
         if event.added_at is not None:
             item.added_at = event.added_at
-        self.add_items(item)
+        self.items.append(item)
 
     @apply
     def item_renamed(self, event: ItemRenamed):
-        item = self.get_one_from_items(id=event.item_id)
+        item = next((c for c in self.items if c.id == event.item_id), None)
+        if item is None:
+            raise ObjectNotFoundError("No linked entities matching criteria found")
         item.name = event.name
         if event.renamed_at is not None:
             item.updated_at = event.renamed_at
 
     @apply
     def item_relabelled(self, event: ItemRelabelled):
-        item = self.get_one_from_items(id=event.item_id)
+        item = next((c for c in self.items if c.id == event.item_id), None)
+        if item is None:
+            raise ObjectNotFoundError("No linked entities matching criteria found")
         item.updated_at = event.renamed_at
         item.name = event.name
 
     @apply
     def part_attached(self, event: PartAttached):
-        item = self.get_one_from_items(id=event.item_id)
-        item.add_parts(Part(label=event.label))
+        item = next((c for c in self.items if c.id == event.item_id), None)
+        if item is None:
+            raise ObjectNotFoundError("No linked entities matching criteria found")
+        item.parts.append(Part(label=event.label))
 
     @apply
     def note_written(self, event: NoteWritten):
@@ -196,7 +194,7 @@ class Order(Aggregate, event_sourced=True):
 
     @apply
     def item_priced(self, event: ItemPriced):
-        self.add_items(OrderItem(name="priced", added_at=event.added_at))
+        self.items.append(OrderItem(name="priced", added_at=event.added_at))
 
     @apply
     def revised(self, event: OrderRevised):
@@ -204,16 +202,22 @@ class Order(Aggregate, event_sourced=True):
 
     @apply
     def item_backdated(self, event: ItemBackdated):
-        self.get_one_from_items(id=event.item_id).added_at = event.added_at
+        next(
+            item for item in self.items if item.id == event.item_id
+        ).added_at = event.added_at
 
     @apply
     def part_relabelled(self, event: PartRelabelled):
-        self.get_one_from_items(id=event.item_id).parts[0].label = event.label
+        next(item for item in self.items if item.id == event.item_id).parts[
+            0
+        ].label = event.label
 
     @apply
     def part_detached(self, event: PartDetached):
-        item = self.get_one_from_items(id=event.item_id)
-        item.remove_parts(item.parts[0])
+        item = next((c for c in self.items if c.id == event.item_id), None)
+        if item is None:
+            raise ObjectNotFoundError("No linked entities matching criteria found")
+        item.parts.remove(item.parts[0])
 
     @apply
     def note_tagged(self, event: NoteTagged):
@@ -221,11 +225,11 @@ class Order(Aggregate, event_sourced=True):
 
     @apply
     def item_imported(self, event: ItemImported):
-        self.add_items(OrderItem.from_value_object(ItemDraft(name=event.name)))
+        self.items.append(OrderItem.from_value_object(ItemDraft(name=event.name)))
 
 
 class ReceiptIssued(Event, part_of="Receipt"):
-    receipt_id: Identifier(required=True)
+    receipt_id: str
 
 
 class Receipt(Aggregate, event_sourced=True):
@@ -238,7 +242,7 @@ class Receipt(Aggregate, event_sourced=True):
 
 
 class ParcelSent(Event, part_of="Parcel"):
-    parcel_id: Identifier(required=True)
+    parcel_id: str
 
 
 class Parcel(Aggregate, event_sourced=True):
@@ -259,11 +263,11 @@ class Stamped(Aggregate, abstract=True):
 
 
 class TaskOpened(Event, part_of="Task"):
-    task_id: Identifier(required=True)
+    task_id: str
 
 
 class Task(Stamped, event_sourced=True):
-    changed: DateTime()
+    changed: datetime.datetime | None = None
 
     @apply
     def opened(self, event: TaskOpened):
@@ -275,12 +279,12 @@ class Ledger(Aggregate):
 
 
 class TabOpened(Event, part_of="Tab"):
-    tab_id: Identifier(required=True)
-    name: String(required=True)
+    tab_id: str
+    name: str
 
 
 class Tab(Aggregate, event_sourced=True, fact_events=True):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     opened_at: datetime.datetime = timestamp(on="create")
     updated_at: datetime.datetime = timestamp(on="save")
 
@@ -291,35 +295,35 @@ class Tab(Aggregate, event_sourced=True, fact_events=True):
 
 
 class ShelfBuilt(Event, part_of="Shelf"):
-    shelf_id: Identifier(required=True)
+    shelf_id: str
 
 
 class BookShelved(Event, part_of="Shelf"):
-    shelf_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    name: String(required=True)
+    shelf_id: str
+    book_id: str
+    name: str
 
 
 class BookRenamed(Event, part_of="Shelf"):
-    shelf_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    name: String(required=True)
+    shelf_id: str
+    book_id: str
+    name: str
 
 
 class BookRetitled(Event, part_of="Shelf"):
-    shelf_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    name: String(required=True)
+    shelf_id: str
+    book_id: str
+    name: str
 
 
-class Book(Entity):
-    name: String(max_length=50)
+class Book(Entity, part_of="Shelf"):
+    name: str | None = field(max_length=50, default=None)
     updated_at: datetime.datetime = timestamp(on="save")
 
 
 class Shelf(Aggregate, event_sourced=True):
     updated_at: datetime.datetime = timestamp(on="save")
-    books = HasMany(Book)
+    books: list[Book] = field(default_factory=list)
 
     @invariant.post
     def flagged_books_match_the_shelf(self):
@@ -338,15 +342,17 @@ class Shelf(Aggregate, event_sourced=True):
 
     @apply
     def shelved(self, event: BookShelved):
-        self.add_books(Book(id=event.book_id, name=event.name))
+        self.books.append(Book(id=event.book_id, name=event.name))
 
     @apply
     def renamed(self, event: BookRenamed):
-        self.get_one_from_books(id=event.book_id).name = event.name
+        next(b for b in self.books if b.id == event.book_id).name = event.name
 
     @apply
     def retitled(self, event: BookRetitled):
-        book = self.get_one_from_books(id=event.book_id)
+        book = next((c for c in self.books if c.id == event.book_id), None)
+        if book is None:
+            raise ObjectNotFoundError("No linked entities matching criteria found")
         try:
             with atomic_change(self):
                 book.name = "banned"
@@ -361,10 +367,10 @@ def register_elements(test_domain):
         test_domain.register(element)
     test_domain.register(Tag)
     test_domain.register(ItemDraft)
-    test_domain.register(OrderItem, part_of=Order)
-    test_domain.register(Part, part_of=OrderItem)
-    test_domain.register(Note, part_of=Order)
-    test_domain.register(Book, part_of=Shelf)
+    test_domain.register(OrderItem)
+    test_domain.register(Part)
+    test_domain.register(Note)
+    test_domain.register(Book)
     test_domain.register(OrderPlaced)
     test_domain.register(OrderShipped)
     test_domain.register(ItemAdded)
@@ -436,7 +442,7 @@ def _add_item(order, name="pen", added_at=None):
 
 
 def _item(order, item_id):
-    return order.get_one_from_items(id=item_id)
+    return next(item for item in order.items if item.id == item_id)
 
 
 class TestAggregateTimes:
@@ -1017,11 +1023,11 @@ class TestShelfTimes:
         shelf.raise_(BookRetitled(shelf_id=shelf.id, book_id=book_id, name="globe"))
         retitled = _time(shelf._events[-1])
 
-        book = shelf.get_one_from_books(id=book_id)
+        book = next(b for b in shelf.books if b.id == book_id)
         assert book.name == "globe"
         assert book.updated_at == retitled
         rebuilt = Shelf.from_events(list(shelf._events))
-        assert rebuilt.get_one_from_books(id=book_id).updated_at == retitled
+        assert next(b for b in rebuilt.books if b.id == book_id).updated_at == retitled
 
     @pytest.fixture
     def snapshotted(self, test_domain, clock):
@@ -1062,7 +1068,9 @@ class TestShelfTimes:
             store.load_aggregate(Shelf, identifier, at_version=latest),
         ):
             assert loaded.updated_at == renamed
-            assert loaded.get_one_from_books(id=book_id).updated_at == renamed
+            assert (
+                next(b for b in loaded.books if b.id == book_id).updated_at == renamed
+            )
             assert loaded._disable_invariant_checks is False
 
     def test_a_snapshot_without_a_time_an_invariant_reads_is_discarded(
@@ -1080,4 +1088,4 @@ class TestShelfTimes:
 
         assert any(r.getMessage() == "snapshot_discarded" for r in caplog.records)
         assert loaded.updated_at == renamed
-        assert loaded.get_one_from_books(id=book_id).updated_at == renamed
+        assert next(b for b in loaded.books if b.id == book_id).updated_at == renamed
