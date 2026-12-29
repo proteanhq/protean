@@ -161,7 +161,7 @@ class ProductLineItem(BaseLineItem, part_of="Order"):
     # Inherits quantity from BaseLineItem
 ```
 
-The abstract base is not registered with the domain, so it gets no table, no link to a parent and no `id` field. A base without `abstract=True` becomes a real entity of its own.
+The abstract base is not registered with the domain, so it gets no table, no link to a parent and no `id` field. A base without `abstract=True` is a concrete entity, so it needs its own `part_of`.
 
 ### `auto_add_id_field`
 

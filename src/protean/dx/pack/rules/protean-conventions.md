@@ -39,7 +39,7 @@ globs: "**/*.py"
   ```
 - A field with no default is required. `| None = None` makes it optional
 - Give a list or a dict its default with `field(default_factory=list)` or `field(default_factory=dict)`
-- Use `auto(identifier=True)` for an id that Protean generates, and `field(identifier=True)` for an id that the caller passes
+- Use `auto(identifier=True)` for an id that Protean generates, and `field(identifier=True, max_length=36)` for a `str` id that the caller passes
 - Annotate with the value object or entity class to hold one. Hold another aggregate by its id: `customer_id: str`
 - Change a child list with the list's own operations: `self.items.append(item)`, `self.items.remove(item)`
 

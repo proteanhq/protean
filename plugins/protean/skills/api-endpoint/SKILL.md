@@ -196,7 +196,7 @@ Two different things can return 422:
   Use `Field(strict=True)` on a field that must reject them.
 
 A value that passes the Pydantic model but breaks a command field rule, such
-as a `customer_id` longer than `max_length=50`, gives Protean's 400.
+as a `customer_id` longer than `max_length=36`, gives Protean's 400.
 
 ## Endpoint patterns
 

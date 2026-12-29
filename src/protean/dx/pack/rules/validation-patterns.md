@@ -51,7 +51,7 @@ from decimal import Decimal
 
 
 class Order(Aggregate):
-    subtotal: Decimal | None = field(precision=19, scale=4, default=None)
+    subtotal: Decimal = field(precision=19, scale=4)
     discount: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
     @invariant.post

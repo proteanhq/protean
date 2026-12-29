@@ -174,4 +174,4 @@ class ShipmentCommandHandler(CommandHandler, part_of=Shipment):
 `order_id` records which order this shipment is for. Any other sales data
 fulfilment needs has to arrive as a field on the event, the way `address` does
 here. Fulfilment never loads the sales order. An
-annotation that names the sales aggregate would pull it back across the seam.
+annotation that names the sales aggregate raises `IncorrectUsageError`.

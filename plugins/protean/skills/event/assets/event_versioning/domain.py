@@ -137,7 +137,7 @@ class AccountCreated(Event, part_of="Account"):
     __version__ = 2
 
     account_id: str = field(identifier=True, max_length=36)
-    email: str = field(max_length=254)  # Now the primary identifier
+    email: str = field(max_length=254)
     created_at: datetime
 
 

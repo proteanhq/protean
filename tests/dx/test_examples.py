@@ -186,7 +186,8 @@ def test_only_the_projection_error_cases_may_register_no_element(tmp_path):
 def _declared_defaults(class_node: ast.ClassDef) -> set[str]:
     """Return the fields the class body gives a default other than `None`.
 
-    The default is the `default=` option of `field()` or the assigned value.
+    The default is the `default=` option of a call, or an assigned value that is
+    not a call. A `default_factory` does not count.
     """
     defaults = set()
     for stmt in class_node.body:

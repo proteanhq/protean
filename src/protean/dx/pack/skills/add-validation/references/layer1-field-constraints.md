@@ -13,7 +13,7 @@ with or without a default.
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `default` | any | Value the field takes when none is passed |
-| `default_factory` | callable | Called to make the value when none is passed. A list or a dict needs it |
+| `default_factory` | callable | Called to make the value when none is passed. A list, a set or a dict needs it |
 | `choices` | list | Value must be one of the listed values. A `list`, `set` or `dict` field does not take it. To allow the members of an Enum class only, annotate the field with the class |
 | `validators` | list | Custom validator callables (see [custom-validator](../../custom-validator/SKILL.md)) |
 
