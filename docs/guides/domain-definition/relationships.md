@@ -381,11 +381,12 @@ parent then stores it again.
 The save of the old parent also deletes an entity that still holds its link to the old
 parent. The assignment leaves that link in place in two cases:
 
-- The new parent uses another link field, and the entity declares the old link field as
-  required or frozen. You cannot set such a field to `None`.
+- The new parent uses another link field, and the entity declares the old link as a field
+  that is frozen or takes no `None`. You cannot clear such a link. A field with
+  `required=True` or with a default such as `Identifier(default="none")` takes no `None`.
 - The new parent is of a different class and uses another link field, and the old link
-  field is neither required nor frozen. Set the old link field to `None` before you save
-  the new parent, and the entity keeps its row.
+  accepts `None` and is not frozen. Set the old link to `None` before you save the new
+  parent, and the entity keeps its row.
 
 ## Loading Behavior
 
