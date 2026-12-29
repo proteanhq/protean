@@ -11,7 +11,6 @@ from protean.upgrade_rewrite.field_names import resolve_from
 from protean.upgrade_rewrite.field_types import (
     EnumInfo,
     class_binds,
-    enum_members,
     is_enum,
     mixes_values,
 )
@@ -267,7 +266,7 @@ def _project_type(
     if any(is_enum(each.module.scope, each.cls) for each in family):
         if mixes_values(found.module.scope, found.cls):
             return f"Left unchanged: a field takes an Enum whose values are all `str` or all `int`, and `{text}` has other values. Change the values, then run the command again."
-        return CustomType(enum=EnumInfo(text, enum_members(found.cls)))
+        return CustomType(enum=EnumInfo(text, found.cls))
     if any(_has_typing_base(each, "TypedDict") for each in family):
         return _no_custom_class_reason(text, "a `TypedDict`")
     if _has_typing_base(found, "Protocol") and not _runtime_checkable(found.cls):

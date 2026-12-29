@@ -11,6 +11,8 @@ class OrderStatus(Enum):
 
 MOVES = {OrderStatus.DRAFT: [OrderStatus.PLACED]}
 DONE = [OrderStatus.DRAFT]
+FIRST = OrderStatus.DRAFT
+SECOND = OrderStatus.PLACED.value
 
 
 class Order(BaseAggregate):

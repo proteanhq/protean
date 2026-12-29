@@ -1,4 +1,4 @@
-"""A stored child moved to an occupied ``HasOne`` field replaces the child stored there (#3069)."""
+"""A stored child moved to an occupied single child field replaces the child stored there (#3069)."""
 
 from types import SimpleNamespace
 

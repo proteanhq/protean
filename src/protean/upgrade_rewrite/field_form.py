@@ -7,11 +7,10 @@ from __future__ import annotations
 
 import ast
 import builtins
-import tokenize
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import override
+from typing import Any, override
 
 from protean.upgrade_rewrite import findings as codes
 from protean.upgrade_rewrite.associations import Declaration, Links, read_of
@@ -76,7 +75,6 @@ from protean.upgrade_rewrite.field_types import (
     EnumInfo,
     EnumResolver,
     TypeNames,
-    class_binds,
     shadows,
 )
 from protean.upgrade_rewrite.findings import OldForm, guide, old_form
@@ -155,6 +153,38 @@ CHECK_OPTIONS = {
 _VALUE_OBJECTS = {"ValueObject", "ValueObjectFromEntity"}
 STRUCTURAL_OPTIONS = {"enum_cls", "content_type", "value_type"}
 IDENTITY_OPTIONS = {"identity_function", "identity_strategy", "identity_type"}
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, (int, float))
+
+
+# Whether each option, given its literal value, refuses the literal default before it.
+_REFUSES_DEFAULT: dict[str, Callable[[Any, Any], bool]] = {
+    "choices": lambda value, allowed: (
+        isinstance(value, (str, int, float))
+        and isinstance(allowed, (list, tuple))
+        and value not in allowed
+    ),
+    "greater_than": lambda value, limit: (
+        _is_number(value) and _is_number(limit) and value <= limit
+    ),
+    "less_than": lambda value, limit: (
+        _is_number(value) and _is_number(limit) and value >= limit
+    ),
+    "max_length": lambda value, limit: (
+        isinstance(value, str) and isinstance(limit, int) and len(value) > limit
+    ),
+    "max_value": lambda value, limit: (
+        _is_number(value) and _is_number(limit) and value > limit
+    ),
+    "min_length": lambda value, limit: (
+        isinstance(value, str) and isinstance(limit, int) and len(value) < limit
+    ),
+    "min_value": lambda value, limit: (
+        _is_number(value) and _is_number(limit) and value < limit
+    ),
+}
 # Options that choose a role when true and have no effect when false.
 ROLE_FLAGS = {"auto_now", "auto_now_add", "identifier", "increment"}
 
@@ -672,7 +702,7 @@ class _Statement:
         assert site.cls is not None
         self.types = TypeNames(module, site.cls, self.result.changes)
         self.enums = EnumResolver(module)
-        self.defaults = DefaultSorter(module)
+        self.defaults = DefaultSorter(module, site.statement)
         self.options: list[_Option] = []
         self.by_name: dict[str, ast.expr] = {}
         self.enum: EnumInfo | None = None
@@ -922,7 +952,7 @@ class _Statement:
             return None
         assert self.site.cls is not None
         root = dotted(expression)
-        if not (root and class_binds(self.site.cls, root[0])):
+        if root and not shadows(self.module, self.site.cls, root[0]):
             self.enum = self.enums.resolve(expression)
         if self.enum is None:
             return "Left unchanged: the pass cannot resolve this Enum and its members. Import it from a readable project module, then write the Enum annotation and default by hand."
@@ -1123,11 +1153,25 @@ class _Statement:
                     return unsorted_identifier_default_reason()
                 return "Left unchanged: the pass cannot sort this default. Choose `default=` for a value or `default_factory=` for a function."
             self.default_text, self.default_factory = sorted_default
+            broken = self._broken_check(default)
+            if broken is not None:
+                return f"Left unchanged: `field()` refuses the default `{self.default_text}`, because it breaks `{broken}`. Change one of the two, then run the command again."
         elif factory is not None:
             self.default_text = self.source.segment(factory)
             self.default_factory = True
         elif not self.identifier:
             self._implicit_default()
+        return None
+
+    def _broken_check(self, default: ast.expr) -> str | None:
+        """Return the option whose literal value refuses the literal value of ``default``."""
+        if self.enum is not None:
+            return None
+        value = self.defaults.literal(default)
+        for name, refuses in _REFUSES_DEFAULT.items():
+            option = self.by_name.get(name)
+            if option is not None and refuses(value, self.defaults.literal(option)):
+                return f"{name}={self.source.segment(option)}"
         return None
 
     def _implicit_default(self) -> None:
@@ -1265,13 +1309,12 @@ class _Statement:
                 + "]"
             )
             return _Option(name, rendered=rendered), [], None
-        if (
-            name == "transitions"
-            and self.enum is not None
-            and isinstance(value, ast.Dict)
-        ):
-            rendered = self.defaults.transition_map(value, self.enum)
-            return _Option(name, rendered=rendered), [], None
+        if name == "transitions" and self.enum is not None:
+            assert value is not None
+            states = self.defaults.transition_map(value, self.enum)
+            if states is None:
+                return None, [], _unsettled_transitions_reason(self.enum)
+            return _Option(name, rendered=states), [], None
         if name == "error_messages":
             assert value is not None
             messages, keys, reason = error_messages_text(self.module, value)
@@ -1792,11 +1835,7 @@ class _CustomStatement(_Statement):
     def _holds_comment(self) -> bool:
         start = self.source.start(self.site.statement)
         end = self.source.end(self.site.statement)
-        return any(
-            token.type == tokenize.COMMENT
-            and start <= self.source.token_offset(token.start) < end
-            for token in self.source.tokens()
-        )
+        return self.source.holds_comment(start, end)
 
     @override
     def _behaviours(self) -> list[tuple[str, str]]:
@@ -1989,6 +2028,10 @@ def _shared_type_reason(kind: str) -> str:
     if kind in ELEMENT_FIELDS:
         return f"Left unchanged: this `{kind}` call is outside a class field statement. Write the annotation on each class that declares the field."
     return "Left unchanged: a field call outside a class field statement becomes a shared field type. Declare that type, then reference it here."
+
+
+def _unsettled_transitions_reason(enum: EnumInfo) -> str:
+    return f"Left unchanged: the source does not show that each state in `transitions` is a member of `{enum.annotation}`. Write the map in the call, with each state as a member such as `{enum.annotation}.{next(iter(enum.members), '...')}`, then run the command again."
 
 
 def _unmapped_item_reason() -> str:

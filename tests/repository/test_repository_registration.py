@@ -67,7 +67,11 @@ class UserElasticRepository(Repository, part_of=User, database_type="elasticsear
 UserOnSecondaryDatabase = type(
     "User",
     (Aggregate,),
-    {"__module__": __name__, "__annotations__": {"name": str}},
+    {
+        "__module__": __name__,
+        "__annotations__": {"name": str | None},
+        "name": None,
+    },
     database="secondary",
 )
 

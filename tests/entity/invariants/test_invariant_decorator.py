@@ -22,7 +22,7 @@ class Order(Aggregate):
     @invariant.pre
     def order_date_must_be_in_the_past_and_status_pending_to_update_order(self):
         if (
-            self.status != OrderStatus.PENDING.value
+            self.status != OrderStatus.PENDING
             or self.order_date >= datetime.today().date()
         ):
             raise ValidationError(

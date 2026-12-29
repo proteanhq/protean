@@ -163,7 +163,7 @@ class TestFlatPersistenceOrder:
         recorder = DAOCallRecorder().install(repo)
         repo.add(order)
 
-        # The root, two HasMany children and one HasOne child make four saves.
+        # The root, two list children and one single child make four saves.
         assert len(recorder.calls) == 4
         assert recorder.calls[0] == ("save", "Order", str(order.id))
         child_names = {name for _, name, _ in recorder.calls[1:]}

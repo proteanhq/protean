@@ -137,7 +137,7 @@ class TestHasOneUpdateStateTracking:
     ):
         post_repo = current_domain.repository_for(Post)
 
-        # The HasOne field records an "UPDATED" change when the test assigns the
+        # The child field records an "UPDATED" change when the test assigns the
         # changed child again.
         post = post_repo.get(post_with_meta.id)
         meta = post.post_meta

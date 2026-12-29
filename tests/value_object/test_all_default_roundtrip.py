@@ -1,5 +1,5 @@
 # ``BaseValueObject.__bool__`` reports a value object whose fields all hold
-# default or falsy values as falsy. The ``ValueObject`` field still treats it as
+# default or falsy values as falsy. An aggregate still treats it as
 # present: assignment keeps it, and ``to_dict()`` and ``as_dict()`` include it.
 
 import pytest

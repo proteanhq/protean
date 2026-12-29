@@ -8,7 +8,6 @@ stay, so a comment or another rewrite inside an argument survives.
 from __future__ import annotations
 
 import ast
-import tokenize
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from itertools import count, pairwise
@@ -234,11 +233,7 @@ class _ChildCalls:
 
     def _holds_comment(self, site: _Site) -> bool:
         start, end = self._method_start(site), self.source.end(site.call)
-        return any(
-            token.type == tokenize.COMMENT
-            and start <= self.source.token_offset(token.start) < end
-            for token in self.source.tokens()
-        )
+        return self.source.holds_comment(start, end)
 
     def _untraced(self, site: _Site) -> str:
         children = self._list(site)

@@ -90,7 +90,7 @@ class TestHasMany:
     def test_add_pseudo_method(self):
         order = Order(order_number="ORD-003")
         item = OrderItem(product_name="Widget", quantity=3)
-        order.items.append(item)
+        order.add_items(item)
 
         assert len(order.items) == 1
         assert order.items[0].product_name == "Widget"
@@ -99,7 +99,7 @@ class TestHasMany:
         order = Order(order_number="ORD-004")
         item1 = OrderItem(product_name="Widget")
         item2 = OrderItem(product_name="Gadget")
-        order.items.extend([item1, item2])
+        order.add_items([item1, item2])
 
         assert len(order.items) == 2
 
@@ -108,7 +108,7 @@ class TestHasMany:
         item2 = OrderItem(product_name="Gadget")
         order = Order(order_number="ORD-005", items=[item1, item2])
 
-        order.items.remove(item1)
+        order.remove_items(item1)
         assert len(order.items) == 1
         assert order.items[0].product_name == "Gadget"
 

@@ -286,9 +286,9 @@ class TestReading:
         assert a in items
         assert order.items is items
 
-        order.items.append(b)
+        order.add_items(b)
         assert items == [a, b]
-        order.items.remove(a)
+        order.remove_items(a)
         assert items == [b]
         order.items = [c]
         assert items == [c]
@@ -316,8 +316,8 @@ class TestRecordedCalls:
         items = order.items
         c = OrderItem(sku="c")
 
-        order.items.remove(items[0])
-        order.items.append(c)
+        order.remove_items(items[0])
+        order.add_items(c)
 
         assert order.items is items
         assert items[-1] is c
@@ -522,7 +522,7 @@ class TestRecordedCalls:
         order = Order()
         a, b = OrderItem(sku="a"), OrderItem(sku="b")
 
-        order.items.append(a)
+        order.add_items(a)
         order.items.append(b)
 
         assert changes(order) == ([a, b], [], [])
@@ -1107,10 +1107,10 @@ class TestTwoFieldsOfOneChildClass:
         firm = store(firm_cls(used=[self.desk(firm_cls, "D")]))
         [desk] = firm.used
 
-        firm.used.remove(desk)
-        firm.spare.append(desk)
-        firm.spare.remove(desk)
-        firm.used.append(desk)
+        firm.remove_used(desk)
+        firm.add_spare(desk)
+        firm.remove_spare(desk)
+        firm.add_used(desk)
 
         loaded = store(firm)
         assert [found.name for found in loaded.used] == ["D"]
@@ -1331,7 +1331,7 @@ class TestAssignment:
 
     @pytest.mark.parametrize("loaded", [False, True], ids=["new", "loaded"])
     def test_a_cart_stores_only_the_assigned_child(self, loaded):
-        """An assignment to a ``HasMany`` field replaces its children (#2379)."""
+        """An assignment to a child list replaces its children (#2379)."""
         cart = Cart(lines=[Line(sku="a")])
         if loaded:
             cart = store(cart)

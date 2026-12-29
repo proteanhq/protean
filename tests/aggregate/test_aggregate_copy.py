@@ -213,11 +213,11 @@ class TestLifecycleAttributes:
         copy_ = source.model_copy(update={"name": "b"}, deep=True)
         second = Item(sku="second")
 
-        copy_.items.append(second)
+        copy_.add_items(second)
 
         assert second._root is copy_
         assert _skus(copy_) == ["first", "second"]
-        assert next(item for item in copy_.items if item.sku == "second") is second
+        assert copy_.get_one_from_items(sku="second") is second
         assert _skus(source) == ["first"]
 
     def test_a_copied_child_entity_has_no_root(self, source, shallow_copy):
@@ -522,11 +522,11 @@ class TestChildren:
     ):
         copy_ = shallow_copy(source)
         second = Item(sku="second")
-        copy_.items.append(second)
+        copy_.add_items(second)
 
-        assert next(item for item in copy_.items if item.sku == "second") is second
-        assert [item for item in copy_.items if item.sku == "second"] == [second]
-        assert [item for item in source.items if item.sku == "second"] == []
+        assert copy_.get_one_from_items(sku="second") is second
+        assert copy_.filter_items(sku="second") == [second]
+        assert source.filter_items(sku="second") == []
 
     def test_every_has_many_field_of_the_copy_has_its_own_helpers(
         self, source, shallow_copy
@@ -534,7 +534,7 @@ class TestChildren:
         copy_ = shallow_copy(source)
         stamp = Stamp(code="air")
 
-        copy_.stamps.append(stamp)
+        copy_.add_stamps(stamp)
 
         assert copy_.stamps == [stamp]
         assert stamp._root is copy_

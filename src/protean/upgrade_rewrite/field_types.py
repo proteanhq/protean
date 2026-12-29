@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 from protean.upgrade_rewrite.class_form import ModuleContext
@@ -30,7 +31,12 @@ class EnumInfo:
     """An Enum class the source resolver can read."""
 
     annotation: str
-    members: dict[str, object]
+    cls: ast.ClassDef
+
+    @cached_property
+    def members(self) -> dict[str, object]:
+        """Return the value of each member that the class body shows."""
+        return enum_members(self.cls)
 
 
 class TypeNames:
@@ -243,7 +249,7 @@ class EnumResolver:
         if found is None:
             return None
         _source, cls = found
-        return EnumInfo(annotation, enum_members(cls))
+        return EnumInfo(annotation, cls)
 
     def _class(self, expression: ast.expr) -> tuple[SourceFile, ast.ClassDef] | None:
         parts = _dotted(expression)
@@ -347,10 +353,11 @@ def _enum_in_module(scope: Scope, name: str) -> ast.ClassDef | None:
 
 
 def enum_members(cls: ast.ClassDef) -> dict[str, object]:
-    """Return the literal value of each name that an Enum body assigns, as in ``NAME = value`` or ``NAME: int = value``.
+    """Return the literal value of each member that an Enum body assigns, as in ``NAME = value`` or ``NAME: int = value``.
 
     A computed value gives a marker that equals no literal. Other forms of
-    assignment, such as ``A = B = 1``, are left out.
+    assignment, such as ``A = B = 1``, are left out. So are the names that Python
+    makes no member: ``_name_``, ``__name`` and each name in ``_ignore_``.
     """
     members: dict[str, object] = {}
     for statement in cls.body:
@@ -368,7 +375,20 @@ def enum_members(cls: ast.ClassDef) -> dict[str, object]:
             members[target.id] = ast.literal_eval(statement.value)
         except (ValueError, TypeError):
             members[target.id] = _UNKNOWN_MEMBER
-    return members
+    ignored = members.get("_ignore_", ())
+    if isinstance(ignored, str):
+        ignored = ignored.replace(",", " ").split()
+    skipped = ignored if isinstance(ignored, (list, tuple)) else ()
+    return {
+        name: value
+        for name, value in members.items()
+        if name not in skipped and not _is_reserved_in_enum(name)
+    }
+
+
+def _is_reserved_in_enum(name: str) -> bool:
+    """Return whether an Enum body keeps ``name`` as something other than a member."""
+    return name.startswith("__") or (name.startswith("_") and name.endswith("_"))
 
 
 def mixes_values(scope: Scope, cls: ast.ClassDef) -> bool:
@@ -381,8 +401,8 @@ def mixes_values(scope: Scope, cls: ast.ClassDef) -> bool:
         return False
     kinds = {
         type(value)
-        for name, value in enum_members(cls).items()
-        if not name.startswith("_") and value is not _UNKNOWN_MEMBER
+        for value in enum_members(cls).values()
+        if value is not _UNKNOWN_MEMBER
     }
     return bool(kinds) and kinds not in ({str}, {int})
 

@@ -293,7 +293,7 @@ def _sorted_default(
 ) -> tuple[str, bool] | None:
     """Return the text of an old default and whether it is a function, or ``None`` when unsettled."""
     assert declared.value is not None
-    return DefaultSorter(declared.value.module).sort(default, None)
+    return DefaultSorter(declared.value.module, declared.statement).sort(default, None)
 
 
 def replays_until_rewritten(declared: CatalogField) -> bool:

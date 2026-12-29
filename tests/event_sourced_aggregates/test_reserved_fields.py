@@ -183,11 +183,7 @@ def test_declaring_a_field_over_a_reserved_name_raises(test_domain):
 
 
 def test_declaring_a_value_object_field_over_a_reserved_name_raises(test_domain):
-    """A value-object field appears in ``declared_fields`` but not in ``model_fields``.
-
-    The collision check scans ``declared_fields``, or every replay would drop
-    ``address``.
-    """
+    """A reserved value-object field raises, or every replay would drop ``address``."""
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.register(ValueObjectOverReservedName)
 
@@ -195,7 +191,7 @@ def test_declaring_a_value_object_field_over_a_reserved_name_raises(test_domain)
 
 
 def test_declaring_an_association_field_over_a_reserved_name_raises(test_domain):
-    """A ``HasMany`` field also appears only in ``declared_fields``."""
+    """A child field appears in ``declared_fields`` but not in ``model_fields``."""
     with pytest.raises(IncorrectUsageError) as exc:
         test_domain.register(AssociationOverReservedName)
 

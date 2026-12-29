@@ -2,7 +2,6 @@ import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import NotSupportedError, ValidationError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
 
 
@@ -17,12 +16,12 @@ class PhoneNumber(ValueObject):
 
 class Contact(Aggregate):
     name: str = field(max_length=100)
-    email = ValueObjectField(Email, required=True)
+    email: Email
 
 
 class ContactValueObject(ValueObject):
-    email = ValueObjectField(Email, required=True)
-    phone = ValueObjectField(PhoneNumber)
+    email: Email
+    phone: PhoneNumber | None = None
 
 
 class TestBaseValueObjectInstantiation:
@@ -31,8 +30,8 @@ class TestBaseValueObjectInstantiation:
             ValueObject()
 
 
-class TestRequiredValueObjectDescriptor:
-    def test_required_vo_descriptor(self, test_domain):
+class TestRequiredValueObject:
+    def test_required_value_object(self, test_domain):
         test_domain.register(Email)
         test_domain.register(Contact)
         test_domain.init(traverse=False)
@@ -44,7 +43,7 @@ class TestRequiredValueObjectDescriptor:
         contact = Contact(name="Alice", email=Email(address="alice@example.com"))
         assert contact.email.address == "alice@example.com"
 
-    def test_required_vo_descriptor_inside_a_value_object(self):
+    def test_required_value_object_inside_a_value_object(self):
         with pytest.raises(ValidationError) as exc:
             ContactValueObject()
         assert "email" in exc.value.messages
@@ -104,13 +103,13 @@ class TestValueObjectFromDict:
         assert isinstance(contact.email, Email)
         assert contact.email.address == "alice@example.com"
 
-    def test_keys_a_nested_error_under_the_outer_field(self):
+    def test_keys_a_nested_error_by_the_inner_field(self):
         data = {"email": {}}
 
         with pytest.raises(ValidationError) as exc:
             ContactValueObject.from_dict(data)
 
-        assert exc.value.messages == {"email.address": ["is required"]}
+        assert exc.value.messages == {"address": ["is required"]}
         assert data == {"email": {}}
 
     def test_refuses_underscore_key(self):
@@ -125,7 +124,7 @@ class TestValueObjectFromDict:
                 {"email": {"address": "alice@example.com", "_extra": 1}}
             )
 
-        assert list(exc.value.messages) == ["email._extra"]
+        assert list(exc.value.messages) == ["_extra"]
 
     @pytest.mark.parametrize("data", [[], "name", None])
     def test_refuses_input_that_is_not_a_dict(self, data):

@@ -1,4 +1,4 @@
-"""``get()``, ``get_or_none()`` and ``find_by()`` fill every ``HasMany`` and ``HasOne`` field cache.
+"""``get()``, ``get_or_none()`` and ``find_by()`` fill the cache of every child field.
 
 A loaded aggregate then holds its whole aggregate boundary, with no lazy load.
 """

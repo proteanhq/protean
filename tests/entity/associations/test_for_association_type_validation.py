@@ -138,7 +138,7 @@ class TestPlainValueAssignedToHasMany:
 
         assert exc.value.messages == DEPARTMENTS_TYPE_ERROR
 
-    def test_plain_value_passed_to_add_raises_validation_error(self):
+    def test_plain_value_passed_to_append_raises_validation_error(self):
         university = University(name="MIT")
 
         with pytest.raises(ValidationError) as exc:
@@ -146,7 +146,7 @@ class TestPlainValueAssignedToHasMany:
 
         assert exc.value.messages == DEPARTMENTS_TYPE_ERROR
 
-    def test_failed_add_leaves_departments_unchanged(self):
+    def test_failed_append_leaves_departments_unchanged(self):
         department = Department(name="Computer Science")
         university = University(name="MIT", departments=[department])
         university._temp_cache["departments"].added.clear()

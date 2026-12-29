@@ -183,7 +183,8 @@ field with a `None` default gets `min_length=1`, so it keeps refusing `""`. A
 literal stays a value default. A mutable display, a lambda, a builtin type, a function or class
 in the module, and a recognized `datetime` or `uuid` callable become factories.
 A named default counts only when one unconditional module-level statement binds
-the name and no other module-level, class-body or `global` statement binds it.
+the name and no other module-level, class-body or `global` statement binds it. A
+name that a function around the class binds does not count.
 A named mutable display also needs every read of the name to be a `default=`.
 An Enum name and a named `indexes` value follow the same binding rule, and the
 class body must not bind the Enum name. A class counts as an Enum when its module
@@ -194,11 +195,12 @@ A default that the source cannot sort stays unchanged, and the fix names both
 
 Positional arguments become their parameter names. Other options keep their
 source order. A `via=` comes after them, and the default or factory comes last.
-A tuple of `choices` becomes a list. In a `transitions` dict
-written inline, each key that holds a member value becomes the Enum member, so
-`"DRAFT"` becomes `OrderStatus.DRAFT`. A member value in an inline list, tuple or
-set of targets changes the same way. A map or a target list passed by name keeps
-its source, so replace the values in it by hand.
+A tuple of `choices` becomes a list. A
+`transitions` map names each state as a member of the Enum. In a map written in the
+call, the pass writes the member for each value, so `"DRAFT"` becomes
+`OrderStatus.DRAFT`. A map or a list of targets passed by name keeps its source when
+the module only reads the name and the map holds nothing but members. The pass leaves
+a call with any other map unchanged.
 `pickled` on `List` goes away. `error_messages` renames `invalid`
 to `type` and `invalid_choice` to `choices`. An optional text field with no
 `min_length` gets `min_length=0` when its default is `""`, a module constant that holds `""`,
@@ -262,6 +264,13 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
   `ValueObjectFromEntity`. Choose
   `dict[str, Any]` or a shared value-object type by hand.
 - The source cannot resolve an Enum or sort a default.
+- The source does not show that each state in `transitions` is a member of the Enum,
+  or a comment sits inside a state that the pass would rewrite. Write the map in the
+  call with members, then run the command again.
+- A literal default breaks a literal `min_value`, `max_value`, `greater_than`,
+  `less_than`, `min_length`, `max_length` or `choices` of the same call, such as
+  `Integer(min_value=1, default=0)`. `field()` refuses that default. Change one of the
+  two, then run the command again.
 - A required `String`, `Text` or `Identifier` has the default `""`, which the old
   field refuses. Remove `default=` or `required=True`.
 - `error_messages` is not a readable dictionary with string-literal keys, or a
@@ -489,6 +498,11 @@ The pass drops `required` and `referenced_as` from `HasMany` and `HasOne`, becau
 Protean 0.18 ignored both. It keeps `min_length` and `max_length` on `HasMany`,
 and `validators`, `frozen` and `init` on both. Protean 0.18 ignored these options
 too, and the new field applies them.
+
+`from_dict` names a failure inside the value object by the inner key alone once the
+pass has rewritten a `ValueObject` field. A missing `city` in `address` has the
+key `city`. The old field gives it the key `address.city`. Change each test and each
+caller that reads the old key.
 
 The pass keeps the `default` of a `ValueObject`, and the new field applies it at a
 different time. Protean 0.18 used the default when the code passed or assigned

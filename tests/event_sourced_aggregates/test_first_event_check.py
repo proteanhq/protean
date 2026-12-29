@@ -363,14 +363,14 @@ class ParcelBooked(Event, part_of="Parcel"):
 
 
 class Parcel(Aggregate, event_sourced=True):
-    carrier_id: str
+    carrier = Reference(Carrier, required=True)
     label: Label
     stops = ValueObjectList(content_type=ValueObjectField(Address), required=True)
 
     @apply
     def booked(self, event: ParcelBooked) -> None:
         self.id = event.parcel_id
-        if event.leaves_out != "carrier_id":
+        if event.leaves_out != "carrier":
             self.carrier_id = "c-1"
         if event.leaves_out != "label":
             self.label = Label(text="L")
@@ -386,7 +386,7 @@ class TestValuesThatOnlyTheConstructorSet:
         test_domain.init(traverse=False)
 
     @pytest.mark.parametrize("built_by", ["create_new", "constructor"])
-    @pytest.mark.parametrize("name", ["carrier_id", "label", "stops"])
+    @pytest.mark.parametrize("name", ["carrier", "label", "stops"])
     def test_a_field_the_event_leaves_out_is_refused(self, built_by, name):
         parcel = (
             Parcel._create_new(id="p-1")
@@ -409,9 +409,9 @@ class TestValuesThatOnlyTheConstructorSet:
         parcel.__dict__["carrier_id"] = "c-1"
 
         with pytest.raises(ValidationError) as exc:
-            parcel.raise_(ParcelBooked(parcel_id="p-1", leaves_out="carrier_id"))
+            parcel.raise_(ParcelBooked(parcel_id="p-1", leaves_out="carrier"))
 
-        assert exc.value.messages == {"carrier_id": [AFTER_FIRST]}
+        assert exc.value.messages == {"carrier": [AFTER_FIRST]}
 
     def test_a_child_set_outside_the_event_does_not_hide_the_unset_child(self):
         parcel = Parcel._create_new(id="p-1")

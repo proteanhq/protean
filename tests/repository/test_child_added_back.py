@@ -1,4 +1,4 @@
-"""A stored child removed from a ``HasMany`` and added back keeps its enclosed entities (#2971)."""
+"""A stored child removed from a child list and added back keeps its enclosed entities (#2971)."""
 
 import pytest
 

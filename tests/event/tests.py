@@ -4,6 +4,7 @@ import pytest
 
 from protean import Aggregate, Event, ValueObject
 from protean.exceptions import IncorrectUsageError, NotSupportedError, ValidationError
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
 from protean.utils import _fully_qualified_name
 from protean.utils.eventing import MessageEnvelope
@@ -33,7 +34,7 @@ class UserAdded(Event, part_of=User):
 
 class UserAddedWithValueObjectField(Event, part_of=User):
     id: str = field(identifier=True)
-    email: Email | None = None
+    email = ValueObjectField(Email)
     name: str | None = None
 
 
@@ -246,7 +247,7 @@ class TestDomainEventDefinition:
         assert "email" in df
         assert "email_address" not in df
 
-    def test_event_can_hold_required_vo_descriptor(self, test_domain):
+    def test_event_can_hold_required_value_object(self, test_domain):
         test_domain.register(User)
         test_domain.register(UserRegistered)
         test_domain.init(traverse=False)

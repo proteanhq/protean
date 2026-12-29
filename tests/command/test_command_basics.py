@@ -2,7 +2,6 @@ import pytest
 
 from protean import Aggregate, Command, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import auto, field
 
 
@@ -69,7 +68,7 @@ class Addr(ValueObject, part_of=User):
 class Relocate(Command, part_of=User):
     name: str
     addrs: list[Addr] = field(default_factory=list)
-    home = ValueObjectField(Addr)
+    home: Addr | None = None
 
 
 class TestCommandFromDict:
@@ -102,11 +101,11 @@ class TestCommandFromDict:
 
         assert exc.value.messages == {"city": ["is required"]}
 
-    def test_keys_a_value_object_error_under_the_outer_field(self):
+    def test_keys_a_value_object_error_by_the_inner_field(self):
         with pytest.raises(ValidationError) as exc:
             Relocate.from_dict({"name": "a", "home": {}})
 
-        assert exc.value.messages == {"home.city": ["is required"]}
+        assert exc.value.messages == {"city": ["is required"]}
 
     def test_sets_the_metadata_the_constructor_sets(self):
         command = Register.from_dict({"user_id": "1", "name": "a"})

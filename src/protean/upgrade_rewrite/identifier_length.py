@@ -141,7 +141,9 @@ class _OldCall:
 
     def _sorted_default(self) -> tuple[str, bool] | None:
         """Return the text of ``default=`` and whether it is a function, or ``None`` when unsettled."""
-        return DefaultSorter(self.module).sort(self.arguments["default"], None)
+        return DefaultSorter(self.module, self.site.statement).sort(
+            self.arguments["default"], None
+        )
 
     def _text(self, replacement: _Replacement, leading: list[str]) -> str:
         """Return the fix that names the whole new call."""

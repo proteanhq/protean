@@ -1,4 +1,4 @@
-"""A ``HasOne`` child loaded with its aggregate is unchanged (#2588)."""
+"""A single child loaded with its aggregate is unchanged (#2588)."""
 
 from typing import Any
 

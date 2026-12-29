@@ -826,6 +826,15 @@ def test_status_keeps_transitions_and_converts_its_default(tmp_path):
         ),
         ("{**MOVES, OrderStatus.PLACED: DONE}", "{**MOVES, OrderStatus.PLACED: DONE}"),
         ("(moves := MOVES)", "(moves := MOVES)"),
+        ("None", "None"),
+        (
+            '{"DRAFT": {"PLACED"}, FIRST: [*DONE, SECOND]}',
+            "{OrderStatus.DRAFT: {OrderStatus.PLACED}, FIRST: [*DONE, OrderStatus.PLACED]}",
+        ),
+        (
+            '{**{"DRAFT": ["PLACED"]}}',
+            "{**{OrderStatus.DRAFT: [OrderStatus.PLACED]}}",
+        ),
     ],
 )
 def test_transitions_name_each_state_as_a_member(tmp_path, old, new):
@@ -841,16 +850,217 @@ def test_transitions_name_each_state_as_a_member(tmp_path, old, new):
     runpy.run_path(str(path))
 
 
-def test_a_transition_state_outside_the_enum_keeps_its_source(tmp_path):
+@pytest.mark.parametrize(
+    "transitions",
+    [
+        '{"DRAFT": ["PLACED", "LOST"]}',
+        '{"LOST": ["PLACED"]}',
+        "VALUES",
+        '{"DRAFT": VALUE_TARGETS}',
+        '{"DRAFT": [*VALUE_TARGETS]}',
+        "{**VALUES}",
+        "(states := VALUES)",
+        "CHANGED",
+        '{"DRAFT": frozenset({"PLACED"})}',
+        '{"DRAFT": ["PLACED"] + ["DRAFT"]}',
+        'dict(DRAFT=["PLACED"])',
+        '{OtherStatus.DRAFT: ["PLACED"]}',
+        '{OtherStatus.DRAFT.value: ["PLACED"]}',
+        '{"DRAFT": ["PLA"  # Keep this comment.\n        "CED"]}',
+    ],
+)
+def test_transitions_with_an_unsettled_state_stay_and_are_reported(
+    tmp_path, transitions
+):
     path = _case(tmp_path, "status_map_values.py")
-    path.write_text(path.read_text().replace('["PLACED"]', '["PLACED", "LOST"]'))
+    path.write_text(
+        path.read_text()
+        .replace('{"DRAFT": ["PLACED"]}', transitions)
+        .replace(
+            "\n\nclass Order(",
+            """
+VALUES = {"DRAFT": ["PLACED"]}
+VALUE_TARGETS = ["PLACED"]
+CHANGED = {OrderStatus.DRAFT: [OrderStatus.PLACED]}
+CHANGED[OrderStatus.PLACED] = ["DRAFT"]
+
+
+class OtherStatus(Enum):
+    DRAFT = "DRAFT"
+
+
+class Order(""",
+        )
+    )
+    old = f'status = Status(OrderStatus, transitions={transitions}, default="DRAFT")'
+    assert old in path.read_text()
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1, result.stdout
+    assert old in path.read_text()
+    assert (
+        "OLD_FIELD_FUNCTION Left unchanged: the source does not show that each state"
+        " in `transitions` is a member of `OrderStatus`."
+    ) in result.stdout
+
+
+@pytest.mark.parametrize(
+    "transitions", ["CHANGED", "{OrderStatus.DRAFT: CHANGED[OrderStatus.DRAFT]}"]
+)
+def test_a_map_changed_through_its_name_keeps_the_old_call(tmp_path, transitions):
+    path = _case(tmp_path, "status_map_values.py")
+    path.write_text(
+        path.read_text()
+        .replace('{"DRAFT": ["PLACED"]}', transitions)
+        .replace(
+            "DONE = [",
+            "CHANGED = {OrderStatus.DRAFT: [OrderStatus.PLACED]}\n"
+            'CHANGED[OrderStatus.DRAFT].append("DRAFT")\nDONE = [',
+        )
+    )
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1, result.stdout
+    assert f"status = Status(OrderStatus, transitions={transitions}" in path.read_text()
+
+
+LOCAL_NAMES = {
+    "constant": """
+STATE = "DRAFT"
+
+
+def build():
+    STATE = "PLACED"
+
+    class Order(BaseAggregate):
+        status = Status(OrderStatus, transitions={STATE: ["DRAFT"]})
+""",
+    "enum": """
+def build():
+    class OrderStatus(Enum):
+        DRAFT = "PLACED"
+        PLACED = "DRAFT"
+
+    class Order(BaseAggregate):
+        status = Status(OrderStatus, transitions={"DRAFT": ["PLACED"]})
+""",
+    "default": """
+STATE = "DRAFT"
+
+
+def build(STATE):
+    class Order(BaseAggregate):
+        status = Status(OrderStatus, default=STATE)
+""",
+    "plain default": """
+STATE = "DRAFT"
+
+
+def build(STATE):
+    class Order(BaseAggregate):
+        status = String(default=STATE)
+""",
+}
+
+
+@pytest.mark.parametrize("name", LOCAL_NAMES)
+def test_a_name_bound_around_the_field_is_not_the_module_name(tmp_path, name):
+    path = _case(tmp_path, "status_map_values.py")
+    head = path.read_text().partition("\n\nclass Order(")[0]
+    source = head.replace("import Status", "import Status, String") + LOCAL_NAMES[name]
+    path.write_text(source)
+    (statement,) = [line for line in source.splitlines() if "status = S" in line]
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1, result.stdout
+    assert statement in path.read_text().splitlines()
+
+
+@pytest.mark.parametrize(
+    ("extra", "member"),
+    [
+        ('__hidden = "PLACED"', "OLD"),
+        ('_ignore_ = ["OLD"]', "PLACED"),
+        ('_ignore_ = "OLD, OTHER"', "PLACED"),
+    ],
+)
+def test_an_enum_name_that_is_no_member_is_never_written(tmp_path, extra, member):
+    path = _case(tmp_path, "status_map_values.py")
+    path.write_text(
+        path.read_text().replace(
+            '    DRAFT = "DRAFT"\n',
+            f'    {extra}\n    OLD = "PLACED"\n    DRAFT = "DRAFT"\n',
+        )
+    )
 
     result = _upgrade(path)
 
     assert result.exit_code == 0, result.stdout
-    assert (
-        'transitions={OrderStatus.DRAFT: [OrderStatus.PLACED, "LOST"]}'
-    ) in path.read_text()
+    assert f"{{OrderStatus.DRAFT: [OrderStatus.{member}]}}" in path.read_text()
+    runpy.run_path(str(path))
+
+
+REFUSED_DEFAULTS = {
+    "Integer(default=0, min_value=1)": "min_value=1",
+    "Float(default=2.5, max_value=2)": "max_value=2",
+    'String(default="abc", max_length=2)': "max_length=2",
+    'Text(default="a", min_length=2)': "min_length=2",
+    'String(default="c", choices=["a", "b"])': 'choices=["a", "b"]',
+    "Integer(default=LOW, min_value=FLOOR)": "min_value=FLOOR",
+}
+
+
+@pytest.mark.parametrize("call", REFUSED_DEFAULTS)
+def test_a_default_that_its_field_refuses_keeps_the_old_call(tmp_path, call):
+    path = _case(tmp_path, "status_map_values.py")
+    path.write_text(
+        "from protean.core.aggregate import BaseAggregate\n"
+        "from protean.fields import Float, Integer, String, Text\n\n"
+        "LOW = 0\nFLOOR = 1\n\n\n"
+        f"class Order(BaseAggregate):\n    size = {call}\n"
+    )
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1, result.stdout
+    assert f"size = {call}" in path.read_text()
+    assert f"because it breaks `{REFUSED_DEFAULTS[call]}`" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("call", "new"),
+    [
+        ("Integer(default=1, min_value=1)", "int = field(min_value=1, default=1)"),
+        (
+            "Integer(default=2, choices=[1, 2])",
+            "int = field(choices=[1, 2], default=2)",
+        ),
+        (
+            "Integer(default=None, min_value=1)",
+            "int | None = field(min_value=1, default=None)",
+        ),
+        (
+            'String(default="ab", min_length=2, max_length=2)',
+            'str = field(min_length=2, max_length=2, default="ab")',
+        ),
+    ],
+)
+def test_a_default_that_its_field_accepts_is_written(tmp_path, call, new):
+    path = _case(tmp_path, "status_map_values.py")
+    path.write_text(
+        "from protean.core.aggregate import BaseAggregate\n"
+        "from protean.fields import Integer, String\n\n\n"
+        f"class Order(BaseAggregate):\n    size = {call}\n"
+    )
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    assert f"size: {new}" in path.read_text()
+    runpy.run_path(str(path))
 
 
 def test_error_message_keys_move_to_their_checks(tmp_path):

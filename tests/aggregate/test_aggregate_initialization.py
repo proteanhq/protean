@@ -64,7 +64,7 @@ class TestAggregateStructure:
         assert declared_fields_keys == ["author", "comments", "content", "id"]
 
     def test_declared_has_one_fields_in_an_aggregate(self, test_domain):
-        # `author` is a HasOne field, so it should be:
+        # `author` holds one child entity, so it should be:
         #   absent in attributes
         #   present as `author` in declared_fields
         assert all(
@@ -89,7 +89,7 @@ class TestAggregateStructure:
         )
 
     def test_declared_has_many_fields_in_an_aggregate(self, test_domain):
-        # `comments` is a HasMany field, so it should be:
+        # `comments` holds a list of child entities, so it should be:
         #   absent in attributes
         #   present as `comments` in declared_fields
         assert all(

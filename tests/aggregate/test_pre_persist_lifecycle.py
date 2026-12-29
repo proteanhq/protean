@@ -443,7 +443,7 @@ class TestAggregateEnricherAuditStamping:
         assert not any(isinstance(a, Wallet) for a in calls)
 
     def test_enricher_is_not_called_for_child_entities(self, test_domain):
-        # The enricher is aggregate-scoped: a HasMany child persisted through
+        # The enricher is aggregate-scoped: a child entity persisted through
         # the same save path must NOT be handed to it.
         received = []
         test_domain.register_aggregate_enricher(

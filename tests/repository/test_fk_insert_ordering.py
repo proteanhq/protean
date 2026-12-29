@@ -1,7 +1,7 @@
 """Tests for the parent-before-child flush cascade in ``repository.add``.
 
 Protean does not emit SQLAlchemy ``ForeignKey``/``relationship`` metadata for
-``Reference`` fields, so the ORM cannot order parent-before-child inserts at
+the link of a child to its parent, so the ORM cannot order parent-before-child inserts at
 commit-time flush on its own. ``_do_add`` / ``_sync_children`` therefore call
 ``DAO.flush()`` after each parent level so the parent row materializes in
 the transaction before its FK-referencing children are written.

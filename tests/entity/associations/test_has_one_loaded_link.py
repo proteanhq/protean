@@ -1,4 +1,4 @@
-"""A loaded ``HasOne`` child links to its parent with the parent's identity value (#2588)."""
+"""A single child loaded with its aggregate links to its parent with the parent's identity value (#2588)."""
 
 import pytest
 

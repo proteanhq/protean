@@ -824,6 +824,25 @@ class TestCollisions:
             "STORED_NAME_QUERY_KEY",
         ]
 
+    def test_an_attribute_that_protean_gives_an_aggregate_is_not_reported(
+        self, tmp_path
+    ):
+        holder = (
+            "class Stamp(ValueObject):\n"
+            "    number: str = String(referenced_as='_version')\n"
+            "    code: str = String(referenced_as='stamp_code')\n"
+            "class Letter(Aggregate):\n    stamp: Stamp | None = None\n"
+        )
+        reads = "def show(letter):\n    letter._version\n    letter.stamp_code\n"
+        root = write(tmp_path, shop=models(holder, reads, fields="String"))
+        found = [
+            entry["remediation"]
+            for entry in check(root)
+            if entry["code"] == "FLATTENED_VALUE_OBJECT_NAME"
+        ]
+        assert len(found) == 1
+        assert "`letter.stamp.code`" in found[0]
+
     @pytest.mark.parametrize(
         "body",
         [

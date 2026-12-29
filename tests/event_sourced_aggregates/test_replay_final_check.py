@@ -398,9 +398,9 @@ class Label(Entity, part_of="Shipment"):
 
 
 class Shipment(Aggregate, event_sourced=True):
-    carrier_id: str
-    depot_id: str | None = None
-    origin: Address
+    carrier = Reference(Carrier, required=True)
+    depot = Reference(Depot)
+    origin = ValueObjectField(Address, required=True)
     label: Label
     parcels: list[Parcel] = field(default_factory=list)
     placed_at: datetime.datetime = timestamp(on="create")
@@ -506,7 +506,7 @@ class TestLinksValueObjectsAndChildren:
             Shipment.from_events([ShipmentBooked(shipment_id="s-1")])
 
         assert exc.value.messages == {
-            "carrier_id": [AFTER_REPLAY],
+            "carrier": [AFTER_REPLAY],
             "origin": [AFTER_REPLAY],
             "label": [AFTER_REPLAY],
         }

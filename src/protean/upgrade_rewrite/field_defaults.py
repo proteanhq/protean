@@ -11,8 +11,9 @@ from protean.upgrade_rewrite.field_types import (
     EnumResolver,
     single_top_level_bindings,
 )
+from protean.upgrade_rewrite.source import Edit
 
-_MISSING = object()
+MISSING = object()
 _FACTORY_MODULES = {"datetime", "uuid"}
 _FACTORY_PATHS = {
     ("datetime", "date"),
@@ -46,12 +47,44 @@ _VALUE_PATHS = {
 }
 
 
-class DefaultSorter:
-    """Classify a default without evaluating application expressions."""
+# The methods of a list, dict or set that leave it as it is.
+_READING_METHODS = {"copy", "count", "get", "index", "items", "keys", "values"}
 
-    def __init__(self, module: ModuleContext) -> None:
+
+def _assigned_values(module: ModuleContext, trusted: set[str]) -> dict[str, ast.expr]:
+    """Return the expression that a module-level assignment gives each trusted name."""
+    values: dict[str, ast.expr] = {}
+    for statement in module.source.tree.body:
+        targets: list[ast.expr] = []
+        if isinstance(statement, ast.Assign):
+            targets = statement.targets
+        elif isinstance(statement, ast.AnnAssign):
+            targets = [statement.target]
+        value = getattr(statement, "value", None)
+        for target in targets:
+            if value is not None and isinstance(target, ast.Name):
+                values[target.id] = value
+    return {name: value for name, value in values.items() if name in trusted}
+
+
+def _is_literal(expression: ast.expr) -> bool:
+    try:
+        ast.literal_eval(expression)
+    except (ValueError, TypeError):
+        return False
+    return True
+
+
+class DefaultSorter:
+    """Classify the default and the states of one field without evaluating application expressions.
+
+    ``statement`` declares the field. A name that a function around it binds is
+    not the module's name.
+    """
+
+    def __init__(self, module: ModuleContext, statement: ast.stmt) -> None:
         self.module = module
-        self.literals: dict[str, ast.expr] = {}
+        self.statement = statement
         self.trusted = single_top_level_bindings(module.source)
         self.callables = {
             statement.name
@@ -62,22 +95,11 @@ class DefaultSorter:
             and statement.name in self.trusted
         }
         self.enums = EnumResolver(module)
-        for statement in module.source.tree.body:
-            if isinstance(statement, ast.Assign):
-                value = statement.value
-                targets = statement.targets
-            elif isinstance(statement, ast.AnnAssign) and statement.value is not None:
-                value = statement.value
-                targets = [statement.target]
-            else:
-                continue
-            try:
-                ast.literal_eval(value)
-            except (ValueError, TypeError):
-                continue
-            for target in targets:
-                if isinstance(target, ast.Name) and target.id in self.trusted:
-                    self.literals[target.id] = value
+        # Each module-level name bound once, with the expression it holds.
+        self.assigned = _assigned_values(module, self.trusted)
+        self.literals = {
+            name: value for name, value in self.assigned.items() if _is_literal(value)
+        }
         self.shared = _shared_mutable_names(module, self.literals)
 
     def sort(
@@ -87,6 +109,8 @@ class DefaultSorter:
         if enum is not None:
             member = self._enum_member(expression, enum)
             return (member, False) if member is not None else None
+        if self._hidden(expression):
+            return None
         named_display = self._named_display(expression)
         if named_display is not None:
             assert isinstance(expression, ast.Name)
@@ -101,9 +125,13 @@ class DefaultSorter:
             return "set", True
         if (
             self._readable_enum_member(expression)
-            or self._literal(expression) is not _MISSING
+            or self.literal(expression) is not MISSING
         ):
             return self.module.source.segment(expression), False
+        return self._factory(expression)
+
+    def _factory(self, expression: ast.expr) -> tuple[str, bool] | None:
+        """Return ``(source, is_factory)`` of a function, a class or a known module attribute."""
         if isinstance(expression, ast.Name) and (
             expression.id in self.callables or _builtin_type(expression.id)
         ):
@@ -134,63 +162,174 @@ class DefaultSorter:
         return enum is not None and expression.attr in enum.members
 
     def _enum_member(self, expression: ast.expr, enum: EnumInfo) -> str | None:
-        parts = _dotted(expression)
-        enum_name = enum.annotation.rsplit(".", 1)[-1]
-        if len(parts) >= 2 and parts[-2] == enum_name and parts[-1] in enum.members:
-            return self.module.source.segment(expression)
-        if (
-            len(parts) >= 3
-            and parts[-3] == enum_name
-            and parts[-1] == "value"
-            and parts[-2] in enum.members
-        ):
-            text = self.module.source.segment(expression)
-            return text[: -len(".value")]
-        value = self._literal(expression)
-        if value is _MISSING:
+        """Return the source of the member that ``expression`` holds or whose value it holds."""
+        found = self._member_of(expression, enum)
+        if found is None:
             return None
-        member = next(
+        name, holds_member = found
+        if holds_member:
+            return self.module.source.segment(expression)
+        return f"{enum.annotation}.{name}"
+
+    def _member_of(
+        self, expression: ast.expr, enum: EnumInfo
+    ) -> tuple[str, bool] | None:
+        """Return the name of a member, and whether ``expression`` holds the member itself.
+
+        ``False`` means that it holds the member's value.
+        """
+        if isinstance(expression, ast.Name):
+            held = self._assigned_to(expression)
+            if held is None or isinstance(held, ast.Name):
+                return None
+            return self._member_of(held, enum)
+        name = self._named_member(expression, enum)
+        if name is not None:
+            return name, True
+        if isinstance(expression, ast.Attribute) and expression.attr == "value":
+            name = self._named_member(expression.value, enum)
+            return (name, False) if name is not None else None
+        value = self.literal(expression)
+        return next(
             (
-                name
+                (name, False)
                 for name, member_value in enum.members.items()
-                if member_value == value
+                if value is not MISSING and member_value == value
             ),
             None,
         )
-        return f"{enum.annotation}.{member}" if member is not None else None
 
-    def transition_map(self, expression: ast.Dict, enum: EnumInfo) -> str:
-        """Return the source of a ``transitions`` map with inline states as members.
+    def _named_member(self, expression: ast.expr, enum: EnumInfo) -> str | None:
+        """Return the member that a dotted name such as ``OrderStatus.DRAFT`` ends in."""
+        if (
+            not isinstance(expression, ast.Attribute)
+            or expression.attr not in enum.members
+        ):
+            return None
+        holder = expression.value
+        if self.module.source.segment(holder) == enum.annotation:
+            return expression.attr
+        found = None if self._hidden(holder) else self.enums.resolve(holder)
+        same = found is not None and found.cls is enum.cls
+        return expression.attr if same else None
 
-        Inline states are the keys and the items of a list, tuple or set of
-        targets. Any other target expression keeps its source, and so does a
-        state that names no member.
+    def transition_map(self, expression: ast.expr, enum: EnumInfo) -> str | None:
+        """Return the source of a ``transitions`` map with each state as a member.
+
+        ``None`` means that the source does not show each state to be a member or
+        the value of one, or that a comment sits inside a state to rewrite.
         """
+        if self.is_none(expression):
+            return self.module.source.segment(expression)
+        edits = self._map_edits(expression, enum)
+        if edits is None:
+            return None
         source = self.module.source
-        start = source.start(expression)
-        text = source.segment(expression)
-        for state in reversed(_states(expression)):
-            member = self._enum_member(state, enum)
-            if member is not None:
-                left, right = source.start(state) - start, source.end(state) - start
-                text = text[:left] + member + text[right:]
-        return text
+        text = source.apply(edits, source.start(expression), source.end(expression))
+        return f"({text})" if isinstance(expression, ast.NamedExpr) else text
+
+    def _map_edits(self, expression: ast.expr, enum: EnumInfo) -> list[Edit] | None:
+        """Return the edits that make each state of a map a member, or ``None`` when unsettled."""
+        if not isinstance(expression, ast.Dict):
+            held = self._unedited(expression)
+            return [] if held and self._map_edits(held, enum) == [] else None
+        edits: list[Edit] = []
+        for key, targets in zip(expression.keys, expression.values, strict=True):
+            if key is None:
+                found = self._map_edits(targets, enum)
+            else:
+                states = self._state_edits(key, enum)
+                follow = self._target_edits(targets, enum)
+                found = None if states is None or follow is None else states + follow
+            if found is None:
+                return None
+            edits.extend(found)
+        return edits
+
+    def _target_edits(self, expression: ast.expr, enum: EnumInfo) -> list[Edit] | None:
+        """Return the edits that make each target a member, or ``None`` when unsettled."""
+        if not isinstance(expression, (ast.List, ast.Tuple, ast.Set)):
+            held = self._unedited(expression)
+            return [] if held and self._target_edits(held, enum) == [] else None
+        edits: list[Edit] = []
+        for state in expression.elts:
+            found = (
+                self._target_edits(state.value, enum)
+                if isinstance(state, ast.Starred)
+                else self._state_edits(state, enum)
+            )
+            if found is None:
+                return None
+            edits.extend(found)
+        return edits
+
+    def _state_edits(self, state: ast.expr, enum: EnumInfo) -> list[Edit] | None:
+        """Return the edit that makes ``state`` a member, if it needs one, or ``None`` when unsettled."""
+        member = self._enum_member(state, enum)
+        source = self.module.source
+        if member is None or member == source.segment(state):
+            return None if member is None else []
+        start, end = source.start(state), source.end(state)
+        return None if source.holds_comment(start, end) else [Edit(start, end, member)]
+
+    def _unedited(self, expression: ast.expr) -> ast.expr | None:
+        """Return the display that a name or a ``:=`` holds, whose own source must stay as it is."""
+        if isinstance(expression, ast.NamedExpr):
+            return expression.value
+        if not isinstance(expression, ast.Name):
+            return None
+        held = self._assigned_to(expression)
+        if isinstance(held, ast.Name) or held is None:
+            return None
+        return held if self._only_read(expression.id) else None
+
+    def _only_read(self, name: str) -> bool:
+        """Return whether no statement changes the module's list, dict or set through ``name``."""
+        parents = self.module.source.parents
+        for node in ast.walk(self.module.source.tree):
+            if not (isinstance(node, ast.Name) and node.id == name):
+                continue
+            used: ast.AST = node
+            parent = parents.get(used)
+            while isinstance(parent, ast.Subscript) and parent.value is used:
+                if not isinstance(parent.ctx, ast.Load):
+                    return False
+                used, parent = parent, parents.get(parent)
+            if isinstance(parent, ast.Attribute) and parent.attr not in (
+                _READING_METHODS
+            ):
+                return False
+        return True
+
+    def _assigned_to(self, name: ast.Name) -> ast.expr | None:
+        """Return the expression that one module-level statement gives ``name``."""
+        return None if self._hidden(name) else self.assigned.get(name.id)
+
+    def _hidden(self, expression: ast.expr) -> bool:
+        """Return whether a function around the field binds the first name of a dotted name."""
+        parts = _dotted(expression)
+        return bool(parts) and self.module.scope.is_local(parts[0], self.statement)
 
     def is_none(self, expression: ast.expr) -> bool:
         """Return whether an expression is a literal ``None`` or names one."""
-        return self._literal(expression) is None
+        return self.literal(expression) is None
 
     def is_empty_text(self, expression: ast.expr) -> bool:
         """Return whether an expression is a literal ``""`` or names one."""
-        return self._literal(expression) == ""
+        return self.literal(expression) == ""
 
-    def _literal(self, expression: ast.expr) -> object:
-        if isinstance(expression, ast.Name) and expression.id in self.literals:
+    def literal(self, expression: ast.expr) -> object:
+        """Return the value of a literal or of a name that holds one, or ``MISSING``."""
+        if (
+            isinstance(expression, ast.Name)
+            and expression.id in self.literals
+            and not self._hidden(expression)
+        ):
             expression = self.literals[expression.id]
         try:
             return ast.literal_eval(expression)
         except (ValueError, TypeError):
-            return _MISSING
+            return MISSING
 
     def _factory_binding(self, expression: ast.expr) -> bool | None:
         """Return whether an imported path is a known factory or value."""
@@ -239,17 +378,6 @@ def _shared_mutable_names(
         if not (isinstance(parent, ast.keyword) and parent.arg == "default"):
             shared.add(node.id)
     return shared
-
-
-def _states(expression: ast.Dict) -> list[ast.expr]:
-    """Return the keys and inline target items of a ``transitions`` dict, in source order."""
-    states: list[ast.expr] = []
-    for key, targets in zip(expression.keys, expression.values, strict=True):
-        if key is not None:
-            states.append(key)
-        if isinstance(targets, (ast.List, ast.Tuple, ast.Set)):
-            states.extend(targets.elts)
-    return states
 
 
 def _empty_set_call(expression: ast.expr) -> bool:
