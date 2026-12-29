@@ -7,14 +7,14 @@ from collections.abc import Callable
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import field
+from protean.fields import Integer, String, field
 
 domain = Domain(__file__, "TestDomain")
 
 
 class Order(Aggregate):
-    name: str | None = None
-    qty: int | None = None
+    name: String()
+    qty = Integer()
 
 
 order = Order(id="x", name="a", qty=1)
@@ -22,7 +22,7 @@ reveal_type(order.id)  # E: Revealed type is "builtins.str"
 
 
 class Base(Aggregate, abstract=True):
-    name: str | None = None
+    name = String()
 
 
 class Account(Base):

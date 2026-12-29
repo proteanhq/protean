@@ -265,7 +265,7 @@ class TestReportedFields:
 
                     class Order(Aggregate):
                         counts: Counts = Dict()
-                        latest: Latest = Dict()
+                        latest: Latest
                 """
             },
             "orders:Order",
@@ -727,6 +727,7 @@ class TestInheritedFields:
             {
                 "orders.py": """
                     from protean import Aggregate, Entity
+                    from protean.fields import HasOne
 
                     CustomerId = str
 
@@ -734,7 +735,7 @@ class TestInheritedFields:
                         customer: CustomerId
 
                     class LinkedOrder(Order):
-                        customer: "Customer | None" = None
+                        customer = HasOne("Customer")
 
                     class Customer(Entity, part_of=LinkedOrder):
                         name: str

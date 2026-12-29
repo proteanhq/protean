@@ -125,7 +125,7 @@ class TestStandardFieldMappings:
 
     def test_text_field(self):
         p = self.props["description"]
-        # Text is optional, so its schema is an anyOf.
+        # The field is optional, so its schema is an anyOf.
         assert "anyOf" in p
         inner = p["anyOf"][0]
         assert inner["type"] == "string"
@@ -480,7 +480,7 @@ class TestHasOneRef:
         element = _find_element(ir, "Catalog")
         schema = generate_element_schema(element, all_elements=flat)
 
-        # HasOne is optional, so its schema is an anyOf with null.
+        # The child is optional, so its schema is an anyOf with null.
         p = schema["properties"]["featured"]
         assert "anyOf" in p
         assert p["anyOf"][0]["$ref"] == _ref(

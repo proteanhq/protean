@@ -1,4 +1,4 @@
-"""Fixture: one field of each type in the annotation form, read on an instance.
+"""Fixture: fields in the annotation form, read on an instance.
 
 ``# R: <type>`` marks a ``reveal_type`` call and the type it shows, with no module
 path. A line that ends in ``# E`` is one a type checker must report. pyright, mypy

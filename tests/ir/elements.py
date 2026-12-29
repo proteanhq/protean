@@ -72,7 +72,7 @@ def build_field_test_domain() -> Domain:
 
 
 def build_extended_field_test_domain() -> Domain:
-    """Build a domain with HasOne, Reference, callable defaults, descriptions."""
+    """Build a domain with a child entity, an empty list default and a description."""
     domain = Domain(name="ExtFieldTest", root_path=".")
 
     class FeaturedItem(Entity, part_of="Catalog", domain=domain):
@@ -88,7 +88,7 @@ def build_extended_field_test_domain() -> Domain:
 
 
 def build_via_and_min_length_domain() -> Domain:
-    """Build a domain with HasOne via and String min_length for extraction tests."""
+    """Build a domain with ``via`` on a child field and ``min_length`` on a text field."""
     domain = Domain(name="ViaMinLenTest", root_path=".")
 
     class Bio(Entity, part_of="Author", domain=domain):
@@ -365,7 +365,7 @@ def build_published_event_domain() -> Domain:
 
 
 def build_status_field_domain() -> Domain:
-    """Build a domain with Status fields for IR extraction tests."""
+    """Build a domain with ``Enum`` fields, one with ``transitions``."""
     from enum import Enum
 
     domain = Domain(name="StatusTest", root_path=".")
@@ -393,7 +393,7 @@ def build_status_field_domain() -> Domain:
 
 
 def build_database_model_domain() -> Domain:
-    """Build a domain with database models, Reference fields, and HasMany via."""
+    """Build a domain with a database model and ``via`` on a child list."""
     domain = Domain(name="DbModelTest", root_path=".")
 
     class Order(Entity, part_of="Customer", domain=domain):

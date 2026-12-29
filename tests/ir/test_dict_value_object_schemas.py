@@ -14,7 +14,7 @@ import pytest
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.domain import Domain
-from protean.fields import auto, field
+from protean.fields import Dict, auto, field
 from protean.ir import load_schema
 from protean.ir.diff import classify_changes, diff_ir
 from protean.ir.generators.avro import generate_avro_schema, generate_avro_schemas
@@ -42,6 +42,7 @@ class Contact(Aggregate):
     contact_id: str = auto(identifier=True)
     address_book: dict[str, Address] = field(default_factory=dict)
     tags: dict[str, Any] | list[Any] = field(default_factory=dict)
+    notes = Dict()
 
 
 class Customer(Aggregate):
@@ -139,6 +140,13 @@ class TestIRField:
         assert field["content_type"] == "Any"
         assert "target" not in field
 
+    def test_dict_function_with_no_value_type_records_none(self, flat):
+        _, index = flat
+        field = _element(index, Contact)["fields"]["notes"]
+        assert field["kind"] == "standard"
+        assert "content_type" not in field
+        assert "target" not in field
+
     def test_dict_only_value_object_joins_the_cluster(self, flat):
         ir, index = flat
         cluster = ir["clusters"][fqn(Directory)]
@@ -184,6 +192,7 @@ class TestJsonSchema:
         _, index = flat
         schema = generate_element_schema(_element(index, Contact), all_elements=index)
         assert schema["properties"]["tags"] == {"type": "object"}
+        assert schema["properties"]["notes"] == {"type": "object"}
 
     def test_map_values_validate_against_the_value_object(self, flat):
         _, index = flat
@@ -256,8 +265,12 @@ class TestAvro:
 
     @pytest.mark.parametrize(
         ("aggregate", "name", "value_type"),
-        [(Contact, "tags", "string"), (Score, "counts", "long")],
-        ids=["untyped-dict", "dict-of-integers"],
+        [
+            (Contact, "tags", "string"),
+            (Contact, "notes", "string"),
+            (Score, "counts", "long"),
+        ],
+        ids=["untyped-dict", "dict-function", "dict-of-integers"],
     )
     def test_dict_without_a_value_object_maps_its_content_type(
         self, flat, aggregate, name, value_type
@@ -277,6 +290,7 @@ class TestAvro:
                 "work": {"street": "2 Office Lane", "city": "Mumbai"},
             },
             "tags": {"vip": "yes"},
+            "notes": {"door": "blue"},
         }
         buffer = io.BytesIO()
         fastavro.writer(buffer, parsed, [record])
@@ -336,8 +350,12 @@ class TestProtobuf:
 
     @pytest.mark.parametrize(
         ("aggregate", "name", "value_type"),
-        [(Contact, "tags", "string"), (Score, "counts", "int64")],
-        ids=["untyped-dict", "dict-of-a-non-value-object"],
+        [
+            (Contact, "tags", "string"),
+            (Contact, "notes", "string"),
+            (Score, "counts", "int64"),
+        ],
+        ids=["untyped-dict", "dict-function", "dict-of-a-non-value-object"],
     )
     def test_dict_without_a_value_object_maps_its_content_type(
         self, flat, aggregate, name, value_type

@@ -6,8 +6,8 @@ parses it and matches the ``protean.adapters`` import. The unused
 
 The classes are plain base-class subclasses, so the test can register them with
 their ``__module__`` unchanged. ``find_spec`` resolves that ``__module__``.
-``InfraOrder`` holds ``Money`` in a ``ValueObject`` field. ``Money`` is then in
-the same cluster. The test that expects one finding per element then gets an
+``InfraOrder`` has a field of the type ``Money``, so ``Money`` is in the same
+cluster. The test that expects one finding per element then gets an
 aggregate and a value object from this module.
 """
 

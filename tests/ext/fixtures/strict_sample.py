@@ -27,7 +27,7 @@ from protean import (
     read,
 )
 from protean.core.aggregate import apply
-from protean.fields import auto, field
+from protean.fields import HasMany, auto, field
 
 shop = Domain(name="Shop")
 
@@ -55,7 +55,7 @@ class Order(Aggregate, domain=shop):
     status: str = "DRAFT"
     tags: list[str] = field(default_factory=list)
     discount: Money | None = None
-    items: list[LineItem] = field(default_factory=list)
+    items: list[LineItem] = HasMany(LineItem)
 
     def total(self) -> float:
         return sum(item.price.amount * item.quantity for item in self.items)
@@ -77,7 +77,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order, domain=shop):
     def place_order(self, command: PlaceOrder) -> str:
         order = Order(customer=command.customer)
         for sku in command.skus:
-            order.items.append(LineItem(sku=sku, quantity=1, price=Money(amount=10.0)))
+            order.add_items(LineItem(sku=sku, quantity=1, price=Money(amount=10.0)))
         order.place()
         current_domain.repository_for(Order).add(order)
         return order.id

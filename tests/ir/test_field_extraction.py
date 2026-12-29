@@ -9,8 +9,8 @@ import pytest
 
 from protean import Aggregate, Domain, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
+from protean.fields import Dict, auto, computed, field
 from protean.fields import ValueObject as VOField
-from protean.fields import auto, computed, field
 from protean.fields.basic import ValueObjectList
 from protean.fields.simple import Integer, Status, String
 from protean.ir import SCHEMA_PATH, load_schema
@@ -113,6 +113,18 @@ class TestFieldKinds:
         assert f["content_type"] == "Any"
         assert "target" not in f
 
+    def test_dict_function_with_no_value_type_records_no_content_type(self):
+        domain = Domain(name="DictFunction", root_path=".")
+        try:
+            domain.register(Packing)
+            domain.init(traverse=False)
+            entry = IRBuilder(domain)._extract_fields(Packing)["details"]
+        finally:
+            domain.close()
+        assert entry["kind"] == "standard"
+        assert entry["type"] == "Dict"
+        assert "content_type" not in entry
+
     def test_value_object_field(self, product_fields):
         f = product_fields["shipping_address"]
         assert f["kind"] == "value_object"
@@ -122,6 +134,10 @@ class TestFieldKinds:
         f = product_fields["variants"]
         assert f["kind"] == "has_many"
         assert "target" in f
+
+
+class Packing(Aggregate):
+    details = Dict()
 
 
 class Note(Aggregate):
@@ -158,12 +174,11 @@ class TestSparseRepresentation:
         assert product_fields["name"].get("sanitize") is True
         assert "sanitize" not in product_fields["price"]
 
-    def test_sanitize_absent_for_an_unset_string_or_text(self, product_fields):
-        # Protean resolves the sanitize setting of an unset String or Text
-        # field from the domain default at validation time, so the IR records
-        # no marker for it. A check
-        # written as ``is not False`` would emit the marker here.
-        assert "sanitize" not in product_fields["description"]  # unset Text
+    def test_sanitize_absent_for_a_text_field_that_leaves_it_out(self, product_fields):
+        # Protean resolves an absent ``sanitize`` from the domain default at
+        # validation time, so the IR records no marker for it. A check written as
+        # ``is not False`` would emit the marker here.
+        assert "sanitize" not in product_fields["description"]
 
     def test_sanitize_absent_for_an_explicit_false_string(self):
         domain = Domain(name="ExplicitFalseSanitize", root_path=".")

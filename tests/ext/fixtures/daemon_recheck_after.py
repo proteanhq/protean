@@ -1,10 +1,11 @@
 """Fixture: the same module after the edit, with one wrong constructor keyword."""
 
 from protean import Aggregate, Entity
+from protean.fields import String
 
 
 class Order(Aggregate):
-    name: str | None = None
+    name = String()
 
 
 class LineItem(Entity, part_of=Order):

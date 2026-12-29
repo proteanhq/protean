@@ -18,7 +18,7 @@ from typer.testing import CliRunner
 
 from protean import Aggregate, Domain, Event, ValueObject
 from protean.cli import app
-from protean.fields import field
+from protean.fields import Dict, field
 from protean.ir.builder import IRBuilder
 from protean.ir.diff import (
     _field_change_detail,
@@ -118,6 +118,10 @@ def untyped_dict(_vos: SimpleNamespace) -> Any:
     return (dict[str, Any] | list[Any], field(default_factory=dict))
 
 
+def dict_function(_vos: SimpleNamespace) -> Any:
+    return Dict()
+
+
 def tier_dict(vos: SimpleNamespace) -> Any:
     return (dict[str, vos.TierPrice], field(default_factory=dict))
 
@@ -161,6 +165,14 @@ class TestTheIRCarriesTheValueType:
 
         assert (field["type"], field["content_type"]) == ("Dict", "Any")
 
+    def test_a_dict_function_with_no_value_type_records_none(self):
+        field = _build(tiers=dict_function)["clusters"][PRICE_FQN]["aggregate"][
+            "fields"
+        ]["tiers"]
+
+        assert field["type"] == "Dict"
+        assert "content_type" not in field
+
 
 class TestValueTypeChangesAreBreaking:
     @pytest.mark.parametrize(
@@ -169,6 +181,8 @@ class TestValueTypeChangesAreBreaking:
             (untyped_dict, tier_dict, "Any", "TierPrice"),
             (tier_dict, band_dict, "TierPrice", "Band"),
             (tier_dict, untyped_dict, "TierPrice", "Any"),
+            (dict_function, tier_dict, "unset", "TierPrice"),
+            (tier_dict, dict_function, "TierPrice", "unset"),
             (string_list, integer_list, "String", "Integer"),
             (integer_list, string_list, "Integer", "String"),
         ],
@@ -176,6 +190,8 @@ class TestValueTypeChangesAreBreaking:
             "dict-value-type-added",
             "dict-value-type-changed",
             "dict-value-type-removed",
+            "dict-function-value-type-added",
+            "dict-function-value-type-removed",
             "list-content-type-changed",
             "list-content-type-changed-back",
         ],
@@ -347,8 +363,11 @@ class TestUnchangedValueTypesAreNotReported:
 
 
 class TestPublishedEvents:
-    def test_diff_ir_lists_a_contract_field_type_changed(self):
-        left, right = _build(tiers=untyped_dict), _build(tiers=tier_dict)
+    @pytest.mark.parametrize(
+        ("left_field", "left_name"), [(untyped_dict, "Any"), (dict_function, "unset")]
+    )
+    def test_diff_ir_lists_a_contract_field_type_changed(self, left_field, left_name):
+        left, right = _build(tiers=left_field), _build(tiers=tier_dict)
 
         assert _contract_breaks(left, right) == [
             {
@@ -358,13 +377,13 @@ class TestPublishedEvents:
                 "left": "Dict",
                 "right": "Dict",
                 "message": (
-                    "Field 'tiers' value type changed from 'Any' to 'TierPrice' "
-                    f"in published event '{EVENT_TYPE}'"
+                    f"Field 'tiers' value type changed from '{left_name}' to "
+                    f"'TierPrice' in published event '{EVENT_TYPE}'"
                 ),
             }
         ]
         assert _breaks(left, right, EVENT_FQN) == [
-            ("field_type_changed", "tiers", _message("Any", "TierPrice", "EVENT"))
+            ("field_type_changed", "tiers", _message(left_name, "TierPrice", "EVENT"))
         ]
 
     def test_an_internal_event_has_no_contract_entry(self):
@@ -376,8 +395,11 @@ class TestPublishedEvents:
 
 
 class TestRenames:
-    def test_a_rename_with_a_value_type_change_is_breaking(self):
-        left = _build(tiers=untyped_dict)
+    @pytest.mark.parametrize(
+        ("left_field", "left_name"), [(untyped_dict, "Any"), (dict_function, "unset")]
+    )
+    def test_a_rename_with_a_value_type_change_is_breaking(self, left_field, left_name):
+        left = _build(tiers=left_field)
         right = _build(
             tier_prices=lambda vos: (
                 dict[str, vos.TierPrice],
@@ -391,7 +413,7 @@ class TestRenames:
                 "tiers",
                 (
                     "Field 'tiers' renamed to 'tier_prices' with a value type change "
-                    f"from 'Any' to 'TierPrice' in EVENT '{EVENT_FQN}'"
+                    f"from '{left_name}' to 'TierPrice' in EVENT '{EVENT_FQN}'"
                 ),
             )
         ]
@@ -414,7 +436,7 @@ class TestRenames:
                 "right": "Dict",
                 "message": (
                     "Field 'tiers' renamed to 'tier_prices' with a value type "
-                    "change from 'Any' to 'TierPrice' in published event "
+                    f"change from '{left_name}' to 'TierPrice' in published event "
                     f"'{EVENT_TYPE}'"
                 ),
             }
