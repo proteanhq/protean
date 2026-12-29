@@ -95,7 +95,7 @@ def _page(*blocks: str) -> str:
 
 def test_init_before_a_later_block_of_its_domain_fails():
     aggregate_page = (SKILLS_ROOT / "aggregate" / "SKILL.md").read_text("utf-8")
-    page = aggregate_page + _page("class Late(Aggregate):\n    name = String()\n")
+    page = aggregate_page + _page("class Late(Aggregate):\n    name: str\n")
     assert early_init_lines(page) != []
 
 
@@ -122,7 +122,7 @@ def test_init_in_the_last_block_of_the_first_domain_passes():
 def test_init_in_the_last_block_of_each_domain_passes():
     page = _page(
         'first = Domain(name="First")\n',
-        "class Order(Aggregate):\n    name = String()\n\nfirst.init()\n",
+        "class Order(Aggregate):\n    name: str\n\nfirst.init()\n",
         'second = Domain(name="Second")\n\nsecond.init()\n',
     )
     assert early_init_lines(page) == []
@@ -131,7 +131,7 @@ def test_init_in_the_last_block_of_each_domain_passes():
 def test_init_in_the_first_domain_before_its_last_block_fails():
     page = _page(
         'first = Domain(name="First")\nfirst.init()\n',
-        "class Order(Aggregate):\n    name = String()\n",
+        "class Order(Aggregate):\n    name: str\n",
         'second = Domain(name="Second")\n',
     )
     assert early_init_lines(page) == [4]

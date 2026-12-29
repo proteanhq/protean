@@ -159,13 +159,17 @@ class Building(Projection):
 
     @classmethod
     def build(
-        cls, building_id: str, name: str, floors: int, status: str | None = None
+        cls,
+        building_id: str,
+        name: str,
+        floors: int,
+        status: BuildingStatus | None = None,
     ) -> "Building":
         if status is None:
             if floors == 4:
-                status = BuildingStatus.DONE.value
+                status = BuildingStatus.DONE
             else:
-                status = BuildingStatus.WIP.value
+                status = BuildingStatus.WIP
         return cls(building_id=building_id, name=name, floors=floors, status=status)
 ```
 

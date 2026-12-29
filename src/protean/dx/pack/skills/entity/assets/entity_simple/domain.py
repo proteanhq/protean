@@ -3,7 +3,7 @@
 Usage:
     post = Post(title="My Post")
     comment = Comment(content="Great post!", author="John")
-    post.add_comments([comment])
+    post.comments.append(comment)
     domain.repository_for(Post).add(post)
 """
 

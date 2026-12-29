@@ -46,7 +46,7 @@ class UrlValidator:
 
 
 class Phone(ValueObject):
-    """A phone number of + and 10 to 15 digits, with optional separators."""
+    """A phone number of + and 10 to 15 digits, in at most 20 characters."""
 
     number: str = field(max_length=20, validators=[PhoneValidator()])
 

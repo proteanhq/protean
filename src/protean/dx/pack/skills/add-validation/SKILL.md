@@ -200,7 +200,8 @@ aggregate.
 value object, command, event, query, projection or process manager, so a
 rule written there never runs. `check` reports `POST_INIT_NEVER_CALLED` for such an element. Move
 the rule into an `@invariant.post` method on an aggregate, entity or value object. On a command,
-event, query, projection or process manager, state it as a field option such as `required` or `max_length`.
+event, query, projection or process manager, state it as a field option such as `max_length` or
+`choices`. A field with no default is required.
 
 ## Layer 4: Handler/service guards
 
@@ -250,7 +251,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 ## Atomic changes
 
-When multiple attributes need to change together, use `atomic_change` to defer validation until all changes are made. This example uses the `Order` and `LineItem` from Layer 3. Creating an aggregate needs an initialized domain and an active domain context, so `domain.init()` runs after every element is defined:
+When multiple attributes need to change together, use `atomic_change`. Each assignment inside the block still checks its own field. The pre-invariants run once at the start of the block, and the post-invariants run once at the end. This example uses the `Order` and `LineItem` from Layer 3. Creating an aggregate needs an initialized domain and an active domain context, so `domain.init()` runs after every element is defined:
 
 ```python
 from decimal import Decimal
@@ -273,7 +274,7 @@ with domain.domain_context():
     )
 
     with atomic_change(order):
-        order.total_amount = Decimal("120")  # No validation yet
+        order.total_amount = Decimal("120")  # The invariants wait
         order.items.append(
             LineItem(
                 product_id="P3", quantity=2, price=Decimal("10"), subtotal=Decimal("20")

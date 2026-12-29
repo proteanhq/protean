@@ -102,7 +102,7 @@ class Inventory(Aggregate):
 class RestockProduct(Command, part_of="Inventory"):
     """A request to add stock for a product."""
 
-    product_id: str = field(max_length=36)
+    product_id: str = field(max_length=20)
     quantity: int = field(min_value=1)
     requested_by_role: str = field(max_length=50)
 

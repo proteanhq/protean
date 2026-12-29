@@ -241,7 +241,7 @@ class LineItem(Entity, part_of="Order"):
     customer: Customer | None = None  # Wrong! Raises IncorrectUsageError
 ```
 
-`protean check` reports it as `CROSS_AGGREGATE_REFERENCE`. A `Reference` field is only for an entity pointing at its parent: the aggregate root, or the parent entity when the entity is nested.
+The annotation raises `IncorrectUsageError` when Python runs the class statement. For an old `Reference` field that names another aggregate, `protean check` reports `CROSS_AGGREGATE_REFERENCE`. A `Reference` field is only for an entity pointing at its parent: the aggregate root, or the parent entity when the entity is nested.
 
 ✅ **Correct: Use IDs to reference other aggregates**
 

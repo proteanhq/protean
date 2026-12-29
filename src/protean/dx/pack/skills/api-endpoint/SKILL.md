@@ -57,7 +57,7 @@ class Order(Aggregate):
 
 class PlaceOrder(Command, part_of=Order):
     order_id: str
-    customer_id: str = field(max_length=50)
+    customer_id: str = field(max_length=36)
     total_amount: Decimal = field(precision=19, scale=4, min_value=0)
 
 

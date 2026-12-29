@@ -1,6 +1,6 @@
 ---
 name: custom-validator
-description: Build custom field validators for Protean domain elements, the callable classes that validate individual field values. Covers format validation (email, phone, URL, SKU, credit card, etc.), using Protean's built-in RegexValidator, creating parameterized/configurable validators, composing multiple validators on a single field, and customizing error messages. Use when the user asks to "create a validator", "add custom validation", "validate email format", "validate phone number", "build a format checker", "add a regex validator", or needs single-field validation beyond built-in constraints (required, max_length, min_value, choices). Custom validators are callable classes attached to fields via the validators=[] parameter and raise ValidationError on invalid input.
+description: Build custom field validators for Protean domain elements, the callable classes that validate individual field values. Covers format validation (email, phone, URL, SKU, credit card, etc.), using Protean's built-in RegexValidator, creating parameterized/configurable validators, composing multiple validators on a single field, and customizing error messages. Use when the user asks to "create a validator", "add custom validation", "validate email format", "validate phone number", "build a format checker", "add a regex validator", or needs single-field validation beyond built-in constraints (max_length, min_value, choices). Custom validators are callable classes attached to fields via the validators=[] parameter and raise ValidationError on invalid input.
 license: Apache-2.0
 compatibility: Requires Python 3.12+, protean framework
 metadata:
@@ -11,7 +11,7 @@ metadata:
 
 # Custom Validator
 
-Custom validators are callable classes that validate individual field values. They are the mechanism for enforcing format rules, patterns, and domain-specific constraints on a single field, beyond what built-in field parameters (`required`, `max_length`, `min_value`, `choices`) provide.
+Custom validators are callable classes that validate individual field values. They are the mechanism for enforcing format rules, patterns, and domain-specific constraints on a single field, beyond what built-in field parameters (`max_length`, `min_value`, `choices`) provide.
 
 ## Basic structure
 

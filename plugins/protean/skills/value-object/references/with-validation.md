@@ -55,7 +55,7 @@ class PhoneNumber(ValueObject):
     number: str = field(max_length=20, min_length=10, pattern=r"\+?[1-9]\d{1,14}")
 ```
 
-The whole value must match `pattern`. To set the error message, put a `RegexValidator` with a `message` in the `validators` list instead.
+The whole value must match `pattern`. To set the error message, pass `error_messages={"pattern": "Invalid phone number"}` to `field()`.
 
 ### Custom Validator Functions
 

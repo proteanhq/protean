@@ -15,7 +15,7 @@ class CustomerRegistered(Event, part_of="Customer"):
 
     customer_id: str
     name: str = field(max_length=100)
-    email: str = field(max_length=254)
+    email: str = field(max_length=200)
 
 
 class OrderPlaced(Event, part_of="Order"):

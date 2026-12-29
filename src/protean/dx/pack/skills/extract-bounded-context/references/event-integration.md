@@ -41,8 +41,8 @@ it is part of that context's published language:
 ```python
 class OrderPlaced(Event, part_of="Order", published=True):
     order_id: str
-    customer_id: str = field(max_length=36)
-    address: str = field(max_length=500)
+    customer_id: str = field(max_length=50)
+    address: str = field(max_length=200)
 ```
 
 `published=True` says the event leaves this context. `check` then expects no
@@ -72,7 +72,7 @@ fulfilment = Domain(name="Fulfilment")
 
 class CreateShipment(Command, part_of="Shipment"):
     order_id: str
-    address: str = field(max_length=500)
+    address: str = field(max_length=200)
 ```
 
 Broker names are local to a `Domain`. A second `Domain` does not see the first

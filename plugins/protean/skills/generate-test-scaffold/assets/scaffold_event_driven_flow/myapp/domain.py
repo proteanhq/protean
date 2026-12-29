@@ -19,7 +19,7 @@ class ReserveStock(Command, part_of="Inventory"):
     """Reserve stock for one placed order."""
 
     order_id: str
-    product_id: str = field(max_length=36)
+    product_id: str = field(max_length=50)
     quantity: int
 
 
@@ -27,7 +27,7 @@ class OrderPlaced(Event, part_of="Order"):
     """An order was placed."""
 
     order_id: str
-    product_id: str = field(max_length=36)
+    product_id: str = field(max_length=50)
     quantity: int
 
 
@@ -35,7 +35,7 @@ class StockReserved(Event, part_of="Inventory"):
     """Stock was reserved for an order."""
 
     inventory_id: str
-    product_id: str = field(max_length=36)
+    product_id: str = field(max_length=50)
     quantity_reserved: int
     remaining_available: int
 

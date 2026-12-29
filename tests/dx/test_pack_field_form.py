@@ -40,7 +40,9 @@ _CLASS_FORM_CODES = {
     "OLD_REGISTER_DATABASE_MODEL",
 }
 
-# A page's blocks use the field functions without importing them.
+# A page's blocks use the field functions without importing them. The import binds
+# `Decimal` to the old field function, so a block that calls `Decimal(...)` for a
+# number must import it from `decimal`.
 _IMPORT = f"from protean.fields import {', '.join(sorted(SUPPORTED))}\n"
 
 

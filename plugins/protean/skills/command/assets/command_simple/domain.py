@@ -8,7 +8,8 @@ Usage:
         order_id="ORD-001",
         customer_id="CUST-123",
         product_id="PROD-001",
-        quantity=2
+        quantity=2,
+        total_amount=Decimal("59.98"),
     )
 """
 
@@ -57,7 +58,7 @@ class RegisterUser(Command, part_of="User"):
     """A request to register a new user."""
 
     user_id: str
-    email: str = field(max_length=250)
+    email: str = field(max_length=254)
     username: str = field(max_length=50)
     registered_at: datetime | None = None
 

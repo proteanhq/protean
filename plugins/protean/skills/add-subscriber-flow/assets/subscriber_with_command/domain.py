@@ -27,9 +27,9 @@ class OnboardEmployee(Command, part_of="Employee"):
     """A request to add an employee that the ERP hired."""
 
     employee_id: str
-    full_name: str = field(max_length=100)
-    email: str = field(max_length=254)
-    department: str | None = field(max_length=50, default=None)
+    full_name: str = field(max_length=200)
+    email: str = field(max_length=200)
+    department: str | None = field(max_length=100, default=None)
     source: str = field(max_length=50, default="erp")
 
 
@@ -37,7 +37,7 @@ class UpdateEmployeeDepartment(Command, part_of="Employee"):
     """A request to move an employee to another department."""
 
     employee_id: str
-    department: str = field(max_length=50)
+    department: str = field(max_length=100)
 
 
 class EmployeeCommandHandler(CommandHandler, part_of=Employee):

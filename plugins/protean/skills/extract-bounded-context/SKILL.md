@@ -100,8 +100,8 @@ sales.config["outbox"]["external_brokers"] = ["events"]
 
 class OrderPlaced(Event, part_of="Order", published=True):
     order_id: str
-    customer_id: str = field(max_length=36)
-    address: str = field(max_length=500)
+    customer_id: str = field(max_length=50)
+    address: str = field(max_length=200)
 ```
 
 ### 3. Stand up the second context
@@ -121,7 +121,7 @@ class Shipment(Aggregate):
 
 class CreateShipment(Command, part_of="Shipment"):
     order_id: str
-    address: str = field(max_length=500)
+    address: str = field(max_length=200)
 
 
 class ShipmentCommandHandler(CommandHandler, part_of=Shipment):

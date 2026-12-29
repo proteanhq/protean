@@ -384,14 +384,14 @@ def test_the_value_object_sweep_is_not_vacuous():
             "an operation over its own type",
             """
 class Money(ValueObject):
-    amount: Float(required=True)
+    amount: Decimal = field(precision=19, scale=4)
 
     def add(self, other):
         return Money(amount=self.amount + other.amount)
 
 
 class LineItem(Entity, part_of="Order"):
-    unit_price: Float(required=True)
+    unit_price: Decimal = field(precision=19, scale=4)
 """,
             False,
         ),
@@ -399,11 +399,11 @@ class LineItem(Entity, part_of="Order"):
             "embedded in an entity",
             """
 class Money(ValueObject):
-    amount: Float(required=True)
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class LineItem(Entity, part_of="Order"):
-    unit_price: ValueObjectField(Money, required=True)
+    unit_price: Money
 """,
             True,
         ),
@@ -411,12 +411,12 @@ class LineItem(Entity, part_of="Order"):
             "constructed in a handler",
             """
 class Money(ValueObject):
-    amount: Float(required=True)
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class Order(Aggregate):
     def price(self):
-        return Money(amount=1.0)
+        return Money(amount=Decimal("1"))
 """,
             True,
         ),
@@ -424,7 +424,7 @@ class Order(Aggregate):
             "declared and nothing else",
             """
 class Money(ValueObject):
-    amount: Float(required=True)
+    amount: Decimal = field(precision=19, scale=4)
 """,
             False,
         ),

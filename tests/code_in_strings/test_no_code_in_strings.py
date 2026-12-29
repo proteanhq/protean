@@ -206,6 +206,10 @@ EXEMPT_FILES: dict[str, str] = {
         "Writes source to a file only so the money and link checks parse it, "
         "and never imports or runs it."
     ),
+    "tests/dx/test_pack_message_limits.py": (
+        "Writes source to a file only so the limit check parses it, "
+        "and never imports or runs it."
+    ),
     "tests/dx/test_pack_field_form.py": (
         "Writes source to a file only so protean upgrade parses it, "
         "and never imports or runs it."

@@ -25,7 +25,7 @@ class UserRegistered(Event, part_of="User"):
     """A new user registered."""
 
     user_id: str
-    email: str = field(max_length=254)
+    email: str = field(max_length=255)
     name: str = field(max_length=100)
 
 

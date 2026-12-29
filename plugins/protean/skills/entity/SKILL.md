@@ -297,7 +297,9 @@ class LineItem(Entity, part_of="Order"):
 
 **Common field validation parameters**:
 - **Every field**: `validators`
-- **Every field that holds no child entity**: `default`, `default_factory`, `unique`
+- **Every field that holds no child entity and is not the identifier**: `default`. A list, a set or a dict takes `default_factory` instead
+- **Every field that holds no child entity**: `default_factory`
+- **Every field that holds no child entity and no dict**: `unique`
 - **One optional child entity**: `default=None`
 - **A list of child entities**: `default_factory=list`, which makes the list optional
 - **Fields of one type, such as `str`, `int` or an Enum class, with or without `| None`**: `choices`

@@ -35,7 +35,7 @@ class RegisterUser(Command, part_of="User"):
     """A request to register a new user."""
 
     user_id: str
-    email: str = field(max_length=250)
+    email: str = field(max_length=254)
     username: str = field(max_length=50)
     password: str = field(max_length=255)
     age: int = 21

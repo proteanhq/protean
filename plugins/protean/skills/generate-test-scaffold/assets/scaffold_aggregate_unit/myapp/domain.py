@@ -25,7 +25,7 @@ class OrderPlaced(Event, part_of="Order"):
     """An order was placed."""
 
     order_id: str
-    customer_id: str = field(max_length=36)
+    customer_id: str = field(max_length=50)
     item_count: int
     total_amount: Decimal = field(precision=19, scale=4)
 

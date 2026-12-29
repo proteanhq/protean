@@ -161,7 +161,7 @@ class User(Aggregate):
 
 class RegisterUser(Command, part_of="User"):
     user_id: str
-    email: str = field(max_length=250)
+    email: str = field(max_length=254)
     username: str = field(max_length=50)
     password: str = field(max_length=255)
 

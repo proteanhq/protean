@@ -46,7 +46,7 @@ class OrderCreated(Event, part_of="Order"):
     """An order was created."""
 
     order_id: str
-    customer_id: str = field(max_length=36)
+    customer_id: str = field(max_length=50)
 
 
 class ItemAdded(Event, part_of="Order"):
@@ -54,8 +54,8 @@ class ItemAdded(Event, part_of="Order"):
 
     order_id: str
     item_id: str
-    product_id: str = field(max_length=36)
-    description: str | None = field(max_length=500, default=None)
+    product_id: str = field(max_length=50)
+    description: str | None = field(max_length=200, default=None)
     quantity: int
     unit_price: Decimal = field(precision=19, scale=4)
 

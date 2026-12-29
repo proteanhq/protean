@@ -80,7 +80,7 @@ class Order(Aggregate):
 
 ## Decision Framework
 
-- **Single field, data constraint** -> Field parameter (`required`, `max_length`, `min_value`, `choices`, `validators`)
+- **Single field, data constraint** -> Field parameter (`max_length`, `min_value`, `choices`, `validators`). A field with no default is required
 - **Value object concept validity** -> `@invariant.post` on the value object
 - **Cross-field business rule** -> `@invariant.post` on the aggregate/entity
 - **State-dependent pre-condition** -> Guard clause in the aggregate method

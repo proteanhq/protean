@@ -161,7 +161,7 @@ Use `_events.clear()` to isolate event assertions when testing a method after a 
 Do not report missing tests for framework-guaranteed behavior:
 - VO construction, equality, immutability: guaranteed by the `ValueObject` base class
 - Command/event immutability: guaranteed by the base classes
-- Field-level validation (`required`, `max_length`, `min_value`, `choices`): Protean Layer 1
+- Field-level validation (`max_length`, `min_value`, `choices`, and a value for each field with no default): Protean Layer 1
 - Element registration in `domain.registry`: guaranteed for each class the domain registers at `init()`
 - `meta_.part_of` associations, `meta_.stream_category`: framework wiring
 - Command `.payload` dict access: framework feature

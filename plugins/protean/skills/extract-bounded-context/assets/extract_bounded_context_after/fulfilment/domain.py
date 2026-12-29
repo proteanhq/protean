@@ -17,7 +17,7 @@ class Shipment(Aggregate):
 
 class CreateShipment(Command, part_of="Shipment"):
     order_id: str
-    address: str = field(max_length=500)
+    address: str = field(max_length=200)
 
 
 class ShipmentCommandHandler(CommandHandler, part_of=Shipment):

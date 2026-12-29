@@ -4,8 +4,9 @@ Field constraints validate each field's value when it is assigned, in `__init__`
 
 ## Available Constraints
 
-A field with no default is required: it must have a value, and a `str`, a `list` or a `dict`
-must not be empty. `| None = None` makes a field optional.
+A field with no default is required, and a required `list`, `set` or `dict` must not be empty.
+`| None = None` makes a field optional. A `str` field with no `| None` refuses an empty string,
+with or without a default.
 
 ### Fields that hold no child entity
 

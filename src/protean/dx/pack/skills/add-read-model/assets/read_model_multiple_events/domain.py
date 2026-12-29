@@ -15,7 +15,7 @@ class ItemStocked(Event, part_of="Warehouse"):
 
     warehouse_id: str
     sku: str = field(max_length=50)
-    item_name: str = field(max_length=100)
+    item_name: str = field(max_length=200)
     quantity: int
     unit_cost: Decimal = field(precision=19, scale=4)
 

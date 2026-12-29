@@ -14,7 +14,7 @@ class ProductAdded(Event, part_of="Product"):
     """A new product was listed in the catalog."""
 
     product_id: str
-    name: str = field(max_length=100)
+    name: str = field(max_length=200)
     price: Decimal = field(precision=19, scale=4)
     stock_quantity: int
 

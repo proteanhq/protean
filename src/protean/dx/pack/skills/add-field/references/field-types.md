@@ -43,7 +43,7 @@ A `str` field with no `| None` refuses an empty string. Pass `min_length=0` to a
 An aggregate, an entity or a projection needs a `max_length` on a `str` field with
 `identifier=True` or `unique=True`. `auto(identifier=True)` needs none.
 
-Emails and phone numbers need a validator: see [Validation Strategies](validation.md).
+Check the format of an email or a phone number with `pattern` or a validator: see [Validation Strategies](validation.md).
 
 ### `int`
 

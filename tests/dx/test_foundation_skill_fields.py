@@ -83,6 +83,14 @@ def _declared_fields(tree: ast.Module) -> Iterator[tuple[ast.ClassDef, ast.AnnAs
                 yield cls, node
 
 
+def _annotated_names(tree: ast.Module) -> Iterator[ast.AnnAssign]:
+    """Yield each annotated name in a class body or at the top level of a block."""
+    yield from (node for _, node in _declared_fields(tree))
+    for node in tree.body:
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            yield node
+
+
 def _unquoted(annotation: ast.expr) -> ast.expr:
     """Return the expression that a quoted annotation holds."""
     if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
@@ -121,7 +129,7 @@ def money_problems(root: Path) -> tuple[int, list[str]]:
         tree = _parse(source)
         if tree is None:
             continue
-        for _, node in _declared_fields(tree):
+        for node in _annotated_names(tree):
             if (
                 not _MONEY_NAME.search(ast.unparse(node.target))
                 or _without_none(node.annotation) not in _NUMBER_TYPES
@@ -134,14 +142,27 @@ def money_problems(root: Path) -> tuple[int, list[str]]:
 
 
 def _named_types(annotation: ast.expr) -> set[str]:
-    """Return every name an annotation uses, inside a quoted part too."""
-    names = set()
-    for node in ast.walk(annotation):
-        if isinstance(node, ast.Name):
-            names.add(node.id)
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            names |= _named_types(_unquoted(node))
-    return names
+    """Return every name an annotation uses as a type, inside a quoted part too.
+
+    The values of a ``Literal`` and the metadata of an ``Annotated`` name no type.
+    """
+    if isinstance(annotation, ast.Name):
+        return {annotation.id}
+    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+        return _named_types(_unquoted(annotation))
+    parts = list(ast.iter_child_nodes(annotation))
+    if isinstance(annotation, ast.Subscript):
+        generic = ast.unparse(annotation.value).rpartition(".")[2]
+        if generic == "Literal":
+            return set()
+        if generic == "Annotated" and isinstance(annotation.slice, ast.Tuple):
+            parts = [annotation.slice.elts[0]]
+    return {
+        name
+        for part in parts
+        if isinstance(part, ast.expr)
+        for name in _named_types(part)
+    }
 
 
 def _aggregates(tree: ast.Module) -> set[str]:
@@ -246,6 +267,14 @@ def test_a_float_deposit_in_any_skill_is_reported(tmp_path):
     )
 
 
+def test_a_float_price_outside_a_class_is_reported(tmp_path):
+    root = _skill_page(tmp_path, "price: float = field()")
+    assert money_problems(root) == (
+        1,
+        [f"{root}/aggregate/SKILL.md:2 (+0): price: float = field()"],
+    )
+
+
 def test_a_float_price_in_a_fragment_is_reported(tmp_path):
     root = _skill_page(
         tmp_path, "# fragment\nclass Order(Aggregate):\n    price: float"
@@ -280,6 +309,7 @@ _CUSTOMER = "class Customer(Aggregate):\n    name: str\n\n"
         "'Customer'",
         "list['Customer']",
         "'Customer | None'",
+        "Annotated[Customer, 'the buyer']",
     ],
 )
 def test_an_annotation_that_names_an_aggregate_is_reported(tmp_path, annotation):
@@ -304,6 +334,23 @@ def test_an_identity_type_or_a_child_entity_is_accepted(tmp_path, source):
     seen, problems = link_problems(_skill_page(tmp_path, _CUSTOMER + source))
     assert seen >= 2
     assert problems == []
+
+
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        "Literal['in progress']",
+        "Literal['Customer']",
+        "typing.Literal['Customer'] | None",
+        "Annotated[str, 'Customer']",
+        "Annotated[str, 'the buyer']",
+    ],
+)
+def test_a_literal_value_and_annotated_metadata_name_no_aggregate(tmp_path, annotation):
+    root = _skill_page(
+        tmp_path, f"{_CUSTOMER}class Order(Aggregate):\n    status: {annotation}"
+    )
+    assert link_problems(root) == (2, [])
 
 
 def test_a_fragment_that_names_an_aggregate_is_skipped(tmp_path):

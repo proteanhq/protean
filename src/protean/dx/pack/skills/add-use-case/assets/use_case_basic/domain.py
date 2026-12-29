@@ -11,7 +11,7 @@ class AccountRegistered(Event, part_of="Account"):
 
     account_id: str
     username: str = field(max_length=50)
-    email: str = field(max_length=254)
+    email: str = field(max_length=200)
 
 
 class Account(Aggregate):
