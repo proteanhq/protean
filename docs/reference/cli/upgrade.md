@@ -775,8 +775,10 @@ hand:
 - The source shows one class for the object, and only a class that extends it has the
   child list.
 - `add_<field>` gets a value that the source does not show to be a new child.
-- `add_<field>` gets a child that earlier code can have stored, given another name, yielded
-  or passed to a call.
+- `add_<field>` gets a child, and earlier code uses that child in a way that
+  the list under [Child methods](#child-methods) does not name. Examples are code that
+  stores the child, gives it another name, yields it or passes it to a function such as
+  `register(item)`.
 - `add_<field>` gets a child, and earlier code calls a method on that child with an argument
   that contains the object, such as `item.join(order)` or `item.join(order.items)`. The
   method can put the child in the list.
