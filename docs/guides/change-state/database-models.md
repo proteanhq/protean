@@ -170,7 +170,8 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
   an annotated field of `Author` sets `via="writer_uuid"`, declare
   `writer_uuid = sa.Column(sa.String(40))`. A type declared for `author_id`
   raises `IncorrectUsageError`, unless another field of `Author` links the child
-  through `author_id`. `domain.init()` and `domain.check()` raise the error. For
+  through `author_id`. When the identifier of `Author` is `code`, the same rule
+  covers a type declared for `author_code`. `domain.init()` and `domain.check()` raise the error. For
   a model registered after either one, registration raises it when `part_of` is
   a class.
 - The `via` of a `HasMany` or `HasOne` field names a link only when the child

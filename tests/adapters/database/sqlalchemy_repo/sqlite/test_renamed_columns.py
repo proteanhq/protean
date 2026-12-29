@@ -6,7 +6,7 @@ from sqlalchemy import orm
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import HasMany, auto, field
+from protean.fields import HasMany, Reference, auto, field
 from tests.shared import provider_adapter
 
 SQLITE_CONFIG = {
@@ -323,7 +323,7 @@ def _product_and_part(*, entity_by_name=True):
 @pytest.mark.parametrize("entity_by_name", [False, True], ids=["class", "string"])
 @pytest.mark.parametrize("by_name", [False, True], ids=["model-class", "model-string"])
 class TestATypedColumnForALinkThatViaNames:
-    """The model declares a column type, with no new name, for a link of the child."""
+    """The model declares a column type, with no new name, under the default or the ``via`` name of a link."""
 
     @staticmethod
     def _create(domain, by_name, entity_by_name, *, second=None, **declared):
@@ -437,6 +437,61 @@ class TestWhenATypedColumnForALinkIsChecked:
 
         assert "through: `chief_id`." in str(exc.value)
 
+    def test_domain_check_refuses_the_default_name(self, test_domain):
+        Person, Worker = _person_and_worker()
+        test_domain.register(Person)
+        test_domain.register(Worker)
+        test_domain.register(_worker_model(Worker, person_id=sa.Column(sa.String(40))))
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.check(traverse=False)
+
+        assert "through: `chief_id`." in str(exc.value)
+
+    def test_the_default_name_is_refused_when_the_child_declares_another_reference(
+        self, test_domain
+    ):
+        class Office(Aggregate):
+            city: str
+
+        class Person(Aggregate):
+            lead: "Worker | None" = field(default=None, via="chief_id")
+
+        class Worker(Entity, part_of=Person):
+            office = Reference(Office)
+
+        test_domain.register(Office)
+        test_domain.register(Person)
+        test_domain.register(Worker)
+        test_domain.register(_worker_model(Worker, person_id=sa.Column(sa.String(40))))
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.init(traverse=False)
+
+        assert "declares `person_id`" in str(exc.value)
+        assert "through: `chief_id`." in str(exc.value)
+
+    def test_the_via_of_a_field_that_holds_another_child_is_ignored(self, test_domain):
+        class Product(Aggregate):
+            sku: str = field(identifier=True, max_length=20)
+            parts: list["Part"] = field(default_factory=list)
+            gadget: "Gadget | None" = field(default=None, via="gadget_code")
+
+        class Part(Entity, part_of=Product):
+            name: str
+
+        class Gadget(Entity, part_of=Product):
+            name: str
+
+        test_domain.register(Product)
+        test_domain.register(Part)
+        test_domain.register(Gadget)
+        test_domain.register(_part_model(Part, product_sku=sa.Column(sa.String(40))))
+        columns = _columns(_create_tables(test_domain, Product, Part), "typed_parts")
+
+        assert "product_id" in columns
+        assert "product_sku" in columns
+
     def test_a_rename_registered_after_init_keeps_its_message(self, test_domain):
         Person, Worker = _person_and_worker()
         test_domain.register(Person)
@@ -466,6 +521,41 @@ class TestWhenATypedColumnForALinkIsChecked:
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
 
+        assert "through: `chief_id`." in str(exc.value)
+
+    def test_a_rename_with_no_database_type_is_refused_for_the_missing_type_before_init(
+        self, test_domain
+    ):
+        Person, Worker = _person_and_worker()
+        test_domain.register(Person)
+        test_domain.register(Worker)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(
+                _worker_model(
+                    Worker, database_type=None, person_id=sa.Column("person_ref")
+                )
+            )
+            test_domain.init(traverse=False)
+
+        assert "leaves `database_type` unset" in str(exc.value)
+
+    def test_a_rename_with_no_database_type_is_refused_for_its_name_after_init(
+        self, test_domain
+    ):
+        Person, Worker = _person_and_worker()
+        test_domain.register(Person)
+        test_domain.register(Worker)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(
+                _worker_model(
+                    Worker, database_type=None, person_id=sa.Column("person_ref")
+                )
+            )
+
+        assert "declares `person_id`" in str(exc.value)
         assert "through: `chief_id`." in str(exc.value)
 
     def test_a_model_whose_adapter_fails_to_load_is_refused(self, test_domain):

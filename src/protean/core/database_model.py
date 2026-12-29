@@ -904,7 +904,10 @@ def _has_annotated_via(reference: Reference, child: type) -> bool:
 
 
 def _readable_renames(model_cls: type[BaseDatabaseModel]) -> dict[str, str]:
-    """Return the renames ``model_cls`` declares, or none when no adapter can read them."""
+    """Return the renames ``model_cls`` declares.
+
+    Returns no renames when ``database_type`` is unset or its adapter does not load.
+    """
     database_type = model_cls.meta_.database_type
     if database_type is None:
         return {}
