@@ -380,11 +380,11 @@ def left_registered_abstract(name: str) -> str:
     )
 
 
-def left_abstract_in_raises(name: str) -> str:
-    """Return why the command leaves an abstract class whose call is in a ``pytest.raises`` block."""
+def left_in_raises(name: str) -> str:
+    """Return why the command leaves a call with a kind or options in a ``pytest.raises`` block."""
     return (
         f"Left unchanged: a `pytest.raises` block holds a call that registers {name}, "
-        f"and the rewrite would delete the call. Declare {name} with its options "
+        f"and the test expects the call to fail. Declare {name} with its options "
         "inside the block by hand."
     )
 

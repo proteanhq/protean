@@ -22,8 +22,8 @@ from protean.upgrade_rewrite.forms import (
     Placer,
     collect,
     left_abstract,
-    left_abstract_in_raises,
     left_beside,
+    left_in_raises,
     left_late,
     left_other_module,
     left_registered_abstract,
@@ -321,8 +321,6 @@ class _Rewriter:
 
         - The class statement would refuse the value of ``abstract``.
         - The class is abstract, and the rewritten module would raise.
-        - The class is abstract, and the rewrite would delete a call in a
-          ``raises`` block.
         - The rewrite would write or keep a ``register()`` call, and the source
           does not say whether the class is abstract.
         """
@@ -342,9 +340,6 @@ class _Rewriter:
         if unsettled:
             return self._leave_all(plan, left_abstract(name))
         if isinstance(value, ast.Constant) and value.value:
-            calls = [form.node for form in plan.forms if not form.is_decorator]
-            if any(in_raises(self.source, call) for call in calls):
-                return self._leave_all(plan, left_abstract_in_raises(name))
             plan.abstract = True
             plan.register = None
             if self._keeps_plain(plan, plain):
@@ -425,6 +420,10 @@ class _Rewriter:
             return False
         if form.registration_arguments:
             self._leave(form, left_registration(form))
+            return False
+        if not form.is_decorator and in_raises(self.source, form.node):
+            # The class statement can raise the error outside the block.
+            self._leave(form, left_in_raises(form.class_name))
             return False
         late = self._late_options(form)
         if late:

@@ -791,6 +791,28 @@ class TestUnsafeRewrites:
         assert reason in " ".join(result.stdout.split())
         assert path.read_bytes() == before
 
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "options_in_raises",
+            "options_in_raises_in_folder",
+            "options_in_raises_beside_decorator",
+        ],
+    )
+    def test_call_with_options_that_a_test_expects_to_fail_is_left(
+        self, tmp_path, name
+    ):
+        path = self._module(tmp_path, name)
+        before = path.read_bytes()
+        self._run_test(path)
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        output = " ".join(result.stdout.split())
+        assert "a `pytest.raises` block holds a call that registers Order" in output
+        assert path.read_bytes() == before
+
     def test_call_that_a_test_expects_to_fail_stays_beside_an_abstract_class(
         self, tmp_path
     ):

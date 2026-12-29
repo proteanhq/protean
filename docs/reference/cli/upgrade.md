@@ -86,14 +86,16 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
 - **`register()` with options:** the options move to the class statement of a
   class in the same module. The command deletes the call when the class sits in
   its domain's folder, and keeps `shop.register(Order)` outside every folder.
-  It deletes the call in both places when the class becomes abstract.
+  It deletes the call in both places when the class becomes abstract. It leaves
+  a call in a `with pytest.raises(...)` block unchanged.
   A decorator without options and one `register()` call with options merge
   into one class statement.
 - **`register()` without options:** inside the domain's folder the command
   deletes the call when the class is declared in the same module. It also
   deletes the call when an import names the class and the module that declares
   the class sits in the same domain's folder. The command follows a name that
-  the imported module imports from another module.
+  the imported module imports from another module. It keeps a call in a
+  `with pytest.raises(...)` block.
 - **Renamed options:** `is_event_sourced=` becomes `event_sourced=`. When both
   are given, `event_sourced=` wins.
 - **`Base*` names:** each `Base*` name becomes the name `protean` exports, such
@@ -1566,8 +1568,8 @@ it was:
   `shop.register(Order, abstract=flag)` outside every domain folder. With
   `abstract=flag`, the command also leaves the class when the same module holds a
   `register()` call on it with no options that the rewrite keeps.
-- A class with `abstract=True`, when a call that gives the class its element kind or its
-  options is in a `with pytest.raises(...)` block.
+- A call in a `with pytest.raises(...)` block that gives a class its element kind or its
+  options. The class statement can raise the error before the block starts.
 - A `register()` call in a domain's folder on a class whose class statement the
   command cannot find under the project root.
 - A class in a module that binds the name of the added base, such as
