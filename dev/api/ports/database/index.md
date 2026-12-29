@@ -2559,10 +2559,10 @@ Write a fully formed entity: insert it when never saved, else update it.
 | ------- | ----------------- |
 | `Any`   | The saved entity. |
 
-| RAISES                | DESCRIPTION                                                                                        |
-| --------------------- | -------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError` | The entity's aggregate is inside an open atomic_change block. Nothing is written and no hook runs. |
-| `ValidationError`     | A field value or a uniqueness constraint fails validation.                                         |
+| RAISES                | DESCRIPTION                                                                                                                                                                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError` | The entity's aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that a HasOne assignment, add\_<field>() or remove\_<field>() runs. Nothing is written and no hook runs. |
+| `ValidationError`     | A field value or a uniqueness constraint fails validation.                                                                                                                                                                                                                |
 
 Source code in `src/protean/infra/dao.py`
 
@@ -2583,7 +2583,10 @@ def save(self, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
 
     Raises:
         IncorrectUsageError: The entity's aggregate is inside an open
-            ``atomic_change`` block. Nothing is written and no hook runs.
+            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
+            write to the aggregate runs, and inside a ``post`` invariant that a
+            ``HasOne`` assignment, ``add_<field>()`` or ``remove_<field>()`` runs.
+            Nothing is written and no hook runs.
         ValidationError: A field value or a uniqueness constraint fails
             validation.
     """
@@ -2616,11 +2619,11 @@ Otherwise this method checks for the key, then saves. Two writers that check at 
 | `Any`   | The saved entity, or None when another row holds the unique key. |
 | `Any`   | Nothing is written in that case.                                 |
 
-| RAISES                 | DESCRIPTION                                                                                                                                                                                              |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError`  | The entity's aggregate is inside an open atomic_change block. Nothing is written, even when another row holds the unique key.                                                                            |
-| `ValidationError`      | save rejected the entity, and no other row holds the unique key.                                                                                                                                         |
-| `ExpectedVersionError` | The stored version of a saved aggregate differs from the version it was loaded at. On a SQL provider, also when an earlier write in the session is stale, because this method flushes the session first. |
+| RAISES                 | DESCRIPTION                                                                                                                                                                                                                                                                                          |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError`  | The entity's aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that a HasOne assignment, add\_<field>() or remove\_<field>() runs. Nothing is written, even when another row holds the unique key. |
+| `ValidationError`      | save rejected the entity, and no other row holds the unique key.                                                                                                                                                                                                                                     |
+| `ExpectedVersionError` | The stored version of a saved aggregate differs from the version it was loaded at. On a SQL provider, also when an earlier write in the session is stale, because this method flushes the session first.                                                                                             |
 
 Source code in `src/protean/infra/dao.py`
 
@@ -2672,8 +2675,10 @@ def save_if_absent(self, entity_obj: Any, *, apply_hooks: bool = True) -> Any:
 
     Raises:
         IncorrectUsageError: The entity's aggregate is inside an open
-            ``atomic_change`` block. Nothing is written, even when another
-            row holds the unique key.
+            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
+            write to the aggregate runs, and inside a ``post`` invariant that a
+            ``HasOne`` assignment, ``add_<field>()`` or ``remove_<field>()`` runs.
+            Nothing is written, even when another row holds the unique key.
         ValidationError: ``save`` rejected the entity, and no other row
             holds the unique key.
         ExpectedVersionError: The stored version of a saved aggregate
@@ -2716,13 +2721,13 @@ Takes the values as a dictionary or as keyword arguments::
 | ------------ | ------------------- |
 | `BaseEntity` | The updated entity. |
 
-| RAISES                 | DESCRIPTION                                                                                  |
-| ---------------------- | -------------------------------------------------------------------------------------------- |
-| `IncorrectUsageError`  | The entity's aggregate is inside an open atomic_change block. Nothing is applied or written. |
-| `ObjectNotFoundError`  | entity_obj was never persisted.                                                              |
-| `TransactionError`     | The Unit of Work started in another domain than this DAO's. Nothing is applied or written.   |
-| `ValidationError`      | A field value or a uniqueness constraint fails validation.                                   |
-| `ExpectedVersionError` | The stored aggregate has a newer version.                                                    |
+| RAISES                 | DESCRIPTION                                                                                                                                                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IncorrectUsageError`  | The entity's aggregate is inside an open atomic_change block. Also raised inside a pre invariant that a write to the aggregate runs, and inside a post invariant that a HasOne assignment, add\_<field>() or remove\_<field>() runs. Nothing is applied or written. |
+| `ObjectNotFoundError`  | entity_obj was never persisted.                                                                                                                                                                                                                                     |
+| `TransactionError`     | The Unit of Work started in another domain than this DAO's. Nothing is applied or written.                                                                                                                                                                          |
+| `ValidationError`      | A field value or a uniqueness constraint fails validation.                                                                                                                                                                                                          |
+| `ExpectedVersionError` | The stored aggregate has a newer version.                                                                                                                                                                                                                           |
 
 Source code in `src/protean/infra/dao.py`
 
@@ -2768,7 +2773,10 @@ def update(
 
     Raises:
         IncorrectUsageError: The entity's aggregate is inside an open
-            ``atomic_change`` block. Nothing is applied or written.
+            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a
+            write to the aggregate runs, and inside a ``post`` invariant that a
+            ``HasOne`` assignment, ``add_<field>()`` or ``remove_<field>()`` runs.
+            Nothing is applied or written.
         ObjectNotFoundError: ``entity_obj`` was never persisted.
         TransactionError: The Unit of Work started in another domain than
             this DAO's. Nothing is applied or written.

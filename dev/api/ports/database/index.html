@@ -12850,7 +12850,10 @@ optimistic-concurrency version check still applies.</p>
             <td class="doc-raises-details">
               <div class="doc-md-description">
                 <p>The entity's aggregate is inside an open
-<code>atomic_change</code> block. Nothing is written and no hook runs.</p>
+<code>atomic_change</code> block. Also raised inside a <code>pre</code> invariant that a
+write to the aggregate runs, and inside a <code>post</code> invariant that a
+<code>HasOne</code> assignment, <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> runs.
+Nothing is written and no hook runs.</p>
               </div>
             </td>
           </tr>
@@ -12893,7 +12896,10 @@ validation.</p>
 <span class="normal">934</span>
 <span class="normal">935</span>
 <span class="normal">936</span>
-<span class="normal">937</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">937</span>
+<span class="normal">938</span>
+<span class="normal">939</span>
+<span class="normal">940</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Write a fully formed entity: insert it when never saved, else update it.</span>
 
 <span class="sd">    Args:</span>
@@ -12909,7 +12915,10 @@ validation.</p>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        IncorrectUsageError: The entity's aggregate is inside an open</span>
-<span class="sd">            ``atomic_change`` block. Nothing is written and no hook runs.</span>
+<span class="sd">            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a</span>
+<span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that a</span>
+<span class="sd">            ``HasOne`` assignment, ``add_&lt;field&gt;()`` or ``remove_&lt;field&gt;()`` runs.</span>
+<span class="sd">            Nothing is written and no hook runs.</span>
 <span class="sd">        ValidationError: A field value or a uniqueness constraint fails</span>
 <span class="sd">            validation.</span>
 <span class="sd">    """</span>
@@ -13067,8 +13076,10 @@ store with no such index, such as Elasticsearch, keeps both rows.</p>
             <td class="doc-raises-details">
               <div class="doc-md-description">
                 <p>The entity's aggregate is inside an open
-<code>atomic_change</code> block. Nothing is written, even when another
-row holds the unique key.</p>
+<code>atomic_change</code> block. Also raised inside a <code>pre</code> invariant that a
+write to the aggregate runs, and inside a <code>post</code> invariant that a
+<code>HasOne</code> assignment, <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> runs.
+Nothing is written, even when another row holds the unique key.</p>
               </div>
             </td>
           </tr>
@@ -13106,63 +13117,65 @@ this method flushes the session first.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/dao.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">939</span>
-<span class="normal">940</span>
-<span class="normal">941</span>
-<span class="normal">942</span>
-<span class="normal">943</span>
-<span class="normal">944</span>
-<span class="normal">945</span>
-<span class="normal">946</span>
-<span class="normal">947</span>
-<span class="normal">948</span>
-<span class="normal">949</span>
-<span class="normal">950</span>
-<span class="normal">951</span>
-<span class="normal">952</span>
-<span class="normal">953</span>
-<span class="normal">954</span>
-<span class="normal">955</span>
-<span class="normal">956</span>
-<span class="normal">957</span>
-<span class="normal">958</span>
-<span class="normal">959</span>
-<span class="normal">960</span>
-<span class="normal">961</span>
-<span class="normal">962</span>
-<span class="normal">963</span>
-<span class="normal">964</span>
-<span class="normal">965</span>
-<span class="normal">966</span>
-<span class="normal">967</span>
-<span class="normal">968</span>
-<span class="normal">969</span>
-<span class="normal">970</span>
-<span class="normal">971</span>
-<span class="normal">972</span>
-<span class="normal">973</span>
-<span class="normal">974</span>
-<span class="normal">975</span>
-<span class="normal">976</span>
-<span class="normal">977</span>
-<span class="normal">978</span>
-<span class="normal">979</span>
-<span class="normal">980</span>
-<span class="normal">981</span>
-<span class="normal">982</span>
-<span class="normal">983</span>
-<span class="normal">984</span>
-<span class="normal">985</span>
-<span class="normal">986</span>
-<span class="normal">987</span>
-<span class="normal">988</span>
-<span class="normal">989</span>
-<span class="normal">990</span>
-<span class="normal">991</span>
-<span class="normal">992</span>
-<span class="normal">993</span>
-<span class="normal">994</span>
-<span class="normal">995</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_if_absent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"> 942</span>
+<span class="normal"> 943</span>
+<span class="normal"> 944</span>
+<span class="normal"> 945</span>
+<span class="normal"> 946</span>
+<span class="normal"> 947</span>
+<span class="normal"> 948</span>
+<span class="normal"> 949</span>
+<span class="normal"> 950</span>
+<span class="normal"> 951</span>
+<span class="normal"> 952</span>
+<span class="normal"> 953</span>
+<span class="normal"> 954</span>
+<span class="normal"> 955</span>
+<span class="normal"> 956</span>
+<span class="normal"> 957</span>
+<span class="normal"> 958</span>
+<span class="normal"> 959</span>
+<span class="normal"> 960</span>
+<span class="normal"> 961</span>
+<span class="normal"> 962</span>
+<span class="normal"> 963</span>
+<span class="normal"> 964</span>
+<span class="normal"> 965</span>
+<span class="normal"> 966</span>
+<span class="normal"> 967</span>
+<span class="normal"> 968</span>
+<span class="normal"> 969</span>
+<span class="normal"> 970</span>
+<span class="normal"> 971</span>
+<span class="normal"> 972</span>
+<span class="normal"> 973</span>
+<span class="normal"> 974</span>
+<span class="normal"> 975</span>
+<span class="normal"> 976</span>
+<span class="normal"> 977</span>
+<span class="normal"> 978</span>
+<span class="normal"> 979</span>
+<span class="normal"> 980</span>
+<span class="normal"> 981</span>
+<span class="normal"> 982</span>
+<span class="normal"> 983</span>
+<span class="normal"> 984</span>
+<span class="normal"> 985</span>
+<span class="normal"> 986</span>
+<span class="normal"> 987</span>
+<span class="normal"> 988</span>
+<span class="normal"> 989</span>
+<span class="normal"> 990</span>
+<span class="normal"> 991</span>
+<span class="normal"> 992</span>
+<span class="normal"> 993</span>
+<span class="normal"> 994</span>
+<span class="normal"> 995</span>
+<span class="normal"> 996</span>
+<span class="normal"> 997</span>
+<span class="normal"> 998</span>
+<span class="normal"> 999</span>
+<span class="normal">1000</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">save_if_absent</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">apply_hooks</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Save ``entity_obj`` unless another row already holds its unique key.</span>
 
 <span class="sd">    The unique key is the values of the fields of each ``Index`` declared</span>
@@ -13209,8 +13222,10 @@ this method flushes the session first.</p>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        IncorrectUsageError: The entity's aggregate is inside an open</span>
-<span class="sd">            ``atomic_change`` block. Nothing is written, even when another</span>
-<span class="sd">            row holds the unique key.</span>
+<span class="sd">            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a</span>
+<span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that a</span>
+<span class="sd">            ``HasOne`` assignment, ``add_&lt;field&gt;()`` or ``remove_&lt;field&gt;()`` runs.</span>
+<span class="sd">            Nothing is written, even when another row holds the unique key.</span>
 <span class="sd">        ValidationError: ``save`` rejected the entity, and no other row</span>
 <span class="sd">            holds the unique key.</span>
 <span class="sd">        ExpectedVersionError: The stored version of a saved aggregate</span>
@@ -13386,7 +13401,10 @@ version check still applies. See :meth:<code>save</code>.</p>
             <td class="doc-raises-details">
               <div class="doc-md-description">
                 <p>The entity's aggregate is inside an open
-<code>atomic_change</code> block. Nothing is applied or written.</p>
+<code>atomic_change</code> block. Also raised inside a <code>pre</code> invariant that a
+write to the aggregate runs, and inside a <code>post</code> invariant that a
+<code>HasOne</code> assignment, <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> runs.
+Nothing is applied or written.</p>
               </div>
             </td>
           </tr>
@@ -13446,14 +13464,7 @@ validation.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/dao.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1020</span>
-<span class="normal">1021</span>
-<span class="normal">1022</span>
-<span class="normal">1023</span>
-<span class="normal">1024</span>
-<span class="normal">1025</span>
-<span class="normal">1026</span>
-<span class="normal">1027</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1027</span>
 <span class="normal">1028</span>
 <span class="normal">1029</span>
 <span class="normal">1030</span>
@@ -13495,7 +13506,17 @@ validation.</p>
 <span class="normal">1066</span>
 <span class="normal">1067</span>
 <span class="normal">1068</span>
-<span class="normal">1069</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@deprecated_from_registry</span><span class="p">(</span><span class="s2">"dao_update"</span><span class="p">)</span>
+<span class="normal">1069</span>
+<span class="normal">1070</span>
+<span class="normal">1071</span>
+<span class="normal">1072</span>
+<span class="normal">1073</span>
+<span class="normal">1074</span>
+<span class="normal">1075</span>
+<span class="normal">1076</span>
+<span class="normal">1077</span>
+<span class="normal">1078</span>
+<span class="normal">1079</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="nd">@deprecated_from_registry</span><span class="p">(</span><span class="s2">"dao_update"</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">update</span><span class="p">(</span>
     <span class="bp">self</span><span class="p">,</span>
     <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span>
@@ -13536,7 +13557,10 @@ validation.</p>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        IncorrectUsageError: The entity's aggregate is inside an open</span>
-<span class="sd">            ``atomic_change`` block. Nothing is applied or written.</span>
+<span class="sd">            ``atomic_change`` block. Also raised inside a ``pre`` invariant that a</span>
+<span class="sd">            write to the aggregate runs, and inside a ``post`` invariant that a</span>
+<span class="sd">            ``HasOne`` assignment, ``add_&lt;field&gt;()`` or ``remove_&lt;field&gt;()`` runs.</span>
+<span class="sd">            Nothing is applied or written.</span>
 <span class="sd">        ObjectNotFoundError: ``entity_obj`` was never persisted.</span>
 <span class="sd">        TransactionError: The Unit of Work started in another domain than</span>
 <span class="sd">            this DAO's. Nothing is applied or written.</span>
@@ -13617,16 +13641,16 @@ validation.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/infra/dao.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1088</span>
-<span class="normal">1089</span>
-<span class="normal">1090</span>
-<span class="normal">1091</span>
-<span class="normal">1092</span>
-<span class="normal">1093</span>
-<span class="normal">1094</span>
-<span class="normal">1095</span>
-<span class="normal">1096</span>
-<span class="normal">1097</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">1098</span>
+<span class="normal">1099</span>
+<span class="normal">1100</span>
+<span class="normal">1101</span>
+<span class="normal">1102</span>
+<span class="normal">1103</span>
+<span class="normal">1104</span>
+<span class="normal">1105</span>
+<span class="normal">1106</span>
+<span class="normal">1107</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">entity_obj</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Delete ``entity_obj``'s row unless it is destroyed, then mark it destroyed.</span>
 
 <span class="sd">    Returns:</span>

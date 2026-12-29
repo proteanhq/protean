@@ -2949,8 +2949,11 @@ before <code>add()</code> returns.</p>
             </td>
             <td class="doc-raises-details">
               <div class="doc-md-description">
-                <p>The aggregate is inside an open
-<code>atomic_change</code> block. No row is written.</p>
+                <p>The aggregate is inside an open <code>atomic_change</code>
+block. Also raised inside a <code>pre</code> invariant that a write to the
+aggregate runs, and inside a <code>post</code> invariant that a <code>HasOne</code>
+assignment, <code>add_&lt;field&gt;()</code> or <code>remove_&lt;field&gt;()</code> runs. No row is
+written.</p>
               </div>
             </td>
           </tr>
@@ -3025,7 +3028,10 @@ context is. No row is written.</p>
 <span class="normal">258</span>
 <span class="normal">259</span>
 <span class="normal">260</span>
-<span class="normal">261</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">item</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">261</span>
+<span class="normal">262</span>
+<span class="normal">263</span>
+<span class="normal">264</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">add</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">item</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Persist a new or changed aggregate or projection, with its child entities.</span>
 
 <span class="sd">    Inside an active Unit of Work, the changes are written in its</span>
@@ -3036,8 +3042,11 @@ context is. No row is written.</p>
 <span class="sd">        The item passed in.</span>
 
 <span class="sd">    Raises:</span>
-<span class="sd">        IncorrectUsageError: The aggregate is inside an open</span>
-<span class="sd">            ``atomic_change`` block. No row is written.</span>
+<span class="sd">        IncorrectUsageError: The aggregate is inside an open ``atomic_change``</span>
+<span class="sd">            block. Also raised inside a ``pre`` invariant that a write to the</span>
+<span class="sd">            aggregate runs, and inside a ``post`` invariant that a ``HasOne``</span>
+<span class="sd">            assignment, ``add_&lt;field&gt;()`` or ``remove_&lt;field&gt;()`` runs. No row is</span>
+<span class="sd">            written.</span>
 <span class="sd">        ValidationError: A new object in a ``HasOne`` field has the identity of</span>
 <span class="sd">            the stored child, and an invariant fails without the stored</span>
 <span class="sd">            entities that the save deletes. No row is written.</span>
@@ -3125,10 +3134,7 @@ context is. No row is written.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/repository.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">398</span>
-<span class="normal">399</span>
-<span class="normal">400</span>
-<span class="normal">401</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">401</span>
 <span class="normal">402</span>
 <span class="normal">403</span>
 <span class="normal">404</span>
@@ -3154,7 +3160,10 @@ context is. No row is written.</p>
 <span class="normal">424</span>
 <span class="normal">425</span>
 <span class="normal">426</span>
-<span class="normal">427</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="normal">427</span>
+<span class="normal">428</span>
+<span class="normal">429</span>
+<span class="normal">430</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Load the aggregate with ``identifier``, together with its child entities.</span>
 
 <span class="sd">    ``identifier`` may be the text form of a ``UUID`` identity.</span>
@@ -3213,10 +3222,7 @@ Use <code>get()</code> when a missing identifier is a failure.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/protean/core/repository.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">429</span>
-<span class="normal">430</span>
-<span class="normal">431</span>
-<span class="normal">432</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal">432</span>
 <span class="normal">433</span>
 <span class="normal">434</span>
 <span class="normal">435</span>
@@ -3243,7 +3249,10 @@ Use <code>get()</code> when a missing identifier is a failure.</p>
 <span class="normal">456</span>
 <span class="normal">457</span>
 <span class="normal">458</span>
-<span class="normal">459</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_or_none</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="normal">459</span>
+<span class="normal">460</span>
+<span class="normal">461</span>
+<span class="normal">462</span></pre></div></td><td class="code"><div><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">get_or_none</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">identifier</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Load an aggregate as ``get()`` does, and return None when none matches.</span>
 
 <span class="sd">    It never raises ``ObjectNotFoundError``. Every other error, such as</span>

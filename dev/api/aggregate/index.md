@@ -266,7 +266,7 @@ Source code in `src/protean/core/aggregate.py`
 def __init__(self, aggregate: Any) -> None:
     self.aggregate = aggregate
     self._entity_snapshots: list[_EntitySnapshot] = []
-    self._event_mark: tuple[int, int, int] = (0, 0, 0)
+    self._event_mark: _EventMark = ([], 0, 0)
     self._checks_were_disabled = False
     self._stamps: tuple[_ApplyRun, dict[int, Any]] | None = None
 ```

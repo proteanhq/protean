@@ -472,6 +472,7 @@ def __copy__(self) -> Self:
     copied._root = None
     copied._owner = None
     copied._atomic_snapshots = []
+    copied._open_writes = []
     # Event replay and an open ``atomic_change`` block reset these flags on
     # the source only.
     copied._disable_invariant_checks = False

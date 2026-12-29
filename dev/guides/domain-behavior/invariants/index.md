@@ -142,7 +142,12 @@ When `withdraw()` is called, the flow is:
 1. The attribute assignment `self.balance -= amount` executes.
 1. **Post-invariants** fire, `balance_must_not_be_negative` checks the resulting state. If the balance went negative, `ValidationError` is raised and the assignment is rolled back: `balance` keeps its previous value and the account's changed flag goes back to what it was before the assignment.
 
-The rollback undoes only the assignment that failed. If a method changes two fields and the second change breaks a post-invariant, the first change stays.
+If a method changes two fields and the second change breaks a post-invariant, the first change stays.
+
+A `pre` invariant can itself change the aggregate. When the assignment, or the `add_<field>()`, `remove_<field>()` or list call that ran it, then fails, Protean undoes those changes too. They include a field the invariant deleted with `del`. Protean also discards the events raised on the aggregate during the failed write. The events stay when a `post` invariant saved the aggregate in that write and the save was not rolled back before the write failed. Two kinds of change stay:
+
+- A change that the invariant made to another aggregate.
+- A change that the invariant made when an `atomic_change` block started. Protean runs the `pre` invariants before the block takes its copy of the aggregate.
 
 Rollback applies to every kind of field, on the aggregate and on its child entities: plain fields, `ValueObject` fields with their embedded attributes, `Reference` fields with their `<name>_id` attribute, and `HasOne` and `HasMany` fields. A failed `add_<field>()` or `remove_<field>()` call is undone the same way, including the removal of the child's own children. So is a failed list call on a `HasMany` field, such as `order.items.append(item)`. The assignment is also undone when an invariant fails with an error other than `ValidationError`, such as a `TypeError` from comparing `None`.
 
