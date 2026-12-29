@@ -10,7 +10,7 @@ Usage:
 import logging
 
 from protean import Aggregate, Domain, Event, ProcessManager, handle
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain(name="onboarding")
 
@@ -20,28 +20,28 @@ logger = logging.getLogger(__name__)
 class AccountCreated(Event, part_of="Account"):
     """A user account was created."""
 
-    account_id: Identifier(required=True)
-    email: String(required=True)
+    account_id: str
+    email: str = field(max_length=254)
 
 
 class EmailVerified(Event, part_of="Account"):
     """A user verified their email address."""
 
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class Account(Aggregate):
     """A user's account."""
 
-    email: String(required=True)
-    status: String(default="pending")
+    email: str = field(max_length=254)
+    status: str = field(max_length=20, default="pending")
 
 
 class OnboardingPM(ProcessManager, stream_categories=["onboarding::account"]):
     """The onboarding of one new user."""
 
-    account_id: Identifier()
-    status: String(default="new")
+    account_id: str | None = None
+    status: str = field(max_length=20, default="new")
 
     @handle(AccountCreated, start=True, correlate="account_id")
     def on_account_created(self, event: AccountCreated) -> None:

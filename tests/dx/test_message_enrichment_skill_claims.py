@@ -13,7 +13,7 @@ import pytest
 from pydantic import ValidationError
 
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils.globals import g
 
 pytestmark = pytest.mark.no_test_domain
@@ -27,14 +27,14 @@ def _domain_with_enricher(guarded: bool, outbox: bool = True):
     stamped: list[str] = []
 
     class OrderPlaced(Event, part_of="Order"):
-        order_id = Identifier()
+        order_id: str | None = None
 
     domain.register(OrderPlaced)
 
     class Order(Aggregate):
-        customer_id = String(required=True)
-        created_by = String()
-        updated_by = String()
+        customer_id: str = field(max_length=36)
+        created_by: str | None = field(max_length=100, default=None)
+        updated_by: str | None = field(max_length=100, default=None)
 
         def place(self):
             self.raise_(OrderPlaced(order_id=self.id))
@@ -42,7 +42,7 @@ def _domain_with_enricher(guarded: bool, outbox: bool = True):
     domain.register(Order)
 
     class Tag(Aggregate):
-        name = String(required=True)
+        name: str = field(max_length=100)
 
     domain.register(Tag)
 

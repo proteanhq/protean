@@ -12,15 +12,15 @@ from protean import Aggregate, Command, CommandHandler, current_domain
 
 
 class Account(Aggregate):
-    account_id = Identifier(identifier=True)
-    email = String(required=True)
-    name = String(required=True, max_length=50)
+    account_id: str = auto(identifier=True)
+    email: str = field(max_length=254)
+    name: str = field(max_length=50)
 
 
 class RegisterAccount(Command, part_of=Account):
-    account_id = Identifier(required=True)
-    email = String(required=True)
-    name = String(required=True, max_length=50)
+    account_id: str
+    email: str = field(max_length=254)
+    name: str = field(max_length=50)
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):
@@ -118,8 +118,9 @@ and the client gets 400 with the messages for each failing field:
 With `payload: dict`, FastAPI checks only that the body is a JSON object. A
 body that is not, such as a JSON array or malformed JSON, still gets FastAPI's
 422. Every value inside the object goes to the command, which rejects what its
-fields reject, with a 400. A field also converts what it can. An `Identifier`
-field stores `5` or `true` as a string, so those ids get through.
+fields reject, with a 400. A field also converts what it can: an `int`
+field stores `"5"` as `5`. A `str` field refuses `5` and `true`, unless it is declared with
+`field(identifier=True)`, which stores them as strings.
 
 ## Related
 

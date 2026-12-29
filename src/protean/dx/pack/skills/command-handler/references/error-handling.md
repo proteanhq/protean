@@ -21,16 +21,17 @@ The default `handle_error` implementation (from `HandlerMixin`) does nothing. Ov
 
 ```python
 import logging
+from decimal import Decimal
 
 from protean import Aggregate, Command, CommandHandler, handle
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
 
 logger = logging.getLogger(__name__)
 
 class Payment(Aggregate):
-    payment_id: Identifier(identifier=True)
-    amount: Decimal(precision=19, scale=4, required=True)
-    status: String(default="pending")
+    payment_id: str = auto(identifier=True)
+    amount: Decimal = field(precision=19, scale=4)
+    status: str = field(max_length=20, default="pending")
 
     def execute(self):
         if self.amount <= 0:
@@ -38,8 +39,8 @@ class Payment(Aggregate):
         self.status = "completed"
 
 class TransferFunds(Command, part_of="Payment"):
-    payment_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    payment_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 class PaymentCommandHandler(CommandHandler, part_of=Payment):
     @handle(TransferFunds)

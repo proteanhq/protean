@@ -6,14 +6,15 @@ The examples on this page use these elements:
 from datetime import datetime, timezone
 
 from protean import Aggregate, Command, CommandHandler, Event, handle
-from protean.fields import DateTime, Identifier, Integer, String
+from protean.fields import auto, field
+
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    product_id: Identifier()
-    quantity: Integer(default=1)
-    status: String(default="draft")
-    placed_at: DateTime()
+    order_id: str = auto(identifier=True)
+    product_id: str | None = None
+    quantity: int = 1
+    status: str = field(max_length=20, default="draft")
+    placed_at: datetime | None = None
 
     def place(self):
         if self.status != "draft":
@@ -29,14 +30,14 @@ class Order(Aggregate):
         )
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 ```
 
 ## 1. Missing part_of on Handler
@@ -72,7 +73,7 @@ Protean raises `IncorrectUsageError` with the message `` Command Handler `OrderC
 ```python
 # fragment
 class ShipOrder(Command, part_of="Shipment"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(ShipOrder)  # ShipOrder belongs to Shipment, not Order!
@@ -134,21 +135,22 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, Integer, List, String
+from protean.fields import auto, field
+
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    available: Integer(default=0)
-    applied_order_ids: List(content_type=String)
+    product_id: str = auto(identifier=True)
+    available: int = 0
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id, quantity):
         self.available -= quantity
         self.applied_order_ids = self.applied_order_ids + [order_id]
 
 class ReserveStock(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 class OrderInventoryReactions(EventHandler, part_of=Order):
     @handle(OrderPlaced)
@@ -195,7 +197,7 @@ Protean raises `IncorrectUsageError: Method 'handle' in Command Handler 'OrderCo
 ```python
 # fragment
 class PlaceOrder(Command):  # Missing part_of!
-    order_id: Identifier(required=True)
+    order_id: str
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)

@@ -16,7 +16,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, Integer, List, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -28,17 +28,17 @@ domain.config["command_processing"] = "sync"
 
 
 class EcommerceOrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer_id = String(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
+    quantity: int
 
 
 class Order(Aggregate):
-    customer_id = String(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True, min_value=1)
-    status = String(default="DRAFT")
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    status: str = field(max_length=20, default="DRAFT")
 
     def place(self) -> None:
         self.status = "PLACED"
@@ -59,9 +59,9 @@ class Inventory(Aggregate):
     stock level alone cannot show whether an order was applied.
     """
 
-    product_id = String(required=True, identifier=True)
-    available = Integer(default=0)
-    reserved_order_ids = List(content_type=String)
+    product_id: str = field(identifier=True, max_length=36)
+    available: int = 0
+    reserved_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id: str, quantity: int) -> None:
         if self.available < quantity:
@@ -76,9 +76,9 @@ class CustomerNotification(Aggregate):
     `notified_order_ids` holds the orders the customer was already told about.
     """
 
-    customer_id = String(required=True, identifier=True)
-    last_message = String()
-    notified_order_ids = List(content_type=String)
+    customer_id: str = field(identifier=True, max_length=36)
+    last_message: str | None = field(max_length=500, default=None)
+    notified_order_ids: list[str] = field(default_factory=list)
 
     def notify(self, order_id: str, message: str) -> None:
         self.last_message = message
@@ -86,23 +86,23 @@ class CustomerNotification(Aggregate):
 
 
 class PlaceEcommerceOrder(Command, part_of="Order"):
-    customer_id = String(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True)
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
+    quantity: int
 
 
 class ReserveStock(Command, part_of="Inventory"):
     """A request to reserve stock for one placed order."""
 
-    order_id = Identifier(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True)
+    order_id: str
+    product_id: str = field(max_length=36)
+    quantity: int
 
 
 class NotifyCustomer(Command, part_of="CustomerNotification"):
-    order_id = Identifier(required=True)
-    customer_id = String(required=True)
-    message = String(required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    message: str = field(max_length=500)
 
 
 class EcommerceOrderHandler(CommandHandler, part_of=Order):

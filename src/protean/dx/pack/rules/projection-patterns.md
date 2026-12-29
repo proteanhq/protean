@@ -1,24 +1,28 @@
 ---
-description: Projection patterns: no association fields, projector wiring, and read model rules
+description: Projection patterns: no entity or aggregate fields, projector wiring, and read model rules
 globs: "**/*.py"
 ---
 
 # Projection Patterns
 
-## No Association Fields
+## No Entity or Aggregate Fields
 
-Projections take basic field types (`String`, `Integer`, `Float`, `Decimal`,
-`Identifier`, `DateTime`, `Boolean`, `Text`, `Date`, `Auto`) and `ValueObject`
-fields. A `ValueObject` field is stored as flattened shadow fields.
-`Reference`, `HasOne` and `HasMany` are rejected:
+Annotate a projection field with a basic type (`str`, `int`, `float`, `Decimal`,
+`bool`, `date`, `datetime`), a list or dict, or a value object. A value object
+is stored in one column per field. A field annotated with an entity or an
+aggregate raises `IncorrectUsageError`:
 
 ```python
+from datetime import datetime
+from decimal import Decimal
+
+
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_name = String()
-    total_amount = Decimal(precision=19, scale=4)
-    item_count = Integer()
-    placed_at = DateTime()
+    order_id: str = field(identifier=True, max_length=36)
+    customer_name: str | None = field(max_length=100, default=None)
+    total_amount: Decimal | None = field(precision=19, scale=4, default=None)
+    item_count: int | None = None
+    placed_at: datetime | None = None
 ```
 
 ## Projectors Use `@on`, Not `@handle`

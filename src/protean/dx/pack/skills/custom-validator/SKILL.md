@@ -39,7 +39,7 @@ Attach to a field with the `validators` parameter:
 
 ```python
 class Phone(ValueObject):
-    number: String(required=True, max_length=20, validators=[PhoneValidator()])
+    number: str = field(max_length=20, validators=[PhoneValidator()])
 ```
 
 ## Key rules
@@ -47,9 +47,8 @@ class Phone(ValueObject):
 1. **Validators are callable classes**: Implement `__init__` and `__call__`. The `__call__` method receives the field value as its single argument.
 2. **Raise `ValidationError` on failure**: Import from `protean.exceptions`. The error message string gets wrapped into `{field_name: [message]}` automatically. If the validator has an `error` attribute, that string is the message instead.
 3. **Return nothing on success**: If the value is valid, return nothing.
-4. **Validators run AFTER type casting**: The value passed to `__call__` has already been cast to the field's native type (e.g., `str` for `String`, `int` for `Integer`).
-5. **Multiple validators are chained**: Use `validators=[V1(), V2()]`. They run in list order, and validation stops at the first failing validator. The user sees one error for the field at a time.
-   The exception is a `ValueObject` or `ValueObjectList` field. There, every validator in the list runs, and the field reports one error for each validator that failed.
+4. **Validators run AFTER type casting**: The value passed to `__call__` is already of the annotated type: a `str` field passes a `str`, and an `int` field passes an `int`. A value object field passes the value object.
+5. **Multiple validators are chained**: Use `validators=[V1(), V2()]`. They run in list order, and validation stops at the first failing validator. The user sees one error for the field at a time. The rule holds for a value object field too.
 6. **Validators are for single-field rules**: For cross-field validation, use `@invariant.post` instead (see [add-validation](../add-validation/SKILL.md)).
 7. **Keep validators reusable**: Make them configurable via `__init__` parameters so they work across multiple fields and domain elements.
 
@@ -57,9 +56,9 @@ class Phone(ValueObject):
 
 When a field value is set, Protean validates in this order:
 
-1. **Empty check**: `required` field without value raises error
-2. **Choices check**: Value must be in `choices` enum/list
-3. **Type casting**: `_cast_to_type()` converts to native type
+1. **Empty check**: A field with no default and no value raises an error
+2. **Choices check**: The value must be in the `choices` list
+3. **Type check**: The value must be of the annotated type, or convert to it
 4. **Built-in constraints**: `max_length`, `min_length`, `min_value`, `max_value`, and sanitization. A value that fails one of these never reaches the custom validators.
 5. **Validators**: Validators in the `validators=[]` list run in order. Validation stops at the first failure. Empty values (`None`, `""`, `[]`, `()`, `{}`) skip the validators.
 
@@ -69,10 +68,10 @@ Protean provides these validators out of the box (used internally by fields):
 
 | Validator | Used by | Purpose |
 |-----------|---------|---------|
-| `MinLengthValidator(n)` | `String(min_length=n)` | Minimum character count |
-| `MaxLengthValidator(n)` | `String(max_length=n)` | Maximum character count |
-| `MinValueValidator(n)` | `Integer(min_value=n)`, `Float(min_value=n)` | Minimum numeric value |
-| `MaxValueValidator(n)` | `Integer(max_value=n)`, `Float(max_value=n)` | Maximum numeric value |
+| `MinLengthValidator(n)` | `field(min_length=n)` on a `str` | Minimum character count |
+| `MaxLengthValidator(n)` | `field(max_length=n)` on a `str` | Maximum character count |
+| `MinValueValidator(n)` | `field(min_value=n)` on a number | Minimum numeric value |
+| `MaxValueValidator(n)` | `field(max_value=n)` on a number | Maximum numeric value |
 
 These are applied automatically. You don't need to add them to `validators=[]`.
 
@@ -84,16 +83,16 @@ For pattern-based validation, use Protean's built-in `RegexValidator`:
 from protean import ValueObject
 from protean.fields.validators import RegexValidator
 
+
 class ProductCode(ValueObject):
-    code: String(
-        required=True,
+    code: str = field(
         max_length=10,
         validators=[
             RegexValidator(
                 regex=r"^[A-Z]{3}-\d{4}$",
-                message="Product code must be in format XXX-9999"
+                message="Product code must be in format XXX-9999",
             )
-        ]
+        ],
     )
 ```
 
@@ -121,8 +120,16 @@ class AllowedDomainValidator:
             raise ValidationError(self.error)
 
 # Reuse with different configurations
-corporate_email: String(validators=[AllowedDomainValidator(["company.com", "corp.com"])])
-partner_email: String(validators=[AllowedDomainValidator(["partner.org", "vendor.net"])])
+corporate_email: str | None = field(
+    max_length=254,
+    validators=[AllowedDomainValidator(["company.com", "corp.com"])],
+    default=None,
+)
+partner_email: str | None = field(
+    max_length=254,
+    validators=[AllowedDomainValidator(["partner.org", "vendor.net"])],
+    default=None,
+)
 ```
 
 ## Composing multiple validators
@@ -142,17 +149,16 @@ class ReservedWordValidator:
 
 
 class Username(ValueObject):
-    value: String(
-        required=True,
+    value: str = field(
         min_length=3,
         max_length=30,
         validators=[
             RegexValidator(
                 regex=r"^[a-zA-Z][a-zA-Z0-9_]*$",
-                message="Username must start with a letter, only letters/digits/underscores"
+                message="Username must start with a letter, only letters/digits/underscores",
             ),
             ReservedWordValidator(reserved_words=["admin", "root", "system"]),
-        ]
+        ],
     )
 ```
 

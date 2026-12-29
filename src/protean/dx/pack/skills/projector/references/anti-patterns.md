@@ -6,19 +6,20 @@ The examples on this page use this aggregate, event, and projection:
 from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
 
+
 class ProductAdded(Event, part_of="Product"):
-    product_id: Identifier(required=True)
-    name: String(required=True)
-    stock_quantity: Integer(required=True)
+    product_id: str
+    name: str = field(max_length=100)
+    stock_quantity: int
 
 class Product(Aggregate):
-    name: String(required=True)
-    stock_quantity: Integer(default=0)
+    name: str = field(max_length=100)
+    stock_quantity: int = 0
 
 class ProductInventory(Projection):
-    product_id: Identifier(identifier=True, required=True)
-    name: String(required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
+    stock_quantity: int = 0
 ```
 
 ## 1. Missing projector_for
@@ -63,7 +64,7 @@ Protean raises ``IncorrectUsageError: Projector `MyProjector` needs to be associ
 # fragment
 # Wrong! The projection class does not subclass Projection
 class UnregisteredProjection:
-    product_id: Identifier(identifier=True)
+    product_id: str = field(identifier=True, max_length=36)
 
 class MyProjector(
     Projector,
@@ -77,46 +78,50 @@ class MyProjector(
 
 ```python
 class UnregisteredProjection(Projection):
-    product_id: Identifier(identifier=True)
+    product_id: str = field(identifier=True, max_length=36)
 ```
 
 Protean raises ``IncorrectUsageError: `UnregisteredProjection` is not a Projection, or is not registered in domain <name>``.
 
-## 4. Using References or Associations in projections
+## 4. Holding an aggregate or an entity in a projection
 
 ```python
 # fragment
-# Wrong! Projections reject References and Associations (HasOne/HasMany)
+# Wrong! A projection holds no entity and no aggregate
 class OrderView(Projection):
-    customer = Reference(Customer)
-    items = HasMany(OrderItem)
+    customer: Customer | None = None
+    items: list[OrderItem] = field(default_factory=list)
 ```
 
-**Fix**: Flatten related data into basic field types:
+**Fix**: Flatten related data into simple fields:
 
 ```python
+from decimal import Decimal
+
+
 class OrderView(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    customer_email: String()
-    item_count: Integer()
-    total_amount: Decimal(precision=19, scale=4)
-    shipping_city: String()
-    shipping_zip: String()
+    order_id: str = field(identifier=True, max_length=36)
+    customer_name: str | None = field(max_length=100, default=None)
+    customer_email: str | None = field(max_length=254, default=None)
+    item_count: int | None = None
+    total_amount: Decimal | None = field(precision=19, scale=4, default=None)
+    shipping_city: str | None = field(max_length=100, default=None)
+    shipping_zip: str | None = field(max_length=100, default=None)
 ```
 
 ## 5. Business logic in projector methods
 
 ```python
 # fragment
-from decimal import Decimal as D
+from decimal import Decimal
+
 
 # Wrong! Projectors should not contain business logic
 @on(OrderPlaced)
 def on_order_placed(self, event):
     if event.total > 1000:
         # Business rule: apply discount for large orders
-        event.total *= D("0.9")
+        event.total *= Decimal("0.9")
     ...
 ```
 

@@ -24,17 +24,19 @@ def reserved_cannot_exceed_stock(self):
 
 ## Entity Invariants
 
-Entities within an aggregate can also have invariants. They run as part of the aggregate's validation chain, from the moment the entity joins the aggregate. An entity built on its own runs its field checks and `Status` transitions only.
+Entities within an aggregate can also have invariants. They run as part of the aggregate's validation chain, from the moment the entity joins the aggregate. An entity built on its own runs its field checks and status transitions only.
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, HasMany, Integer
+from protean.fields import field
 
 
 class OrderItem(Entity, part_of="Order"):
-    quantity: Integer(required=True)
-    price: Decimal(precision=19, scale=4, required=True)
+    quantity: int
+    price: Decimal = field(precision=19, scale=4)
 
     @invariant.post
     def quantity_must_be_positive(self):
@@ -43,7 +45,7 @@ class OrderItem(Entity, part_of="Order"):
 
 
 class Order(Aggregate):
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
 ```
 
 ## Atomic Changes

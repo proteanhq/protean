@@ -5,11 +5,10 @@ Usage:
 """
 
 from datetime import UTC, datetime
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import DateTime, Decimal, HasMany, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -17,8 +16,8 @@ domain = Domain()
 class Money(ValueObject):
     """An amount of money in one currency."""
 
-    currency: String(max_length=3, default="USD")
-    amount: Decimal(precision=19, scale=4, default=0)
+    currency: str = field(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -32,11 +31,11 @@ class Money(ValueObject):
 class Address(ValueObject):
     """A postal address that orders ship to."""
 
-    street: String(required=True, max_length=100)
-    city: String(required=True, max_length=50)
-    state: String(required=True, max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(required=True, max_length=50)
+    street: str = field(max_length=100)
+    city: str = field(max_length=50)
+    state: str = field(max_length=50)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50)
 
     @property
     def full_address(self) -> str:
@@ -46,10 +45,10 @@ class Address(ValueObject):
 class OrderLine(Entity, part_of="Order"):
     """One product line on an order."""
 
-    product_id: String(required=True, max_length=50)
-    product_name: String(required=True, max_length=100)
-    quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObjectField(Money, required=True)
+    product_id: str = field(max_length=50)
+    product_name: str = field(max_length=100)
+    quantity: int = field(min_value=1)
+    unit_price: Money
 
     @property
     def line_total(self) -> Money:
@@ -59,24 +58,24 @@ class OrderLine(Entity, part_of="Order"):
 class Order(Aggregate):
     """A customer's request to buy products."""
 
-    order_number: String(required=True, max_length=20, identifier=True)
-    customer_id: Identifier(required=True)
+    order_number: str = field(identifier=True, max_length=20)
+    customer_id: str
 
-    shipping_address = ValueObjectField(Address, required=True)
-    total_amount = ValueObjectField(Money, required=True)
+    shipping_address: Address
+    total_amount: Money
 
-    line_items = HasMany(OrderLine)
+    line_items: list[OrderLine] = field(default_factory=list)
 
-    status: String(
+    status: str = field(
         max_length=20,
         choices=["pending", "confirmed", "shipped", "delivered"],
         default="pending",
     )
-    created_at: DateTime(default=lambda: datetime.now(UTC))
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def calculate_total(self) -> Money:
         if not self.line_items:
-            return Money(currency="USD", amount=D("0"))
+            return Money(currency="USD", amount=Decimal("0"))
 
         total = self.line_items[0].line_total
         for item in self.line_items[1:]:
@@ -132,7 +131,7 @@ if __name__ == "__main__":
                 country="USA",
             ),
             # Placeholder until confirm() computes the total.
-            total_amount=Money(currency="USD", amount=D("0")),
+            total_amount=Money(currency="USD", amount=Decimal("0")),
         )
 
         print(f"Order: {order.order_number}")
@@ -140,20 +139,20 @@ if __name__ == "__main__":
         print(f"Shipping to: {order.shipping_address.full_address}")
         print(f"Status: {order.status}")
 
-        order.add_line_items(
+        order.line_items.append(
             OrderLine(
                 product_id="PROD-001",
                 product_name="Laptop",
                 quantity=1,
-                unit_price=Money(currency="USD", amount=D("1200.00")),
+                unit_price=Money(currency="USD", amount=Decimal("1200.00")),
             )
         )
-        order.add_line_items(
+        order.line_items.append(
             OrderLine(
                 product_id="PROD-002",
                 product_name="Mouse",
                 quantity=2,
-                unit_price=Money(currency="USD", amount=D("25.00")),
+                unit_price=Money(currency="USD", amount=Decimal("25.00")),
             )
         )
 

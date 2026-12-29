@@ -14,20 +14,20 @@ manager with no `end=True` handler.
 
 ```python
 class Order(Aggregate):
-    status = String(default="NEW")
+    status: str = field(max_length=20, default="NEW")
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = String(required=True)
+    order_id: str = field(max_length=36)
 
 class PaymentProcessed(Event, part_of=Order):
-    order_id = String(required=True)
+    order_id: str = field(max_length=36)
 
 class OrderShipped(Event, part_of=Order):
-    order_id = String(required=True)
+    order_id: str = field(max_length=36)
 
 class OrderFulfillmentProcess(ProcessManager, aggregates=[Order]):
-    order_id = String(identifier=True)
-    status = String(default="STARTED")
+    order_id: str = field(identifier=True, max_length=36)
+    status: str = field(max_length=20, default="STARTED")
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event):

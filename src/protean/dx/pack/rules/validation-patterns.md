@@ -16,9 +16,11 @@ and mutation:
 
 ```python
 class Order(Aggregate):
-    status = String(required=True, max_length=20, choices=["DRAFT", "PLACED", "SHIPPED"])
-    quantity = Integer(min_value=1, max_value=10000)
-    email = String(validators=[EmailValidator()])
+    status: str = field(max_length=20, choices=["DRAFT", "PLACED", "SHIPPED"])
+    quantity: int | None = field(min_value=1, max_value=10000, default=None)
+    email: str | None = field(
+        max_length=254, validators=[EmailValidator()], default=None
+    )
 ```
 
 ### Layer 2: Value Object Invariants
@@ -27,9 +29,12 @@ Concept-level validation on value objects using `@invariant.post`. Ensures the v
 represents a valid domain concept:
 
 ```python
+from decimal import Decimal
+
+
 class Money(ValueObject):
-    amount = Decimal(precision=19, scale=4, required=True)
-    currency = String(required=True, max_length=3)
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
 
     @invariant.post
     def amount_must_be_non_negative(self):
@@ -42,9 +47,12 @@ class Money(ValueObject):
 Cross-field business rules on aggregates and entities using `@invariant.post`:
 
 ```python
+from decimal import Decimal
+
+
 class Order(Aggregate):
-    subtotal = Decimal(precision=19, scale=4)
-    discount = Decimal(precision=19, scale=4, default=0)
+    subtotal: Decimal | None = field(precision=19, scale=4, default=None)
+    discount: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
     @invariant.post
     def discount_cannot_exceed_subtotal(self):

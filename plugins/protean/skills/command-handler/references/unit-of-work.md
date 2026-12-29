@@ -13,19 +13,20 @@ The examples on this page use these elements:
 
 ```python
 from protean import Aggregate, Command, CommandHandler, handle
-from protean.fields import Identifier, String
+from protean.fields import auto, field
+
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    product_id: Identifier()
-    status: String(default="draft")
+    order_id: str = auto(identifier=True)
+    product_id: str | None = None
+    status: str = field(max_length=20, default="draft")
 
     def place(self):
         self.status = "placed"
 
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    product_id: Identifier()
+    order_id: str
+    product_id: str | None = None
 ```
 
 ## How It Works
@@ -85,8 +86,8 @@ If an exception occurs within the handler method, the Unit of Work rolls back, a
 
 ```python
 class PlaceOrderIfInStock(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
+    order_id: str
+    product_id: str
 
 def validate_inventory(product_id):
     if product_id == "OUT-OF-STOCK":

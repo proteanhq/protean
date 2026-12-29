@@ -33,16 +33,20 @@ handler loads an existing order with `repository.get`, which raises
 `ObjectNotFoundError` for an unknown id.
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Command, CommandHandler, current_domain
 from protean.exceptions import InvalidStateError
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
-    customer_id = String(required=True)
-    total_amount = Decimal(precision=19, scale=4, min_value=0)
-    status = String(default="placed")
-    cancel_reason = String()
+    order_id: str = auto(identifier=True)
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal | None = field(
+        precision=19, scale=4, min_value=0, default=None
+    )
+    status: str = field(max_length=20, default="placed")
+    cancel_reason: str | None = field(max_length=200, default=None)
 
     def cancel(self, reason: str) -> None:
         if self.status == "cancelled":
@@ -52,14 +56,14 @@ class Order(Aggregate):
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = String(required=True, max_length=50)
-    total_amount = Decimal(precision=19, scale=4, required=True, min_value=0)
+    order_id: str
+    customer_id: str = field(max_length=50)
+    total_amount: Decimal = field(precision=19, scale=4, min_value=0)
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
-    reason = String(required=True)
+    order_id: str
+    reason: str = field(max_length=200)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -87,7 +91,7 @@ Put endpoints on an `APIRouter`. Each endpoint builds a command from the
 request and passes it to `current_domain.process(..., asynchronous=False)`.
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -96,7 +100,7 @@ from pydantic import BaseModel
 class PlaceOrderRequest(BaseModel):
     order_id: str
     customer_id: str
-    total_amount: D
+    total_amount: Decimal
 
 
 router = APIRouter(prefix="/orders", tags=["orders"])

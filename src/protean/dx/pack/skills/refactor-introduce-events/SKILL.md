@@ -100,17 +100,20 @@ The steps below use the handler's `PlaceOrder` command, the `Inventory` aggregat
 it reaches into, and the `ReserveStock` command that `Inventory` will handle:
 
 ```python
+from decimal import Decimal
+
+
 class PlaceOrder(Command, part_of="Order"):
-    customer_id = String(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True, min_value=1)
-    unit_price = Decimal(precision=19, scale=4, required=True)
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4)
 
 
 class Inventory(Aggregate):
-    product_id = String(required=True, identifier=True)
-    available = Integer(default=0)
-    reserved_order_ids = List(content_type=String)
+    product_id: str = field(identifier=True, max_length=36)
+    available: int = 0
+    reserved_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id: str, quantity: int) -> None:
         if self.available < quantity:
@@ -120,9 +123,9 @@ class Inventory(Aggregate):
 
 
 class ReserveStock(Command, part_of="Inventory"):
-    order_id = Identifier(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True, min_value=1)
+    order_id: str
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
 ```
 
 ### Step 2: Define the domain event
@@ -131,11 +134,11 @@ Create an event representing what happened to the source aggregate:
 
 ```python
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer_id = String(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True)
-    total_amount = Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
+    quantity: int
+    total_amount: Decimal = field(precision=19, scale=4)
 ```
 
 **Event naming**: past tense of what happened: `OrderPlaced`, `PaymentProcessed`, `TicketEscalated`.
@@ -150,15 +153,15 @@ the change, or confirm the event is meant as a bare signal.
 ### Step 3: Raise the event in the source aggregate
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 
 class Order(Aggregate):
-    customer_id = String(required=True)
-    status = String(default="DRAFT")
-    total = Decimal(precision=19, scale=4, default=0)
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="DRAFT")
+    total: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
-    def place(self, product_id: str, quantity: int, price: D) -> None:
+    def place(self, product_id: str, quantity: int, price: Decimal) -> None:
         self.status = "PLACED"
         self.total = price * quantity
         self.raise_(

@@ -19,16 +19,16 @@ A query handler answers queries: it receives a query DTO, reads from a projectio
 
 ```python
 from protean import Domain, Projection, Query, QueryHandler, current_domain, read
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    status: String(max_length=20)
+    order_id: str = field(identifier=True, max_length=36)
+    status: str | None = field(max_length=20, default=None)
 
 class GetOrderById(Query, part_of="OrderSummary"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 class OrderQueryHandler(QueryHandler, part_of="OrderSummary"):
     @read(GetOrderById)
@@ -51,19 +51,19 @@ class OrderQueryHandler(QueryHandler, part_of="OrderSummary"):
 
 ```python
 from protean import Domain, Projection, Query, QueryHandler, current_domain, read
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    status: String(max_length=20)
+    order_id: str = field(identifier=True, max_length=36)
+    status: str | None = field(max_length=20, default=None)
 
 class GetOrderById(Query, part_of="OrderSummary"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 class ListOrdersByStatus(Query, part_of="OrderSummary"):
-    status: String(required=True)
+    status: str = field(max_length=20)
 
 class OrderQueryHandler(QueryHandler, part_of="OrderSummary"):
     @read(GetOrderById)

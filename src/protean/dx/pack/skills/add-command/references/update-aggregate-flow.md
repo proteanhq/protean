@@ -12,10 +12,10 @@ The command acts on an existing `Reservation`:
 
 ```python
 class Reservation(Aggregate):
-    reservation_id: Identifier(identifier=True)
-    guest_name: String(required=True, max_length=200)
-    status: String(default="confirmed")
-    cancel_reason: String()
+    reservation_id: str = auto(identifier=True)
+    guest_name: str = field(max_length=200)
+    status: str = field(max_length=20, default="confirmed")
+    cancel_reason: str | None = field(max_length=200, default=None)
 
     def cancel(self, reason: str):
         if self.status == "cancelled":
@@ -30,8 +30,8 @@ class Reservation(Aggregate):
 
 ```python
 class CancelReservation(Command, part_of="Reservation"):
-    reservation_id: Identifier(required=True)
-    reason: String(required=True)
+    reservation_id: str
+    reason: str = field(max_length=200)
 ```
 
 The command always carries the aggregate's identifier, so the handler can load it.

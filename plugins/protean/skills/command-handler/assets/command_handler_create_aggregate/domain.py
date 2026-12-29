@@ -10,7 +10,7 @@ Usage:
 """
 
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -18,11 +18,11 @@ domain = Domain()
 class Project(Aggregate):
     """A project that groups tasks under an owner."""
 
-    project_id: Identifier(identifier=True)
-    name: String(required=True, max_length=200)
-    description: String(max_length=2000)
-    owner_id: String(required=True)
-    status: String(default="active")
+    project_id: str = auto(identifier=True)
+    name: str = field(max_length=200)
+    description: str | None = field(max_length=2000, default=None)
+    owner_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="active")
 
     def rename(self, new_name: str):
         if not new_name or not new_name.strip():
@@ -38,23 +38,23 @@ class Project(Aggregate):
 class CreateProject(Command, part_of="Project"):
     """A request to create a new project."""
 
-    project_id: Identifier(required=True)
-    name: String(required=True, max_length=200)
-    description: String(max_length=2000)
-    owner_id: String(required=True)
+    project_id: str
+    name: str = field(max_length=200)
+    description: str | None = field(max_length=2000, default=None)
+    owner_id: str = field(max_length=36)
 
 
 class RenameProject(Command, part_of="Project"):
     """A request to rename an existing project."""
 
-    project_id: Identifier(required=True)
-    new_name: String(required=True, max_length=200)
+    project_id: str
+    new_name: str = field(max_length=200)
 
 
 class CloseProject(Command, part_of="Project"):
     """A request to close a project."""
 
-    project_id: Identifier(required=True)
+    project_id: str
 
 
 class ProjectCommandHandler(CommandHandler, part_of=Project):

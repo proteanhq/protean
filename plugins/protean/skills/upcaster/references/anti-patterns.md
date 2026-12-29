@@ -3,18 +3,20 @@
 The examples use an `Order` aggregate whose `OrderPlaced` event is now at version 3:
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Event, Upcaster
 
 
 class Order(Aggregate):
-    customer_id = Identifier()
+    customer_id: str | None = None
 
 
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 3
-    order_id = Identifier(required=True)
-    total_amount = Decimal(precision=19, scale=4, required=True)
-    currency = String(required=True)
+    order_id: str
+    total_amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
 ```
 
 ## 1. Skipping versions in chains
@@ -104,18 +106,20 @@ class ChangeSemantics(Upcaster, event_type=OrderPlaced, from_version=1, to_versi
 
 ```python
 class Invoice(Aggregate):
-    total = Decimal(precision=19, scale=4)
+    total: Decimal | None = field(precision=19, scale=4, default=None)
 
 
 # Old event type (kept for historical events)
 class InvoiceIssued(Event, part_of="Invoice"):
-    total = Decimal(precision=19, scale=4)  # Includes tax
+    total: Decimal | None = field(precision=19, scale=4, default=None)  # Includes tax
 
 # New event type (used going forward)
 class TaxedInvoiceIssued(Event, part_of="Invoice"):
-    subtotal = Decimal(precision=19, scale=4)  # Excludes tax
-    tax = Decimal(precision=19, scale=4)
-    total = Decimal(precision=19, scale=4)     # Includes tax
+    # Excludes tax
+    subtotal: Decimal | None = field(precision=19, scale=4, default=None)
+    tax: Decimal | None = field(precision=19, scale=4, default=None)
+    # Includes tax
+    total: Decimal | None = field(precision=19, scale=4, default=None)
 ```
 
 ## 5. Pointing event_type at old version
@@ -141,8 +145,8 @@ class V1ToV2(Upcaster, event_type=OrderPlacedV1, from_version=1, to_version=2): 
 # WRONG: the event is still at v1
 class OrderShipped(Event, part_of="Order"):
     # __version__ defaults to `1`
-    order_id = Identifier(required=True)
-    carrier = String(required=True)  # New field
+    order_id: str
+    carrier: str = field(max_length=50)  # New field
 
 class UpcastOrderShippedV1ToV2(
     Upcaster,
@@ -159,8 +163,8 @@ class UpcastOrderShippedV1ToV2(
 ```python
 class OrderShipped(Event, part_of="Order"):
     __version__ = 2  # Must match the chain's terminal version
-    order_id = Identifier(required=True)
-    carrier = String(required=True)
+    order_id: str
+    carrier: str = field(max_length=50)
 
 class UpcastOrderShippedV1ToV2(
     Upcaster,

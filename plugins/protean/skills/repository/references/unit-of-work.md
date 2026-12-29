@@ -22,22 +22,25 @@ The design is recorded in ADR-0027 ([The Unit of Work is a real database transac
 The examples on this page use these aggregates and this command:
 
 ```python
+from decimal import Decimal
+
+
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    status: String(max_length=20, default="draft")
+    order_id: str = auto(identifier=True)
+    status: str = field(max_length=20, default="draft")
 
     def place(self):
         self.status = "placed"
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    holder_name: String(required=True, max_length=100)
-    balance: Decimal(precision=19, scale=4, default=0)
+    account_id: str = auto(identifier=True)
+    holder_name: str = field(max_length=100)
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
     def deposit(self, amount):
         self.balance += amount
@@ -63,7 +66,7 @@ A `with UnitOfWork()` inside handler code joins the outer one, so the inner bloc
 When working outside handler methods (e.g., scripts, test setup, data migrations), use the UoW as a context manager. The example below does this, then shows manual start and commit for more control, in one script:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean.core.unit_of_work import UnitOfWork
 
@@ -77,7 +80,7 @@ with domain.domain_context():
 with domain.domain_context(), UnitOfWork():
     repo = domain.repository_for(Account)
     account = repo.get("ACC-001")
-    account.deposit(D("500.00"))
+    account.deposit(Decimal("500.00"))
     repo.add(account)
 # The with block commits the changes when it exits
 

@@ -7,8 +7,10 @@ Usage:
     # OrderEventHandler automatically processes the OrderPlaced event
 """
 
+from decimal import Decimal
+
 from protean import Aggregate, Domain, Event, EventHandler, handle
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -17,19 +19,19 @@ domain.config["event_processing"] = "sync"
 class OrderPlaced(Event, part_of="Order"):
     """An order was placed."""
 
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal = field(precision=19, scale=4)
 
 
 class Order(Aggregate):
     """A customer's order."""
 
-    order_id: Identifier(identifier=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
-    status: String(default="draft")
-    confirmation_number: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal = field(precision=19, scale=4)
+    status: str = field(max_length=20, default="draft")
+    confirmation_number: str | None = field(max_length=50, default=None)
 
     def place(self):
         if self.status != "draft":

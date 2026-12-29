@@ -6,37 +6,37 @@ The examples on this page use these elements:
 
 ```python
 class Order(Aggregate):
-    product_id: Identifier()
-    quantity: Integer()
-    status: String(default="placed")
-    confirmation_number: String()
+    product_id: str | None = None
+    quantity: int | None = None
+    status: str = field(max_length=20, default="placed")
+    confirmation_number: str | None = field(max_length=50, default=None)
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 class PlaceOrder(Command, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    product_id: str
+    quantity: int
 
 class Inventory(Aggregate):
-    product_id: Identifier(required=True)
-    stock_level: Integer(required=True)
-    applied_order_ids: List(content_type=String)
+    product_id: str
+    stock_level: int
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reduce_stock(self, order_id, quantity):
         self.stock_level -= quantity
         self.applied_order_ids = [*self.applied_order_ids, order_id]
 
 class Task(Aggregate):
-    title: String(required=True)
+    title: str = field(max_length=200)
 
 class AuditLog(Aggregate):
-    event_type: String(required=True)
+    event_type: str = field(max_length=50)
 ```
 
 ## 1. Missing part_of and stream_category

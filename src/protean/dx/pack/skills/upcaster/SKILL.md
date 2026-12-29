@@ -18,16 +18,18 @@ metadata:
 An upcaster transforms old event payloads to the current schema during deserialization. Define one by subclassing `Upcaster` and implementing `upcast()`:
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Domain, Event, EventHandler, Upcaster
-from protean.fields import Decimal, Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 2
-    order_id = Identifier(required=True)
-    amount = Decimal(precision=19, scale=4, required=True)
-    currency = String(required=True)
+    order_id: str
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
 
 class UpcastV1ToV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
     def upcast(self, data: dict) -> dict:
@@ -85,14 +87,17 @@ class UpcastV1ToV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=
 This example evolves a `CustomerRegistered` event whose v2 stores the address as one nested value:
 
 ```python
+from typing import Any
+
+
 class CustomerRegistered(Event, part_of="Customer"):
     __version__ = 2
-    customer_id = Identifier(required=True)
-    address = Dict()
+    customer_id: str
+    address: dict[str, Any] = field(default_factory=dict)
 
 
 class Customer(Aggregate):
-    name = String()
+    name: str | None = field(max_length=100, default=None)
 ```
 
 ```python
@@ -118,9 +123,9 @@ When an event evolves through multiple versions, register one upcaster per step.
 ```python
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 3
-    order_id = Identifier(required=True)
-    total_amount = Decimal(precision=19, scale=4, required=True)
-    currency = String(required=True)
+    order_id: str
+    total_amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
 
 # v1 → v2: add currency
 class UpcastV1ToV2(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):
@@ -143,9 +148,9 @@ Upcasting is especially valuable for ES aggregates because every reconstruction 
 
 ```python
 class Order(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
-    total_amount = Decimal(precision=19, scale=4)
-    currency = String()
+    order_id: str = auto(identifier=True)
+    total_amount: Decimal | None = field(precision=19, scale=4, default=None)
+    currency: str | None = field(max_length=3, default=None)
 
     @apply
     def on_placed(self, event: OrderPlaced):
@@ -215,8 +220,8 @@ Instead: point `event_type` at the current class (Key rule 4).
 # WRONG: event still at default v1, but upcaster targets v2
 class OrderShipped(Event, part_of="Order"):
     # __version__ not set: defaults to `1`
-    order_id = Identifier(required=True)
-    carrier = String(required=True)
+    order_id: str
+    carrier: str = field(max_length=50)
 
 class UpcastOrderShippedV1ToV2(
     Upcaster,

@@ -5,19 +5,19 @@ code. extract_vo_address_after/domain.py shows the extraction.
 """
 
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Customer(Aggregate):
-    name = String(required=True, max_length=100)
-    email = String(required=True, max_length=255)
-    billing_street = String(max_length=200)
-    billing_city = String(max_length=100)
-    billing_state = String(max_length=50)
-    billing_zip_code = String(max_length=20)
-    billing_country = String(max_length=100, default="US")
+    name: str = field(max_length=100)
+    email: str = field(max_length=255)
+    billing_street: str | None = field(max_length=200, default=None)
+    billing_city: str | None = field(max_length=100, default=None)
+    billing_state: str | None = field(max_length=50, default=None)
+    billing_zip_code: str | None = field(max_length=20, default=None)
+    billing_country: str = field(max_length=100, default="US")
 
     @property
     def billing_address_label(self) -> str:
@@ -28,13 +28,13 @@ class Customer(Aggregate):
 
 
 class ShippingOrder(Aggregate):
-    customer_id = String(required=True)
-    shipping_street = String(max_length=200)
-    shipping_city = String(max_length=100)
-    shipping_state = String(max_length=50)
-    shipping_zip_code = String(max_length=20)
-    shipping_country = String(max_length=100, default="US")
-    status = String(default="PENDING")
+    customer_id: str = field(max_length=36)
+    shipping_street: str | None = field(max_length=200, default=None)
+    shipping_city: str | None = field(max_length=100, default=None)
+    shipping_state: str | None = field(max_length=50, default=None)
+    shipping_zip_code: str | None = field(max_length=20, default=None)
+    shipping_country: str = field(max_length=100, default="US")
+    status: str = field(max_length=20, default="PENDING")
 
 
 domain.init()

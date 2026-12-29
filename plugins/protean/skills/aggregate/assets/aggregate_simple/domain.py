@@ -11,7 +11,7 @@ Usage:
 from datetime import date
 
 from protean import Aggregate, Domain
-from protean.fields import Date, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -19,11 +19,11 @@ domain = Domain()
 class Post(Aggregate):
     """A blog post."""
 
-    title: String(required=True, max_length=200)
-    content: String(max_length=5000)
-    status: String(max_length=20, default="draft")
-    published_on: Date()
-    view_count: Integer(default=0)
+    title: str = field(max_length=200)
+    content: str | None = field(max_length=5000, default=None)
+    status: str = field(max_length=20, default="draft")
+    published_on: date | None = None
+    view_count: int = 0
 
 
 domain.init()

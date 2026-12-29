@@ -62,11 +62,14 @@ Aggregate is a data bag: no methods, no invariants:
 
 ```python
 # fragment
+from decimal import Decimal
+
+
 # RED FLAG: only fields, no behavior
 class Order(Aggregate):
-    customer_id = String(required=True)
-    total = Decimal(precision=19, scale=4, default=0)
-    status = String(default="DRAFT")
+    customer_id: str = field(max_length=36)
+    total: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    status: str = field(max_length=20, default="DRAFT")
     # No methods!
 ```
 
@@ -101,25 +104,29 @@ The order's methods use a `Money` value object, a `LineItem` entity and an
 `OrderPlaced` event. The handler in Step 4 takes a `PlaceOrder` command:
 
 ```python
+from decimal import Decimal
+from typing import Any
+
+
 class Money(ValueObject):
-    amount = Decimal(precision=19, scale=4, required=True)
-    currency = String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 
 class LineItem(Entity, part_of="Order"):
-    product_id = String(required=True)
-    quantity = Integer(required=True, min_value=1)
-    unit_price = ValueObjectField(Money, required=True)
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    unit_price: Money
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    total = Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    total: Decimal = field(precision=19, scale=4)
 
 
 class PlaceOrder(Command, part_of="Order"):
-    customer_id = String(required=True)
-    items = List(content_type=Dict)
+    customer_id: str = field(max_length=36)
+    items: list[dict[str, Any]] = field(default_factory=list)
 ```
 
 For each group of logic, create an aggregate method on `Order`: here `place()` and
@@ -132,30 +139,29 @@ Move validation from handlers into `@invariant.post`. With the methods from Step
 2, the `Order` class reads:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate
-
 from protean.exceptions import ValidationError
 
 
 class Order(Aggregate):
-    customer_id = String(required=True)
-    items = HasMany(LineItem)
-    total = ValueObjectField(Money)
-    status = String(default="DRAFT")
+    customer_id: str = field(max_length=36)
+    items: list[LineItem] = field(default_factory=list)
+    total: Money | None = None
+    status: str = field(max_length=20, default="DRAFT")
 
     def place(self, items: list[dict]) -> None:
         """Place the order with the given items."""
         for item_data in items:
-            self.add_items(LineItem.from_dict(item_data))
+            self.items.append(LineItem.from_dict(item_data))
         self.total = self._calculate_total()
         self.status = "PLACED"
         self.raise_(OrderPlaced(order_id=self.id, total=self.total.amount))
 
     def _calculate_total(self) -> Money:
         """Sum all line item totals."""
-        total = D(0)
+        total = Decimal(0)
         for item in self.items:
             total += item.unit_price.amount * item.quantity
         return Money(amount=total)
@@ -224,6 +230,8 @@ def test_order_must_have_items_when_placed():
 Placing an order with one line sets the total from that line:
 
 ```python
+from decimal import Decimal
+
 domain.init()
 
 with domain.domain_context():
@@ -233,7 +241,7 @@ with domain.domain_context():
             {"product_id": "P-1", "quantity": 2, "unit_price": {"amount": "10.00"}}
         ]
     )
-    assert order.total.amount == D("20.00")
+    assert order.total.amount == Decimal("20.00")
 ```
 
 ## Common mistakes
@@ -248,7 +256,7 @@ with domain.domain_context():
    not in the handler after calling the method.
 
 4. **Over-guarding**: Not every `if` is an invariant. Simple null checks in handlers
-   (`if not command.customer_id`) are often handled by field `required=True`.
+   (`if not command.customer_id`) are often handled by a field with no default, which is required.
 
 ## Examples
 

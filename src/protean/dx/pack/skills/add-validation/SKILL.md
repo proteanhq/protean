@@ -39,12 +39,12 @@ Before adding a validation, understand:
 Use for single-field data type rules. These are the simplest and most common validations.
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 from enum import Enum
 
 from protean import Aggregate
+from protean.fields import field
 
-from protean.fields import Decimal, Integer, String
 
 class OrderStatus(Enum):
     DRAFT = "DRAFT"
@@ -53,24 +53,24 @@ class OrderStatus(Enum):
 
 class Order(Aggregate):
     # Required field
-    customer_id: String(required=True)
+    customer_id: str = field(max_length=36)
 
     # Range constraints
-    quantity: Integer(required=True, min_value=1, max_value=10000)
-    price: Decimal(precision=19, scale=4, required=True, min_value=D("0.01"))
+    quantity: int = field(min_value=1, max_value=10000)
+    price: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
 
     # Length constraints
-    notes: String(max_length=500)
+    notes: str | None = field(max_length=500, default=None)
 
     # Enum/choices constraint
-    status: String(max_length=10, choices=OrderStatus, default="DRAFT")
+    status: OrderStatus = OrderStatus.DRAFT
 ```
 
 **When to use Layer 1**:
-- `required=True`: Field must have a value
+- No default: the field must have a value
 - `min_value` / `max_value`: Numeric range
 - `min_length` / `max_length`: String length
-- `choices`: Value must be from enum/list
+- An Enum class as the annotation, or `choices`: Value must be one of a fixed set
 - `validators=[...]`: Custom single-field format checks (see [custom-validator](../custom-validator/SKILL.md))
 
 **Validation timing**: Immediately on field assignment (during `__init__` or `__setattr__`).
@@ -80,13 +80,16 @@ class Order(Aggregate):
 Use for domain concept rules that span multiple fields of a value object. Value objects only support `@invariant.post` (they are immutable, so there are no pre-conditions).
 
 ```python
+from datetime import date
+
 from protean import ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Date, Decimal, String
+from protean.fields import field
+
 
 class DateRange(ValueObject):
-    start_date: Date(required=True)
-    end_date: Date(required=True)
+    start_date: date
+    end_date: date
 
     @invariant.post
     def end_must_be_after_start(self):
@@ -97,8 +100,8 @@ class DateRange(ValueObject):
             )
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, required=True)
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
 
     @invariant.post
     def amount_must_be_non_negative(self):
@@ -120,27 +123,27 @@ class Money(ValueObject):
 
 Use for business rules that enforce consistency across an aggregate's state. Supports both `@invariant.pre` (before change) and `@invariant.post` (after change).
 
-Money fields are `Decimal`, so the total compares exactly. With `Float` fields, subtotals of 0.1 and 0.2 do not add up to a total of 0.3.
+Money fields are `Decimal`, so the total compares exactly. With `float` fields, subtotals of 0.1 and 0.2 do not add up to a total of 0.3.
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, HasMany, Integer, String
+from protean.fields import field
 
 
 class LineItem(Entity, part_of="Order"):
-    product_id: String(required=True)
-    quantity: Integer(required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    subtotal: Decimal(precision=19, scale=4, required=True)
+    product_id: str = field(max_length=36)
+    quantity: int
+    price: Decimal = field(precision=19, scale=4)
+    subtotal: Decimal = field(precision=19, scale=4)
 
 
 class Order(Aggregate):
-    status: String(default="draft")
-    items = HasMany("LineItem")
-    total_amount: Decimal(precision=19, scale=4, default=D("0"))
+    status: str = field(max_length=20, default="draft")
+    items: list["LineItem"] = field(default_factory=list)
+    total_amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
     def place(self):
         self.status = "placed"
@@ -184,7 +187,7 @@ class Order(Aggregate):
 An entity inside the aggregate can declare its own `@invariant.post`, such as a line item
 whose subtotal must equal quantity times price. Protean checks it when the entity joins its
 aggregate, and again on every later change in the aggregate. An entity built on its own runs
-its field checks and `Status` transitions only.
+its field checks and status transitions only.
 
 **An aggregate with no invariants at all**: `check` reports `AGGREGATE_NO_INVARIANTS` for an
 aggregate that declares neither `@invariant.pre` nor `@invariant.post`. An aggregate is a
@@ -206,12 +209,12 @@ Use for authorization, context-dependent rules, and checks that need external da
 ```python
 from protean import Command, CommandHandler, current_domain, handle
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String
+from protean.fields import field
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
-    requested_by_role: String(required=True)
+    order_id: str
+    requested_by_role: str = field(max_length=50)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -250,7 +253,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 When multiple attributes need to change together, use `atomic_change` to defer validation until all changes are made. This example uses the `Order` and `LineItem` from Layer 3. Creating an aggregate needs an initialized domain and an active domain context, so `domain.init()` runs after every element is defined:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import atomic_change
 
@@ -259,15 +262,22 @@ domain.init()
 with domain.domain_context():
     order = Order(
         items=[
-            LineItem(product_id="P1", quantity=10, price=D("10"), subtotal=D("100"))
+            LineItem(
+                product_id="P1",
+                quantity=10,
+                price=Decimal("10"),
+                subtotal=Decimal("100"),
+            )
         ],
-        total_amount=D("100"),
+        total_amount=Decimal("100"),
     )
 
     with atomic_change(order):
-        order.total_amount = D("120")  # No validation yet
-        order.add_items(
-            LineItem(product_id="P3", quantity=2, price=D("10"), subtotal=D("20"))
+        order.total_amount = Decimal("120")  # No validation yet
+        order.items.append(
+            LineItem(
+                product_id="P3", quantity=2, price=Decimal("10"), subtotal=Decimal("20")
+            )
         )
     # Post-invariants checked here: the total matches the items again
 ```
@@ -279,7 +289,7 @@ with domain.domain_context():
 3. **One rule per invariant**: Keep invariants granular. One business rule per decorated method.
 4. **Use descriptive invariant names**: Name invariants as business rules: `total_must_equal_sum_of_items`, not `validate_total`.
 5. **Raise `ValidationError` with field context**: Use `{"field_name": ["message"]}` format. Use `"_entity"` key for aggregate-level rules.
-6. **Don't duplicate across layers**: If `Decimal(precision=19, scale=4, min_value=0)` handles it, don't also add an invariant for the same check.
+6. **Don't duplicate across layers**: If `price: Decimal = field(precision=19, scale=4, min_value=0)` handles it, don't also add an invariant for the same check.
 7. **Pre-invariants don't run on initialization**: `@invariant.pre` only runs before attribute changes AFTER the object is created.
 
 ## Common mistakes

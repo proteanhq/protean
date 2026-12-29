@@ -1,6 +1,6 @@
 # Value Objects in Aggregates
 
-An aggregate holds a value object through a `ValueObjectField` field, builds new value objects in its methods, and replaces a value object whole to change it.
+An aggregate holds a value object in a field annotated with the value object class, builds new value objects in its methods, and replaces a value object whole to change it.
 
 ## Code
 
@@ -11,17 +11,16 @@ The complete implementation is in [assets/value_object_in_aggregate/domain.py](.
 ### Basic Embedding
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Entity, ValueObject
-
 from protean.exceptions import IncorrectUsageError
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Decimal(precision=19, scale=4, default=0)
+    currency: str = field(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -39,33 +38,36 @@ class Money(ValueObject):
 
 class Order(Aggregate):
     """Order aggregate with Money value object."""
-    order_number: String(required=True, identifier=True)
-    total_amount = ValueObjectField(Money, required=True)
-    status: String(default="pending")
+    order_number: str = field(identifier=True, max_length=50)
+    total_amount: Money
+    status: str = field(max_length=20, default="pending")
 ```
 
 The rest of this page reuses this `Money` class.
 
 ### Multiple Value Objects
 
-An aggregate can hold several value objects, and the same value object type more than once, such as an `Order` with both `shipping_address = ValueObjectField(Address)` and `billing_address = ValueObjectField(Address)`. The rest of this page reuses this `Address`:
+An aggregate can hold several value objects, and the same value object type more than once, such as an `Order` with both `shipping_address: Address` and `billing_address: Address`. The rest of this page reuses this `Address`:
 
 ```python
 class Address(ValueObject):
-    street: String(required=True, max_length=100)
-    city: String(required=True, max_length=50)
-    state: String(required=True, max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(required=True, max_length=50)
+    street: str = field(max_length=100)
+    city: str = field(max_length=50)
+    state: str = field(max_length=50)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50)
 ```
 
 ### Value Objects in Aggregate Methods
 
 ```python
+from decimal import Decimal
+
+
 class OrderLine(Entity, part_of="Order"):
-    product_id: String(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObjectField(Money, required=True)
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    unit_price: Money
 
     @property
     def line_total(self) -> Money:
@@ -73,9 +75,9 @@ class OrderLine(Entity, part_of="Order"):
 
 
 class Order(Aggregate):
-    line_items = HasMany(OrderLine)
-    total_amount = ValueObjectField(Money, required=True)
-    status: String(default="pending")
+    line_items: list[OrderLine] = field(default_factory=list)
+    total_amount: Money
+    status: str = field(max_length=20, default="pending")
 
     def calculate_total(self) -> Money:
         """
@@ -85,7 +87,7 @@ class Order(Aggregate):
         to implement domain rules.
         """
         if not self.line_items:
-            return Money(currency="USD", amount=D("0"))
+            return Money(currency="USD", amount=Decimal("0"))
 
         total = self.line_items[0].line_total
         for item in self.line_items[1:]:
@@ -107,8 +109,8 @@ class Order(Aggregate):
 
 ```python
 class Order(Aggregate):
-    shipping_address = ValueObjectField(Address, required=True)
-    status: String(default="pending")
+    shipping_address: Address
+    status: str = field(max_length=20, default="pending")
 
     def update_shipping_address(self, new_address: Address):
         """
@@ -135,16 +137,19 @@ The examples below reuse the `Money` and `Address` value objects defined above.
 The `Order` that the rest of this page builds and tests, with the `OrderLine` entity from above:
 
 ```python
+from decimal import Decimal
+
+
 class Order(Aggregate):
-    order_number: String(required=True, identifier=True)
-    customer_id: Identifier(required=True)  # Customer is another aggregate
-    shipping_address = ValueObjectField(Address, required=True)
-    total_amount = ValueObjectField(Money, required=True)
-    line_items = HasMany(OrderLine)
+    order_number: str = field(identifier=True, max_length=50)
+    customer_id: str  # Customer is another aggregate
+    shipping_address: Address
+    total_amount: Money
+    line_items: list[OrderLine] = field(default_factory=list)
 
     def calculate_total(self) -> Money:
         if not self.line_items:
-            return Money(currency="USD", amount=D("0"))
+            return Money(currency="USD", amount=Decimal("0"))
         total = self.line_items[0].line_total
         for item in self.line_items[1:]:
             total = total.add(item.line_total)
@@ -155,12 +160,12 @@ class Order(Aggregate):
 
 ```python
 class Email(ValueObject):
-    address: String(max_length=254, required=True)
+    address: str = field(max_length=254)
 
 
 class PhoneNumber(ValueObject):
-    country_code: String(max_length=5, required=True)
-    number: String(max_length=15, required=True)
+    country_code: str = field(max_length=5)
+    number: str = field(max_length=15)
 
     @property
     def full_number(self) -> str:
@@ -168,14 +173,14 @@ class PhoneNumber(ValueObject):
 
 
 class Customer(Aggregate):
-    customer_id: String(required=True, identifier=True)
-    name: String(required=True, max_length=100)
+    customer_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
 
     # Multiple value objects for different purposes
-    email = ValueObjectField(Email, required=True)
-    phone = ValueObjectField(PhoneNumber)
-    shipping_address = ValueObjectField(Address, required=True)
-    billing_address = ValueObjectField(Address)
+    email: Email
+    phone: PhoneNumber | None = None
+    shipping_address: Address
+    billing_address: Address | None = None
 
     def update_email(self, new_email: Email):
         """Update customer email with validation."""
@@ -190,11 +195,14 @@ class Customer(Aggregate):
 ### Product with Dimensions and Price
 
 ```python
+from decimal import Decimal
+
+
 class Dimensions(ValueObject):
-    length: Float(required=True, min_value=0)
-    width: Float(required=True, min_value=0)
-    height: Float(required=True, min_value=0)
-    weight: Float(required=True, min_value=0)
+    length: float = field(min_value=0)
+    width: float = field(min_value=0)
+    height: float = field(min_value=0)
+    weight: float = field(min_value=0)
 
     @property
     def volume(self) -> float:
@@ -202,29 +210,29 @@ class Dimensions(ValueObject):
 
 
 class Product(Aggregate):
-    sku: String(required=True, max_length=50, identifier=True)
-    name: String(required=True, max_length=200)
-    description: String(max_length=2000)
+    sku: str = field(identifier=True, max_length=50)
+    name: str = field(max_length=200)
+    description: str | None = field(max_length=2000, default=None)
 
     # Value objects for complex attributes
-    price = ValueObjectField(Money, required=True)
-    dimensions = ValueObjectField(Dimensions)
+    price: Money
+    dimensions: Dimensions | None = None
 
     def calculate_shipping_cost(self) -> Money:
         """Calculate shipping based on dimensions."""
         if not self.dimensions:
             # Default flat rate
-            return Money(currency=self.price.currency, amount=D("10.00"))
+            return Money(currency=self.price.currency, amount=Decimal("10.00"))
 
         # Rate based on volume. Volume is a float; convert it before
         # mixing it with money, and round to cents.
-        volume = D(str(self.dimensions.volume))
-        rate = D("0.05")  # per cubic unit
+        volume = Decimal(str(self.dimensions.volume))
+        rate = Decimal("0.05")  # per cubic unit
 
-        shipping_amount = (volume * rate).quantize(D("0.01"))
+        shipping_amount = (volume * rate).quantize(Decimal("0.01"))
         return Money(
             currency=self.price.currency,
-            amount=max(shipping_amount, D("5.00"))  # Minimum $5
+            amount=max(shipping_amount, Decimal("5.00"))  # Minimum $5
         )
 ```
 
@@ -232,9 +240,9 @@ class Product(Aggregate):
 
 ```python
 class Account(Aggregate):
-    account_number: String(required=True, identifier=True)
-    account_type: String(required=True)
-    balance = ValueObjectField(Money, required=True)
+    account_number: str = field(identifier=True, max_length=50)
+    account_type: str = field(max_length=50)
+    balance: Money
 
     def deposit(self, amount: Money):
         """Add funds to account."""
@@ -261,6 +269,8 @@ Creating an aggregate needs an initialized domain and an active domain context. 
 ## Testing Aggregates with Value Objects
 
 ```python
+from decimal import Decimal
+
 import pytest
 
 
@@ -275,39 +285,39 @@ def build_order() -> Order:
             postal_code="02101",
             country="USA"
         ),
-        total_amount=Money(currency="USD", amount=D("100.00"))
+        total_amount=Money(currency="USD", amount=Decimal("100.00"))
     )
 
 
 def test_order_creation():
     order = build_order()
 
-    assert order.total_amount.amount == D("100.00")
+    assert order.total_amount.amount == Decimal("100.00")
     assert order.shipping_address.city == "Boston"
 
 def test_order_calculate_total():
     order = build_order()
-    order.add_line_items(
+    order.line_items.append(
         OrderLine(
             product_id="PROD-001",
             quantity=2,
-            unit_price=Money(currency="USD", amount=D("50.00"))
+            unit_price=Money(currency="USD", amount=Decimal("50.00"))
         )
     )
 
     total = order.calculate_total()
-    assert total.amount == D("100.00")
+    assert total.amount == Decimal("100.00")
     assert total.currency == "USD"
 
 def test_cannot_modify_value_object():
     order = build_order()
 
     with pytest.raises(IncorrectUsageError):
-        order.total_amount.amount = D("200.00")
+        order.total_amount.amount = Decimal("200.00")
 
     # Correct way: replace entire value object
-    order.total_amount = Money(currency="USD", amount=D("200.00"))
-    assert order.total_amount.amount == D("200.00")
+    order.total_amount = Money(currency="USD", amount=Decimal("200.00"))
+    assert order.total_amount.amount == Decimal("200.00")
 ```
 
 These tests run inside a domain context, which the test setup provides.
@@ -317,6 +327,8 @@ These tests run inside a domain context, which the test setup provides.
 Every class on this page is declared above. Initialize the domain. Then build an `Order` with complete value objects.
 
 ```python
+from decimal import Decimal
+
 domain.init()
 
 with domain.domain_context():
@@ -330,7 +342,7 @@ with domain.domain_context():
             postal_code="02101",
             country="USA"
         ),
-        total_amount=Money(currency="USD", amount=D("100.00"))
+        total_amount=Money(currency="USD", amount=Decimal("100.00"))
     )
 ```
 
@@ -342,10 +354,10 @@ with domain.domain_context():
 # If VO is required, don't allow None
 class Order(Aggregate):
     # Bad: Optional when it should be required
-    total_amount = ValueObjectField(Money)
+    total_amount: Money | None = None
 
     # Good: Explicitly required
-    total_amount = ValueObjectField(Money, required=True)
+    total_amount: Money
 ```
 
 ## Related

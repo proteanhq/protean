@@ -11,22 +11,23 @@ The examples on this page use these elements:
 
 ```python
 from protean import Aggregate, Command, CommandHandler, handle
-from protean.fields import Identifier, String
+from protean.fields import auto, field
+
 
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    email: String(required=True)
-    status: String(default="pending")
+    account_id: str = auto(identifier=True)
+    email: str = field(max_length=254)
+    status: str = field(max_length=20, default="pending")
 
     def activate(self):
         self.status = "active"
 
 class RegisterAccount(Command, part_of="Account"):
-    account_id: Identifier(required=True)
-    email: String(required=True)
+    account_id: str
+    email: str = field(max_length=254)
 
 class ActivateAccount(Command, part_of="Account"):
-    account_id: Identifier(required=True)
+    account_id: str
 ```
 
 ## Synchronous Return Values

@@ -10,7 +10,7 @@ Usage:
 
 from protean import Aggregate, Domain, Event
 from protean.core.aggregate import apply
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -18,41 +18,39 @@ domain = Domain()
 class UserRegistered(Event, part_of="User"):
     """A user was registered."""
 
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=100)
-    email: String(required=True, max_length=255)
+    user_id: str
+    name: str = field(max_length=100)
+    email: str = field(max_length=255)
 
 
 class UserActivated(Event, part_of="User"):
     """A user account was activated."""
 
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class UserDeactivated(Event, part_of="User"):
     """A user account was deactivated."""
 
-    user_id: Identifier(required=True)
-    reason: String(max_length=500)
+    user_id: str
+    reason: str | None = field(max_length=500, default=None)
 
 
 class UserNameChanged(Event, part_of="User"):
     """A user changed their name."""
 
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=100)
+    user_id: str
+    name: str = field(max_length=100)
 
 
 class User(Aggregate, event_sourced=True):
     """A person with an account in the system."""
 
-    user_id: Identifier(identifier=True)
-    name: String(required=True, max_length=100)
-    email: String(required=True, max_length=255)
-    status: String(
-        max_length=20,
-        choices=["INACTIVE", "ACTIVE", "DEACTIVATED"],
-        default="INACTIVE",
+    user_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    email: str = field(max_length=255)
+    status: str = field(
+        max_length=20, choices=["INACTIVE", "ACTIVE", "DEACTIVATED"], default="INACTIVE"
     )
 
     @classmethod

@@ -10,7 +10,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, Integer, List, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -18,35 +18,35 @@ domain = Domain()
 class ReserveStock(Command, part_of="Inventory"):
     """Reserve stock for one placed order."""
 
-    order_id: Identifier(required=True)
-    product_id: String(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str = field(max_length=36)
+    quantity: int
 
 
 class OrderPlaced(Event, part_of="Order"):
     """An order was placed."""
 
-    order_id: Identifier(required=True)
-    product_id: String(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str = field(max_length=36)
+    quantity: int
 
 
 class StockReserved(Event, part_of="Inventory"):
     """Stock was reserved for an order."""
 
-    inventory_id: Identifier(required=True)
-    product_id: String(required=True)
-    quantity_reserved: Integer(required=True)
-    remaining_available: Integer(required=True)
+    inventory_id: str
+    product_id: str = field(max_length=36)
+    quantity_reserved: int
+    remaining_available: int
 
 
 class Order(Aggregate):
     """A customer's request to buy a quantity of one product."""
 
-    customer_id: String(required=True, max_length=50)
-    product_id: String(required=True, max_length=50)
-    quantity: Integer(required=True, min_value=1)
-    status: String(default="draft")
+    customer_id: str = field(max_length=50)
+    product_id: str = field(max_length=50)
+    quantity: int = field(min_value=1)
+    status: str = field(max_length=20, default="draft")
 
     @classmethod
     def place(cls, customer_id, product_id, quantity):
@@ -73,10 +73,10 @@ class Inventory(Aggregate):
     checks it, because the stock level does not record which orders were applied.
     """
 
-    product_id: String(required=True, max_length=50)
-    available: Integer(required=True, min_value=0)
-    reserved: Integer(default=0)
-    applied_order_ids: List(content_type=String)
+    product_id: str = field(max_length=50)
+    available: int = field(min_value=0)
+    reserved: int = 0
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id, quantity):
         """Reserve stock for one order.

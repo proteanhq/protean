@@ -7,6 +7,8 @@ Usage:
         domain.process(OpenAccount(account_id="ACC-001", owner_name="Alice", initial_deposit=500.0))  # noqa: E501
 """
 
+from decimal import Decimal
+
 from protean import (
     Aggregate,
     Command,
@@ -19,7 +21,7 @@ from protean import (
 )
 from protean.core.aggregate import apply
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 domain.config["command_processing"] = "sync"
@@ -29,54 +31,54 @@ domain.config["event_processing"] = "sync"
 class AccountOpened(Event, part_of="Account"):
     """An account was opened."""
 
-    account_id: Identifier(required=True)
-    owner_name: String(required=True)
-    balance: Decimal(precision=19, scale=4, required=True)
+    account_id: str
+    owner_name: str = field(max_length=100)
+    balance: Decimal = field(precision=19, scale=4)
 
 
 class MoneyDeposited(Event, part_of="Account"):
     """Money was deposited into an account."""
 
-    account_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    account_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class MoneyWithdrawn(Event, part_of="Account"):
     """Money was withdrawn from an account."""
 
-    account_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    account_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class OpenAccount(Command, part_of="Account"):
     """Open a bank account with an initial deposit."""
 
-    account_id: Identifier(required=True)
-    owner_name: String(required=True, max_length=100)
-    initial_deposit: Decimal(precision=19, scale=4, required=True)
+    account_id: str
+    owner_name: str = field(max_length=100)
+    initial_deposit: Decimal = field(precision=19, scale=4)
 
 
 class DepositMoney(Command, part_of="Account"):
     """Deposit money into an account."""
 
-    account_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    account_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class WithdrawMoney(Command, part_of="Account"):
     """Withdraw money from an account."""
 
-    account_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    account_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class Account(Aggregate, event_sourced=True):
     """A customer's bank account that holds a balance of money."""
 
-    account_id: Identifier(identifier=True)
-    owner_name: String(required=True, max_length=100)
-    balance: Decimal(precision=19, scale=4, default=0)
-    status: String(max_length=20, default="ACTIVE")
+    account_id: str = auto(identifier=True)
+    owner_name: str = field(max_length=100)
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    status: str = field(max_length=20, default="ACTIVE")
 
     @invariant.post
     def balance_must_not_be_negative(self):

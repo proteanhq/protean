@@ -19,6 +19,8 @@ Usage:
         # A-1 now holds 60.0 and B-1 holds 40.0.
 """
 
+from decimal import Decimal
+
 from protean import (
     Aggregate,
     Command,
@@ -32,7 +34,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, Identifier, List, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -48,38 +50,38 @@ domain.config["command_processing"] = "sync"
 class TransferFunds(Command, part_of="Account"):
     """Move money from one account to another."""
 
-    transfer_id: Identifier(required=True)
-    source_id: Identifier(required=True)
-    target_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    transfer_id: str
+    source_id: str
+    target_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class CreditAccount(Command, part_of="Account"):
     """Credit one account with the money from one transfer."""
 
-    transfer_id: Identifier(required=True)
-    account_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    transfer_id: str
+    account_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class FundsDebited(Event, part_of="Account"):
     """Raised when the source account is debited for a transfer."""
 
-    transfer_id: Identifier(required=True)
-    source_id: Identifier(required=True)
-    target_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    transfer_id: str
+    source_id: str
+    target_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class Account(Aggregate):
     """A bank account."""
 
-    account_id: Identifier(identifier=True)
-    owner: String(required=True, max_length=100)
-    balance: Decimal(precision=19, scale=4, default=0)
+    account_id: str = auto(identifier=True)
+    owner: str = field(max_length=100)
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
     # A transfer touches each account once, so one list records both the
     # debits and the credits.
-    applied_transfer_ids: List(content_type=String)
+    applied_transfer_ids: list[str] = field(default_factory=list)
 
     def debit_for_transfer(self, transfer_id, target_id, amount):
         self.balance -= amount

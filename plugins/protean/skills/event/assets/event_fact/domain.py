@@ -11,10 +11,10 @@ Usage:
 """
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity, Event, ValueObject
-from protean.fields import DateTime, Decimal, HasMany, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain(name="Shop")
 
@@ -22,18 +22,18 @@ domain = Domain(name="Shop")
 class Money(ValueObject):
     """An amount of money in one currency."""
 
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 
 class Address(ValueObject):
     """A postal address."""
 
-    street: String(required=True, max_length=200)
-    city: String(required=True, max_length=100)
-    state: String(max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(required=True, max_length=50)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50)
 
 
 class OrderPlaced(Event, part_of="Order"):
@@ -41,9 +41,9 @@ class OrderPlaced(Event, part_of="Order"):
 
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    placed_at: datetime
 
 
 class OrderShipped(Event, part_of="Order"):
@@ -51,22 +51,22 @@ class OrderShipped(Event, part_of="Order"):
 
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    shipped_at: DateTime(required=True)
-    tracking_number: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    shipped_at: datetime
+    tracking_number: str = field(max_length=50)
 
 
 class Order(Aggregate, fact_events=True):
     """A customer's request to buy products."""
 
-    customer_id: String(required=True)
-    status: String(default="draft")
-    items = HasMany("OrderItem")
-    total = ValueObjectField(Money)
-    shipping_address = ValueObjectField(Address)
-    placed_at: DateTime()
-    shipped_at: DateTime()
-    tracking_number: String(max_length=50)
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="draft")
+    items: list["OrderItem"] = field(default_factory=list)
+    total: Money | None = None
+    shipping_address: Address | None = None
+    placed_at: datetime | None = None
+    shipped_at: datetime | None = None
+    tracking_number: str | None = field(max_length=50, default=None)
 
     def place(self) -> None:
         self.status = "placed"
@@ -95,10 +95,10 @@ class Order(Aggregate, fact_events=True):
 class OrderItem(Entity, part_of=Order):
     """A product line in an order."""
 
-    product_id: String(required=True)
-    name: String(required=True, max_length=200)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(precision=19, scale=4, required=True)
+    product_id: str = field(max_length=36)
+    name: str = field(max_length=200)
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4)
 
 
 domain.init()

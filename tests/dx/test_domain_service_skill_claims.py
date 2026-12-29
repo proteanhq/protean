@@ -7,7 +7,6 @@ import pytest
 
 from protean import Aggregate, Domain, DomainService, dx, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Integer
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -26,12 +25,12 @@ def _domain_with_service():
     calls: list[str] = []
 
     class Order(Aggregate):
-        total = Integer(default=0)
+        total: int = 0
 
     domain.register(Order)
 
     class Inventory(Aggregate):
-        quantity = Integer(default=0)
+        quantity: int = 0
 
     domain.register(Inventory)
 
@@ -106,12 +105,12 @@ def _domain_with_post_invariant(helper_name: str):
     calls: list[int] = []
 
     class Order(Aggregate):
-        total = Integer(default=0)
+        total: int = 0
 
     domain.register(Order)
 
     class Inventory(Aggregate):
-        quantity = Integer(default=0)
+        quantity: int = 0
 
     domain.register(Inventory)
 
@@ -173,12 +172,12 @@ def test_class_method_does_not_run_the_service_invariants():
     calls: list[str] = []
 
     class Order(Aggregate):
-        total = Integer(default=0)
+        total: int = 0
 
     domain.register(Order)
 
     class Inventory(Aggregate):
-        quantity = Integer(default=0)
+        quantity: int = 0
 
     domain.register(Inventory)
 
@@ -209,7 +208,7 @@ def _class_method_service():
     calls: list[str] = []
 
     class Order(Aggregate):
-        total = Integer(default=0)
+        total: int = 0
 
         @invariant.pre
         def order_pre(self):
@@ -218,7 +217,7 @@ def _class_method_service():
     domain.register(Order)
 
     class Inventory(Aggregate):
-        quantity = Integer(default=0)
+        quantity: int = 0
 
     domain.register(Inventory)
 
@@ -277,12 +276,12 @@ def test_invariant_calling_a_public_helper_stops_at_the_recursion_limit():
     domain = Domain(name="DomainServiceRecursion")
 
     class Order(Aggregate):
-        total = Integer(default=0)
+        total: int = 0
 
     domain.register(Order)
 
     class Inventory(Aggregate):
-        quantity = Integer(default=0)
+        quantity: int = 0
 
     domain.register(Inventory)
 

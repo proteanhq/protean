@@ -11,38 +11,40 @@ metadata:
 
 # Entity
 
-An entity is an object with its own identity that lives inside an aggregate and is loaded and saved with it. This skill defines entities: their fields, associations, options and invariants.
+An entity is an object with its own identity that lives inside an aggregate and is loaded and saved with it. This skill defines entities: their fields, child entities, options and invariants.
 
 ## Basic structure
 
 An entity is a class that subclasses `Entity`. It names the aggregate it belongs to as a class keyword:
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Domain, Entity
-from protean.fields import Decimal, HasMany, Identifier, Integer
+from protean.fields import field
 
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    line_items = HasMany("LineItem")
+    customer_id: str
+    line_items: list["LineItem"] = field(default_factory=list)
 
 class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(precision=19, scale=4, required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4)
 ```
 
-`customer_id` and `product_id` hold the ids of other aggregates. Link to another aggregate with an `Identifier` field, never with a `Reference`.
+`customer_id` and `product_id` hold the ids of other aggregates. An annotation that names another aggregate, such as `customer: Customer`, raises `IncorrectUsageError`.
 
 ## Key rules
 
 1. **Entities must be part of an aggregate**: Use `part_of` parameter to associate with parent aggregate. **Use a string reference** (`part_of="Order"`), as [Entity with part_of](#entity-with-part_of) explains. A nested entity names its parent entity (`part_of=LineItem` or `part_of="LineItem"`)
-2. **Entities have automatic identity**: An `id` field is auto-generated unless `auto_add_id_field=False`
-3. **Entities get automatic reference fields**: A reference field back to parent aggregate is created automatically
+2. **Entities have automatic identity**: Protean adds an `id` field and generates its value, unless `auto_add_id_field=False`
+3. **Entities get an automatic link to their parent**: `item.order` holds the parent and `item.order_id` its id. The entity declares neither
 4. **Entities are accessed through aggregates**: Never query or update entities directly
 5. **Entities are persisted with aggregates**: They use the same persistence store as their parent
-6. **Entities can contain other entities**: Via `HasOne` or `HasMany` relationships
+6. **Entities can contain other entities**: Annotate a field with one entity class, or with a list of it
 7. **Entities cannot be root elements**: They must always be part of an aggregate
 8. **Entities are mutable**: Their state can change while maintaining identity
 
@@ -52,20 +54,20 @@ class LineItem(Entity, part_of="Order"):
 
 ```python
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasMany, String
+from protean.fields import field
 
 domain = Domain()
 
 class Post(Aggregate):
-    title: String(required=True, max_length=200)
-    comments = HasMany("Comment")
+    title: str = field(max_length=200)
+    comments: list["Comment"] = field(default_factory=list)
 
 class Comment(Entity, part_of="Post"):
-    content: String(required=True, max_length=500)
-    author: String(required=True, max_length=100)
+    content: str = field(max_length=500)
+    author: str = field(max_length=100)
     # Automatically gets: id field
-    # Automatically gets: post = Reference(Post)
-    # Automatically gets: post_id  # Shadow field holding the post's id
+    # Automatically gets: post, the Post object
+    # Automatically gets: post_id, the post's id
 ```
 
 ### Entity with part_of
@@ -76,89 +78,90 @@ class Comment(Entity, part_of="Post"):
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 class LineItem(Entity, part_of="Order"):
-    product_id: String(required=True)
-    quantity: Integer(required=True)
+    product_id: str = field(max_length=36)
+    quantity: int
 ```
 
-**Why string references?** Aggregates, entities, and value objects are often defined in the same file. The aggregate references entities via `HasMany("LineItem")` (forward reference), and entities reference back via `part_of`. If entities use a class reference (`part_of=Order`), the entity must be defined *after* the aggregate, but the aggregate's `HasMany` needs the entity to exist too. Using string references on both sides (`HasMany("LineItem")` and `part_of="Order"`) breaks this circular dependency and allows elements to be defined in any order.
+**Why string references?** Aggregates, entities, and value objects are often defined in the same file. The aggregate names the entity in an annotation, `list["LineItem"]`, and the entity names the aggregate in `part_of`. If the entity uses a class reference (`part_of=Order`), it must be defined *after* the aggregate, but the aggregate's annotation needs the entity to exist too. Using string references on both sides (`list["LineItem"]` and `part_of="Order"`) breaks this circular dependency and allows elements to be defined in any order.
 
-## Associations
+## Child entities
 
-### HasOne relationship
+### One child entity
 
-One-to-one relationship with another entity:
+A field annotated with an entity class holds one child:
 
 ```python
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    shipping_info = HasOne("ShippingInfo")
+    customer_id: str
+    shipping_info: "ShippingInfo | None" = None
 
 class ShippingInfo(Entity, part_of="Order"):
-    address: String(required=True, max_length=500)
-    city: String(required=True, max_length=100)
+    address: str = field(max_length=500)
+    city: str = field(max_length=100)
 ```
 
-**Note**: For `HasOne` relationships, access the related entity directly through the field (e.g., `order.shipping_info`). No special helper methods are needed.
+Read and assign the child through the field: `order.shipping_info = ShippingInfo(...)`. Without `| None = None`, the order needs a child when it is created.
 
-### HasMany relationship
+### A list of child entities
 
-One-to-many relationship with other entities:
+A field annotated with a list of an entity class holds many children:
 
 ```python
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    shipping_info = HasOne("ShippingInfo")
-    line_items = HasMany("LineItem")
+    customer_id: str
+    shipping_info: "ShippingInfo | None" = None
+    line_items: list["LineItem"] = field(default_factory=list)
 
 class ShippingInfo(Entity, part_of="Order"):
-    address: String(required=True, max_length=500)
+    address: str = field(max_length=500)
 
 class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    product_id: str
+    quantity: int
 ```
 
-**Auto-generated helper methods**: When you define a `HasMany` field on an aggregate or entity, Protean automatically creates helper methods for managing the association. For the `line_items` field above, these methods are generated:
+Change and search the list with Python's list operations:
 
-- `add_line_items(item)`: Add one or more items to the collection
-- `remove_line_items(item)`: Remove an item from the collection
-- `get_one_from_line_items(id=item_id)`: Get the one item that matches the keyword arguments. It raises `ObjectNotFoundError` (from `protean.exceptions`) when no item matches, and `TooManyObjectsError` when more than one does.
-- `filter_line_items(**criteria)`: Return the items whose fields equal the given values, such as `filter_line_items(product_id="P1")`. It matches on equality only.
+- `order.line_items.append(item)`: Add one item
+- `order.line_items.extend(items)`: Add several items
+- `order.line_items.remove(item)`: Remove an item. It raises `ValueError` when the list does not hold the item
+- `next((item for item in order.line_items if item.id == item_id), None)`: Find one item, or `None`
+- `[item for item in order.line_items if item.product_id == "P1"]`: Find every item that matches
 
-**Important**: Do NOT manually create these methods: they are automatically available. Only create custom methods if you need behavior different from the defaults.
+Protean runs the aggregate's invariants on every change to the list, and undoes a change that breaks one. Write an aggregate method, such as `add_item()`, when a change needs business logic.
 
-### Automatic reference fields
+### The link to the parent
 
-Entities automatically get a reference field to their parent aggregate. A `LineItem` that is part of `Order` gets `item.order`, which returns the `Order` object, and `item.order_id`, which holds the order's id. [Adding, accessing, updating and removing entities](#adding-accessing-updating-and-removing-entities) shows both in use.
+Every entity gets a link to its parent. A `LineItem` that is part of `Order` gets `item.order`, which returns the `Order` object, and `item.order_id`, which holds the order's id. [Adding, accessing, updating and removing entities](#adding-accessing-updating-and-removing-entities) shows both in use.
 
 ## Configuration options
 
 ### Sharing fields through a base class
 
-To share fields between entities, declare a base class with `abstract=True`. Each concrete subclass is an entity. Keep association fields (`HasMany`, `HasOne`) on the concrete entities, because two entities that inherit the same association fail `domain.init()`:
+To share fields between entities, declare a base class with `abstract=True`. Each concrete subclass is an entity. Keep fields that hold child entities on the concrete entities, because two entities that inherit the same child field fail `domain.init()`:
 
 ```python
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 class BaseLineItem(Entity, abstract=True):
-    quantity: Integer(required=True)
+    quantity: int
 
 class ProductLineItem(BaseLineItem, part_of="Order"):
-    product_id: Identifier(required=True)
+    product_id: str
     # Inherits quantity from BaseLineItem
 ```
 
-The abstract base is not registered with the domain, so it gets no table, no association and no `id` field. A base without `abstract=True` becomes a real entity of its own.
+The abstract base is not registered with the domain, so it gets no table, no link to a parent and no `id` field. A base without `abstract=True` becomes a real entity of its own.
 
 ### `auto_add_id_field`
 
@@ -168,28 +171,28 @@ Control automatic ID field generation:
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 class LineItem(Entity, part_of="Order", auto_add_id_field=False):
     # You must provide your own identifier field
-    line_number: Integer(required=True, identifier=True)
-    product_id: Identifier(required=True)
+    line_number: int = field(identifier=True)
+    product_id: str
 ```
 
 ## Working with entities
 
-Creating instances needs an initialized domain and an active domain context, so the examples call `domain.init()` once and wrap their code in `with domain.domain_context():`. They use the auto-generated `add_line_items()` and `remove_line_items()` helpers, on this model:
+Creating instances needs an initialized domain and an active domain context, so the examples call `domain.init()` once and wrap their code in `with domain.domain_context():`. They use this model:
 
 ```python
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    line_items = HasMany("LineItem")
+    customer_id: str
+    line_items: list["LineItem"] = field(default_factory=list)
 
 class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    product_id: str
+    quantity: int
 ```
 
 ### Adding, accessing, updating and removing entities
@@ -200,16 +203,16 @@ domain.init()
 with domain.domain_context():
     order = Order(customer_id="C123")
 
-    # Create and add entity using auto-generated add_line_items() helper
+    # Create and add an entity
     item = LineItem(product_id="P1", quantity=2)
-    order.add_line_items([item])
+    order.line_items.append(item)
 
     # Or add multiple
     items = [
         LineItem(product_id="P2", quantity=1),
         LineItem(product_id="P3", quantity=4),
     ]
-    order.add_line_items(items)
+    order.line_items.extend(items)
 
     domain.repository_for(Order).add(order)
     order_id = order.id
@@ -234,7 +237,7 @@ with domain.domain_context():
     # Remove through aggregate
     order = domain.repository_for(Order).get(order_id)
     item_to_remove = order.line_items[0]
-    order.remove_line_items(item_to_remove)  # Uses auto-generated remove_line_items() helper
+    order.line_items.remove(item_to_remove)
     domain.repository_for(Order).add(order)  # Save aggregate
 ```
 
@@ -245,20 +248,20 @@ with domain.domain_context():
 Entities can have methods and computed properties:
 
 ```python
-from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
+from decimal import Decimal
 
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(precision=19, scale=4, required=True)
+    product_id: str
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4)
 
     @property
-    def subtotal(self) -> D:
+    def subtotal(self) -> Decimal:
         """Calculate line item subtotal."""
         return self.quantity * self.unit_price
 
@@ -278,43 +281,47 @@ Entities support three levels of validation (use in this order):
 **Important**: Always define data type validations at the field level using built-in parameters. Never validate these manually in methods.
 
 ```python
+from decimal import Decimal
+
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 class LineItem(Entity, part_of="Order"):
-    product_id: String(required=True, max_length=50, min_length=3)
-    quantity: Integer(required=True, min_value=1, max_value=1000)
-    unit_price: Decimal(precision=19, scale=4, required=True, min_value=0.01)
-    discount_percent: Float(min_value=0.0, max_value=100.0, default=0.0)
+    product_id: str = field(max_length=50, min_length=3)
+    quantity: int = field(min_value=1, max_value=1000)
+    unit_price: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
+    discount_percent: float = field(min_value=0.0, max_value=100.0, default=0.0)
 ```
 
 **Common field validation parameters**:
-- **All fields**: `required`, `default`, `unique`, `choices`, `validators`
-- **String**: `max_length`, `min_length`, `sanitize`
-- **Integer/Float/Decimal**: `min_value`, `max_value`
-- **Decimal**: `precision`, `scale` (use `Decimal(precision=19, scale=4)` for money)
+- **All fields**: `default`, `default_factory`, `unique`, `choices`, `validators`
+- **`str`**: `max_length`, `min_length`, `sanitize`
+- **`int`, `float`, `Decimal`**: `min_value`, `max_value`
+- **`Decimal`**: `precision`, `scale` (use `field(precision=19, scale=4)` for money)
+
+A field with no default is required.
 
 **2. Business rules as invariants**: For cross-field validations and domain logic, one business rule per invariant.
 
 ```python
-from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, Float, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 class LineItem(Entity, part_of="Order"):
-    product_id: String(required=True, max_length=50)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(precision=19, scale=4, required=True, min_value=0.01)
-    discount_percent: Float(min_value=0.0, max_value=100.0, default=0.0)
+    product_id: str = field(max_length=50)
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
+    discount_percent: float = field(min_value=0.0, max_value=100.0, default=0.0)
 
     @invariant.post
     def large_discount_needs_bulk_quantity(self):
@@ -341,14 +348,14 @@ class LineItem(Entity, part_of="Order"):
             )
 
     @property
-    def subtotal(self) -> D:
+    def subtotal(self) -> Decimal:
         """Calculate line item subtotal."""
         base = self.quantity * self.unit_price
-        discount = base * D(str(self.discount_percent)) / 100
+        discount = base * Decimal(str(self.discount_percent)) / 100
         return base - discount
 ```
 
-**Note**: Entity invariants are validated as part of the aggregate's validation. An aggregate runs the post-invariants of each entity it holds, when the entity joins and after every later change in the aggregate. An entity built on its own runs its field checks and `Status` transitions only. A change to an entity in an aggregate also runs the aggregate root's post-invariants. `repository.add()` does not check them again, so an invalid change fails at the assignment, not at save time.
+**Note**: Entity invariants are validated as part of the aggregate's validation. An aggregate runs the post-invariants of each entity it holds, when the entity joins and after every later change in the aggregate. An entity built on its own runs its field checks and status transitions only. A change to an entity in an aggregate also runs the aggregate root's post-invariants. `repository.add()` does not check them again, so an invalid change fails at the assignment, not at save time.
 
 ## Common mistakes
 
@@ -359,32 +366,32 @@ class LineItem(Entity, part_of="Order"):
 comments = domain.repository_for(Comment).filter(author="John")
 ```
 
-✅ **Access through aggregate**: Load the aggregate and use its helper, `post.filter_comments(author="John")`.
+✅ **Access through aggregate**: Load the aggregate and search its list, `[c for c in post.comments if c.author == "John"]`.
 
 ---
 
-❌ **Entity containing another entity without relationship**
+❌ **Entity containing another entity as a class attribute**
 ```python
 # fragment
 class LineItem(Entity, part_of="Order"):
-    note = Comment()  # Wrong: Use HasOne relationship
+    note = Comment()  # Wrong: annotate the field with the entity class
 ```
 
-✅ **Use proper association fields**:
+✅ **Name the entity in the annotation**:
 ```python
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    line_items = HasMany("LineItem")
+    customer_id: str
+    line_items: list["LineItem"] = field(default_factory=list)
 
 class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    notes = HasMany("LineItemNote")
+    product_id: str
+    quantity: int
+    notes: list["LineItemNote"] = field(default_factory=list)
 
 class LineItemNote(Entity, part_of=LineItem):
-    content: String(max_length=500)
+    content: str | None = field(max_length=500, default=None)
 ```
 
 A nested entity is `part_of` its parent entity, not the aggregate. Pass the parent entity as a class or as a string.
@@ -395,7 +402,7 @@ A nested entity is `part_of` its parent entity, not the aggregate. Pass the pare
 ```python
 # fragment
 class LineItem(Entity, part_of="Order"):
-    product_id: String(required=True)
+    product_id: str = field(max_length=36)
 
 # Don't persist entities directly
 domain.repository_for(LineItem).add(item)  # Wrong!
@@ -409,8 +416,8 @@ domain.repository_for(LineItem).add(item)  # Wrong!
 
 ## Detailed references
 
-- [HasOne relationships](references/with-hasone.md): One-to-one entity relationships
-- [HasMany relationships](references/with-hasmany.md): One-to-many entity relationships
+- [One child entity](references/with-hasone.md): One-to-one entity relationships
+- [A list of child entities](references/with-hasmany.md): One-to-many entity relationships
 - [Nested entities](references/nested-entities.md): Entities containing other entities
 - [Configuration options](references/configuration.md): Entity configuration and customization
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them

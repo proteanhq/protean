@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from enum import Enum
 
 from protean import Aggregate, Command, CommandHandler, Domain, Event, handle
-from protean.fields import DateTime, Identifier, String, Text
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -26,34 +26,34 @@ class ArticleStatus(Enum):
 class ArticlePublished(Event, part_of="Article"):
     """An article was published."""
 
-    article_id: Identifier(required=True)
-    title: String(required=True)
-    published_at: DateTime(required=True)
+    article_id: str
+    title: str = field(max_length=200)
+    published_at: datetime
 
 
 class ArticleArchived(Event, part_of="Article"):
     """An article was archived."""
 
-    article_id: Identifier(required=True)
-    archived_at: DateTime(required=True)
-    reason: String()
+    article_id: str
+    archived_at: datetime
+    reason: str | None = field(max_length=200, default=None)
 
 
 class Article(Aggregate):
     """A piece of writing for publication."""
 
-    article_id: Identifier(identifier=True)
-    title: String(required=True)
-    body: Text()
-    status: String(choices=ArticleStatus, default=ArticleStatus.DRAFT.value)
-    published_at: DateTime()
-    archived_at: DateTime()
+    article_id: str = auto(identifier=True)
+    title: str = field(max_length=200)
+    body: str | None = None
+    status: ArticleStatus = ArticleStatus.DRAFT
+    published_at: datetime | None = None
+    archived_at: datetime | None = None
 
     def publish(self, published_at: datetime):
-        if self.status != ArticleStatus.DRAFT.value:
-            raise ValueError(f"Cannot publish article in '{self.status}' status")
+        if self.status != ArticleStatus.DRAFT:
+            raise ValueError(f"Cannot publish article in '{self.status.value}' status")
 
-        self.status = ArticleStatus.PUBLISHED.value
+        self.status = ArticleStatus.PUBLISHED
         self.published_at = published_at
 
         self.raise_(
@@ -65,11 +65,11 @@ class Article(Aggregate):
         )
 
     def archive(self, reason: str = None):
-        if self.status != ArticleStatus.PUBLISHED.value:
-            raise ValueError(f"Cannot archive article in '{self.status}' status")
+        if self.status != ArticleStatus.PUBLISHED:
+            raise ValueError(f"Cannot archive article in '{self.status.value}' status")
 
         archived_at = datetime.now(UTC)
-        self.status = ArticleStatus.ARCHIVED.value
+        self.status = ArticleStatus.ARCHIVED
         self.archived_at = archived_at
 
         self.raise_(
@@ -84,15 +84,15 @@ class Article(Aggregate):
 class PublishArticle(Command, part_of="Article"):
     """A request to publish a draft article."""
 
-    article_id: Identifier(required=True)
-    published_at: DateTime()
+    article_id: str
+    published_at: datetime | None = None
 
 
 class ArchiveArticle(Command, part_of="Article"):
     """A request to archive a published article."""
 
-    article_id: Identifier(required=True)
-    reason: String()
+    article_id: str
+    reason: str | None = field(max_length=200, default=None)
 
 
 class ArticleCommandHandler(CommandHandler, part_of=Article):
@@ -125,7 +125,7 @@ if __name__ == "__main__":
             body="Domain-Driven Design is an approach...",
         )
         domain.repository_for(Article).add(article)
-        print(f"Created article: {article.article_id} (status: {article.status})")
+        print(f"Created article: {article.article_id} (status: {article.status.value})")
 
         publish_cmd = PublishArticle(
             article_id="ART-001",
@@ -135,4 +135,4 @@ if __name__ == "__main__":
         print("Article published")
 
         published_article = domain.repository_for(Article).get("ART-001")
-        print(f"Article status: {published_article.status}")
+        print(f"Article status: {published_article.status.value}")

@@ -22,19 +22,19 @@ A command handler turns one aggregate's commands into changes to that aggregate:
 
 ```python
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    status: String(default="draft")
+    order_id: str = auto(identifier=True)
+    status: str = field(max_length=20, default="draft")
 
     def place(self):
         self.status = "placed"
 
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
@@ -77,19 +77,19 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 ```python
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    email: String(required=True)
-    status: String(default="pending")
+    account_id: str = auto(identifier=True)
+    email: str = field(max_length=254)
+    status: str = field(max_length=20, default="pending")
 
     def activate(self):
         self.status = "active"
 
 class RegisterAccount(Command, part_of="Account"):
-    account_id: Identifier(required=True)
-    email: String(required=True)
+    account_id: str
+    email: str = field(max_length=254)
 
 class ActivateAccount(Command, part_of="Account"):
-    account_id: Identifier(required=True)
+    account_id: str
 
 class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(RegisterAccount)
@@ -113,24 +113,24 @@ Override `handle_error` classmethod for custom error recovery during async proce
 
 ```python
 import logging
+from decimal import Decimal
 
 from protean import Aggregate, Command, CommandHandler
-
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
 
 logger = logging.getLogger(__name__)
 
 class Payment(Aggregate):
-    payment_id: Identifier(identifier=True)
-    amount: Decimal(precision=19, scale=4, required=True)
-    status: String(default="pending")
+    payment_id: str = auto(identifier=True)
+    amount: Decimal = field(precision=19, scale=4)
+    status: str = field(max_length=20, default="pending")
 
     def execute(self):
         self.status = "completed"
 
 class TransferFunds(Command, part_of="Payment"):
-    payment_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    payment_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 class PaymentCommandHandler(CommandHandler, part_of=Payment):
     @handle(TransferFunds)

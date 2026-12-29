@@ -13,7 +13,7 @@ Usage:
 """
 
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -21,11 +21,11 @@ domain = Domain()
 class Account(Aggregate):
     """An account a user signs in with."""
 
-    account_id: Identifier(identifier=True)
-    email: String(required=True)
-    name: String(required=True)
-    status: String(default="pending")
-    suspended_reason: String()
+    account_id: str = auto(identifier=True)
+    email: str = field(max_length=254)
+    name: str = field(max_length=100)
+    status: str = field(max_length=20, default="pending")
+    suspended_reason: str | None = field(max_length=200, default=None)
 
     def activate(self):
         if self.status != "pending":
@@ -42,22 +42,22 @@ class Account(Aggregate):
 class RegisterAccount(Command, part_of="Account"):
     """A request to register a new account."""
 
-    account_id: Identifier(required=True)
-    email: String(required=True)
-    name: String(required=True)
+    account_id: str
+    email: str = field(max_length=254)
+    name: str = field(max_length=100)
 
 
 class ActivateAccount(Command, part_of="Account"):
     """A request to activate a pending account."""
 
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class SuspendAccount(Command, part_of="Account"):
     """A request to suspend an active account."""
 
-    account_id: Identifier(required=True)
-    reason: String(required=True)
+    account_id: str
+    reason: str = field(max_length=200)
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

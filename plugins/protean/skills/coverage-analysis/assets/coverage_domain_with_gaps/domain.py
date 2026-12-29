@@ -13,8 +13,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields import Identifier, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -27,7 +26,7 @@ domain.config["command_processing"] = "sync"
 class Priority(ValueObject):
     """The urgency of a ticket."""
 
-    level: String(max_length=10, default="low")
+    level: str = field(max_length=10, default="low")
 
     def escalate(self):
         levels = ["low", "medium", "high", "critical"]
@@ -40,33 +39,33 @@ class Priority(ValueObject):
 class TicketCreated(Event, part_of="Ticket"):
     """Raised when a ticket is created."""
 
-    ticket_id: Identifier(required=True)
-    title: String(required=True)
-    priority_level: String(required=True)
+    ticket_id: str
+    title: str = field(max_length=200)
+    priority_level: str = field(max_length=50)
 
 
 class TicketAssigned(Event, part_of="Ticket"):
     """Raised when a ticket is assigned."""
 
-    ticket_id: Identifier(required=True)
-    assignee: String(required=True)
+    ticket_id: str
+    assignee: str = field(max_length=100)
 
 
 class TicketClosed(Event, part_of="Ticket"):
     """Raised when a ticket is closed."""
 
-    ticket_id: Identifier(required=True)
-    resolution: String(required=True)
+    ticket_id: str
+    resolution: str = field(max_length=500)
 
 
 class Ticket(Aggregate):
     """An issue that a user reports."""
 
-    title: String(required=True, max_length=200)
-    description: Text()
-    status: String(default="open")
-    assignee: String(max_length=100)
-    priority = ValueObjectField(Priority)
+    title: str = field(max_length=200)
+    description: str | None = None
+    status: str = field(max_length=20, default="open")
+    assignee: str | None = field(max_length=100, default=None)
+    priority: Priority | None = None
 
     @invariant.post
     def assigned_ticket_must_have_assignee(self):
@@ -121,23 +120,23 @@ class Ticket(Aggregate):
 class NotificationLog(Aggregate):
     """The notification entry for one created ticket."""
 
-    ticket_id: Identifier(identifier=True)
-    message: String(required=True, max_length=500)
+    ticket_id: str = auto(identifier=True)
+    message: str = field(max_length=500)
 
 
 class CreateTicket(Command, part_of="Ticket"):
     """A request to create a ticket."""
 
-    title: String(required=True, max_length=200)
-    description: Text()
-    priority_level: String(max_length=10, default="low")
+    title: str = field(max_length=200)
+    description: str | None = None
+    priority_level: str = field(max_length=10, default="low")
 
 
 class RecordNotification(Command, part_of="NotificationLog"):
     """A request to record the notification for one created ticket."""
 
-    ticket_id: Identifier(required=True)
-    message: String(required=True, max_length=500)
+    ticket_id: str
+    message: str = field(max_length=500)
 
 
 class TicketCommandHandler(CommandHandler, part_of=Ticket):

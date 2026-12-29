@@ -10,7 +10,7 @@ The events on this page belong to these aggregates. `Order` is defined in [Creat
 
 ```python
 class User(Aggregate):
-    email: String()
+    email: str | None = field(max_length=254, default=None)
 ```
 
 ### Money
@@ -18,11 +18,15 @@ class User(Aggregate):
 The most common value object in business events:
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from datetime import datetime
+from decimal import Decimal
+
+from protean.fields import field
+
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -32,10 +36,10 @@ class Money(ValueObject):
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    total = ValueObjectField(Money, required=True)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    total: Money
+    placed_at: datetime
 ```
 
 ### Address
@@ -44,19 +48,19 @@ For shipping, billing, and location information:
 
 ```python
 class Address(ValueObject):
-    street: String(required=True, max_length=200)
-    city: String(required=True, max_length=100)
-    state: String(max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(required=True, max_length=50)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50)
 
 class OrderShipped(Event, part_of="Order"):
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    shipped_at: DateTime(required=True)
-    shipping_address = ValueObjectField(Address, required=True)
-    tracking_number: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    shipped_at: datetime
+    shipping_address: Address
+    tracking_number: str = field(max_length=50)
 ```
 
 ## Multiple Value Objects in One Event
@@ -67,15 +71,15 @@ Events can contain multiple value objects:
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
 
     # Multiple value objects
-    total = ValueObjectField(Money, required=True)
-    shipping_address = ValueObjectField(Address, required=True)
-    billing_address = ValueObjectField(Address)
+    total: Money
+    shipping_address: Address
+    billing_address: Address | None = None
 
-    placed_at: DateTime(required=True)
+    placed_at: datetime
 ```
 
 ## Nested Value Objects
@@ -84,10 +88,10 @@ Value objects can contain other value objects:
 
 ```python
 class PriceBreakdown(ValueObject):
-    subtotal = ValueObjectField(Money, required=True)
-    tax = ValueObjectField(Money, required=True)
-    shipping = ValueObjectField(Money, required=True)
-    discount = ValueObjectField(Money)
+    subtotal: Money
+    tax: Money
+    shipping: Money
+    discount: Money | None = None
 
     @property
     def total(self) -> Money:
@@ -105,10 +109,10 @@ class PriceBreakdown(ValueObject):
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    pricing = ValueObjectField(PriceBreakdown, required=True)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    pricing: PriceBreakdown
+    placed_at: datetime
 ```
 
 ## Value Objects vs Simple Fields
@@ -131,15 +135,15 @@ Use simple fields when:
 ```python
 # Good: Simple field for single value
 class UserEmailChanged(Event, part_of="User"):
-    user_id: String(required=True, identifier=True)
-    new_email: String(required=True)  # Just a string
-    changed_at: DateTime(required=True)
+    user_id: str = field(identifier=True, max_length=36)
+    new_email: str = field(max_length=254)  # Just a string
+    changed_at: datetime
 
 # Good: Value object for complex concept
 class OrderPlaced(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
-    total = ValueObjectField(Money, required=True)  # Complex: amount + currency
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    total: Money  # Complex: amount + currency
+    placed_at: datetime
 ```
 
 ## Creating Events with Value Objects
@@ -149,21 +153,22 @@ When raising events, instantiate value objects:
 ```python
 from datetime import datetime, timezone
 
+
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    total = ValueObjectField(Money, required=True)
-    shipping_address = ValueObjectField(Address, required=True)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    total: Money
+    shipping_address: Address
+    placed_at: datetime
 
 class Order(Aggregate):
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    status: String(default="draft")
-    total = ValueObjectField(Money)
-    shipping_address = ValueObjectField(Address)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="draft")
+    total: Money | None = None
+    shipping_address: Address | None = None
 
     def place(self):
         self.status = "placed"

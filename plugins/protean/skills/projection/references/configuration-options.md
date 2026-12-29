@@ -12,8 +12,8 @@ By default, projections use the `"default"` database provider:
 
 ```python
 class ProductInventory(Projection):  # Uses database="default"
-    product_id: Identifier(identifier=True)
-    name: String(required=True)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
 ```
 
 Specify a custom provider:
@@ -21,8 +21,8 @@ Specify a custom provider:
 ```python
 # fragment
 class ProductInventory(Projection, database="postgres"):
-    product_id: Identifier(identifier=True)
-    name: String(required=True)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
 ```
 
 ### Cache provider
@@ -32,8 +32,8 @@ Use a cache instead of a database:
 ```python
 # fragment
 class ActiveSession(Projection, cache="redis"):
-    session_id: Identifier(identifier=True)
-    user_id: Identifier(required=True)
+    session_id: str = field(identifier=True, max_length=36)
+    user_id: str
 ```
 
 **Important**: When both `cache` and `database` are specified, `cache` takes precedence and `database` is set to `None`. A projection connects to only one data source.
@@ -82,13 +82,13 @@ Default query result limit, `100` unless set:
 
 ```python
 class UserSummary(Projection, limit=50):  # Limit to 50 results
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True, max_length=36)
 
 class FullReport(Projection, limit=None):  # No limit (unlimited)
-    report_id: Identifier(identifier=True)
+    report_id: str = field(identifier=True, max_length=36)
 
 class AnotherReport(Projection, limit=-1):  # Negative values treated as None (unlimited)
-    report_id: Identifier(identifier=True)
+    report_id: str = field(identifier=True, max_length=36)
 ```
 
 ### order_by
@@ -97,9 +97,9 @@ Default ordering for query results:
 
 ```python
 class UserDirectory(Projection, order_by=("last_name",)):
-    user_id: Identifier(identifier=True)
-    first_name: String(max_length=50)
-    last_name: String(max_length=50)
+    user_id: str = field(identifier=True, max_length=36)
+    first_name: str | None = field(max_length=50, default=None)
+    last_name: str | None = field(max_length=50, default=None)
 ```
 
 Order_by can be overridden in subclasses.
@@ -112,8 +112,8 @@ Set it to `True` when a subscriber or event handler fills the projection, for ex
 
 ```python
 class ExchangeRate(Projection, externally_populated=True):
-    currency_code: Identifier(identifier=True)
-    rate: Float()
+    currency_code: str = field(identifier=True, max_length=36)
+    rate: float | None = None
 ```
 
 The option changes only what `check` reports. Storage and querying work the same.
@@ -124,12 +124,12 @@ An abstract projection is a base class that is not registered as a concrete proj
 
 ```python
 class BaseView(Projection, abstract=True):
-    age: Integer(default=5)
+    age: int = 5
     # No identifier field required for abstract projections
 
 class ConcreteView(BaseView):
-    view_id: Identifier(identifier=True)
-    name: String()
+    view_id: str = field(identifier=True, max_length=36)
+    name: str | None = field(max_length=100, default=None)
 ```
 
 A subclass of an abstract projection is a concrete projection unless it sets `abstract=True` itself. It inherits the base's fields, so `ConcreteView` has `age`, `view_id` and `name`.

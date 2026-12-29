@@ -12,8 +12,11 @@ A cross-aggregate read model combines data from two or more aggregates into a si
 Each aggregate raises its own events, and one projector listens to all of them. Start with the two aggregates, their events and the projection:
 
 ```python
+from decimal import Decimal
+
+
 class Customer(Aggregate):
-    name: String(required=True)
+    name: str = field(max_length=100)
 
     @classmethod
     def register(cls, name):
@@ -22,8 +25,8 @@ class Customer(Aggregate):
         return customer
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    customer_id: str
+    total_amount: Decimal = field(precision=19, scale=4)
 
     @classmethod
     def place(cls, customer_id, total_amount):
@@ -34,19 +37,19 @@ class Order(Aggregate):
         return order
 
 class CustomerRegistered(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    name: String(required=True)
+    customer_id: str
+    name: str = field(max_length=100)
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str
+    total_amount: Decimal = field(precision=19, scale=4)
 
 class CustomerOrderSummary(Projection):
-    customer_id: Identifier(identifier=True)
-    customer_name: String(max_length=100)
-    order_count: Integer(default=0)
-    total_spent: Decimal(precision=19, scale=4, default=0)
+    customer_id: str = field(identifier=True, max_length=36)
+    customer_name: str | None = field(max_length=100, default=None)
+    order_count: int = 0
+    total_spent: Decimal = field(precision=19, scale=4, default=Decimal(0))
 ```
 
 The projector listens to both aggregates:
@@ -98,11 +101,11 @@ The projection identifier is typically the "owner" aggregate's ID. Events from o
 ```python
 # fragment
 class CustomerOrderSummary:
-    customer_id: Identifier(identifier=True)  # Customer's ID
+    customer_id: str = field(identifier=True, max_length=36)  # Customer's ID
     ...
 
 class OrderPlaced:
-    customer_id: Identifier(required=True)  # Links to the projection
+    customer_id: str  # Links to the projection
     ...
 ```
 
@@ -129,12 +132,13 @@ class MyProjector(
 A query handler reads through `domain.view_for`, as in SKILL.md Step 6:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Query, QueryHandler, current_domain, read
 
+
 class GetCustomerOrderSummary(Query, part_of=CustomerOrderSummary):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 class CustomerOrderSummaryQueryHandler(QueryHandler, part_of=CustomerOrderSummary):
     @read(GetCustomerOrderSummary)
@@ -148,7 +152,7 @@ with domain.domain_context():
     customer = Customer.register(name="Ada")
     domain.repository_for(Customer).add(customer)
 
-    order = Order.place(customer_id=customer.id, total_amount=D("120.00"))
+    order = Order.place(customer_id=customer.id, total_amount=Decimal("120.00"))
     domain.repository_for(Order).add(order)
 
     summary = domain.dispatch(GetCustomerOrderSummary(customer_id=customer.id))

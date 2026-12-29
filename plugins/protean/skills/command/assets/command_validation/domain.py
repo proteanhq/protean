@@ -9,9 +9,11 @@ Usage:
     )
 """
 
+from decimal import Decimal
+
 from protean import Aggregate, Command, Domain
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, Float, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -19,42 +21,44 @@ domain = Domain()
 class User(Aggregate):
     """A registered user."""
 
-    user_id: Identifier(required=True)
-    email: String(required=True)
+    user_id: str
+    email: str = field(max_length=254)
 
 
 class Product(Aggregate):
     """A product for sale."""
 
-    product_id: Identifier(required=True)
+    product_id: str
 
 
 class RegisterUser(Command, part_of="User"):
     """A request to register a new user."""
 
-    user_id: Identifier(required=True)
-    email: String(required=True, max_length=250)
-    username: String(required=True, max_length=50)
-    password: String(required=True, max_length=255)
-    age: Integer(default=21)
+    user_id: str
+    email: str = field(max_length=250)
+    username: str = field(max_length=50)
+    password: str = field(max_length=255)
+    age: int = 21
 
 
 class UpdateProductPricing(Command, part_of="Product"):
     """A request to change a product's price and discount."""
 
-    product_id: Identifier(required=True)
-    new_price: Decimal(precision=19, scale=4, required=True, min_value=0.01)
-    discount_percentage: Float(min_value=0.0, max_value=100.0)
-    reason: String(max_length=500)
+    product_id: str
+    new_price: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
+    discount_percentage: float | None = field(
+        min_value=0.0, max_value=100.0, default=None
+    )
+    reason: str | None = field(max_length=500, default=None)
 
 
 class UpdateUserProfile(Command, part_of="User"):
     """A request to change a user's profile."""
 
-    user_id: Identifier(required=True)
-    display_name: String(max_length=100)
-    bio: String(max_length=1000)
-    age: Integer(min_value=0, max_value=150)
+    user_id: str
+    display_name: str | None = field(max_length=100, default=None)
+    bio: str | None = field(max_length=1000, default=None)
+    age: int | None = field(min_value=0, max_value=150, default=None)
 
 
 domain.init()

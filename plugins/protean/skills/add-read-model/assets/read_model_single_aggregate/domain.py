@@ -1,8 +1,10 @@
 """Build a storefront ProductListing read model from Product events."""
 
+from decimal import Decimal
+
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Decimal, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -11,32 +13,32 @@ domain.config["event_processing"] = "sync"
 class ProductAdded(Event, part_of="Product"):
     """A new product was listed in the catalog."""
 
-    product_id: Identifier(required=True)
-    name: String(required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(required=True)
+    product_id: str
+    name: str = field(max_length=100)
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int
 
 
 class ProductPriceChanged(Event, part_of="Product"):
     """A product's price changed."""
 
-    product_id: Identifier(required=True)
-    new_price: Decimal(precision=19, scale=4, required=True)
+    product_id: str
+    new_price: Decimal = field(precision=19, scale=4)
 
 
 class ProductStockUpdated(Event, part_of="Product"):
     """A product's stock quantity changed."""
 
-    product_id: Identifier(required=True)
-    new_stock: Integer(required=True)
+    product_id: str
+    new_stock: int
 
 
 class Product(Aggregate):
     """A product in the catalog."""
 
-    name: String(required=True, max_length=200)
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(default=0)
+    name: str = field(max_length=200)
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int = 0
 
     @classmethod
     def create(cls, name, price, stock_quantity=0):
@@ -73,10 +75,10 @@ class Product(Aggregate):
 class ProductListing(Projection):
     """A product as the storefront lists it."""
 
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=200, required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=200)
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int = 0
 
 
 class ProductListingProjector(

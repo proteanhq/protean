@@ -14,16 +14,15 @@ Pre-conditions are checked **before** a state change. A failing pre-condition
 rejects the change, so the field keeps its old value:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Entity
-
 from protean.exceptions import ValidationError
 
 
 class Account(Aggregate):
-    balance: Decimal(precision=19, scale=4, default=0)
-    status: String(max_length=20, default="active")
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    status: str = field(max_length=20, default="active")
 
     @invariant.pre
     def account_must_be_active(self):
@@ -44,10 +43,13 @@ validates a method argument, so it stays in the method. The balance limit is a
 rule on the aggregate's state, so it is an invariant:
 
 ```python
+from decimal import Decimal
+
+
 class Account(Aggregate):
-    account_number: String(required=True, identifier=True)
-    balance: Decimal(precision=19, scale=4, default=0)
-    overdraft_limit: Decimal(precision=19, scale=4, default=0)
+    account_number: str = field(identifier=True, max_length=50)
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    overdraft_limit: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
     @invariant.post
     def balance_must_be_above_overdraft_limit(self):
@@ -100,9 +102,9 @@ raise ValidationError({"_entity": ["Balance cannot be below overdraft limit"]})
 
 ```python
 class Warehouse(Aggregate):
-    current_stock: Float(default=0.0)
-    reserved_stock: Float(default=0.0)
-    max_capacity: Float(required=True)
+    current_stock: float = 0.0
+    reserved_stock: float = 0.0
+    max_capacity: float
 
     @invariant.post
     def stock_cannot_be_negative(self):
@@ -126,8 +128,8 @@ All post-invariants are checked on every field assignment. If any fails, the
 assignment raises `ValidationError` and is undone: the field keeps its previous
 value and the aggregate's changed flag goes back to what it was before the
 change. This holds for every kind of
-field, for `add_<field>()` and `remove_<field>()` calls, for list calls on a
-`HasMany` field such as `self.items.append(item)`, for every change in
+field, for a change to a child list such as `self.items.append(item)` or
+`self.items.remove(item)`, for every change in
 an `atomic_change` block whose end check fails, and for the field changes an
 `@apply` handler made when a check after it fails in `raise_()` on an
 event-sourced aggregate.
@@ -136,13 +138,13 @@ event-sourced aggregate.
 
 ```python
 class OrderLine(Entity, part_of="Order"):
-    sku: String(required=True)
-    quantity: Integer(default=1, min_value=1)
+    sku: str = field(max_length=50)
+    quantity: int = field(min_value=1, default=1)
 
 
 class Order(Aggregate):
-    status: String(default="draft")
-    line_items = HasMany("OrderLine")
+    status: str = field(max_length=20, default="draft")
+    line_items: list["OrderLine"] = field(default_factory=list)
 
     @invariant.pre
     def order_must_be_draft_to_modify(self):
@@ -157,7 +159,7 @@ class Order(Aggregate):
     def add_item(self, item: OrderLine):
         # Adding a child checks the root's invariants too
         # Pre-check: must be draft
-        self.add_line_items(item)
+        self.line_items.append(item)
         # Post-check: runs, but won't fail (still draft)
 
     def place_order(self):
@@ -187,19 +189,23 @@ def warn_on_low_stock(self):
 ## Testing Invariants
 
 ```python
+from decimal import Decimal
+
 import pytest
 
 
 def test_account_overdraft_invariant():
-    account = Account(account_number="ACC-1", balance="1000.00", overdraft_limit="100.00")
+    account = Account(
+        account_number="ACC-1", balance="1000.00", overdraft_limit="100.00"
+    )
 
     # Should succeed
-    account.withdraw(D("1000.00"))
-    assert account.balance == D("0")
+    account.withdraw(Decimal("1000.00"))
+    assert account.balance == Decimal("0")
 
     # Should fail
     with pytest.raises(ValidationError) as exc:
-        account.withdraw(D("200.00"))
+        account.withdraw(Decimal("200.00"))
     assert "INVARIANT_POST_FAILED" in exc.value.codes
     assert "_entity" in exc.value.messages
 ```
@@ -224,6 +230,8 @@ Protean checks invariants at these points:
 assignment that breaks it, before the aggregate reaches the repository.
 
 ```python
+from decimal import Decimal
+
 from protean import atomic_change
 
 domain.init()
@@ -236,24 +244,31 @@ with domain.domain_context():
         print(exc.messages)  # {'_entity': [...]}
 
     # Checked on the assignment inside withdraw()
-    account = Account(account_number="ACC-2", balance="1000.00", overdraft_limit="100.00")
+    account = Account(
+        account_number="ACC-2", balance="1000.00", overdraft_limit="100.00"
+    )
     try:
-        account.withdraw(D("1200.00"))
+        account.withdraw(Decimal("1200.00"))
     except ValidationError as exc:
         print(exc.messages)
 
     # Checked on a direct field change
-    account = Account(account_number="ACC-3", balance="500.00", overdraft_limit="100.00")
+    account = Account(
+        account_number="ACC-3", balance="500.00", overdraft_limit="100.00"
+    )
     try:
-        account.balance = D("-200.00")  # Raises here, not when the account is persisted
+        # Raises here, not when the account is persisted
+        account.balance = Decimal("-200.00")
     except ValidationError as exc:
         print(exc.messages)
 
     # Deferred to the end of the block
-    account = Account(account_number="ACC-4", balance="500.00", overdraft_limit="100.00")
+    account = Account(
+        account_number="ACC-4", balance="500.00", overdraft_limit="100.00"
+    )
     with atomic_change(account):
-        account.balance = D("-800.00")  # Invalid for now, not checked yet
-        account.overdraft_limit = D("1000.00")  # Valid again when the block ends
+        account.balance = Decimal("-800.00")  # Invalid for now, not checked yet
+        account.overdraft_limit = Decimal("1000.00")  # Valid again when the block ends
 ```
 
 ## Related

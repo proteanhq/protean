@@ -11,20 +11,23 @@ The complete implementation is in [assets/command_inheritance/domain.py](../asse
 The examples on this page are commands for these two aggregates:
 
 ```python
+from decimal import Decimal
+
+
 class Product(Aggregate):
-    name: String(required=True, max_length=200)
-    price: Decimal(precision=19, scale=4, required=True)
+    name: str = field(max_length=200)
+    price: Decimal = field(precision=19, scale=4)
 
 class Customer(Aggregate):
-    name: String(required=True, max_length=100)
-    active: Boolean(default=True)
+    name: str = field(max_length=100)
+    active: bool = True
 ```
 
 ```python
 class AbstractEntityCommand(Command, abstract=True):
     """Abstract base - defines common fields."""
-    entity_id: Identifier(required=True)
-    reason: String(max_length=500)
+    entity_id: str
+    reason: str | None = field(max_length=500, default=None)
 ```
 
 ## Extending Abstract Commands
@@ -32,9 +35,9 @@ class AbstractEntityCommand(Command, abstract=True):
 ```python
 class CreateProduct(AbstractEntityCommand, part_of="Product"):
     """Inherits entity_id and reason, adds own fields."""
-    name: String(required=True, max_length=200)
-    price: Decimal(precision=19, scale=4, required=True)
-    category: String(max_length=100)
+    name: str = field(max_length=200)
+    price: Decimal = field(precision=19, scale=4)
+    category: str | None = field(max_length=100, default=None)
 ```
 
 The concrete `CreateProduct` command has fields: `entity_id`, `reason`, `name`, `price`, `category`.
@@ -43,13 +46,13 @@ The concrete `CreateProduct` command has fields: `entity_id`, `reason`, `name`, 
 
 ```python
 class AbstractAuditedCommand(Command, abstract=True):
-    performed_by: String(required=True, max_length=100)
+    performed_by: str = field(max_length=100)
 
 class AbstractCustomerCommand(AbstractAuditedCommand, abstract=True):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 class DeactivateCustomer(AbstractCustomerCommand, part_of="Customer"):
-    deactivation_reason: String(required=True, max_length=500)
+    deactivation_reason: str = field(max_length=500)
 ```
 
 `DeactivateCustomer` has fields: `performed_by`, `customer_id`, `deactivation_reason`.

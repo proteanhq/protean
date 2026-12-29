@@ -10,7 +10,7 @@ Usage:
 import logging
 
 from protean import Aggregate, Domain, Subscriber
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["message_processing"] = "sync"
@@ -21,9 +21,9 @@ logger = logging.getLogger(__name__)
 class Inventory(Aggregate):
     """The stock of one product in the warehouse."""
 
-    product_id: String(identifier=True, required=True)
-    product_name: String(required=True)
-    quantity: Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    product_name: str = field(max_length=100)
+    quantity: int = 0
 
     def adjust_quantity(self, change: int):
         new_quantity = self.quantity + change

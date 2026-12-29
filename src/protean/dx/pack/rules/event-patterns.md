@@ -20,22 +20,25 @@ class Order(Aggregate):
 
 ## Commands and Events Are Immutable DTOs
 
-Commands and events carry only data — no behavior, no entities, no aggregates, no `HasOne`
-or `HasMany` associations. Use simple fields and value objects only:
+Commands and events carry only data — no behavior, no entities, no aggregates.
+Use simple fields and value objects only:
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from decimal import Decimal
+
+from protean.fields import field
+
 
 # Good — simple fields and value objects
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    total = Decimal(precision=19, scale=4)
-    shipping_address = ValueObjectField(Address)
+    order_id: str
+    total: Decimal | None = field(precision=19, scale=4, default=None)
+    shipping_address: Address | None = None
 
 # Bad — entity reference inside event
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    line_items = HasMany(LineItem)  # Never do this
+    order_id: str
+    line_items: list[LineItem] = field(default_factory=list)  # Never do this
 ```
 
 ## Reacting to Another Aggregate's Event
@@ -83,9 +86,9 @@ version when the event schema changes and use upcasters for backwards-compatible
 ```python
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 2
-    order_id = Identifier(required=True)
-    total = Decimal(precision=19, scale=4)
-    currency = String(default="USD")  # Added in v2
+    order_id: str
+    total: Decimal | None = field(precision=19, scale=4, default=None)
+    currency: str = field(max_length=3, default="USD")  # Added in v2
 ```
 
 ## `part_of` Uses String References

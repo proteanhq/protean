@@ -1,6 +1,6 @@
 # Value Objects in Entities
 
-An entity holds value objects the same way an aggregate does, through `ValueObject` fields. The entity is reached through its parent aggregate.
+An entity holds value objects the same way an aggregate does, in fields annotated with the value object class. The entity is reached through its parent aggregate.
 
 ## Code
 
@@ -11,17 +11,16 @@ The complete implementation is in [assets/value_object_in_entity/domain.py](../a
 ### Basic Embedding in Entity
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Entity, ValueObject
-
 from protean.exceptions import IncorrectUsageError
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, default="USD")
-    amount: Decimal(precision=19, scale=4, default=0)
+    currency: str = field(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -34,10 +33,10 @@ class Money(ValueObject):
 
 class LineItem(Entity, part_of="Order"):
     """LineItem entity with Money value object."""
-    product_id: String(required=True)
-    product_name: String(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObjectField(Money, required=True)
+    product_id: str = field(max_length=36)
+    product_name: str = field(max_length=100)
+    quantity: int = field(min_value=1)
+    unit_price: Money
 
     @property
     def line_total(self) -> Money:
@@ -51,10 +50,10 @@ The rest of this page reuses this `Money` class.
 
 ```python
 class Dimensions(ValueObject):
-    length: Float(required=True)
-    width: Float(required=True)
-    height: Float(required=True)
-    weight: Float(required=True)
+    length: float
+    width: float
+    height: float
+    weight: float
 
     @property
     def volume(self) -> float:
@@ -63,13 +62,13 @@ class Dimensions(ValueObject):
 
 class LineItem(Entity, part_of="Order"):
     """Entity with multiple value objects."""
-    product_id: String(required=True)
-    product_name: String(required=True)
-    quantity: Integer(required=True, min_value=1)
+    product_id: str = field(max_length=36)
+    product_name: str = field(max_length=100)
+    quantity: int = field(min_value=1)
 
     # Multiple value objects
-    unit_price = ValueObjectField(Money, required=True)
-    dimensions = ValueObjectField(Dimensions)
+    unit_price: Money
+    dimensions: Dimensions | None = None
 
     @property
     def line_total(self) -> Money:
@@ -85,16 +84,19 @@ class LineItem(Entity, part_of="Order"):
 ### Entity in Aggregate Context
 
 ```python
+from decimal import Decimal
+
+
 class Order(Aggregate):
     """Order aggregate containing LineItem entities."""
-    order_number: String(required=True, identifier=True)
-    customer_id: Identifier(required=True)  # Customer is another aggregate
-    line_items = HasMany(LineItem)
+    order_number: str = field(identifier=True, max_length=50)
+    customer_id: str  # Customer is another aggregate
+    line_items: list[LineItem] = field(default_factory=list)
 
     def total(self) -> Money:
         """Calculate order total from line items."""
         if not self.line_items:
-            return Money(currency="USD", amount=D("0"))
+            return Money(currency="USD", amount=Decimal("0"))
 
         total = self.line_items[0].line_total
         for item in self.line_items[1:]:
@@ -108,12 +110,15 @@ class Order(Aggregate):
 ### Invoice Lines with Discounts
 
 ```python
+from decimal import Decimal
+
+
 class InvoiceLine(Entity, part_of="Invoice"):
     """Invoice line with price and optional discount."""
-    description: String(required=True, max_length=200)
-    quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObjectField(Money, required=True)
-    discount = ValueObjectField(Money)  # Optional
+    description: str = field(max_length=200)
+    quantity: int = field(min_value=1)
+    unit_price: Money
+    discount: Money | None = None  # Optional
 
     @property
     def subtotal(self) -> Money:
@@ -135,12 +140,12 @@ class InvoiceLine(Entity, part_of="Invoice"):
 
 
 class Invoice(Aggregate):
-    invoice_number: String(required=True, identifier=True)
-    lines = HasMany(InvoiceLine)
+    invoice_number: str = field(identifier=True, max_length=50)
+    lines: list[InvoiceLine] = field(default_factory=list)
 
     def total(self) -> Money:
         if not self.lines:
-            return Money(currency="USD", amount=D("0"))
+            return Money(currency="USD", amount=Decimal("0"))
 
         total = self.lines[0].total
         for line in self.lines[1:]:
@@ -154,9 +159,9 @@ class Invoice(Aggregate):
 ```python
 class WarehouseLocation(ValueObject):
     """Location within warehouse."""
-    aisle: String(required=True, max_length=10)
-    shelf: String(required=True, max_length=10)
-    bin: String(required=True, max_length=10)
+    aisle: str = field(max_length=10)
+    shelf: str = field(max_length=10)
+    bin: str = field(max_length=10)
 
     @property
     def full_location(self) -> str:
@@ -165,9 +170,9 @@ class WarehouseLocation(ValueObject):
 
 class InventoryItem(Entity, part_of="Inventory"):
     """Item in inventory with location."""
-    sku: String(required=True, max_length=50)
-    quantity: Integer(required=True, min_value=0)
-    location = ValueObjectField(WarehouseLocation, required=True)
+    sku: str = field(max_length=50)
+    quantity: int = field(min_value=0)
+    location: WarehouseLocation
 
     def move_to(self, new_location: WarehouseLocation):
         """Move item to new warehouse location."""
@@ -175,8 +180,8 @@ class InventoryItem(Entity, part_of="Inventory"):
 
 
 class Inventory(Aggregate):
-    warehouse_id: String(required=True, identifier=True)
-    items = HasMany(InventoryItem)
+    warehouse_id: str = field(identifier=True, max_length=36)
+    items: list[InventoryItem] = field(default_factory=list)
 
     def find_item_location(self, sku: str) -> WarehouseLocation:
         """Find where an item is located."""
@@ -197,6 +202,8 @@ A value object field cannot be modified in place; replace it whole, as the [exam
 ## Testing Entities with Value Objects
 
 ```python
+from decimal import Decimal
+
 import pytest
 
 
@@ -205,11 +212,11 @@ def test_line_item_total_calculation():
         product_id="PROD-001",
         product_name="Laptop",
         quantity=3,
-        unit_price=Money(currency="USD", amount=D("50.00"))
+        unit_price=Money(currency="USD", amount=Decimal("50.00"))
     )
 
     total = item.line_total
-    assert total.amount == D("150.00")
+    assert total.amount == Decimal("150.00")
     assert total.currency == "USD"
 ```
 
@@ -231,6 +238,8 @@ line_item = domain.repository_for(LineItem).get(item_id)
 Initialize the domain. Then run every domain context example on this page, in one block.
 
 ```python
+from decimal import Decimal
+
 domain.init()
 
 with domain.domain_context():
@@ -239,27 +248,27 @@ with domain.domain_context():
         product_id="PROD-001",
         product_name="Laptop",
         quantity=2,
-        unit_price=Money(currency="USD", amount=D("1200.00"))
+        unit_price=Money(currency="USD", amount=Decimal("1200.00"))
     )
 
     # Add entity to aggregate
     order = Order(order_number="ORD-001", customer_id="CUST-123")
-    order.add_line_items(
+    order.line_items.append(
         LineItem(
             product_id="PROD-001",
             product_name="Laptop",
             quantity=1,
-            unit_price=Money(currency="USD", amount=D("1200.00"))
+            unit_price=Money(currency="USD", amount=Decimal("1200.00"))
         )
     )
 
     # Replacing value objects in entities: cannot modify, must replace
     try:
-        line_item.unit_price.amount = D("1000.00")
+        line_item.unit_price.amount = Decimal("1000.00")
     except IncorrectUsageError:
         print("Replace the value object instead")
 
-    line_item.unit_price = Money(currency="USD", amount=D("1000.00"))
+    line_item.unit_price = Money(currency="USD", amount=Decimal("1000.00"))
 
     # Good: access an entity through its aggregate, not directly
     repo = domain.repository_for(Order)

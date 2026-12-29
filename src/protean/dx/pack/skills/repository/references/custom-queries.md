@@ -27,26 +27,29 @@ Inside a custom repository, `self.query` returns a `QuerySet` for fluent filteri
 The examples on this page use these aggregates. Each field a query method filters on has an index led by it, and no index covers a `Text` field, so `check` reports no `UNINDEXED_FILTER_PATH` or `UNBOUNDED_INDEXED_STRING`:
 
 ```python
+from decimal import Decimal
+
+
 class Product(
     Aggregate,
     indexes=[Index("category"), Index("is_active"), Index("price")],
 ):
-    product_id: Identifier(identifier=True)
-    name: String(required=True, max_length=200)
-    category: String(required=True, max_length=50)
-    price: Decimal(precision=19, scale=4, required=True)
-    is_active: Boolean(default=True)
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=200)
+    category: str = field(max_length=50)
+    price: Decimal = field(precision=19, scale=4)
+    is_active: bool = True
 
 
 class User(Aggregate, indexes=[Index("email", unique=True)]):
-    user_id: Identifier(identifier=True)
-    email: String(required=True, max_length=254)
+    user_id: str = auto(identifier=True)
+    email: str = field(max_length=254)
 
 
 class Report(Aggregate):
-    report_id: Identifier(identifier=True)
-    report_type: String(max_length=50)
-    total_value: Decimal(precision=19, scale=4, default=0)
+    report_id: str = auto(identifier=True)
+    report_type: str | None = field(max_length=50, default=None)
+    total_value: Decimal = field(precision=19, scale=4, default=Decimal(0))
 ```
 
 A custom repository filters through `self.query`:

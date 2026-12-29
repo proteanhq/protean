@@ -1,6 +1,6 @@
 """Track and announce a Shipment's dispatch and delivery events with two handlers."""
 
-from datetime import UTC
+from datetime import UTC, datetime
 
 from protean import (
     Aggregate,
@@ -13,7 +13,7 @@ from protean import (
     handle,
 )
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import DateTime, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -27,28 +27,28 @@ domain.config["command_processing"] = "sync"
 class ShipmentDispatched(Event, part_of="Shipment"):
     """A shipment was dispatched for delivery."""
 
-    shipment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    carrier: String(required=True)
+    shipment_id: str
+    order_id: str
+    carrier: str = field(max_length=50)
 
 
 class ShipmentDelivered(Event, part_of="Shipment"):
     """A shipment was delivered."""
 
-    shipment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    delivered_at: DateTime(required=True)
+    shipment_id: str
+    order_id: str
+    delivered_at: datetime
 
 
 class Shipment(Aggregate):
     """A package on its way to the customer."""
 
-    shipment_id: Identifier(identifier=True)
-    order_id: Identifier(required=True)
-    carrier: String(required=True)
-    status: String(default="created")
-    tracking_info: String()
-    delivered_at: DateTime()
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    carrier: str = field(max_length=50)
+    status: str = field(max_length=20, default="created")
+    tracking_info: str | None = field(max_length=200, default=None)
+    delivered_at: datetime | None = None
 
     def dispatch(self):
         if self.status != "created":
@@ -107,19 +107,19 @@ class ShipmentEventHandler(EventHandler, part_of=Shipment):
 class Notification(Aggregate):
     """An alert shown to a user."""
 
-    notification_id: Identifier(identifier=True, max_length=255)
-    recipient: String(required=True)
-    message: String(required=True)
-    notification_type: String(required=True)
+    notification_id: str = auto(identifier=True, max_length=255)
+    recipient: str = field(max_length=100)
+    message: str = field(max_length=500)
+    notification_type: str = field(max_length=50)
 
 
 class SendNotification(Command, part_of="Notification"):
     """Send one alert about a shipment."""
 
-    notification_id: Identifier(required=True)
-    recipient: String(required=True)
-    message: String(required=True)
-    notification_type: String(required=True)
+    notification_id: str
+    recipient: str = field(max_length=100)
+    message: str = field(max_length=500)
+    notification_type: str = field(max_length=50)
 
 
 class NotificationCommandHandler(CommandHandler, part_of=Notification):
@@ -175,8 +175,6 @@ domain.init()
 
 
 if __name__ == "__main__":
-    from datetime import datetime
-
     with domain.domain_context():
         shipment = Shipment(
             shipment_id="SHIP-001",

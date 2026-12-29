@@ -21,15 +21,16 @@ Every method decorated with `@use_case` is automatically enclosed in a `UnitOfWo
 
 ```python
 from protean import Aggregate, ApplicationService
-from protean.fields import Identifier, String
+from protean.fields import field
+
 
 class User(Aggregate):
-    email: String(required=True)
-    name: String()
+    email: str = field(max_length=254)
+    name: str | None = field(max_length=100, default=None)
 
 class UserServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         # Everything inside here runs within a UnitOfWork
         user = User(email=email, name=name)
         current_domain.repository_for(User).add(user)
@@ -75,16 +76,16 @@ The `_use_case` attribute on the wrapper marks it as a use case method. The wrap
 
 ```python
 from protean import Aggregate, ApplicationService, ValueObject
-from protean.fields import Integer, List, ValueObject as ValueObjectField
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
+
 
 class LineItem(ValueObject):
-    sku: String(required=True)
-    quantity: Integer(default=1)
+    sku: str = field(max_length=50)
+    quantity: int = 1
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items: List(content_type=ValueObjectField(LineItem))
+    customer_id: str
+    items: list[LineItem] = field(default_factory=list)
 
     @classmethod
     def place(cls, customer_id, items):
@@ -92,7 +93,7 @@ class Order(Aggregate):
 
 class OrderServices(ApplicationService, part_of=Order):
     @use_case
-    def place_order(self, customer_id: str, items: list) -> Identifier:
+    def place_order(self, customer_id: str, items: list) -> str:
         # Wrapped in UnitOfWork
         validated_items = self._validate_items(items)
         order = Order.place(customer_id=customer_id, items=validated_items)

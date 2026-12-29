@@ -2,19 +2,19 @@
 
 Usage:
     order = Order(order_number="ORD-1", customer_id="C123")
-    item = LineItem(product_id="P1", product_name="Mug", quantity=2, unit_price=D("9.99"))
+    item = LineItem(product_id="P1", product_name="Mug", quantity=2, unit_price=Decimal("9.99"))
     note = LineItemNote(content="Gift wrap please")
-    item.add_notes([note])
-    order.add_line_items([item])
+    item.notes.append(note)
+    order.line_items.append(item)
     domain.repository_for(Order).add(order)
 """
 
 from datetime import UTC, datetime
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import DateTime, Decimal, HasMany, Identifier, Integer, String, Text
+from protean.fields import field
 
 domain = Domain()
 
@@ -22,16 +22,16 @@ domain = Domain()
 class Order(Aggregate):
     """A customer's order."""
 
-    order_number: String(required=True, max_length=50, unique=True)
-    customer_id: Identifier(required=True)
-    status: String(max_length=20, default="draft")
-    placed_at: DateTime()
+    order_number: str = field(max_length=50, unique=True)
+    customer_id: str
+    status: str = field(max_length=20, default="draft")
+    placed_at: datetime | None = None
 
-    line_items = HasMany("LineItem")
+    line_items: list["LineItem"] = field(default_factory=list)
 
     @property
-    def total_amount(self) -> D:
-        return sum((item.total for item in self.line_items), D("0"))
+    def total_amount(self) -> Decimal:
+        return sum((item.total for item in self.line_items), Decimal("0"))
 
     @property
     def total_notes(self) -> int:
@@ -50,25 +50,25 @@ class Order(Aggregate):
 class LineItem(Entity, part_of="Order"):
     """One product line in an order."""
 
-    product_id: Identifier(required=True)
-    product_name: String(required=True, max_length=200)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(precision=19, scale=4, required=True, min_value=0)
+    product_id: str
+    product_name: str = field(max_length=200)
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4, min_value=0)
 
-    notes = HasMany("LineItemNote")
+    notes: list["LineItemNote"] = field(default_factory=list)
 
-    customizations = HasMany("LineItemCustomization")
+    customizations: list["LineItemCustomization"] = field(default_factory=list)
 
     @property
-    def subtotal(self) -> D:
+    def subtotal(self) -> Decimal:
         return self.quantity * self.unit_price
 
     @property
-    def customization_fee(self) -> D:
-        return sum((c.price for c in self.customizations), D("0"))
+    def customization_fee(self) -> Decimal:
+        return sum((c.price for c in self.customizations), Decimal("0"))
 
     @property
-    def total(self) -> D:
+    def total(self) -> Decimal:
         return self.subtotal + self.customization_fee
 
     @property
@@ -77,25 +77,25 @@ class LineItem(Entity, part_of="Order"):
 
     def add_note(self, content: str, author: str = "Customer"):
         note = LineItemNote(content=content.strip(), author=author)
-        self.add_notes([note])
+        self.notes.append(note)
 
     def add_customization(
-        self, customization_type: str, details: str, price: D = D("0")
+        self, customization_type: str, details: str, price: Decimal = Decimal("0")
     ):
         custom = LineItemCustomization(
             customization_type=customization_type,
             details=details,
             price=price,
         )
-        self.add_customizations([custom])
+        self.customizations.append(custom)
 
 
 class LineItemNote(Entity, part_of=LineItem):
     """A free-text note on a line item."""
 
-    content: Text(required=True)
-    author: String(max_length=100, default="Customer")
-    created_at: DateTime(default=lambda: datetime.now(UTC))
+    content: str
+    author: str = field(max_length=100, default="Customer")
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     @invariant.post
     def content_not_empty(self):
@@ -112,9 +112,9 @@ class LineItemNote(Entity, part_of=LineItem):
 class LineItemCustomization(Entity, part_of=LineItem):
     """An option on a line item, such as engraving, color or size."""
 
-    customization_type: String(required=True, max_length=50)
-    details: Text(required=True)
-    price: Decimal(precision=19, scale=4, default=0, min_value=0)
+    customization_type: str = field(max_length=50)
+    details: str
+    price: Decimal = field(precision=19, scale=4, min_value=0, default=Decimal(0))
 
     @invariant.post
     def customization_type_not_empty(self):
@@ -143,7 +143,7 @@ if __name__ == "__main__":
             product_id="PROD-001",
             product_name="Custom T-Shirt",
             quantity=2,
-            unit_price=D("29.99"),
+            unit_price=Decimal("29.99"),
         )
 
         item1.add_note("Please use soft fabric", "Customer")
@@ -151,17 +151,17 @@ if __name__ == "__main__":
 
         item1.add_customization("Color", "Navy Blue")
         item1.add_customization("Size", "Large")
-        item1.add_customization("Engraving", "Happy Birthday!", D("5.99"))
+        item1.add_customization("Engraving", "Happy Birthday!", Decimal("5.99"))
 
         item2 = LineItem(
             product_id="PROD-002",
             product_name="Coffee Mug",
             quantity=1,
-            unit_price=D("15.99"),
+            unit_price=Decimal("15.99"),
         )
-        item2.add_customization("Text", "World's Best Developer", D("3.99"))
+        item2.add_customization("Text", "World's Best Developer", Decimal("3.99"))
 
-        order.add_line_items([item1, item2])
+        order.line_items.extend([item1, item2])
 
         print(f"Order: {order.order_number}")
         print(f"Customer: {order.customer_id}")

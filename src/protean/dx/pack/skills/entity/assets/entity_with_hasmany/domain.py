@@ -1,19 +1,19 @@
-"""Hold LineItem entities in an Order through a HasMany association.
+"""Hold a list of LineItem entities in an Order.
 
 Usage:
     order = Order(customer_id="C123")
-    item = LineItem(product_id="P1", product_name="Mug", quantity=2, unit_price=D("50"))
-    order.add_line_items([item])
+    item = LineItem(product_id="P1", product_name="Mug", quantity=2, unit_price=Decimal("50"))
+    order.line_items.append(item)
     domain.repository_for(Order).add(order)
 """
 
-from decimal import Decimal as D  # Aliased so it does not clash with the Decimal field.
+from decimal import Decimal
 
-FOUR_PLACES = D("0.0001")  # The scale of the money fields.
+FOUR_PLACES = Decimal("0.0001")  # The scale of the money fields.
 
 from protean import Aggregate, Domain, Entity
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, HasMany, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -21,15 +21,15 @@ domain = Domain()
 class Order(Aggregate):
     """A customer's order."""
 
-    order_number: String(required=True, max_length=50, unique=True)
-    customer_id: Identifier(required=True)
-    status: String(max_length=20, default="draft")
+    order_number: str = field(max_length=50, unique=True)
+    customer_id: str
+    status: str = field(max_length=20, default="draft")
 
-    line_items = HasMany("LineItem")
+    line_items: list["LineItem"] = field(default_factory=list)
 
     @property
-    def total_amount(self) -> D:
-        return sum((item.total for item in self.line_items), D("0"))
+    def total_amount(self) -> Decimal:
+        return sum((item.total for item in self.line_items), Decimal("0"))
 
     @property
     def total_quantity(self) -> int:
@@ -40,7 +40,7 @@ class Order(Aggregate):
         return len(self.line_items)
 
     def add_item(
-        self, product_id: str, product_name: str, quantity: int, unit_price: D
+        self, product_id: str, product_name: str, quantity: int, unit_price: Decimal
     ):
         item = LineItem(
             product_id=product_id,
@@ -48,18 +48,19 @@ class Order(Aggregate):
             quantity=quantity,
             unit_price=unit_price,
         )
-        self.add_line_items([item])
+        self.line_items.append(item)
 
     def remove_item(self, product_id: str):
-        items = self.filter_line_items(product_id=product_id)
+        items = [c for c in self.line_items if c.product_id == product_id]
         if not items:
             raise ValidationError(
                 {"line_items": [f"Product {product_id} not found in order"]}
             )
-        self.remove_line_items(items)
+        for item in items:
+            self.line_items.remove(item)
 
     def update_item_quantity(self, product_id: str, new_quantity: int):
-        items = self.filter_line_items(product_id=product_id)
+        items = [c for c in self.line_items if c.product_id == product_id]
         if not items:
             raise ValidationError(
                 {"line_items": [f"Product {product_id} not found in order"]}
@@ -67,8 +68,7 @@ class Order(Aggregate):
         items[0].quantity = new_quantity
 
     def clear_items(self):
-        # Copy the list, because removing items changes it.
-        self.remove_line_items(list(self.line_items))
+        self.line_items.clear()
 
     def place(self):
         if not self.line_items:
@@ -81,25 +81,29 @@ class Order(Aggregate):
 class LineItem(Entity, part_of="Order"):
     """One product line of an order."""
 
-    product_id: Identifier(required=True)
-    product_name: String(required=True, max_length=200)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(precision=19, scale=4, required=True, min_value=0)
-    discount_percent: Decimal(precision=5, scale=2, min_value=0, max_value=100, default=0)
+    product_id: str
+    product_name: str = field(max_length=200)
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4, min_value=0)
+    discount_percent: Decimal = field(
+        precision=5, scale=2, min_value=0, max_value=100, default=Decimal(0)
+    )
 
     @property
-    def subtotal(self) -> D:
+    def subtotal(self) -> Decimal:
         return self.quantity * self.unit_price
 
     @property
-    def discount_amount(self) -> D:
-        return (self.subtotal * self.discount_percent / D("100")).quantize(FOUR_PLACES)
+    def discount_amount(self) -> Decimal:
+        return (self.subtotal * self.discount_percent / Decimal("100")).quantize(
+            FOUR_PLACES
+        )
 
     @property
-    def total(self) -> D:
+    def total(self) -> Decimal:
         return self.subtotal - self.discount_amount
 
-    def apply_discount(self, percent: D):
+    def apply_discount(self, percent: Decimal):
         self.discount_percent = percent
 
     def increase_quantity(self, amount: int):
@@ -123,9 +127,9 @@ if __name__ == "__main__":
             customer_id="CUST-12345",
         )
 
-        order.add_item("PROD-001", "Laptop", 1, D("999.99"))
-        order.add_item("PROD-002", "Mouse", 2, D("29.99"))
-        order.add_item("PROD-003", "Keyboard", 1, D("79.99"))
+        order.add_item("PROD-001", "Laptop", 1, Decimal("999.99"))
+        order.add_item("PROD-002", "Mouse", 2, Decimal("29.99"))
+        order.add_item("PROD-003", "Keyboard", 1, Decimal("79.99"))
 
         print(f"Order: {order.order_number}")
         print(f"Customer: {order.customer_id}")
@@ -137,7 +141,7 @@ if __name__ == "__main__":
         for item in order.line_items:
             print(f"  - {item.product_name} (x{item.quantity}): ${item.subtotal:.2f}")
 
-        order.line_items[0].apply_discount(D("10"))
+        order.line_items[0].apply_discount(Decimal("10"))
         print("\nAfter 10% discount on laptop:")
         print(f"  Subtotal: ${order.line_items[0].subtotal:.2f}")
         print(f"  Discount: ${order.line_items[0].discount_amount:.2f}")

@@ -25,21 +25,21 @@ import logging
 logger = logging.getLogger(__name__)
 
 class Shipment(Aggregate):
-    order_id: Identifier(required=True)
-    status: String(default="pending")
+    order_id: str
+    status: str = field(max_length=20, default="pending")
 
 class ShipmentDispatched(Event, part_of=Shipment):
-    shipment_id: Identifier(required=True)
+    shipment_id: str
 
 class ShipmentLog(Aggregate):
-    log_id: Identifier(identifier=True, max_length=255)
-    shipment_id: Identifier(required=True)
-    message: Text(required=True)
+    log_id: str = auto(identifier=True, max_length=255)
+    shipment_id: str
+    message: str
 
 class RecordShipmentLog(Command, part_of=ShipmentLog):
-    log_id: Identifier(required=True)
-    shipment_id: Identifier(required=True)
-    message: Text(required=True)
+    log_id: str
+    shipment_id: str
+    message: str
 ```
 
 ```python

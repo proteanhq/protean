@@ -8,7 +8,7 @@ Usage:
 """
 
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasMany, Integer, String, Text
+from protean.fields import field
 
 domain = Domain()
 
@@ -16,11 +16,11 @@ domain = Domain()
 class Post(Aggregate):
     """An article published on a blog."""
 
-    title: String(required=True, max_length=200)
-    content: Text()
-    status: String(max_length=20, default="draft")
+    title: str = field(max_length=200)
+    content: str | None = None
+    status: str = field(max_length=20, default="draft")
 
-    comments = HasMany("Comment")
+    comments: list["Comment"] = field(default_factory=list)
 
     @property
     def comment_count(self) -> int:
@@ -33,9 +33,9 @@ class Post(Aggregate):
 class Comment(Entity, part_of="Post"):
     """A reader's comment on a post."""
 
-    content: String(required=True, max_length=500, min_length=1)
-    author: String(required=True, max_length=100, min_length=1)
-    upvotes: Integer(default=0, min_value=0)
+    content: str = field(max_length=500, min_length=1)
+    author: str = field(max_length=100, min_length=1)
+    upvotes: int = field(min_value=0, default=0)
 
     def upvote(self):
         self.upvotes += 1
@@ -65,7 +65,7 @@ if __name__ == "__main__":
             upvotes=15,
         )
 
-        post.add_comments([comment1, comment2])
+        post.comments.extend([comment1, comment2])
 
         print(f"Post: {post.title}")
         print(f"Comments: {post.comment_count}")

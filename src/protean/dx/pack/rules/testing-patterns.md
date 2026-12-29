@@ -71,7 +71,7 @@ Do **not** write tests for things the framework guarantees:
 
 - Value object immutability
 - Command/event immutability
-- Field-level type coercion and validation (e.g., `required=True` raising errors)
+- Field-level type coercion and validation (e.g., a missing required field raising an error)
 - Element registration with the domain
 - `meta_.part_of` associations
 - `.payload` access on events/commands

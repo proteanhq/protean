@@ -1,6 +1,6 @@
-# Entity with HasOne Relationships
+# One Child Entity
 
-A `HasOne` field links an aggregate or entity to exactly one child entity in the same aggregate. Use it when the related data has its own identity and several fields, such as `Order` and its `ShippingInfo`. Use `HasMany` for a one-to-many link, and a `ValueObject` for simple data with no identity. Many-to-many relationships are not supported within an aggregate.
+A field annotated with an entity class holds one child entity in the same aggregate. Use it when the related data has its own identity and several fields, such as `Order` and its `ShippingInfo`. Use a list of entities for a one-to-many link, and a value object for simple data with no identity. Many-to-many relationships are not supported within an aggregate.
 
 ## Code
 
@@ -13,15 +13,15 @@ The complete implementation is in [assets/entity_with_hasone/domain.py](../asset
 ```python
 from protean import Aggregate, Domain, Entity
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, HasOne, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    status: String(max_length=20, default="pending")
-    line_items = HasMany("LineItem")
-    shipping_info = HasOne("ShippingInfo")  # Optional: None until set
+    customer_id: str
+    status: str = field(max_length=20, default="pending")
+    line_items: list["LineItem"] = field(default_factory=list)
+    shipping_info: "ShippingInfo | None" = None  # Optional: None until set
 
     @property
     def is_shippable(self) -> bool:
@@ -44,21 +44,21 @@ class Order(Aggregate):
 
 
 class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True, min_value=1)
+    product_id: str
+    quantity: int = field(min_value=1)
 ```
 
-### The HasOne Entity
+### The Child Entity
 
 ```python
 class ShippingInfo(Entity, part_of="Order"):
-    address: String(required=True, max_length=500)
-    city: String(required=True, max_length=100)
-    state: String(max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(max_length=50, default="USA")
-    phone: String(max_length=20)
-    # Protean adds `order` (a Reference to Order) and `order_id` automatically
+    address: str = field(max_length=500)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50, default="USA")
+    phone: str | None = field(max_length=20, default=None)
+    # Protean adds `order` (the Order object) and `order_id` automatically
 
     @property
     def full_address(self) -> str:
@@ -70,11 +70,11 @@ class ShippingInfo(Entity, part_of="Order"):
         return ", ".join(parts)
 ```
 
-### Setting HasOne Relationships
+### Setting the Child
 
 Creating instances needs an initialized domain and an active domain context:
 
-A `HasOne` field has no `add_*` helper. You set it by assignment. A HasOne field is optional: it is `None` until you assign an entity. Check for `None` before using it, as `Order.is_shippable` does above. You can't make a HasOne required at the field level. Enforce it in the aggregate method that needs it, as `Order.place()` does above.
+Set the child by assignment. `shipping_info: "ShippingInfo | None" = None` is `None` until you assign an entity. Check for `None` before using it, as `Order.is_shippable` does above. When only a later step needs the child, check for it in that aggregate method, as `Order.place()` does above. When every order needs the child from the start, annotate the field `shipping_info: "ShippingInfo"` with no default.
 
 ```python
 domain.init()
@@ -92,7 +92,7 @@ with domain.domain_context():
         country="USA",
     )
 
-    # Set the HasOne relationship
+    # Set the child
     order.shipping_info = shipping
 
     # Access the related entity
@@ -101,19 +101,19 @@ with domain.domain_context():
         print(f"Address: {order.shipping_info.full_address}")
         # Address: 123 Main Street, San Francisco, CA, 94102, USA
 
-    # Optional HasOne: None until you assign an entity
+    # None until you assign an entity
     draft = Order(customer_id="CUST-67890")
     assert draft.shipping_info is None
     assert draft.is_shippable is False
 
-    # Required HasOne, enforced in the aggregate method
+    # The aggregate method requires the child
     try:
         draft.place()
     except ValidationError as exc:
         print(exc.messages["shipping_info"])  # ['Shipping info is required to place the order']
 
 
-def test_hasone_relationship():
+def test_one_child():
     with domain.domain_context():
         order = Order(customer_id="C123")
         shipping = ShippingInfo(
@@ -124,20 +124,20 @@ def test_hasone_relationship():
         )
         order.shipping_info = shipping
 
-        # Test relationship is set
+        # Test the child is set
         assert order.shipping_info is not None
         assert order.shipping_info.city == "NYC"
 
-        # Test bidirectional reference
+        # Test the link to the parent
         assert shipping.order == order
         assert shipping.order_id == order.id
 
 
-test_hasone_relationship()
+test_one_child()
 ```
 
 ## Related
 
-- [HasMany relationships](./with-hasmany.md): One-to-many entity relationships
+- [A list of child entities](./with-hasmany.md): One-to-many entity relationships
 - [Nested entities](./nested-entities.md): Entities containing other entities
 - [Value objects](../../value-object/SKILL.md): When to use value objects instead

@@ -5,21 +5,13 @@ Usage:
 """
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from enum import Enum
+from typing import Any
 
 from protean import Aggregate, Domain, DomainService, Entity, Event, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import (
-    DateTime,
-    Decimal,
-    Dict,
-    HasMany,
-    Identifier,
-    Integer,
-    List,
-    String,
-)
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -34,19 +26,19 @@ class OrderStatus(Enum):
 class OrderConfirmed(Event, part_of="Order"):
     """Raised when an order is confirmed, with the items to reserve."""
 
-    order_id: Identifier(required=True)
-    items = List(content_type=Dict)
-    confirmed_at: DateTime(required=True)
+    order_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
+    confirmed_at: datetime
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    status: String(choices=OrderStatus, default=OrderStatus.PENDING.value)
-    payment_id: Identifier()
+    customer_id: str
+    items: list["OrderItem"] = field(default_factory=list)
+    status: OrderStatus = OrderStatus.PENDING
+    payment_id: str | None = None
 
     def confirm(self):
-        self.status = OrderStatus.CONFIRMED.value
+        self.status = OrderStatus.CONFIRMED
         self.raise_(
             OrderConfirmed(
                 order_id=self.id,
@@ -60,26 +52,26 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer()
-    price: Decimal(precision=19, scale=4)
+    product_id: str
+    quantity: int | None = None
+    price: Decimal | None = field(precision=19, scale=4, default=None)
 
 
 class Warehouse(ValueObject, part_of="Inventory"):
-    location: String()
-    contact: String()
+    location: str | None = field(max_length=200, default=None)
+    contact: str | None = field(max_length=200, default=None)
 
 
 class StockReserved(Event, part_of="Inventory"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    reserved_at: DateTime(required=True)
+    product_id: str
+    quantity: int
+    reserved_at: datetime
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(required=True)
-    quantity: Integer()
-    warehouse = ValueObjectField(Warehouse)
+    product_id: str
+    quantity: int | None = None
+    warehouse: Warehouse | None = None
 
     def reserve_stock(self, quantity: int):
         self.quantity -= quantity
@@ -140,7 +132,7 @@ if __name__ == "__main__":
 
         order = OrderPlacementService.place_order(order, [inventory1, inventory2])
 
-        print(f"Order status: {order.status}")
+        print(f"Order status: {order.status.value}")
         print(f"Items to reserve: {order._events[-1].items}")
         print(f"Inventory 1 quantity: {inventory1.quantity}")
         print(f"Inventory 2 quantity: {inventory2.quantity}")

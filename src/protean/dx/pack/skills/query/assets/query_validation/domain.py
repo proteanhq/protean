@@ -5,7 +5,7 @@ Usage:
 """
 
 from protean import Domain, Projection, Query
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -13,18 +13,18 @@ domain = Domain()
 class ProductCatalog(Projection):
     """A read model of the product catalog."""
 
-    product_id: Identifier(identifier=True)
-    name: String(max_length=200)
-    category: String(max_length=50)
-    rating: Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str | None = field(max_length=200, default=None)
+    category: str | None = field(max_length=50, default=None)
+    rating: int = 0
 
 
 class ListProductsByCategory(Query, part_of="ProductCatalog"):
     """List the products in one category."""
 
-    category: String(required=True, choices=["electronics", "books", "apparel"])
-    min_rating: Integer(default=0, min_value=0, max_value=5)
-    page: Integer(default=1)
+    category: str = field(max_length=50, choices=["electronics", "books", "apparel"])
+    min_rating: int = field(min_value=0, max_value=5, default=0)
+    page: int = 1
 
 
 domain.init()

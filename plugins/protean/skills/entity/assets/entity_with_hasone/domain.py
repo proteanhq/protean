@@ -1,4 +1,4 @@
-"""Hold one ShippingInfo entity in an Order through a HasOne association.
+"""Hold one optional ShippingInfo entity in an Order.
 
 Usage:
     order = Order(customer_id="C123")
@@ -7,11 +7,11 @@ Usage:
     domain.repository_for(Order).add(order)
 """
 
-from decimal import Decimal as D  # Aliased so it does not clash with the Decimal field.
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, HasMany, HasOne, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -19,16 +19,16 @@ domain = Domain()
 class Order(Aggregate):
     """A customer order. It ships only with line items and a complete address."""
 
-    customer_id: Identifier(required=True)
-    status: String(max_length=20, default="pending")
+    customer_id: str
+    status: str = field(max_length=20, default="pending")
 
-    line_items = HasMany("LineItem")
+    line_items: list["LineItem"] = field(default_factory=list)
 
-    shipping_info = HasOne("ShippingInfo")
+    shipping_info: "ShippingInfo | None" = None
 
     @property
-    def total_amount(self) -> D:
-        return sum((item.subtotal for item in self.line_items), D("0"))
+    def total_amount(self) -> Decimal:
+        return sum((item.subtotal for item in self.line_items), Decimal("0"))
 
     @property
     def is_shippable(self) -> bool:
@@ -54,25 +54,25 @@ class Order(Aggregate):
 class LineItem(Entity, part_of="Order"):
     """One product line of an order."""
 
-    product_id: Identifier(required=True)
-    product_name: String(required=True, max_length=200)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(precision=19, scale=4, required=True, min_value=0)
+    product_id: str
+    product_name: str = field(max_length=200)
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4, min_value=0)
 
     @property
-    def subtotal(self) -> D:
+    def subtotal(self) -> Decimal:
         return self.quantity * self.unit_price
 
 
 class ShippingInfo(Entity, part_of="Order"):
     """The delivery address of an order. An order ships only to a complete address."""
 
-    address: String(required=True, max_length=500)
-    city: String(required=True, max_length=100)
-    state: String(max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(max_length=50, default="USA")
-    phone: String(max_length=20)
+    address: str = field(max_length=500)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50, default="USA")
+    phone: str | None = field(max_length=20, default=None)
 
     @property
     def is_valid(self) -> bool:
@@ -105,15 +105,15 @@ if __name__ == "__main__":
             product_id="PROD-001",
             product_name="Laptop",
             quantity=1,
-            unit_price=D("999.99"),
+            unit_price=Decimal("999.99"),
         )
         item2 = LineItem(
             product_id="PROD-002",
             product_name="Mouse",
             quantity=2,
-            unit_price=D("29.99"),
+            unit_price=Decimal("29.99"),
         )
-        order.add_line_items([item1, item2])
+        order.line_items.extend([item1, item2])
 
         shipping = ShippingInfo(
             address="123 Main Street",

@@ -9,11 +9,11 @@ Usage:
         assert result["currency"] == "USD"
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Event, Upcaster
 from protean.core.aggregate import apply
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -23,9 +23,9 @@ class OrderPlaced(Event, part_of="Order"):
 
     __version__ = 3
 
-    order_id = Identifier(required=True)
-    total_amount = Decimal(precision=19, scale=4, required=True)
-    currency = String(required=True)
+    order_id: str
+    total_amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
 
 
 class OrderConfirmed(Event, part_of="Order"):
@@ -33,8 +33,8 @@ class OrderConfirmed(Event, part_of="Order"):
 
     __version__ = 2
 
-    order_id = Identifier(required=True)
-    confirmed_by = String(required=True)
+    order_id: str
+    confirmed_by: str = field(max_length=100)
 
 
 class UpcastOrderPlacedV1ToV2(
@@ -80,11 +80,11 @@ class UpcastOrderConfirmedV1ToV2(
 class Order(Aggregate, event_sourced=True):
     """A customer's request to buy products."""
 
-    order_id = Identifier(identifier=True)
-    total_amount = Decimal(precision=19, scale=4, default=0)
-    currency = String(default="USD")
-    status = String(default="DRAFT")
-    confirmed_by = String()
+    order_id: str = auto(identifier=True)
+    total_amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    currency: str = field(max_length=3, default="USD")
+    status: str = field(max_length=20, default="DRAFT")
+    confirmed_by: str | None = field(max_length=100, default=None)
 
     @classmethod
     def place(cls, order_id, total_amount, currency="USD"):
@@ -144,7 +144,7 @@ if __name__ == "__main__":
         print(f"Confirmed v1 -> v2: {v2_confirmed}")
 
         order = Order.place(
-            order_id="ORD-100", total_amount=D("250.00"), currency="EUR"
+            order_id="ORD-100", total_amount=Decimal("250.00"), currency="EUR"
         )
         print(
             f"\nOrder: {order.order_id}, total={order.total_amount}, currency={order.currency}"

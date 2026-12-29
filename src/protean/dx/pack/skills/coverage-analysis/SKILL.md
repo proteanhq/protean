@@ -35,7 +35,7 @@ Analyze Protean domain code to identify untested business logic and generate mis
 | Command handlers | `@handle(CommandClass)` methods | Handler methods on a `CommandHandler` subclass |
 | Event handlers | `@handle(EventClass)` methods | Handler methods on an `EventHandler` subclass |
 | Value object operations | Custom methods on VOs | Non-dunder instance methods on a `ValueObject` subclass |
-| Entity management | `add_<entities>()` / `remove_<entities>()` | Aggregate methods managing child entities |
+| Entity management | `self.<entities>.append()` / `self.<entities>.remove()` | Aggregate methods managing child entities |
 
 ## Information to gather
 

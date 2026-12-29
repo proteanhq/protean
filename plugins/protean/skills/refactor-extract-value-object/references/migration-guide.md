@@ -9,12 +9,12 @@ How to safely migrate from primitive fields to value objects in a running system
 Create the VO in a shared location if used across aggregates, or alongside the aggregate if used only once.
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 
 class Money(ValueObject):
-    amount = Decimal(precision=19, scale=4, required=True)
-    currency = String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 ```
 
 ### 2. Add the new VO field alongside old fields
@@ -22,14 +22,17 @@ class Money(ValueObject):
 Don't remove the old fields yet. Add the new field in parallel:
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from decimal import Decimal
+
+from protean.fields import field
+
 
 class Order(Aggregate):
     # Old fields (keep temporarily)
-    total_amount = Decimal(precision=19, scale=4, default=D(0))
-    total_currency = String(default="USD")
+    total_amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    total_currency: str = field(max_length=3, default="USD")
     # New field
-    total = ValueObjectField(Money)
+    total: Money | None = None
 ```
 
 ### 3. Update write paths
@@ -68,7 +71,7 @@ Once all read/write paths use the VO, remove the primitive fields:
 
 ```python
 class Order(Aggregate):
-    total = ValueObjectField(Money)  # Only the VO remains
+    total: Money | None = None  # Only the VO remains
 ```
 
 ### 7. Handle event schema changes
@@ -78,10 +81,11 @@ If events carry the old field names, you need an upcaster:
 ```python
 from protean import Aggregate, Event, Upcaster, ValueObject
 
+
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 2
-    order_id = Identifier(required=True)
-    total = ValueObjectField(Money)  # Was: total_amount + total_currency
+    order_id: str
+    total: Money | None = None  # Was: total_amount + total_currency
 
 class OrderPlacedV1Upcaster(
     Upcaster,
@@ -99,7 +103,7 @@ class OrderPlacedV1Upcaster(
 
 ## When NOT to extract
 
-- **Unrelated fields that happen to be the same type**: Two `String` fields don't automatically form a VO
+- **Unrelated fields that happen to be the same type**: Two `str` fields don't automatically form a VO
 - **When it breaks your API contract**: If external consumers depend on flat field names, consider the migration cost
 
 ## Related

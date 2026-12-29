@@ -10,24 +10,23 @@ The example uses this aggregate, event, and projection:
 import logging
 
 from protean import Aggregate, Event, Projection, Projector
-
 from protean.core.projector import on
 
 logger = logging.getLogger(__name__)
 
 class ProductAdded(Event, part_of="Product"):
-    product_id: Identifier(required=True)
-    name: String(required=True)
-    stock_quantity: Integer(required=True)
+    product_id: str
+    name: str = field(max_length=100)
+    stock_quantity: int
 
 class Product(Aggregate):
-    name: String(required=True)
-    stock_quantity: Integer(default=0)
+    name: str = field(max_length=100)
+    stock_quantity: int = 0
 
 class ProductInventory(Projection):
-    product_id: Identifier(identifier=True, required=True)
-    name: String(required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
+    stock_quantity: int = 0
 ```
 
 ```python

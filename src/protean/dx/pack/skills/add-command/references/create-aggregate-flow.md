@@ -12,10 +12,10 @@ The command creates a `User`:
 
 ```python
 class User(Aggregate):
-    user_id: Identifier(identifier=True)
-    email: String(required=True, max_length=255)
-    name: String(required=True, max_length=100)
-    status: String(default="pending")
+    user_id: str = auto(identifier=True)
+    email: str = field(max_length=255)
+    name: str = field(max_length=100)
+    status: str = field(max_length=20, default="pending")
 
     def register(self):
         self.status = "registered"
@@ -25,12 +25,13 @@ class User(Aggregate):
 
 ```python
 class RegisterUser(Command, part_of="User"):
-    user_id: Identifier(required=True)
-    email: String(required=True, max_length=255)
-    name: String(required=True, max_length=100)
+    user_id: str
+    email: str = field(max_length=255)
+    name: str = field(max_length=100)
 ```
 
-The caller provides `user_id` here. It could also be auto-generated.
+The caller provides `user_id` here. To have Protean generate it, declare `user_id: str = auto(identifier=True)` on the
+aggregate and leave it out of the command.
 
 ### The Handler (Create Pattern)
 

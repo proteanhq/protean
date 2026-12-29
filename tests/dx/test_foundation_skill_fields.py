@@ -1,17 +1,15 @@
-"""Check the money field rule and the ``Reference`` placement rule in the dx pack.
+"""Check the money field rule and the aggregate link rule in the dx pack.
 
-1. A money field declared with ``Float``, ``Integer`` or ``Decimal`` is
-   ``Decimal(precision=19, scale=4)``. The rule covers every block of the
-   pack, fragments included. A "wrong" example about another topic still
-   declares money the right way. A count such as a stock level takes a name
-   outside the money pattern.
-2. In the skills that teach field declarations, each ``Reference`` in runnable
-   code is declared on an entity and points to that entity's ``part_of``.
-   Runnable code is an asset or a block that is not a fragment. A link to
-   another aggregate is an ``Identifier`` field. The scan skips fragments. The
-   "wrong" examples that show a cross-aggregate ``Reference`` are fragments.
-   Other skills keep runnable "before" examples that link aggregates with a
-   ``Reference`` on purpose, so the scan leaves them out.
+1. A money field annotated with ``float``, ``int`` or ``Decimal`` is a
+   ``Decimal`` declared with ``field(precision=19, scale=4)``. The rule covers
+   every block of the pack, fragments included. A "wrong" example about another
+   topic still declares money the right way. A count such as a stock level takes
+   a name outside the money pattern.
+2. In the skills that teach field declarations, no field in runnable code is
+   annotated with an aggregate that the same source declares. A link to another
+   aggregate is a field that holds its id. Runnable code is an asset or a block
+   that is not a fragment. The scan skips fragments, because the "wrong"
+   examples that annotate a field with an aggregate are fragments.
 """
 
 from __future__ import annotations
@@ -47,7 +45,7 @@ if not SKILLS_ROOT.is_dir():
 _MONEY_NAME = re.compile(
     r"(^|_)(price|amount|total|balance|subtotal|cost|fee|limit|deposit|tax)s?($|_)"
 )
-_NUMBER_FIELDS = {"Float", "Integer", "Decimal"}
+_NUMBER_TYPES = {"float", "int", "Decimal", "decimal.Decimal"}
 
 
 def _subfolders(root: Path) -> tuple[str, ...]:
@@ -72,116 +70,108 @@ def _parse(source: str) -> ast.Module | None:
         return None
 
 
-def _callee(call: ast.Call) -> str | None:
-    if isinstance(call.func, ast.Name):
-        return call.func.id
-    if isinstance(call.func, ast.Attribute):
-        return call.func.attr
-    return None
+def _declared_fields(tree: ast.Module) -> Iterator[tuple[ast.ClassDef, ast.AnnAssign]]:
+    """Yield ``(class, statement)`` for each annotated name in a class body.
 
-
-def _declared_fields(tree: ast.Module) -> Iterator[tuple[int, str, ast.Call]]:
-    """Yield ``(lineno, name, call)`` for ``name: Field(...)`` and ``name = Field(...)``."""
-    for node in ast.walk(tree):
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            name, value = node.target.id, node.annotation
-        elif (
-            isinstance(node, ast.Assign)
-            and len(node.targets) == 1
-            and isinstance(node.targets[0], ast.Name)
-        ):
-            name, value = node.targets[0].id, node.value
-        else:
+    A Pydantic model declares no domain fields, so its body is left out.
+    """
+    for cls in (node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)):
+        if any(ast.unparse(base) == "BaseModel" for base in cls.bases):
             continue
-        if isinstance(value, ast.Call):
-            yield node.lineno, name, value
+        for node in cls.body:
+            if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                yield cls, node
 
 
-def _money_fields(tree: ast.Module) -> Iterator[tuple[int, str, ast.Call]]:
-    """Yield the declared number fields whose name says they hold money."""
-    for lineno, name, call in _declared_fields(tree):
-        if _callee(call) in _NUMBER_FIELDS and _MONEY_NAME.search(name):
-            yield lineno, name, call
+def _unquoted(annotation: ast.expr) -> ast.expr:
+    """Return the expression that a quoted annotation holds."""
+    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+        return ast.parse(annotation.value, mode="eval").body
+    return annotation
 
 
-def _is_decimal_19_4(call: ast.Call) -> bool:
-    options = {k.arg: ast.unparse(k.value) for k in call.keywords}
-    return (
-        _callee(call) == "Decimal"
-        and options.get("precision") == "19"
-        and options.get("scale") == "4"
-    )
+def _without_none(annotation: ast.expr) -> str:
+    """Return the annotation's text without ``| None`` or ``Optional[...]``."""
+    node = _unquoted(annotation)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        sides = [_without_none(node.left), _without_none(node.right)]
+        return " | ".join(side for side in sides if side != "None")
+    if isinstance(node, ast.Subscript) and ast.unparse(node.value) in {
+        "Optional",
+        "typing.Optional",
+    }:
+        return _without_none(node.slice)
+    return ast.unparse(node)
+
+
+def _is_decimal_19_4(node: ast.AnnAssign) -> bool:
+    if _without_none(node.annotation) not in {"Decimal", "decimal.Decimal"}:
+        return False
+    if not isinstance(node.value, ast.Call) or ast.unparse(node.value.func) != "field":
+        return False
+    options = {k.arg: ast.unparse(k.value) for k in node.value.keywords}
+    return options.get("precision") == "19" and options.get("scale") == "4"
 
 
 def money_problems(root: Path) -> tuple[int, list[str]]:
-    """Return the number of money fields seen and the ones not ``Decimal(19, 4)``."""
+    """Return the number of money fields seen and the ones not ``Decimal`` at (19, 4)."""
     seen = 0
     problems = []
     for location, source, _ in _sources(root, _subfolders(root)):
         tree = _parse(source)
         if tree is None:
             continue
-        for lineno, name, call in _money_fields(tree):
+        for _, node in _declared_fields(tree):
+            if (
+                not _MONEY_NAME.search(ast.unparse(node.target))
+                or _without_none(node.annotation) not in _NUMBER_TYPES
+            ):
+                continue
             seen += 1
-            if not _is_decimal_19_4(call):
-                problems.append(
-                    f"{location} (+{lineno - 1}): {name}: {ast.unparse(call)}"
-                )
+            if not _is_decimal_19_4(node):
+                problems.append(f"{location} (+{node.lineno - 1}): {ast.unparse(node)}")
     return seen, problems
 
 
-def _string_or_name(node: ast.expr) -> str | None:
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return node.value
-    if isinstance(node, ast.Name):
-        return node.id
-    return None
+def _named_types(annotation: ast.expr) -> set[str]:
+    """Return every name an annotation uses, inside a quoted part too."""
+    names = set()
+    for node in ast.walk(annotation):
+        if isinstance(node, ast.Name):
+            names.add(node.id)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            names |= _named_types(_unquoted(node))
+    return names
 
 
-def _element_part_of(cls: ast.ClassDef) -> tuple[str | None, str | None]:
-    """Return the element kind (``entity``, ``aggregate``, ...) and its ``part_of``.
-
-    ``class LineItem(Entity, part_of=Order)`` gives ``("entity", "Order")``.
-    """
-    part_of = next(
-        (_string_or_name(k.value) for k in cls.keywords if k.arg == "part_of"),
-        None,
-    )
-    for base in cls.bases:
-        if isinstance(base, ast.Name):
-            return base.id.lower(), part_of
-        if isinstance(base, ast.Attribute):
-            return base.attr.lower(), part_of
-    return None, part_of
+def _aggregates(tree: ast.Module) -> set[str]:
+    """Return the name of each class that subclasses ``Aggregate`` directly."""
+    return {
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef)
+        and any(
+            ast.unparse(base).rpartition(".")[2] == "Aggregate" for base in node.bases
+        )
+    }
 
 
-def _reference_calls(
-    tree: ast.Module,
-) -> Iterator[tuple[ast.ClassDef, str | None, str | None, ast.Call]]:
-    """Yield each ``Reference(...)`` call with its class, element kind and ``part_of``."""
-    for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)):
-        kind, part_of = _element_part_of(cls)
-        for node in ast.walk(cls):
-            if isinstance(node, ast.Call) and _callee(node) == "Reference":
-                yield cls, kind, part_of, node
-
-
-def reference_problems(root: Path) -> tuple[int, list[str]]:
-    """Return the number of runnable ``Reference`` fields and the misplaced ones."""
+def link_problems(root: Path) -> tuple[int, list[str]]:
+    """Return the number of runnable annotations read and those that name an aggregate."""
     seen = 0
     problems = []
     for location, source, fragment in _sources(root, SKILLS):
         tree = _parse(source)
         if fragment or tree is None:
             continue
-        for cls, kind, part_of, node in _reference_calls(tree):
+        aggregates = _aggregates(tree)
+        for cls, node in _declared_fields(tree):
             seen += 1
-            target = _string_or_name(node.args[0]) if node.args else None
-            if kind != "entity" or target != part_of:
-                problems.append(
-                    f"{location} (+{node.lineno - 1}): {kind} {cls.name} "
-                    f"(part_of={part_of}) references {target}"
-                )
+            problems.extend(
+                f"{location} (+{node.lineno - 1}): {cls.name}."
+                f"{ast.unparse(node.target)} names the aggregate {name}"
+                for name in sorted(_named_types(node.annotation) & aggregates)
+            )
     return seen, problems
 
 
@@ -193,9 +183,9 @@ def test_every_money_field_is_a_decimal_with_precision_19_and_scale_4():
     assert problems == []
 
 
-def test_every_runnable_reference_points_to_the_entitys_own_parent():
-    seen, problems = reference_problems(SKILLS_ROOT)
-    assert seen > 0, "no Reference fields found; the scan is not reading the skills"
+def test_no_runnable_field_is_annotated_with_an_aggregate():
+    seen, problems = link_problems(SKILLS_ROOT)
+    assert seen > 0, "no annotations found; the scan is not reading the skills"
     assert problems == []
 
 
@@ -206,69 +196,119 @@ def _skill_page(tmp_path: Path, body: str, skill: str = "aggregate") -> Path:
     return tmp_path
 
 
-def test_a_float_price_is_reported(tmp_path):
-    root = _skill_page(tmp_path, "class Order:\n    price: Float()")
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "price: float = field()",
+        "price: float | None = None",
+        "price: Optional[float] = None",
+        "price: 'float | None' = None",
+        "price: int",
+        "price: Decimal",
+        "total_amount: Decimal = field()",
+        "total_amount: Decimal = field(precision=19)",
+        "total_amount: decimal.Decimal = field(precision=10, scale=4)",
+        "total_amount: float = field(precision=19, scale=4)",
+    ],
+)
+def test_a_money_field_of_another_shape_is_reported(tmp_path, declaration):
+    root = _skill_page(tmp_path, f"class Order(Aggregate):\n    {declaration}")
     assert money_problems(root) == (
         1,
-        [f"{root}/aggregate/SKILL.md:2 (+1): price: Float()"],
+        [f"{root}/aggregate/SKILL.md:2 (+1): {declaration}"],
     )
 
 
-def test_a_decimal_without_precision_and_scale_is_reported(tmp_path):
-    root = _skill_page(
-        tmp_path, "class Order:\n    total_amount = Decimal(min_value=0)"
-    )
-    seen, problems = money_problems(root)
-    assert seen == 1 and len(problems) == 1
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "price: Decimal = field(precision=19, scale=4)",
+        "price: decimal.Decimal = field(precision=19, scale=4)",
+        "price: Decimal | None = field(precision=19, scale=4, default=None)",
+        "price: None | Decimal = field(precision=19, scale=4, default=None)",
+        "price: Optional[Decimal] = field(precision=19, scale=4, default=None)",
+    ],
+)
+def test_a_decimal_with_precision_19_and_scale_4_is_accepted(tmp_path, declaration):
+    root = _skill_page(tmp_path, f"class Order(Aggregate):\n    {declaration}")
+    assert money_problems(root) == (1, [])
 
 
 def test_a_float_deposit_in_any_skill_is_reported(tmp_path):
     root = _skill_page(
-        tmp_path, "class OpenAccount:\n    initial_deposit: Float()", skill="command"
+        tmp_path,
+        "class OpenAccount(Command):\n    initial_deposit: float",
+        skill="command",
     )
-    seen, problems = money_problems(root)
-    assert seen == 1 and len(problems) == 1
+    assert money_problems(root) == (
+        1,
+        [f"{root}/command/SKILL.md:2 (+1): initial_deposit: float"],
+    )
 
 
-def test_a_float_that_is_not_money_is_not_reported(tmp_path):
-    root = _skill_page(tmp_path, "class Place:\n    latitude: Float()")
-    assert money_problems(root) == (0, [])
+def test_a_float_price_in_a_fragment_is_reported(tmp_path):
+    root = _skill_page(
+        tmp_path, "# fragment\nclass Order(Aggregate):\n    price: float"
+    )
+    assert money_problems(root) == (
+        1,
+        [f"{root}/aggregate/SKILL.md:2 (+2): price: float"],
+    )
 
 
-def test_a_reference_to_another_aggregate_is_reported(tmp_path):
+@pytest.mark.parametrize(
+    "source",
+    [
+        "class Place(Aggregate):\n    latitude: float = field()",
+        "class Order(Aggregate):\n    total: Money",
+        "class PlaceOrderRequest(BaseModel):\n    total: float",
+    ],
+)
+def test_a_field_that_holds_no_money_number_is_not_counted(tmp_path, source):
+    assert money_problems(_skill_page(tmp_path, source)) == (0, [])
+
+
+_CUSTOMER = "class Customer(Aggregate):\n    name: str\n\n"
+
+
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        "Customer",
+        "Customer | None",
+        "list[Customer]",
+        "'Customer'",
+        "list['Customer']",
+        "'Customer | None'",
+    ],
+)
+def test_an_annotation_that_names_an_aggregate_is_reported(tmp_path, annotation):
+    root = _skill_page(
+        tmp_path, f"{_CUSTOMER}class Order(Aggregate):\n    customer: {annotation}"
+    )
+    location = f"{root}/aggregate/SKILL.md:2 (+4)"
+    assert link_problems(root) == (
+        2,
+        [f"{location}: Order.customer names the aggregate Customer"],
+    )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "class Order(Aggregate):\n    customer_id: CustomerId",
+        "class Item(Entity):\n    name: str\nclass Order(Aggregate):\n    item: Item",
+    ],
+)
+def test_an_identity_type_or_a_child_entity_is_accepted(tmp_path, source):
+    seen, problems = link_problems(_skill_page(tmp_path, _CUSTOMER + source))
+    assert seen >= 2
+    assert problems == []
+
+
+def test_a_fragment_that_names_an_aggregate_is_skipped(tmp_path):
     root = _skill_page(
         tmp_path,
-        'class LineItem(Entity, part_of="Order"):\n'
-        '    customer = Reference("Customer")',
+        f"# fragment\n{_CUSTOMER}class Order(Aggregate):\n    customer: Customer",
     )
-    seen, problems = reference_problems(root)
-    assert seen == 1
-    expected = (
-        f"{root}/aggregate/SKILL.md:2 (+1): entity LineItem (part_of=Order) "
-        "references Customer"
-    )
-    assert problems == [expected]
-
-
-def test_a_reference_on_an_aggregate_is_reported(tmp_path):
-    root = _skill_page(
-        tmp_path, "class Order(Aggregate):\n    customer = Reference(Customer)"
-    )
-    seen, problems = reference_problems(root)
-    assert seen == 1 and len(problems) == 1
-
-
-def test_a_reference_to_the_entitys_parent_is_accepted(tmp_path):
-    root = _skill_page(
-        tmp_path,
-        "class LineItem(Entity, part_of=Order):\n    order = Reference(Order)",
-    )
-    assert reference_problems(root) == (1, [])
-
-
-def test_a_fragment_reference_is_skipped(tmp_path):
-    root = _skill_page(
-        tmp_path,
-        "# fragment\nclass Order(Aggregate):\n    customer = Reference(Customer)",
-    )
-    assert reference_problems(root) == (0, [])
+    assert link_problems(root) == (0, [])

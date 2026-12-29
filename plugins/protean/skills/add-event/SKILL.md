@@ -50,16 +50,19 @@ Key points for this workflow:
 - Name with past-tense verb: `OrderPlaced`, `PaymentConfirmed`, `UserRegistered`
 - Always specify `part_of="AggregateName"` (string, not class reference)
 - Include only data necessary to describe what happened (IDs, relevant state)
-- Events are DTOs: only simple fields and value objects, no `HasOne`/`HasMany`
+- Events are DTOs: only simple fields and value objects, no entities
 - Use `__version__ = 1` for schema evolution
 
 ```python
+from decimal import Decimal
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    product_id: str
+    quantity: int
+    total_amount: Decimal = field(precision=19, scale=4)
 ```
 
 ### Step 2: Add or update the aggregate method
@@ -76,14 +79,14 @@ Key points for this workflow:
 
 ```python
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: String(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    status: String(default="draft")
-    total_amount: Decimal(precision=19, scale=4, required=True)
-    confirmation_number: String()
-    tracking_number: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str = field(max_length=36)
+    product_id: str
+    quantity: int
+    status: str = field(max_length=20, default="draft")
+    total_amount: Decimal = field(precision=19, scale=4)
+    confirmation_number: str | None = field(max_length=50, default=None)
+    tracking_number: str | None = field(max_length=50, default=None)
 
     def place(self):
         if self.status != "draft":
@@ -117,9 +120,9 @@ The cross-aggregate example below needs a target aggregate. Here `Inventory` tra
 
 ```python
 class Inventory(Aggregate):
-    product_id: Identifier(required=True)
-    in_stock: Integer(required=True)
-    applied_order_ids: List(content_type=String)
+    product_id: str
+    in_stock: int
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reduce_stock(self, order_id: str, quantity: int):
         if quantity > self.in_stock:
@@ -158,9 +161,9 @@ The command is `part_of` the target aggregate. It carries the source's id (here 
 
 ```python
 class ReduceStock(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 class InventoryCommandHandler(CommandHandler, part_of=Inventory):
@@ -174,7 +177,7 @@ class InventoryCommandHandler(CommandHandler, part_of=Inventory):
         repo.add(inventory)
 ```
 
-`Inventory.reduce_stock` lowers the stock and appends the order id to `applied_order_ids: List(content_type=String)`. When the command creates an aggregate, give the new aggregate an id taken from the event and skip the add when `repository.get` finds it (see [split-aggregate](../split-aggregate/SKILL.md)). For a flow with several causally dependent steps, use a [process manager](../process-manager/SKILL.md).
+`Inventory.reduce_stock` lowers the stock and appends the order id to `applied_order_ids: list[str]`. When the command creates an aggregate, give the new aggregate an id taken from the event and skip the add when `repository.get` finds it (see [split-aggregate](../split-aggregate/SKILL.md)). For a flow with several causally dependent steps, use a [process manager](../process-manager/SKILL.md).
 
 ### Step 5: Configure event processing
 
@@ -222,7 +225,7 @@ When the aggregate already has an event handler, add the new `@handle` method to
 
 ```python
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 class OrderEventHandler(EventHandler, part_of=Order):
     @handle(OrderPlaced)

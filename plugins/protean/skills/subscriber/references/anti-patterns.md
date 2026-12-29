@@ -69,15 +69,15 @@ class OrderSubscriber(Subscriber, stream="order"):
 The examples in this section use this aggregate:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 
 class Order(Aggregate):
-    total_amount: Decimal(precision=19, scale=4, default=0)
-    amount_paid: Decimal(precision=19, scale=4, default=0)
-    status: String(max_length=20, default="PENDING")
+    total_amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    amount_paid: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    status: str = field(max_length=20, default="PENDING")
 
-    def process_payment(self, amount: D) -> None:
+    def process_payment(self, amount: Decimal) -> None:
         self.amount_paid = amount
         if self.total_amount > 1000:
             self.status = "REQUIRES_REVIEW"
@@ -114,12 +114,12 @@ The examples in this section use this aggregate and command:
 
 ```python
 class Customer(Aggregate):
-    name: String(required=True)
-    email: String(required=True)
+    name: str = field(max_length=100)
+    email: str = field(max_length=254)
 
 class RegisterCustomer(Command, part_of="Customer"):
-    name: String(required=True)
-    email: String(required=True)
+    name: str = field(max_length=100)
+    email: str = field(max_length=254)
 ```
 
 **Wrong:**

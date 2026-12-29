@@ -184,23 +184,21 @@ def test_only_the_projection_error_cases_may_register_no_element(tmp_path):
 
 
 def _declared_defaults(class_node: ast.ClassDef) -> set[str]:
-    """Return the field names declared with `default=` in the class body.
+    """Return the fields the class body gives a default other than `None`.
 
-    The pack uses both `balance = Float(default=0.0)` and the annotated
-    `balance: Float(default=0.0)`.
+    The default is the `default=` option of `field()` or the assigned value.
     """
     defaults = set()
     for stmt in class_node.body:
-        if isinstance(stmt, ast.AnnAssign):
-            target, value = stmt.target, stmt.annotation
-        elif isinstance(stmt, ast.Assign) and len(stmt.targets) == 1:
-            target, value = stmt.targets[0], stmt.value
-        else:
+        if not isinstance(stmt, ast.AnnAssign) or not isinstance(stmt.target, ast.Name):
             continue
-        if not isinstance(target, ast.Name) or not isinstance(value, ast.Call):
-            continue
-        if any(kw.arg == "default" for kw in value.keywords):
-            defaults.add(target.id)
+        default = stmt.value
+        if isinstance(default, ast.Call):
+            default = next(
+                (kw.value for kw in default.keywords if kw.arg == "default"), None
+            )
+        if default is not None and ast.unparse(default) != "None":
+            defaults.add(stmt.target.id)
     return defaults
 
 
@@ -288,11 +286,13 @@ def test_the_event_sourced_aggregate_sweep_is_not_vacuous():
         "expected the pack's event-sourced example aggregates, found "
         f"{[node.name for _, node in aggregates]}"
     )
+    defaulted = [node.name for _, node in aggregates if _declared_defaults(node)]
+    assert "Product" in defaulted, defaulted
 
 
 def test_creation_handler_sets_every_defaulted_field():
     # Regression case: `Product` in `upcaster/assets/upcaster_multi_step_chain/domain.py`
-    # declares `discount_pct = Float(default=0.0)`, so an `on_created` that
+    # declares `discount_pct: float = 0.0`, so an `on_created` that
     # leaves it unset replays it as `None`.
     unset = []
     unchecked = []

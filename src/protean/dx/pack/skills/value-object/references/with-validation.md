@@ -35,14 +35,10 @@ The validator is a callable class. The constructor takes its configuration, such
 
 ```python
 class Email(ValueObject):
-    address: String(
-        max_length=254,
-        required=True,
-        validators=[EmailValidator()]
-    )
+    address: str = field(max_length=254, validators=[EmailValidator()])
 ```
 
-An aggregate that holds `email = ValueObjectField(Email)` gets the check with no validation code of its own.
+An aggregate that holds `email: Email` gets the check with no validation code of its own.
 
 ## Validation Patterns
 
@@ -56,27 +52,27 @@ from protean.fields.validators import RegexValidator
 
 
 class PhoneNumber(ValueObject):
-    number: String(
-        max_length=20,
-        required=True,
-        min_length=10,
-        validators=[RegexValidator(r'^\+?[1-9]\d{1,14}$')]
+    number: str = field(
+        max_length=20, min_length=10, validators=[RegexValidator(r"^\+?[1-9]\d{1,14}$")]
     )
 ```
 
-`String` has no `regex` option. Pattern checks go through `RegexValidator` in the `validators` list.
+`field()` has no `regex` option. Pattern checks go through `RegexValidator` in the `validators` list.
 
 ### Custom Validator Functions
 
 For reusable validation logic:
 
 ```python
+from decimal import Decimal
+
+
 def validate_not_negative(value):
     if value < 0:
         raise ValidationError("Value must not be negative")
 
 class Price(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True, validators=[validate_not_negative])
+    amount: Decimal = field(precision=19, scale=4, validators=[validate_not_negative])
 ```
 
 ### Validator Classes
@@ -96,10 +92,7 @@ class RangeValidator:
             )
 
 class Temperature(ValueObject):
-    celsius: Float(
-        required=True,
-        validators=[RangeValidator(-273.15, 5000)]
-    )
+    celsius: float = field(validators=[RangeValidator(-273.15, 5000)])
 ```
 
 ## Common Validation Scenarios
@@ -114,7 +107,7 @@ class URLValidator:
         # Additional URL validation...
 
 class WebURL(ValueObject):
-    url: String(max_length=2048, validators=[URLValidator()])
+    url: str | None = field(max_length=2048, validators=[URLValidator()], default=None)
 ```
 
 ### Postal Codes
@@ -130,8 +123,8 @@ POSTAL_CODE_PATTERNS = {
 
 
 class PostalCode(ValueObject):
-    code: String(max_length=10, required=True)
-    country: String(max_length=2, required=True, choices=list(POSTAL_CODE_PATTERNS))
+    code: str = field(max_length=10)
+    country: str = field(max_length=2, choices=list(POSTAL_CODE_PATTERNS))
 
     @invariant.post
     def code_must_match_country_format(self):

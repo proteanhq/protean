@@ -16,13 +16,13 @@ Usage, once the app is running:
 """
 
 from datetime import UTC, datetime
-from decimal import Decimal as D
+from decimal import Decimal
 
 from fastapi import APIRouter
 
 from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle
 from protean.exceptions import InvalidStateError
-from protean.fields import DateTime, Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -30,15 +30,15 @@ domain = Domain()
 class Order(Aggregate):
     """A customer's order."""
 
-    order_id: Identifier(identifier=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4)
-    status: String(default="draft")
-    placed_at: DateTime()
-    cancelled_at: DateTime()
-    cancel_reason: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal | None = field(precision=19, scale=4, default=None)
+    status: str = field(max_length=20, default="draft")
+    placed_at: datetime | None = None
+    cancelled_at: datetime | None = None
+    cancel_reason: str | None = field(max_length=200, default=None)
 
-    def place(self, total_amount: D):
+    def place(self, total_amount: Decimal):
         self.total_amount = total_amount
         self.status = "placed"
         self.placed_at = datetime.now(UTC)
@@ -54,16 +54,16 @@ class Order(Aggregate):
 class PlaceOrder(Command, part_of="Order"):
     """A request to place a new order."""
 
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal = field(precision=19, scale=4)
 
 
 class CancelOrder(Command, part_of="Order"):
     """A request to cancel an existing order."""
 
-    order_id: Identifier(required=True)
-    reason: String(required=True)
+    order_id: str
+    reason: str = field(max_length=200)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

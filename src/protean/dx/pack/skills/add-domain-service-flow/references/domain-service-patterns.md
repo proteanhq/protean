@@ -3,30 +3,33 @@
 The examples on this page transfer money between two `Account` aggregates. They use these commands, events, and the aggregate:
 
 ```python
+from decimal import Decimal
+
+
 class TransferFunds(Command, part_of="Account"):
-    transfer_id: Identifier(required=True)
-    source_id: Identifier(required=True)
-    target_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    transfer_id: str
+    source_id: str
+    target_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class CreditAccount(Command, part_of="Account"):
-    transfer_id: Identifier(required=True)
-    account_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    transfer_id: str
+    account_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class FundsDebited(Event, part_of="Account"):
-    transfer_id: Identifier(required=True)
-    source_id: Identifier(required=True)
-    target_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    transfer_id: str
+    source_id: str
+    target_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    balance: Decimal(precision=19, scale=4, default=0)
-    applied_transfer_ids: List(content_type=String)
+    account_id: str = auto(identifier=True)
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    applied_transfer_ids: list[str] = field(default_factory=list)
 
     def debit_for_transfer(self, transfer_id, target_id, amount):
         self.balance -= amount
@@ -122,15 +125,15 @@ The caller supplies `transfer_id` in the command. The source records it with the
 ## Usage
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 domain.init()
 
 with domain.domain_context():
-    source = Account(account_id="A-1", balance=D("100.00"))
-    target = Account(account_id="B-1", balance=D("0.00"))
+    source = Account(account_id="A-1", balance=Decimal("100.00"))
+    target = Account(account_id="B-1", balance=Decimal("0.00"))
 
-    FundsTransferService(source, target, "T-1", D("40.00"))()
-    assert source.balance == D("60.00")
-    assert target.balance == D("0.00")  # credited later, through the event
+    FundsTransferService(source, target, "T-1", Decimal("40.00"))()
+    assert source.balance == Decimal("60.00")
+    assert target.balance == Decimal("0.00")  # credited later, through the event
 ```

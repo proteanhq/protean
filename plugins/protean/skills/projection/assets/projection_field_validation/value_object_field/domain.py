@@ -6,9 +6,10 @@ Usage:
     python domain.py
 """
 
+from decimal import Decimal
+
 from protean import Domain, Projection, ValueObject
-from protean.fields import Decimal, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -16,29 +17,29 @@ domain = Domain()
 class Email(ValueObject):
     """An email address."""
 
-    address: String(required=True)
+    address: str = field(max_length=500)
 
 
 class UserView(Projection):
     """A read model of a user."""
 
-    user_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    email = ValueObjectField(Email)
-    role_name: String(max_length=50)
-    age: Integer(default=0)
+    user_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
+    email: Email | None = None
+    role_name: str | None = field(max_length=50, default=None)
+    age: int = 0
 
 
 class OrderView(Projection):
     """A read model of an order."""
 
-    order_id: Identifier(identifier=True, required=True)
-    customer_name: String(max_length=100)
-    customer_email: String(max_length=200)
-    item_count: Integer(default=0)
-    total_amount: Decimal(precision=19, scale=4, default=0)
-    shipping_city: String(max_length=100)
-    shipping_zip: String(max_length=20)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_name: str | None = field(max_length=100, default=None)
+    customer_email: str | None = field(max_length=200, default=None)
+    item_count: int = 0
+    total_amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    shipping_city: str | None = field(max_length=100, default=None)
+    shipping_zip: str | None = field(max_length=20, default=None)
 
 
 domain.init()

@@ -1,6 +1,6 @@
 ---
 name: projection
-description: Define a Protean projection (read model), a denormalized, query-optimized data structure used on the read side of CQRS. Projections are closer to the database than domain aggregates and can be stored in either a database (provider) or cache (e.g., Redis). They support basic field types (String, Integer, Float, Identifier, DateTime, etc.) and ValueObject fields (passed as one object and stored in one column per inner field), but not References or Associations. Every projection has exactly one identifier field, and gets an added `id` when it declares none. Projections are populated by projectors in response to domain events. Use when you need to define a read model, create a query-optimized view, build a denormalized data structure, define a CQRS read side schema, or when the user asks to "create a projection", "define a read model", "add a query view", "build a denormalized view", "create a CQRS projection", or "define a read-optimized model".
+description: Define a Protean projection (read model), a denormalized, query-optimized data structure used on the read side of CQRS. Projections are closer to the database than domain aggregates and can be stored in either a database (provider) or cache (e.g., Redis). They hold simple types (str, int, float, Decimal, datetime, etc.) and value objects (passed as one object and stored in one column per inner field), but no entity and no aggregate. Every projection has exactly one identifier field, and gets an added `id` when it declares none. Projections are populated by projectors in response to domain events. Use when you need to define a read model, create a query-optimized view, build a denormalized data structure, define a CQRS read side schema, or when the user asks to "create a projection", "define a read model", "add a query view", "build a denormalized view", "create a CQRS projection", or "define a read-optimized model".
 license: Apache-2.0
 compatibility: Requires Python 3.12+, protean framework
 metadata:
@@ -22,7 +22,7 @@ A projection is a read model: a flat record shaped for one query and filled by a
 | Aspect | Aggregate | Projection |
 |--------|-----------|------------|
 | **Purpose** | Enforce business rules (write side) | Optimized for querying (read side) |
-| **Field types** | All types (References, Associations, ValueObjects) | Basic types plus ValueObjects (flattened); no References or Associations |
+| **Field types** | Simple types, value objects and child entities | Simple types and value objects |
 | **Data shape** | Normalized, bounded by consistency boundary | Denormalized, flattened for query efficiency |
 | **Populated by** | Commands and domain logic | Projectors consuming domain events |
 | **Storage** | Database via repository | Database (provider) or cache |
@@ -32,32 +32,35 @@ A projection is a read model: a flat record shaped for one query and filled by a
 ## Basic structure
 
 ```python
+from datetime import datetime
+from decimal import Decimal
+
 from protean import Domain, Projection
-from protean.fields import DateTime, Decimal, Identifier, Integer, String, Text
+from protean.fields import field
 
 domain = Domain()
 
 class ProductInventory(Projection):
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    description: Text()
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(default=0)
-    last_updated: DateTime()
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
+    description: str | None = None
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int = 0
+    last_updated: datetime | None = None
 ```
 
 ## Key rules
 
 1. **Exactly one identifier field**: A projection declares at most one field with `identifier=True`, and a second one raises `NotSupportedError` except on an abstract projection. A non-abstract projection that declares none gets an added `id` field as its identifier. A field named `id` must carry `identifier=True`
-2. **No Reference or Association fields**: `Reference` and Associations (`HasOne`/`HasMany`) are rejected. Basic field types and `ValueObject` fields are allowed; pass a `ValueObject` as one object, such as `address=Address(...)`. The database stores it in one column per inner field (e.g. `address_street`, `address_city`)
+2. **No entity and no aggregate**: A field that names one raises `IncorrectUsageError` when the class statement runs. Simple types, lists, dicts and value objects are allowed. Pass a value object as one object, such as `address=Address(...)`. The database stores it in one column per inner field (e.g. `address_street`, `address_city`)
 3. **Subclass `Projection`**: The domain registers `class MyProjection(Projection)` at `init()`
-4. **Projections are denormalized**: Flatten nested/related data into basic fields
+4. **Projections are denormalized**: Flatten nested/related data into simple fields
 5. **Default provider is "default"**: Uses the default database provider unless overridden
 6. **Cache overrides database**: When both `cache` and `database` are specified, `cache` takes precedence
 7. **Default query limit is 100**: Can be overridden; set to `None` or negative for unlimited
 8. **Schema name auto-derived**: Defaults to underscore-cased class name (e.g., `ProductInventory` -> `product_inventory`)
 9. **Identifier values are immutable**: Once set, the identifier field cannot be changed
-10. **Identifier values auto-generate when omitted, for `Identifier`/`Auto` fields**: An `identifier=True` field declared as `Identifier` or `Auto` generates a value on creation if you do not supply one (a UUID by default), the same as aggregates. A field with a `default` or a `default_factory` takes its default instead. Take the identifier from the event in a projector, so a rebuild writes the same row. An `identifier=True` field declared with another field type (e.g. `String`) gets no default and stays required
+10. **The caller passes the identifier**: `field(identifier=True)` is required when it has no default. `auto(identifier=True)` generates a value when the caller passes none (a UUID by default), the same as on an aggregate. Take the identifier from the event in a projector, so a rebuild writes the same row
 
 ## Projection options
 
@@ -76,21 +79,23 @@ To control the database mapping, declare your own model with
 
 ## Supported field types
 
-Projections support these basic field types:
+Annotate a projection field with one of these types:
 
-| Type | Import | Example |
-|------|--------|---------|
-| `Identifier` | `from protean.fields import Identifier` | `user_id: Identifier(identifier=True)` |
-| `Auto` | `from protean.fields import Auto` | `id: Auto(identifier=True)` |
-| `String` | `from protean.fields import String` | `name: String(max_length=100)` |
-| `Text` | `from protean.fields import Text` | `description: Text()` |
-| `Integer` | `from protean.fields import Integer` | `count: Integer(default=0)` |
-| `Float` | `from protean.fields import Float` | `price: Float(required=True)` |
-| `Boolean` | `from protean.fields import Boolean` | `active: Boolean(default=True)` |
-| `DateTime` | `from protean.fields import DateTime` | `created_at: DateTime()` |
-| `Date` | `from protean.fields import Date` | `birth_date: Date()` |
+| Data | Annotation | Example |
+|------|------------|---------|
+| Identifier | `str` | `user_id: str = field(identifier=True, max_length=36)` |
+| Text | `str` | `name: str = field(max_length=100)` |
+| Whole number | `int` | `count: int = 0` |
+| Money | `Decimal` | `price: Decimal = field(precision=19, scale=4)` |
+| Measurement | `float` | `rating: float = 0.0` |
+| True or false | `bool` | `active: bool = True` |
+| Date and time | `datetime` | `created_at: datetime` |
+| Date | `date` | `birth_date: date` |
+| One of a fixed set | An `Enum` class | `status: OrderStatus` |
+| A collection | `list` or `dict` | `tags: list[str] = field(default_factory=list)` |
+| Value object | The value object class | `shipping_address: Address` |
 
-Projections also accept `ValueObject` fields (`from protean.fields import ValueObject as ValueObjectField`, e.g. `shipping_address = ValueObjectField(Address)`). Pass and read the value object as one object, as in `view.shipping_address.city`. The database stores it in one column per inner field (`shipping_address_street`, `shipping_address_city`, ...), and a repository filter names an inner field by its path, as in `filter(shipping_address__city="Pune")`. A column name in a filter, as a keyword or as an attribute raises an error.
+Pass and read the value object as one object, as in `view.shipping_address.city`. The database stores it in one column per inner field (`shipping_address_street`, `shipping_address_city`, ...), and a repository filter names an inner field by its path, as in `filter(shipping_address__city="Pune")`. A column name in a filter, as a keyword or as an attribute raises an error.
 
 ## Quick example: Database-backed projection
 
@@ -98,10 +103,11 @@ Projections also accept `ValueObject` fields (`from protean.fields import ValueO
 # fragment
 from protean import DatabaseModel, Projection
 
+
 class ProductInventory(Projection, database="postgres"):
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
+    stock_quantity: int = 0
 
 class ProductInventoryModel(
     DatabaseModel,
@@ -116,19 +122,19 @@ class ProductInventoryModel(
 ```python
 # fragment
 class ActiveSession(Projection, cache="redis"):
-    session_id: Identifier(identifier=True, required=True)
-    user_id: Identifier(required=True)
-    email: String(required=True)
+    session_id: str = field(identifier=True, max_length=36)
+    user_id: str
+    email: str = field(max_length=254)
 ```
 
 ## Quick example: Custom query limit and ordering
 
 ```python
 class UserDirectory(Projection, order_by=("last_name",), limit=50):
-    user_id: Identifier(identifier=True, required=True)
-    first_name: String(max_length=50)
-    last_name: String(max_length=50)
-    email: String(required=True)
+    user_id: str = field(identifier=True, max_length=36)
+    first_name: str | None = field(max_length=50, default=None)
+    last_name: str | None = field(max_length=50, default=None)
+    email: str = field(max_length=254)
 ```
 
 ## Quick example: Projection with a factory classmethod
@@ -136,15 +142,16 @@ class UserDirectory(Projection, order_by=("last_name",), limit=50):
 ```python
 from enum import Enum
 
+
 class BuildingStatus(Enum):
     WIP = "WIP"
     DONE = "DONE"
 
 class Building(Projection):
-    building_id: Identifier(identifier=True)
-    name: String(max_length=50)
-    floors: Integer()
-    status: String(choices=BuildingStatus)
+    building_id: str = field(identifier=True, max_length=36)
+    name: str | None = field(max_length=50, default=None)
+    floors: int | None = None
+    status: BuildingStatus | None = None
 
     @classmethod
     def build(
@@ -186,26 +193,32 @@ non-projection element (an aggregate, say) raises `IncorrectUsageError` with the
 
 ## Common mistakes
 
-### Using Reference or Association fields
+### Holding an aggregate or an entity
 
 ```python
 # fragment
 class OrderView(Projection):
-    order_id: Identifier(identifier=True)
-    customer = Reference(Customer)      # Wrong!
-    items = HasMany(OrderItem)           # Wrong!
+    order_id: str = field(identifier=True, max_length=36)
+    customer: Customer | None = None  # Wrong!
+    items: list[OrderItem] = field(default_factory=list)  # Wrong!
 ```
 
-Flatten related data into basic fields instead:
+The class statement raises `IncorrectUsageError`:
+
+```text
+Field `customer` of `OrderView` names the aggregate `Customer`. A projection holds no entity or aggregate. Declare a value object with the fields `OrderView.customer` needs, and use it as the type.
+```
+
+Flatten related data into simple fields instead:
 
 ```python
 class OrderView(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    customer_email: String()
-    item_count: Integer()
-    shipping_city: String()
-    shipping_zip: String()
+    order_id: str = field(identifier=True, max_length=36)
+    customer_name: str | None = field(max_length=100, default=None)
+    customer_email: str | None = field(max_length=254, default=None)
+    item_count: int | None = None
+    shipping_city: str | None = field(max_length=100, default=None)
+    shipping_zip: str | None = field(max_length=100, default=None)
 ```
 
 ### No database and no cache
@@ -231,7 +244,7 @@ A projection field renders as a dead column when no projector handler writes it 
 - [Basic Projection](references/basic-projection.md): Defining a simple projection with field types
 - [Configuration Options](references/configuration-options.md): Provider, cache, database model, limit, and order_by
 - [Persistence & Querying](references/persistence-querying.md): Persisting and querying projection data
-- [Field Type Restrictions](references/field-type-restrictions.md): Which field types are allowed, and why References and Associations are not
+- [Field Type Restrictions](references/field-type-restrictions.md): Which field types are allowed, and why entities and aggregates are not
 - [Anti-patterns](references/anti-patterns.md): Common mistakes and how to avoid them
 
 ### Complete Examples
@@ -240,9 +253,9 @@ A projection field renders as a dead column when no projector handler writes it 
 - [Projection with Defaults](assets/projection_with_defaults/domain.py): Projection with derived defaults set in factory classmethods
 - [Projection Persistence](assets/projection_persistence/domain.py): Persisting and querying projections
 - Field Validation, one domain per case:
-  - [Value object field](assets/projection_field_validation/value_object_field/domain.py): a projection accepts a `ValueObject` field
-  - [Reference field](assets/projection_field_validation/reference_field/domain.py): a `Reference` field raises `IncorrectUsageError`
-  - [HasOne field](assets/projection_field_validation/has_one_field/domain.py): a `HasOne` field raises `IncorrectUsageError`
+  - [Value object field](assets/projection_field_validation/value_object_field/domain.py): a projection accepts a value object
+  - [Aggregate field](assets/projection_field_validation/reference_field/domain.py): a field that names an aggregate raises `IncorrectUsageError`
+  - [Entity field](assets/projection_field_validation/has_one_field/domain.py): a field that names an entity raises `IncorrectUsageError`
 
 ### Related Skills
 - `projector`: Projectors populate projections from domain events

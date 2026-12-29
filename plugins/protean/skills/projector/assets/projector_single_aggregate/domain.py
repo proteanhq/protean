@@ -8,7 +8,7 @@ Usage:
 
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -17,16 +17,16 @@ domain.config["event_processing"] = "sync"
 class ProductAdded(Event, part_of="Product"):
     """Raised when a product is created."""
 
-    product_id: Identifier(required=True)
-    name: String(required=True)
-    stock_quantity: Integer(required=True)
+    product_id: str
+    name: str = field(max_length=100)
+    stock_quantity: int
 
 
 class Product(Aggregate):
     """An item the store sells."""
 
-    name: String(required=True)
-    stock_quantity: Integer(default=0)
+    name: str = field(max_length=100)
+    stock_quantity: int = 0
 
     @classmethod
     def create(cls, name, stock_quantity=0):
@@ -44,9 +44,9 @@ class Product(Aggregate):
 class ProductInventory(Projection):
     """A read model that answers stock queries for one product."""
 
-    product_id: Identifier(identifier=True, required=True)
-    name: String(required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
+    stock_quantity: int = 0
 
 
 class ProductInventoryProjector(

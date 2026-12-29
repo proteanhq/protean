@@ -6,15 +6,15 @@ Usage:
 """
 
 from protean import Aggregate, Domain, Event, g
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    status: String(default="draft")
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    status: str = field(max_length=20, default="draft")
 
     def place(self):
         self.status = "placed"
@@ -22,8 +22,8 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
+    order_id: str
+    customer_id: str
 
 
 @domain.event_enricher

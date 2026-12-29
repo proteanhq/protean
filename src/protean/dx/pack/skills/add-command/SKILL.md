@@ -47,13 +47,16 @@ Key points for this workflow:
 - Name with imperative verb: `PlaceOrder`, `RegisterUser`, `CancelReservation`
 - Always specify `part_of="AggregateName"` (string, not class reference)
 - Include all fields the handler needs (IDs, data fields)
-- Commands are DTOs: only simple fields and value objects, no `HasOne`/`HasMany`
+- Commands are DTOs: only simple fields and value objects, no entities
 
 ```python
+from decimal import Decimal
+
+
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal = field(precision=19, scale=4)
 ```
 
 ### Step 2: Define the Command Handler
@@ -72,17 +75,17 @@ Key points for this workflow:
 The handler works on an existing `Order` aggregate like this one:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4)
-    status: String(default="draft")
-    cancellation_reason: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal | None = field(precision=19, scale=4, default=None)
+    status: str = field(max_length=20, default="draft")
+    cancellation_reason: str | None = field(max_length=200, default=None)
 
-    def place(self, total_amount: D):
+    def place(self, total_amount: Decimal):
         self.total_amount = total_amount
         self.status = "placed"
 
@@ -111,8 +114,8 @@ When the aggregate already has a command handler, add the new `@handle` method t
 ```python
 # In place_order.py - add new command and handler method
 class CancelOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    reason: String(required=True)
+    order_id: str
+    reason: str = field(max_length=200)
 
 # Add to existing handler
 class OrderCommandHandler(CommandHandler, part_of=Order):

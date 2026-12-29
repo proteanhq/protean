@@ -10,8 +10,8 @@ The events on this page belong to this aggregate:
 
 ```python
 class Order(Aggregate):
-    customer_id: String(required=True)
-    status: String(default="draft")
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="draft")
 ```
 
 ### Multiple Event Types per Aggregate
@@ -19,20 +19,23 @@ class Order(Aggregate):
 Aggregates typically emit multiple delta event types, each representing a different state transition:
 
 ```python
+from datetime import datetime
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    placed_at: datetime
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
-    shipped_at: DateTime(required=True)
-    tracking_number: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    shipped_at: datetime
+    tracking_number: str = field(max_length=50)
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
-    cancelled_at: DateTime(required=True)
-    reason: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    cancelled_at: datetime
+    reason: str = field(max_length=200)
 ```
 
 ## When to Use Delta Events vs Fact Events

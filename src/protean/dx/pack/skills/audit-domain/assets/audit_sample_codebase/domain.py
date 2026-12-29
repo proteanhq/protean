@@ -9,39 +9,39 @@ Planted problems:
 audit_sample_refactored/domain.py holds the fixed version.
 """
 
+from decimal import Decimal
+
 from protean import Aggregate, Command, CommandHandler, Domain, Entity, handle
-from protean.fields import Decimal, HasMany, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class LineItem(Entity, part_of="Order"):
-    product_id = String(required=True)
-    quantity = Integer(required=True, min_value=1)
-    unit_price_amount = Decimal(precision=19, scale=4, required=True)
-    unit_price_currency = String(
-        default="USD"
-    )
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    unit_price_amount: Decimal = field(precision=19, scale=4)
+    unit_price_currency: str = field(max_length=3, default="USD")
 
 
 class Order(Aggregate):
-    customer_id = String(required=True)
-    items = HasMany(LineItem)
-    total_amount = Decimal(precision=19, scale=4, default=0)
-    total_currency = String(default="USD")
-    status = String(default="DRAFT")
+    customer_id: str = field(max_length=36)
+    items: list[LineItem] = field(default_factory=list)
+    total_amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    total_currency: str = field(max_length=3, default="USD")
+    status: str = field(max_length=20, default="DRAFT")
 
 
 class Inventory(Aggregate):
-    product_id = String(required=True, identifier=True)
-    quantity_available = Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    quantity_available: int = 0
 
 
 class PlaceOrder(Command, part_of="Order"):
-    customer_id = String(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True)
-    unit_price = Decimal(precision=19, scale=4, required=True)
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
+    quantity: int
+    unit_price: Decimal = field(precision=19, scale=4)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -60,7 +60,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
             total_currency="USD",
             status="PLACED",
         )
-        order.add_items(
+        order.items.append(
             LineItem(
                 product_id=command.product_id,
                 quantity=command.quantity,

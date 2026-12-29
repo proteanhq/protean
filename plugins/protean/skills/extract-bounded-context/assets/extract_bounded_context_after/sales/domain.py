@@ -1,7 +1,7 @@
 """The sales domain after the split. It publishes OrderPlaced for fulfilment."""
 
 from protean import Aggregate, Command, CommandHandler, Domain, Event, handle
-from protean.fields import Identifier, String
+from protean.fields import field
 
 sales = Domain(name="Sales")
 sales.config["command_processing"] = "sync"
@@ -12,15 +12,15 @@ sales.config["outbox"]["external_brokers"] = ["events"]
 
 
 class OrderPlaced(Event, part_of="Order", published=True):
-    order_id = Identifier(required=True)
-    customer_id = String(required=True)
-    address = String(required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    address: str = field(max_length=500)
 
 
 class Order(Aggregate):
-    customer_id = String(required=True, max_length=50)
-    address = String(required=True, max_length=200)
-    status = String(default="placed", max_length=20)
+    customer_id: str = field(max_length=50)
+    address: str = field(max_length=200)
+    status: str = field(max_length=20, default="placed")
 
     def place(self) -> None:
         self.status = "placed"
@@ -34,8 +34,8 @@ class Order(Aggregate):
 
 
 class PlaceOrder(Command, part_of="Order"):
-    customer_id = String(required=True)
-    address = String(required=True)
+    customer_id: str = field(max_length=36)
+    address: str = field(max_length=500)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

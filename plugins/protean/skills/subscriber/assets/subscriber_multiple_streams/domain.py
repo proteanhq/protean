@@ -10,9 +10,10 @@ Usage:
 """
 
 import logging
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Subscriber
-from protean.fields import Decimal, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["message_processing"] = "sync"
@@ -23,12 +24,14 @@ logger = logging.getLogger(__name__)
 class Order(Aggregate):
     """A customer's request to buy products."""
 
-    customer_email: String(max_length=255, required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
-    status: String(
-        choices=["PENDING", "PAID", "SHIPPED", "CANCELLED"], default="PENDING"
+    customer_email: str = field(max_length=255)
+    total_amount: Decimal = field(precision=19, scale=4)
+    status: str = field(
+        max_length=20,
+        choices=["PENDING", "PAID", "SHIPPED", "CANCELLED"],
+        default="PENDING",
     )
-    tracking_number: String()
+    tracking_number: str | None = field(max_length=50, default=None)
 
     def mark_paid(self):
         self.status = "PAID"

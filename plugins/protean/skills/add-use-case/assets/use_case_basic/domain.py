@@ -1,7 +1,7 @@
 """Register an Account through a command, its handler and an event."""
 
 from protean import Aggregate, Command, CommandHandler, Domain, Event, handle
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -9,17 +9,17 @@ domain = Domain()
 class AccountRegistered(Event, part_of="Account"):
     """A user registered a new account."""
 
-    account_id: Identifier(required=True)
-    username: String(required=True)
-    email: String(required=True)
+    account_id: str
+    username: str = field(max_length=50)
+    email: str = field(max_length=254)
 
 
 class Account(Aggregate):
     """A user account."""
 
-    username: String(required=True, max_length=50)
-    email: String(required=True, max_length=200)
-    status: String(default="active")
+    username: str = field(max_length=50)
+    email: str = field(max_length=200)
+    status: str = field(max_length=20, default="active")
 
     @classmethod
     def register(cls, username, email):
@@ -37,8 +37,8 @@ class Account(Aggregate):
 class RegisterAccount(Command, part_of="Account"):
     """A request to register a new account."""
 
-    username: String(required=True, max_length=50)
-    email: String(required=True, max_length=200)
+    username: str = field(max_length=50)
+    email: str = field(max_length=200)
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

@@ -11,46 +11,48 @@ Associates the entity with an aggregate. This is the only required configuration
 **Use a string reference to the aggregate** to avoid circular dependencies. A nested entity's `part_of` is its parent entity, as a class or a string (see [Nested Entities](nested-entities.md)).
 
 ```python
-from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity
-from protean.fields import Decimal, HasMany, Identifier, Integer, String, Text
+from protean.fields import field
 
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    line_items = HasMany("LineItem")
+    customer_id: str
+    line_items: list["LineItem"] = field(default_factory=list)
 
 class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
+    product_id: str
+    quantity: int
+    unit_price: Decimal = field(precision=19, scale=4)
 ```
 
 ### Sharing fields through a base class
 
-To share fields and behavior, declare a base class with `abstract=True`. Each concrete subclass is an entity. An abstract entity needs no `part_of`, gets no table and adds no `id` field. Keep association fields (`HasMany`, `HasOne`) on the concrete entities: the same association inherited by two entities fails `domain.init()` with `ConfigurationError`.
+To share fields and behavior, declare a base class with `abstract=True`. Each concrete subclass is an entity. An abstract entity needs no `part_of`, gets no table and adds no `id` field. Keep fields that hold child entities on the concrete entities: the same child field inherited by two entities fails `domain.init()` with `ConfigurationError`.
 
 ```python
 class BaseLineItem(Entity, abstract=True):
     """Shared fields and behavior for line items. Not registered."""
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(precision=19, scale=4, required=True, min_value=0)
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4, min_value=0)
 
     @property
-    def subtotal(self) -> D:
+    def subtotal(self) -> Decimal:
         return self.quantity * self.unit_price
 
 
 class ProductLineItem(BaseLineItem, part_of="Order"):
     """Concrete line item for products."""
-    product_id: Identifier(required=True)
-    product_name: String(required=True, max_length=200)
+    product_id: str
+    product_name: str = field(max_length=200)
 
 
 class ServiceLineItem(BaseLineItem, part_of="Order"):
     """Concrete line item for services."""
-    service_id: Identifier(required=True)
-    service_description: Text(required=True)
+    service_id: str
+    service_description: str
 ```
 
 `ProductLineItem` and `ServiceLineItem` each get `quantity`, `unit_price`, and `subtotal` from the base class, plus their own `id` field.
@@ -65,21 +67,21 @@ Controls automatic ID field generation.
 
 ```python
 # Default: auto_add_id_field=True
-class LineItem(Entity, part_of="Order"):
-    product_id: String(required=True)
+class GiftWrap(Entity, part_of="Order"):
+    style: str = field(max_length=50)
     # Automatically gets 'id' field
 
 # Disable auto ID generation
-class LineItem(Entity, part_of="Order", auto_add_id_field=False):
+class NumberedItem(Entity, part_of="Order", auto_add_id_field=False):
     # Must provide your own identifier
-    line_number: Integer(required=True, identifier=True)
-    product_id: String(required=True)
+    line_number: int = field(identifier=True)
+    product_id: str = field(max_length=36)
 ```
 
 **Important:**
 - If disabled, you MUST provide a field with `identifier=True`
 - Only one field can be marked as the identifier. Protean does not support composite keys.
-- Use the auto-generated `id` unless you have a strong business reason for a natural key such as `line_number`.
+- Use the `id` that Protean adds unless you have a strong business reason for a natural key such as `line_number`.
 
 ### Custom database models
 
@@ -94,12 +96,9 @@ entity's fields, including the foreign key back to the aggregate, and
 
 ```python
 import sqlalchemy as sa
-from protean import DatabaseModel, Entity
 
-class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    unit_price: Decimal(precision=19, scale=4, required=True)
+from protean import DatabaseModel
+
 
 class LineItemModel(DatabaseModel, part_of=LineItem, schema_name="order_items"):
     product_id = sa.Column(sa.Text)
@@ -119,7 +118,7 @@ Pass every option as a class keyword. An inner `class Meta:` on an entity raises
 ```python
 # fragment
 class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
+    product_id: str
 
     class Meta:  # Raises ConfigurationError
         limit = 50
@@ -132,12 +131,7 @@ Write it as `class LineItem(Entity, part_of="Order", limit=50)` instead.
 Read the applied options from the entity's `meta_`, and its fields with `declared_fields`:
 
 ```python
-from protean import Entity
 from protean.utils.reflection import declared_fields
-
-class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
 
 
 def test_entity_configuration():

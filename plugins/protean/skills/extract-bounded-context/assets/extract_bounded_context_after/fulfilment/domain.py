@@ -1,7 +1,7 @@
 """The fulfilment domain after the split. It opens a shipment for each sales order."""
 
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
-from protean.fields import Identifier, String
+from protean.fields import field
 
 fulfilment = Domain(name="Fulfilment")
 fulfilment.config["command_processing"] = "sync"
@@ -10,14 +10,14 @@ fulfilment.config["brokers"]["events"] = {"provider": "inline"}
 
 
 class Shipment(Aggregate):
-    order_id = Identifier(required=True)
-    address = String(required=True, max_length=200)
-    status = String(default="pending", max_length=20)
+    order_id: str
+    address: str = field(max_length=200)
+    status: str = field(max_length=20, default="pending")
 
 
 class CreateShipment(Command, part_of="Shipment"):
-    order_id = Identifier(required=True)
-    address = String(required=True)
+    order_id: str
+    address: str = field(max_length=500)
 
 
 class ShipmentCommandHandler(CommandHandler, part_of=Shipment):

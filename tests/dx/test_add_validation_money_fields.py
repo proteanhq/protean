@@ -1,6 +1,6 @@
 """The add-validation skill's assets store money as ``Decimal``.
 
-A ``Float`` money field cannot hold 0.1 exactly. A total of 0.3 then differs
+A ``float`` money field cannot hold 0.1 exactly. A total of 0.3 then differs
 from the sum of subtotals of 0.1 and 0.2, and the order's invariant rejects a
 correct order.
 """
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from decimal import Decimal as D
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -81,8 +81,8 @@ def test_money_field_is_a_decimal_with_precision_19_and_scale_4(
 def test_salary_minimum_is_a_decimal():
     field = fields(_load(LAYER1)["Employee"])["salary"]
 
-    assert field.min_value == D("0.01")
-    assert isinstance(field.min_value, D)
+    assert field.min_value == Decimal("0.01")
+    assert isinstance(field.min_value, Decimal)
 
 
 def test_salary_below_the_minimum_is_rejected():
@@ -94,7 +94,7 @@ def test_salary_below_the_minimum_is_rejected():
                 name="Jane Doe",
                 age=30,
                 department="ENGINEERING",
-                salary=D("0.009"),
+                salary=Decimal("0.009"),
                 employee_code="EMP-0001",
             )
 
@@ -104,8 +104,8 @@ def test_salary_below_the_minimum_is_rejected():
 def test_order_total_default_is_a_decimal():
     default = fields(_load(LAYER3)["Order"])["total_amount"].default
 
-    assert default == D(0)
-    assert isinstance(default, D)
+    assert default == Decimal(0)
+    assert isinstance(default, Decimal)
 
 
 @pytest.mark.parametrize("field_name", ["latitude", "longitude"])
@@ -113,15 +113,25 @@ def test_coordinates_stay_float(field_name):
     assert _ir_field(LAYER2, "GeoCoordinate", field_name)["type"] == "Float"
 
 
-def _order(ns: dict[str, Any], total: D) -> Any:
+def _order(ns: dict[str, Any], total: Decimal) -> Any:
     item = ns["OrderItem"]
     return ns["Order"](
         order_id="ORD-EXACT",
         customer_name="Jane Doe",
         total_amount=total,
         items=[
-            item(product_name="A", quantity=1, price=D("0.1"), subtotal=D("0.1")),
-            item(product_name="B", quantity=1, price=D("0.2"), subtotal=D("0.2")),
+            item(
+                product_name="A",
+                quantity=1,
+                price=Decimal("0.1"),
+                subtotal=Decimal("0.1"),
+            ),
+            item(
+                product_name="B",
+                quantity=1,
+                price=Decimal("0.2"),
+                subtotal=Decimal("0.2"),
+            ),
         ],
     )
 
@@ -130,9 +140,9 @@ def test_order_total_compares_exactly():
     ns = _load(LAYER3)
     domain = ns["domain"]
     with domain.domain_context():
-        order = _order(ns, D("0.3"))
+        order = _order(ns, Decimal("0.3"))
 
-    assert order.total_amount == D("0.3")
+    assert order.total_amount == Decimal("0.3")
 
 
 def test_order_total_mismatch_is_still_rejected():
@@ -140,7 +150,7 @@ def test_order_total_mismatch_is_still_rejected():
     domain = ns["domain"]
     with domain.domain_context():
         with pytest.raises(ValidationError) as exc:
-            _order(ns, D("0.4"))
+            _order(ns, Decimal("0.4"))
 
     assert exc.value.messages["_entity"] == [
         "Total amount (0.4) must equal sum of item subtotals (0.3)"
@@ -209,8 +219,8 @@ SKILL_DIR = PACK_ROOT / dx.SKILLS_DIR / "add-validation"
 def test_layer2_reference_teaches_a_decimal_money_amount():
     text = (SKILL_DIR / "references" / "layer2-value-object-invariants.md").read_text()
 
-    assert "amount: Decimal(precision=19, scale=4, required=True)" in text
-    assert "Float(" not in text
+    assert "amount: Decimal = field(precision=19, scale=4)" in text
+    assert "float" not in text
 
 
 def test_skill_tip_names_a_decimal_field_for_money():
@@ -218,5 +228,5 @@ def test_skill_tip_names_a_decimal_field_for_money():
     tip = [line for line in text.splitlines() if line.startswith("6. ")]
 
     assert len(tip) == 1, tip
-    assert "Decimal(precision=19, scale=4, min_value=0)" in tip[0]
-    assert "Float(" not in tip[0]
+    assert "Decimal = field(precision=19, scale=4, min_value=0)" in tip[0]
+    assert "float" not in tip[0]

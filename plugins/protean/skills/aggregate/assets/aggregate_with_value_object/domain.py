@@ -5,9 +5,10 @@ Usage:
     order = Order(customer_id="C123", total=money)
 """
 
+from decimal import Decimal
+
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import Decimal, HasMany, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -15,8 +16,8 @@ domain = Domain()
 class Money(ValueObject):
     """An amount of money in one currency."""
 
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -33,11 +34,11 @@ class Money(ValueObject):
 class Address(ValueObject):
     """A postal address."""
 
-    street: String(required=True, max_length=200)
-    city: String(required=True, max_length=100)
-    state: String(max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(max_length=50, default="USA")
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50, default="USA")
 
     def full_address(self) -> str:
         parts = [self.street, self.city]
@@ -50,9 +51,9 @@ class Address(ValueObject):
 class OrderLine(Entity, part_of="Order"):
     """One product on an order."""
 
-    product_name: String(required=True, max_length=200)
-    quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObjectField(Money, required=True)
+    product_name: str = field(max_length=200)
+    quantity: int = field(min_value=1)
+    unit_price: Money
 
     @property
     def line_total(self) -> Money:
@@ -62,10 +63,10 @@ class OrderLine(Entity, part_of="Order"):
 class Order(Aggregate):
     """A customer's order."""
 
-    customer_id: Identifier(required=True)
-    shipping_address = ValueObjectField(Address)
-    billing_address = ValueObjectField(Address)
-    lines = HasMany("OrderLine")
+    customer_id: str
+    shipping_address: Address | None = None
+    billing_address: Address | None = None
+    lines: list["OrderLine"] = field(default_factory=list)
 
     @property
     def order_total(self) -> Money:
@@ -107,7 +108,7 @@ if __name__ == "__main__":
 
         line1 = OrderLine(product_name="Laptop", quantity=1, unit_price=unit_price_1)
         line2 = OrderLine(product_name="Mouse", quantity=2, unit_price=unit_price_2)
-        order.add_lines([line1, line2])
+        order.lines.extend([line1, line2])
 
         print(f"Order ID: {order.id}")
         print(f"Customer: {order.customer_id}")

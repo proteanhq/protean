@@ -7,6 +7,8 @@ Usage:
         pm = OrderPaymentPM(order_id="ORD-001", status="new")
 """
 
+from decimal import Decimal
+
 from protean import (
     Aggregate,
     Command,
@@ -16,7 +18,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Decimal, Identifier, String
+from protean.fields import field
 
 domain = Domain(name="ecommerce")
 
@@ -24,44 +26,44 @@ domain = Domain(name="ecommerce")
 class RequestPayment(Command, part_of="Payment"):
     """Ask for payment of an order."""
 
-    order_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class CancelOrder(Command, part_of="Order"):
     """Cancel an order whose payment failed."""
 
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderPlaced(Event, part_of="Order"):
     """An order was placed."""
 
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str
+    total: Decimal = field(precision=19, scale=4)
 
 
 class PaymentFailed(Event, part_of="Payment"):
     """Payment for an order failed."""
 
-    payment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    reason: String(required=True)
+    payment_id: str
+    order_id: str
+    reason: str = field(max_length=200)
 
 
 class Order(Aggregate):
     """A customer's request to buy products."""
 
-    customer_id: Identifier(required=True)
-    total: Decimal(precision=19, scale=4, required=True)
+    customer_id: str
+    total: Decimal = field(precision=19, scale=4)
 
 
 class Payment(Aggregate):
     """Money a customer pays for an order."""
 
-    order_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class OrderPaymentPM(
@@ -70,8 +72,8 @@ class OrderPaymentPM(
 ):
     """The payment step of one order."""
 
-    order_id: Identifier()
-    status: String(default="new")
+    order_id: str | None = None
+    status: str = field(max_length=20, default="new")
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:

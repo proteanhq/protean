@@ -4,17 +4,16 @@ Usage:
     booking = Booking(
         booking_id="BK-001",
         dates=DateRange(start_date="2024-06-01", end_date="2024-06-15"),
-        price=Money(amount=D("1500"), currency="USD"),
+        price=Money(amount=Decimal("1500"), currency="USD"),
         location=GeoCoordinate(latitude=40.7128, longitude=-74.006),
     )
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -25,8 +24,8 @@ class DateRange(ValueObject):
     """A period from a start date to a later end date."""
 
     # ISO dates (YYYY-MM-DD) sort correctly as strings.
-    start_date: String(required=True, max_length=10)
-    end_date: String(required=True, max_length=10)
+    start_date: str = field(max_length=10)
+    end_date: str = field(max_length=10)
 
     @invariant.post
     def end_must_be_after_start(self):
@@ -37,8 +36,8 @@ class DateRange(ValueObject):
 class GeoCoordinate(ValueObject):
     """A point on the globe, in degrees of latitude and longitude."""
 
-    latitude: Float(required=True)
-    longitude: Float(required=True)
+    latitude: float
+    longitude: float
 
     @invariant.post
     def latitude_must_be_valid(self):
@@ -56,8 +55,8 @@ class GeoCoordinate(ValueObject):
 class Money(ValueObject):
     """An amount in one of the accepted ISO currencies."""
 
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, min_length=3, required=True)
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, min_length=3)
 
     @invariant.post
     def amount_must_be_non_negative(self):
@@ -79,10 +78,10 @@ class Money(ValueObject):
 class Booking(Aggregate):
     """A customer's reservation of a place for a period."""
 
-    booking_id: String(required=True, max_length=20, identifier=True)
-    dates = ValueObjectField(DateRange, required=True)
-    price = ValueObjectField(Money, required=True)
-    location = ValueObjectField(GeoCoordinate)
+    booking_id: str = field(identifier=True, max_length=20)
+    dates: DateRange
+    price: Money
+    location: GeoCoordinate | None = None
 
 
 domain.init()
@@ -93,7 +92,7 @@ if __name__ == "__main__":
         booking = Booking(
             booking_id="BK-001",
             dates=DateRange(start_date="2024-06-01", end_date="2024-06-15"),
-            price=Money(amount=D("1500"), currency="USD"),
+            price=Money(amount=Decimal("1500"), currency="USD"),
             location=GeoCoordinate(latitude=40.7128, longitude=-74.006),
         )
         print(f"Booking: {booking.booking_id}")
@@ -104,12 +103,12 @@ if __name__ == "__main__":
             print(f"Date invariant: {e}")
 
         try:
-            Money(amount=D("-100"), currency="USD")
+            Money(amount=Decimal("-100"), currency="USD")
         except ValidationError as e:
             print(f"Money invariant: {e}")
 
         try:
-            Money(amount=D("100"), currency="XYZ")
+            Money(amount=Decimal("100"), currency="XYZ")
         except ValidationError as e:
             print(f"Currency invariant: {e}")
 

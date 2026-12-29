@@ -20,22 +20,21 @@ The examples on this page use these elements:
 import logging
 
 from protean import Aggregate, Event, EventHandler
-
 from protean.exceptions import ObjectNotFoundError
 
 logger = logging.getLogger(__name__)
 
 class Task(Aggregate):
-    title: String(required=True)
+    title: str = field(max_length=200)
 
 class TaskCreated(Event, part_of=Task):
-    task_id: Identifier(required=True)
-    title: String(required=True)
+    task_id: str
+    title: str = field(max_length=200)
 
 class AuditLog(Aggregate):
-    entry_id: Identifier(identifier=True, max_length=255)
-    event_type: String(required=True)
-    details: String()
+    entry_id: str = auto(identifier=True, max_length=255)
+    event_type: str = field(max_length=50)
+    details: str | None = field(max_length=100, default=None)
 ```
 
 Events are delivered at least once, so the same event can arrive again. `AuditLog` takes the audited event's id as its identity, and the handler returns when an entry with that id exists:

@@ -1,8 +1,8 @@
 # Projection Field Type Restrictions
 
-## Why no References or Associations?
+## Why no entities or aggregates?
 
-A projection is read without joins and must not depend on other domain elements at query time. It is rebuilt from events, so it needs no relational integrity. Basic types and value objects (stored in one column per inner field) map directly to database columns and cache entries.
+A projection is read without joins and must not depend on other domain elements at query time. It is rebuilt from events, so it needs no relational integrity. Simple types and value objects (stored in one column per inner field) map directly to database columns and cache entries.
 
 ## Allowed field types
 
@@ -10,89 +10,94 @@ SKILL.md's "Supported field types" section lists them.
 
 ## Disallowed field types
 
-### Reference fields
+### A field that names an aggregate
 
 ```python
 # fragment
 # This raises IncorrectUsageError at class definition time
-class UserView(Projection):
-    user_id: Identifier(identifier=True)
-    role = Reference(Role)  # NOT ALLOWED
+# Role is an aggregate
+class UserRoleView(Projection):
+    user_id: str = field(identifier=True, max_length=36)
+    role: Role | None = None  # NOT ALLOWED
 ```
 
-Error: `` "Field `role` of `UserView` is a `Reference` field of `Role`. A projection holds no entity or aggregate. Declare a value object with the fields `UserView.role` needs, and use it as the type." ``
+Error: ``Field `role` of `UserRoleView` names the aggregate `Role`. A projection holds no entity or aggregate. Declare a value object with the fields `UserRoleView.role` needs, and use it as the type.``
 
-### Association fields
+### A field that names an entity
 
 ```python
 # fragment
 # This raises IncorrectUsageError at class definition time
-class UserView(Projection):
-    user_id: Identifier(identifier=True)
-    role = HasOne(Role)  # NOT ALLOWED
+# Role is an entity
+class UserRoleView(Projection):
+    user_id: str = field(identifier=True, max_length=36)
+    role: Role | None = None  # NOT ALLOWED
 ```
 
-Error: `` "Field `role` of `UserView` is a `HasOne` field of `Role`. A projection holds no entity or aggregate. Declare a value object with the fields `UserView.role` needs, and use it as the type." ``
+Error: ``Field `role` of `UserRoleView` names the entity `Role`. A projection holds no entity or aggregate. Declare a value object with the fields `UserRoleView.role` needs, and use it as the type.``
 
 ## How to flatten complex data
 
 ### Before (aggregate with complex types)
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from decimal import Decimal
+
+from protean.fields import auto, field
+
 
 class Customer(Aggregate):
-    name: String()
-    email: String()
+    name: str | None = field(max_length=100, default=None)
+    email: str | None = field(max_length=254, default=None)
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier()
-    price: Decimal(precision=19, scale=4)
+    product_id: str | None = None
+    price: Decimal | None = field(precision=19, scale=4, default=None)
 
 
 class Address(ValueObject):
-    street: String()
-    city: String()
-    zip: String()
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
+    zip: str | None = field(max_length=100, default=None)
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer = Reference(Customer)
-    items = HasMany(OrderItem)
-    shipping_address = ValueObjectField(Address)
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    items: list[OrderItem] = field(default_factory=list)
+    shipping_address: Address | None = None
 ```
 
 ### After (projection with flattened fields)
 ```python
 class OrderView(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
-    customer_email: String()
-    item_count: Integer()
-    total_amount: Decimal(precision=19, scale=4)
-    shipping_street: String()
-    shipping_city: String()
-    shipping_zip: String()
+    order_id: str = field(identifier=True, max_length=36)
+    customer_name: str | None = field(max_length=100, default=None)
+    customer_email: str | None = field(max_length=254, default=None)
+    item_count: int | None = None
+    total_amount: Decimal | None = field(precision=19, scale=4, default=None)
+    shipping_street: str | None = field(max_length=100, default=None)
+    shipping_city: str | None = field(max_length=100, default=None)
+    shipping_zip: str | None = field(max_length=100, default=None)
 ```
 
 The projector is responsible for flattening the event data into the projection fields.
 
-The address could also stay a value object in the projection, because projections accept `ValueObject` fields:
+The address could also stay a value object in the projection, because projections accept value objects:
 
 ```python
 class OrderShippingView(Projection):
-    order_id: Identifier(identifier=True)
-    shipping_address = ValueObjectField(Address)
+    order_id: str = field(identifier=True, max_length=36)
+    shipping_address: Address | None = None
 ```
 
 ## Validation timing
 
-Field types are checked at **class definition time**, in `__init_subclass__`. A `Projection` subclass with a `Reference` raises as soon as the class body runs, before any registration with the domain.
+Field types are checked at **class definition time**, in `__init_subclass__`. A `Projection` subclass that names an entity or an aggregate raises as soon as the class body runs, before any registration with the domain.
 
 ## Complete example
 
-The `projection_field_validation` assets run each restriction as its own domain: [a value object field](../assets/projection_field_validation/value_object_field/domain.py), [a `Reference` field](../assets/projection_field_validation/reference_field/domain.py) and [a `HasOne` field](../assets/projection_field_validation/has_one_field/domain.py).
+The `projection_field_validation` assets run each restriction as its own domain: [a value object field](../assets/projection_field_validation/value_object_field/domain.py), [a field that names an aggregate](../assets/projection_field_validation/reference_field/domain.py) and [a field that names an entity](../assets/projection_field_validation/has_one_field/domain.py).
 
 ## Related
 

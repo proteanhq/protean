@@ -10,9 +10,11 @@ Usage:
                               {"product_id": "P-1", "price": 29.99})
 """
 
+from decimal import Decimal
+
 from protean import Aggregate, Domain, Event, Upcaster
 from protean.core.aggregate import apply
-from protean.fields import Decimal, Float, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -20,10 +22,10 @@ domain = Domain()
 class ProductCreated(Event, part_of="Product"):
     """Raised when a product is added to the catalog."""
 
-    product_id = Identifier(required=True)
-    name = String(required=True, max_length=200)
-    price = Decimal(precision=19, scale=4, required=True)
-    currency = String(required=True)
+    product_id: str
+    name: str = field(max_length=200)
+    price: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
 
 
 class ProductPriceChanged(Event, part_of="Product"):
@@ -31,10 +33,10 @@ class ProductPriceChanged(Event, part_of="Product"):
 
     __version__ = 4
 
-    product_id = Identifier(required=True)
-    new_price = Decimal(precision=19, scale=4, required=True)
-    currency = String(required=True)
-    discount_pct = Float(required=True)
+    product_id: str
+    new_price: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
+    discount_pct: float
 
 
 class UpcastPriceChangedV1ToV2(
@@ -79,11 +81,11 @@ class UpcastPriceChangedV3ToV4(
 class Product(Aggregate, event_sourced=True):
     """An item in the catalog."""
 
-    product_id = Identifier(identifier=True)
-    name = String(required=True, max_length=200)
-    price = Decimal(precision=19, scale=4, default=0)
-    currency = String(default="USD")
-    discount_pct = Float(default=0.0)
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=200)
+    price: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    currency: str = field(max_length=3, default="USD")
+    discount_pct: float = 0.0
 
     @classmethod
     def create(cls, product_id, name, price, currency="USD"):

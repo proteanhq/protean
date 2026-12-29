@@ -8,8 +8,7 @@ Usage:
 
 from protean import Aggregate, Domain, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -49,21 +48,21 @@ class UrlValidator:
 class Phone(ValueObject):
     """A phone number of + and 10 to 15 digits, with optional separators."""
 
-    number: String(required=True, max_length=20, validators=[PhoneValidator()])
+    number: str = field(max_length=20, validators=[PhoneValidator()])
 
 
 class WebUrl(ValueObject):
     """An http or https URL whose host contains a dot."""
 
-    url: String(required=True, max_length=2048, validators=[UrlValidator()])
+    url: str = field(max_length=2048, validators=[UrlValidator()])
 
 
 class Contact(Aggregate):
     """A person or organization the business keeps contact details for."""
 
-    name: String(required=True, max_length=100)
-    phone = ValueObjectField(Phone, required=True)
-    website = ValueObjectField(WebUrl)
+    name: str = field(max_length=100)
+    phone: Phone
+    website: WebUrl | None = None
 
 
 domain.init()

@@ -10,9 +10,10 @@ Usage:
     )
 """
 
+from decimal import Decimal
+
 from protean import Aggregate, Command, Domain, ValueObject
-from protean.fields import Decimal, Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -20,8 +21,8 @@ domain = Domain()
 class Money(ValueObject):
     """An amount of money in one currency."""
 
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -32,55 +33,55 @@ class Money(ValueObject):
 class Address(ValueObject):
     """A postal address."""
 
-    street: String(required=True, max_length=200)
-    city: String(required=True, max_length=100)
-    state: String(max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(required=True, max_length=50)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50)
 
 
 class Order(Aggregate):
     """A customer's order."""
 
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Customer(Aggregate):
     """A customer."""
 
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 
 class Payment(Aggregate):
     """A payment for an order."""
 
-    payment_id: Identifier(required=True)
+    payment_id: str
 
 
 class PlaceOrder(Command, part_of="Order"):
     """A request to place an order."""
 
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    total = ValueObjectField(Money, required=True)
-    shipping_address = ValueObjectField(Address, required=True)
-    billing_address = ValueObjectField(Address)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    total: Money
+    shipping_address: Address
+    billing_address: Address | None = None
 
 
 class UpdateCustomerAddress(Command, part_of="Customer"):
     """A request to change a customer's address."""
 
-    customer_id: Identifier(required=True)
-    new_address = ValueObjectField(Address, required=True)
+    customer_id: str
+    new_address: Address
 
 
 class InitiatePayment(Command, part_of="Payment"):
     """A request to start a payment for an order."""
 
-    payment_id: Identifier(required=True)
-    order_id: String(required=True)
-    amount = ValueObjectField(Money, required=True)
-    payment_method: String(required=True, max_length=50)
+    payment_id: str
+    order_id: str = field(max_length=36)
+    amount: Money
+    payment_method: str = field(max_length=50)
 
 
 domain.init()

@@ -7,14 +7,14 @@ Usage:
         account = BankAccount.open(
             account_id="ACCT-1", owner="Alice", initial_balance=100.0, currency="USD"
         )
-        account.deposit(D("50.00"))
+        account.deposit(Decimal("50.00"))
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Event, Upcaster
 from protean.core.aggregate import apply
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -24,24 +24,24 @@ class AccountOpened(Event, part_of="BankAccount"):
 
     __version__ = 2
 
-    account_id = Identifier(required=True)
-    owner = String(required=True, max_length=150)
-    initial_balance = Decimal(precision=19, scale=4, required=True)
-    currency = String(required=True)
+    account_id: str
+    owner: str = field(max_length=150)
+    initial_balance: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
 
 
 class FundsDeposited(Event, part_of="BankAccount"):
     """Raised when money is paid into an account."""
 
-    account_id = Identifier(required=True)
-    amount = Decimal(precision=19, scale=4, required=True)
+    account_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class FundsWithdrawn(Event, part_of="BankAccount"):
     """Raised when money is taken out of an account."""
 
-    account_id = Identifier(required=True)
-    amount = Decimal(precision=19, scale=4, required=True)
+    account_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class UpcastAccountOpenedV1ToV2(
@@ -60,13 +60,13 @@ class UpcastAccountOpenedV1ToV2(
 class BankAccount(Aggregate, event_sourced=True):
     """A customer's bank account."""
 
-    account_id = Identifier(identifier=True)
-    owner = String(required=True, max_length=150)
-    balance = Decimal(precision=19, scale=4, default=0)
-    currency = String(default="USD")
+    account_id: str = auto(identifier=True)
+    owner: str = field(max_length=150)
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    currency: str = field(max_length=3, default="USD")
 
     @classmethod
-    def open(cls, account_id, owner, initial_balance=D("0.00"), currency="USD"):
+    def open(cls, account_id, owner, initial_balance=Decimal("0.00"), currency="USD"):
         account = cls(
             account_id=account_id,
             owner=owner,
@@ -126,10 +126,10 @@ if __name__ == "__main__":
             f"Opened: {account.owner}, balance={account.balance}, currency={account.currency}"
         )
 
-        account.deposit(D("250.00"))
+        account.deposit(Decimal("250.00"))
         print(f"After deposit: balance={account.balance}")
 
-        account.withdraw(D("100.00"))
+        account.withdraw(Decimal("100.00"))
         print(f"After withdrawal: balance={account.balance}")
 
         reconstructed = BankAccount.from_events(account._events)

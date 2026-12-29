@@ -37,7 +37,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, Integer, List, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -51,28 +51,28 @@ domain.config["command_processing"] = "sync"
 class RoomReserved(Event, part_of="Room"):
     """Raised when a room is reserved."""
 
-    reservation_id: Identifier(required=True)
-    room_id: Identifier(required=True)
-    requester_id: Identifier(required=True)
+    reservation_id: str
+    room_id: str
+    requester_id: str
 
 
 class RoomReleased(Event, part_of="Room"):
     """Raised when a reservation ends and the room is free again."""
 
-    reservation_id: Identifier(required=True)
-    room_id: Identifier(required=True)
-    requester_id: Identifier(required=True)
+    reservation_id: str
+    room_id: str
+    requester_id: str
 
 
 class Room(Aggregate):
     """A meeting room that one requester reserves at a time."""
 
-    room_id: Identifier(identifier=True)
-    name: String(required=True, max_length=100)
-    capacity: Integer(required=True)
-    status: String(default="available")
-    reserved_by: Identifier()
-    reservation_id: Identifier()
+    room_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    capacity: int
+    status: str = field(max_length=20, default="available")
+    reserved_by: str | None = None
+    reservation_id: str | None = None
 
     def reserve(self, reservation_id, requester_id):
         self.status = "reserved"
@@ -102,13 +102,13 @@ class Room(Aggregate):
 class Requester(Aggregate):
     """A person who reserves meeting rooms."""
 
-    requester_id: Identifier(identifier=True)
-    name: String(required=True, max_length=100)
-    authorization_level: Integer(default=1)
+    requester_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    authorization_level: int = 1
     # Two lists keep the active count right even when RoomReleased arrives
     # before RoomReserved.
-    reservation_ids: List(content_type=String)
-    released_reservation_ids: List(content_type=String)
+    reservation_ids: list[str] = field(default_factory=list)
+    released_reservation_ids: list[str] = field(default_factory=list)
 
     def record_reservation(self, reservation_id):
         self.reservation_ids = [*self.reservation_ids, reservation_id]
@@ -179,30 +179,30 @@ class ReserveRoomService(DomainService, part_of=[Room, Requester]):
 class ReserveRoom(Command, part_of="Room"):
     """Reserve a room."""
 
-    reservation_id: Identifier(required=True)
-    room_id: Identifier(required=True)
-    requester_id: Identifier(required=True)
+    reservation_id: str
+    room_id: str
+    requester_id: str
 
 
 class RecordReservation(Command, part_of="Requester"):
     """Record a reservation on the Requester."""
 
-    requester_id: Identifier(required=True)
-    reservation_id: Identifier(required=True)
+    requester_id: str
+    reservation_id: str
 
 
 class ReleaseRoom(Command, part_of="Room"):
     """End a reservation and free the room."""
 
-    room_id: Identifier(required=True)
-    reservation_id: Identifier(required=True)
+    room_id: str
+    reservation_id: str
 
 
 class RecordRelease(Command, part_of="Requester"):
     """Record on the Requester that one of its reservations ended."""
 
-    requester_id: Identifier(required=True)
-    reservation_id: Identifier(required=True)
+    requester_id: str
+    reservation_id: str
 
 
 class RoomCommandHandler(CommandHandler, part_of=Room):

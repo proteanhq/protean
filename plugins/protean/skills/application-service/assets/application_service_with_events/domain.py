@@ -15,7 +15,7 @@ from protean import (
     current_domain,
     use_case,
 )
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -23,23 +23,25 @@ domain = Domain()
 class UserRegistered(Event, part_of="User"):
     """A new user registered."""
 
-    user_id: Identifier(required=True)
-    email: String(required=True)
-    name: String(required=True)
+    user_id: str
+    email: str = field(max_length=254)
+    name: str = field(max_length=100)
 
 
 class UserActivated(Event, part_of="User"):
     """A user account was activated."""
 
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class User(Aggregate):
     """A registered user."""
 
-    email: String(required=True)
-    name: String(required=True)
-    status: String(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
+    email: str = field(max_length=254)
+    name: str = field(max_length=100)
+    status: str = field(
+        max_length=20, choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE"
+    )
 
     @classmethod
     def register(cls, email: str, name: str):
@@ -62,13 +64,13 @@ class UserApplicationServices(ApplicationService, part_of=User):
     """Use cases for user accounts."""
 
     @use_case
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         user = User.register(email=email, name=name)
         current_domain.repository_for(User).add(user)
         return user.id
 
     @use_case
-    def activate_user(self, user_id: Identifier) -> None:
+    def activate_user(self, user_id: str) -> None:
         user = current_domain.repository_for(User).get(user_id)
         user.activate()
         current_domain.repository_for(User).add(user)

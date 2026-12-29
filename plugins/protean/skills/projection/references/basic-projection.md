@@ -3,39 +3,37 @@
 ## Defining a projection
 
 ```python
+from datetime import datetime
+from decimal import Decimal
+
 from protean import Domain, Projection
-from protean.fields import DateTime, Decimal, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 class ProductInventory(Projection):
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(default=0)
-    last_updated: DateTime()
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int = 0
+    last_updated: datetime | None = None
 ```
 
 ## Identifier field
 
 The identifier field serves as the primary key for the projection. It can be:
 
-- **Identifier type** (most common):
+- **An id that the event carries** (most common):
   ```python
-  product_id: Identifier(identifier=True, required=True)
+  product_id: str = field(identifier=True, max_length=36)
   ```
 
-- **Auto type** (auto-generated):
+- **An id that Protean generates**:
   ```python
-  id: Auto(identifier=True)
+  id: str = auto(identifier=True)
   ```
 
-- **String type** (explicit business key):
-  ```python
-  ssn: String(max_length=36, identifier=True)
-  ```
-
-Changing an identifier once set raises `InvalidOperationError`. A `String` identifier used as a business key (such as `ssn` above) gets no generated value, so omitting it fails validation with "is required". SKILL.md rule 10 covers which identifier types generate a value.
+Changing an identifier once set raises `InvalidOperationError`. `field(identifier=True)` generates no value, so omitting it fails validation with "is required".
 
 ## Projection properties
 
@@ -72,5 +70,5 @@ See [projection_simple/domain.py](../assets/projection_simple/domain.py) for a c
 
 - [Configuration Options](configuration-options.md): Provider, cache, and other options
 - [Persistence & Querying](persistence-querying.md): How to persist and query projections, and the `state_` flags
-- [Field Type Restrictions](field-type-restrictions.md): Why only basic types
+- [Field Type Restrictions](field-type-restrictions.md): Which types a projection holds
 - `projector`: Projectors populate projections from domain events

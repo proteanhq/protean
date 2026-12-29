@@ -22,21 +22,21 @@ An event-sourced aggregate stores events instead of current state. State is reco
 ```python
 from protean import Aggregate, Domain, Event
 from protean.core.aggregate import apply
-from protean.fields import String, Identifier
+from protean.fields import auto, field
 
 domain = Domain()
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    owner_name: String(required=True)
+    account_id: str
+    owner_name: str = field(max_length=100)
 
 class AccountClosed(Event, part_of="Account"):
-    account_id: Identifier(required=True)
+    account_id: str
 
 class Account(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
-    owner_name: String(required=True)
-    status: String(default="ACTIVE")
+    account_id: str = auto(identifier=True)
+    owner_name: str = field(max_length=100)
+    status: str = field(max_length=20, default="ACTIVE")
 
     @classmethod
     def open(cls, account_id, owner_name):
@@ -94,7 +94,7 @@ When the aggregate is loaded later (via `from_events()` or `repo.get()`):
 2. Each event is replayed through its `@apply` method
 3. The aggregate arrives at its current state
 
-An `@apply` handler changes a `HasMany` collection with the aggregate's `add_<field>()` and `remove_<field>()` helpers, or with list calls such as `self.items.append(item)`. Replay then rebuilds the child entities as well.
+An `@apply` handler changes a list of child entities with list calls such as `self.items.append(item)` and `self.items.remove(item)`. Replay then rebuilds the child entities as well.
 
 ## Factory classmethod pattern
 
@@ -104,14 +104,14 @@ Always use a factory classmethod to create new event-sourced aggregates. Here `U
 domain = Domain()
 
 class UserRegistered(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(required=True)
-    email: String(required=True)
+    user_id: str
+    name: str = field(max_length=100)
+    email: str = field(max_length=254)
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    name: String(required=True)
-    email: String(required=True)
+    user_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    email: str = field(max_length=254)
 
     @classmethod
     def register(cls, user_id, name, email):
@@ -168,8 +168,9 @@ domain = Domain()
 
 from protean import Aggregate, EventSourcedRepository
 
+
 class Account(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
+    account_id: str = auto(identifier=True)
 
 class AccountRepository(EventSourcedRepository, part_of=Account):
     pass  # Default behavior handles add/get
@@ -182,11 +183,13 @@ See [Event-Sourced Repository](references/event-sourced-repository.md) for detai
 Enable fact events to auto-generate state snapshots after each persist:
 
 ```python
+from decimal import Decimal
+
 domain = Domain()
 
 class Product(Aggregate, event_sourced=True, fact_events=True):
-    name: String(required=True)
-    price: Decimal(precision=19, scale=4, required=True)
+    name: str = field(max_length=100)
+    price: Decimal = field(precision=19, scale=4)
     ...
 ```
 
@@ -244,7 +247,7 @@ Every event type raised by the aggregate must have a corresponding `@apply` meth
 
 ### Field changed outside an @apply method
 
-A method of an event-sourced aggregate, or of an entity inside one, that assigns, augments or deletes a field, changes a `List`, `Dict` or `set` field in place, calls `add_<field>()` or `remove_<field>()`, or adds or removes a child through a `HasMany` list, such as `self.items.append(item)`, raises `IncorrectUsageError` when it runs outside an `@apply` method. The event-sourced repository stores only events, so the change would otherwise be lost at the next load. `check` reports this ahead of time as `ES_STATE_CHANGED_OUTSIDE_APPLY`, an error, except for `append`, `extend`, `remove`, `pop`, `clear` or `del` on a `HasMany` list, and a method call on a `set` field, such as `self.labels.add("rush")`. Raise an event that carries the new value and change the field in that event's `@apply` method. The rule does not report a method that an `@apply` method calls, such as a private helper or an entity method the handler calls on a child.
+A method of an event-sourced aggregate, or of an entity inside one, that assigns, augments or deletes a field, changes a `list`, `dict` or `set` field in place, or adds or removes a child entity through its list, such as `self.items.append(item)`, raises `IncorrectUsageError` when it runs outside an `@apply` method. The event-sourced repository stores only events, so the change would otherwise be lost at the next load. `check` reports this ahead of time as `ES_STATE_CHANGED_OUTSIDE_APPLY`, an error, except for `append`, `extend`, `remove`, `pop`, `clear` or `del` on a list of child entities, and a method call on a `set` field, such as `self.labels.add("rush")`. Raise an event that carries the new value and change the field in that event's `@apply` method. The rule does not report a method that an `@apply` method calls, such as a private helper or an entity method the handler calls on a child.
 
 ### Event-sourced aggregate with no events
 

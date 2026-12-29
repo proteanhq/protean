@@ -12,35 +12,35 @@ The examples on this page use these elements, a shortened version of the asset:
 
 ```python
 class Order(Aggregate):
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    status: String(default="PENDING")
+    book_id: str
+    quantity: int
+    status: str = field(max_length=20, default="PENDING")
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
+    order_id: str
 
 class OrderShipped(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 class Inventory(Aggregate):
-    book_id: Identifier(required=True)
-    in_stock: Integer(required=True)
-    applied_order_ids: List(content_type=String)
+    book_id: str
+    in_stock: int
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reduce_stock(self, order_id, quantity):
         self.in_stock -= quantity
         self.applied_order_ids = [*self.applied_order_ids, order_id]
 
 class ReserveStock(Command, part_of=Inventory):
-    order_id: Identifier(required=True)
+    order_id: str
 
 class Notification(Aggregate):
-    order_id: Identifier(required=True)
+    order_id: str
 
 class SendConfirmation(Command, part_of=Notification):
-    order_id: Identifier(required=True)
+    order_id: str
 ```
 
 ### The Event Handler
@@ -62,9 +62,9 @@ class ManageInventory(EventHandler, part_of=Order):
 
 ```python
 class ReduceStock(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 ```
 
 The command carries everything Inventory needs, so its handler does not load the Order. `order_id` is a deterministic id taken from the event. An order ships one book, so the order id names exactly one stock change.

@@ -102,7 +102,7 @@ For simpler flows where the subscriber can directly update the aggregate:
 
 ```python
 class Order(Aggregate):
-    status: String(default="PENDING")
+    status: str = field(max_length=20, default="PENDING")
 
     def mark_paid(self) -> None:
         self.status = "PAID"

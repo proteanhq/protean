@@ -7,8 +7,10 @@ Usage:
         pm = PaymentReconciliationPM(order_id="ORD-001", status="pending")
 """
 
+from decimal import Decimal
+
 from protean import Aggregate, Domain, Event, ProcessManager, handle
-from protean.fields import Decimal, Identifier, String
+from protean.fields import field
 
 domain = Domain(name="billing")
 
@@ -16,29 +18,29 @@ domain = Domain(name="billing")
 class ExternalPaymentReceived(Event, part_of="Invoice"):
     """The external payment provider received payment for an order."""
 
-    ext_order_ref: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    ext_order_ref: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class ReconciliationCompleted(Event, part_of="Invoice"):
     """The external system confirmed the reconciliation of a payment."""
 
-    ext_order_ref: Identifier(required=True)
+    ext_order_ref: str
 
 
 class Invoice(Aggregate):
     """A billing record from the external billing system."""
 
-    ext_order_ref: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    ext_order_ref: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class PaymentReconciliationPM(ProcessManager, stream_categories=["billing::invoice"]):
     """The reconciliation of one external payment with its order."""
 
-    order_id: Identifier()
-    amount: Decimal(precision=19, scale=4)
-    status: String(default="pending")
+    order_id: str | None = None
+    amount: Decimal | None = field(precision=19, scale=4, default=None)
+    status: str = field(max_length=20, default="pending")
 
     @handle(
         ExternalPaymentReceived,

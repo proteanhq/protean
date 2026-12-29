@@ -7,19 +7,19 @@ for each layer.
 
 ### Built-in Field Parameters
 
-All fields take `required`, `default`, `unique` and `choices`. The SKILL.md, step 3, shows
-each one.
+`field()` takes `default`, `default_factory`, `unique`, `choices` and `validators` for a
+simple type. A field with no default is required. The SKILL.md, step 3, shows each one.
 
 ### Type-Specific Parameters
 
-**String/Text validation**:
+**`str` validation**:
 ```python
 # Length constraints
-name: String(max_length=100, min_length=3)
-description: Text()  # No length limit
+name: str | None = field(max_length=100, min_length=3, default=None)
+description: str | None = None  # No length limit
 
-# Sanitization is opt-in per field, or domain-wide via [field_defaults] sanitize
-user_input: String(sanitize=True)  # Opt-in: the default is off
+# Opt in per field, or domain-wide via [field_defaults] sanitize. The default is off
+user_input: str | None = field(max_length=100, sanitize=True, default=None)
 ```
 
 ### Custom Field Validators
@@ -29,6 +29,7 @@ For complex single-field validations, create custom validators:
 ```python
 from protean import Aggregate
 from protean.exceptions import ValidationError
+
 
 class EmailDomainValidator:
     """Validate email belongs to specific domain."""
@@ -43,11 +44,7 @@ class EmailDomainValidator:
 
 
 class Employee(Aggregate):
-    email: String(
-        required=True,
-        max_length=254,
-        validators=[EmailDomainValidator("company.com")]
-    )
+    email: str = field(max_length=254, validators=[EmailDomainValidator("company.com")])
 ```
 
 **Validator structure**:
@@ -60,14 +57,14 @@ class Employee(Aggregate):
 from protean import Aggregate
 from protean.fields.validators import RegexValidator
 
+
 class Contractor(Aggregate):
-    email: String(
-        required=True,
+    email: str = field(
         max_length=254,
         validators=[
             RegexValidator(r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
             EmailDomainValidator("company.com"),
-        ]
+        ],
     )
 ```
 
@@ -82,12 +79,15 @@ Use invariants for cross-field rules and state-dependent rules.
 Post invariants check state AFTER changes:
 
 ```python
+from datetime import date
+
 from protean import Aggregate, invariant
 from protean.exceptions import ValidationError
 
+
 class DateRange(Aggregate):
-    start_date: Date(required=True)
-    end_date: Date(required=True)
+    start_date: date
+    end_date: date
 
     @invariant.post
     def end_date_must_be_after_start_date(self):
@@ -101,7 +101,7 @@ class DateRange(Aggregate):
 
 **When post invariants run**:
 - After an aggregate is initialized
-- When an entity joins its aggregate (an entity built on its own runs field checks and `Status` transitions only)
+- When an entity joins its aggregate (an entity built on its own runs its field checks and status transitions only)
 - After any attribute change on an aggregate, or on an entity that an aggregate holds (the aggregate root's invariants run too)
 - At the end of a `with atomic_change(obj):` block, when you group several changes
 
@@ -113,11 +113,12 @@ rolls it back, so the object keeps the values it had before the change.
 Pre invariants check state BEFORE changes (not during initialization):
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
+
 
 class Account(Aggregate):
-    balance: Decimal(precision=19, scale=4, default=0)
-    status: String(default="active")
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    status: str = field(max_length=20, default="active")
 
     @invariant.pre
     def account_must_be_active(self):
@@ -128,7 +129,7 @@ class Account(Aggregate):
         if self.status != "active":
             raise ValidationError({"status": ["Account is not active"]})
 
-    def withdraw(self, amount: D):
+    def withdraw(self, amount: Decimal):
         self.balance -= amount  # Pre invariant checked before this
 ```
 
@@ -172,10 +173,14 @@ def balance_rules(self):
 ### Example 1: Method Parameter Validation
 
 ```python
-class Account(Aggregate):
-    balance: Decimal(precision=19, scale=4, default=0, min_value=0)  # Field constraint
+from decimal import Decimal
 
-    def withdraw(self, amount: D):
+
+class Account(Aggregate):
+    # Field constraint
+    balance: Decimal = field(precision=19, scale=4, min_value=0, default=Decimal(0))
+
+    def withdraw(self, amount: Decimal):
         """Withdraw money from account."""
         # Parameter validation in method
         if amount <= 0:
@@ -192,11 +197,16 @@ class Account(Aggregate):
 ### Pattern 1: Price Validation
 
 ```python
+from decimal import Decimal
+
+
 class Product(Aggregate):
     # Field-level: positive price
-    price: Decimal(required=True, precision=19, scale=4, min_value=0.01)
+    price: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
     # A Decimal too, because it feeds money arithmetic
-    discount_percent: Decimal(precision=5, scale=2, default=0, min_value=0, max_value=100)
+    discount_percent: Decimal = field(
+        precision=5, scale=2, min_value=0, max_value=100, default=Decimal(0)
+    )
 
     @invariant.post
     def discounted_price_must_be_positive(self):
@@ -213,9 +223,11 @@ class Product(Aggregate):
 
 ```python
 class Order(Aggregate):
-    status: String(choices=["draft", "placed", "shipped", "delivered"])
-    tracking_number: String()
-    delivery_date: Date()
+    status: str | None = field(
+        max_length=20, choices=["draft", "placed", "shipped", "delivered"], default=None
+    )
+    tracking_number: str | None = field(max_length=50, default=None)
+    delivery_date: date | None = None
 
     @invariant.post
     def shipped_orders_must_have_tracking(self):

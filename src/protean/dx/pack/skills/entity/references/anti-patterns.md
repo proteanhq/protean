@@ -7,8 +7,8 @@
 ```python
 # fragment
 class Comment(Entity):
-    content: String(max_length=500)
-    author: String(max_length=100)
+    content: str | None = field(max_length=500, default=None)
+    author: str | None = field(max_length=100, default=None)
 ```
 
 **Error:** `IncorrectUsageError` with the message `` Entity `Comment` needs to be associated with an Aggregate ``
@@ -16,22 +16,20 @@ class Comment(Entity):
 ✅ **Correct: Always specify the parent aggregate**
 
 ```python
-from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity
-from protean.fields import (
-    Decimal, Float, HasMany, HasOne, Identifier, Integer, String, ValueObject,
-)
+from protean.fields import field
 
 domain = Domain()
 
 class Post(Aggregate):
-    title: String(required=True, max_length=200)
-    comments = HasMany("Comment")
+    title: str = field(max_length=200)
+    comments: list["Comment"] = field(default_factory=list)
 
 class Comment(Entity, part_of="Post"):
-    content: String(max_length=500)
-    author: String(max_length=100)
+    content: str | None = field(max_length=500, default=None)
+    author: str | None = field(max_length=100, default=None)
 ```
 
 ---
@@ -63,11 +61,11 @@ with domain.domain_context():
     post = domain.repository_for(Post).get(post_id)
 
     # Access entities through the aggregate
-    comments = post.filter_comments(author="John")
+    comments = [item for item in post.comments if item.author == "John"]
 
     # Persist new entities through the aggregate, not directly
     comment = Comment(content="Great post!", author="John")
-    post.add_comments([comment])
+    post.comments.append(comment)
     domain.repository_for(Post).add(post)
 ```
 
@@ -87,7 +85,7 @@ Protean does not stop this: `domain.repository_for(Comment)` returns a repositor
 
 ✅ **Correct: Persist through the aggregate**
 
-Pattern 2's example above shows this: it fetches `post` through the repository, then calls `post.add_comments([comment])` before saving the aggregate, never `domain.repository_for(Comment)`.
+Pattern 2's example above shows this: it fetches `post` through the repository, then calls `post.comments.append(comment)` before saving the aggregate, never `domain.repository_for(Comment)`.
 
 ---
 
@@ -98,29 +96,31 @@ Pattern 2's example above shows this: it fetches `post` through the repository, 
 ```python
 # fragment
 class Money(Entity, part_of="Order"):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(required=True, max_length=3)
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
 ```
 
 ✅ **Correct: Use value object for data without identity**
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from decimal import Decimal
+
+from protean.fields import field
 
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    line_items = HasMany("LineItem")
+    customer_id: str
+    line_items: list["LineItem"] = field(default_factory=list)
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(required=True, max_length=3)
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
 
 class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    unit_price = ValueObjectField(Money, required=True)
+    product_id: str
+    quantity: int
+    unit_price: Money
 ```
 
 **Why:** Value objects are immutable and compared by value, which is appropriate for money.
@@ -138,32 +138,32 @@ class LineItem(Entity, part_of="Order"):
 ```python
 # fragment
 class LineItem(Entity, part_of="Order"):
-    related_item = Reference("RelatedLineItem")
+    related_item: "RelatedLineItem | None" = None
 
 class RelatedLineItem(Entity, part_of="Order"):
-    parent_item = Reference(LineItem)
+    parent_item: LineItem | None = None
 ```
 
-✅ **Correct: Use HasMany for collections or rethink the relationship**
+✅ **Correct: Give one entity the other as its child**
 
 ```python
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    related_items = HasMany("RelatedLineItem")
+    product_id: str
+    quantity: int
+    related_items: list["RelatedLineItem"] = field(default_factory=list)
 
 class RelatedLineItem(Entity, part_of=LineItem):
-    product_id: Identifier(required=True)
-    relationship_type: String(required=True)  # "bundle", "addon", etc.
-    # Automatically gets line_item = Reference(LineItem) back to its parent
+    product_id: str
+    relationship_type: str = field(max_length=50)  # "bundle", "addon", etc.
+    # Automatically gets line_item, the LineItem that holds it
 ```
 
-`RelatedLineItem` is `part_of` its parent entity, passed as a class. Protean adds the `line_item` reference and `line_item_id` field on its own.
+`RelatedLineItem` is `part_of` its parent entity, passed as a class. Protean adds `line_item` and `line_item_id` on its own.
 
 ---
 
@@ -185,7 +185,7 @@ Order → LineItem → Note  # 3 levels
 
 # Or: Flatten structure
 Order → LineItem
-Order → Note (holding the LineItem's id in an Identifier field)
+Order → Note (holding the LineItem's id in a `str` field)
 ```
 
 ---
@@ -197,8 +197,9 @@ Order → Note (holding the LineItem's id in an Identifier field)
 ```python
 # fragment
 class LineItem(Entity, part_of="Order"):
-    quantity: Integer()  # No constraints!
-    unit_price: Decimal(precision=19, scale=4)  # Can be negative!
+    quantity: int | None = None  # No constraints!
+    # Can be negative!
+    unit_price: Decimal | None = field(precision=19, scale=4, default=None)
 
     def set_quantity(self, qty):
         self.quantity = qty  # No validation!
@@ -207,14 +208,16 @@ class LineItem(Entity, part_of="Order"):
 ✅ **Correct: Put constraints on the fields**
 
 ```python
+from decimal import Decimal
+
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 class LineItem(Entity, part_of="Order"):
-    quantity: Integer(required=True, min_value=1, max_value=9999)
-    unit_price: Decimal(precision=19, scale=4, required=True, min_value=0.01)
+    quantity: int = field(min_value=1, max_value=9999)
+    unit_price: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
 
     def set_quantity(self, qty: int):
         # The field constraints reject 0 or 10000 with a ValidationError
@@ -232,10 +235,10 @@ class LineItem(Entity, part_of="Order"):
 ```python
 # fragment
 class Customer(Aggregate):
-    name: String(required=True)
+    name: str = field(max_length=100)
 
 class LineItem(Entity, part_of="Order"):
-    customer = Reference(Customer)  # Wrong!
+    customer: Customer | None = None  # Wrong! Raises IncorrectUsageError
 ```
 
 `protean check` reports it as `CROSS_AGGREGATE_REFERENCE`. A `Reference` field is only for an entity pointing at its parent: the aggregate root, or the parent entity when the entity is nested.
@@ -246,12 +249,12 @@ class LineItem(Entity, part_of="Order"):
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)  # Just the ID
-    line_items = HasMany("LineItem")
+    customer_id: str  # Just the ID
+    line_items: list["LineItem"] = field(default_factory=list)
 
 class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)  # Just the ID, not the Product aggregate
-    quantity: Integer(required=True)
+    product_id: str  # Just the ID, not the Product aggregate
+    quantity: int
 ```
 
 ---
@@ -263,40 +266,40 @@ class LineItem(Entity, part_of="Order"):
 ```python
 # fragment
 class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    unit_price: Decimal(precision=19, scale=4, required=True)
+    product_id: str
+    quantity: int
+    unit_price: Decimal = field(precision=19, scale=4)
     # No methods, no computed properties, just data
 ```
 
 ✅ **Correct: Add behavior to entities**
 
 ```python
-from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
+from decimal import Decimal
 
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 class LineItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(precision=19, scale=4, required=True)
-    discount_percent: Float(default=0.0, min_value=0.0, max_value=100.0)
+    product_id: str
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4)
+    discount_percent: float = field(min_value=0.0, max_value=100.0, default=0.0)
 
     @property
-    def subtotal(self) -> D:
+    def subtotal(self) -> Decimal:
         """Calculate line item subtotal."""
         return self.quantity * self.unit_price
 
     @property
-    def discount_amount(self) -> D:
+    def discount_amount(self) -> Decimal:
         """Calculate discount amount, rounded to the money fields' scale."""
-        return (self.subtotal * D(str(self.discount_percent)) / 100).quantize(D("0.0001"))
+        return (self.subtotal * Decimal(str(self.discount_percent)) / 100).quantize(Decimal("0.0001"))
 
     @property
-    def total(self) -> D:
+    def total(self) -> Decimal:
         """Calculate total after discount."""
         return self.subtotal - self.discount_amount
 
@@ -313,15 +316,15 @@ class LineItem(Entity, part_of="Order"):
 
 ---
 
-## 10. Assuming a HasOne Is Always Set
+## 10. Assuming an Optional Child Is Always Set
 
-❌ **Wrong: Reading through a HasOne without checking for None**
+❌ **Wrong: Reading through an optional child without checking for None**
 
 ```python
 # fragment
 class Order(Aggregate):
-    line_items = HasMany("LineItem")
-    shipping_info = HasOne("ShippingInfo")
+    line_items: list["LineItem"] = field(default_factory=list)
+    shipping_info: "ShippingInfo | None" = None
 
     @property
     def shipping_city(self) -> str:
@@ -329,24 +332,24 @@ class Order(Aggregate):
         return self.shipping_info.city
 ```
 
-A `HasOne` field is `None` until an entity is assigned, so the error shows up only for orders without one.
+A field declared `| None = None` is `None` until an entity is assigned, so the error shows up only for orders without one.
 
-✅ **Correct: Check the HasOne for None; iterate a HasMany directly**
+✅ **Correct: Check the optional child for None, and iterate the list directly**
 
 ```python
-from decimal import Decimal as D  # stdlib Decimal, aliased so it does not clash with the field
+from decimal import Decimal
 
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    line_items = HasMany("LineItem")
-    shipping_info = HasOne("ShippingInfo")
+    customer_id: str
+    line_items: list["LineItem"] = field(default_factory=list)
+    shipping_info: "ShippingInfo | None" = None
 
     @property
-    def total(self) -> D:
-        # A HasMany field is an empty list when there are no items, never None
-        return sum((item.total for item in self.line_items), D("0"))
+    def total(self) -> Decimal:
+        # A child list is empty when there are no items, never None
+        return sum((item.total for item in self.line_items), Decimal("0"))
 
     @property
     def shipping_city(self) -> str | None:
@@ -355,10 +358,10 @@ class Order(Aggregate):
         return self.shipping_info.city
 
 class LineItem(Entity, part_of="Order"):
-    total: Decimal(precision=19, scale=4, default=0)
+    total: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
 class ShippingInfo(Entity, part_of="Order"):
-    city: String(required=True, max_length=100)
+    city: str = field(max_length=100)
 ```
 
 ---
@@ -370,13 +373,13 @@ class ShippingInfo(Entity, part_of="Order"):
 ```python
 # fragment
 class Address(Entity, part_of="Order"):
-    street: String(required=True)
-    city: String(required=True)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
 
 class Customer(Aggregate):
     # Can't use the same Address entity!
     # It's already part of Order
-    billing_address = HasOne(Address)  # Error!
+    billing_address: Address | None = None  # Error!
 ```
 
 An entity class belongs to one aggregate only.
@@ -388,15 +391,15 @@ domain = Domain()
 
 class Address(ValueObject):
     """Reusable address value object."""
-    street: String(required=True)
-    city: String(required=True)
-    postal_code: String(required=True)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    postal_code: str = field(max_length=20)
 
 class Order(Aggregate):
-    shipping_address = ValueObjectField(Address, required=True)
+    shipping_address: Address
 
 class Customer(Aggregate):
-    billing_address = ValueObjectField(Address, required=True)
+    billing_address: Address
 ```
 
 ---

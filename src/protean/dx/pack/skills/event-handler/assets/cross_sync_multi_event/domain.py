@@ -21,7 +21,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, Integer, List, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -34,70 +34,70 @@ domain.config["command_processing"] = "sync"
 class TaskAssigned(Event, part_of="Task"):
     """Raised when a task is assigned to a team member."""
 
-    task_id: Identifier(required=True)
-    assignee_id: Identifier(required=True)
+    task_id: str
+    assignee_id: str
 
 
 class TaskCompleted(Event, part_of="Task"):
     """Raised when a task is completed."""
 
-    task_id: Identifier(required=True)
-    assignee_id: Identifier(required=True)
+    task_id: str
+    assignee_id: str
 
 
 class TaskUnassigned(Event, part_of="Task"):
     """Raised when a task is unassigned from a team member."""
 
-    task_id: Identifier(required=True)
-    assignee_id: Identifier(required=True)
+    task_id: str
+    assignee_id: str
 
 
 class AssignTask(Command, part_of="Task"):
     """A request to assign a task to a team member."""
 
-    task_id: Identifier(required=True)
-    assignee_id: Identifier(required=True)
+    task_id: str
+    assignee_id: str
 
 
 class CompleteTask(Command, part_of="Task"):
     """A request to mark a task as completed."""
 
-    task_id: Identifier(required=True)
+    task_id: str
 
 
 class UnassignTask(Command, part_of="Task"):
     """A request to take a task away from its assignee."""
 
-    task_id: Identifier(required=True)
+    task_id: str
 
 
 class RecordAssignment(Command, part_of="TeamMember"):
     """A request to add one task to a member's open workload."""
 
-    member_id: Identifier(required=True)
-    change_id: Identifier(required=True)
+    member_id: str
+    change_id: str
 
 
 class RecordCompletion(Command, part_of="TeamMember"):
     """A request to move one task from a member's open workload to completed."""
 
-    member_id: Identifier(required=True)
-    change_id: Identifier(required=True)
+    member_id: str
+    change_id: str
 
 
 class RecordUnassignment(Command, part_of="TeamMember"):
     """A request to remove one task from a member's open workload."""
 
-    member_id: Identifier(required=True)
-    change_id: Identifier(required=True)
+    member_id: str
+    change_id: str
 
 
 class Task(Aggregate):
     """A piece of work whose assignment changes a team member's workload."""
 
-    title: String(required=True, max_length=200)
-    assignee_id: Identifier()
-    status: String(default="open")
+    title: str = field(max_length=200)
+    assignee_id: str | None = None
+    status: str = field(max_length=20, default="open")
 
     def assign_to(self, assignee_id):
         self.assignee_id = assignee_id
@@ -118,11 +118,11 @@ class Task(Aggregate):
 class TeamMember(Aggregate):
     """A person on a team who works on tasks."""
 
-    member_id: Identifier(identifier=True)
-    name: String(required=True, max_length=100)
-    assigned_count: Integer(default=0)
-    completed_count: Integer(default=0)
-    applied_change_ids: List(content_type=String)
+    member_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    assigned_count: int = 0
+    completed_count: int = 0
+    applied_change_ids: list[str] = field(default_factory=list)
 
     def record_assignment(self, change_id):
         self.assigned_count += 1

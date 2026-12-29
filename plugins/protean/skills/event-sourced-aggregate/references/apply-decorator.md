@@ -12,22 +12,24 @@ The examples on this page use this `User` aggregate:
 
 ```python
 from protean import Aggregate, Event
-from protean.fields import Identifier, String
+from protean.core.aggregate import apply
+from protean.fields import auto, field
+
 
 class UserRegistered(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(required=True)
+    user_id: str
+    name: str = field(max_length=100)
 
 class UserActivated(Event, part_of="User"):
-    user_id: Identifier(required=True)
+    user_id: str
 
 class UserArchived(Event, part_of="User"):
-    user_id: Identifier(required=True)
+    user_id: str
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    name: String(required=True)
-    status: String(default="PENDING")
+    user_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    status: str = field(max_length=20, default="PENDING")
 
     @apply
     def registered(self, event: UserRegistered):

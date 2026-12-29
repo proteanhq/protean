@@ -1,47 +1,51 @@
 # Field Types Guide
 
+The annotation states the field's type, and `field()` states its rules. Each section below
+names the annotation.
+
 ## Simple Fields
 
-### String
+### `str`
 
-**Purpose**: Short text with length constraints: names, codes, statuses, emails
+**Purpose**: Text: names, codes, emails, descriptions, notes, HTML or Markdown content
 
 **Parameters**:
-- `max_length` (default: 255): Maximum characters
+- `max_length` (default: no limit): Maximum characters. State it for every short string
 - `min_length`: Minimum characters
 - `sanitize` (default: off; set `True` per field, or domain-wide via `[field_defaults] sanitize`): Clean unsafe HTML with `bleach.clean()`: it escapes disallowed tags and removes disallowed attributes and HTML comments
 
 **Examples**:
 ```python
-# Basic string
-name: String(required=True, max_length=100)
+# With a maximum length
+name: str = field(max_length=100)
 
-# With length constraints
-sku: String(required=True, min_length=8, max_length=20)
+# With a minimum and a maximum length
+sku: str = field(min_length=8, max_length=20)
 
 # Enum-like with choices
-status: String(choices=["draft", "published", "archived"])
+status: str | None = field(
+    max_length=20, choices=["draft", "published", "archived"], default=None
+)
 
 # Identity field
-order_id: String(required=True, identifier=True)
+order_id: str = field(identifier=True, max_length=36)
 ```
+
+Leave `max_length` out for long text:
+
+```python
+description: str | None = None
+content: str
+```
+
+A `str` field with no `| None` refuses an empty string. Pass `min_length=0` to accept one.
+
+An aggregate, an entity or a projection needs a `max_length` on a `str` field with
+`identifier=True` or `unique=True`. `auto(identifier=True)` needs none.
 
 Emails and phone numbers need a validator: see [Validation Strategies](validation.md).
 
-### Text
-
-**Purpose**: Long text without length limits: descriptions, notes, HTML or Markdown content
-
-**Parameters**:
-- `sanitize` (default: off; set `True` per field, or domain-wide via `[field_defaults] sanitize`): Clean unsafe HTML with `bleach.clean()`: it escapes disallowed tags and removes disallowed attributes and HTML comments
-
-**Examples**:
-```python
-description: Text()
-content: Text(required=True)
-```
-
-### Integer
+### `int`
 
 **Purpose**: Whole numbers: counts, quantities, ages, rankings, version numbers
 
@@ -52,16 +56,16 @@ content: Text(required=True)
 **Examples**:
 ```python
 # Positive count
-view_count: Integer(default=0, min_value=0)
+view_count: int = field(min_value=0, default=0)
 
 # Quantity with range
-quantity: Integer(required=True, min_value=1, max_value=1000)
+quantity: int = field(min_value=1, max_value=1000)
 
 # Rating (1-5)
-rating: Integer(required=True, min_value=1, max_value=5)
+rating: int = field(min_value=1, max_value=5)
 ```
 
-### Decimal
+### `Decimal`
 
 **Purpose**: Exact decimal numbers, stored as Python `decimal.Decimal`. Use it for money and
 for any value where binary floating-point rounding is not acceptable.
@@ -79,26 +83,22 @@ projection or an embedded value object.
 
 **Examples**:
 ```python
+from decimal import Decimal
+
 # Price with minimum
-price: Decimal(required=True, precision=19, scale=4, min_value=0.01)
+price: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
 
 # Balance that starts at zero
-balance: Decimal(precision=19, scale=4, default=0)
+balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
 ```
 
 The field turns the ints, floats and strings you pass into `decimal.Decimal` values. Do your
 arithmetic with `decimal.Decimal` too: adding a `float` to a `Decimal` raises `TypeError`.
-Import the standard library class under another name (`from decimal import Decimal as D`)
-so it does not clash with the `Decimal` field.
-
-The field does not convert its `default`. With `default=0` the attribute holds the int `0`
-until you assign a value. Arithmetic with `decimal.Decimal` still works, but `to_dict()`
-emits `0` where an assigned value would emit a string, and a value object holding the
-default does not compare equal to one built with `D("0")`.
+Import the annotation from the standard library: `from decimal import Decimal`.
 
 **Note**: When an amount needs a currency, put both in a Money value object.
 
-### Float
+### `float`
 
 **Purpose**: Approximate (binary floating-point) numbers: percentages, measurements,
 coordinates. Use `Decimal` for money and for any value that needs exact decimal math.
@@ -110,24 +110,26 @@ coordinates. Use `Decimal` for money and for any value that needs exact decimal 
 **Examples**:
 ```python
 # Percentage (0-100)
-discount_percent: Float(min_value=0.0, max_value=100.0, default=0.0)
+discount_percent: float = field(min_value=0.0, max_value=100.0, default=0.0)
 
 # Temperature (can be negative)
-temperature_celsius: Float(min_value=-273.15, max_value=1000.0)
+temperature_celsius: float | None = field(
+    min_value=-273.15, max_value=1000.0, default=None
+)
 ```
 
-### Boolean
+### `bool`
 
-**Purpose**: True/False flags. Use a `String` with `choices` when there are more than two
-states.
+**Purpose**: True/False flags. Use an Enum class or a `str` with `choices` when there are
+more than two states.
 
 **Examples**:
 ```python
-is_active: Boolean(default=True)
-can_edit: Boolean(required=True)
+is_active: bool = True
+can_edit: bool
 ```
 
-### Date
+### `date`
 
 **Purpose**: Date without time
 
@@ -135,11 +137,11 @@ can_edit: Boolean(required=True)
 ```python
 from datetime import date
 
-birth_date: Date()
-expires_on: Date(required=True)
+birth_date: date | None = None
+expires_on: date
 ```
 
-### DateTime
+### `datetime`
 
 **Purpose**: Date and time together: timestamps, scheduled times, deadlines with a time
 
@@ -147,34 +149,35 @@ expires_on: Date(required=True)
 ```python
 from datetime import datetime, timezone
 
+
 def utc_now():
     return datetime.now(timezone.utc)
 
 # Created timestamp
-created_at: DateTime(default=utc_now)
+created_at: datetime = field(default_factory=utc_now)
 
 # Scheduled time
-scheduled_at: DateTime(required=True)
+scheduled_at: datetime
 ```
 
-## Association Fields
+## Entities, Value Objects and Links
 
-`HasOne`, `HasMany`, `ValueObject`, `Reference`, and the `Identifier` link to another
-aggregate are covered in [Association Fields](associations.md).
+[Child Entities, Value Objects and Links](associations.md) covers a field that holds a child
+entity, a list of child entities, a value object, or the id of another aggregate.
 
-## Special Fields
+## Identifiers
 
-### Auto
+### `auto()`
 
-**Purpose**: Auto-generated values. `Auto()` generates a UUID string. A sequence number is an
-`int` field with a `default_factory` that returns the next number, on an aggregate with its
-own identifier.
+**Purpose**: An identifier that Protean generates. `auto(identifier=True)` generates a UUID.
+A sequence number is an `int` field with a `default_factory` that returns the next number, on
+an aggregate with its own identifier.
 
 **Examples**:
 ```python
 # A generated identifier. A class that declares no identifier gets an added
 # `id`, typed `str | int | UUID`, that Protean fills the same way.
-order_id: Auto(identifier=True)
+order_id: str = auto(identifier=True)
 
 # A sequence number. You write the function that returns the next number.
 def next_invoice_number() -> int:
@@ -184,43 +187,43 @@ def next_invoice_number() -> int:
 invoice_number: int = field(default_factory=next_invoice_number, unique=True)
 ```
 
-For user-provided IDs, use a `String` or `Integer` with `identifier=True`.
+### `field(identifier=True)`
 
-### Identifier
-
-**Purpose**: Mark a field as an identity field: business identifiers (order_number, sku)
-and natural keys, in place of the auto-generated id
+**Purpose**: An identifier that the caller passes: business identifiers (order_number, sku)
+and natural keys, in place of the generated id
 
 **Examples**:
 ```python
 class Order(Aggregate):
-    # Custom identifier instead of auto id
-    order_number: String(required=True, identifier=True)
+    # A business identifier in place of the generated id
+    order_number: str = field(identifier=True, max_length=50)
 
 class Product(Aggregate, auto_add_id_field=False):
-    # Disable auto id, use custom
-    sku: String(required=True, identifier=True)
+    # Adds no `id` field
+    sku: str = field(identifier=True, max_length=50)
 ```
 
 Value objects have no identity, so they take no identifier field.
 
-### List
+## Collections
 
-**Purpose**: List of simple values with no identity, such as tags or categories. Use
-`HasMany` for objects with identity.
+### `list[...]`
+
+**Purpose**: List of simple values with no identity, such as tags or categories. Name an
+entity in the annotation for objects with identity.
 
 **Examples**:
 ```python
-domain = Domain(name="List")
+domain = Domain(name="ListFields")
 
 class Article(Aggregate):
-    title: String(required=True, max_length=200)
+    title: str = field(max_length=200)
 
     # List of strings
-    tags: List(content_type=String)
+    tags: list[str] = field(default_factory=list)
 
     # List of integers
-    scores: List(content_type=Integer)
+    scores: list[int] = field(default_factory=list)
 
 domain.init()
 
@@ -229,18 +232,20 @@ with domain.domain_context():
     article = Article(title="Widgets", tags=["electronics", "gadgets", "new"])
 ```
 
-### Dict
+### `dict[...]`
 
 **Purpose**: Key-value pairs: metadata, configuration, flexible attributes. Define explicit
 fields for structured data, and use a value object or an entity for a complex object.
 
 **Examples**:
 ```python
-domain = Domain(name="Dict")
+from typing import Any
+
+domain = Domain(name="DictFields")
 
 class Gadget(Aggregate):
-    name: String(required=True, max_length=100)
-    metadata: Dict()
+    name: str = field(max_length=100)
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 domain.init()
 
@@ -255,6 +260,6 @@ with domain.domain_context():
 ## See Also
 
 - [Validation Strategies](validation.md): Field validation options
-- [Association Fields](associations.md): Detailed association patterns
+- [Child Entities, Value Objects and Links](associations.md): Detailed relationship patterns
 - [Common Mistakes](common-mistakes.md): Anti-patterns to avoid
 - Complete examples in [assets/](../assets/)

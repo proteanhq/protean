@@ -5,24 +5,24 @@ one unit of work, and it sends the notification itself.
 """
 
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Order(Aggregate):
-    customer_id = String(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True, min_value=1)
-    status = String(default="DRAFT")
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    status: str = field(max_length=20, default="DRAFT")
 
     def place(self) -> None:
         self.status = "PLACED"
 
 
 class Inventory(Aggregate):
-    product_id = String(required=True, identifier=True)
-    available = Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    available: int = 0
 
     def reduce(self, quantity: int) -> None:
         if self.available < quantity:
@@ -31,17 +31,17 @@ class Inventory(Aggregate):
 
 
 class CustomerNotification(Aggregate):
-    customer_id = String(required=True, identifier=True)
-    last_message = String()
+    customer_id: str = field(identifier=True, max_length=36)
+    last_message: str | None = field(max_length=500, default=None)
 
     def notify(self, message: str) -> None:
         self.last_message = message
 
 
 class PlaceEcommerceOrder(Command, part_of="Order"):
-    customer_id = String(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True)
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
+    quantity: int
 
 
 class EcommerceOrderHandler(CommandHandler, part_of=Order):

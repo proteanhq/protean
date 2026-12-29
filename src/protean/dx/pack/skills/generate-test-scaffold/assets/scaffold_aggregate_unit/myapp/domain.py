@@ -1,11 +1,10 @@
 """An Order aggregate with line items and a Money value object."""
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity, Event, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, HasMany, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -13,8 +12,8 @@ domain = Domain()
 class Money(ValueObject):
     """An amount of money in one currency."""
 
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -25,37 +24,37 @@ class Money(ValueObject):
 class OrderPlaced(Event, part_of="Order"):
     """An order was placed."""
 
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    item_count: Integer(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    item_count: int
+    total_amount: Decimal = field(precision=19, scale=4)
 
 
 class OrderCancelled(Event, part_of="Order"):
     """An order was cancelled."""
 
-    order_id: Identifier(required=True)
-    reason: String(required=True)
+    order_id: str
+    reason: str = field(max_length=200)
 
 
 class LineItem(Entity, part_of="Order"):
     """A product line in an order."""
 
-    product_id: String(required=True, max_length=50)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: ValueObjectField(Money, required=True)
+    product_id: str = field(max_length=50)
+    quantity: int = field(min_value=1)
+    unit_price: Money
 
     @property
-    def subtotal(self) -> D:
+    def subtotal(self) -> Decimal:
         return self.quantity * self.unit_price.amount
 
 
 class Order(Aggregate):
     """A customer's request to buy products."""
 
-    customer_id: String(required=True, max_length=50)
-    status: String(default="draft")
-    line_items = HasMany(LineItem)
+    customer_id: str = field(max_length=50)
+    status: str = field(max_length=20, default="draft")
+    line_items: list[LineItem] = field(default_factory=list)
 
     @invariant.post
     def must_have_items_when_placed(self):
@@ -68,7 +67,7 @@ class Order(Aggregate):
     def create(cls, customer_id, items=None):
         order = cls(customer_id=customer_id)
         if items:
-            order.add_line_items(items)
+            order.line_items.extend(items)
         return order
 
     def add_item(self, product_id, quantity, unit_price):
@@ -77,17 +76,17 @@ class Order(Aggregate):
             quantity=quantity,
             unit_price=Money(amount=unit_price),
         )
-        self.add_line_items(item)
+        self.line_items.append(item)
         return item
 
     def remove_item(self, product_id):
         item = next((i for i in self.line_items if i.product_id == product_id), None)
         if item is None:
             raise ValueError(f"No item with product_id '{product_id}'")
-        self.remove_line_items(item)
+        self.line_items.remove(item)
 
     @property
-    def total(self) -> D:
+    def total(self) -> Decimal:
         if not self.line_items:
             return 0.0
         return sum(item.subtotal for item in self.line_items)

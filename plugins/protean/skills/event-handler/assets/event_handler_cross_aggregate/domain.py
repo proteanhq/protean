@@ -7,6 +7,8 @@ Usage:
     # ManageInventory reacts to OrderShipped and issues ReduceStock
 """
 
+from decimal import Decimal
+
 from protean import (
     Aggregate,
     Command,
@@ -17,7 +19,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Decimal, Identifier, Integer, List, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -27,33 +29,35 @@ domain.config["command_processing"] = "sync"
 class ShipOrder(Command, part_of="Order"):
     """A request to ship an order."""
 
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ReduceStock(Command, part_of="Inventory"):
     """A request to reduce a book's stock for one shipped order."""
 
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    book_id: str
+    quantity: int
 
 
 class OrderShipped(Event, part_of="Order"):
     """Raised when an order is shipped."""
 
-    order_id: Identifier(required=True)
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    book_id: str
+    quantity: int
+    total_amount: Decimal = field(precision=19, scale=4)
 
 
 class Order(Aggregate):
     """A customer's order for one book."""
 
-    book_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
-    status: String(choices=["PENDING", "SHIPPED", "DELIVERED"], default="PENDING")
+    book_id: str
+    quantity: int
+    total_amount: Decimal = field(precision=19, scale=4)
+    status: str = field(
+        max_length=20, choices=["PENDING", "SHIPPED", "DELIVERED"], default="PENDING"
+    )
 
     def ship_order(self):
         self.status = "SHIPPED"
@@ -70,9 +74,9 @@ class Order(Aggregate):
 class Inventory(Aggregate):
     """The stock of one book."""
 
-    book_id: Identifier(required=True)
-    in_stock: Integer(required=True)
-    applied_order_ids: List(content_type=String)
+    book_id: str
+    in_stock: int
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reduce_stock(self, order_id, quantity):
         self.in_stock -= quantity

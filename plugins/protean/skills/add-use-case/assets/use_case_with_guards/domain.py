@@ -1,8 +1,10 @@
 """Guard expense reviews by the requester's role."""
 
+from decimal import Decimal
+
 from protean import Aggregate, Command, CommandHandler, Domain, Event, handle
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, Identifier, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -11,25 +13,25 @@ domain.config["event_processing"] = "sync"
 class ExpenseSubmitted(Event, part_of="Expense"):
     """An employee submitted an expense."""
 
-    expense_id: Identifier(required=True)
-    submitter: String(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
-    description: String(required=True)
+    expense_id: str
+    submitter: str = field(max_length=100)
+    amount: Decimal = field(precision=19, scale=4)
+    description: str = field(max_length=500)
 
 
 class ExpenseApproved(Event, part_of="Expense"):
     """An expense was approved."""
 
-    expense_id: Identifier(required=True)
-    approved_by: String(required=True)
+    expense_id: str
+    approved_by: str = field(max_length=100)
 
 
 class ExpenseRejected(Event, part_of="Expense"):
     """An expense was rejected."""
 
-    expense_id: Identifier(required=True)
-    rejected_by: String(required=True)
-    reason: String(required=True)
+    expense_id: str
+    rejected_by: str = field(max_length=100)
+    reason: str = field(max_length=200)
 
 
 ALLOWED_APPROVERS = {"manager", "finance", "admin"}
@@ -38,11 +40,11 @@ ALLOWED_APPROVERS = {"manager", "finance", "admin"}
 class Expense(Aggregate):
     """A claim an employee submits for money spent on company business."""
 
-    submitter: String(required=True, max_length=100)
-    amount: Decimal(precision=19, scale=4, required=True)
-    description: String(required=True, max_length=500)
-    status: String(default="pending")
-    reviewed_by: String(max_length=100)
+    submitter: str = field(max_length=100)
+    amount: Decimal = field(precision=19, scale=4)
+    description: str = field(max_length=500)
+    status: str = field(max_length=20, default="pending")
+    reviewed_by: str | None = field(max_length=100, default=None)
 
     @classmethod
     def submit(cls, submitter, amount, description):
@@ -73,26 +75,26 @@ class Expense(Aggregate):
 class SubmitExpense(Command, part_of="Expense"):
     """A request to submit an expense."""
 
-    submitter: String(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
-    description: String(required=True)
+    submitter: str = field(max_length=100)
+    amount: Decimal = field(precision=19, scale=4)
+    description: str = field(max_length=500)
 
 
 class ApproveExpense(Command, part_of="Expense"):
     """A request to approve an expense."""
 
-    expense_id: Identifier(required=True)
-    approved_by: String(required=True)
-    requested_by_role: String(required=True)
+    expense_id: str
+    approved_by: str = field(max_length=100)
+    requested_by_role: str = field(max_length=50)
 
 
 class RejectExpense(Command, part_of="Expense"):
     """A request to reject an expense."""
 
-    expense_id: Identifier(required=True)
-    rejected_by: String(required=True)
-    reason: String(required=True)
-    requested_by_role: String(required=True)
+    expense_id: str
+    rejected_by: str = field(max_length=100)
+    reason: str = field(max_length=200)
+    requested_by_role: str = field(max_length=50)
 
 
 class ExpenseCommandHandler(CommandHandler, part_of=Expense):

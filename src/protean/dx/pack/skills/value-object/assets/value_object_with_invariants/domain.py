@@ -4,12 +4,11 @@ Usage:
     python value_object_with_invariants/domain.py
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -17,8 +16,8 @@ domain = Domain()
 class Balance(ValueObject):
     """An amount of money held in one currency."""
 
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    currency: str = field(max_length=3)
+    amount: Decimal = field(precision=19, scale=4)
 
     @invariant.post
     def check_balance_is_positive_if_currency_is_usd(self):
@@ -30,8 +29,8 @@ class DateRange(ValueObject):
     """A period between two dates."""
 
     # ISO date strings, which compare in date order.
-    start_date: String(required=True)
-    end_date: String(required=True)
+    start_date: str = field(max_length=10)
+    end_date: str = field(max_length=10)
 
     @invariant.post
     def end_date_must_be_after_start_date(self):
@@ -44,8 +43,8 @@ class DateRange(ValueObject):
 class DiscountPercentage(ValueObject):
     """A price reduction offered to a customer."""
 
-    percentage: Float(required=True, min_value=0.0, max_value=100.0)
-    customer_type: String(max_length=20, required=True)  # "regular" or "premium"
+    percentage: float = field(min_value=0.0, max_value=100.0)
+    customer_type: str = field(max_length=20)  # "regular" or "premium"
 
     @invariant.post
     def regular_customer_discount_limit(self):
@@ -58,8 +57,8 @@ class DiscountPercentage(ValueObject):
 class Account(Aggregate):
     """A customer's account at the bank."""
 
-    balance = ValueObjectField(Balance, required=True)
-    name: String(max_length=50, required=True)
+    balance: Balance
+    name: str = field(max_length=50)
 
 
 domain.init()
@@ -67,15 +66,15 @@ domain.init()
 
 if __name__ == "__main__":
     with domain.domain_context():
-        bal1 = Balance(currency="USD", amount=D("100.00"))
+        bal1 = Balance(currency="USD", amount=Decimal("100.00"))
         print(f"Valid USD balance: {bal1.currency} {bal1.amount}")
 
-        bal2 = Balance(currency="EUR", amount=D("-50.00"))
+        bal2 = Balance(currency="EUR", amount=Decimal("-50.00"))
         print(f"Valid EUR balance: {bal2.currency} {bal2.amount}")
 
         print("\nTrying to create negative USD balance:")
         try:
-            Balance(currency="USD", amount=D("-100.00"))
+            Balance(currency="USD", amount=Decimal("-100.00"))
             print("Should have failed!")
         except ValidationError as e:
             print(f"Invariant enforced: {e}")
@@ -111,6 +110,6 @@ if __name__ == "__main__":
             print(f"Invariant enforced: {e}")
 
         account = Account(
-            balance=Balance(currency="USD", amount=D("1000.00")), name="Checking"
+            balance=Balance(currency="USD", amount=Decimal("1000.00")), name="Checking"
         )
         print(f"\nAccount created: {account.name}, Balance: {account.balance.amount}")

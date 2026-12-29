@@ -13,21 +13,25 @@ The complete implementation is in [assets/domain_service_instance_methods/domain
 The service works on these aggregates. `Order.confirm()` and `Order.cancel()` raise events with the items, so the inventory can reserve or release stock later, when an event handler issues it a command:
 
 ```python
+from decimal import Decimal
+from typing import Any
+
 from protean import Aggregate, DomainService, Entity, Event
 from protean.exceptions import ValidationError
 
+
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    items = List(content_type=Dict)
+    order_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    items = List(content_type=Dict)
+    order_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    status: String(default="PENDING")
+    customer_id: str
+    items: list["OrderItem"] = field(default_factory=list)
+    status: str = field(max_length=20, default="PENDING")
 
     def confirm(self):
         self.status = "CONFIRMED"
@@ -44,13 +48,13 @@ class Order(Aggregate):
         ]
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    price: Decimal(precision=19, scale=4, default=0)
+    product_id: str
+    quantity: int
+    price: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
 class Inventory(Aggregate):
-    product_id: Identifier(required=True)
-    quantity: Integer(default=0)
+    product_id: str
+    quantity: int = 0
 ```
 
 Each method represents a distinct business operation. Each one changes only the order:

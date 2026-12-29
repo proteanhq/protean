@@ -51,7 +51,7 @@ Attach it to a field with the `validators` parameter:
 
 ```python
 class Phone(ValueObject):
-    number: String(required=True, max_length=30, validators=[PhoneValidator()])
+    number: str = field(max_length=30, validators=[PhoneValidator()])
 ```
 
 ### UrlValidator

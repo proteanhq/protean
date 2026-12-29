@@ -2,7 +2,7 @@
 name: refactor-extract-value-object
 description: >
   Extract value objects from primitive fields in Protean aggregates, entities, and commands.
-  Detects primitive obsession (raw String/Float/Integer fields representing domain concepts
+  Detects primitive obsession (raw str/float/int fields representing domain concepts
   that deserve their own type) and refactors them into proper value objects. Use when the user
   says "extract value object", "create a value object from these fields", "fix primitive obsession",
   "these fields should be a VO", "refactor money fields", "extract address", or when an audit
@@ -31,7 +31,7 @@ into value objects, and update all references.
 | Output | Purpose |
 |--------|---------|
 | **New value object class** | subclasses `ValueObject`, with fields and optional behavior |
-| **Updated aggregate/entity** | `ValueObject(NewVO)` replacing primitive fields |
+| **Updated aggregate/entity** | A field annotated with the new value object, replacing primitive fields |
 | **Updated commands/events** | Fields aligned with new VO structure |
 | **Updated tests** | Tests for the new VO and updated aggregate tests |
 
@@ -58,12 +58,12 @@ A single field that carries domain meaning beyond its raw type:
 
 | Field pattern | Extract to |
 |--------------|------------|
-| `email = String(...)` | `Email` (with format validation) |
-| `phone = String(...)` | `PhoneNumber` (with format validation) |
-| `price = Decimal(...)` | `Money` (with currency) |
-| `url = String(...)` | `Url` (with format validation) |
-| `sku = String(...)` | `SKU` (with format rules) |
-| `percentage = Float(...)` | `Percentage` (with 0-100 constraint) |
+| `email: str` | `Email` (with format validation) |
+| `phone: str` | `PhoneNumber` (with format validation) |
+| `price: Decimal` | `Money` (with currency) |
+| `url: str` | `Url` (with format validation) |
+| `sku: str` | `SKU` (with format rules) |
+| `percentage: float` | `Percentage` (with 0-100 constraint) |
 
 ### Cross-aggregate repetition
 
@@ -83,44 +83,47 @@ Scan aggregate and entity definitions for the patterns above. For each candidate
 Follow [value-object](../value-object/SKILL.md) patterns:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 
 class Money(ValueObject):
-    amount = Decimal(precision=19, scale=4, required=True)
-    currency = String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
             raise ValueError(f"Cannot add {self.currency} and {other.currency}")
         return Money(amount=self.amount + other.amount, currency=self.currency)
 
-    def multiply(self, factor: int | D) -> "Money":
+    def multiply(self, factor: int | Decimal) -> "Money":
         return Money(
-            amount=(self.amount * factor).quantize(D("0.0001")),
+            amount=(self.amount * factor).quantize(Decimal("0.0001")),
             currency=self.currency,
         )
 ```
 
 Key decisions:
-1. **Fields**: Move from the aggregate and keep the same constraints. A money amount stored as `Float` becomes `Decimal(precision=19, scale=4)`, because a float cannot hold most cents exactly
+1. **Fields**: Move from the aggregate and keep the same constraints. A money amount annotated `float` becomes `Decimal` with `field(precision=19, scale=4)`, because a float cannot hold most cents exactly
 2. **Behavior**: Extract related calculations and comparisons from handlers/aggregates
 3. **Invariants**: Add `@invariant.post` for concept-level validation
 4. **Immutability**: VOs are automatically immutable, so no setters are needed
 
 ### Step 3: Replace primitive fields
 
-In each aggregate/entity, replace the field group with a `ValueObject` field:
+In each aggregate/entity, replace the field group with a field annotated with the value object:
 
 ```python
+from decimal import Decimal
+
+
 # Before
 class Order(Aggregate):
-    total_amount = Decimal(precision=19, scale=4, default=D(0))
-    total_currency = String(default="USD")
+    total_amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    total_currency: str = field(max_length=3, default="USD")
 
 # After
 class Order(Aggregate):
-    total = ValueObjectField(Money)
+    total: Money | None = None
 ```
 
 ### Step 4: Update aggregate methods
@@ -128,13 +131,16 @@ class Order(Aggregate):
 Replace inline calculations with VO methods:
 
 ```python
+from decimal import Decimal
+
+
 # Before
 def apply_discount(self, percentage):
-    self.total_amount = self.total_amount * (1 - D(percentage) / 100)
+    self.total_amount = self.total_amount * (1 - Decimal(percentage) / 100)
 
 # After
 def apply_discount(self, percentage):
-    self.total = self.total.multiply(1 - D(percentage) / 100)
+    self.total = self.total.multiply(1 - Decimal(percentage) / 100)
 ```
 
 ### Step 5: Update commands and events
@@ -144,12 +150,12 @@ Decide: flatten or nest?
 ```python
 # Option A: Flatten (simpler for API consumers)
 class PlaceOrder(Command, part_of="Order"):
-    amount = Decimal(precision=19, scale=4, required=True)
-    currency = String(default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 # Option B: Nest (preserves VO semantics)
 class PlaceOrder(Command, part_of="Order"):
-    total = ValueObjectField(Money, required=True)
+    total: Money
 ```
 
 For events, flattening is often preferred since events are read by many consumers.
@@ -161,12 +167,14 @@ For events, flattening is often preferred since events are read by many consumer
 3. Update assertion patterns:
    ```python
    # fragment
+   from decimal import Decimal
+
    # Before
-   assert order.total_amount == D("59.98")
+   assert order.total_amount == Decimal("59.98")
    assert order.total_currency == "USD"
 
    # After
-   assert order.total.amount == D("59.98")
+   assert order.total.amount == Decimal("59.98")
    assert order.total.currency == "USD"
    ```
 
@@ -181,11 +189,11 @@ For events, flattening is often preferred since events are read by many consumer
 3. **Breaking event schemas**: If events are persisted (event store), changing field structure
    is a schema change. Add `__version__` bump and an upcaster.
 
-4. **Forgetting HasMany entities**: If the primitive fields are on entities inside a `HasMany`,
+4. **Forgetting child entities**: If the primitive fields are on the entities in a child list,
    update those too.
 
-5. **Losing default values**: When moving `default=D(0)` from the aggregate to the VO,
-   make sure the VO field or the aggregate `ValueObject()` field carries the default.
+5. **Losing default values**: When moving `default=Decimal(0)` from the aggregate to the VO,
+   make sure the VO field or the aggregate's `Money` field carries the default.
 
 ## Examples
 

@@ -11,7 +11,7 @@ from protean import (
     handle,
 )
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -25,25 +25,25 @@ domain.config["command_processing"] = "sync"
 class TicketCreated(Event, part_of="Ticket"):
     """A support ticket was opened."""
 
-    ticket_id: Identifier(required=True)
-    title: String(required=True)
-    reporter: String(required=True)
+    ticket_id: str
+    title: str = field(max_length=200)
+    reporter: str = field(max_length=100)
 
 
 class TicketAssigned(Event, part_of="Ticket"):
     """A ticket was assigned to a support agent."""
 
-    ticket_id: Identifier(required=True)
-    assignee: String(required=True)
+    ticket_id: str
+    assignee: str = field(max_length=100)
 
 
 class Ticket(Aggregate):
     """A customer's support request."""
 
-    title: String(required=True, max_length=200)
-    reporter: String(required=True, max_length=100)
-    assignee: String(max_length=100)
-    status: String(default="open")
+    title: str = field(max_length=200)
+    reporter: str = field(max_length=100)
+    assignee: str | None = field(max_length=100, default=None)
+    status: str = field(max_length=20, default="open")
 
     @classmethod
     def create(cls, title, reporter):
@@ -71,15 +71,15 @@ class Ticket(Aggregate):
 class CreateTicket(Command, part_of="Ticket"):
     """A request to open a support ticket."""
 
-    title: String(required=True, max_length=200)
-    reporter: String(required=True, max_length=100)
+    title: str = field(max_length=200)
+    reporter: str = field(max_length=100)
 
 
 class AssignTicket(Command, part_of="Ticket"):
     """A request to assign a ticket to a support agent."""
 
-    ticket_id: Identifier(required=True)
-    assignee: String(required=True, max_length=100)
+    ticket_id: str
+    assignee: str = field(max_length=100)
 
 
 class TicketCommandHandler(CommandHandler, part_of=Ticket):
@@ -100,19 +100,19 @@ class TicketCommandHandler(CommandHandler, part_of=Ticket):
 class AuditEntry(Aggregate):
     """One recorded action on a ticket."""
 
-    entry_id: Identifier(identifier=True, max_length=255)
-    ticket_id: Identifier(required=True)
-    action: String(required=True, max_length=50)
-    detail: String(max_length=500)
+    entry_id: str = auto(identifier=True, max_length=255)
+    ticket_id: str
+    action: str = field(max_length=50)
+    detail: str | None = field(max_length=500, default=None)
 
 
 class RecordAudit(Command, part_of="AuditEntry"):
     """A request to record one audit entry, under the id of the audited event."""
 
-    entry_id: Identifier(required=True)
-    ticket_id: Identifier(required=True)
-    action: String(required=True, max_length=50)
-    detail: String(max_length=500)
+    entry_id: str
+    ticket_id: str
+    action: str = field(max_length=50)
+    detail: str | None = field(max_length=500, default=None)
 
 
 class AuditCommandHandler(CommandHandler, part_of=AuditEntry):

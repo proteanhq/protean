@@ -12,10 +12,10 @@ Usage:
 """
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity, Event, ValueObject
-from protean.fields import DateTime, Decimal, HasMany, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -23,8 +23,8 @@ domain = Domain()
 class Money(ValueObject):
     """An amount of money in one currency."""
 
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -35,11 +35,11 @@ class Money(ValueObject):
 class Address(ValueObject):
     """A postal address."""
 
-    street: String(required=True, max_length=200)
-    city: String(required=True, max_length=100)
-    state: String(max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(required=True, max_length=50)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50)
 
 
 class OrderPlaced(Event, part_of="Order"):
@@ -47,10 +47,10 @@ class OrderPlaced(Event, part_of="Order"):
 
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    total = ValueObjectField(Money, required=True)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    total: Money
+    placed_at: datetime
 
 
 class OrderShipped(Event, part_of="Order"):
@@ -58,10 +58,10 @@ class OrderShipped(Event, part_of="Order"):
 
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    shipped_at: DateTime(required=True)
-    shipping_address = ValueObjectField(Address, required=True)
-    tracking_number: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    shipped_at: datetime
+    shipping_address: Address
+    tracking_number: str = field(max_length=50)
 
 
 class OrderCancelled(Event, part_of="Order"):
@@ -69,9 +69,9 @@ class OrderCancelled(Event, part_of="Order"):
 
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    cancelled_at: DateTime(required=True)
-    reason: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    cancelled_at: datetime
+    reason: str = field(max_length=200)
 
 
 class LowInventoryAlert(Event, part_of="Inventory"):
@@ -79,18 +79,18 @@ class LowInventoryAlert(Event, part_of="Inventory"):
 
     __version__ = 1
 
-    product_id: String(required=True, identifier=True)
-    order_id: String(required=True)
-    remaining_quantity: Integer(required=True)
-    alerted_at: DateTime(required=True)
+    product_id: str = field(identifier=True, max_length=36)
+    order_id: str = field(max_length=36)
+    remaining_quantity: int
+    alerted_at: datetime
 
 
 class OrderItem(Entity, part_of="Order"):
     """A product line in an order."""
 
-    product_id: String(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObjectField(Money, required=True)
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    unit_price: Money
 
     @property
     def subtotal(self) -> Money:
@@ -103,13 +103,13 @@ class OrderItem(Entity, part_of="Order"):
 class Order(Aggregate):
     """A customer order."""
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    status: String(default="draft")
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="draft")
 
-    items = HasMany(OrderItem)
-    total = ValueObjectField(Money)
-    shipping_address = ValueObjectField(Address)
+    items: list[OrderItem] = field(default_factory=list)
+    total: Money | None = None
+    shipping_address: Address | None = None
 
     def place(self):
         if self.status != "draft":
@@ -170,9 +170,9 @@ class Order(Aggregate):
 class Inventory(Aggregate):
     """The stock of one product."""
 
-    product_id: String(required=True, identifier=True)
-    quantity: Integer(default=0, min_value=0)
-    low_stock_threshold: Integer(default=10)
+    product_id: str = field(identifier=True, max_length=36)
+    quantity: int = field(min_value=0, default=0)
+    low_stock_threshold: int = 10
 
     def reserve(self, quantity: int, order_id: str):
         if quantity > self.quantity:
@@ -209,14 +209,14 @@ if __name__ == "__main__":
             ),
         )
 
-        order.add_items(
+        order.items.append(
             OrderItem(
                 product_id="PROD-001",
                 quantity=2,
                 unit_price=Money(amount=49.99, currency="USD"),
             )
         )
-        order.add_items(
+        order.items.append(
             OrderItem(
                 product_id="PROD-002",
                 quantity=1,
@@ -256,7 +256,7 @@ if __name__ == "__main__":
             customer_id="CUST-11111",
             total=Money(amount=50.00, currency="USD"),
         )
-        order2.add_items(
+        order2.items.append(
             OrderItem(
                 product_id="PROD-003",
                 quantity=1,

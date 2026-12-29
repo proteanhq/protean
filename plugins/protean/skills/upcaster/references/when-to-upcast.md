@@ -21,23 +21,28 @@ These changes are safe and require no upcaster, with one exception. Protean numb
 
 ```python
 class Order(Aggregate):
-    currency = String()
+    currency: str | None = field(max_length=3, default=None)
 ```
 
 ### Adding optional fields with defaults
 
 ```python
+from decimal import Decimal
+
+
 # Before
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    amount = Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 # After: just add with default
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    amount = Decimal(precision=19, scale=4, required=True)
-    promo_code = String(default=None)       # Safe: old events get None
-    sales_channel = String(default="web")   # Safe: old events get "web"
+    order_id: str
+    amount: Decimal = field(precision=19, scale=4)
+    # Safe: old events get None
+    promo_code: str | None = field(max_length=50, default=None)
+    # Safe: old events get "web"
+    sales_channel: str = field(max_length=100, default="web")
 ```
 
 ### Adding new event types
@@ -48,10 +53,12 @@ New event types don't affect existing events or consumers.
 
 ```python
 # Before
-status = String(choices=["pending", "shipped"])
+status: str | None = field(max_length=20, choices=["pending", "shipped"], default=None)
 
 # After: adding more choices is safe
-status = String(choices=["pending", "shipped", "returned", "refunded"])
+status: str | None = field(
+    max_length=20, choices=["pending", "shipped", "returned", "refunded"], default=None
+)
 ```
 
 ## When to Create a New Event Type Instead

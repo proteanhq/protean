@@ -10,8 +10,10 @@ Usage:
     # entity_id is inherited from AbstractEntityCommand
 """
 
+from decimal import Decimal
+
 from protean import Aggregate, Command, Domain
-from protean.fields import Decimal, Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -19,53 +21,53 @@ domain = Domain()
 class Product(Aggregate):
     """A product for sale."""
 
-    product_id: Identifier(required=True)
+    product_id: str
 
 
 class Customer(Aggregate):
     """A customer."""
 
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 
 class AbstractEntityCommand(Command, abstract=True):
     """A request about one entity."""
 
-    entity_id: Identifier(required=True)
-    reason: String(max_length=500)
+    entity_id: str
+    reason: str | None = field(max_length=500, default=None)
 
 
 class CreateProduct(AbstractEntityCommand, Command, part_of="Product"):
     """A request to create a new product."""
 
-    name: String(required=True, max_length=200)
-    price: Decimal(precision=19, scale=4, required=True)
-    category: String(max_length=100)
+    name: str = field(max_length=200)
+    price: Decimal = field(precision=19, scale=4)
+    category: str | None = field(max_length=100, default=None)
 
 
 class UpdateProduct(AbstractEntityCommand, Command, part_of="Product"):
     """A request to change a product's name or price."""
 
-    name: String(max_length=200)
-    price: Decimal(precision=19, scale=4)
+    name: str | None = field(max_length=200, default=None)
+    price: Decimal | None = field(precision=19, scale=4, default=None)
 
 
 class AbstractAuditedCommand(Command, abstract=True):
     """A request that records who made it."""
 
-    performed_by: String(required=True, max_length=100)
+    performed_by: str = field(max_length=100)
 
 
 class AbstractCustomerCommand(AbstractAuditedCommand, Command, abstract=True):
     """A recorded request about one customer."""
 
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 
 class DeactivateCustomer(AbstractCustomerCommand, Command, part_of="Customer"):
     """A request to deactivate a customer."""
 
-    deactivation_reason: String(required=True, max_length=500)
+    deactivation_reason: str = field(max_length=500)
 
 
 domain.init()

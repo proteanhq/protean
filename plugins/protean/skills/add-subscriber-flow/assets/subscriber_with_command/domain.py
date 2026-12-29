@@ -4,7 +4,7 @@ import logging
 
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 domain.config["message_processing"] = "sync"
@@ -16,28 +16,28 @@ logger = logging.getLogger(__name__)
 class Employee(Aggregate):
     """An employee in the HR domain."""
 
-    employee_id: Identifier(identifier=True)
-    full_name: String(required=True, max_length=200)
-    email: String(required=True, max_length=200)
-    department: String(max_length=100)
-    source: String(default="direct")
+    employee_id: str = auto(identifier=True)
+    full_name: str = field(max_length=200)
+    email: str = field(max_length=200)
+    department: str | None = field(max_length=100, default=None)
+    source: str = field(max_length=50, default="direct")
 
 
 class OnboardEmployee(Command, part_of="Employee"):
     """A request to add an employee that the ERP hired."""
 
-    employee_id: Identifier(required=True)
-    full_name: String(required=True)
-    email: String(required=True)
-    department: String()
-    source: String(default="erp")
+    employee_id: str
+    full_name: str = field(max_length=100)
+    email: str = field(max_length=254)
+    department: str | None = field(max_length=50, default=None)
+    source: str = field(max_length=50, default="erp")
 
 
 class UpdateEmployeeDepartment(Command, part_of="Employee"):
     """A request to move an employee to another department."""
 
-    employee_id: Identifier(required=True)
-    department: String(required=True)
+    employee_id: str
+    department: str = field(max_length=50)
 
 
 class EmployeeCommandHandler(CommandHandler, part_of=Employee):

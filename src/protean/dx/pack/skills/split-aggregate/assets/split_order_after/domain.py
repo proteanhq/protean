@@ -10,7 +10,8 @@ Usage:
         )
 """
 
-from decimal import Decimal as D
+from datetime import datetime
+from decimal import Decimal
 
 from protean import (
     Aggregate,
@@ -25,15 +26,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields import (
-    DateTime,
-    Decimal,
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    String,
-)
+from protean.fields import field
 
 domain = Domain(name="ecommerce")
 
@@ -47,38 +40,38 @@ domain.config["command_processing"] = "sync"
 class PlaceOrder(Command, part_of="Order"):
     """A request to place an order under an id the caller chooses."""
 
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str
+    total: Decimal = field(precision=19, scale=4)
 
 
 class StartShipment(Command, part_of="Shipment"):
     """A request to start the shipment for a placed order."""
 
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderPlaced(Event, part_of="Order"):
     """Raised when an order is placed."""
 
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str
+    total: Decimal = field(precision=19, scale=4)
 
 
 class Order(Aggregate):
     """A customer's purchase."""
 
-    customer_id: Identifier(required=True)
-    total: Decimal(precision=19, scale=4, default=0)
-    status: String(default="draft")
+    customer_id: str
+    total: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    status: str = field(max_length=20, default="draft")
 
-    items = HasMany("OrderItem")
-    discounts = HasMany("Discount")
-    gift_wraps = HasMany("GiftWrap")
+    items: list["OrderItem"] = field(default_factory=list)
+    discounts: list["Discount"] = field(default_factory=list)
+    gift_wraps: list["GiftWrap"] = field(default_factory=list)
 
     @classmethod
-    def place(cls, order_id: str, customer_id: str, total: D) -> "Order":
+    def place(cls, order_id: str, customer_id: str, total: Decimal) -> "Order":
         order = cls(id=order_id, customer_id=customer_id, total=total, status="placed")
         order.raise_(
             OrderPlaced(order_id=order.id, customer_id=customer_id, total=total)
@@ -94,22 +87,22 @@ class Order(Aggregate):
 class OrderItem(Entity, part_of="Order"):
     """A line on the order."""
 
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(precision=19, scale=4, required=True, min_value=0)
+    product_id: str
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4, min_value=0)
 
 
 class Discount(Entity, part_of="Order"):
     """A discount applied to the order."""
 
-    code: String(required=True, max_length=50)
-    amount: Decimal(precision=19, scale=4, required=True, min_value=0)
+    code: str = field(max_length=50)
+    amount: Decimal = field(precision=19, scale=4, min_value=0)
 
 
 class GiftWrap(Entity, part_of="Order"):
     """A gift-wrap request on the order."""
 
-    style: String(required=True, max_length=50)
+    style: str = field(max_length=50)
 
 
 class Shipment(Aggregate):
@@ -118,12 +111,12 @@ class Shipment(Aggregate):
     The shipment's identity is its order's `order_id`. An order has one shipment.
     """
 
-    order_id: Identifier(identifier=True)
-    status: String(default="pending")
+    order_id: str = field(identifier=True, max_length=36)
+    status: str = field(max_length=20, default="pending")
 
-    packages = HasMany("Package")
-    tracking_events = HasMany("TrackingEvent")
-    delivery_attempts = HasMany("DeliveryAttempt")
+    packages: list["Package"] = field(default_factory=list)
+    tracking_events: list["TrackingEvent"] = field(default_factory=list)
+    delivery_attempts: list["DeliveryAttempt"] = field(default_factory=list)
 
     @classmethod
     def start(cls, order_id: str) -> "Shipment":
@@ -144,21 +137,21 @@ class Shipment(Aggregate):
 class Package(Entity, part_of="Shipment"):
     """A physical package prepared for the order."""
 
-    weight_kg: Float(required=True, min_value=0.0)
+    weight_kg: float = field(min_value=0.0)
 
 
 class TrackingEvent(Entity, part_of="Shipment"):
     """A carrier tracking update for the shipment."""
 
-    status: String(required=True, max_length=50)
-    note: String(max_length=200)
+    status: str = field(max_length=50)
+    note: str | None = field(max_length=200, default=None)
 
 
 class DeliveryAttempt(Entity, part_of="Shipment"):
     """One attempt to deliver the shipment."""
 
-    attempted_at: DateTime()
-    outcome: String(required=True, max_length=50)
+    attempted_at: datetime | None = None
+    outcome: str = field(max_length=50)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

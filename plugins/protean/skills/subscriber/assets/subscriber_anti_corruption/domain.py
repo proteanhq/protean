@@ -20,7 +20,7 @@ import logging
 
 from protean import Aggregate, Command, CommandHandler, Domain, Subscriber, handle
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["message_processing"] = "sync"
@@ -32,18 +32,18 @@ logger = logging.getLogger(__name__)
 class Customer(Aggregate):
     """A person who buys from the business."""
 
-    name: String(required=True)
-    email: String(required=True)
-    source: String(default="direct")
+    name: str = field(max_length=100)
+    email: str = field(max_length=254)
+    source: str = field(max_length=50, default="direct")
 
 
 class RegisterCustomer(Command, part_of="Customer"):
     """A request to register a customer, in this domain's own terms."""
 
-    customer_id: Identifier(required=True)
-    name: String(required=True)
-    email: String(required=True)
-    source: String(default="erp")
+    customer_id: str
+    name: str = field(max_length=100)
+    email: str = field(max_length=254)
+    source: str = field(max_length=50, default="erp")
 
 
 class CustomerCommandHandler(CommandHandler, part_of=Customer):

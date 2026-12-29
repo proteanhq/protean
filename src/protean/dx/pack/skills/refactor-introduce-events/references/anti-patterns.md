@@ -7,16 +7,16 @@ command that `Inventory` handles:
 
 ```python
 class Order(Aggregate):
-    customer_id = String(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True, min_value=1)
-    status = String(default="DRAFT")
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    status: str = field(max_length=20, default="DRAFT")
 
 
 class Inventory(Aggregate):
-    product_id = String(required=True, identifier=True)
-    available = Integer(default=0)
-    reserved_order_ids = List(content_type=String)
+    product_id: str = field(identifier=True, max_length=36)
+    available: int = 0
+    reserved_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id: str, quantity: int) -> None:
         if self.available < quantity:
@@ -26,9 +26,9 @@ class Inventory(Aggregate):
 
 
 class ReserveStock(Command, part_of="Inventory"):
-    order_id = Identifier(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True, min_value=1)
+    order_id: str
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
 ```
 
 ## Events as commands (imperative naming)
@@ -37,16 +37,16 @@ class ReserveStock(Command, part_of="Inventory"):
 # fragment
 # Bad: imperative name: this is a command, not an event
 class ReserveInventory(Event, part_of="Order"):
-    product_id = String()
-    quantity = Integer()
+    product_id: str | None = field(max_length=36, default=None)
+    quantity: int | None = None
 ```
 
 ```python
 # Good: past tense: describes what happened
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    product_id = String()
-    quantity = Integer()
+    order_id: str
+    product_id: str | None = field(max_length=36, default=None)
+    quantity: int | None = None
 ```
 
 Events describe what happened. Commands describe what should happen.

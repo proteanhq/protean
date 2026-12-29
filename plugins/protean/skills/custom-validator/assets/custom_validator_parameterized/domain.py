@@ -8,9 +8,11 @@ Usage:
     )
 """
 
+from decimal import Decimal
+
 from protean import Aggregate, Domain
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -84,39 +86,27 @@ any_card_validator = LuhnValidator()
 class Organization(Aggregate):
     """A company that the business buys from or sells to."""
 
-    name: String(required=True, max_length=100)
-    corporate_email: String(
-        required=True,
-        max_length=254,
-        validators=[corporate_validator],
-    )
-    support_email: String(
-        required=True,
-        max_length=254,
-        validators=[corporate_validator],
-    )
-    partner_contact_email: String(
-        max_length=254,
-        validators=[partner_validator],
+    name: str = field(max_length=100)
+    corporate_email: str = field(max_length=254, validators=[corporate_validator])
+    support_email: str = field(max_length=254, validators=[corporate_validator])
+    partner_contact_email: str | None = field(
+        max_length=254, validators=[partner_validator], default=None
     )
 
 
 class Payment(Aggregate):
     """A payment made by card."""
 
-    card_number: String(
-        required=True,
-        max_length=19,
-        validators=[visa_mc_validator],
-    )
-    amount: Decimal(precision=19, scale=4, required=True)
-    description: String(
+    card_number: str = field(max_length=19, validators=[visa_mc_validator])
+    amount: Decimal = field(precision=19, scale=4)
+    description: str | None = field(
         max_length=200,
         validators=[
             StringLengthRangeValidator(
                 min_chars=5, max_chars=200, field_label="Description"
             )
         ],
+        default=None,
     )
 
 

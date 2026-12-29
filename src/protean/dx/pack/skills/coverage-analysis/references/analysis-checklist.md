@@ -35,7 +35,7 @@ For each `Aggregate` subclass, record:
 - Note the condition and the rejection message
 
 ### Entity management
-- Methods calling `self.add_<collection>()` or `self.remove_<collection>()`
+- Methods calling `self.<collection>.append()` or `self.<collection>.remove()`
 
 ### Computed properties
 - `@property` methods that compute derived values

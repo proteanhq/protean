@@ -4,10 +4,10 @@ Usage:
     from upcaster_with_event_handler.domain import domain, Order, OrderPlaced
 
     with domain.domain_context():
-        order = Order.place(order_id="ORD-1", total=D("99.99"), currency="USD")
+        order = Order.place(order_id="ORD-1", total=Decimal("99.99"), currency="USD")
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import (
     Aggregate,
@@ -20,7 +20,7 @@ from protean import (
     handle,
 )
 from protean.core.aggregate import apply
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -33,16 +33,16 @@ class OrderPlaced(Event, part_of="Order"):
 
     __version__ = 2
 
-    order_id = Identifier(required=True)
-    total = Decimal(precision=19, scale=4, required=True)
-    currency = String(required=True)
+    order_id: str
+    total: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
 
 
 class OrderShipped(Event, part_of="Order"):
     """Raised when an order is shipped."""
 
-    order_id = Identifier(required=True)
-    tracking_number = String(required=True)
+    order_id: str
+    tracking_number: str = field(max_length=50)
 
 
 class UpcastOrderPlacedV1ToV2(
@@ -62,11 +62,11 @@ class UpcastOrderPlacedV1ToV2(
 class Order(Aggregate, event_sourced=True):
     """A customer's request to buy products."""
 
-    order_id = Identifier(identifier=True)
-    total = Decimal(precision=19, scale=4, default=0)
-    currency = String(default="USD")
-    status = String(default="DRAFT")
-    tracking_number = String()
+    order_id: str = auto(identifier=True)
+    total: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    currency: str = field(max_length=3, default="USD")
+    status: str = field(max_length=20, default="DRAFT")
+    tracking_number: str | None = field(max_length=50, default=None)
 
     @classmethod
     def place(cls, order_id, total, currency="USD"):
@@ -111,11 +111,11 @@ class OrderAnalyticsHandler(EventHandler, part_of=Order):
 class OrderSummary(Projection):
     """A read model of each order's total and shipping state."""
 
-    order_id = Identifier(identifier=True)
-    total = Decimal(precision=19, scale=4)
-    currency = String()
-    status = String()
-    tracking_number = String()
+    order_id: str = field(identifier=True, max_length=36)
+    total: Decimal | None = field(precision=19, scale=4, default=None)
+    currency: str | None = field(max_length=3, default=None)
+    status: str | None = field(max_length=20, default=None)
+    tracking_number: str | None = field(max_length=50, default=None)
 
 
 class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
@@ -146,7 +146,7 @@ domain.init()
 
 if __name__ == "__main__":
     with domain.domain_context():
-        order = Order.place(order_id="ORD-1", total=D("149.99"), currency="EUR")
+        order = Order.place(order_id="ORD-1", total=Decimal("149.99"), currency="EUR")
         print(f"\nOrder placed: {order.order_id}, status={order.status}")
 
         order.ship(tracking_number="TRACK-12345")

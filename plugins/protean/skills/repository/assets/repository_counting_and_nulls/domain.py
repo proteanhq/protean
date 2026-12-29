@@ -7,7 +7,7 @@ Usage:
 """
 
 from protean import Aggregate, Domain, Index, Repository
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -18,10 +18,10 @@ class Ticket(Aggregate, indexes=[Index("status"), Index("assignee")]):
     An unset `assignee` means that nobody has taken the ticket.
     """
 
-    ticket_id: Identifier(identifier=True)
-    subject: String(required=True, max_length=200)
-    status: String(default="open", max_length=20)
-    assignee: String(max_length=80)
+    ticket_id: str = auto(identifier=True)
+    subject: str = field(max_length=200)
+    status: str = field(max_length=20, default="open")
+    assignee: str | None = field(max_length=80, default=None)
 
     def assign_to(self, agent: str):
         self.assignee = agent

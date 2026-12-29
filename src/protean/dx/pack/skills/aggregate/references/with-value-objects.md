@@ -11,9 +11,12 @@ The complete implementation is in [assets/aggregate_with_value_object/domain.py]
 ### Defining Value Objects
 
 ```python
+from decimal import Decimal
+
+
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -28,10 +31,10 @@ class Money(ValueObject):
 
 
 class Address(ValueObject):
-    street: String(required=True, max_length=200)
-    city: String(required=True, max_length=100)
-    postal_code: String(max_length=20)
-    country: String(max_length=100)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    postal_code: str | None = field(max_length=20, default=None)
+    country: str | None = field(max_length=100, default=None)
 
     def full_address(self) -> str:
         return f"{self.street}, {self.city} {self.postal_code}, {self.country}"
@@ -40,26 +43,27 @@ class Address(ValueObject):
 ### Using Value Objects in Aggregates
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
+
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    lines = HasMany("OrderLine")
+    customer_id: str
+    lines: list["OrderLine"] = field(default_factory=list)
 
     # Value object fields
-    shipping_address = ValueObjectField(Address)
-    billing_address = ValueObjectField(Address)
+    shipping_address: Address | None = None
+    billing_address: Address | None = None
 ```
 
-The `ValueObject` field type accepts the value object class.
+The annotation names the value object class. `Address | None = None` makes the field optional.
 
 ### Using Value Objects in Entities
 
 ```python
 class OrderLine(Entity, part_of="Order"):
-    product_name: String(required=True)
-    quantity: Integer(required=True)
-    unit_price = ValueObjectField(Money, required=True)
+    product_name: str = field(max_length=100)
+    quantity: int
+    unit_price: Money
 
     @property
     def line_total(self) -> Money:
@@ -73,7 +77,7 @@ Creating instances needs an initialized domain and an active domain context.
 When persisted, value object attributes are flattened into the parent:
 
 ```python
-# For shipping_address = ValueObjectField(Address) on Order,
+# For `shipping_address: Address` on Order,
 # the database/storage holds:
 # - shipping_address_street
 # - shipping_address_city
@@ -145,14 +149,14 @@ def order_total(self) -> Money:
 domain = Domain(name="Collections")
 
 class Phone(ValueObject):
-    country_code: String(max_length=5, default="+1")
-    number: String(required=True, max_length=15)
+    country_code: str = field(max_length=5, default="+1")
+    number: str = field(max_length=15)
 
 class Contact(Aggregate):
-    name: String(required=True)
-    primary_phone = ValueObjectField(Phone)
-    # For several phones, use List(content_type=ValueObjectField(Phone)),
-    # or an entity when each phone needs an identity
+    name: str = field(max_length=100)
+    primary_phone: Phone | None = None
+    # Use an entity instead when each phone needs an identity
+    other_phones: list[Phone] = field(default_factory=list)
 ```
 
 ### Nested Value Objects
@@ -163,13 +167,13 @@ Value objects can contain other value objects:
 domain = Domain(name="Nested")
 
 class Coordinates(ValueObject):
-    latitude: Float(required=True)
-    longitude: Float(required=True)
+    latitude: float
+    longitude: float
 
 class Address(ValueObject):
-    street: String(required=True)
-    city: String(required=True)
-    location = ValueObjectField(Coordinates)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    location: Coordinates | None = None
 ```
 
 Pass the inner value object as an object, not as flattened keyword arguments:

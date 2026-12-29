@@ -5,16 +5,16 @@ command:
 
 ```python
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class TicketAssigned(Event, part_of="Ticket"):
-    ticket_id = Identifier(required=True)
-    assignee_id = String(required=True)
+    ticket_id: str
+    assignee_id: str = field(max_length=36)
 
 
 class PlaceOrder(Command, part_of="Order"):
-    customer_id = String(required=True)
+    customer_id: str = field(max_length=36)
 ```
 
 ## Moving persistence into the aggregate
@@ -31,8 +31,8 @@ class Order:
 ```python
 # Good: aggregate doesn't know about persistence
 class Order(Aggregate):
-    customer_id = String(required=True)
-    status = String(default="DRAFT")
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="DRAFT")
 
     def place(self):
         self.status = "PLACED"
@@ -55,8 +55,8 @@ class Ticket:
 ```python
 # Good: business operations that capture intent
 class Ticket(Aggregate):
-    status = String(default="OPEN")
-    assignee_id = String()
+    status: str = field(max_length=20, default="OPEN")
+    assignee_id: str | None = field(max_length=36, default=None)
 
     def assign(self, assignee_id):
         if self.status == "CLOSED":
@@ -98,7 +98,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 def title_must_not_be_empty(self):
     if not self.title:
         raise ValidationError({"title": ["Title is required"]})
-# Just use: title = String(required=True)
+# Just use: title: str
 ```
 
 ```python
@@ -108,9 +108,9 @@ from protean.exceptions import ValidationError
 
 
 class Task(Aggregate):
-    title = String(required=True)
-    status = String(default="OPEN")
-    assignee_id = String()
+    title: str = field(max_length=200)
+    status: str = field(max_length=20, default="OPEN")
+    assignee_id: str | None = field(max_length=36, default=None)
 
     @invariant.post
     def assigned_must_have_assignee(self):

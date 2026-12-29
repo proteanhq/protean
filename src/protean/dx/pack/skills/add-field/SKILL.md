@@ -1,6 +1,6 @@
 ---
 name: add-field
-description: Add fields to Protean domain elements (aggregates, entities, value objects). Guides you through selecting the right field type, configuring validations, and placing fields correctly. Use when the user asks to "add a field", "add an attribute", "add a property", "I need to store [data]", "add a new field to [aggregate/entity]", or describes data that needs to be tracked. Covers simple fields, association fields (HasOne, HasMany, ValueObject), field validation, custom validators, and choosing between field types for different use cases.
+description: Add fields to Protean domain elements (aggregates, entities, value objects). Guides you through choosing the field's type annotation, setting its rules with field(), and placing the field correctly. Use when the user asks to "add a field", "add an attribute", "add a property", "I need to store [data]", "add a new field to [aggregate/entity]", or describes data that needs to be tracked. Covers simple fields, child entities, child lists, value objects, links to another aggregate, field validation, custom validators, and rewriting code that uses the old field functions with protean upgrade.
 license: Apache-2.0
 compatibility: "Requires Python 3.12+, protean framework"
 metadata:
@@ -13,8 +13,8 @@ metadata:
 
 # Add Field
 
-Guide for adding fields to Protean domain elements: choosing the right type, configuring
-parameters, and placing fields correctly.
+Guide for adding fields to Protean domain elements. A field has two parts: an annotation
+that states its type, and a `field()` call that states its rules and its default.
 
 ## Information to gather
 
@@ -26,7 +26,7 @@ Before adding a field:
 - [ ] **Required or optional?**
 - [ ] **Default value?**
 - [ ] **Validation rules?** Length, range, format, cross-field?
-- [ ] **Relationship?** Is this a reference to another domain element?
+- [ ] **Relationship?** Does the field hold a child entity, a value object, or the id of another aggregate?
 
 ## Process
 
@@ -40,94 +40,123 @@ Before adding a field:
 
 ### Step 2: Choose the field type
 
-#### Decision: Simple field vs ValueObject
+#### Decision: Simple field or value object
 
 **Use a simple field** when the data is a single value with no behavior:
 
 ```python
-email = String(required=True, max_length=254)
-price = Decimal(required=True, precision=19, scale=4, min_value=0.01)
+from decimal import Decimal
+
+email: str = field(max_length=254)
+price: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
 ```
 
-Use `Decimal` for money. `Float` stores binary floating-point values, so amounts drift
+Use `Decimal` for money. `float` stores binary floating-point values, so amounts drift
 when you add them up.
 
-**Use ValueObject** when the data has multiple related attributes, behavior, or should
+**Use a value object** when the data has multiple related attributes, behavior, or should
 be reusable:
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
+
 
 class Money(ValueObject):
-    amount = Decimal(required=True, precision=19, scale=4)
-    currency = String(required=True, max_length=3)
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
 
 
 class Invoice(Aggregate):
-    number = String(required=True, max_length=20)
-    total = ValueObjectField(Money)  # amount and currency always travel together
+    number: str = field(max_length=20)
+    total: Money | None = None  # amount and currency always travel together
 ```
 
 **Rule of thumb**: If you see two fields that always travel together (amount + currency,
 street + city), extract a value object. See [refactor-extract-value-object](../refactor-extract-value-object/SKILL.md).
 
-#### Decision: HasMany vs List
+#### Decision: List of entities or list of values
 
-**Use HasMany** for entities with identity and behavior:
+**Name an entity in the list** when each item has identity and behavior:
 
 ```python
-line_items = HasMany("LineItem")  # LineItem is an entity with its own identity
+# LineItem is an entity with its own identity
+line_items: list["LineItem"] = field(default_factory=list)
 ```
 
-**Use List** for simple values without identity:
+**Name a simple type in the list** when the items have no identity:
 
 ```python
-tags = List(content_type=String)  # Just strings, no identity
+tags: list[str] = field(default_factory=list)  # Just strings, no identity
 ```
 
 #### Quick field type reference
 
-| Data | Field type | Example |
-|------|-----------|---------|
-| Short text | `String(max_length=N)` | names, codes, statuses |
-| Long text | `Text()` | descriptions, notes |
-| Whole number | `Integer()` | counts, quantities |
-| Money | `Decimal(precision=19, scale=4)` | prices, totals, balances |
-| Measurement | `Float()` | weights, ratios, coordinates |
-| True/False | `Boolean(default=True)` | flags |
-| Date only | `Date()` | birth_date, expiry_date |
-| Date + time | `DateTime()` | timestamps |
-| Identity | `String(identifier=True)` | custom IDs |
-| One child entity | `HasOne("Entity")` | one-to-one |
-| Many child entities | `HasMany("Entity")` | one-to-many |
-| Embedded VO | `ValueObject(VOClass)` | Money, Address |
-| Link to another aggregate | `Identifier()` | `customer_id`, holds the other aggregate's id |
-| Link back to the parent (aggregate root, or parent entity when nested) | `Reference("Order")` | on an entity, the reverse side of `HasMany`/`HasOne` |
-| Simple list | `List(content_type=String)` | tags, codes |
-| Key-value | `Dict()` | metadata |
+| Data | Declaration | Used for |
+|------|-------------|----------|
+| Short text | `name: str = field(max_length=100)` | names, codes |
+| Long text | `description: str` | descriptions, notes |
+| One of a fixed set | `status: OrderStatus`, an Enum class | statuses, categories |
+| Whole number | `quantity: int` | counts, quantities |
+| Money | `price: Decimal = field(precision=19, scale=4)` | prices, totals, balances |
+| Measurement | `weight: float` | weights, ratios, coordinates |
+| True or false | `is_active: bool = True` | flags |
+| Date only | `birth_date: date` | birth dates, expiry dates |
+| Date and time | `scheduled_at: datetime` | schedules, deadlines |
+| Time of creation or last save | `created_at: datetime = timestamp(on="create")` | audit timestamps |
+| Generated id | `order_id: str = auto(identifier=True)` | ids that Protean generates |
+| Id the caller passes | `sku: str = field(identifier=True, max_length=50)` | natural keys |
+| One child entity | `shipping_info: "ShippingInfo \| None" = None` | one-to-one |
+| Many child entities | `items: list["LineItem"] = field(default_factory=list)` | one-to-many |
+| Value object | `total: Money` | money, addresses |
+| Link to another aggregate | `customer_id: str` | the other aggregate's id |
+| Simple list | `tags: list[str] = field(default_factory=list)` | tags, codes |
+| Key and value pairs | `metadata: dict[str, Any] = field(default_factory=dict)` | metadata |
+
+Import `field`, `auto` and `timestamp` from `protean.fields`.
+
+A child entity needs no field for its parent. `item.order` and `item.order_id` work as soon
+as the item joins the order.
 
 ### Step 3: Configure field parameters
 
+A field with no default is required. `| None = None` makes a field optional, and
+`field(..., default=None)` does the same when the field also has rules.
+
 ```python
+from decimal import Decimal
+
 from protean.fields.validators import RegexValidator
 
 # Required vs optional
-name = String(required=True)
-description = String()              # Optional (can be None)
+name: str = field(max_length=100)
+# Optional (can be None)
+description: str | None = field(max_length=500, default=None)
 
 # Defaults
-status = String(default="draft")
+status: str = field(max_length=20, default="draft")
 
 # Constraints
-sku = String(unique=True, max_length=50)
-price = Decimal(precision=19, scale=4, min_value=0.01, max_value=999999.99)
-quantity = Integer(min_value=1, max_value=10000)
+sku: str | None = field(unique=True, max_length=50, default=None)
+price: Decimal | None = field(
+    precision=19,
+    scale=4,
+    min_value=Decimal("0.01"),
+    max_value=Decimal("999999.99"),
+    default=None,
+)
+quantity: int | None = field(min_value=1, max_value=10000, default=None)
 
 # Enum-like choices
-status = String(choices=["draft", "published", "archived"])
+status: str | None = field(
+    max_length=20, choices=["draft", "published", "archived"], default=None
+)
 
 # Format validators
-email = String(validators=[RegexValidator(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")])
+email: str | None = field(
+    max_length=254,
+    validators=[RegexValidator(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")],
+    default=None,
+)
 ```
 
 A field annotated with an Enum class, such as `status: OrderStatus`, holds an Enum member.
@@ -146,8 +175,8 @@ and `list`, `set` or `dict`.
 
 | Rule type | Where | How |
 |-----------|-------|-----|
-| Single-field constraint | Field parameter | `Integer(min_value=1)` |
-| Format validation | Validator | `String(validators=[RegexValidator(r"...")])` or a custom validator class |
+| Single-field constraint | `field()` parameter | `quantity: int = field(min_value=1)` |
+| Format validation | Validator | `email: str = field(validators=[RegexValidator(r"...")])` or a custom validator class |
 | Cross-field business rule | `@invariant.post` on aggregate | See [add-validation](../add-validation/SKILL.md) |
 | State-dependent guard | Method body | `if self.status != "DRAFT": raise ...` |
 
@@ -161,9 +190,10 @@ force a full table scan:
 ```python
 from protean import Aggregate, Index, ValueObject
 
+
 class User(Aggregate, indexes=[Index("email")]):
-    email = String(required=True, max_length=254)
-    name = String(max_length=100)
+    email: str = field(max_length=254)
+    name: str | None = field(max_length=100, default=None)
 ```
 
 An indexed `String` field should carry a `max_length`. An index over an unbounded string is
@@ -176,34 +206,49 @@ on PostgreSQL. Size the length to the field's domain.
 - **`UNBOUNDED_INDEXED_STRING`**: an indexed `String` field with no `max_length`. Give it a
   bounded length, or drop it from the index if it does not need indexing.
 
-## HasMany auto-generated methods
+## Changing a list of child entities
 
-When you add `items = HasMany("LineItem")`, these methods are automatically available:
+A field such as `items: list["LineItem"] = field(default_factory=list)` works like a Python
+list. Protean runs the aggregate's invariants on every change, and undoes the change when
+one fails:
 
-- `aggregate.add_items(item)`: add one or more items
-- `aggregate.remove_items(item)`: remove an item
-- `aggregate.get_one_from_items(id=item_id)`: get one item by keyword criteria. It raises
-  `ObjectNotFoundError` (from `protean.exceptions`) when nothing matches and `TooManyObjectsError`
-  when more than one item matches. It never returns `None`.
-- `aggregate.filter_items(**criteria)`: get the items whose fields equal the given values.
-  It matches equality only; operators such as `price__gt` are not supported. To compare
-  values, filter the collection in Python:
-  `[item for item in cart.items if item.unit_price > 50]`.
+- `cart.items.append(item)`: add one item
+- `cart.items.extend(items)`: add several items
+- `cart.items.remove(item)`: remove an item. It raises `ValueError` when the list does not
+  hold the item
+- `next((item for item in cart.items if item.id == item_id), None)`: find one item, or `None`
+- `[item for item in cart.items if item.unit_price > 50]`: find every item that matches
 
-**Never manually define these methods**: they exist automatically.
+`insert()`, `sort()`, `reverse()` and `cart.items[0] = item` raise `NotSupportedError`.
 
-## Setting a ValueObject field
+## Setting a value object field
 
 A value object is immutable. Its methods return a new instance, and assigning to one of
 its attributes raises an error. To change the value, assign a new value object to the
 field: `product.price = product.price.multiply(factor)`.
 
 A keyword named after a column, such as `total_amount` or `total_currency`, raises
-`ValidationError`. Pass the value object itself: `Order(total=Money(amount=D("200.00"), currency="USD"), ...)`.
+`ValidationError`. Pass the value object itself: `Order(total=Money(amount=Decimal("200.00"), currency="USD"), ...)`.
+
+## Rewriting code that uses the old field functions
+
+Older Protean code declares fields with functions named after their type, and changes child
+lists with generated methods. Rewrite that code before you add a field beside it:
+
+1. Run `protean upgrade --check <path>`. It lists each old field declaration and each call
+   of a generated child method by file and line, with its fix, and changes no file.
+2. Run `protean upgrade <path>`. It rewrites each site it can, and lists each site that it
+   leaves unchanged or whose behavior changes.
+3. Resolve each listed site by hand. A `str` field has no length limit until you state its
+   `max_length`, so choose the length for each field the command names.
+4. Run `protean upgrade --check <path>` again, then the tests.
+
+The author resolves each site the command cannot rewrite. The command names the site and
+the fix, and leaves the decision to you.
 
 ## Common mistakes
 
-- **Wrong field type**: Use `Integer` for counts, `Decimal` for money and `Float` for measurements, not `String`. Use `Date`/`DateTime` for dates.
+- **Wrong field type**: Use `int` for counts, `Decimal` for money and `float` for measurements, not `str`. Use `date` or `datetime` for dates.
 
 See [references/common-mistakes.md](references/common-mistakes.md) for detailed examples.
 
@@ -211,14 +256,14 @@ See [references/common-mistakes.md](references/common-mistakes.md) for detailed 
 
 - [Simple fields](assets/add_simple_field/domain.py): Adding basic fields to an aggregate
 - [Custom validator](assets/add_field_with_custom_validator/domain.py): Field with custom validation
-- [Association fields](assets/add_association_fields/domain.py): HasOne, HasMany, and an `Identifier` link to another aggregate
-- [ValueObject field](assets/add_value_object_field/domain.py): Embedding a value object
+- [Child entities](assets/add_association_fields/domain.py): One child entity, child lists, and the id of another aggregate
+- [Value object field](assets/add_value_object_field/domain.py): Embedding a value object
 
 ## Detailed references
 
 - [Field Types Guide](references/field-types.md): Comprehensive guide to all field types
 - [Validation Strategies](references/validation.md): Field validation vs invariants
-- [Association Fields](references/associations.md): HasOne, HasMany, ValueObject, Reference, cross-aggregate identifiers
+- [Child Entities, Value Objects and Links](references/associations.md): One child, child lists, value objects, the link to the parent, links to another aggregate
 - [Common Mistakes](references/common-mistakes.md): Anti-patterns when adding fields
 
 ## Related skills

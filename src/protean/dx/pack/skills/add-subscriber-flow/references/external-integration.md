@@ -28,7 +28,7 @@ The subscriber loads the aggregate from repository and calls methods directly.
 
 ```python
 class Order(Aggregate):
-    status: String(default="PENDING")
+    status: str = field(max_length=20, default="PENDING")
 
     def mark_paid(self) -> None:
         self.status = "PAID"

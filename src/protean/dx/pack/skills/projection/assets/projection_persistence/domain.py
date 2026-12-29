@@ -7,7 +7,7 @@ Usage:
 """
 
 from protean import Domain, Projection
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -15,10 +15,10 @@ domain = Domain()
 class Person(Projection):
     """A person known to the system."""
 
-    person_id: Identifier(identifier=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    age: Integer(default=21)
+    person_id: str = field(identifier=True, max_length=36)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int = 21
 
 
 domain.init()

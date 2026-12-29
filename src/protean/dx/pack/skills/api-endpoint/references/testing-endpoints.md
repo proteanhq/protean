@@ -27,6 +27,7 @@ project they live in your own modules, for example `myapp/domain.py` and
 ```python
 from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
+
 from protean import Aggregate, Command, CommandHandler, current_domain
 from protean.integrations.fastapi import (
     DomainContextMiddleware,
@@ -35,18 +36,18 @@ from protean.integrations.fastapi import (
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
-    customer_id = String(required=True, max_length=50)
-    status = String(default="placed")
+    order_id: str = auto(identifier=True)
+    customer_id: str = field(max_length=50)
+    status: str = field(max_length=20, default="placed")
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = String(required=True, max_length=50)
+    order_id: str
+    customer_id: str = field(max_length=50)
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

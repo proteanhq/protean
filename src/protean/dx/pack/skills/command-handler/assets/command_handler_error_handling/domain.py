@@ -11,9 +11,10 @@ Usage:
 """
 
 import logging
+from decimal import Decimal
 
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -23,12 +24,12 @@ logger = logging.getLogger(__name__)
 class Payment(Aggregate):
     """A transfer of funds from one account to another."""
 
-    payment_id: Identifier(identifier=True)
-    from_account: String(required=True)
-    to_account: String(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
-    status: String(default="pending")
-    error_message: String()
+    payment_id: str = auto(identifier=True)
+    from_account: str = field(max_length=100)
+    to_account: str = field(max_length=100)
+    amount: Decimal = field(precision=19, scale=4)
+    status: str = field(max_length=20, default="pending")
+    error_message: str | None = field(max_length=500, default=None)
 
     def execute(self):
         if self.amount <= 0:
@@ -45,10 +46,10 @@ class Payment(Aggregate):
 class TransferFunds(Command, part_of="Payment"):
     """A request to transfer funds between accounts."""
 
-    transfer_id: Identifier(required=True)
-    from_account: String(required=True)
-    to_account: String(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    transfer_id: str
+    from_account: str = field(max_length=100)
+    to_account: str = field(max_length=100)
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class PaymentCommandHandler(CommandHandler, part_of=Payment):

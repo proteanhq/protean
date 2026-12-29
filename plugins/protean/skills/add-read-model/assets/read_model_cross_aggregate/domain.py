@@ -1,8 +1,10 @@
 """Build a CustomerOrderSummary read model from Customer and Order events."""
 
+from decimal import Decimal
+
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Decimal, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -11,32 +13,32 @@ domain.config["event_processing"] = "sync"
 class CustomerRegistered(Event, part_of="Customer"):
     """A customer registered."""
 
-    customer_id: Identifier(required=True)
-    name: String(required=True)
-    email: String(required=True)
+    customer_id: str
+    name: str = field(max_length=100)
+    email: str = field(max_length=254)
 
 
 class OrderPlaced(Event, part_of="Order"):
     """A customer placed an order."""
 
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str
+    total_amount: Decimal = field(precision=19, scale=4)
 
 
 class OrderCancelled(Event, part_of="Order"):
     """An order was cancelled and its amount refunded."""
 
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    refund_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str
+    refund_amount: Decimal = field(precision=19, scale=4)
 
 
 class Customer(Aggregate):
     """A registered customer."""
 
-    name: String(required=True, max_length=100)
-    email: String(required=True, max_length=200)
+    name: str = field(max_length=100)
+    email: str = field(max_length=200)
 
     @classmethod
     def register(cls, name, email):
@@ -54,9 +56,9 @@ class Customer(Aggregate):
 class Order(Aggregate):
     """An order a customer placed."""
 
-    customer_id: Identifier(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
-    status: String(default="placed")
+    customer_id: str
+    total_amount: Decimal = field(precision=19, scale=4)
+    status: str = field(max_length=20, default="placed")
 
     @classmethod
     def place(cls, customer_id, total_amount):
@@ -84,11 +86,11 @@ class Order(Aggregate):
 class CustomerOrderSummary(Projection):
     """A summary of one customer's orders."""
 
-    customer_id: Identifier(identifier=True, required=True)
-    customer_name: String(max_length=100, required=True)
-    email: String(max_length=200)
-    order_count: Integer(default=0)
-    total_spent: Decimal(precision=19, scale=4, default=0)
+    customer_id: str = field(identifier=True, max_length=36)
+    customer_name: str = field(max_length=100)
+    email: str | None = field(max_length=200, default=None)
+    order_count: int = 0
+    total_spent: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
 
 class CustomerOrderSummaryProjector(

@@ -6,11 +6,9 @@ Usage:
 
 from protean import Aggregate, Domain
 from protean.exceptions import ValidationError
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
-
-
 
 
 class EmailValidator:
@@ -115,45 +113,46 @@ class SlugValidator:
             raise ValidationError({"_entity": ["Slug must be lowercase"]})
 
 
-
-
 class Employee(Aggregate):
     """An employee with a company email address."""
 
-    employee_id: String(required=True, max_length=50, identifier=True)
-    name: String(required=True, max_length=100)
-    email: String(
-        required=True,
+    employee_id: str = field(identifier=True, max_length=50)
+    name: str = field(max_length=100)
+    email: str = field(
         max_length=254,
         validators=[
             EmailValidator(),
             EmailDomainValidator("company.com"),
         ],
     )
-    phone: String(max_length=20, validators=[PhoneValidator()])
+    phone: str | None = field(
+        max_length=20, validators=[PhoneValidator()], default=None
+    )
 
 
 class BlogPost(Aggregate):
     """An article published on a blog."""
 
-    title: String(required=True, max_length=200)
-    slug: String(
-        required=True, max_length=200, unique=True, validators=[SlugValidator()]
-    )
-    content: String(required=True, max_length=10000)
-    author_website: String(
-        max_length=255, validators=[URLValidator(require_https=True)]
+    title: str = field(max_length=200)
+    slug: str = field(max_length=200, unique=True, validators=[SlugValidator()])
+    content: str = field(max_length=10000)
+    author_website: str | None = field(
+        max_length=255, validators=[URLValidator(require_https=True)], default=None
     )
 
 
 class Customer(Aggregate):
     """A customer with checked contact details."""
 
-    customer_id: String(required=True, max_length=50, identifier=True)
-    name: String(required=True, max_length=100, min_length=2)
-    email: String(required=True, max_length=254, validators=[EmailValidator()])
-    phone: String(max_length=20, validators=[PhoneValidator()])
-    website: String(max_length=255, validators=[URLValidator(require_https=False)])
+    customer_id: str = field(identifier=True, max_length=50)
+    name: str = field(max_length=100, min_length=2)
+    email: str = field(max_length=254, validators=[EmailValidator()])
+    phone: str | None = field(
+        max_length=20, validators=[PhoneValidator()], default=None
+    )
+    website: str | None = field(
+        max_length=255, validators=[URLValidator(require_https=False)], default=None
+    )
 
 
 domain.init()

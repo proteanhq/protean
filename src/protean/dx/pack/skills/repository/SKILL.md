@@ -28,11 +28,11 @@ class Order(
     Aggregate,
     indexes=[Index("status"), Index("customer_id"), Index("assignee")],
 ):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier()
-    status: String(max_length=20, default="draft")
-    assignee: String(max_length=80)
-    items = HasMany("LineItem")
+    order_id: str = auto(identifier=True)
+    customer_id: str | None = field(max_length=36, default=None)
+    status: str = field(max_length=20, default="draft")
+    assignee: str | None = field(max_length=80, default=None)
+    items: list["LineItem"] = field(default_factory=list)
 
     def place(self):
         self.status = "placed"
@@ -42,17 +42,17 @@ class Order(
 
 
 class LineItem(Entity, part_of=Order):
-    product_id: String(required=True, max_length=50)
-    quantity: Integer(default=1)
+    product_id: str = field(max_length=50)
+    quantity: int = 1
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
+    order_id: str = field(identifier=True)
+    customer_id: str
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 ```
 
 No repository class is needed. Protean generates one, and you use it directly. The example below initializes the domain and uses it, after every repository on this page is declared.
@@ -78,7 +78,7 @@ class OrderRepository(Repository, part_of=Order):
 6. **Use the query helpers for custom queries**: Inside a custom repository, use `self.query` for filtering, sorting, and paging. `self.find_by()` loads one aggregate by its field values, `self.find()` runs a composable `Q` expression and returns one `ResultSet` page of matches, capped at the aggregate's `limit` (100 by default), with `total` carrying the full count. `self.exists()` returns a bool. Below these helpers sits a private data access object, kept for infrastructure work such as hard deletion and test teardown. [Custom Queries](references/custom-queries.md) names it and says when to use it
 7. **Repositories respect Unit of Work**: When inside a UoW (e.g., command handlers), changes commit together at UoW commit, atomically on providers with transactions
 8. **Database option controls provider binding**: Use the `database_type` option to lock a repository to a specific database type (default is `"ALL"`)
-9. **Children are synced automatically**: HasMany/HasOne child entities are persisted/removed automatically when the aggregate is added
+9. **Children are synced automatically**: Child entities are persisted/removed automatically when the aggregate is added
 10. **Custom repos inherit base methods**: Custom repositories still have `add()` and `get()` from `Repository`; only add new methods
 
 ## Quick example: Custom repository with queries
@@ -89,15 +89,18 @@ any field marked `unique=True` already have one. For any other field, add an
 a `Text` field makes `check` report `UNBOUNDED_INDEXED_STRING`:
 
 ```python
+from decimal import Decimal
+
+
 class Product(
     Aggregate,
     indexes=[Index("category"), Index("is_active"), Index("price")],
 ):
-    product_id: Identifier(identifier=True)
-    name: String(required=True, max_length=200)
-    category: String(max_length=50)
-    price: Decimal(precision=19, scale=4)
-    is_active: Boolean(default=True)
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=200)
+    category: str | None = field(max_length=50, default=None)
+    price: Decimal | None = field(precision=19, scale=4, default=None)
+    is_active: bool = True
 
 class ProductRepository(Repository, part_of=Product):
     def find_by_category(self, category):

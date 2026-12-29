@@ -14,10 +14,10 @@ Usage:
 """
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Event, ValueObject
-from protean.fields import DateTime, Decimal, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -25,8 +25,8 @@ domain = Domain()
 class Money(ValueObject):
     """An amount of money in one currency."""
 
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -37,23 +37,23 @@ class Money(ValueObject):
 class Address(ValueObject):
     """A postal address."""
 
-    street: String(required=True, max_length=200)
-    city: String(required=True, max_length=100)
-    state: String(max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(required=True, max_length=50)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50)
 
 
 class Order(Aggregate):
     """A customer order."""
 
-    order_id: String(required=True, identifier=True)
+    order_id: str = field(identifier=True, max_length=36)
 
 
 class Payment(Aggregate):
     """A payment for an order."""
 
-    payment_id: String(required=True, identifier=True)
+    payment_id: str = field(identifier=True, max_length=36)
 
 
 class OrderPlaced(Event, part_of="Order"):
@@ -61,14 +61,14 @@ class OrderPlaced(Event, part_of="Order"):
 
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
 
-    total = ValueObjectField(Money, required=True)
-    shipping_address = ValueObjectField(Address, required=True)
-    billing_address = ValueObjectField(Address)
+    total: Money
+    shipping_address: Address
+    billing_address: Address | None = None
 
-    placed_at: DateTime(required=True)
+    placed_at: datetime
 
 
 class PaymentProcessed(Event, part_of="Payment"):
@@ -76,13 +76,13 @@ class PaymentProcessed(Event, part_of="Payment"):
 
     __version__ = 1
 
-    payment_id: String(required=True, identifier=True)
-    order_id: String(required=True)
+    payment_id: str = field(identifier=True, max_length=36)
+    order_id: str = field(max_length=36)
 
-    amount = ValueObjectField(Money, required=True)
+    amount: Money
 
-    processed_at: DateTime(required=True)
-    payment_method: String(required=True, max_length=50)
+    processed_at: datetime
+    payment_method: str = field(max_length=50)
 
 
 class OrderShipped(Event, part_of="Order"):
@@ -90,13 +90,13 @@ class OrderShipped(Event, part_of="Order"):
 
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    shipped_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    shipped_at: datetime
 
-    shipping_address = ValueObjectField(Address, required=True)
+    shipping_address: Address
 
-    tracking_number: String(required=True, max_length=100)
-    carrier: String(required=True, max_length=50)
+    tracking_number: str = field(max_length=100)
+    carrier: str = field(max_length=50)
 
 
 domain.init()

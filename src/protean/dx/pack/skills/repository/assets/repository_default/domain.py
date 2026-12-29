@@ -6,10 +6,10 @@ Usage:
     loaded = repo.get("ORD-001")
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -17,12 +17,12 @@ domain = Domain()
 class Order(Aggregate):
     """A customer's request to buy products."""
 
-    order_id: Identifier(identifier=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4, default=0)
-    status: String(default="draft")
+    order_id: str = auto(identifier=True)
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    status: str = field(max_length=20, default="draft")
 
-    def place(self, total_amount: D):
+    def place(self, total_amount: Decimal):
         if self.status != "draft":
             raise ValueError("Only draft orders can be placed")
         self.total_amount = total_amount
@@ -48,6 +48,6 @@ if __name__ == "__main__":
         loaded_order = repo.get("ORD-001")
         print(f"Loaded order: {loaded_order.order_id}, status={loaded_order.status}")
 
-        loaded_order.place(total_amount=D("99.99"))
+        loaded_order.place(total_amount=Decimal("99.99"))
         repo.add(loaded_order)
         print(f"Updated order: {loaded_order.order_id}, status={loaded_order.status}")

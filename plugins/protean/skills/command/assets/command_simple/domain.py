@@ -13,9 +13,10 @@ Usage:
 """
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from protean import Aggregate, Command, Domain
-from protean.fields import DateTime, Decimal, Float, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -23,50 +24,50 @@ domain = Domain()
 class Order(Aggregate):
     """A customer's order."""
 
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    status: String(default="draft")
+    order_id: str
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="draft")
 
 
 class User(Aggregate):
     """A registered user."""
 
-    user_id: Identifier(required=True)
-    email: String(required=True)
+    user_id: str
+    email: str = field(max_length=254)
 
 
 class Reservation(Aggregate):
     """A booking a customer makes."""
 
-    reservation_id: Identifier(required=True)
-    status: String(default="pending")
+    reservation_id: str
+    status: str = field(max_length=20, default="pending")
 
 
 class PlaceOrder(Command, part_of="Order"):
     """A request to place a new order."""
 
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    product_id: String(required=True)
-    quantity: Integer(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
+    quantity: int
+    total_amount: Decimal = field(precision=19, scale=4)
 
 
 class RegisterUser(Command, part_of="User"):
     """A request to register a new user."""
 
-    user_id: Identifier(required=True)
-    email: String(required=True, max_length=250)
-    username: String(required=True, max_length=50)
-    registered_at: DateTime()
+    user_id: str
+    email: str = field(max_length=250)
+    username: str = field(max_length=50)
+    registered_at: datetime | None = None
 
 
 class CancelReservation(Command, part_of="Reservation"):
     """A request to cancel an existing reservation."""
 
-    reservation_id: Identifier(required=True)
-    cancelled_at: DateTime(required=True)
-    reason: String(required=True, max_length=500)
+    reservation_id: str
+    cancelled_at: datetime
+    reason: str = field(max_length=500)
 
 
 domain.init()

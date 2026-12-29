@@ -4,12 +4,11 @@ Usage:
     python value_object_nested/domain.py
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -17,8 +16,8 @@ domain = Domain()
 class Coordinates(ValueObject):
     """A point on Earth."""
 
-    latitude: Float(required=True, min_value=-90.0, max_value=90.0)
-    longitude: Float(required=True, min_value=-180.0, max_value=180.0)
+    latitude: float = field(min_value=-90.0, max_value=90.0)
+    longitude: float = field(min_value=-180.0, max_value=180.0)
 
     @property
     def as_text(self) -> str:
@@ -28,12 +27,12 @@ class Coordinates(ValueObject):
 class Address(ValueObject):
     """Where a customer or a store is located."""
 
-    street: String(required=True, max_length=100)
-    city: String(required=True, max_length=50)
-    state: String(required=True, max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(required=True, max_length=50)
-    coordinates = ValueObjectField(Coordinates)
+    street: str = field(max_length=100)
+    city: str = field(max_length=50)
+    state: str = field(max_length=50)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50)
+    coordinates: Coordinates | None = None
 
     @property
     def full_address(self) -> str:
@@ -43,16 +42,16 @@ class Address(ValueObject):
 class ContactInfo(ValueObject):
     """Contact information containing nested Email and Phone."""
 
-    email: String(required=True, max_length=254)
-    phone: String(required=True, max_length=20)
-    address = ValueObjectField(Address)
+    email: str = field(max_length=254)
+    phone: str = field(max_length=20)
+    address: Address | None = None
 
 
 class Money(ValueObject):
     """An amount of money in one currency."""
 
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    currency: str = field(max_length=3)
+    amount: Decimal = field(precision=19, scale=4)
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -65,8 +64,8 @@ class Money(ValueObject):
 class PriceWithTax(ValueObject):
     """A price split into its base amount and its tax."""
 
-    base_price = ValueObjectField(Money, required=True)
-    tax_amount = ValueObjectField(Money, required=True)
+    base_price: Money
+    tax_amount: Money
 
     @property
     def total(self) -> "Money":
@@ -83,16 +82,16 @@ class PriceWithTax(ValueObject):
 class Customer(Aggregate):
     """A person who buys from the store."""
 
-    name: String(required=True, max_length=100)
-    email: String(required=True, max_length=254)
-    shipping_address = ValueObjectField(Address)
+    name: str = field(max_length=100)
+    email: str = field(max_length=254)
+    shipping_address: Address | None = None
 
 
 class Store(Aggregate):
     """A shop at a physical location."""
 
-    store_name: String(required=True, max_length=100)
-    address = ValueObjectField(Address, required=True)
+    store_name: str = field(max_length=100)
+    address: Address
 
 
 domain.init()
@@ -114,20 +113,6 @@ if __name__ == "__main__":
         print(f"\nAddress: {address.full_address}")
         print(f"Location: {address.coordinates.as_text}")
 
-        try:
-            Address(
-                street="456 Market Street",
-                city="San Francisco",
-                state="CA",
-                postal_code="94102",
-                country="USA",
-                coordinates_latitude=37.7749,
-                coordinates_longitude=-122.4194,
-            )
-            print("Should have failed!")
-        except ValidationError as e:
-            print(f"\nFlattened attributes rejected: {sorted(e.messages)}")
-
         address2 = Address(
             street="456 Market Street",
             city="San Francisco",
@@ -145,8 +130,8 @@ if __name__ == "__main__":
         print(f"\nContact: {contact.email}, {contact.phone}")
         print(f"Contact address: {contact.address.full_address}")
 
-        usd_base = Money(currency="USD", amount=D("100.00"))
-        usd_tax = Money(currency="USD", amount=D("8.75"))
+        usd_base = Money(currency="USD", amount=Decimal("100.00"))
+        usd_tax = Money(currency="USD", amount=Decimal("8.75"))
 
         price_breakdown = PriceWithTax(base_price=usd_base, tax_amount=usd_tax)
         print("\nPrice breakdown:")

@@ -6,9 +6,10 @@ Usage:
 """
 
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from protean import Aggregate, Domain
-from protean.fields import DateTime, Decimal, String, Text
+from protean.fields import field
 
 domain = Domain()
 
@@ -20,23 +21,23 @@ def utc_now():
 class TimeStamped(Aggregate, abstract=True, auto_add_id_field=False):
     """A record of when an aggregate was created and last updated."""
 
-    created_at: DateTime(default=utc_now)
-    updated_at: DateTime(default=utc_now)
+    created_at: datetime = field(default_factory=utc_now)
+    updated_at: datetime = field(default_factory=utc_now)
 
 
 class Auditable(TimeStamped, Aggregate, abstract=True):
     """A record of who created and last updated an aggregate."""
 
-    created_by: String(max_length=100)
-    updated_by: String(max_length=100)
+    created_by: str | None = field(max_length=100, default=None)
+    updated_by: str | None = field(max_length=100, default=None)
 
 
 class User(TimeStamped, Aggregate):
     """A registered user."""
 
-    email: String(required=True, max_length=255, identifier=True)
-    name: String(required=True, max_length=200)
-    bio: Text()
+    email: str = field(identifier=True, max_length=255)
+    name: str = field(max_length=200)
+    bio: str | None = None
 
     def update_profile(self, name: str, bio: str):
         self.name = name
@@ -48,10 +49,10 @@ class User(TimeStamped, Aggregate):
 class Article(Auditable, Aggregate, auto_add_id_field=True):
     """A piece of writing by one author."""
 
-    title: String(required=True, max_length=500)
-    content: Text(required=True)
-    author_id: String(required=True, max_length=50)
-    status: String(max_length=20, default="draft")
+    title: str = field(max_length=500)
+    content: str
+    author_id: str = field(max_length=50)
+    status: str = field(max_length=20, default="draft")
 
     def publish(self, published_by: str):
         self.status = "published"
@@ -62,15 +63,15 @@ class Article(Auditable, Aggregate, auto_add_id_field=True):
 class CustomKeyed(Aggregate, abstract=True, auto_add_id_field=False):
     """A base for aggregates that declare their own identifier."""
 
-    created_at: DateTime(default=utc_now)
+    created_at: datetime = field(default_factory=utc_now)
 
 
 class Product(CustomKeyed, Aggregate):
     """A product for sale."""
 
-    sku: String(required=True, max_length=50, identifier=True)
-    name: String(required=True, max_length=200)
-    price: Decimal(precision=19, scale=4)
+    sku: str = field(identifier=True, max_length=50)
+    name: str = field(max_length=200)
+    price: Decimal | None = field(precision=19, scale=4, default=None)
 
 
 domain.init()

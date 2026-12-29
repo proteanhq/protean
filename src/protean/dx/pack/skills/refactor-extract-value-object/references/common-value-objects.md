@@ -5,12 +5,12 @@ Implementations of the value objects named in the SKILL.md detection tables.
 ## Money
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 
 class Money(ValueObject):
-    amount = Decimal(precision=19, scale=4, required=True)
-    currency = String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -22,9 +22,9 @@ class Money(ValueObject):
             raise ValueError(f"Cannot subtract {self.currency} and {other.currency}")
         return Money(amount=self.amount - other.amount, currency=self.currency)
 
-    def multiply(self, factor: int | D) -> "Money":
+    def multiply(self, factor: int | Decimal) -> "Money":
         return Money(
-            amount=(self.amount * factor).quantize(D("0.0001")),
+            amount=(self.amount * factor).quantize(Decimal("0.0001")),
             currency=self.currency,
         )
 
@@ -36,11 +36,11 @@ class Money(ValueObject):
 
 ```python
 class Address(ValueObject):
-    street = String(required=True, max_length=200)
-    city = String(required=True, max_length=100)
-    state = String(required=True, max_length=50)
-    zip_code = String(required=True, max_length=20)
-    country = String(max_length=100, default="US")
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str = field(max_length=50)
+    zip_code: str = field(max_length=20)
+    country: str = field(max_length=100, default="US")
 
     def format_oneline(self) -> str:
         return f"{self.street}, {self.city}, {self.state} {self.zip_code}, {self.country}"
@@ -48,11 +48,11 @@ class Address(ValueObject):
 
 ## Email
 
-Also look for `String` fields with an `_email` suffix or hand-written email checks.
+Also look for `str` fields with an `_email` suffix or hand-written email checks.
 
 ```python
 class Email(ValueObject):
-    address = String(required=True, max_length=255)
+    address: str = field(max_length=255)
 
     @invariant.post
     def must_be_valid_email(self):
@@ -65,9 +65,12 @@ class Email(ValueObject):
 ## DateRange
 
 ```python
+from datetime import date
+
+
 class DateRange(ValueObject):
-    start = Date(required=True)
-    end = Date(required=True)
+    start: date
+    end: date
 
     @invariant.post
     def end_must_be_after_start(self):
@@ -85,8 +88,8 @@ class DateRange(ValueObject):
 
 ```python
 class Coordinates(ValueObject):
-    latitude = Float(required=True)
-    longitude = Float(required=True)
+    latitude: float
+    longitude: float
 
     @invariant.post
     def must_be_valid_coordinates(self):
@@ -103,7 +106,7 @@ class Coordinates(ValueObject):
 
 ```python
 class Percentage(ValueObject):
-    value = Float(required=True)
+    value: float
 
     @invariant.post
     def must_be_in_range(self):

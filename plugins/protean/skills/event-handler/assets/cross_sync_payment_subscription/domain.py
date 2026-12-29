@@ -11,6 +11,8 @@ Usage:
         # The subscription is now active on the "pro" plan.
 """
 
+from decimal import Decimal
+
 from protean import (
     Aggregate,
     Command,
@@ -21,7 +23,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Decimal, Identifier, List, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -35,35 +37,35 @@ domain.config["command_processing"] = "sync"
 class ConfirmPayment(Command, part_of="Payment"):
     """A request to confirm a customer's payment for a plan."""
 
-    customer_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
-    plan_name: String(required=True)
+    customer_id: str
+    amount: Decimal = field(precision=19, scale=4)
+    plan_name: str = field(max_length=50)
 
 
 class ActivateSubscription(Command, part_of="Subscription"):
     """A request to activate a customer's subscription for one confirmed payment."""
 
-    payment_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    plan_name: String(required=True)
+    payment_id: str
+    customer_id: str
+    plan_name: str = field(max_length=50)
 
 
 class PaymentConfirmed(Event, part_of="Payment"):
     """Raised when a payment is confirmed."""
 
-    payment_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
-    plan_name: String(required=True)
+    payment_id: str
+    customer_id: str
+    amount: Decimal = field(precision=19, scale=4)
+    plan_name: str = field(max_length=50)
 
 
 class Payment(Aggregate):
     """A customer's payment for a subscription plan."""
 
-    customer_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
-    plan_name: String(required=True)
-    status: String(default="pending")
+    customer_id: str
+    amount: Decimal = field(precision=19, scale=4)
+    plan_name: str = field(max_length=50)
+    status: str = field(max_length=20, default="pending")
 
     @classmethod
     def confirm(cls, customer_id, amount, plan_name):
@@ -87,10 +89,10 @@ class Payment(Aggregate):
 class Subscription(Aggregate):
     """A customer's subscription to a plan."""
 
-    customer_id: Identifier(required=True)
-    plan_name: String(required=True)
-    status: String(default="inactive")
-    applied_payment_ids: List(content_type=String)
+    customer_id: str
+    plan_name: str = field(max_length=50)
+    status: str = field(max_length=20, default="inactive")
+    applied_payment_ids: list[str] = field(default_factory=list)
 
     def activate(self, payment_id, plan_name):
         self.plan_name = plan_name
