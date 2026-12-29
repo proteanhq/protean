@@ -1,4 +1,4 @@
-"""An entity with a field of each kind, whose fields use names from other modules."""
+"""An entity with scalar, collection and child fields, some of which use names from other modules."""
 
 import datetime
 

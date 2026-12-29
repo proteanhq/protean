@@ -3,18 +3,19 @@
 import ast
 import json
 import re
-import subprocess
-import sys
+import shutil
 from pathlib import Path
 
 import pytest
 
+from tests.support.project_tests import passed_count, run_tests_in
 from tests.support.upgrade_cases import Result, case, modules, python, run
 from tests.support.upgrade_roles import INTEGER, STRING, UUID, upgrade
 
 CASES = (
     Path(__file__).parents[1] / "support" / "upgrade_trees" / "value_object_from_entity"
 )
+FIXTURES = CASES.parent / "fixture_tests" / "conftest.py"
 LIMITS = (
     "The written class checks the entity's limits, which the generated class did not."
 )
@@ -98,17 +99,9 @@ def _left(result: Result, line: str, module: str = "shop.py") -> str:
     return found[CODE]
 
 
-def _execute(tmp_path: Path, script: str) -> str:
-    """Run ``script`` next to the rewritten modules in a fresh process and return its last line."""
-    path = tmp_path / "project" / "script_of_the_test.py"
-    path.write_text(script)
-    # ``-B`` keeps a later run from reading the bytecode of a module that a test changed.
-    done = subprocess.run(
-        [sys.executable, "-B", str(path)], capture_output=True, text=True, check=False
-    )
-    path.unlink()
-    assert done.returncode == 0, done.stderr
-    return done.stdout.splitlines()[-1]
+def _written(tmp_path: Path) -> dict[str, list[str]]:
+    """Return what ``written_classes.py`` prints for the rewritten ``shop.py``."""
+    return json.loads(python("written_classes.py", tmp_path / "project"))
 
 
 class TestOneModule:
@@ -151,20 +144,13 @@ class TestOneModule:
 
     def test_check_finds_no_field_that_differs_from_the_entity(self, tmp_path):
         result = _shop(tmp_path)
-        script = """
-import shop
-
-shop.d.init(traverse=False)
-found = shop.d.to_ir()["diagnostics"]
-print([each["code"] for each in found if "VALUE_OBJECT" in each["code"]])
-"""
-        assert _execute(tmp_path, script) == "[]"
+        assert _written(tmp_path)["codes"] == []
 
         path = tmp_path / "project" / "shop.py"
         looser = "class OrderItemValueObject(ValueObject, domain=d):\n    id: str | None = None\n    sku: str = field(max_length="
         assert f"{looser}20)" in result.after["shop.py"]
         path.write_text(result.after["shop.py"].replace(f"{looser}20)", f"{looser}21)"))
-        assert _execute(tmp_path, script) == "['VALUE_OBJECT_ENTITY_MISMATCH']"
+        assert _written(tmp_path)["codes"] == ["VALUE_OBJECT_ENTITY_MISMATCH"]
 
     @pytest.mark.parametrize(
         ("line", "new"),
@@ -249,39 +235,9 @@ class TestFields:
 
     def test_an_entity_keeps_each_value_of_its_written_class(self, tmp_path):
         _catalog(tmp_path)
-        script = """
-import datetime
-import decimal
 
-import catalog
-import commands
-from kinds import Size
-
-catalog.d.init(traverse=False)
-moment = datetime.datetime(2026, 1, 2, tzinfo=datetime.UTC)
-values = {
-    "number": "n-1", "code": "c", "supplier": "s", "sku": "A", "name": "N",
-    "note": "x", "size": Size.LARGE, "grade": "b", "quantity": 3, "weight": 1.5,
-    "cost": decimal.Decimal("2.50"), "ready": True, "due": datetime.date(2026, 1, 1),
-    "made": moment, "seen": moment, "tags": ["t"], "extra": {"k": 1},
-    "price": catalog.Price(amount=4.0),
-    "parts": [commands.PartValueObject(id="p", count=2, screws=[
-        commands.ScrewValueObject(id="w", code="z", length=5)])],
-    "label": commands.LabelValueObject(id="l", text="T"),
-}
-written = commands.LineItemValueObject(**values)
-assert set(values) == set(commands.LineItemValueObject.model_fields)
-with catalog.d.domain_context():
-    entity = catalog.LineItem.from_value_object(written)
-    plain = [name for name in values if name not in ("parts", "label")]
-    assert plain
-    for name in plain:
-        assert getattr(entity, name) == values[name], name
-    part, = entity.parts
-    screw, = part.screws
-    print([part.id, part.count, screw.id, screw.code, screw.length, entity.label.id, entity.label.text])
-"""
-        assert _execute(tmp_path, script) == "['p', 2, 'w', 'z', 5, 'l', 'T']"
+        printed = python("line_item_values.py", tmp_path / "project")
+        assert json.loads(printed) == ["p", 2, "w", "z", 5, "l", "T"]
 
     def test_an_entity_in_the_annotation_form(self, tmp_path):
         result = run(
@@ -306,7 +262,11 @@ with catalog.d.domain_context():
         ]
         fix = result.at("item = ValueObjectFromEntity(")[CODE]
         assert fix.endswith("`code` no longer generates a value when none is given.")
-        assert _execute(tmp_path, "import shop\nshop.d.init(traverse=False)\nprint(1)")
+        assert _written(tmp_path)["names"] == [
+            "BoxValueObject",
+            "LidValueObject",
+            "OrderItemValueObject",
+        ]
 
     @pytest.mark.parametrize(
         ("entity", "reason"),
@@ -586,23 +546,13 @@ class TestMovedNames:
             "root: str = os.path.sep",
             "made: str = field(default_factory=lambda: str(len(FIRST)))",
         ]
-        script = """
-import names
-import use
-
-names.d.init(traverse=False)
-written = use.LineValueObject()
-with names.d.domain_context():
-    entity = names.Line(number="n-1")
-    copied = [n for n in use.LineValueObject.model_fields if n != "number"]
-    print(len(copied), all(getattr(entity, n) == getattr(written, n) for n in copied))
-"""
-        assert _execute(tmp_path, script) == "12 True"
+        printed = python("line_defaults.py", tmp_path / "project")
+        assert json.loads(printed) == [12, []]
 
     def test_a_relative_import_brings_a_name_from_a_package(self, tmp_path):
         result = self._run(
             tmp_path,
-            ("names", "import kinds\n", "from . import kinds\n"),
+            ("names", "import kinds", "from . import kinds"),
             ("use", "from names import", "from .names import"),
             folder="shop/",
         )
@@ -617,7 +567,7 @@ with names.d.domain_context():
             for name in ("names", "kinds")
         }
         files["shop/names.py"] = files["shop/names.py"].replace(
-            "import kinds\n", "from . import kinds\n"
+            "import kinds", "from . import kinds"
         )
         use = (CASES / "moved" / "use.py").read_text()
         files["shop/app/use.py"] = use.replace("from names", "from ..names")
@@ -630,7 +580,7 @@ with names.d.domain_context():
     def test_an_absolute_import_starts_at_the_source_folder(self, tmp_path):
         result = self._run(
             tmp_path,
-            ("names", "import kinds\n", "from shop import kinds\n"),
+            ("names", "import kinds", "from shop import kinds"),
             ("use", "from names import", "from shop.names import"),
             folder="src/shop/",
         )
@@ -1003,8 +953,7 @@ class TestClassForms:
         assert result.has("class ItemVO(ValueObject):")
         assert result.has("d.register(ItemVO)")
         assert result.at("d.register(ItemVO)") == {}
-        script = "import shop\nshop.d.init(traverse=False)\nprint(shop.ItemVO in [r.cls for r in shop.d.registry.value_objects.values()])"
-        assert _execute(tmp_path, script) == "True"
+        assert "ItemVO" in _written(tmp_path)["names"]
 
     def test_a_decorated_class_outside_a_folder_gives_its_domain(self, tmp_path):
         result = _outside(tmp_path, DECORATED)
@@ -1032,28 +981,13 @@ class TestClassForms:
             "    test_domain.register(OrderItemValueObject)\n"
         ) in text
         assert "\n\nclass OrderItemValueObject(ValueObject):\n" in text
-        (tmp_path / "project" / "conftest.py").write_text(
-            "import pytest\nfrom protean import Domain\n\n\n"
-            "@pytest.fixture\ndef test_domain():\n    return Domain(name='Test')\n"
-        )
-        done = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pytest",
-                "-q",
-                "-p",
-                "no:cacheprovider",
-                "-c",
-                "/dev/null",
-                str(tmp_path / "project"),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-            cwd=tmp_path / "project",
-        )
+        project = tmp_path / "project"
+        checks = project / "checks"
+        checks.mkdir()
+        shutil.copyfile(FIXTURES, checks / "conftest.py")
+        done = run_tests_in(project, [project / "test_shop.py"], into="checks")
         assert done.returncode == 0, done.stdout + done.stderr
+        assert passed_count(done) == 1
 
     def test_a_site_in_a_class_the_command_leaves_is_reported(self, tmp_path):
         result = _swapped(
@@ -1088,16 +1022,8 @@ class TestClassForms:
                 "class Order(Aggregate, domain=d, fact_events=True)",
             ),
         )
-        script = (
-            "import shop\n"
-            "shop.d.init(traverse=False)\n"
-            "shop.d.to_ir()\n"
-            "(event,) = shop.d.registry.events.values()\n"
-            "print([r.name for r in shop.d.registry.value_objects.values()],"
-            " event.cls.model_fields['items'].annotation.__args__[0].__name__)"
-        )
 
         assert result.exit_code == 0
-        assert _execute(tmp_path, script) == (
-            "['OrderItemValueObject'] OrderItemValueObject"
-        )
+        found = _written(tmp_path)
+        assert found["names"] == ["OrderItemValueObject"]
+        assert found["items"] == ["OrderItemValueObject"]

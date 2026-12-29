@@ -140,6 +140,9 @@ changes:
   assigns to another name, such as `Order2 = shop.aggregate(Order)`.
 - It puts blank lines before a `register()` line that it adds after a class: two
   at module level and one in an indented block, such as a function body.
+- It adds blank lines above a [value object class that it writes](#value-objects-made-from-an-entity)
+  until there are two. It does the same below a class that replaces a
+  `value_object_from_entity()` assignment.
 
 ## Field declarations
 
@@ -720,7 +723,8 @@ class in the project.
 
 `add_<field>` updated a child that the list already held, and `append` refuses such a
 child. The command therefore rewrites `add_<field>` only when the source shows that each
-child is new: the argument, or the name it reads, is a call of the child class.
+child is new: the argument, or the name it reads, is a call of the child class or of a
+class that extends it.
 
 An event-sourced aggregate can list the name of a removed field in
 [`reserved`](../domain-elements/element-bases.md#aggregate). The command rewrites `add_<name>`
@@ -730,19 +734,21 @@ the argument of `add_<name>` can be any value, and several removals need no
 
 Two behaviour findings accompany the rewrite. `CHILD_LOOKUP_RETURNS_FIRST` marks each
 rewritten `get_one_from_<field>`, which raised `TooManyObjectsError` when several children
-matched. `CHILD_REMOVE_RAISES_IF_ABSENT` marks each rewritten `remove_<field>`. The list's
-`remove` raises `ValueError` for a child that the list does not hold, and the old method
-did nothing.
+matched. `CHILD_REMOVE_RAISES_IF_ABSENT` marks each rewritten `remove_<field>` on a
+declared child list. The list's `remove` raises `ValueError` for a child that the list
+does not hold, and the old method did nothing. A call for a `reserved` name gets neither
+finding.
 
 ### Child method calls left unchanged
 
 `OLD_CHILD_METHOD` lists each of these calls with the code to write by hand:
 
 - The source does not show one class for the object. The command lists the call when a
-  class that the module declares or imports has a child list with the name in the call. It
-  also lists the call when a class that the object can have, or a class that extends it,
-  has that child list. The command does not list a method such as `add_middleware` when
-  no such class has a child list `middleware`.
+  class that the module declares or imports, or a class that the object can have, has a
+  child list with the name in the call. It does not list a method such as
+  `add_middleware` when none of these classes has a child list `middleware`.
+- The source shows one class for the object, and only a class that extends it has the
+  child list.
 - `add_<field>` gets a value that the source does not show to be a new child.
 - `add_<field>` gets a child that earlier code already put in a list, passed to a
   constructor or assigned to another name.
@@ -759,7 +765,7 @@ did nothing.
 - `get_one_from_<field>` is anything other than the value of `<name> = ...` on lines of
   its own.
 - `get_one_from_<field>` or `filter_<field>` gets a positional argument or `**`, or a value
-  that is no literal, name or attribute.
+  other than a literal, a name or a dotted name such as `command.sku`.
 - `get_one_from_<field>` or `filter_<field>` compares a collection field that can hold
   `datetime` values. The old methods converted these values to UTC.
 - `get_one_from_<field>` or `filter_<field>` is called in a class body.
@@ -824,8 +830,11 @@ order:
 - A `HasMany` field becomes a list of the child's written value object. A `HasOne` field
   becomes an optional one. The command writes those classes too.
 - An identifier or a field with `unique=True` becomes optional, with `None` as its default.
+- A field with `auto_now` or `auto_now_add`, or a `timestamp()` field, becomes optional
+  too, and its default becomes `None`.
 - An entity with no declared identifier gives the class an optional `id`, with the
-  [identity type](#identity-settings) of the domain.
+  [identity type](#identity-settings) of the domain. The class gets no `id` when the
+  entity is abstract or sets `auto_add_id_field=False`, or when `exclude=` names `id`.
 - An `Auto` or `auto()` field that is not the identifier becomes optional and no longer
   generates a value. The fix of the finding names it.
 - A `@computed` method becomes a field with the return type of the method.
@@ -841,7 +850,7 @@ outside them raises `ValidationError`.
 call of it. After the rewrite, a change to the entity's fields needs the same change in
 the written class. The `protean check` rule
 [`VALUE_OBJECT_ENTITY_MISMATCH`](../../concepts/protean-check/rules/value-object-entity-mismatch.md)
-compares the two.
+compares the two where a method of a registered element calls `from_value_object()`.
 
 A field such as `ValueObject(ItemVO)` stays in the run that turns the assignment of
 `ItemVO` into a class. Run the command a second time to rewrite the field.

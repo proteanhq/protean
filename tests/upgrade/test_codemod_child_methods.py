@@ -1,5 +1,6 @@
 """``protean upgrade`` rewrites the methods that a ``HasMany`` field generated."""
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from protean.upgrade_rewrite import FileResult, _check_parses, scan
+from tests.support.project_tests import passed_count, run_tests_in
 from tests.support.upgrade_cases import Result, case, modules, run
 from tests.support.upgrade_roles import upgrade
 
@@ -460,7 +462,7 @@ print(found)
 
 class TestReceivers:
     def test_an_untraced_receiver_with_a_known_list_is_reported(self, tmp_path):
-        text = "from shop import Order\n\n\ndef add(obj, x):\n    obj.add_items(x)\n"
+        text = (CASES / "untraced.py").read_text()
         shop = case(CASES / "shop.py", code="pass", method="pass")
         result = run(tmp_path, {"shop.py": shop, "use.py": text})
 
@@ -736,29 +738,16 @@ print(found)
         )
         assert before.count("= order.filter_items(") > 0
         assert "filter_items(" not in after
-        (target.parent / "conftest.py").write_text(
-            "from tests.conftest import *  # noqa: F403\n"
+        checks = target.parent / "checks"
+        checks.mkdir()
+        shutil.copyfile(
+            CASES / "project_checks" / "conftest.py", checks / "conftest.py"
         )
-        done = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pytest",
-                "-q",
-                "-p",
-                "no:cacheprovider",
-                "-c",
-                "/dev/null",
-                f"--rootdir={target.parent}",
-                str(target),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-            cwd=ROOT,
+        done = run_tests_in(
+            target.parent, [target], into="checks", env={"PYTHONPATH": str(ROOT)}
         )
         assert done.returncode == 0, done.stdout + done.stderr
-        assert f"{before.count('def test_')} passed" in done.stdout
+        assert passed_count(done) == before.count("def test_")
 
 
 class TestRuns:

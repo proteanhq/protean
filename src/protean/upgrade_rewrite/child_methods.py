@@ -556,7 +556,7 @@ class _ChildCalls:
     # --- reserved names --------------------------------------------------
 
     def _reserves(self, ref: ClassRef, site: _Site) -> bool:
-        """Return whether replay drops the call, as the class reserves the name."""
+        """Return whether ``self`` calls a helper of a ``reserved`` name that no class defines."""
         if site.prefix not in {"add_", "remove_"}:
             return False
         if self.tracer.self_class(site.func.value) is None:

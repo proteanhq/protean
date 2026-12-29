@@ -1,4 +1,4 @@
-"""Each source that gives a receiver one class, and child lists in both field forms."""
+"""Each source except ``self`` that gives a receiver one class, and child lists in both field forms."""
 
 from protean import Aggregate, Domain, Entity, field
 from protean.fields import HasMany
