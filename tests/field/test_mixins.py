@@ -962,6 +962,67 @@ class TestAFieldNamedElementType:
             assert register(cls)().element_type == DomainObjects.AGGREGATE
             assert "element_type" not in cls.model_fields
 
+    @every_kind
+    def test_a_class_variable_alias_local_to_a_function_is_accepted(self, base):
+        Kind = ClassVar[DomainObjects]
+
+        class Book(base):
+            element_type: "Kind" = base.element_type
+
+        class Novel(Book):
+            pass
+
+        for cls in (Book, Novel):
+            assert cls.element_type == base.element_type
+            assert "element_type" not in cls.model_fields
+
+    def test_a_subclass_where_the_local_alias_is_out_of_reach_raises(self):
+        def make_book():
+            Kind = ClassVar[DomainObjects]
+
+            class Book(Aggregate):
+                element_type: "Kind" = DomainObjects.AGGREGATE
+
+            return Book
+
+        Book = make_book()
+
+        # Pydantic cannot resolve ``Kind`` here, so it would add the field to ``Novel``.
+        with pytest.raises(IncorrectUsageError, match="a base class `Book`"):
+
+            class Novel(Book):
+                pass
+
+    def test_a_local_name_wins_over_the_name_in_the_module(self):
+        ClassVariable = str  # noqa: F841
+
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(Aggregate):
+                element_type: "ClassVariable" = "ab"
+
+    def test_a_name_in_the_class_body_wins_over_a_local_name(self):
+        Kind = ClassVar[DomainObjects]  # noqa: F841
+
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(Aggregate):
+                class Kind:
+                    pass
+
+                element_type: "Kind"
+
+    def test_a_local_class_variable_alias_on_a_plain_mixin_raises(self):
+        Kind = ClassVar[DomainObjects]
+
+        class KindMixin:
+            element_type: "Kind" = DomainObjects.AGGREGATE
+
+        with pytest.raises(IncorrectUsageError, match="a base class `KindMixin`"):
+
+            class Book(KindMixin, Aggregate):
+                pass
+
     def test_a_value_object_may_store_a_column_of_that_name(self, register):
         class Book(Aggregate):
             element = ValueObjectField(Category)
