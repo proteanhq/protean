@@ -77,6 +77,8 @@ class _Plan:
     domain: str | None = None
     # The receiver text of the ``register(X)`` line the fixture rule adds.
     register: str | None = None
+    # ``register(X)`` refuses an abstract class, so the rewrite leaves no such call.
+    abstract: bool = False
 
 
 class ClassFormPass:
@@ -292,12 +294,16 @@ class _Rewriter:
         return plan
 
     def _settle_abstract(self, plan: _Plan) -> bool:
-        """Drop the fixture rule's ``register()`` line for an abstract class.
+        """Leave no ``register(X)`` call for an abstract class.
 
-        Returns ``False``, and lists each form as left, when no constant says
-        whether the class is abstract.
+        Returns ``False``, and lists each form as left, when the rewrite would
+        write such a call and no constant says whether the class is abstract.
         """
-        if plan.register is None:
+        rewrites_call = plan.domain is None and any(
+            not form.is_decorator and form.placement is not Placement.FOLDER
+            for form in plan.forms
+        )
+        if plan.register is None and not rewrites_call:
             return True
         abstract = _abstract(plan)
         if abstract is None:
@@ -305,8 +311,8 @@ class _Rewriter:
                 self._leave(form, left_abstract(plan.cls.name))
             return False
         if abstract:
-            # ``register()`` refuses an abstract class.
             plan.register = None
+            plan.abstract = True
         return True
 
     def _plan_plain(self, plan: _Plan, form: Form) -> None:
@@ -674,15 +680,15 @@ class _Rewriter:
         header = self._write_header(plan)
         # A class that states its domain, or gets the fixture rule's
         # ``register()`` line, needs no other call to register it.
-        registered = plan.domain is not None or plan.register is not None
+        unneeded = plan.domain is not None or plan.register is not None or plan.abstract
         for form in plan.forms:
             if form.is_decorator:
                 self._write_decorator(form, header or "")
-            elif form.placement is Placement.FOLDER or registered:
+            elif form.placement is Placement.FOLDER or unneeded:
                 self._delete_call(form)
             else:
                 self._write_register_call(form)
-                registered = True
+                unneeded = True
         if plan.register is not None:
             cls = plan.cls
             indent = self.source.indent(cls.lineno)
