@@ -7008,9 +7008,26 @@ on each entry.</p>
 </tr>
 </tbody>
 </table>
+<p>With <code>enabled = true</code>, the engine raises <code>ConfigurationError</code> when it starts if:</p>
+<ul>
+<li><code>retention_hours</code>, <code>alert_threshold</code> or <code>check_interval_seconds</code> is not a
+  positive whole number. A string that holds a whole number, such as <code>"24"</code>, is
+  valid, so a <code>"${VAR}"</code> reference works. The number <code>24.0</code> is valid, and the
+  string <code>"24.0"</code> raises. A boolean, a fraction, zero and a negative number
+  raise.</li>
+<li><code>alert_callback</code> is set to a value that is not a string.</li>
+</ul>
+<p>With <code>enabled = false</code>, the engine does not check these values. A <code>dlq</code> value
+that is not a table, such as <code>dlq = "on"</code>, always raises <code>ConfigurationError</code>.</p>
+<p>When the import of the <code>alert_callback</code> module raises <code>ImportError</code> or
+<code>AttributeError</code>, the task runs without a callback and logs
+<code>dlq.callback_import_failed</code> at <code>WARNING</code>. When the import raises any other
+error, the engine starts without the task and logs
+<code>engine.dlq_maintenance_init_skipped</code> at <code>ERROR</code> with the traceback.</p>
 <p>A handler's <code>[server.subscriptions.&lt;HandlerName&gt;]</code> block accepts
 <code>dlq_retention_hours</code> and <code>dlq_alert_threshold</code>, which override these values for
-its DLQ stream. See
+its DLQ stream. Each override must be a positive integer. A string such as <code>"24"</code>
+raises <code>ConfigurationError</code>, so a <code>"${VAR}"</code> reference does not work there. See
 <a href="../server/configuration/#streamsubscription-options">StreamSubscription Options</a>.</p>
 <p>For the operational workflow (discover, inspect, replay, purge) see <a href="../../guides/server/dead-letter-queues/">Dead
 Letter Queues</a>.</p>

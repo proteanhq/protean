@@ -6924,6 +6924,12 @@ event-loop task inside the request cycle to probe.</p>
 <code>[server.dlq]</code> keys and their defaults, and <a href="../../../guides/server/dead-letter-queues/#trim-old-entries-and-alert-on-depth">Trim old entries and alert on
 depth</a>
 for the steps.</p>
+<p>With <code>enabled = true</code>, the engine raises <code>ConfigurationError</code> when it starts if
+<code>retention_hours</code>, <code>alert_threshold</code> or <code>check_interval_seconds</code> is not a
+positive whole number, or if <code>alert_callback</code> is set to a value that is not a
+string. A string that holds a whole number, such as <code>"24"</code>, is valid. With
+<code>enabled = false</code>, the engine does not check these values. A <code>dlq</code> value that is
+not a table always raises <code>ConfigurationError</code>.</p>
 <h2 id="subscription-profiles">Subscription profiles</h2>
 <p>See <a href="../configuration/#configuration-profiles">Configuration Profiles</a> for the
 values each built-in profile sets, and <a href="../configuration/#configuration-options-reference">Configuration Options

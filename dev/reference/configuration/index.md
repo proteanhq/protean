@@ -536,7 +536,16 @@ The `[server.dlq]` section configures a periodic maintenance task that trims old
 | `check_interval_seconds` | int  | `60`    | How often the maintenance cycle runs.                                                  |
 | `alert_callback`         | str  | None    | `None`                                                                                 |
 
-A handler's `[server.subscriptions.<HandlerName>]` block accepts `dlq_retention_hours` and `dlq_alert_threshold`, which override these values for its DLQ stream. See [StreamSubscription Options](https://docs.proteanhq.com/dev/reference/server/configuration/#streamsubscription-options).
+With `enabled = true`, the engine raises `ConfigurationError` when it starts if:
+
+- `retention_hours`, `alert_threshold` or `check_interval_seconds` is not a positive whole number. A string that holds a whole number, such as `"24"`, is valid, so a `"${VAR}"` reference works. The number `24.0` is valid, and the string `"24.0"` raises. A boolean, a fraction, zero and a negative number raise.
+- `alert_callback` is set to a value that is not a string.
+
+With `enabled = false`, the engine does not check these values. A `dlq` value that is not a table, such as `dlq = "on"`, always raises `ConfigurationError`.
+
+When the import of the `alert_callback` module raises `ImportError` or `AttributeError`, the task runs without a callback and logs `dlq.callback_import_failed` at `WARNING`. When the import raises any other error, the engine starts without the task and logs `engine.dlq_maintenance_init_skipped` at `ERROR` with the traceback.
+
+A handler's `[server.subscriptions.<HandlerName>]` block accepts `dlq_retention_hours` and `dlq_alert_threshold`, which override these values for its DLQ stream. Each override must be a positive integer. A string such as `"24"` raises `ConfigurationError`, so a `"${VAR}"` reference does not work there. See [StreamSubscription Options](https://docs.proteanhq.com/dev/reference/server/configuration/#streamsubscription-options).
 
 For the operational workflow (discover, inspect, replay, purge) see [Dead Letter Queues](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/index.md).
 
