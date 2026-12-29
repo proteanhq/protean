@@ -1301,7 +1301,7 @@ class TestALinkThatInitAdds:
         assert model.stored_names() == {
             "id": "id",
             "title": "title",
-            "author_code": "author_ref",
+            "author_id": "author_ref",
         }
 
     def test_the_link_of_an_annotated_field_is_not_renamed_under_the_identifier_name(
@@ -1314,9 +1314,8 @@ class TestALinkThatInitAdds:
         with pytest.raises(IncorrectUsageError) as exc:
             fresh_domain.init(traverse=False)
         assert str(exc.value) == (
-            "Database Model `PostModel` renames `author_code` to `author_ref`, and "
-            "`author_code` already stores as `author_id` through `referenced_as` or "
-            "`via`. Keep one of the two names."
+            "Database Model `PostModel` has field(s) {'author_code'} not declared in "
+            "`Post`"
         )
 
     def test_a_known_name_is_checked_at_registration(
@@ -1408,6 +1407,277 @@ class TestALinkThatInitAdds:
             "Database Model `ReportModel` has field(s) {'titel'} not declared in "
             "`Report`"
         )
+
+
+@pytest.mark.no_test_domain
+@pytest.mark.parametrize(
+    "database_type, rename",
+    [("memory", str), ("elasticsearch", str), ("sqlite", sa.Column)],
+    ids=["memory", "search", "sqlite"],
+)
+@pytest.mark.parametrize("child_by_name", [False, True], ids=["part", "part_name"])
+@pytest.mark.parametrize(
+    "parent_by_name", [False, True], ids=["product", "product_name"]
+)
+class TestTheLinkToAParentWithAnotherIdentifier:
+    """The parent's identifier is ``sku``, and an annotated field with no ``via`` holds the child."""
+
+    @pytest.fixture
+    def register(
+        self, fresh_domain, database_type, rename, parent_by_name, child_by_name
+    ):
+        """Return a function that registers the classes and a model with the given renames."""
+
+        def _register(**renames):
+            class Part(Entity, **({"part_of": "Product"} if parent_by_name else {})):
+                name: str
+
+            class Product(Aggregate):
+                sku: str = field(identifier=True, max_length=20)
+                parts: list[Part] = field(default_factory=list)
+
+            model = type(
+                "PartModel",
+                (DatabaseModel,),
+                {name: rename(stored) for name, stored in renames.items()},
+                part_of="Part" if child_by_name else Part,
+                database_type=database_type,
+            )
+            fresh_domain.register(Product)
+            if parent_by_name:
+                fresh_domain.register(Part)
+            else:
+                fresh_domain.register(Part, part_of=Product)
+            fresh_domain.register(model)
+            return model
+
+        return _register
+
+    def test_the_link_is_renamed_by_every_init(self, fresh_domain, register):
+        model = register(product_id="ref")
+        expected = {"id": "id", "name": "name", "product_id": "ref"}
+
+        fresh_domain.init(traverse=False)
+        assert model.stored_names() == expected
+
+        fresh_domain.init(traverse=False)
+        assert model.stored_names() == expected
+
+    def test_the_link_is_renamed_by_an_init_after_close(self, fresh_domain, register):
+        model = register(product_id="ref")
+        fresh_domain.init(traverse=False)
+        fresh_domain.close()
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {"id": "id", "name": "name", "product_id": "ref"}
+
+    def test_the_link_keeps_its_own_name_with_no_rename(self, fresh_domain, register):
+        model = register()
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "name": "name",
+            "product_id": "product_id",
+        }
+
+    def test_a_rename_of_the_identifier_name_is_refused(self, fresh_domain, register):
+        register(product_sku="ref")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Database Model `PartModel` has field(s) {'product_sku'} not declared in "
+            "`Part`"
+        )
+
+
+@pytest.mark.no_test_domain
+class TestTheLinkNameOfAnAnnotatedField:
+    @staticmethod
+    def _part_model(domain, part, product, database_type="memory", **declared):
+        model = type(
+            "PartModel",
+            (DatabaseModel,),
+            declared,
+            part_of=part,
+            database_type=database_type,
+        )
+        domain.register(product)
+        domain.register(part, part_of=product)
+        domain.register(model)
+        return model
+
+    @pytest.mark.parametrize("child_by_name", [False, True])
+    @pytest.mark.parametrize("parent_by_name", [False, True])
+    def test_a_typed_column_under_the_identifier_name_is_refused(
+        self, fresh_domain, parent_by_name, child_by_name
+    ):
+        class Part(Entity, **({"part_of": "Product"} if parent_by_name else {})):
+            name: str
+
+        class Product(Aggregate):
+            sku: str = field(identifier=True, max_length=20)
+            parts: list[Part] = field(default_factory=list)
+
+        class PartModel(
+            DatabaseModel,
+            part_of="Part" if child_by_name else Part,
+            database_type="sqlite",
+        ):
+            product_sku = sa.Column(sa.String(40))
+
+        fresh_domain.register(Product)
+        if parent_by_name:
+            fresh_domain.register(Part)
+        else:
+            fresh_domain.register(Part, part_of=Product)
+        fresh_domain.register(PartModel)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.init(traverse=False)
+        assert str(exc.value) == (
+            "Database Model `PartModel` has field(s) {'product_sku'} not declared in "
+            "`Part`"
+        )
+
+    def test_a_field_of_the_child_with_the_identifier_name_is_renamed(
+        self, fresh_domain
+    ):
+        class Part(Entity):
+            product_sku: str
+
+        class Product(Aggregate):
+            sku: str = field(identifier=True, max_length=20)
+            parts: list[Part] = field(default_factory=list)
+
+        model = self._part_model(fresh_domain, Part, Product, product_sku="label")
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "product_sku": "label",
+            "product_id": "product_id",
+        }
+
+    def test_a_via_with_the_name_of_the_link_keeps_the_identifier_key(
+        self, fresh_domain
+    ):
+        class Part(Entity):
+            name: str
+
+        class Product(Aggregate):
+            sku: str = field(identifier=True, max_length=20)
+            parts: list[Part] = field(default_factory=list, via="product_id")
+
+        model = self._part_model(fresh_domain, Part, Product)
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "name": "name",
+            "product_sku": "product_id",
+        }
+
+    @pytest.mark.parametrize("via_first", [False, True])
+    def test_a_via_field_beside_it_leaves_each_link_its_own_name(
+        self, fresh_domain, via_first
+    ):
+        class Part(Entity):
+            name: str
+
+        class Product(Aggregate):
+            sku: str = field(identifier=True, max_length=20)
+            if via_first:
+                spare: Part | None = field(default=None, via="spare_ref")
+            parts: list[Part] = field(default_factory=list)
+            if not via_first:
+                spare: Part | None = field(default=None, via="spare_ref")
+
+        model = self._part_model(fresh_domain, Part, Product, product_id="ref")
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "name": "name",
+            "product_id": "ref",
+            "spare_ref": "spare_ref",
+        }
+
+    def test_a_has_many_beside_it_keeps_the_identifier_link(self, fresh_domain):
+        class Part(Entity):
+            name: str
+
+        class Product(Aggregate):
+            sku: str = field(identifier=True, max_length=20)
+            parts: list[Part] = field(default_factory=list)
+            spares = HasMany(Part)
+
+        model = self._part_model(
+            fresh_domain, Part, Product, product_id="ref", product_sku="spare_ref"
+        )
+
+        fresh_domain.init(traverse=False)
+
+        assert model.stored_names() == {
+            "id": "id",
+            "name": "name",
+            "product_id": "ref",
+            "product_sku": "spare_ref",
+        }
+
+    def test_a_model_registered_after_init_follows_the_same_names(self, fresh_domain):
+        class Part(Entity):
+            name: str
+
+        class Product(Aggregate):
+            sku: str = field(identifier=True, max_length=20)
+            parts: list[Part] = field(default_factory=list)
+
+        class PartModel(DatabaseModel, part_of=Part, database_type="memory"):
+            product_id = "ref"
+
+        class WrongModel(DatabaseModel, part_of=Part, database_type="elasticsearch"):
+            product_sku = "ref"
+
+        fresh_domain.register(Product)
+        fresh_domain.register(Part, part_of=Product)
+        fresh_domain.init(traverse=False)
+
+        fresh_domain.register(PartModel)
+
+        assert PartModel.stored_names()["product_id"] == "ref"
+        with pytest.raises(IncorrectUsageError) as exc:
+            fresh_domain.register(WrongModel)
+        assert "{'product_sku'} not declared in `Part`" in str(exc.value)
+
+    def test_a_query_names_the_link(self, fresh_domain):
+        class Part(Entity):
+            name: str
+
+        class Product(Aggregate):
+            sku: str = field(identifier=True, max_length=20)
+            parts: list[Part] = field(default_factory=list)
+
+        self._part_model(fresh_domain, Part, Product, product_id="ref")
+        fresh_domain.init(traverse=False)
+
+        with fresh_domain.domain_context():
+            products = fresh_domain.repository_for(Product)
+            products.add(Product(sku="A1", parts=[Part(name="bolt")]))
+            products.add(Product(sku="B2", parts=[Part(name="nut")]))
+            parts = fresh_domain.repository_for(Part)._dao
+
+            found = parts.query.filter(product_id="B2").all().items
+            assert [part.name for part in found] == ["nut"]
+            assert [part.name for part in products.get("A1").parts] == ["bolt"]
+            with pytest.raises(KeyError, match="`product_sku`"):
+                parts.query.filter(product_sku="B2")
 
 
 @pytest.mark.no_test_domain

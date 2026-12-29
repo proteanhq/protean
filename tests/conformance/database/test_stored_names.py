@@ -660,8 +660,10 @@ class TestLinks:
 
         assert [line.sku for line in repo.get("b1").lines] == ["a"]
         lines = test_domain.repository_for(BasketLine)._dao
-        (line,) = lines.query.filter(basket_ref="b2").all().items
+        (line,) = lines.query.filter(basket_id="b2").all().items
         assert line.sku == "b"
+        with pytest.raises(KeyError, match="`basket_ref`"):
+            lines.query.filter(basket_ref="b2")
 
     def test_a_reference_reads_an_identifier_with_referenced_as(self, test_domain):
         basket = Basket(code="b1")

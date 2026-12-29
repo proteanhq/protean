@@ -319,6 +319,10 @@ A query names a `Reference` field by its link. For `order = Reference(Order)`,
 the link is `order_id` when the identifier of `Order` is `id`, and
 `order_order_code` when it is `order_code`.
 
+A query names the link of a child by `<parent>_id` when an annotated field of the
+parent with no `via` holds the child. For `items: list[OrderItem]` on `Order`, the
+link is `order_id`, whatever the identifier of `Order` is called.
+
 A query names the attributes of the domain. A field's `referenced_as` option or
 the [database model](database-models.md#renaming-a-stored-column) sets a
 different name for the database. A stored name, such as `destination_city` or a

@@ -7,7 +7,7 @@ import pytest
 from jsonschema import ValidationError, validate
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
-from protean.fields import String, field
+from protean.fields import HasMany, String, field
 from protean.infra.registry import databases
 from protean.ir import load_schema
 from protean.ir.builder import IRBuilder
@@ -1654,3 +1654,122 @@ def test_a_renamed_identifier_leaves_the_link_of_an_annotated_child():
     assert (link(left), link(right)) == ("code", "number")
     report = _classify(left, right)
     assert "stored_name_changed" not in {c.change_type for c in report.breaking_changes}
+
+
+def _modelled_child_ir(
+    identifier: str, *, link: object = None, column: str | None = None
+) -> dict:
+    """Return the IR of a ``Product`` with *identifier* and a database model for its ``Part``.
+
+    *link* replaces the annotated field that holds the parts, and *column*
+    renames ``product_id``.
+    """
+    domain = Domain(name="ModelledLinks", root_path=".")
+
+    class Part(Entity):
+        name: str
+
+    namespace: dict = {
+        "__annotations__": {identifier: str},
+        identifier: field(identifier=True, max_length=20),
+    }
+    if link is None:
+        namespace["__annotations__"]["parts"] = list[Part]
+        namespace["parts"] = field(default_factory=list)
+    else:
+        namespace["parts"] = link
+    Product = type("Product", (Aggregate,), namespace)
+    PartModel = type(
+        "PartModel",
+        (DatabaseModel,),
+        {} if column is None else {"product_id": column},
+        part_of=Part,
+        database_type="memory",
+    )
+    domain.register(Product)
+    domain.register(Part, part_of=Product)
+    domain.register(PartModel)
+    domain.init(traverse=False)
+    ir = IRBuilder(domain).build()
+    domain.close()
+    return ir
+
+
+def _stored_name_changes(left: dict, right: dict) -> list[str]:
+    return [
+        change.message
+        for change in _classify(left, right).breaking_changes
+        if change.change_type == "stored_name_changed"
+        and change.element_fqn.endswith("Part")
+    ]
+
+
+@pytest.mark.no_test_domain
+class TestTheLinkOfAModelledChild:
+    @pytest.mark.parametrize(
+        ("column", "recorded"),
+        [(None, {"product_id": "product_id"}), ("ref", {"product_id": "ref"})],
+    )
+    def test_the_model_records_the_link(self, column, recorded):
+        ir = _modelled_child_ir("sku", column=column)
+
+        assert _model_entry(ir, "PartModel")["stored_names"] == recorded
+        validate(ir, load_schema())
+
+    def test_a_link_to_an_identifier_named_id_is_not_recorded(self):
+        assert "stored_names" not in _model_entry(_modelled_child_ir("id"), "PartModel")
+
+    @pytest.mark.parametrize(
+        ("old", "new"), [("sku", "code"), ("id", "sku"), ("sku", "id")]
+    )
+    def test_another_identifier_name_leaves_the_link(self, old, new):
+        left, right = _modelled_child_ir(old), _modelled_child_ir(new)
+
+        assert _stored_name_changes(left, right) == []
+
+    @pytest.mark.parametrize("new", ["sku", "code"])
+    def test_a_link_recorded_under_the_identifier_name_is_the_same_link(self, new):
+        left = _modelled_child_ir("sku")
+        _model_entry(left, "PartModel")["stored_names"] = {"product_sku": "product_id"}
+
+        assert _stored_name_changes(left, _modelled_child_ir(new)) == []
+
+    @pytest.mark.parametrize("identifier", ["sku", "id"])
+    def test_a_rename_of_the_link_is_reported_once(self, identifier):
+        (message,) = _stored_name_changes(
+            _modelled_child_ir(identifier), _modelled_child_ir(identifier, column="ref")
+        )
+
+        assert "from 'product_id' to 'ref'" in message
+
+    def test_the_link_of_a_has_many_child_follows_the_identifier(self):
+        (message,) = _stored_name_changes(
+            _modelled_child_ir("sku", link=HasMany("Part")),
+            _modelled_child_ir("code", link=HasMany("Part")),
+        )
+
+        assert "from 'product_sku' to 'product_code'" in message
+
+    def test_a_field_of_the_child_with_the_link_name_is_not_the_link(self):
+        """``product_id`` is a field of ``Part``, so its rename says nothing of the link."""
+
+        def build(column: str) -> dict:
+            product = {
+                "kind": "reference",
+                "target": ORDER,
+                "linked_attribute": "sku",
+                "auto_generated": True,
+            }
+            model = _model("app.Part", stored_names={"product_id": column})
+            return _order_ir(
+                entities={
+                    "app.Part": {"fields": {"product": product, "product_id": _field()}}
+                },
+                models={"app.PartModel": model},
+            )
+
+        report = _classify(build("product_id"), build("label"))
+
+        assert _about(report.breaking_changes, "app.Part") == [
+            ("stored_name_changed", "product_id")
+        ]

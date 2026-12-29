@@ -342,26 +342,30 @@ an `indexes` list. Each entry holds `raw: true`, `dialect` and `ddl`, and
 `name` when the declaration gives one. The aggregate, entity and projection
 entries list only portable indexes.
 
-A database model whose stored names differ from the defaults carries a
-`stored_names` map. Each key is a domain name, such as `name` or
-`address__street`, and each value is the stored name. The map holds only the
-names that differ from the defaults, sorted by key, such as
-`{"name": "full_name"}`. A rename in the model or a `referenced_as` can give such
-a name. The default name of the link to a parent is `<parent>_<identifier>`, such
-as `order_id`. With `items = HasMany(Item, via="parent_ref")`, `Item` declares
-`parent_ref`, and the key and the default name of the link are both `parent_ref`.
-A child field declared by annotation,
-when no other field holds the child, gives the link another name in two cases:
+A database model carries a `stored_names` map when a reader cannot derive each
+stored name from the fields of the element. Each key is a domain name, such as
+`name` or `address__street`, and each value is the stored name. The map holds
+each name that differs from its default, sorted by key, such as
+`{"name": "full_name"}`. A rename in the model or a `referenced_as` can give such a name.
+The default name of the link to a parent is `<parent>_<identifier>`, such as
+`order_id`. With `items = HasMany(Item, via="parent_ref")`, `Item` declares
+`parent_ref`, and the key and the default name of the link are both
+`parent_ref`. A child field declared by annotation, when no other field holds
+the child, adds the link to the map in two cases:
 
 - The field sets `via` to another name. `items: list[Item] = field(via="parent_ref")`
   gives `{"order_id": "parent_ref"}` on the model of `Item`.
 - The field sets no `via`, and the parent's identifier is not `id`. An `Order`
-  with the identifier `order_code` gives `{"order_order_code": "order_id"}`.
+  with the identifier `order_code` gives `{"order_id": "order_id"}`. The key and
+  the stored name are equal unless the model renames the link. The map records
+  the link because the fields of `Item` do not hold its name.
 
 When several fields hold one child through separate links, each link has its own
-name as its default. The map then holds each link that the model renames.
+name as its default. The map then holds each link that the model renames. It also
+holds the link of an annotated field with no `via` when the parent's identifier
+is not `id`.
 
-The key is absent when no stored name differs.
+The key is absent when the map has no entry.
 
 ### Method Edges
 

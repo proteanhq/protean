@@ -198,6 +198,9 @@ class Reference(FieldCacheMixin, Field):
         #: The links the child class declares as fields of its own. Each keeps
         #: its declared field, with its type, checks and column.
         self._declared_links: set[str] = set()
+        #: The link that an annotated field of the parent with no ``via`` reads.
+        #: A database model and a query name it by this name.
+        self._annotation_link: str | None = None
 
     @property
     def to_cls(self) -> "str | type":

@@ -114,9 +114,12 @@ class StoredNameDiff:
 @dataclass(frozen=True)
 class _Column:
     key: str  # The key in a database model's ``stored_names``.
-    default: str  # The stored name when ``stored_names`` has no such key.
+    default: str  # The stored name when ``stored_names`` has neither key.
     path: str  # The name a report gives the field.
     entry: Mapping[str, Any]
+    # The key of a link that an annotated field of the parent names. It is looked
+    # up before ``key``.
+    link_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -140,10 +143,10 @@ class _ModelPair:
     right: Mapping[str, Any]
 
     def old_name(self, column: _Column) -> str:
-        return _stored_name(self.left, column.key, column.default)
+        return _stored_name(self.left, column)
 
     def new_name(self, column: _Column) -> str:
-        return _stored_name(self.right, column.key, column.default)
+        return _stored_name(self.right, column)
 
     def records(self, old: _Column, new: _Column) -> bool:
         """Return whether the IRs show the stored names of the two columns.
@@ -204,9 +207,11 @@ def compare_stored_names(left: StoredElement, right: StoredElement) -> StoredNam
     return diff
 
 
-def _stored_name(model: Mapping[str, Any], key: str, default: str) -> str:
-    stored: str = (model.get("stored_names") or {}).get(key, default)
-    return stored
+def _stored_name(model: Mapping[str, Any], column: _Column) -> str:
+    names: Mapping[str, str] = model.get("stored_names") or {}
+    if column.link_key is not None and column.link_key in names:
+        return names[column.link_key]
+    return names.get(column.key, column.default)
 
 
 def _pair_models(left: StoredElement, right: StoredElement) -> list[_ModelPair]:
@@ -223,9 +228,11 @@ def _pair_models(left: StoredElement, right: StoredElement) -> list[_ModelPair]:
 def _stored_field(name: str, element: StoredElement) -> _StoredField:
     """Return the columns of a field, each with the key to look up in a model's ``stored_names``.
 
-    A reference gets one column, keyed ``<field>_<linked attribute>``. A model's
-    ``stored_names`` can have other keys when the link is a declared field, or
-    when the reference holds more than one link.
+    A reference gets one column, keyed ``<field>_<linked attribute>``. The
+    column of a generated reference is also looked up under ``<field>_id``, the
+    link of a parent's annotated field, unless the element declares a field of
+    that name. A model's ``stored_names`` can have other keys when the link is a
+    declared field, or when the reference holds more than one link.
 
     The default names ignore ``referenced_as``, which the IR records only in a
     database model's ``stored_names``.
@@ -241,7 +248,11 @@ def _stored_field(name: str, element: StoredElement) -> _StoredField:
             )
     elif kind == "reference":
         link = f"{name}_{entry.get('linked_attribute') or 'id'}"
-        columns[None] = _Column(link, link, name, entry)
+        own_link = f"{name}_id"
+        by_own_name = entry.get("auto_generated") and own_link not in element.fields
+        columns[None] = _Column(
+            link, link, name, entry, link_key=own_link if by_own_name else None
+        )
     elif kind not in _CHILD_KINDS:
         columns[None] = _Column(name, name, name, entry)
     return _StoredField(entry, columns)
@@ -502,10 +513,11 @@ def _compare_unmatched_keys(
     Its default stored name is the key itself.
     """
     known = {
-        column.key
+        key
         for fields in (old_fields, new_fields)
         for stored in fields.values()
         for column in stored.columns.values()
+        for key in (column.key, column.link_key)
     }
     for model in models:
         recorded = (model.left.get("stored_names") or {}).keys() | (
