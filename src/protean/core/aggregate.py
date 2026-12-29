@@ -361,7 +361,7 @@ class BaseAggregate(BaseEntity):
     |--------|------|---------|-------------|
     | ``abstract`` | ``bool`` | ``False`` | When ``True``, the class is a base for other aggregates, and creating an instance raises ``NotSupportedError``. |
     | ``auto_add_id_field`` | ``bool`` | ``True`` | Whether Protean adds an ``id`` identity field when no field sets ``identifier=True``. |
-    | ``fact_events`` | ``bool`` | ``False`` | When ``True``, saving a new aggregate, or one whose fields or child entities changed, raises a fact event that carries its full state. A save with only pending events raises none. |
+    | ``fact_events`` | ``bool`` | ``False`` | When ``True``, a save raises a fact event that carries the aggregate's full state. An event-sourced aggregate gets one on each save with new events. A state-stored aggregate gets one when it is new, or when its fields or child entities changed. A state-stored save with only pending events raises none, unless an earlier save of the same object stored its row and failed before it raised the fact event. |
     | ``indexes`` | ``tuple`` of ``Index`` | ``()`` | Indexes the persistence layer creates for the aggregate's table. A raw SQL index from ``Index.from_sql`` raises ``IncorrectUsageError``, because it belongs in a database model's ``indexes``. |
     | ``event_sourced`` | ``bool`` | ``False`` | When ``True``, Protean stores the aggregate as its events and rebuilds its state by replaying them. |
     | ``database`` | ``str`` | ``"default"`` | The ``[databases.*]`` entry that persists the aggregate. |

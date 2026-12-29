@@ -274,24 +274,22 @@ class BaseRepository(Element, OptionsMixin):
             own_current_uow.start()
 
         try:
-            # The fact event of the root save lists the child entities, so the ones
-            # that this save deletes leave the aggregate first.
+            # This can raise on a failed invariant, so it runs before any row is
+            # written.
             if has_association_fields(item):
                 _drop_loaded_children(self, item)
 
+            # The root save clears the flags that ``changed`` is computed from.
+            changed = _is_new_or_changed(self, item)
             # The root is saved before its child entities, because MSSQL, MySQL
             # with InnoDB and SQLite with ``PRAGMA foreign_keys`` check a
             # child's foreign key on insert.
-            root_persisted = _save_root(self, item)
+            root_saved = _save_root(self, item, changed=changed)
 
-            if has_association_fields(item):
-                # Under an active Unit of Work the save above is only buffered.
-                # The flush writes the root row before the child inserts. The
-                # generated models carry no foreign-key metadata, so the ORM
-                # cannot order the inserts itself at commit.
-                if root_persisted:
-                    self._dao.flush()
-                self._sync_children(item)
+            if changed and _has_fact_events(item):
+                _save_children_and_raise_fact_event(self, item)
+            else:
+                _save_children(self, item, root_saved=root_saved)
 
             if own_current_uow:
                 own_current_uow.commit()
@@ -317,17 +315,23 @@ class BaseRepository(Element, OptionsMixin):
     def _has_changed_child(self, entity: Any) -> bool:
         """Return whether the save has a child below ``entity`` to write or delete.
 
-        That is a child that was edited, added or removed, or a held child whose
-        row an earlier save deleted. The assignment of a ``HasOne`` child on
-        ``entity`` itself is not checked, because it marks ``entity`` changed.
-        The flags of the child it holds are checked.
+        That is a child that was edited, added or removed, or a held child that
+        has no row: a new one, or one whose row an earlier save deleted. The
+        assignment of a ``HasOne`` child on ``entity`` itself is not checked,
+        because it marks ``entity`` changed. The flags of the child it holds are
+        checked.
         """
         # The root carries the version for optimistic concurrency, so a change
         # confined to its children re-saves the root. Two adds loaded from one
         # version could otherwise both be stored and together break an
         # invariant that each one passed.
+        #
+        # A new ``HasOne`` child marks its parent changed, and the save of the parent
+        # clears that flag. When the insert of the child then fails on a provider that
+        # keeps the parent's row, only the child's own flag shows the pending insert.
         return _has_pending_add_or_remove(entity) or any(
-            child.state_.is_changed
+            child.state_.is_new
+            or child.state_.is_changed
             or child.state_.is_destroyed
             or self._has_changed_child(child)
             for child in _direct_children(entity)
@@ -341,18 +345,19 @@ class BaseRepository(Element, OptionsMixin):
         ``entity`` to another keeps its row. So does a child that moved to
         another entity of the aggregate and back.
 
-        The association temp caches are cleared only after every DAO operation
-        succeeds. On a failure, ``add`` rolls back a Unit of Work it started
-        itself. A caller's Unit of Work rolls back when the caller's ``with``
-        block exits on the exception. On a provider that undoes the writes,
-        the rollback puts the cleared caches and the
-        entities' new, changed and destroyed flags back, and a retry of
-        ``repo.add()`` writes every change again.
+        The association temp caches of ``entity`` are cleared after its DAO
+        operations succeed. A child added to a ``HasMany`` field leaves its cache
+        earlier, once its row is written. On a failure, ``add`` rolls back a Unit of
+        Work it started itself. A caller's Unit of Work rolls back when the
+        caller's ``with`` block exits on the exception. On a provider that undoes
+        the writes, the rollback puts back the changed caches and the entities'
+        new, changed and destroyed flags. A retry of ``repo.add()`` then writes
+        every change again.
         """
         if rows is None:
             rows = _SavedRows(kept=_kept_rows(entity))
-        # A save that fails leaves the trackers uncleared, but the rollback puts back
-        # the rows it deleted. The copies tell the rollback what was removed.
+        # The writes below take children out of the trackers. A rollback that undoes
+        # those writes merges these copies back into the trackers.
         for field_name, changes in entity._temp_cache.items():
             if isinstance(changes, HasManyChanges):
                 current_uow._state_undo.record_tracker(
@@ -462,44 +467,74 @@ class _SavedRows:
     deleted: set[tuple[type[Any], Any]] = dataclass_field(default_factory=set)
 
 
-def _save_root(repo: BaseRepository, item: Any) -> bool:
+def _is_new_or_changed(repo: BaseRepository, item: Any) -> bool:
+    """Return whether ``item`` is new, changed itself or in a child, or due a fact event."""
+    return (
+        not item.state_.is_persisted
+        or item.state_.is_changed
+        or item.state_.fact_event_due
+        or repo._has_changed_child(item)
+    )
+
+
+def _save_root(repo: BaseRepository, item: Any, *, changed: bool) -> bool:
     """Save ``item`` itself when it needs a write, and return whether it was saved.
 
-    A new item, or one whose own fields or child entities changed, is saved
-    and raises its fact event. An aggregate with only pending events is saved
-    too, without a fact event.
+    An item that is new or ``changed`` is saved, and so is an aggregate with
+    only pending events.
     """
-    if (not item.state_.is_persisted) or (
-        item.state_.is_persisted
-        and (item.state_.is_changed or repo._has_changed_child(item))
-    ):
-        repo._dao.save(item)
-        fact_event = _raise_fact_event(item)
-        if fact_event is not None:
-            current_uow._state_undo.record_fact_event(
-                repo._provider.name, item, fact_event
-            )
-        return True
-
-    if item.element_type == DomainObjects.AGGREGATE and item._events:
-        # Events raised by child entities leave the aggregate's own fields
-        # unchanged. The save increments ``_version`` and tracks the aggregate
-        # in the identity map. ``_gather_events`` collects its events from
-        # there on commit.
+    # Events raised by child entities leave the aggregate's own fields
+    # unchanged. The save increments ``_version`` and tracks the aggregate
+    # in the identity map. ``_gather_events`` collects its events from
+    # there on commit.
+    if changed or (item.element_type == DomainObjects.AGGREGATE and item._events):
         repo._dao.save(item)
         return True
 
     return False
 
 
-def _raise_fact_event(item: Any) -> Any:
-    """Raise the fact event of ``item`` when it is an aggregate that signed up for one.
+def _save_children(repo: BaseRepository, item: Any, *, root_saved: bool) -> None:
+    """Write the changes to the child entities of ``item``, after its own row."""
+    if not has_association_fields(item):
+        return
 
-    Returns the event raised, or ``None``.
+    # Under an active Unit of Work the root save is only buffered. The flush
+    # writes the root row before the child inserts. The generated models carry
+    # no foreign-key metadata, so the ORM cannot order the inserts itself at
+    # commit.
+    if root_saved:
+        repo._dao.flush()
+    repo._sync_children(item)
+
+
+def _save_children_and_raise_fact_event(repo: BaseRepository, item: Any) -> None:
+    """Write the child entities of a saved ``item``, then raise its fact event.
+
+    When either step raises, ``item`` is marked as due a fact event, and the next
+    ``add`` that succeeds raises it. A rollback that undoes the save puts the mark
+    back to its value from before the transaction's first save.
     """
-    if not (item.element_type == DomainObjects.AGGREGATE and item.meta_.fact_events):
-        return None
+    try:
+        # The save of a child sets its timestamps, and the fact event holds them.
+        _save_children(repo, item, root_saved=True)
+        _raise_fact_event(repo, item)
+    except BaseException:
+        # The root save cleared the changed flag. A provider without transactions
+        # keeps that save, so no rollback puts the flag back.
+        item.state_.fact_event_due = True
+        raise
 
+
+def _has_fact_events(item: Any) -> bool:
+    return bool(item.element_type == DomainObjects.AGGREGATE and item.meta_.fact_events)
+
+
+def _raise_fact_event(repo: BaseRepository, item: Any) -> None:
+    """Raise the fact event of ``item``, and record it for a rollback.
+
+    A rollback removes the event only on a provider that undoes the writes.
+    """
     payload = item.to_dict()
 
     payload.pop("state_", None)
@@ -508,13 +543,16 @@ def _raise_fact_event(item: Any) -> Any:
     fact_event = item._fact_event_cls.from_dict(payload, rebuild=True)
     item.raise_(fact_event)
     # ``raise_`` stores an enriched copy of the event.
-    return item._events[-1]
+    current_uow._state_undo.record_fact_event(
+        repo._provider.name, item, item._events[-1]
+    )
+    item.state_.fact_event_due = False
 
 
 def _has_pending_add_or_remove(entity: Any) -> bool:
     """Return whether a ``HasMany`` field of ``entity`` has a child to insert or delete."""
-    # Neither change marks a flag the walk over the children can see: an added
-    # child is new, and a removed one has left the collection. A repository
+    # The flags of the held children do not show every such change. A removed child
+    # has left the collection, and an added one can be stored already. A repository
     # also saves projections, which have no association fields and no
     # ``_temp_cache``.
     return any(
@@ -569,8 +607,14 @@ def _sync_has_many(
         if item.state_.is_changed and not item.state_.is_destroyed:
             repo._persist_child(child_cls, item)
 
-    for item in cache.added.values():
+    # The loop takes each child out of ``cache.added``, so it reads a copy.
+    for key, item in list(cache.added.items()):
         _write_added(repo, child_cls, item, rows, moved)
+        # A later write can fail on a provider that keeps this row. The next ``add``
+        # would then insert the row again, and would not delete it when the caller
+        # had removed ``item``.
+        del cache.added[key]
+        cache.removed.pop(child_key(item), None)
 
     for item in getattr(entity, field_name):
         if item.state_.is_destroyed:

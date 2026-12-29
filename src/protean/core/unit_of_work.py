@@ -97,7 +97,7 @@ class _StateUndo:
 
     def __init__(self) -> None:
         # Holding each object keeps it alive, so its ``id()`` is not reused.
-        self._flags: dict[int, tuple[str, Any, tuple[bool, bool, bool]]] = {}
+        self._flags: dict[int, tuple[str, Any, tuple[bool, bool, bool, bool]]] = {}
         self._trackers: dict[
             tuple[int, str], tuple[str, Any, list[HasManyChanges | HasOneChanges]]
         ] = {}
@@ -105,22 +105,26 @@ class _StateUndo:
         self._loaded: list[tuple[str, Any, str, dict[int, Any]]] = []
 
     def record_flags(self, provider_name: str, entity: Any) -> None:
-        """Keep the new and destroyed flags of ``entity`` from before its first save.
+        """Keep the flags of ``entity`` from before its first save.
 
         The changed flag is kept true when ``entity`` was changed before any
         save, because the rollback undoes the write of that change. It is also
         kept true when a save in this transaction deleted ``entity`` before.
         """
         state = entity.state_
-        _, _, (new, changed, destroyed) = self._flags.setdefault(
+        _, _, (new, changed, destroyed, due) = self._flags.setdefault(
             id(entity),
-            (provider_name, entity, (state._new, state._changed, state._destroyed)),
+            (
+                provider_name,
+                entity,
+                (state._new, state._changed, state._destroyed, state.fact_event_due),
+            ),
         )
         if _can_hold_edits(state, destroyed) and not changed:
             self._flags[id(entity)] = (
                 provider_name,
                 entity,
-                (new, True, destroyed),
+                (new, True, destroyed, due),
             )
 
     def record_tracker(
@@ -186,12 +190,13 @@ class _StateUndo:
         for provider_name, entity, flags in self._flags.values():
             if undone(provider_name):
                 state = entity.state_
-                new, changed, destroyed = flags
+                new, changed, destroyed, due = flags
                 # A change made after the last save is still to be written.
                 state._changed = (
                     changed or _can_hold_edits(state, destroyed)
                 ) and not new
                 state._new, state._destroyed = new, destroyed
+                state.fact_event_due = due
 
     def _restore_trackers(self, undone: Callable[[str], bool]) -> None:
         # Every tracker is merged before one is settled, because settling a tracker

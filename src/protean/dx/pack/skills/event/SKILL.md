@@ -80,7 +80,7 @@ class Order(Aggregate, fact_events=True):
     status: String(default="draft")
 ```
 
-The repository writes a fact event each time it saves a new or changed aggregate. Saving an unchanged aggregate writes none. On a state-stored aggregate, adding or removing a `HasMany` child counts as a change. The event goes to the `<stream_category>-fact-<id>` stream. Your code never raises it: the repository raises it on the aggregate as it saves, and the unit of work stores it on commit.
+The repository writes a fact event each time it saves a new or changed aggregate. Saving an unchanged aggregate writes no fact event, unless an earlier `add()` of the same object stored the aggregate's row and failed before it raised the fact event. On a state-stored aggregate, adding or removing a `HasMany` child counts as a change. The event goes to the `<stream_category>-fact-<id>` stream. Your code never raises it: the repository raises it on the aggregate as it saves, and the unit of work stores it on commit.
 
 ```python
 domain.init()

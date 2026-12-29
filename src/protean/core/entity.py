@@ -488,6 +488,10 @@ class _EntityState:
         self._new = True
         self._changed = False
         self._destroyed = False
+        # Set when a save wrote the row of an aggregate with ``fact_events`` and then
+        # failed before it raised the fact event. The changed flag cannot carry
+        # this, because a rollback keeps that flag as an edit made after the save.
+        self.fact_event_due = False
 
     @property
     def is_new(self) -> bool:
@@ -526,6 +530,7 @@ class _EntityState:
     def mark_destroyed(self) -> None:
         self._destroyed = True
         self._changed = False
+        self.fact_event_due = False
 
     def copy(self) -> "_EntityState":
         """Return a copy that later changes to this state do not affect.
@@ -536,6 +541,7 @@ class _EntityState:
         other._new = self._new
         other._changed = self._changed
         other._destroyed = self._destroyed
+        other.fact_event_due = self.fact_event_due
         cache = self.fields_cache
         assert isinstance(cache, dict)
         # ``_restore_entities`` writes into a cached list in place, so the copy

@@ -49,7 +49,7 @@ Every save that changes the customer adds one fact event. The last one holds the
 
 ### When Fact Events Are Written
 
-You never raise a fact event yourself. The repository writes one when it saves an aggregate that is new or has changed. Saving an unchanged aggregate writes nothing. On a state-stored aggregate, adding or removing a `HasMany` child counts as a change.
+You never raise a fact event yourself. The repository writes one when it saves an aggregate that is new or has changed. Saving an unchanged aggregate writes no fact event, unless an earlier `add()` of the same object stored the aggregate's row and failed before it raised the fact event. On a state-stored aggregate, adding or removing a `HasMany` child counts as a change.
 
 ```python
 domain.init()
