@@ -10456,7 +10456,7 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="a-dict-passed-as-a-value-object-or-hasone-entity-gets-dotted-error-keys">A dict passed as a value object or <code>HasOne</code> entity gets dotted error keys</strong></td>
 <td><code>from_dict</code> raises <code>ValidationError</code> for a nested dict that does not fit a <code>ValueObject</code> field or a <code>HasOne</code> association. Each key has the outer field name as a prefix, such as <code>email.address</code>. The constructor <a href="#a-constructor-refuses-a-dict-where-an-object-is-expected">refuses the dict</a>. An invariant of the <code>HasOne</code> entity runs when the aggregate takes the entity, and its error keeps the key the invariant raises.</td>
-<td>Read <code>e.messages["email.address"]</code> in place of <code>e.messages["address"]</code>.</td>
+<td>Read <code>e.messages["email.address"]</code> in place of <code>e.messages["address"]</code>. A field annotated with the value object, as in <code>email: Email &#124; None = None</code>, adds no prefix. Its error key is the name of the field inside <code>Email</code>, which is <code>address</code> here. <code>protean upgrade</code> writes that form, so read <code>e.messages["address"]</code> after you run it.</td>
 </tr>
 <tr>
 <td><strong id="field-defaults-are-checked-when-the-class-is-created">Field defaults are checked when the class is created</strong></td>
