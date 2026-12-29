@@ -462,7 +462,7 @@ a dict.
 
 A plain value over a field inherited from another Protean element, such as
 `opens = time(1)`, replaces only the default. The field keeps these checks. The
-value can come from the class body or from a plain mixin. A value with a `tzinfo` raises `IncorrectUsageError`.
+value can come from the class body or from a plain mixin.
 
 When you declare such a field by its annotation, a default or a choice with a
 `tzinfo` raises `IncorrectUsageError`. The error comes as Python creates the

@@ -6,7 +6,7 @@ from enum import Enum
 from typing import Any
 
 import pytest
-from pydantic import BaseModel, Field, PydanticUserError
+from pydantic import BaseModel, Field, PydanticUserError, field_validator
 
 from protean import (
     Aggregate,
@@ -19,6 +19,7 @@ from protean import (
     ValueObject,
     handle,
 )
+from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
@@ -87,6 +88,12 @@ def messages(cls: type, **values: Any) -> dict[str, list[str]]:
     with pytest.raises(ValidationError) as exc:
         cls(**values)
     return exc.value.messages
+
+
+def refuse_long_text(cls: type, value: str) -> str:
+    if len(value) > 3:
+        raise ValueError("too long")
+    return value
 
 
 class TestTheRulesOfTheBaseField:
@@ -377,6 +384,27 @@ class TestRefusedValues:
 
         with pytest.raises(IncorrectUsageError, match="nothing can give it a value"):
             child(Base, label=...)
+
+    @pytest.mark.parametrize(
+        "mode, validate",
+        [
+            ("before", lambda cls, value: value),
+            ("wrap", lambda cls, value, handler: handler(value)),
+            ("plain", refuse_long_text),
+        ],
+    )
+    def test_a_field_with_an_input_validator_refuses_the_default_at_construction(
+        self, child, held, mode, validate
+    ):
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Base(Aggregate):
+                label: str = field(default="a", max_length=3)
+                check = field_validator("label", mode=mode)(classmethod(validate))
+
+        cls = held(child(Base, label="abcdef"), Base)
+        assert list(messages(cls)) == ["label"]
+        assert cls(label="b").label == "b"
 
 
 class TestTheClassesAroundTheSubclass:

@@ -4994,15 +4994,18 @@ def _check_defaults(
     field_meta: Mapping[str, FieldSpec],
     reader: _AnnotationReader,
 ) -> None:
-    """Check the default of each field the class declares by its annotation.
+    """Check the defaults that the class declares or takes unchecked from a base.
 
     The check covers the class's own annotations and the annotations of a base
-    that is not a Pydantic model. A ``ClassVar``, a name that starts with ``_`` and a field
-    declared with a field function such as ``String()`` keep their default
-    unchecked. So does every field of a class the framework builds, whose
-    defaults are copies of a source element's. A default whose annotation does
-    not resolve gets no type check, and neither does the default of a field that
-    a ``before``, ``wrap`` or ``plain`` validator receives.
+    that is not a Pydantic model. It also covers a plain value with no annotation
+    that the class body assigns to an inherited field, unless
+    ``_replace_inherited_defaults`` checked that value. A ``ClassVar``, a name
+    that starts with ``_`` and a field declared with a field function such as
+    ``String()`` keep their default unchecked. So does every field of a class the
+    framework builds, whose defaults are copies of a source element's. A default
+    whose annotation does not resolve gets no type check, and neither does the
+    default of a field that a ``before``, ``wrap`` or ``plain`` validator
+    receives.
 
     Raises:
         IncorrectUsageError: A default is mutable, callable, or fails the field's
