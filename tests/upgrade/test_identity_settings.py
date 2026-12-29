@@ -256,11 +256,9 @@ class TestConfigWrites:
 
     def test_a_write_to_another_domain(self, tmp_path):
         root = project(tmp_path, "order.py", "domain_plain.py", config=INTEGER)
-        other = tmp_path / "project" / "billing"
-        other.mkdir()
-        (other / "domain.py").write_text(
-            "from protean import Domain\n\nbilling = Domain()\n"
-            'billing.config["identity_type"] = "string"\n'
+        other = _add(root / "billing", "domain_plain.py")
+        other.write_text(
+            f'{other.read_text()}\ndomain.config["identity_type"] = "string"\n'
         )
         assert _annotation(outcome(root / "order.py", root)) == "int"
 
