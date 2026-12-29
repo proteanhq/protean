@@ -34,6 +34,7 @@ from protean.fields.spec import (
     field_text,
     fill_time_roles,
     rebuilding,
+    replaces_only_default,
     time_role_fields,
 )
 from protean.utils import DomainObjects, _ensure_from_dict_input
@@ -392,7 +393,9 @@ def _declaring_class(cls: type, name: str) -> type:
     for klass in cls.__mro__:
         if COPIED_FROM in vars(klass):
             break
-        if name in inspect.get_annotations(klass):
+        if name in inspect.get_annotations(klass) and not replaces_only_default(
+            klass, name
+        ):
             return cls
     return source
 
@@ -431,8 +434,8 @@ def _is_generated(cls: type, name: str, field: ResolvedField) -> bool:
         # A value object made from an entity gives each identity field ``None``.
         return owner is cls or not _has_plain_default(field)
     specs: Mapping[str, FieldSpec] = getattr(owner, "__protean_field_meta__", {})
-    # A subclass can assign a plain default to an inherited ``auto`` field. The
-    # inherited spec then stays on the subclass.
+    # When ``owner`` is the source of a copied class, its spec does not hold a
+    # plain default that a subclass of the copy assigns.
     return _is_auto_field(specs.get(name)) and not _has_plain_default(field)
 
 

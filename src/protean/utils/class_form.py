@@ -42,6 +42,10 @@ if TYPE_CHECKING:
 # because only the class's own ``__dict__`` is read.
 FRAMEWORK_BUILT = "__protean_framework_built__"
 
+# Class attribute with the plain values that the element metaclass takes out of the
+# class body while Pydantic checks it, by field name.
+BODY_DEFAULTS = "__protean_body_defaults__"
+
 # Holds the source class on a class whose fields Protean copies from it.
 COPIED_FROM = "__protean_copied_from__"
 
@@ -314,6 +318,19 @@ def _resolve_domain(
                 f"An element belongs to one domain."
             )
     return first
+
+
+class BodyDefaults(dict[str, Any]):
+    """The plain values that the element metaclass takes out of a class body, by field name.
+
+    Python calls ``__set_name__`` before any ``__init_subclass__``, so each hook sees
+    the values on the class.
+    """
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        delattr(owner, name)
+        for field_name, value in self.items():
+            setattr(owner, field_name, value)
 
 
 def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> None:
@@ -892,7 +909,8 @@ def _reassigned_mixin_fields(bases: tuple[type[Any], ...]) -> set[str]:
 def _without_shadow_warnings(names: set[str]) -> Iterator[None]:
     """Drop Pydantic's warning that a field in *names* shadows a value on a parent class.
 
-    The element class takes the field from the mixin, so no attribute is lost.
+    The element class takes the field or its default from the mixin, so no
+    attribute is lost.
     """
     if not names:
         yield

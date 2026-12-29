@@ -28,7 +28,7 @@ from pydantic import BaseModel
 
 from protean.fields.base import FieldBase
 from protean.fields.legal_types import _SCALARS, _shown, _split_none
-from protean.fields.spec import FieldSpec, _FieldDeclaration
+from protean.fields.spec import FieldSpec, _FieldDeclaration, replaces_only_default
 from protean.ir.analysis.element_index import _STATEMENT_NODES
 from protean.ir.analysis.source_provider import _package_root_dir
 from protean.ir.analysis.symbols import (
@@ -184,7 +184,8 @@ class PlainAliasFinder:
         cannot read: no source, a statement such as ``if``, or a field function
         with no annotation.
         """
-        for klass in cls.__mro__:
+        typed = (k for k in cls.__mro__ if not replaces_only_default(k, field_name))
+        for klass in typed:
             entry = self._class_entry(klass)
             if entry is None:
                 if field_name in inspect.get_annotations(klass) or _sets_field_function(
@@ -521,7 +522,8 @@ def _value_in(node: ast.ClassDef, field_name: str) -> ast.expr | None:
 def _sets_field_function(klass: type, field_name: str) -> bool:
     """Return whether the class assigns a field function, such as ``String()``, to the name.
 
-    A plain default gives ``False``, because it keeps the inherited annotation.
+    A class for which ``replaces_only_default`` is true can also give ``True``,
+    because it holds its own copy of the inherited spec.
     """
     if isinstance(vars(klass).get(field_name), (FieldBase, FieldSpec)):
         return True

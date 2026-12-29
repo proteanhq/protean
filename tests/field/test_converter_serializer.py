@@ -10,7 +10,7 @@ from enum import Enum
 from typing import Annotated, Any, Protocol, TypedDict
 
 import pytest
-from pydantic import VERSION, HttpUrl
+from pydantic import HttpUrl
 
 from protean import (
     Aggregate,
@@ -51,8 +51,6 @@ class Order(Aggregate):
 class Voucher(Aggregate):
     coupon: CouponCode = field(converter=make_coupon, serializer=dump_coupon)
 
-
-PYDANTIC = tuple(int(part) for part in VERSION.split(".")[:2])
 
 type Coupon = Annotated[
     CouponCode, field(converter=make_coupon, serializer=dump_coupon)
@@ -653,19 +651,7 @@ class TestInheritance:
         assert rush.to_dict()["coupon"] == "SAVE10"
 
     @pytest.mark.parametrize("base", ["Order", "Voucher", "Shipment"])
-    @pytest.mark.parametrize(
-        "default",
-        [
-            "RUSH10",
-            pytest.param(
-                CouponCode("RUSH10"),
-                marks=pytest.mark.skipif(
-                    PYDANTIC < (2, 14),
-                    reason="Pydantic 2.13 or earlier refuses an instance with no annotation",
-                ),
-            ),
-        ],
-    )
+    @pytest.mark.parametrize("default", ["RUSH10", CouponCode("RUSH10")])
     def test_a_subclass_that_replaces_the_default_keeps_both_options(
         self, held, base, default
     ):
@@ -705,13 +691,14 @@ class TestInheritance:
         assert "`coupon` of `Basket`" in str(exc.value)
         assert "field(converter=..., serializer=...)" in str(exc.value)
 
-    def test_a_mixin_default_over_a_converted_field_is_refused(self):
+    def test_a_mixin_default_over_a_converted_field_converts(self, held):
         class Defaults:
-            coupon = "SAVE10"
+            coupon = "RUSH10"
 
-        with pytest.raises(IncorrectUsageError) as exc:
-            type("Rush", (Defaults, Voucher), {"__module__": __name__})
-        assert "`coupon` of `Rush` gets its default from `Defaults`" in str(exc.value)
+        rush = held(type("Rush", (Defaults, Voucher), {"__module__": __name__}))
+        assert rush().coupon == CouponCode("RUSH10")
+        assert rush().to_dict()["coupon"] == "RUSH10"
+        assert rush(coupon="SAVE10").coupon == CouponCode("SAVE10")
 
     def test_a_default_in_the_body_over_a_mixin_field_converts(self, held):
         rush = held(

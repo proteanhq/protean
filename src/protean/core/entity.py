@@ -86,6 +86,7 @@ from protean.fields.resolved import (
 from protean.fields.spec import (
     FieldSpec,
     _FieldDeclaration,
+    _NoClassValue,
     _split_optional,
     adopt_mixin_declarations,
     check_annotations_beside,
@@ -249,7 +250,7 @@ _DESCRIPTOR_TYPES = (
 )
 
 
-class _TimeRoleValue:
+class _TimeRoleValue(_NoClassValue):
     """Read a time-role field, and refuse a read while it holds no value on an event-sourced aggregate or its entities.
 
     ``IncorrectUsageError`` keeps ``getattr(order, "placed_at", None)`` and
@@ -260,6 +261,7 @@ class _TimeRoleValue:
     def __init__(self, name: str) -> None:
         self.name = name
 
+    @override
     def __get__(self, instance: Any, owner: type | None = None) -> Any:
         if instance is None:
             # Pydantic takes a class attribute that a subclass inherits for
