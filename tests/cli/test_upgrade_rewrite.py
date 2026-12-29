@@ -21,6 +21,7 @@ from protean.cli import app
 from protean.upgrade_rewrite import _check_compiles, scan
 from protean.upgrade_rewrite.class_form import _binds
 from protean.upgrade_rewrite.project import module_domains
+from protean.upgrade_rewrite.source import Edit, SourceFile
 
 runner = CliRunner()
 
@@ -472,6 +473,160 @@ class TestImports:
         assert "OLD_BASE_NAME def dispatch( message: Command, ) -> None:" in (
             as_rich.stdout
         )
+
+
+class TestBaseImportInItsOwnGroup:
+    """An old base import in its own import group is replaced in place (#3205)."""
+
+    @pytest.fixture
+    def app(self, tmp_path):
+        return _tree("own_group", tmp_path) / "app"
+
+    @pytest.mark.parametrize(
+        "module, expected",
+        [
+            (
+                "upcasters.py",
+                (
+                    "from typing import Any\n"
+                    "\n"
+                    "from protean import Upcaster\n"
+                    "\n"
+                    "\n"
+                    "class Up(Upcaster):\n"
+                    "    def upcast(self, data: Any) -> Any:\n"
+                    "        return data\n"
+                ),
+            ),
+            (
+                "grouped.py",
+                (
+                    "# ruff: noqa: I001\n"
+                    "from typing import Any\n"
+                    "\n"
+                    "from protean import Upcaster\n"
+                    "\n"
+                    "from app.values import DEFAULT\n"
+                    "\n"
+                    "\n"
+                    "class Up(Upcaster):\n"
+                    "    def upcast(self, data: Any) -> Any:\n"
+                    "        return DEFAULT\n"
+                ),
+            ),
+            (
+                "models.py",
+                (
+                    "# ruff: noqa: F401, I001\n"
+                    "from typing import Any\n"
+                    "\n"
+                    "from protean import Aggregate, Entity\n"
+                    "\n"
+                    "\n"
+                    "class Order(Aggregate):\n"
+                    "    pass\n"
+                    "\n"
+                    "\n"
+                    "class Line(Entity):\n"
+                    "    pass\n"
+                ),
+            ),
+            (
+                "orders.py",
+                (
+                    "# ruff: noqa: F401\n"
+                    "from typing import Any\n"
+                    "\n"
+                    "from protean import Aggregate\n"
+                    "\n"
+                    "\n"
+                    "class Order(Aggregate):\n"
+                    "    pass\n"
+                ),
+            ),
+        ],
+        ids=[
+            "only import group after it",
+            "later import group",
+            "two old imports in their own groups",
+            "unused domain import",
+        ],
+    )
+    def test_new_import_stands_where_the_old_one_stood(self, app, module, expected):
+        result = _upgrade(app / module)
+
+        assert result.exit_code == 0, result.output
+        assert (app / module).read_text() == expected
+
+    def test_check_lists_the_old_forms_of_every_file_in_the_folder(self, app):
+        before = _snapshot(app)
+
+        result = _upgrade("--check", app, "--format", "json")
+
+        assert result.exit_code == 1, result.output
+        assert _snapshot(app) == before
+        elements = {e["element"] for e in json.loads(result.stdout)}
+        for name in ("upcasters.py:3", "grouped.py:4", "models.py:4", "orders.py:7"):
+            assert any(element.endswith(name) for element in elements), name
+
+
+class TestKeepLinesBeforeInsertions:
+    TEXT = "import os\n\nfrom protean.core.upcaster import BaseUpcaster\n"
+    NEW = "from protean import Upcaster\n"
+
+    def _source(self, text: str) -> SourceFile:
+        return SourceFile(Path("m.py"), text, ast.parse(text))
+
+    def test_deletion_over_blank_lines_starts_at_the_insertion(self):
+        source = self._source(self.TEXT)
+        start = source.line_start(3)
+        deletion = Edit(source.line_start(2), len(self.TEXT), "")
+        insertion = Edit(start, start, self.NEW)
+
+        edits = source.keep_lines_before_insertions([deletion, insertion])
+
+        assert edits == [Edit(start, len(self.TEXT), ""), insertion]
+        assert source.apply(edits) == "import os\n\nfrom protean import Upcaster\n"
+
+    def test_deletion_is_cut_back_to_its_first_insertion(self):
+        text = "import os\n\nimport sys\nimport json\n"
+        source = self._source(text)
+        first, second = source.line_start(3), source.line_start(4)
+        deletion = Edit(source.line_start(2), len(text), "")
+        insertions = [Edit(second, second, "a\n"), Edit(first, first, "b\n")]
+
+        edits = source.keep_lines_before_insertions([deletion, *insertions])
+
+        assert edits == [Edit(first, len(text), ""), *insertions]
+
+    @pytest.mark.parametrize(
+        "text, deletion, insertion",
+        [
+            (TEXT, (0, 58, ""), (11, NEW)),
+            (TEXT, (10, 58, ""), (16, NEW)),
+            (TEXT, (10, 58, ""), (11, "")),
+            ("if True:\n\n    import os\n", (9, 24, ""), (14, "import sys\n")),
+            (TEXT, (10, 11, ""), (11, NEW)),
+            (TEXT, (10, 58, "pass\n"), (11, NEW)),
+        ],
+        ids=[
+            "code before the insertion",
+            "insertion after code on its line",
+            "empty insertion",
+            "insertion after indentation",
+            "insertion at the end of the deletion",
+            "replacement",
+        ],
+    )
+    def test_edits_are_unchanged(self, text, deletion, insertion):
+        source = self._source(text)
+        deleted = Edit(*deletion)
+        offset, inserted = insertion
+        added = Edit(offset, offset, inserted)
+
+        edits = source.keep_lines_before_insertions([deleted, added])
+
+        assert edits == [deleted, added]
 
 
 class TestLeftUnchanged:
