@@ -13,11 +13,14 @@ The complete implementation is in [assets/repository_with_database/domain.py](..
 The examples on this page use this aggregate. The repositories filter on `report_type` and `total_value`, so it declares an index led by each:
 
 ```python
+from decimal import Decimal
+
+
 class Report(Aggregate, indexes=[Index("report_type"), Index("total_value")]):
-    report_id: Identifier(identifier=True)
-    title: String(required=True, max_length=200)
-    report_type: String(required=True, max_length=50)
-    total_value: Decimal(precision=19, scale=4, default=0)
+    report_id: str = auto(identifier=True)
+    title: str = field(max_length=200)
+    report_type: str = field(max_length=50)
+    total_value: Decimal = field(precision=19, scale=4, default=Decimal(0))
 ```
 
 ### Resolution Priority
@@ -67,7 +70,7 @@ The aggregate's `database` option determines which database it connects to:
 ```python
 class AnalyticsReport(Aggregate, database="analytics"):
     """Uses the 'analytics' SQLite database."""
-    report_id: Identifier(identifier=True)
+    report_id: str = auto(identifier=True)
     # ...
 ```
 

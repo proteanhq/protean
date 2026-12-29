@@ -5,11 +5,14 @@
 The examples below use this projection:
 
 ```python
+from decimal import Decimal
+
+
 class ProductInventory(Projection):
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int = 0
 ```
 
 ## Repository operations
@@ -71,6 +74,8 @@ with domain.domain_context():
 In an application, a projector fills the projection from domain events:
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
 
@@ -78,23 +83,23 @@ domain = Domain()
 
 
 class ProductInventory(Projection):
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int = 0
 
 
 class Product(Aggregate):
-    name: String(max_length=100, required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(default=0)
+    name: str = field(max_length=100)
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int = 0
 
 
 class ProductAdded(Event, part_of=Product):
-    product_id: Identifier(required=True)
-    name: String(required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer()
+    product_id: str
+    name: str = field(max_length=100)
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int | None = None
 
 
 class ProductInventoryProjector(

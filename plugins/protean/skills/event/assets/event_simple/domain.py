@@ -14,7 +14,7 @@ Usage:
 from datetime import UTC, datetime
 
 from protean import Aggregate, Domain, Event
-from protean.fields import DateTime, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -22,16 +22,16 @@ domain = Domain()
 class Order(Aggregate):
     """A customer order."""
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    status: String(default="draft")
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="draft")
 
 
 class Product(Aggregate):
     """A product for sale."""
 
-    product_id: String(required=True, identifier=True)
-    name: String(required=True, max_length=200)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=200)
 
 
 class OrderPlaced(Event, part_of="Order"):
@@ -39,9 +39,9 @@ class OrderPlaced(Event, part_of="Order"):
 
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    placed_at: datetime
 
 
 class ProductCreated(Event, part_of="Product"):
@@ -49,9 +49,9 @@ class ProductCreated(Event, part_of="Product"):
 
     __version__ = 1
 
-    product_id: String(required=True, identifier=True)
-    name: String(required=True, max_length=200)
-    created_at: DateTime(required=True)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=200)
+    created_at: datetime
 
 
 class OrderCancelled(Event, part_of="Order"):
@@ -59,9 +59,9 @@ class OrderCancelled(Event, part_of="Order"):
 
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    cancelled_at: DateTime(required=True)
-    reason: String(required=True, max_length=500)
+    order_id: str = field(identifier=True, max_length=36)
+    cancelled_at: datetime
+    reason: str = field(max_length=500)
 
 
 domain.init()

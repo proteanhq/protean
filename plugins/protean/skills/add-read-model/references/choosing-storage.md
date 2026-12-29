@@ -5,10 +5,13 @@ Projections can be stored in a database (provider) or a cache.
 ## Database-backed (default)
 
 ```python
+from decimal import Decimal
+
+
 class ProductListing(Projection):
-    product_id: Identifier(identifier=True)
-    name: String(max_length=200)
-    price: Decimal(precision=19, scale=4)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str | None = field(max_length=200, default=None)
+    price: Decimal | None = field(precision=19, scale=4, default=None)
 ```
 
 By default, projections use the `"default"` database provider. This is the most common choice.
@@ -24,17 +27,17 @@ By default, projections use the `"default"` database provider. This is the most 
 
 ```python
 class ProductReport(Projection, database="postgres"):
-    product_id: Identifier(identifier=True)
-    name: String(max_length=200)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str | None = field(max_length=200, default=None)
 ```
 
 ## Cache-backed
 
 ```python
 class ActiveSession(Projection, cache="redis"):
-    session_id: Identifier(identifier=True)
-    user_id: Identifier()
-    email: String()
+    session_id: str = field(identifier=True, max_length=36)
+    user_id: str | None = None
+    email: str | None = field(max_length=254, default=None)
 ```
 
 ### When to use cache

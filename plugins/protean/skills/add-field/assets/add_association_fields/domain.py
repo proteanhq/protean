@@ -1,89 +1,87 @@
-"""Add HasOne, HasMany, List and Identifier fields to aggregates.
+"""Add child entity, list and identifier fields to aggregates.
 
 Usage:
     python add_association_fields/domain.py
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity
-from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields import Decimal, HasMany, HasOne, Identifier, Integer, List, String
+from protean.exceptions import ValidationError
+from protean.fields import field
 
 domain = Domain()
-
-
 
 
 class Order(Aggregate):
     """A customer's order."""
 
-    order_number: String(required=True, max_length=50, identifier=True)
-    customer_id: Identifier(required=True)
-    status: String(default="draft", choices=["draft", "placed", "shipped", "delivered"])
+    order_number: str = field(identifier=True, max_length=50)
+    customer_id: str
+    status: str = field(
+        max_length=20,
+        choices=["draft", "placed", "shipped", "delivered"],
+        default="draft",
+    )
 
-    shipping_info = HasOne("ShippingInfo")
+    shipping_info: "ShippingInfo | None" = None
 
 
 class ShippingInfo(Entity, part_of="Order"):
     """The address an order ships to."""
 
-    address: String(required=True, max_length=500)
-    city: String(required=True, max_length=100)
-    state: String(required=True, max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(max_length=50, default="USA")
+    address: str = field(max_length=500)
+    city: str = field(max_length=100)
+    state: str = field(max_length=50)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50, default="USA")
 
     @property
     def full_address(self) -> str:
         return f"{self.address}, {self.city}, {self.state} {self.postal_code}, {self.country}"
 
 
-
-
 class ShoppingCart(Aggregate):
     """The products a customer has chosen to buy."""
 
-    cart_id: String(required=True, max_length=50, identifier=True)
-    customer_id: Identifier(required=True)
+    cart_id: str = field(identifier=True, max_length=50)
+    customer_id: str
 
-    items = HasMany("CartItem")
+    items: list["CartItem"] = field(default_factory=list)
 
     @property
     def total_items(self) -> int:
         return sum(item.quantity for item in self.items)
 
     @property
-    def subtotal(self) -> D:
-        return sum((item.line_total for item in self.items), D("0"))
+    def subtotal(self) -> Decimal:
+        return sum((item.line_total for item in self.items), Decimal("0"))
 
 
 class CartItem(Entity, part_of="ShoppingCart"):
     """One product in a shopping cart."""
 
-    product_id: String(required=True, max_length=50)
-    product_name: String(required=True, max_length=200)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(required=True, precision=19, scale=4, min_value=0.01)
+    product_id: str = field(max_length=50)
+    product_name: str = field(max_length=200)
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
 
     @property
-    def line_total(self) -> D:
+    def line_total(self) -> Decimal:
         return self.quantity * self.unit_price
-
-
 
 
 class BlogPost(Aggregate):
     """An article published on a blog."""
 
-    title: String(required=True, max_length=200)
-    content: String(required=True, max_length=10000)
-    author_id: Identifier(required=True)
+    title: str = field(max_length=200)
+    content: str = field(max_length=10000)
+    author_id: str
 
-    comments = HasMany("Comment")
-    attachments = HasMany("Attachment")
+    comments: list["Comment"] = field(default_factory=list)
+    attachments: list["Attachment"] = field(default_factory=list)
 
-    tags: List(content_type=String)
+    tags: list[str] = field(default_factory=list)
 
     @property
     def comment_count(self) -> int:
@@ -97,31 +95,31 @@ class BlogPost(Aggregate):
 class Comment(Entity, part_of="BlogPost"):
     """A reader's comment on a blog post."""
 
-    author_name: String(required=True, max_length=100)
-    content: String(required=True, max_length=1000)
-    # A string keeps the example short. A real app uses DateTime.
-    created_at: String(required=True)
+    author_name: str = field(max_length=100)
+    content: str = field(max_length=1000)
+    # A string keeps the example short. A real app uses `datetime`.
+    created_at: str = field(max_length=32)
 
 
 class Attachment(Entity, part_of="BlogPost"):
     """A file attached to a blog post."""
 
-    file_name: String(required=True, max_length=255)
-    size_bytes: Integer(required=True, min_value=0)
-
-
+    file_name: str = field(max_length=255)
+    size_bytes: int = field(min_value=0)
 
 
 class Invoice(Aggregate):
     """A bill sent to a customer."""
 
-    invoice_number: String(required=True, max_length=50, identifier=True)
-    customer_id: Identifier(required=True)
-    status: String(default="draft", choices=["draft", "sent", "paid", "overdue"])
+    invoice_number: str = field(identifier=True, max_length=50)
+    customer_id: str
+    status: str = field(
+        max_length=20, choices=["draft", "sent", "paid", "overdue"], default="draft"
+    )
 
-    line_items = HasMany("InvoiceLineItem")
+    line_items: list["InvoiceLineItem"] = field(default_factory=list)
 
-    def add_product_line(self, description: str, quantity: int, unit_price: D):
+    def add_product_line(self, description: str, quantity: int, unit_price: Decimal):
         if quantity > 1000:
             raise ValueError("Quantity exceeds maximum per line")
 
@@ -129,30 +127,29 @@ class Invoice(Aggregate):
             description=description, quantity=quantity, unit_price=unit_price
         )
 
-        self.add_line_items([line])
+        self.line_items.append(line)
 
     def remove_product_line(self, line_id: str):
-        try:
-            line = self.get_one_from_line_items(id=line_id)
-        except ObjectNotFoundError:
+        line = next((c for c in self.line_items if c.id == line_id), None)
+        if line is None:
             raise ValidationError({"line_items": [f"No line item with id {line_id}"]})
 
-        self.remove_line_items(line)
+        self.line_items.remove(line)
 
     @property
-    def total(self) -> D:
-        return sum((item.line_total for item in self.line_items), D("0"))
+    def total(self) -> Decimal:
+        return sum((item.line_total for item in self.line_items), Decimal("0"))
 
 
 class InvoiceLineItem(Entity, part_of="Invoice"):
     """One billed product or service on an invoice."""
 
-    description: String(required=True, max_length=500)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(required=True, precision=19, scale=4, min_value=0.01)
+    description: str = field(max_length=500)
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
 
     @property
-    def line_total(self) -> D:
+    def line_total(self) -> Decimal:
         return self.quantity * self.unit_price
 
 
@@ -166,7 +163,7 @@ if __name__ == "__main__":
         print("=" * 60)
         print()
 
-        print("1. HasOne Relationship (Order -> ShippingInfo)")
+        print("1. One Child Entity (Order -> ShippingInfo)")
         print("-" * 60)
 
         order = Order(order_number="ORD-001", customer_id="CUST-123", status="draft")
@@ -183,7 +180,7 @@ if __name__ == "__main__":
         print(f"Shipping Address: {order.shipping_info.full_address}")
         print()
 
-        print("2. HasMany Relationship (Cart -> Items)")
+        print("2. List of Child Entities (Cart -> Items)")
         print("-" * 60)
 
         cart = ShoppingCart(cart_id="CART-001", customer_id="CUST-123")
@@ -193,23 +190,23 @@ if __name__ == "__main__":
                 product_id="PROD-001",
                 product_name="Wireless Mouse",
                 quantity=1,
-                unit_price=D("29.99"),
+                unit_price=Decimal("29.99"),
             ),
             CartItem(
                 product_id="PROD-002",
                 product_name="Keyboard",
                 quantity=1,
-                unit_price=D("79.99"),
+                unit_price=Decimal("79.99"),
             ),
             CartItem(
                 product_id="PROD-003",
                 product_name="USB Cable",
                 quantity=3,
-                unit_price=D("9.99"),
+                unit_price=Decimal("9.99"),
             ),
         ]
 
-        cart.add_items(items)
+        cart.items.extend(items)
 
         print(f"Cart: {cart.cart_id}")
         print(f"Items in cart: {len(cart.items)}")
@@ -225,14 +222,14 @@ if __name__ == "__main__":
         print()
 
         item_to_remove = cart.items[0]
-        cart.remove_items(item_to_remove)
+        cart.items.remove(item_to_remove)
 
         print(f"After removing {item_to_remove.product_name}:")
         print(f"Items in cart: {len(cart.items)}")
         print(f"Subtotal: ${cart.subtotal:.2f}")
         print()
 
-        print("3. Multiple HasMany Relationships (BlogPost)")
+        print("3. Several Lists of Child Entities (BlogPost)")
         print("-" * 60)
 
         post = BlogPost(
@@ -249,9 +246,9 @@ if __name__ == "__main__":
                 author_name="Bob", content="Very helpful.", created_at="2024-01-16"
             ),
         ]
-        post.add_comments(comments)
+        post.comments.extend(comments)
 
-        post.add_attachments(
+        post.attachments.extend(
             [
                 Attachment(file_name="diagram.png", size_bytes=48213),
                 Attachment(file_name="example.py", size_bytes=1820),
@@ -269,7 +266,7 @@ if __name__ == "__main__":
         print(f"Tags: {', '.join(post.tags)}")
         print()
 
-        print("4. Custom Methods Using Auto-Generated Helpers")
+        print("4. Methods that Change a Child List (Invoice)")
         print("-" * 60)
 
         invoice = Invoice(
@@ -277,11 +274,13 @@ if __name__ == "__main__":
         )
 
         invoice.add_product_line(
-            "Consulting Services", quantity=10, unit_price=D("150.00")
+            "Consulting Services", quantity=10, unit_price=Decimal("150.00")
         )
-        invoice.add_product_line("Software License", quantity=1, unit_price=D("499.99"))
         invoice.add_product_line(
-            "Support (monthly)", quantity=12, unit_price=D("99.99")
+            "Software License", quantity=1, unit_price=Decimal("499.99")
+        )
+        invoice.add_product_line(
+            "Support (monthly)", quantity=12, unit_price=Decimal("99.99")
         )
 
         print(f"Invoice: {invoice.invoice_number}")
@@ -304,30 +303,30 @@ if __name__ == "__main__":
         print(f"Total: ${invoice.total:.2f}")
         print()
 
-        print("5. Filtering with Auto-Generated filter_* Methods")
+        print("5. Finding Children with Comprehensions")
         print("-" * 60)
 
         cart2 = ShoppingCart(cart_id="CART-002", customer_id="CUST-456")
 
-        cart2.add_items(
+        cart2.items.extend(
             [
                 CartItem(
                     product_id="PROD-001",
                     product_name="Mouse",
                     quantity=1,
-                    unit_price=D("29.99"),
+                    unit_price=Decimal("29.99"),
                 ),
                 CartItem(
                     product_id="PROD-004",
                     product_name="Monitor",
                     quantity=1,
-                    unit_price=D("299.99"),
+                    unit_price=Decimal("299.99"),
                 ),
                 CartItem(
                     product_id="PROD-005",
                     product_name="Webcam",
                     quantity=2,
-                    unit_price=D("89.99"),
+                    unit_price=Decimal("89.99"),
                 ),
             ]
         )
@@ -337,18 +336,17 @@ if __name__ == "__main__":
             print(f"  - {item.product_name}: ${item.unit_price:.2f}")
         print()
 
-        monitors = cart2.filter_items(product_id="PROD-004")
+        monitors = [c for c in cart2.items if c.product_id == "PROD-004"]
         print(f"Items with product PROD-004: {[i.product_name for i in monitors]}")
 
-        expensive = [i for i in cart2.items if i.unit_price > D("50")]
+        expensive = [i for i in cart2.items if i.unit_price > Decimal("50")]
         print(f"Items over $50: {[i.product_name for i in expensive]}")
 
-        webcam = cart2.get_one_from_items(id=expensive[1].id)
+        webcam = next(i for i in cart2.items if i.id == expensive[1].id)
         print(f"Found by id: {webcam.product_name}")
 
-        try:
-            cart2.get_one_from_items(id="no-such-item")
-        except ObjectNotFoundError:
+        missing = next((i for i in cart2.items if i.id == "no-such-item"), None)
+        if missing is None:
             print("No item with id 'no-such-item'")
         print()
 

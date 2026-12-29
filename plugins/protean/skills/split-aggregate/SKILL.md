@@ -62,17 +62,19 @@ that nothing goes out for delivery before it is packed spans two of the moved
 entities, which is why they share one aggregate:
 
 ```python
+from datetime import datetime
+
 from protean import Aggregate, Command, Entity, Event, EventHandler
 from protean.exceptions import ValidationError
 
 
 class Shipment(Aggregate):
-    order_id: Identifier(identifier=True)   # identity link back to Order
-    status: String(default="pending")
+    order_id: str = field(identifier=True, max_length=36)  # The id of its Order
+    status: str = field(max_length=20, default="pending")
 
-    packages = HasMany("Package")
-    tracking_events = HasMany("TrackingEvent")
-    delivery_attempts = HasMany("DeliveryAttempt")
+    packages: list["Package"] = field(default_factory=list)
+    tracking_events: list["TrackingEvent"] = field(default_factory=list)
+    delivery_attempts: list["DeliveryAttempt"] = field(default_factory=list)
 
     @classmethod
     def start(cls, order_id: str) -> "Shipment":
@@ -91,29 +93,30 @@ class Shipment(Aggregate):
 
 
 class Package(Entity, part_of="Shipment"):
-    weight_kg: Float(required=True, min_value=0.0)
+    weight_kg: float = field(min_value=0.0)
 
 
 class TrackingEvent(Entity, part_of="Shipment"):
-    status: String(required=True, max_length=50)
-    note: String(max_length=200)
+    status: str = field(max_length=50)
+    note: str | None = field(max_length=200, default=None)
 
 
 class DeliveryAttempt(Entity, part_of="Shipment"):
-    attempted_at: DateTime()
-    outcome: String(required=True, max_length=50)
+    attempted_at: datetime | None = None
+    outcome: str = field(max_length=50)
 ```
 
 ### 2. Link by identity
 
-`Shipment` names the order it fulfils by holding the order's id in a plain
-`Identifier` field. Holding a `Reference` to the `Order` root would reach across
-the boundary, which is what `check` reports as `CROSS_AGGREGATE_REFERENCE`:
+`Shipment` names the order it fulfils by holding the order's id in its
+`order_id: str` field. An annotation that names the `Order` root raises
+`IncorrectUsageError`. An old `Reference` field to the root would reach across the
+boundary, which is what `check` reports as `CROSS_AGGREGATE_REFERENCE`:
 
 ```python
 # fragment
-# Wrong: a Reference across an aggregate boundary re-couples the two clusters.
-order = Reference("Order")
+# Wrong: naming the other aggregate raises IncorrectUsageError.
+order: Order
 ```
 
 The identity field carries the link and keeps the two aggregates as separate
@@ -123,7 +126,7 @@ loading and locking units. Load the `Order` through its own repository when a
 In this example an order has one shipment, so `order_id` is also `Shipment`'s
 own identity (`identifier=True`). Pick that deliberately: it is what makes the
 step below safe to repeat. Where an order can ship in several parcels, give
-`Shipment` its own id and keep `order_id` a plain `required=True` field. The
+`Shipment` its own id and keep `order_id` a plain required field. The
 guard below has to change with it: `order_id` no longer names one shipment, so
 it cannot be the retry key either, and refusing every repeated `order_id` would
 refuse the second parcel too. Carry a deterministic shipment id on the command
@@ -141,26 +144,26 @@ gift wraps. It raises `OrderPlaced`, and `StartShipment` is a command on
 `Shipment`:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str
+    total: Decimal = field(precision=19, scale=4)
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    total: Decimal(precision=19, scale=4, default=0)
-    status: String(default="draft")
+    customer_id: str
+    total: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    status: str = field(max_length=20, default="draft")
 
-    items = HasMany("OrderItem")
-    discounts = HasMany("Discount")
-    gift_wraps = HasMany("GiftWrap")
+    items: list["OrderItem"] = field(default_factory=list)
+    discounts: list["Discount"] = field(default_factory=list)
+    gift_wraps: list["GiftWrap"] = field(default_factory=list)
 
     @classmethod
-    def place(cls, order_id: str, customer_id: str, total: D) -> "Order":
+    def place(cls, order_id: str, customer_id: str, total: Decimal) -> "Order":
         order = cls(id=order_id, customer_id=customer_id, total=total, status="placed")
         order.raise_(
             OrderPlaced(order_id=order.id, customer_id=customer_id, total=total)
@@ -174,22 +177,22 @@ class Order(Aggregate):
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(precision=19, scale=4, required=True, min_value=0)
+    product_id: str
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4, min_value=0)
 
 
 class Discount(Entity, part_of="Order"):
-    code: String(required=True, max_length=50)
-    amount: Decimal(precision=19, scale=4, required=True, min_value=0)
+    code: str = field(max_length=50)
+    amount: Decimal = field(precision=19, scale=4, min_value=0)
 
 
 class GiftWrap(Entity, part_of="Order"):
-    style: String(required=True, max_length=50)
+    style: str = field(max_length=50)
 
 
 class StartShipment(Command, part_of="Shipment"):
-    order_id: Identifier(required=True)
+    order_id: str = field(max_length=36)
 ```
 
 The event handler in `Order`'s cluster issues the command:

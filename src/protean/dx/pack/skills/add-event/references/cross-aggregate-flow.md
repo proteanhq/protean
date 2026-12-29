@@ -12,9 +12,9 @@ Common use cases: reducing inventory when an order ships, initiating payment whe
 
 ```python
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 ```
 
 ### The Source Aggregate Method
@@ -36,18 +36,18 @@ class Order(Aggregate):
 
 ```python
 class ReduceStock(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 ```
 
 ### The Target Aggregate
 
 ```python
 class Inventory(Aggregate):
-    product_id: Identifier(required=True)
-    in_stock: Integer(required=True)
-    applied_order_ids: List(content_type=String)
+    product_id: str
+    in_stock: int
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reduce_stock(self, order_id: str, quantity: int):
         if quantity > self.in_stock:

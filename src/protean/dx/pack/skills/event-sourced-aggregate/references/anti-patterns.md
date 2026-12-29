@@ -3,24 +3,30 @@
 The examples on this page use these events and aggregates:
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Event, current_domain
 from protean.core.aggregate import apply
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
+
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    owner_name: String(required=True)
-    balance: Decimal(precision=19, scale=4, required=True)
+    account_id: str
+    owner_name: str = field(max_length=100)
+    balance: Decimal = field(precision=19, scale=4)
 
 class NameUpdated(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    name: String(required=True)
+    account_id: str
+    name: str = field(max_length=100)
+
+class OrderCreated(Event, part_of="Order"):
+    order_id: str
 
 class Account(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
-    owner_name: String(required=True)
-    balance: Decimal(precision=19, scale=4, default=0)
-    status: String(default="ACTIVE")
+    account_id: str = auto(identifier=True)
+    owner_name: str = field(max_length=100)
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    status: str = field(max_length=20, default="ACTIVE")
 
     @apply
     def account_opened(self, event: AccountOpened):
@@ -30,9 +36,13 @@ class Account(Aggregate, event_sourced=True):
         self.status = "ACTIVE"
 
 class Order(Aggregate, event_sourced=True):
-    order_id: Identifier(identifier=True)
-    status: String()
-    customer_name: String()
+    order_id: str = auto(identifier=True)
+    status: str | None = field(max_length=20, default=None)
+    customer_name: str | None = field(max_length=100, default=None)
+
+    @apply
+    def order_created(self, event: OrderCreated):
+        self.order_id = event.order_id
 ```
 
 ## 1. Missing @apply Handler for an Event
@@ -43,7 +53,7 @@ The `IncorrectUsageError` for a missing `@apply` method is raised on both paths:
 
 ```python
 class OrderArchived(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 # No @apply method for OrderArchived!
 # from_events() or repo.get() → IncorrectUsageError
@@ -77,7 +87,11 @@ With no events raised, the event-sourced repository's `add()` persists nothing (
 @classmethod
 def open(cls, account_id, owner_name):
     account = cls(account_id=account_id, owner_name=owner_name)
-    account.raise_(AccountOpened(account_id=account_id, owner_name=owner_name))
+    account.raise_(
+        AccountOpened(
+            account_id=account_id, owner_name=owner_name, balance=account.balance
+        )
+    )
     return account
 ```
 
@@ -131,13 +145,18 @@ An event that carries data unrelated to the change is expensive to store and pro
 
 ```python
 # fragment
+from typing import Any
+
+
 # WRONG: event carries entire aggregate state
 class ItemAdded(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    item: Dict()  # Item details
-    all_items: List()  # All items (redundant!)
-    order_total: Decimal(precision=19, scale=4)  # Calculated (redundant!)
-    customer_details: Dict()  # Not related to this change
+    order_id: str
+    item: dict[str, Any] = field(default_factory=dict)  # Item details
+    all_items: list[Any] = field(default_factory=list)  # All items (redundant!)
+    # Calculated (redundant!)
+    order_total: Decimal | None = field(precision=19, scale=4, default=None)
+    # Not related to this change
+    customer_details: dict[str, Any] = field(default_factory=dict)
 ```
 
 ### The Fix
@@ -145,11 +164,11 @@ class ItemAdded(Event, part_of="Order"):
 ```python
 # CORRECT: event carries only what changed
 class ItemAdded(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    item_id: Identifier(required=True)
-    product_id: String(required=True)
-    quantity: Integer(required=True)
-    unit_price: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    item_id: str
+    product_id: str = field(max_length=36)
+    quantity: int
+    unit_price: Decimal = field(precision=19, scale=4)
 ```
 
 ## 6. Forgetting to Raise Events in Business Methods
@@ -170,8 +189,8 @@ class Account(Aggregate, event_sourced=True):
 
 ```python
 class Account(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
-    name: String()
+    account_id: str = auto(identifier=True)
+    name: str | None = field(max_length=100, default=None)
 
     def update_name(self, name):
         self.raise_(NameUpdated(account_id=self.account_id, name=name))
@@ -203,9 +222,9 @@ Put the data the handler needs in the event:
 
 ```python
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    customer_name: String(required=True)  # Include needed data
+    order_id: str
+    customer_id: str = field(max_length=36)
+    customer_name: str = field(max_length=100)  # Include needed data
 
 @apply
 def order_placed(self, event: OrderPlaced):

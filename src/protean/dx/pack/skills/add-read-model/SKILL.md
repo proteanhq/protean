@@ -35,7 +35,7 @@ Before building a read model, understand:
 - [ ] **What query does this serve?** What data does the UI/API need? (e.g., "product listing with stock levels")
 - [ ] **Which aggregates contribute data?** Single aggregate or multiple? (determines projector configuration)
 - [ ] **What events trigger updates?** Which state changes should update the read model?
-- [ ] **What fields are needed?** Basic types (String, Integer, Float, Identifier, DateTime, Boolean, Text, Date) and `ValueObject`. No `Reference`, `HasOne` or `HasMany`
+- [ ] **What fields are needed?** Simple types (`str`, `int`, `Decimal`, `float`, `bool`, `date`, `datetime`) and value objects. No entity and no aggregate
 - [ ] **What storage is appropriate?** Database (durable, queryable) or cache (fast, ephemeral)?
 
 ## Process
@@ -45,21 +45,24 @@ Before building a read model, understand:
 Create a flat data structure that holds what the query returns.
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Event, Projection
-from protean.fields import Decimal, Identifier, Integer, String
+from protean.fields import field
+
 
 class ProductListing(Projection):
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=200, required=True)
-    price: Decimal(precision=19, scale=4)
-    stock_quantity: Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=200)
+    price: Decimal | None = field(precision=19, scale=4, default=None)
+    stock_quantity: int = 0
 ```
 
 Every field here is written by the Step 4 projector. Declare a field only once a projector handler fills it, or compute it with a `@computed` method. Any other field renders as a dead column, which `check` reports as `UNSOURCED_PROJECTION_FIELD`. To flatten a field from another aggregate (say a category name), source it from that aggregate's event in the projector, as the cross-aggregate example below shows.
 
 **Key rules for projections** (see [projection](../projection/SKILL.md)):
-- Basic field types and `ValueObject` only. No `Reference`, `HasOne` or `HasMany`
-- A `ValueObject` field is stored as flattened columns (`address_city`, ...)
+- Simple types and value objects only. No entity and no aggregate
+- A value object field is stored as flattened columns (`address_city`, ...)
 - At most one field with `identifier=True`. A projection that marks none gets an added `id` field as its identifier
 - Flatten nested data into basic fields
 - Use the `Projection` base class
@@ -70,14 +73,14 @@ Events carry the data needed to populate the projection. Define them with `part_
 
 ```python
 class ProductAdded(Event, part_of="Product"):
-    product_id: Identifier(required=True)
-    name: String(required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(required=True)
+    product_id: str
+    name: str = field(max_length=100)
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int
 
 class ProductPriceChanged(Event, part_of="Product"):
-    product_id: Identifier(required=True)
-    new_price: Decimal(precision=19, scale=4, required=True)
+    product_id: str
+    new_price: Decimal = field(precision=19, scale=4)
 ```
 
 ### Step 3: Raise events from aggregates
@@ -86,9 +89,9 @@ Use factory methods or domain methods to raise events when state changes.
 
 ```python
 class Product(Aggregate):
-    name: String(required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(default=0)
+    name: str = field(max_length=100)
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int = 0
 
     @classmethod
     def create(cls, name, price, stock_quantity=0):
@@ -156,8 +159,9 @@ Answer reads with a query and a query handler (see [query](../query/SKILL.md) an
 ```python
 from protean import Query, QueryHandler, current_domain, read
 
+
 class GetProductListing(Query, part_of=ProductListing):
-    product_id: Identifier(required=True)
+    product_id: str
 
 class ProductListingQueryHandler(QueryHandler, part_of=ProductListing):
     @read(GetProductListing)
@@ -192,27 +196,29 @@ Calling `domain.view_for(ProductListing)` directly works too, for example in a t
 When combining data from multiple aggregates, the projector listens to events from all contributing aggregates:
 
 ```python
+from decimal import Decimal
+
 domain = Domain(name="CrossAggregate")
 
 class User(Aggregate):
-    name: String(required=True)
+    name: str = field(max_length=100)
 
 class Transaction(Aggregate):
-    user_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    user_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 class UserRegistered(Event, part_of=User):
-    user_id: Identifier(required=True)
-    name: String(required=True)
+    user_id: str
+    name: str = field(max_length=100)
 
 class TransactionCompleted(Event, part_of=Transaction):
-    user_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    user_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 class UserBalance(Projection):
-    user_id: Identifier(identifier=True)
-    name: String()
-    balance: Decimal(precision=19, scale=4, default=0)
+    user_id: str = field(identifier=True, max_length=36)
+    name: str | None = field(max_length=100, default=None)
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
 class UserBalanceProjector(
     Projector,
@@ -249,14 +255,14 @@ An event can be delivered more than once. As written, this projector adds the am
 
 ```python
 # fragment
-# Wrong! Projections are flat: no references or associations
+# Wrong! A projection holds no entity and no aggregate
 class ProductListing(Projection):
-    product_id: Identifier(identifier=True)
-    category = Reference(Category)   # No
-    reviews = HasMany("Review")      # No
+    product_id: str = field(identifier=True, max_length=36)
+    category: "Category | None" = None  # No
+    reviews: list["Review"] = field(default_factory=list)  # No
 ```
 
-Instead: flatten into basic fields (`category_name: String()`, `review_count: Integer()`).
+Each of the two fields raises `IncorrectUsageError`. Instead: flatten into simple fields (`category_name: str`, `review_count: int = 0`).
 
 ### Business logic in the projector
 
@@ -296,19 +302,21 @@ Instead: query the projection (`domain.repository_for(ProductListing)` or `view_
 ### A projection field no projector writes
 
 ```python
+from datetime import datetime
+
 domain = Domain(name="UnsourcedField")
 
 class Product(Aggregate):
-    name: String(required=True)
+    name: str = field(max_length=100)
 
 class ProductAdded(Event, part_of="Product"):
-    product_id: Identifier(required=True)
-    name: String(required=True)
+    product_id: str
+    name: str = field(max_length=100)
 
 class ProductListing(Projection):
-    product_id: Identifier(identifier=True)
-    name: String()
-    last_updated: DateTime()
+    product_id: str = field(identifier=True, max_length=36)
+    name: str | None = field(max_length=100, default=None)
+    last_updated: datetime | None = None
 
 # Wrong! The projector writes product_id and name but never last_updated
 class ProductListingProjector(

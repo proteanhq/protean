@@ -4,26 +4,26 @@ The examples on this page use these aggregates and this command:
 
 ```python
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    status: String(max_length=20, default="draft")
-    items = HasMany("LineItem")
+    order_id: str = auto(identifier=True)
+    status: str = field(max_length=20, default="draft")
+    items: list["LineItem"] = field(default_factory=list)
 
     def place(self):
         self.status = "placed"
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(identifier=True)
-    reserved: Integer(default=0)
+    product_id: str = auto(identifier=True)
+    reserved: int = 0
 
     def reserve(self, quantity):
         self.reserved += quantity
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(default=1)
+    order_id: str = field(identifier=True)
+    product_id: str = field(max_length=50)
+    quantity: int = 1
 ```
 
 ## 1. Creating a Repository for Child Entities
@@ -33,8 +33,8 @@ class PlaceOrder(Command, part_of=Order):
 ```python
 # fragment
 class LineItem(Entity, part_of="Order"):
-    item_id: Identifier(identifier=True)
-    product_id: String(required=True)
+    item_id: str = auto(identifier=True)
+    product_id: str = field(max_length=50)
 
 class LineItemRepository(Repository, part_of=LineItem):  # Wrong! LineItem is an entity, not an aggregate
     pass
@@ -46,8 +46,8 @@ class LineItemRepository(Repository, part_of=LineItem):  # Wrong! LineItem is an
 
 ```python
 class LineItem(Entity, part_of=Order):
-    product_id: String(required=True, max_length=50)
-    quantity: Integer(default=1)
+    product_id: str = field(max_length=50)
+    quantity: int = 1
 ```
 
 The end of this page has a runnable example. It declares every aggregate and repository on the page. It then initializes the domain and persists an `Order` with this `LineItem`.
@@ -124,7 +124,7 @@ def handle_place_order(self, command):
 domain = Domain()
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 # Missing domain.init() and domain_context!
 repo = domain.repository_for(Order)  # Returns a repository
@@ -138,7 +138,7 @@ domain.init()
 
 with domain.domain_context():
     order = Order(order_id="ORD-001")
-    order.add_items(LineItem(product_id="PROD-1", quantity=2))
+    order.items.append(LineItem(product_id="PROD-1", quantity=2))
     domain.repository_for(Order).add(order)  # LineItem saved with the order
 
     repo = domain.repository_for(Order)

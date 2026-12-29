@@ -3,21 +3,24 @@
 The examples on this page use these aggregates and services. Each "Correct" method below is one of these methods:
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, ApplicationService, Event
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, Identifier, List, String
+from protean.fields import field
+
 
 class User(Aggregate):
-    email: String(required=True)
-    name: String()
-    status: String(default="INACTIVE")
+    email: str = field(max_length=254)
+    name: str | None = field(max_length=100, default=None)
+    status: str = field(max_length=20, default="INACTIVE")
 
     def activate(self):
         self.status = "ACTIVE"
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items: List(content_type=String)
+    customer_id: str
+    items: list[str] = field(default_factory=list)
 
     @classmethod
     def place(cls, customer_id, items):
@@ -26,12 +29,12 @@ class Order(Aggregate):
         return cls(customer_id=customer_id, items=items)
 
 class FundsDebited(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    to_account_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    account_id: str
+    to_account_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 class Account(Aggregate):
-    balance: Decimal(precision=19, scale=4, default=0)
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
     def debit(self, amount, to_account_id):
         self.balance -= amount

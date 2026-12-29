@@ -1,9 +1,10 @@
 """Update an Order from payment gateway webhooks without a command."""
 
 import logging
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Subscriber
-from protean.fields import Decimal, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["message_processing"] = "sync"
@@ -14,10 +15,10 @@ logger = logging.getLogger(__name__)
 class Order(Aggregate):
     """A customer's order."""
 
-    customer_email: String(required=True, max_length=200)
-    total_amount: Decimal(precision=19, scale=4, required=True)
-    status: String(default="pending")
-    payment_ref: String(max_length=100)
+    customer_email: str = field(max_length=200)
+    total_amount: Decimal = field(precision=19, scale=4)
+    status: str = field(max_length=20, default="pending")
+    payment_ref: str | None = field(max_length=100, default=None)
 
     def confirm_payment(self, payment_ref):
         self.status = "paid"

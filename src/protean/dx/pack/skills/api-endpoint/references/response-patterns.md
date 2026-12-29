@@ -3,23 +3,26 @@
 The examples on this page use this aggregate, command and handler:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from fastapi import APIRouter
 from pydantic import BaseModel
+
 from protean import Aggregate, Command, CommandHandler, current_domain
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
-    customer_id = String(required=True)
-    total_amount = Decimal(precision=19, scale=4, min_value=0)
+    order_id: str = auto(identifier=True)
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal | None = field(
+        precision=19, scale=4, min_value=0, default=None
+    )
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = String(required=True)
-    total_amount = Decimal(precision=19, scale=4, required=True, min_value=0)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal = field(precision=19, scale=4, min_value=0)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -37,7 +40,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 class PlaceOrderRequest(BaseModel):
     order_id: str
     customer_id: str
-    total_amount: D
+    total_amount: Decimal
 
 
 router = APIRouter(prefix="/orders")

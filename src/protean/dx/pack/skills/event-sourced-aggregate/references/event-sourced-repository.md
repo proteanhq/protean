@@ -5,30 +5,33 @@
 The examples on this page use a standard `Product` aggregate and an event-sourced `Account` aggregate:
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Command, CommandHandler, Event
 from protean.core.aggregate import apply
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
+
 
 class Product(Aggregate):
-    name: String(required=True)
+    name: str = field(max_length=100)
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    owner_name: String(required=True)
-    balance: Decimal(precision=19, scale=4, required=True)
+    account_id: str
+    owner_name: str = field(max_length=100)
+    balance: Decimal = field(precision=19, scale=4)
 
 class MoneyDeposited(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    account_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 class MoneyWithdrawn(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    account_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 class Account(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
-    owner_name: String(required=True)
-    balance: Decimal(precision=19, scale=4, default=0)
+    account_id: str = auto(identifier=True)
+    owner_name: str = field(max_length=100)
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
     @classmethod
     def open(cls, account_id, owner_name, balance):
@@ -73,9 +76,9 @@ A command handler runs inside an implicit UnitOfWork. Events from every aggregat
 
 ```python
 class TransferMoney(Command, part_of=Account):
-    source_id: Identifier(required=True)
-    target_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    source_id: str
+    target_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(TransferMoney)
@@ -98,7 +101,7 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 Initialize the domain first, then ask for repositories inside a domain context. `repo.add()` only persists an aggregate with pending events (`aggregate._events`), generates a fact event when enabled, and commits through a UnitOfWork, starting one automatically when a command handler has not already started one. `repo.get()` checks the identity map first, then loads from the event store, replaying events through `@apply` methods to reconstruct state, and raises `ObjectNotFoundError` when no events exist for the identifier. Each event increments the aggregate's `_version`, and the event store checks that version against the stream's actual version on every save, raising `ExpectedVersionError` on a concurrent write:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import UnitOfWork, current_domain
 
@@ -114,17 +117,17 @@ with domain.domain_context():
     # A command handler runs inside an implicit UnitOfWork, like this block
     with UnitOfWork():
         account = Account.open("ACC-001", "Alice", 1000.0)
-        account.deposit(D("100.00"))    # Raises MoneyDeposited event
+        account.deposit(Decimal("100.00"))    # Raises MoneyDeposited event
         repo.add(account)         # Events written to event store on UoW commit
 
     account = repo.get("ACC-001")
     # Internally: reads events from stream "<domain>::account-ACC-001"
     # Replays: AccountOpened → MoneyDeposited
-    assert account.balance == D("1100.00")
+    assert account.balance == Decimal("1100.00")
 
     account = Account.open("ACC-002", "Bob", 1000.0)  # version: 0
-    account.deposit(D("500.00"))   # version: 1
-    account.withdraw(D("200.00"))  # version: 2
+    account.deposit(Decimal("500.00"))   # version: 1
+    account.withdraw(Decimal("200.00"))  # version: 2
     assert account._version == 2
 ```
 

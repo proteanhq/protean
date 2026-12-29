@@ -15,19 +15,19 @@ from protean import (
     g,
     handle,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
 
 class User(Aggregate):
-    user_id: Identifier(identifier=True)
-    email: String(required=True)
+    user_id: str = auto(identifier=True)
+    email: str = field(max_length=254)
 
 
 class RegisterUser(Command, part_of="User"):
-    user_id: Identifier(required=True)
-    email: String(required=True)
+    user_id: str
+    email: str = field(max_length=254)
 
 
 class UserCommandHandler(CommandHandler, part_of=User):

@@ -7,10 +7,15 @@ A subscriber that listens to a single external broker stream and performs a sing
 ### The Aggregate
 
 ```python
+from decimal import Decimal
+
+
 class Payment(Aggregate):
-    order_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
-    status: String(choices=["PENDING", "CONFIRMED", "FAILED"], default="PENDING")
+    order_id: str
+    amount: Decimal = field(precision=19, scale=4)
+    status: str = field(
+        max_length=20, choices=["PENDING", "CONFIRMED", "FAILED"], default="PENDING"
+    )
 
     def confirm(self):
         self.status = "CONFIRMED"

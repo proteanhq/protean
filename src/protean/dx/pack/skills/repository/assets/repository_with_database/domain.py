@@ -7,8 +7,10 @@ Usage:
     repo = domain.repository_for(Report)
 """
 
+from decimal import Decimal
+
 from protean import Aggregate, Domain, Index, Repository
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -16,11 +18,11 @@ domain = Domain()
 class Report(Aggregate, indexes=[Index("report_type"), Index("generated_by")]):
     """An analytics report on business results."""
 
-    report_id: Identifier(identifier=True)
-    title: String(required=True, max_length=200)
-    report_type: String(required=True, max_length=50)
-    generated_by: String(required=True, max_length=100)
-    total_value: Decimal(precision=19, scale=4, default=0)
+    report_id: str = auto(identifier=True)
+    title: str = field(max_length=200)
+    report_type: str = field(max_length=50)
+    generated_by: str = field(max_length=100)
+    total_value: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
 
 class ReportRepository(Repository, part_of=Report):

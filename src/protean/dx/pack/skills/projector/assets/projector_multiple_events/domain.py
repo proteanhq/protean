@@ -10,9 +10,11 @@ Usage:
     # ProductInventoryProjector sets the record's stock to 40.
 """
 
+from decimal import Decimal
+
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Decimal, Identifier, Integer, String, Text
+from protean.fields import field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -21,28 +23,28 @@ domain.config["event_processing"] = "sync"
 class ProductAdded(Event, part_of="Product"):
     """Raised when a product is created."""
 
-    product_id: Identifier(required=True)
-    name: String(required=True)
-    description: Text(required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(required=True)
+    product_id: str
+    name: str = field(max_length=100)
+    description: str
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int
 
 
 class StockAdjusted(Event, part_of="Product"):
     """Raised when a product's stock level changes."""
 
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    new_stock_quantity: Integer(required=True)
+    product_id: str
+    quantity: int
+    new_stock_quantity: int
 
 
 class Product(Aggregate):
     """An item the store sells."""
 
-    name: String(required=True)
-    description: Text()
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(default=0)
+    name: str = field(max_length=100)
+    description: str | None = None
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int = 0
 
     @classmethod
     def create(cls, name, description, price, stock_quantity=0):
@@ -77,11 +79,11 @@ class Product(Aggregate):
 class ProductInventory(Projection):
     """A read model of one product for inventory views."""
 
-    product_id: Identifier(identifier=True, required=True)
-    name: String(required=True)
-    description: Text(required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
+    description: str
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int = 0
 
 
 class ProductInventoryProjector(

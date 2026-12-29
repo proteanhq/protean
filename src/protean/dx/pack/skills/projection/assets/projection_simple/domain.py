@@ -7,8 +7,11 @@ Usage:
     )
 """
 
+from datetime import datetime
+from decimal import Decimal
+
 from protean import Domain, Projection
-from protean.fields import DateTime, Decimal, Float, Identifier, Integer, String, Text
+from protean.fields import field
 
 domain = Domain()
 
@@ -16,22 +19,22 @@ domain = Domain()
 class ProductInventory(Projection):
     """A read model of a product's stock."""
 
-    product_id: Identifier(identifier=True, required=True)
-    name: String(max_length=100, required=True)
-    description: Text()
-    price: Decimal(precision=19, scale=4, required=True)
-    stock_quantity: Integer(default=0)
-    last_updated: DateTime()
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
+    description: str | None = None
+    price: Decimal = field(precision=19, scale=4)
+    stock_quantity: int = 0
+    last_updated: datetime | None = None
 
 
 class UserProfile(Projection):
     """A user's public profile."""
 
-    user_id: Identifier(identifier=True, required=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    email: String(required=True)
-    age: Integer(default=0)
+    user_id: str = field(identifier=True, max_length=36)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    email: str = field(max_length=254)
+    age: int = 0
 
 
 domain.init()

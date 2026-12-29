@@ -1,8 +1,10 @@
 """Track warehouse stock and reservations in an InventoryStatus read model."""
 
+from decimal import Decimal
+
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Decimal, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -11,45 +13,45 @@ domain.config["event_processing"] = "sync"
 class ItemStocked(Event, part_of="Warehouse"):
     """A new item was stocked in the warehouse."""
 
-    warehouse_id: Identifier(required=True)
-    sku: String(required=True)
-    item_name: String(required=True)
-    quantity: Integer(required=True)
-    unit_cost: Decimal(precision=19, scale=4, required=True)
+    warehouse_id: str
+    sku: str = field(max_length=50)
+    item_name: str = field(max_length=200)
+    quantity: int
+    unit_cost: Decimal = field(precision=19, scale=4)
 
 
 class ItemRestocked(Event, part_of="Warehouse"):
     """More stock arrived for an item."""
 
-    warehouse_id: Identifier(required=True)
-    sku: String(required=True)
-    added_quantity: Integer(required=True)
+    warehouse_id: str
+    sku: str = field(max_length=50)
+    added_quantity: int
 
 
 class StockReserved(Event, part_of="Warehouse"):
     """Stock was reserved for an order."""
 
-    warehouse_id: Identifier(required=True)
-    sku: String(required=True)
-    reserved_quantity: Integer(required=True)
+    warehouse_id: str
+    sku: str = field(max_length=50)
+    reserved_quantity: int
 
 
 class ReservationReleased(Event, part_of="Warehouse"):
     """A reservation was released back to available stock."""
 
-    warehouse_id: Identifier(required=True)
-    sku: String(required=True)
-    released_quantity: Integer(required=True)
+    warehouse_id: str
+    sku: str = field(max_length=50)
+    released_quantity: int
 
 
 class Warehouse(Aggregate):
     """The stock of one SKU in a warehouse."""
 
-    sku: String(required=True, max_length=50)
-    item_name: String(required=True, max_length=200)
-    stock_on_hand: Integer(default=0)
-    reserved: Integer(default=0)
-    unit_cost: Decimal(precision=19, scale=4, default=0)
+    sku: str = field(max_length=50)
+    item_name: str = field(max_length=200)
+    stock_on_hand: int = 0
+    reserved: int = 0
+    unit_cost: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
     @classmethod
     def stock_item(cls, sku, item_name, quantity, unit_cost):
@@ -104,13 +106,13 @@ class Warehouse(Aggregate):
 class InventoryStatus(Projection):
     """The stock position of one item in one warehouse."""
 
-    warehouse_id: Identifier(identifier=True, required=True)
-    sku: String(max_length=50, required=True)
-    item_name: String(max_length=200, required=True)
-    stock_on_hand: Integer(default=0)
-    reserved: Integer(default=0)
-    available: Integer(default=0)
-    unit_cost: Decimal(precision=19, scale=4, default=0)
+    warehouse_id: str = field(identifier=True, max_length=36)
+    sku: str = field(max_length=50)
+    item_name: str = field(max_length=200)
+    stock_on_hand: int = 0
+    reserved: int = 0
+    available: int = 0
+    unit_cost: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
 
 class InventoryStatusProjector(

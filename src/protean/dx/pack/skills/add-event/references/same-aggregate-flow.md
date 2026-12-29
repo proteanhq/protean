@@ -7,21 +7,24 @@ An event handler that belongs to and processes events from the same aggregate. U
 ### The Event
 
 ```python
+from decimal import Decimal
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal = field(precision=19, scale=4)
 ```
 
 ### The Aggregate Method
 
 ```python
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
-    status: String(default="draft")
-    confirmation_number: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal = field(precision=19, scale=4)
+    status: str = field(max_length=20, default="draft")
+    confirmation_number: str | None = field(max_length=50, default=None)
 
     def place(self):
         if self.status != "draft":

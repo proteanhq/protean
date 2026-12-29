@@ -24,7 +24,6 @@ Marks an aggregate as abstract. Abstract aggregates cannot be instantiated and m
 from datetime import datetime, timezone
 
 from protean import Aggregate
-
 from protean.exceptions import NotSupportedError
 
 
@@ -35,11 +34,11 @@ def utc_now():
 domain = Domain(name="Abstract")
 
 class TimeStamped(Aggregate, abstract=True):
-    created_at: DateTime(default=utc_now)
-    updated_at: DateTime(default=utc_now)
+    created_at: datetime = field(default_factory=utc_now)
+    updated_at: datetime = field(default_factory=utc_now)
 
 class User(TimeStamped):
-    name: String(required=True)
+    name: str = field(max_length=100)
 
 domain.init()
 
@@ -66,19 +65,19 @@ Controls whether Protean automatically adds an `id` field as the identifier.
 ```python
 domain = Domain(name="AutoId")
 
-# Default behavior - auto-generated id field
+# Default behavior - Protean adds an id field
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-# Has: id: Auto()
+    customer_id: str
+# Has an `id` field, and Protean generates its value
 
 # Custom identifier
 class Product(Aggregate, auto_add_id_field=False):
-    sku: String(required=True, identifier=True)
-    name: String(required=True)
+    sku: str = field(identifier=True, max_length=50)
+    name: str = field(max_length=100)
 # No auto id field
 ```
 
-Use it for a natural identifier such as a SKU, an email or an account number. If set to `False`, declare your own field with `identifier=True`. Without one the aggregate has no identity field at all, and nothing raises at registration.
+Use it for a natural identifier such as a SKU, an email or an account number. If set to `False`, declare your own field with `field(identifier=True)`. Without one the aggregate has no identity field at all, and nothing raises at registration.
 
 **Related:** See [assets/aggregate_inheritance/domain.py](../assets/aggregate_inheritance/domain.py) for abstract base without ID.
 
@@ -124,7 +123,7 @@ At least one provider named `"default"` must be configured.
 
 ### Custom database models
 
-**Default:** Auto-generated
+**Default:** Protean generates the model
 
 `Order.meta_.schema_name` holds the snake-case version of
 the class name (`order`). To set the table or collection name yourself,
@@ -135,13 +134,14 @@ aggregate's fields, and `schema_name` on the database model sets the table name.
 
 ```python
 from sqlalchemy import Column, Text
+
 from protean import Aggregate, DatabaseModel
 
 domain = Domain(name="DatabaseModel")
 
 class User(Aggregate):
-    email: String(required=True, max_length=255)
-    full_name: String(required=True, max_length=200)
+    email: str = field(max_length=255)
+    full_name: str = field(max_length=200)
 
 class CustomUserModel(DatabaseModel, part_of=User, schema_name="users"):
     email = Column(Text, unique=True)
@@ -208,8 +208,8 @@ def utc_now():
 domain = Domain(name="AuditedEntity")
 
 class AuditedEntity(Aggregate, abstract=True, auto_add_id_field=False):
-    created_at: DateTime(default=utc_now)
-    created_by: String(max_length=100)
+    created_at: datetime = field(default_factory=utc_now)
+    created_by: str | None = field(max_length=100, default=None)
 ```
 
 ## Related

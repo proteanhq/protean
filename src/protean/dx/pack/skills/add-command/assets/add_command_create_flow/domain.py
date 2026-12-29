@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -18,10 +18,10 @@ domain = Domain()
 class User(Aggregate):
     """A registered user."""
 
-    user_id: Identifier(identifier=True)
-    email: String(required=True, max_length=255)
-    name: String(required=True, max_length=100)
-    status: String(default="pending")
+    user_id: str = auto(identifier=True)
+    email: str = field(max_length=255)
+    name: str = field(max_length=100)
+    status: str = field(max_length=20, default="pending")
 
     def register(self):
         self.status = "registered"
@@ -35,9 +35,9 @@ class User(Aggregate):
 class RegisterUser(Command, part_of="User"):
     """A request to register a new user."""
 
-    user_id: Identifier(required=True)
-    email: String(required=True, max_length=255)
-    name: String(required=True, max_length=100)
+    user_id: str
+    email: str = field(max_length=255)
+    name: str = field(max_length=100)
 
 
 class UserCommandHandler(CommandHandler, part_of=User):

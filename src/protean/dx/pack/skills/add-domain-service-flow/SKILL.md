@@ -58,15 +58,15 @@ The examples on this page use these aggregates, commands, and events:
 
 ```python
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 class Order(Aggregate):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    status: String(default="pending")
+    product_id: str
+    quantity: int
+    status: str = field(max_length=20, default="pending")
 
     def confirm(self):
         self.status = "confirmed"
@@ -80,9 +80,9 @@ class Order(Aggregate):
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(required=True)
-    available: Integer(default=0)
-    reserved_order_ids: List(content_type=String)
+    product_id: str
+    available: int = 0
+    reserved_order_ids: list[str] = field(default_factory=list)
 
     def reserve_stock(self, order_id, quantity):
         # The service checked the stock as it was last saved. Another order
@@ -94,13 +94,13 @@ class Inventory(Aggregate):
 
 
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class ReserveStock(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 ```
 
 ### Step 1: Define the domain service

@@ -10,8 +10,7 @@ Usage:
 """
 
 from protean import Aggregate, Domain, ValueObject
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.fields.validators import RegexValidator
 
 domain = Domain()
@@ -42,21 +41,18 @@ no_profanity_validator = RegexValidator(
 class PostalCode(ValueObject):
     """A US postal code: five digits, or five plus four."""
 
-    code: String(required=True, max_length=10, validators=[us_postal_code_validator])
+    code: str = field(max_length=10, validators=[us_postal_code_validator])
 
 
 class Product(Aggregate):
     """A product for sale."""
 
-    sku: String(
-        required=True,
-        max_length=8,
-        identifier=True,
-        validators=[sku_validator],
+    sku: str = field(identifier=True, max_length=8, validators=[sku_validator])
+    name: str = field(max_length=200, validators=[no_profanity_validator])
+    color_code: str | None = field(
+        max_length=7, validators=[hex_color_validator], default=None
     )
-    name: String(required=True, max_length=200, validators=[no_profanity_validator])
-    color_code: String(max_length=7, validators=[hex_color_validator])
-    warehouse_postal_code = ValueObjectField(PostalCode)
+    warehouse_postal_code: PostalCode | None = None
 
 
 domain.init()

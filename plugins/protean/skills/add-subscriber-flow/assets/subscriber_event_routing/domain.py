@@ -1,9 +1,10 @@
 """Route each tracking event type from a logistics provider to a Shipment update."""
 
 import logging
+from datetime import datetime
 
 from protean import Aggregate, Domain, Subscriber
-from protean.fields import DateTime, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 domain.config["message_processing"] = "sync"
@@ -14,13 +15,13 @@ logger = logging.getLogger(__name__)
 class Shipment(Aggregate):
     """A package on its way to the customer."""
 
-    shipment_id: Identifier(identifier=True)
-    order_id: Identifier(required=True)
-    carrier: String(max_length=100)
-    tracking_number: String(max_length=100)
-    status: String(default="pending")
-    last_location: String(max_length=200)
-    delivered_at: DateTime()
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    carrier: str | None = field(max_length=100, default=None)
+    tracking_number: str | None = field(max_length=100, default=None)
+    status: str = field(max_length=20, default="pending")
+    last_location: str | None = field(max_length=200, default=None)
+    delivered_at: datetime | None = None
 
     def mark_picked_up(self, carrier, tracking_number):
         self.carrier = carrier

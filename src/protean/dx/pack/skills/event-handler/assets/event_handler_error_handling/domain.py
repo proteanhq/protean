@@ -20,7 +20,7 @@ from protean import (
     handle,
 )
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Identifier, String, Text
+from protean.fields import auto, field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -32,32 +32,32 @@ logger = logging.getLogger(__name__)
 class DispatchShipment(Command, part_of="Shipment"):
     """A request to dispatch a shipment."""
 
-    shipment_id: Identifier(required=True)
+    shipment_id: str
 
 
 class RecordShipmentLog(Command, part_of="ShipmentLog"):
     """A request to record one log entry for a shipment."""
 
-    log_id: Identifier(required=True)
-    shipment_id: Identifier(required=True)
-    message: Text(required=True)
+    log_id: str = field(max_length=255)
+    shipment_id: str
+    message: str
 
 
 class ShipmentDispatched(Event, part_of="Shipment"):
     """Raised when a shipment is dispatched."""
 
-    shipment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    carrier: String(required=True)
+    shipment_id: str
+    order_id: str
+    carrier: str = field(max_length=50)
 
 
 class Shipment(Aggregate):
     """The delivery of one order by a carrier."""
 
-    shipment_id: Identifier(identifier=True)
-    order_id: Identifier(required=True)
-    carrier: String(required=True)
-    status: String(default="pending")
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    carrier: str = field(max_length=50)
+    status: str = field(max_length=20, default="pending")
 
     def dispatch(self):
         if self.status != "pending":
@@ -75,9 +75,9 @@ class Shipment(Aggregate):
 class ShipmentLog(Aggregate):
     """A shipment's notification log, one entry per event that caused it."""
 
-    log_id: Identifier(identifier=True, max_length=255)
-    shipment_id: Identifier(required=True)
-    message: Text(required=True)
+    log_id: str = auto(identifier=True, max_length=255)
+    shipment_id: str
+    message: str
 
 
 class ShipmentCommandHandler(CommandHandler, part_of=Shipment):

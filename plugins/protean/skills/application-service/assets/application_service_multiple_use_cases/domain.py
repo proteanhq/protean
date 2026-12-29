@@ -10,7 +10,7 @@ Usage:
 """
 
 from protean import Aggregate, ApplicationService, Domain, current_domain, use_case
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -18,9 +18,11 @@ domain = Domain()
 class Account(Aggregate):
     """An account a user signs in with."""
 
-    email: String(required=True)
-    name: String(required=True)
-    status: String(choices=["PENDING", "ACTIVE", "SUSPENDED"], default="PENDING")
+    email: str = field(max_length=254)
+    name: str = field(max_length=100)
+    status: str = field(
+        max_length=20, choices=["PENDING", "ACTIVE", "SUSPENDED"], default="PENDING"
+    )
 
     def activate(self):
         self.status = "ACTIVE"
@@ -36,25 +38,25 @@ class AccountApplicationServices(ApplicationService, part_of=Account):
     """Use cases that create and change accounts."""
 
     @use_case
-    def create_account(self, email: str, name: str) -> Identifier:
+    def create_account(self, email: str, name: str) -> str:
         account = Account(email=email, name=name)
         current_domain.repository_for(Account).add(account)
         return account.id
 
     @use_case
-    def activate_account(self, account_id: Identifier) -> None:
+    def activate_account(self, account_id: str) -> None:
         account = current_domain.repository_for(Account).get(account_id)
         account.activate()
         current_domain.repository_for(Account).add(account)
 
     @use_case
-    def deactivate_account(self, account_id: Identifier) -> None:
+    def deactivate_account(self, account_id: str) -> None:
         account = current_domain.repository_for(Account).get(account_id)
         account.deactivate()
         current_domain.repository_for(Account).add(account)
 
     @use_case
-    def change_email(self, account_id: Identifier, new_email: str) -> None:
+    def change_email(self, account_id: str, new_email: str) -> None:
         account = current_domain.repository_for(Account).get(account_id)
         account.change_email(new_email)
         current_domain.repository_for(Account).add(account)

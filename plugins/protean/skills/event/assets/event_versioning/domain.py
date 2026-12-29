@@ -12,10 +12,11 @@ Usage:
 """
 
 from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
 
 from protean import Aggregate, Domain, Event, Upcaster, ValueObject
-from protean.fields import DateTime, Decimal, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -23,32 +24,32 @@ domain = Domain()
 class Money(ValueObject):
     """An amount of money in one currency."""
 
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 
 class Order(Aggregate):
     """A customer order."""
 
-    order_id: String(required=True, identifier=True)
+    order_id: str = field(identifier=True, max_length=36)
 
 
 class Product(Aggregate):
     """A product for sale."""
 
-    product_id: String(required=True, identifier=True)
+    product_id: str = field(identifier=True, max_length=36)
 
 
 class User(Aggregate):
     """A registered user."""
 
-    user_id: String(required=True, identifier=True)
+    user_id: str = field(identifier=True, max_length=36)
 
 
 class Account(Aggregate):
     """A user's account."""
 
-    account_id: String(required=True, identifier=True)
+    account_id: str = field(identifier=True, max_length=36)
 
 
 class OrderPlaced(Event, part_of="Order"):
@@ -56,11 +57,11 @@ class OrderPlaced(Event, part_of="Order"):
 
     __version__ = 3
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    placed_at: DateTime(required=True)
-    total = ValueObjectField(Money, required=True)
-    items: List()
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    placed_at: datetime
+    total: Money
+    items: list[Any] = field(default_factory=list)
 
 
 class UpcastOrderPlacedV1ToV2(
@@ -96,10 +97,10 @@ class PriceChanged(Event, part_of="Product"):
 
     __version__ = 2
 
-    product_id: String(required=True, identifier=True)
-    old_price = ValueObjectField(Money, required=True)
-    new_price = ValueObjectField(Money, required=True)
-    changed_at: DateTime(required=True)
+    product_id: str = field(identifier=True, max_length=36)
+    old_price: Money
+    new_price: Money
+    changed_at: datetime
 
 
 class UpcastPriceChangedV1ToV2(
@@ -121,13 +122,13 @@ class UserRegistered(Event, part_of="User"):
 
     __version__ = 1
 
-    user_id: String(required=True, identifier=True)
-    email: String(required=True)
-    registered_at: DateTime(required=True)
+    user_id: str = field(identifier=True, max_length=36)
+    email: str = field(max_length=254)
+    registered_at: datetime
 
-    web_user_agent: String()
-    web_ip_address: String()
-    web_referral_source: String()
+    web_user_agent: str | None = field(max_length=500, default=None)
+    web_ip_address: str | None = field(max_length=45, default=None)
+    web_referral_source: str | None = field(max_length=100, default=None)
 
 
 class AccountCreated(Event, part_of="Account"):
@@ -135,9 +136,9 @@ class AccountCreated(Event, part_of="Account"):
 
     __version__ = 2
 
-    account_id: String(required=True, identifier=True)
-    email: String(required=True)  # Now the primary identifier
-    created_at: DateTime(required=True)
+    account_id: str = field(identifier=True, max_length=36)
+    email: str = field(max_length=254)
+    created_at: datetime
 
 
 class UpcastAccountCreatedV1ToV2(

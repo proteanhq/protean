@@ -9,19 +9,19 @@ Patterns 2 and 3 use these elements, shortened from the skill's assets:
 ```python
 # Pattern 2
 class Payment(Aggregate):
-    customer_id: Identifier(required=True)
-    plan_name: String(required=True)
+    customer_id: str
+    plan_name: str = field(max_length=50)
 
 class PaymentConfirmed(Event, part_of=Payment):
-    payment_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    plan_name: String(required=True)
+    payment_id: str
+    customer_id: str
+    plan_name: str = field(max_length=50)
 
 class Subscription(Aggregate):
-    customer_id: Identifier(required=True)
-    plan_name: String(required=True)
-    status: String(default="inactive")
-    applied_payment_ids: List(content_type=String)
+    customer_id: str
+    plan_name: str = field(max_length=50)
+    status: str = field(max_length=20, default="inactive")
+    applied_payment_ids: list[str] = field(default_factory=list)
 
     def activate(self, payment_id, plan_name):
         self.plan_name = plan_name
@@ -29,31 +29,31 @@ class Subscription(Aggregate):
         self.applied_payment_ids = [*self.applied_payment_ids, payment_id]
 
 class ActivateSubscription(Command, part_of=Subscription):
-    payment_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    plan_name: String(required=True)
+    payment_id: str
+    customer_id: str
+    plan_name: str = field(max_length=50)
 
 # Pattern 3
 class Task(Aggregate):
-    title: String(required=True)
-    assignee_id: Identifier()
+    title: str = field(max_length=200)
+    assignee_id: str | None = None
 
 class TaskAssigned(Event, part_of=Task):
-    task_id: Identifier(required=True)
-    assignee_id: Identifier(required=True)
+    task_id: str
+    assignee_id: str
 
 class TeamMember(Aggregate):
-    member_id: Identifier(identifier=True)
-    assigned_count: Integer(default=0)
-    applied_change_ids: List(content_type=String)
+    member_id: str = auto(identifier=True)
+    assigned_count: int = 0
+    applied_change_ids: list[str] = field(default_factory=list)
 
     def record_assignment(self, change_id):
         self.assigned_count += 1
         self.applied_change_ids = [*self.applied_change_ids, change_id]
 
 class RecordAssignment(Command, part_of=TeamMember):
-    member_id: Identifier(required=True)
-    change_id: Identifier(required=True)
+    member_id: str
+    change_id: str
 ```
 
 ## Pattern 1: State sync

@@ -38,11 +38,14 @@ Use past tense. Events describe what already happened:
 The event belongs to an `Order` aggregate:
 
 ```python
+from decimal import Decimal
+
+
 class Order(Aggregate):
-    customer_id = String(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True, min_value=1)
-    total = Decimal(precision=19, scale=4, default=0)
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    total: Decimal = field(precision=19, scale=4, default=Decimal(0))
 ```
 
 An event that carries what its handlers need:
@@ -50,11 +53,11 @@ An event that carries what its handlers need:
 ```python
 # Good: includes what handlers need
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer_id = String(required=True)     # Notification handler needs this
-    product_id = String(required=True)       # Inventory handler needs this
-    quantity = Integer(required=True)         # Inventory handler needs this
-    total_amount = Decimal(precision=19, scale=4, required=True)  # Analytics might need this
+    order_id: str
+    customer_id: str = field(max_length=36)     # Notification handler needs this
+    product_id: str = field(max_length=36)       # Inventory handler needs this
+    quantity: int         # Inventory handler needs this
+    total_amount: Decimal = field(precision=19, scale=4)  # Analytics might need this
 ```
 
 Two shapes to avoid:
@@ -63,21 +66,22 @@ Two shapes to avoid:
 # fragment
 # Bad: too thin
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
+    order_id: str
     # Every handler has to load the Order to get product_id, quantity, etc.
 
 # Bad: too fat
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer_id = String()
-    product_id = String()
-    quantity = Integer()
-    total_amount = Decimal(precision=19, scale=4)
-    status = String()
-    created_at = DateTime()
-    updated_at = DateTime()
-    _version = Integer()
-    shipping_address_street = String()  # Not needed by known handlers
+    order_id: str
+    customer_id: str | None = field(max_length=36, default=None)
+    product_id: str | None = field(max_length=36, default=None)
+    quantity: int | None = None
+    total_amount: Decimal | None = field(precision=19, scale=4, default=None)
+    status: str | None = field(max_length=20, default=None)
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    _version: int | None = None
+    # Not needed by known handlers
+    shipping_address_street: str | None = field(max_length=100, default=None)
     # ... 15 more fields
 ```
 
@@ -94,7 +98,8 @@ class OrderCancelled: ...
 
 # Bad: generic event with action type
 class OrderUpdated:
-    action = String()  # "placed", "shipped", "cancelled"
+    # "placed", "shipped", "cancelled"
+    action: str | None = field(max_length=100, default=None)
     # Consumers must parse the action string
 ```
 

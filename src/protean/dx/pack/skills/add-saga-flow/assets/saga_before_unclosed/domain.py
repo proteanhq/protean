@@ -14,7 +14,7 @@ Usage:
         )
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import (
     Aggregate,
@@ -27,7 +27,7 @@ from protean import (
     handle,
 )
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(name="ecommerce")
 
@@ -40,87 +40,87 @@ PAYMENT_LIMIT = 500.0
 class PlaceOrder(Command, part_of="Order"):
     """A request to place an order, under an order id the caller chooses."""
 
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str
+    total: Decimal = field(precision=19, scale=4)
 
 
 class CreateReservation(Command, part_of="Inventory"):
     """A request to reserve stock for an order."""
 
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class RequestPayment(Command, part_of="Payment"):
     """A request to charge an order once its stock is reserved."""
 
-    order_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class CreateShipment(Command, part_of="Shipping"):
     """A request to ship an order once its payment is confirmed."""
 
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class CancelReservation(Command, part_of="Inventory"):
     """A compensating request to release a stock reservation."""
 
-    reservation_id: Identifier(required=True)
+    reservation_id: str
 
 
 class CancelOrder(Command, part_of="Order"):
     """A compensating request to cancel an order."""
 
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderPlaced(Event, part_of="Order"):
     """A customer placed an order."""
 
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str
+    total: Decimal = field(precision=19, scale=4)
 
 
 class StockReserved(Event, part_of="Inventory"):
     """Stock was reserved for an order."""
 
-    order_id: Identifier(required=True)
-    reservation_id: Identifier(required=True)
+    order_id: str
+    reservation_id: str
 
 
 class PaymentConfirmed(Event, part_of="Payment"):
     """Payment for an order was confirmed."""
 
-    order_id: Identifier(required=True)
-    payment_id: Identifier(required=True)
+    order_id: str
+    payment_id: str
 
 
 class PaymentFailed(Event, part_of="Payment"):
     """Payment for an order failed."""
 
-    order_id: Identifier(required=True)
-    reason: String(required=True)
+    order_id: str
+    reason: str = field(max_length=200)
 
 
 class ShipmentDispatched(Event, part_of="Shipping"):
     """The shipment for an order was dispatched."""
 
-    order_id: Identifier(required=True)
-    tracking_id: Identifier(required=True)
+    order_id: str
+    tracking_id: str
 
 
 class Order(Aggregate):
     """A customer's purchase."""
 
-    customer_id: Identifier(required=True)
-    total: Decimal(precision=19, scale=4, required=True)
-    status: String(default="new")
+    customer_id: str
+    total: Decimal = field(precision=19, scale=4)
+    status: str = field(max_length=20, default="new")
 
     @classmethod
-    def place(cls, order_id: str, customer_id: str, total: D) -> "Order":
+    def place(cls, order_id: str, customer_id: str, total: Decimal) -> "Order":
         order = cls(id=order_id, customer_id=customer_id, total=total, status="placed")
         order.raise_(
             OrderPlaced(order_id=order.id, customer_id=customer_id, total=total)
@@ -134,8 +134,8 @@ class Order(Aggregate):
 class Inventory(Aggregate):
     """The one stock reservation for an order."""
 
-    order_id: Identifier(identifier=True)
-    status: String(default="reserved")
+    order_id: str = auto(identifier=True)
+    status: str = field(max_length=20, default="reserved")
 
     @classmethod
     def reserve(cls, order_id: str) -> "Inventory":
@@ -153,12 +153,12 @@ class Inventory(Aggregate):
 class Payment(Aggregate):
     """The one payment for an order."""
 
-    order_id: Identifier(identifier=True)
-    amount: Decimal(precision=19, scale=4, required=True)
-    status: String(default="pending")
+    order_id: str = auto(identifier=True)
+    amount: Decimal = field(precision=19, scale=4)
+    status: str = field(max_length=20, default="pending")
 
     @classmethod
-    def charge(cls, order_id: str, amount: D) -> "Payment":
+    def charge(cls, order_id: str, amount: Decimal) -> "Payment":
         status = "failed" if amount > PAYMENT_LIMIT else "confirmed"
         payment = cls(order_id=order_id, amount=amount, status=status)
         payment.report_outcome()
@@ -178,8 +178,8 @@ class Payment(Aggregate):
 class Shipping(Aggregate):
     """The one shipment for an order."""
 
-    order_id: Identifier(identifier=True)
-    status: String(default="dispatched")
+    order_id: str = auto(identifier=True)
+    status: str = field(max_length=20, default="dispatched")
 
     @classmethod
     def dispatch(cls, order_id: str) -> "Shipping":
@@ -276,10 +276,10 @@ class OrderFulfillmentPM(
 ):
     """Coordinates order fulfillment across Order, Inventory, Payment and Shipping."""
 
-    order_id: Identifier()
-    reservation_id: Identifier()
-    total: Decimal(precision=19, scale=4)
-    status: String(default="new")
+    order_id: str | None = None
+    reservation_id: str | None = None
+    total: Decimal | None = field(precision=19, scale=4, default=None)
+    status: str = field(max_length=20, default="new")
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:

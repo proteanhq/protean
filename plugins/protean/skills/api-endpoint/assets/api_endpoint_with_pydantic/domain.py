@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle
 from protean.exceptions import InvalidStateError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -28,10 +28,10 @@ domain = Domain()
 class Account(Aggregate):
     """An account a user signs in with."""
 
-    account_id: Identifier(identifier=True)
-    email: String(required=True)
-    name: String(required=True, max_length=50)
-    status: String(default="pending")
+    account_id: str = auto(identifier=True)
+    email: str = field(max_length=254)
+    name: str = field(max_length=50)
+    status: str = field(max_length=20, default="pending")
 
     def activate(self):
         if self.status != "pending":
@@ -44,15 +44,15 @@ class Account(Aggregate):
 class RegisterAccount(Command, part_of="Account"):
     """A request to register a new account."""
 
-    account_id: Identifier(required=True)
-    email: String(required=True)
-    name: String(required=True, max_length=50)
+    account_id: str
+    email: str = field(max_length=254)
+    name: str = field(max_length=50)
 
 
 class ActivateAccount(Command, part_of="Account"):
     """A request to activate a pending account."""
 
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

@@ -11,28 +11,32 @@ The complete implementation is in [assets/event_fact/domain.py](../assets/event_
 A fact event carries every field of the aggregate. You do not declare the event class. Set `fact_events=True` on the aggregate, and Protean generates an `<Aggregate>FactEvent` class from the aggregate's fields during `domain.init()`. For `Customer`, the class is `CustomerFactEvent`.
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from decimal import Decimal
+from typing import Any
+
+from protean.fields import field
+
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 class Address(ValueObject):
-    street: String(required=True, max_length=200)
-    city: String(required=True, max_length=100)
-    state: String(max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(required=True, max_length=50)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50)
 
 class Customer(Aggregate, fact_events=True):
-    email: String(required=True, max_length=255)
-    full_name: String(required=True, max_length=200)
-    phone: String(max_length=20)
-    primary_address = ValueObjectField(Address)
-    status: String(default="active")
-    account_type: String(default="standard")
-    loyalty_tier: String(max_length=50)
-    preferences: Dict()
+    email: str = field(max_length=255)
+    full_name: str = field(max_length=200)
+    phone: str | None = field(max_length=20, default=None)
+    primary_address: Address | None = None
+    status: str = field(max_length=20, default="active")
+    account_type: str = field(max_length=50, default="standard")
+    loyalty_tier: str | None = field(max_length=50, default=None)
+    preferences: dict[str, Any] = field(default_factory=dict)
 
     def upgrade(self, tier):
         self.account_type = "premium"
@@ -49,7 +53,7 @@ Every save that changes the customer adds one fact event. The last one holds the
 
 ### When Fact Events Are Written
 
-You never raise a fact event yourself. The repository writes one when it saves an aggregate that is new or has changed. Saving an unchanged aggregate writes no fact event, unless an earlier `add()` of the same object stored the aggregate's row and failed before it raised the fact event. On a state-stored aggregate, adding or removing a `HasMany` child counts as a change.
+You never raise a fact event yourself. The repository writes one when it saves an aggregate that is new or has changed. Saving an unchanged aggregate writes no fact event, unless an earlier `add()` of the same object stored the aggregate's row and failed before it raised the fact event. On a state-stored aggregate, adding or removing a child entity counts as a change.
 
 ```python
 domain.init()
@@ -109,38 +113,39 @@ The aggregate raises delta events by hand and also turns on `fact_events=True`. 
 
 ```python
 from datetime import datetime, timezone
+from decimal import Decimal
 
 domain = Domain()
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 class Address(ValueObject):
-    street: String(required=True, max_length=200)
-    city: String(required=True, max_length=100)
-    state: String(max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(required=True, max_length=50)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50)
 
 # Internal delta events
 class OrderPlaced(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    placed_at: datetime
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
-    shipped_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    shipped_at: datetime
 
 # External consumers read the generated OrderFactEvent
 class Order(Aggregate, fact_events=True):
-    customer_id: String(required=True)
-    status: String(default="draft")
-    total = ValueObjectField(Money)
-    shipping_address = ValueObjectField(Address)
-    placed_at: DateTime()
-    shipped_at: DateTime()
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="draft")
+    total: Money | None = None
+    shipping_address: Address | None = None
+    placed_at: datetime | None = None
+    shipped_at: datetime | None = None
 
     def place(self):
         self.status = "placed"

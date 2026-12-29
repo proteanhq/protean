@@ -12,7 +12,7 @@ Each example below builds its own domain, with the aggregate the example's comma
 
 ### Required Fields
 
-Fields marked `required=True` must be provided:
+A field with no default must be provided:
 
 ```python
 from protean.exceptions import ValidationError
@@ -20,12 +20,13 @@ from protean.exceptions import ValidationError
 domain = Domain(name="RequiredFields")
 
 class User(Aggregate):
-    email: String(required=True)
+    email: str = field(max_length=254)
 
 class RegisterUser(Command, part_of="User"):
-    user_id: Identifier(required=True)
-    email: String(required=True)
-    nickname: String()  # Optional - defaults to None
+    user_id: str
+    email: str = field(max_length=254)
+    # Optional - defaults to None
+    nickname: str | None = field(max_length=100, default=None)
 
 domain.init()
 
@@ -50,10 +51,10 @@ from protean.exceptions import ValidationError
 domain = Domain(name="MaxLength")
 
 class User(Aggregate):
-    email: String(required=True)
+    email: str = field(max_length=254)
 
 class RegisterUser(Command, part_of="User"):
-    username: String(required=True, max_length=50)
+    username: str = field(max_length=50)
 
 domain.init()
 
@@ -73,17 +74,19 @@ with domain.domain_context():
 ### Numeric min_value / max_value
 
 ```python
+from decimal import Decimal
+
 from protean.exceptions import ValidationError
 
 domain = Domain(name="MinMaxValue")
 
 class Product(Aggregate):
-    name: String(required=True)
+    name: str = field(max_length=100)
 
 class UpdatePricing(Command, part_of="Product"):
-    product_id: Identifier(required=True)
-    new_price: Decimal(precision=19, scale=4, required=True, min_value=0.01)
-    discount: Float(min_value=0.0, max_value=100.0)
+    product_id: str
+    new_price: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
+    discount: float | None = field(min_value=0.0, max_value=100.0, default=None)
 
 domain.init()
 
@@ -104,12 +107,12 @@ Fields with defaults are optional:
 domain = Domain(name="DefaultValues")
 
 class User(Aggregate):
-    email: String(required=True)
+    email: str = field(max_length=254)
 
 class RegisterUser(Command, part_of="User"):
-    user_id: Identifier(required=True)
-    email: String(required=True)
-    age: Integer(default=21)
+    user_id: str
+    email: str = field(max_length=254)
+    age: int = 21
 
 domain.init()
 
@@ -128,10 +131,10 @@ from protean.exceptions import ValidationError
 domain = Domain(name="UnknownField")
 
 class User(Aggregate):
-    email: String(required=True)
+    email: str = field(max_length=254)
 
 class RegisterUser(Command, part_of="User"):
-    email: String(required=True)
+    email: str = field(max_length=254)
 
 domain.init()
 
@@ -154,13 +157,13 @@ from protean.exceptions import ValidationError
 domain = Domain(name="ErrorMessageFormat")
 
 class User(Aggregate):
-    email: String(required=True)
+    email: str = field(max_length=254)
 
 class RegisterUser(Command, part_of="User"):
-    user_id: Identifier(required=True)
-    email: String(required=True, max_length=250)
-    username: String(required=True, max_length=50)
-    password: String(required=True, max_length=255)
+    user_id: str
+    email: str = field(max_length=254)
+    username: str = field(max_length=50)
+    password: str = field(max_length=255)
 
 domain.init()
 

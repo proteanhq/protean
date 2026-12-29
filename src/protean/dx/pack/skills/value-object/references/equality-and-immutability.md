@@ -10,27 +10,26 @@ Value objects are equal when all their attributes match. A Decimal amount matche
 numeric value (see [Decimal Amounts Compare by Value](#decimal-amounts-compare-by-value)):
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import ValueObject
-
 from protean.exceptions import IncorrectUsageError
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    currency: str = field(max_length=3)
+    amount: Decimal = field(precision=19, scale=4)
 
 
 # Two instances with same values
-m1 = Money(currency="USD", amount=D("100.00"))
-m2 = Money(currency="USD", amount=D("100.00"))
+m1 = Money(currency="USD", amount=Decimal("100.00"))
+m2 = Money(currency="USD", amount=Decimal("100.00"))
 
 # They are equal
 assert m1 == m2
 
 # Different values are not equal
-m3 = Money(currency="EUR", amount=D("100.00"))
+m3 = Money(currency="EUR", amount=Decimal("100.00"))
 assert m1 != m3
 ```
 
@@ -38,12 +37,12 @@ This is fundamentally different from entities, where identity matters:
 
 ```python
 class Order(Aggregate):
-    items = HasMany("LineItem")
+    items: list["LineItem"] = field(default_factory=list)
 
 
 class LineItem(Entity, part_of=Order):
-    product_id: String(required=True)
-    quantity: Integer(required=True)
+    product_id: str = field(max_length=36)
+    quantity: int
 ```
 
 The [example at the end of this page](#a-runnable-example) initializes the domain and shows that two `LineItem` entities with the same attributes but different identities are not equal.
@@ -54,10 +53,10 @@ Every stored attribute must match for two value objects to be equal. Equality le
 
 ```python
 class Address(ValueObject):
-    street: String(required=True)
-    city: String(required=True)
-    state: String(required=True)
-    postal_code: String(required=True)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str = field(max_length=100)
+    postal_code: str = field(max_length=20)
 
 
 addr1 = Address(
@@ -81,15 +80,17 @@ assert addr1 != addr3
 ### Decimal Amounts Compare by Value
 
 A value object compares its field values as Python holds them. `decimal.Decimal` treats
-`D("1.0")` and `D("1.00")` as equal, with equal hashes, so two value objects that differ
+the amounts `1.0` and `1.00` as equal, with equal hashes, so two value objects that differ
 only in the scale of an amount are equal and collapse to one entry in a set:
 
 ```python
-assert Money(currency="USD", amount=D("1.0")) == Money(currency="USD", amount=D("1.00"))
-assert len({Money(currency="USD", amount=D("1.0")), Money(currency="USD", amount=D("1.00"))}) == 1
+from decimal import Decimal
+
+assert Money(currency="USD", amount=Decimal("1.0")) == Money(currency="USD", amount=Decimal("1.00"))
+assert len({Money(currency="USD", amount=Decimal("1.0")), Money(currency="USD", amount=Decimal("1.00"))}) == 1
 ```
 
-The value keeps its scale. `to_dict()` still renders `D("1.00")` as `"1.00"`, so quantize
+The value keeps its scale. `to_dict()` still renders an amount of `1.00` as `"1.00"`, so quantize
 amounts in the methods that build them, as `with-methods.md` does, when the stored or
 serialized form matters.
 
@@ -99,13 +100,13 @@ Equality cascades through nested value objects:
 
 ```python
 class Coordinates(ValueObject):
-    latitude: Float(required=True)
-    longitude: Float(required=True)
+    latitude: float
+    longitude: float
 
 
 class Location(ValueObject):
-    name: String(required=True)
-    coordinates = ValueObjectField(Coordinates)
+    name: str = field(max_length=100)
+    coordinates: Coordinates | None = None
 
 
 loc1 = Location(
@@ -148,7 +149,7 @@ When value objects are embedded in aggregates, replace them entirely:
 
 ```python
 class Account(Aggregate):
-    balance = ValueObjectField(Money)
+    balance: Money | None = None
 ```
 
 The [example at the end of this page](#a-runnable-example) replaces an `Account`'s `balance` with a new `Money` instance.
@@ -165,11 +166,11 @@ import pytest
 with pytest.raises(IncorrectUsageError):
 
     class Address(ValueObject):
-        id: Auto(identifier=True)  # Value objects cannot have identity fields
-        street: String()
+        id: str = auto(identifier=True)  # Value objects cannot have identity fields
+        street: str | None = field(max_length=200, default=None)
 ```
 
-A plain `Auto()` field without `identifier=True` is accepted. It is not an identity: it generates a new value for every instance, and that value takes part in equality, so two addresses with the same street compare unequal. Leave such fields out of value objects.
+A field with `auto()` and no `identifier=True` raises `IncorrectUsageError` too: ``Value Objects have no identity, so they cannot contain `auto()` (field 'id')``.
 
 ### Value Objects Cannot Be Unique
 
@@ -194,8 +195,8 @@ assert len(addresses) == 1
 
 ```python
 class Order(Aggregate):
-    shipping_address = ValueObjectField(Address)
-    billing_address = ValueObjectField(Address)
+    shipping_address: Address | None = None
+    billing_address: Address | None = None
 
     def uses_same_address_for_billing(self) -> bool:
         # Equality comparison
@@ -205,13 +206,15 @@ class Order(Aggregate):
 ## Testing Equality and Immutability
 
 ```python
+from decimal import Decimal
+
 import pytest
 
 
 def test_value_object_equality():
-    m1 = Money(currency="USD", amount=D("100.00"))
-    m2 = Money(currency="USD", amount=D("100.00"))
-    m3 = Money(currency="EUR", amount=D("100.00"))
+    m1 = Money(currency="USD", amount=Decimal("100.00"))
+    m2 = Money(currency="USD", amount=Decimal("100.00"))
+    m3 = Money(currency="EUR", amount=Decimal("100.00"))
 
     # Same values are equal
     assert m1 == m2
@@ -219,13 +222,13 @@ def test_value_object_equality():
     assert m1 != m3
 
 def test_value_object_immutability():
-    money = Money(currency="USD", amount=D("100.00"))
+    money = Money(currency="USD", amount=Decimal("100.00"))
 
     with pytest.raises(IncorrectUsageError):
         money.currency = "EUR"
 
     with pytest.raises(IncorrectUsageError):
-        money.amount = D("200.00")
+        money.amount = Decimal("200.00")
 
 def test_nested_value_object_equality():
     loc1 = Location(
@@ -244,8 +247,10 @@ def test_nested_value_object_equality():
 
 **Expecting identity-based equality** ❌
 ```python
-m1 = Money(currency="USD", amount=D("100.00"))
-m2 = Money(currency="USD", amount=D("100.00"))
+from decimal import Decimal
+
+m1 = Money(currency="USD", amount=Decimal("100.00"))
+m2 = Money(currency="USD", amount=Decimal("100.00"))
 
 # Wrong assumption: they're different objects
 if m1 is not m2:  # True, but misleading
@@ -258,6 +263,8 @@ if m1 is not m2:  # True, but misleading
 Initialize the domain. Then run the `LineItem` identity check and the `Account` balance replacement together:
 
 ```python
+from decimal import Decimal
+
 domain.init()
 
 with domain.domain_context():
@@ -268,13 +275,13 @@ with domain.domain_context():
     # They are NOT equal (different identities)
     assert item1 != item2
 
-    account = Account(balance=Money(currency="USD", amount=D("1000.00")))
+    account = Account(balance=Money(currency="USD", amount=Decimal("1000.00")))
 
     # Cannot modify VO attribute
-    # account.balance.amount = D("1500.00")  # Raises IncorrectUsageError
+    # account.balance.amount = Decimal("1500.00")  # Raises IncorrectUsageError
 
     # Replace entire VO
-    account.balance = Money(currency="USD", amount=D("1500.00"))
+    account.balance = Money(currency="USD", amount=Decimal("1500.00"))
 ```
 
 ## Related

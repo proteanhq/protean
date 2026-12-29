@@ -12,29 +12,32 @@ The examples on this page use a `Money` value object:
 
 ```python
 from datetime import datetime, timezone
+from decimal import Decimal
+
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 ```
 
 Most state changes raise a single event:
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
+
 
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    total = ValueObjectField(Money, required=True)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    total: Money
+    placed_at: datetime
 
 class Order(Aggregate):
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    status: String(default="draft")
-    total = ValueObjectField(Money)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="draft")
+    total: Money | None = None
 
     def place(self):
         if not self.total or self.total.amount <= 0:
@@ -56,21 +59,21 @@ A single method can raise multiple events:
 
 ```python
 class OrderPlaced(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    placed_at: datetime
 
 class LoyaltyPointsEarned(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    points: Integer(required=True)
-    earned_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    points: int
+    earned_at: datetime
 
 class Order(Aggregate):
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    status: String(default="draft")
-    total = ValueObjectField(Money)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="draft")
+    total: Money | None = None
 
     def place(self):
         self.status = "placed"
@@ -99,15 +102,15 @@ Event data can come from aggregate state, method parameters, or computed values:
 
 ```python
 class MoneyWithdrawn(Event, part_of="Account"):
-    account_id: String(required=True, identifier=True)
-    amount = ValueObjectField(Money, required=True)
-    new_balance = ValueObjectField(Money, required=True)
-    transaction_id: String(required=True)
-    withdrawn_at: DateTime(required=True)
+    account_id: str = field(identifier=True, max_length=36)
+    amount: Money
+    new_balance: Money
+    transaction_id: str = field(max_length=36)
+    withdrawn_at: datetime
 
 class Account(Aggregate):
-    account_id: String(required=True, identifier=True)
-    balance = ValueObjectField(Money)
+    account_id: str = field(identifier=True, max_length=36)
+    balance: Money | None = None
 
     def withdraw(self, amount: Money, transaction_id: str):
         if amount.amount <= 0:
@@ -138,20 +141,20 @@ Raise different events based on conditions:
 
 ```python
 class StockReserved(Event, part_of="Inventory"):
-    product_id: String(required=True, identifier=True)
-    quantity: Integer(required=True)
-    reserved_at: DateTime(required=True)
+    product_id: str = field(identifier=True, max_length=36)
+    quantity: int
+    reserved_at: datetime
 
 class LowStockAlert(Event, part_of="Inventory"):
-    product_id: String(required=True, identifier=True)
-    current_quantity: Integer(required=True)
-    threshold: Integer(required=True)
-    alerted_at: DateTime(required=True)
+    product_id: str = field(identifier=True, max_length=36)
+    current_quantity: int
+    threshold: int
+    alerted_at: datetime
 
 class Inventory(Aggregate):
-    product_id: String(required=True, identifier=True)
-    quantity: Integer(default=0)
-    low_stock_threshold: Integer(default=10)
+    product_id: str = field(identifier=True, max_length=36)
+    quantity: int = 0
+    low_stock_threshold: int = 10
 
     def reserve(self, quantity: int):
         if quantity > self.quantity:
@@ -183,14 +186,14 @@ class Inventory(Aggregate):
 
 ```python
 class CustomerRegistered(Event, part_of="Customer"):
-    customer_id: String(required=True, identifier=True)
-    email: String(required=True)
-    registered_at: DateTime(required=True)
+    customer_id: str = field(identifier=True, max_length=36)
+    email: str = field(max_length=254)
+    registered_at: datetime
 
 class Customer(Aggregate):
-    customer_id: String(required=True, identifier=True)
-    email: String(required=True)
-    status: String(default="active")
+    customer_id: str = field(identifier=True, max_length=36)
+    email: str = field(max_length=254)
+    status: str = field(max_length=20, default="active")
 
     @classmethod
     def register(cls, customer_id: str, email: str) -> "Customer":
@@ -210,14 +213,14 @@ Raise the creation event from a factory classmethod, not from `__init__`. The fr
 
 ```python
 class PriceChanged(Event, part_of="Product"):
-    product_id: String(required=True, identifier=True)
-    old_price = ValueObjectField(Money, required=True)
-    new_price = ValueObjectField(Money, required=True)
-    changed_at: DateTime(required=True)
+    product_id: str = field(identifier=True, max_length=36)
+    old_price: Money
+    new_price: Money
+    changed_at: datetime
 
 class Product(Aggregate):
-    product_id: String(required=True, identifier=True)
-    price = ValueObjectField(Money)
+    product_id: str = field(identifier=True, max_length=36)
+    price: Money | None = None
 
     def update_price(self, new_price: Money):
         old_price = self.price
@@ -235,13 +238,13 @@ class Product(Aggregate):
 
 ```python
 class OrderCancelled(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
-    cancelled_at: DateTime(required=True)
-    reason: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    cancelled_at: datetime
+    reason: str = field(max_length=200)
 
 class Order(Aggregate):
-    order_id: String(required=True, identifier=True)
-    status: String(default="draft")
+    order_id: str = field(identifier=True, max_length=36)
+    status: str = field(max_length=20, default="draft")
 
     def cancel(self, reason: str):
         if self.status == "delivered":

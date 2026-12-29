@@ -1,7 +1,7 @@
 # A field's validators run in list order and stop at the first failure. Empty
-# values skip the validators. ``ValueObject`` and ``ValueObjectList`` fields are
-# the exception: they run every validator and report each failure. The skill
-# says so on lines that name those fields, so the text check skips such lines.
+# values skip the validators. A field annotated with a value object, or with a
+# list of them, follows the same rule. A child entity field runs the whole list,
+# and an empty list of child entities reaches the validators.
 # ``tests/dx/test_plugin.py`` checks only that the render matches the pack. That
 # test stays green when a pack edit brings back the "errors are collected"
 # claim. A change that collects errors fails the behaviour tests. The skill then
@@ -16,11 +16,10 @@ from typing import Any
 
 import pytest
 
-from protean import Aggregate, ValueObject, dx
+from protean import Aggregate, Entity, ValueObject, dx
 from protean.dx.pack import REFERENCES_DIR as REFERENCES_DIRNAME
 from protean.exceptions import ValidationError
-from protean.fields import Integer, String, ValueObjectList
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from tests.dx.support import load_asset
 
 SKILL_DIR = Path(str(dx.pack_files())) / dx.SKILLS_DIR / "custom-validator"
@@ -41,16 +40,12 @@ NEGATED_STOP = re.compile(
 )
 
 
-def _claim_lines(text: str) -> list[str]:
-    return [line for line in text.splitlines() if "ValueObject" not in line]
-
-
 @pytest.mark.no_test_domain
 def test_no_custom_validator_file_claims_errors_are_collected() -> None:
     files = sorted(p for p in SKILL_DIR.rglob("*") if p.suffix in {".md", ".py"})
     assert files
     for path in files:
-        for line in _claim_lines(path.read_text()):
+        for line in path.read_text().splitlines():
             match = COLLECTING_CLAIM.search(line)
             assert match is None, f"{path}: {line}"
 
@@ -61,17 +56,6 @@ def test_file_says_validation_stops_at_the_first_failure(path: Path) -> None:
     text = path.read_text()
     assert FIRST_FAILURE.search(text), path
     assert NEGATED_STOP.search(text) is None, path
-
-
-@pytest.mark.no_test_domain
-@pytest.mark.parametrize("path", [SKILL_MD, COMPOSING], ids=lambda p: p.name)
-def test_file_names_the_value_object_exception(path: Path) -> None:
-    lines = [
-        line
-        for line in path.read_text().splitlines()
-        if "ValueObjectList" in line and COLLECTING_CLAIM.search(line)
-    ]
-    assert len(lines) == 1, path
 
 
 @pytest.mark.no_test_domain
@@ -135,7 +119,9 @@ def test_only_the_first_failing_validator_reports(test_domain) -> None:
     second = _Rejects("second rule")
 
     class Account(Aggregate):
-        name: String(validators=[first, second])
+        name: str | None = field(
+            max_length=100, validators=[first, second], default=None
+        )
 
     test_domain.register(Account)
 
@@ -154,7 +140,9 @@ def test_later_validator_runs_when_the_first_passes(test_domain) -> None:
     second = _RejectsValue("bad-for-second", "second rule")
 
     class Account(Aggregate):
-        name: String(validators=[first, second])
+        name: str | None = field(
+            max_length=100, validators=[first, second], default=None
+        )
 
     test_domain.register(Account)
 
@@ -172,7 +160,9 @@ def test_empty_value_skips_every_validator(test_domain, empty: Any) -> None:
     second = _Rejects("second rule")
 
     class Account(Aggregate):
-        name: String(validators=[first, second])
+        name: str | None = field(
+            max_length=100, validators=[first, second], default=None
+        )
 
     test_domain.register(Account)
 
@@ -190,7 +180,7 @@ def test_builtin_constraint_failure_skips_custom_validators(test_domain) -> None
     first = _Rejects("first rule")
 
     class Account(Aggregate):
-        age: Integer(max_value=10, validators=[first])
+        age: int | None = field(max_value=10, validators=[first], default=None)
 
     test_domain.register(Account)
 
@@ -203,17 +193,17 @@ def test_builtin_constraint_failure_skips_custom_validators(test_domain) -> None
     assert first.calls == []
 
 
-def test_value_object_field_runs_every_validator(test_domain) -> None:
+def test_value_object_field_stops_at_the_first_failure(test_domain) -> None:
     first = _Rejects("first rule")
     second = _Rejects("second rule")
 
     class Email(ValueObject):
-        address: String()
+        address: str | None = field(max_length=500, default=None)
 
     test_domain.register(Email)
 
     class Account(Aggregate):
-        email = ValueObjectField(Email, validators=[first, second])
+        email: Email | None = field(validators=[first, second], default=None)
 
     test_domain.register(Account)
 
@@ -223,28 +213,79 @@ def test_value_object_field_runs_every_validator(test_domain) -> None:
     with pytest.raises(ValidationError) as exc:
         Account(email=email)
 
-    assert exc.value.messages["email"] == ["first rule", "second rule"]
+    assert exc.value.messages["email"] == ["first rule"]
     assert first.calls == [email]
-    assert second.calls == [email]
+    assert second.calls == []
 
 
-def test_value_object_list_field_runs_every_validator(test_domain) -> None:
+def test_value_object_list_field_stops_at_the_first_failure(test_domain) -> None:
     first = _Rejects("first rule")
     second = _Rejects("second rule")
 
+    class Email(ValueObject):
+        address: str = field(max_length=500)
+
+    test_domain.register(Email)
+
     class Account(Aggregate):
-        tags = ValueObjectList(content_type=str, validators=[first, second])
+        emails: list[Email] = field(validators=[first, second])
 
     test_domain.register(Account)
 
     test_domain.init(traverse=False)
 
+    email = Email(address="a@example.com")
     with pytest.raises(ValidationError) as exc:
-        Account(tags=["a", "b"])
+        Account(emails=[email])
 
-    assert exc.value.messages["tags"] == ["first rule", "second rule"]
-    assert first.calls == [["a", "b"]]
-    assert second.calls == [["a", "b"]]
+    assert exc.value.messages["emails"] == ["first rule"]
+    assert first.calls == [[email]]
+    assert second.calls == []
+
+
+def test_child_entity_field_runs_the_whole_list(test_domain) -> None:
+    first = _Rejects("first rule")
+    second = _Rejects("second rule")
+
+    class Order(Aggregate):
+        lines: list["Line"] = field(default_factory=list, validators=[first, second])
+
+    class Line(Entity, part_of=Order):
+        sku: str = field(max_length=20)
+
+    test_domain.register(Order)
+    test_domain.register(Line)
+
+    test_domain.init(traverse=False)
+
+    line = Line(sku="A1")
+    with pytest.raises(ValidationError) as exc:
+        Order(lines=[line])
+
+    assert exc.value.messages["lines"] == ["first rule", "second rule"]
+    assert first.calls == [[line]]
+    assert second.calls == [[line]]
+
+
+def test_empty_list_of_child_entities_reaches_the_validators(test_domain) -> None:
+    first = _Rejects("first rule")
+
+    class Order(Aggregate):
+        lines: list["Line"] = field(default_factory=list, validators=[first])
+
+    class Line(Entity, part_of=Order):
+        sku: str = field(max_length=20)
+
+    test_domain.register(Order)
+    test_domain.register(Line)
+
+    test_domain.init(traverse=False)
+
+    with pytest.raises(ValidationError) as exc:
+        Order()
+
+    assert exc.value.messages["lines"] == ["first rule"]
+    assert first.calls == [[]]
 
 
 @pytest.mark.no_test_domain

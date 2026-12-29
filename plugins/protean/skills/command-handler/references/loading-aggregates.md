@@ -10,37 +10,38 @@ The examples on this page use these elements:
 
 ```python
 from protean import Aggregate, Command, CommandHandler, handle
-from protean.fields import Identifier, String
+from protean.fields import auto, field
+
 
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    email: String(required=True)
-    name: String()
-    status: String(default="pending")
+    account_id: str = auto(identifier=True)
+    email: str = field(max_length=254)
+    name: str | None = field(max_length=100, default=None)
+    status: str = field(max_length=20, default="pending")
 
     def activate(self):
         self.status = "active"
 
 class RegisterAccount(Command, part_of="Account"):
-    account_id: Identifier(required=True)
-    email: String(required=True)
-    name: String()
+    account_id: str
+    email: str = field(max_length=254)
+    name: str | None = field(max_length=100, default=None)
 
 class ActivateAccount(Command, part_of="Account"):
-    account_id: Identifier(required=True)
+    account_id: str
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    shipping_address: String()
+    order_id: str = auto(identifier=True)
+    shipping_address: str | None = field(max_length=100, default=None)
 
 class Shipment(Aggregate):
-    shipment_id: Identifier(identifier=True)
-    order_id: Identifier(required=True)
-    address: String()
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    address: str | None = field(max_length=500, default=None)
 
 class FulfillOrder(Command, part_of="Shipment"):
-    shipment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
+    shipment_id: str
+    order_id: str
 ```
 
 ## Creating a New Aggregate

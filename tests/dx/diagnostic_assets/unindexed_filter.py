@@ -1,11 +1,11 @@
 from protean import Aggregate, Domain, Repository
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Unindexed")
 
 
 class Customer(Aggregate):
-    email = String()
+    email: str | None = field(max_length=254, default=None)
 
 
 class CustomerRepository(Repository, part_of=Customer):

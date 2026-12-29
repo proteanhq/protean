@@ -15,27 +15,27 @@ metadata:
 
 ```python
 from protean import Aggregate, ApplicationService, Domain, current_domain, use_case
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
 class User(Aggregate):
-    email: String(required=True)
-    name: String()
-    status: String(default="INACTIVE")
+    email: str = field(max_length=254)
+    name: str | None = field(max_length=100, default=None)
+    status: str = field(max_length=20, default="INACTIVE")
 
     def activate(self):
         self.status = "ACTIVE"
 
 class UserServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         user = User(email=email, name=name)
         current_domain.repository_for(User).add(user)
         return user.id
 
     @use_case
-    def activate_user(self, user_id: Identifier) -> None:
+    def activate_user(self, user_id: str) -> None:
         user = current_domain.repository_for(User).get(user_id)
         user.activate()
         current_domain.repository_for(User).add(user)
@@ -85,8 +85,8 @@ assert status == 400
 domain = Domain(name="MultipleUseCases")
 
 class Account(Aggregate):
-    email: String(required=True)
-    status: String(default="INACTIVE")
+    email: str = field(max_length=254)
+    status: str = field(max_length=20, default="INACTIVE")
 
     def activate(self):
         self.status = "ACTIVE"
@@ -96,19 +96,19 @@ class Account(Aggregate):
 
 class AccountServices(ApplicationService, part_of=Account):
     @use_case
-    def create_account(self, email: str) -> Identifier:
+    def create_account(self, email: str) -> str:
         account = Account(email=email)
         current_domain.repository_for(Account).add(account)
         return account.id
 
     @use_case
-    def activate_account(self, account_id: Identifier) -> None:
+    def activate_account(self, account_id: str) -> None:
         account = current_domain.repository_for(Account).get(account_id)
         account.activate()
         current_domain.repository_for(Account).add(account)
 
     @use_case
-    def deactivate_account(self, account_id: Identifier) -> None:
+    def deactivate_account(self, account_id: str) -> None:
         account = current_domain.repository_for(Account).get(account_id)
         account.deactivate()
         current_domain.repository_for(Account).add(account)
@@ -136,12 +136,12 @@ Only `@use_case`-decorated methods get UoW treatment. Regular helper methods do 
 
 ```python
 from protean.exceptions import ValidationError
-from protean.fields import List
+from protean.fields import field
 
 domain = Domain(name="UseCaseDecorator")
 
 class Order(Aggregate):
-    items: List(content_type=String)
+    items: list[str] = field(default_factory=list)
 
     @classmethod
     def place(cls, items: list) -> "Order":
@@ -151,7 +151,7 @@ class Order(Aggregate):
 
 class OrderServices(ApplicationService, part_of=Order):
     @use_case
-    def place_order(self, items: list) -> Identifier:
+    def place_order(self, items: list) -> str:
         # Runs inside UnitOfWork
         order = Order.place(items=self._clean_items(items))
         current_domain.repository_for(Order).add(order)
@@ -182,7 +182,7 @@ When evolving to CQRS, application services are replaced by commands + command h
 ```python
 # fragment
 @use_case
-def place_order(self, items: list) -> Identifier:
+def place_order(self, items: list) -> str:
     if len(items) == 0:
         raise ValidationError({"items": ["Order must have items"]})  # Wrong!
     total = sum(i.price * i.quantity for i in items)  # Wrong!

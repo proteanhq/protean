@@ -23,20 +23,22 @@ An event records a change that has happened to one aggregate, so other parts of 
 An event is a class that subclasses `Event`, with `part_of` as a class keyword: `class MyEvent(Event, part_of="...")`.
 
 ```python
+from datetime import datetime
+
 from protean import Aggregate, Domain, Event
-from protean.fields import String, DateTime
+from protean.fields import field
 
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: String(required=True)
+    customer_id: str = field(max_length=36)
 
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    placed_at: datetime
 ```
 
 ## Key rules
@@ -58,15 +60,17 @@ class OrderPlaced(Event, part_of="Order"):
 Delta events capture incremental changes to aggregate state. Most events are delta events.
 
 ```python
+from decimal import Decimal
+
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: String(required=True)
+    customer_id: str = field(max_length=36)
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal = field(precision=19, scale=4)
 ```
 
 ### Fact Events
@@ -76,11 +80,11 @@ Fact events contain complete aggregate state at a point in time (Event-carried S
 domain = Domain()
 
 class Order(Aggregate, fact_events=True):
-    customer_id: String(required=True)
-    status: String(default="draft")
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="draft")
 ```
 
-The repository writes a fact event each time it saves a new or changed aggregate. Saving an unchanged aggregate writes no fact event, unless an earlier `add()` of the same object stored the aggregate's row and failed before it raised the fact event. On a state-stored aggregate, adding or removing a `HasMany` child counts as a change. The event goes to the `<stream_category>-fact-<id>` stream. Your code never raises it: the repository raises it on the aggregate as it saves, and the unit of work stores it on commit.
+The repository writes a fact event each time it saves a new or changed aggregate. Saving an unchanged aggregate writes no fact event, unless an earlier `add()` of the same object stored the aggregate's row and failed before it raised the fact event. On a state-stored aggregate, adding or removing a child entity counts as a change. The event goes to the `<stream_category>-fact-<id>` stream. Your code never raises it: the repository raises it on the aggregate as it saves, and the unit of work stores it on commit.
 
 ```python
 domain.init()
@@ -101,24 +105,27 @@ with domain.domain_context():
 Events can contain value objects for complex immutable data:
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from datetime import datetime
+from decimal import Decimal
+
+from protean.fields import field
 
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: String(required=True)
+    customer_id: str = field(max_length=36)
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    total = ValueObjectField(Money, required=True)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    total: Money
+    placed_at: datetime
 ```
 
 ### Event Versioning
@@ -126,28 +133,30 @@ class OrderPlaced(Event, part_of="Order"):
 Use `__version__` for schema evolution:
 
 ```python
+from decimal import Decimal
+
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: String(required=True)
+    customer_id: str = field(max_length=36)
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
 
 # Later, when schema evolves
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 2
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    total = ValueObjectField(Money)  # New field in v2
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    total: Money | None = None  # New field in v2
 ```
 
 An event keeps its class name across versions, and the class always describes the current schema. When `__version__` goes up, register an upcaster that turns a stored payload of the old version into the new one. Protean chains the upcasters and applies them when it reads an old event.
@@ -158,24 +167,25 @@ Events are raised within aggregate methods using `self.raise_()`:
 
 ```python
 from datetime import datetime, timezone
+from decimal import Decimal
 
 domain = Domain()
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    total = ValueObjectField(Money)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    total: Money | None = None
+    placed_at: datetime
 
 class Order(Aggregate):
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    status: String(default="draft")
-    total = ValueObjectField(Money)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="draft")
+    total: Money | None = None
 
     def place(self):
         if self.status != "draft":
@@ -202,7 +212,7 @@ This aggregate stores its state, so the method changes the state first and then 
 ```python
 # fragment
 class OrderPlaced(Event, part_of="Order"):
-    order_entity = HasOne(OrderEntity)  # Wrong! Events can't contain entities
+    order_entity: OrderEntity | None = None  # Wrong! Events can't contain entities
 ```
 
 ✅ **Instead: Only fields and value objects**, as in [With Value Objects](#with-value-objects).
@@ -213,21 +223,21 @@ class OrderPlaced(Event, part_of="Order"):
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: String(required=True)
+    customer_id: str = field(max_length=36)
 
 class OrderPlaced(Event, part_of="Order"):
     # Including entire customer object when only ID is needed
-    customer_name: String()
-    customer_email: String()
-    customer_address: String()
-    customer_phone: String()
+    customer_name: str | None = field(max_length=100, default=None)
+    customer_email: str | None = field(max_length=254, default=None)
+    customer_address: str | None = field(max_length=100, default=None)
+    customer_phone: str | None = field(max_length=100, default=None)
 ```
 
 ✅ **Instead: Only necessary information**
 
 ```python
 class OrderPlaced(Event, part_of="Order"):
-    customer_id: String(required=True)  # Just the ID
+    customer_id: str = field(max_length=36)  # Just the ID
 ```
 
 ### ❌ Making events mutable
@@ -249,11 +259,11 @@ from protean.exceptions import IncorrectUsageError
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: String(required=True)
+    customer_id: str = field(max_length=36)
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
 
 domain.init()
 with domain.domain_context():

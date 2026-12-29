@@ -21,7 +21,7 @@ from protean import (
     handle,
 )
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Identifier, String, Text
+from protean.fields import auto, field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -31,60 +31,60 @@ domain.config["command_processing"] = "sync"
 class RegisterAccount(Command, part_of="Account"):
     """A request to register an account."""
 
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class SuspendAccount(Command, part_of="Account"):
     """A request to suspend an account."""
 
-    account_id: Identifier(required=True)
-    reason: String(required=True)
+    account_id: str
+    reason: str = field(max_length=200)
 
 
 class ReactivateAccount(Command, part_of="Account"):
     """A request to reactivate a suspended account."""
 
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class SendNotification(Command, part_of="Notification"):
     """A request to create one notification."""
 
-    notification_id: Identifier(required=True)
-    account_id: Identifier(required=True)
-    notification_type: String(required=True)
-    message: Text(required=True)
+    notification_id: str = field(max_length=255)
+    account_id: str
+    notification_type: str = field(max_length=50)
+    message: str
 
 
 class AccountRegistered(Event, part_of="Account"):
     """Raised when a new account is registered."""
 
-    account_id: Identifier(required=True)
-    email: String(required=True)
-    name: String(required=True)
+    account_id: str
+    email: str = field(max_length=254)
+    name: str = field(max_length=100)
 
 
 class AccountSuspended(Event, part_of="Account"):
     """Raised when an account is suspended."""
 
-    account_id: Identifier(required=True)
-    reason: String(required=True)
+    account_id: str
+    reason: str = field(max_length=200)
 
 
 class AccountReactivated(Event, part_of="Account"):
     """Raised when a suspended account is reactivated."""
 
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class Account(Aggregate):
     """An account a user signs in with."""
 
-    account_id: Identifier(identifier=True)
-    email: String(required=True)
-    name: String(required=True)
-    status: String(default="pending")
-    suspended_reason: String()
+    account_id: str = auto(identifier=True)
+    email: str = field(max_length=254)
+    name: str = field(max_length=100)
+    status: str = field(max_length=20, default="pending")
+    suspended_reason: str | None = field(max_length=200, default=None)
 
     def register(self):
         self.status = "active"
@@ -119,10 +119,10 @@ class Account(Aggregate):
 class Notification(Aggregate):
     """A message sent to an account holder, one per event that caused it."""
 
-    notification_id: Identifier(identifier=True, max_length=255)
-    account_id: Identifier(required=True)
-    notification_type: String(required=True)
-    message: Text(required=True)
+    notification_id: str = auto(identifier=True, max_length=255)
+    account_id: str
+    notification_type: str = field(max_length=50)
+    message: str
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

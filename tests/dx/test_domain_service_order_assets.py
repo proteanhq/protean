@@ -71,7 +71,7 @@ def test_two_lines_for_one_product_cannot_exceed_its_stock(asset):
         place(ns, order, _stock(ns, 4))
 
     assert exc.value.messages == {"_service": ["Product is out of stock"]}
-    assert order.status == ns["OrderStatus"].PENDING.value
+    assert order.status == ns["OrderStatus"].PENDING
 
 
 def test_two_lines_within_the_stock_confirm_the_order(asset):
@@ -80,7 +80,7 @@ def test_two_lines_within_the_stock_confirm_the_order(asset):
 
     place(ns, order, _stock(ns, 4))
 
-    assert order.status == ns["OrderStatus"].CONFIRMED.value
+    assert order.status == ns["OrderStatus"].CONFIRMED
     [confirmed] = [e for e in order._events if isinstance(e, ns["OrderConfirmed"])]
     assert [(i["product_id"], i["quantity"]) for i in confirmed.items] == [
         ("P", 3),

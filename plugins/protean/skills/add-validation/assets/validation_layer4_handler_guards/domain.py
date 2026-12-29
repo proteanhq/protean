@@ -13,7 +13,7 @@ Usage:
 
 from protean import Aggregate, Command, CommandHandler, Domain, Entity, handle
 from protean.exceptions import ValidationError
-from protean.fields import Auto, HasMany, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -21,12 +21,12 @@ domain = Domain()
 class TaskBoard(Aggregate):
     """A team's board of tasks."""
 
-    board_id: Auto(identifier=True)
-    name: String(required=True, max_length=100)
-    tasks = HasMany("Task")
+    board_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    tasks: list["Task"] = field(default_factory=list)
 
     def add_task(self, title, description=""):
-        self.add_tasks(Task(title=title, description=description, status="open"))
+        self.tasks.append(Task(title=title, description=description, status="open"))
 
     def assign_task(self, task_id, assignee):
         task = next((t for t in self.tasks if t.id == task_id), None)
@@ -41,29 +41,29 @@ class TaskBoard(Aggregate):
 class Task(Entity, part_of="TaskBoard"):
     """One piece of work on a board."""
 
-    title: String(required=True, max_length=200)
-    description: String(max_length=1000)
-    status: String(max_length=20, default="open")
-    assignee: String(max_length=100)
+    title: str = field(max_length=200)
+    description: str | None = field(max_length=1000, default=None)
+    status: str = field(max_length=20, default="open")
+    assignee: str | None = field(max_length=100, default=None)
 
 
 class CreateTask(Command, part_of="TaskBoard"):
     """A request to add a task to a board."""
 
-    board_id: Identifier(required=True)
-    task_title: String(required=True, max_length=200)
-    task_description: String(max_length=1000)
-    requested_by_role: String(required=True)
+    board_id: str
+    task_title: str = field(max_length=200)
+    task_description: str | None = field(max_length=1000, default=None)
+    requested_by_role: str = field(max_length=50)
 
 
 class AssignTask(Command, part_of="TaskBoard"):
     """A request to assign a task to a team member."""
 
-    board_id: Identifier(required=True)
-    task_id: Identifier(required=True)
-    assignee: String(required=True, max_length=100)
+    board_id: str
+    task_id: str
+    assignee: str = field(max_length=100)
     # Holds "true" or "false".
-    assignee_is_active: String(required=True)
+    assignee_is_active: str = field(max_length=100)
 
 
 ALLOWED_ROLES = {"manager", "admin", "lead"}

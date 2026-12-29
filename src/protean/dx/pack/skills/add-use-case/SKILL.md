@@ -47,16 +47,16 @@ Commands are named as imperative verb phrases. They carry the data needed to per
 
 ```python
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True, min_value=1)
+    order_id: str
+    customer_id: str
+    product_id: str
+    quantity: int = field(min_value=1)
 ```
 
 **Key rules for commands** (see [command](../command/SKILL.md)):
 - Named as imperative: `PlaceOrder`, `ApproveRequest`, `CancelSubscription`
 - Fields are the input data, not the entire aggregate state
-- `required=True` on mandatory fields. A missing field raises `protean.exceptions.ValidationError`, and its `.messages` maps the field to its errors (`{'order_id': ['is required']}`)
+- No default on a mandatory field. A missing field raises `protean.exceptions.ValidationError`, and its `.messages` maps the field to its errors (`{'order_id': ['is required']}`)
 - Use field constraints for basic validation (Layer 1)
 
 ### Step 2: Define the event
@@ -64,12 +64,15 @@ class PlaceOrder(Command, part_of="Order"):
 Events record what happened after the command was processed. Named in past tense.
 
 ```python
+from decimal import Decimal
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str
+    product_id: str
+    quantity: int
+    total_amount: Decimal = field(precision=19, scale=4)
 ```
 
 ### Step 3: Add the aggregate method
@@ -77,12 +80,15 @@ class OrderPlaced(Event, part_of="Order"):
 The aggregate method encapsulates the business logic. It mutates state and raises the event.
 
 ```python
+from decimal import Decimal
+
+
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    total_amount: Decimal(precision=19, scale=4, default=0)
-    status: String(default="placed")
+    customer_id: str
+    product_id: str
+    quantity: int
+    total_amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    status: str = field(max_length=20, default="placed")
 
     @classmethod
     def place(cls, order_id, customer_id, product_id, quantity, unit_price):
@@ -138,8 +144,8 @@ The handler below records a `Notification`, so define that aggregate first:
 
 ```python
 class Notification(Aggregate):
-    notification_id: Identifier(identifier=True, max_length=255)
-    message: String(required=True)
+    notification_id: str = auto(identifier=True, max_length=255)
+    message: str = field(max_length=500)
 ```
 
 ```python
@@ -164,14 +170,14 @@ The update and guard patterns below handle two more commands on `Order`:
 
 ```python
 class ApproveOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    approver_id: Identifier(required=True)
+    order_id: str
+    approver_id: str
 
 
 class CancelOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    requested_by_role: String(required=True)
-    reason: String()
+    order_id: str
+    requested_by_role: str = field(max_length=50)
+    reason: str | None = field(max_length=200, default=None)
 ```
 
 Step 4 shows the create pattern: a factory method builds the aggregate and the handler adds it.

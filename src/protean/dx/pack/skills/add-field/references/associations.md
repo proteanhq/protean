@@ -1,31 +1,32 @@
-# Association Fields
+# Child Entities, Value Objects and Links
 
-To link to a *different* aggregate, do not use an association field. Store the other
-aggregate's id in an `Identifier` field. See [Linking to Another Aggregate](#linking-to-another-aggregate).
+The annotation of a field names what the field holds: one child entity, a list of child
+entities, or a value object. A field that links to a *different* aggregate holds that
+aggregate's id. See [Linking to Another Aggregate](#linking-to-another-aggregate).
 
-## HasOne (One-to-One Relationship)
+## One Child Entity
 
 ### Purpose
 
-Use `HasOne` when an aggregate or entity has exactly one related entity.
+Annotate a field with an entity class when an aggregate or entity has one related entity.
 
 ### Basic Usage
 
 ```python
 from protean import Aggregate, Entity
-from protean.fields import HasOne
+from protean.fields import field
 
-domain = Domain(name="HasOne")
+domain = Domain(name="OneChild")
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    shipping_info = HasOne("ShippingInfo")  # One-to-one
+    customer_id: str
+    shipping_info: "ShippingInfo | None" = None  # One-to-one
 
 class ShippingInfo(Entity, part_of="Order"):
-    address: String(required=True, max_length=500)
-    city: String(required=True, max_length=100)
-    state: String(required=True, max_length=50)
-    postal_code: String(required=True, max_length=20)
+    address: str = field(max_length=500)
+    city: str = field(max_length=100)
+    state: str = field(max_length=50)
+    postal_code: str = field(max_length=20)
 ```
 
 ### Access Pattern
@@ -54,69 +55,62 @@ with domain.domain_context():
 
 ```python
 # fragment
-# Optional (default)
-shipping_info = HasOne("ShippingInfo")  # Can be None
+# Optional
+shipping_info: "ShippingInfo | None" = None  # Can be None
 
 # Required
-shipping_info = HasOne("ShippingInfo", required=True)  # Must be set
+shipping_info: "ShippingInfo"  # Must be set
 ```
 
-### When to Use HasOne
+### When to Use One Child Entity
 
-**Use HasOne when**:
+**Use it when**:
 - One parent has exactly one child
 - Child has identity (needs to be tracked separately)
 - Child is mutable
 
 **Don't use when**:
-- Need multiple children (use HasMany)
-- Data is immutable (use ValueObject)
-- Linking to another aggregate (use an `Identifier` field)
+- The parent has several children (use a child list)
+- The data is immutable (use a value object)
+- The other object is an aggregate (hold its id)
 
-## HasMany (One-to-Many Relationship)
+## A List of Child Entities
 
 ### Purpose
 
-Use `HasMany` when an aggregate or entity has multiple related entities.
+Annotate a field with a list of an entity class when an aggregate or entity has several
+related entities.
 
 ### Basic Usage
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Entity
+from protean.fields import field
 
-from protean.fields import HasMany
-
-domain = Domain(name="HasMany")
+domain = Domain(name="ChildList")
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    line_items = HasMany("LineItem")  # One-to-many
+    customer_id: str
+    line_items: list["LineItem"] = field(default_factory=list)  # One-to-many
 
 class LineItem(Entity, part_of="Order"):
-    product_id: String(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(required=True, precision=19, scale=4)
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4)
 
     @property
-    def subtotal(self) -> D:
+    def subtotal(self) -> Decimal:
         return self.quantity * self.unit_price
 ```
 
-### Auto-Generated Helper Methods
-
-The SKILL.md describes the four methods `HasMany` generates. For
-`line_items = HasMany("LineItem")` they are `add_line_items`, `remove_line_items`,
-`get_one_from_line_items` and `filter_line_items`. The last two take keyword arguments only.
-Do not define these methods yourself.
-
 ### Access Patterns
 
-`HasMany` adds, reads, finds and removes items through the auto-generated helpers, all inside one domain context:
+Add, read, find and remove items with the list's own operations, all inside one domain context:
 
 ```python
-from protean.exceptions import ObjectNotFoundError
+from decimal import Decimal
 
 domain.init()
 
@@ -124,15 +118,15 @@ with domain.domain_context():
     order = Order(customer_id="C123")
 
     # Add one item
-    item1 = LineItem(product_id="P1", quantity=2, unit_price=D("50.00"))
-    order.add_line_items([item1])  # Auto-generated helper
+    item1 = LineItem(product_id="P1", quantity=2, unit_price=Decimal("50.00"))
+    order.line_items.append(item1)
 
     # Add multiple items
     items = [
-        LineItem(product_id="P2", quantity=1, unit_price=D("150.00")),
-        LineItem(product_id="P3", quantity=3, unit_price=D("25.00"))
+        LineItem(product_id="P2", quantity=1, unit_price=Decimal("150.00")),
+        LineItem(product_id="P3", quantity=3, unit_price=Decimal("25.00"))
     ]
-    order.add_line_items(items)  # Auto-generated helper
+    order.line_items.extend(items)
 
     # Access collection
     for item in order.line_items:
@@ -148,111 +142,102 @@ with domain.domain_context():
     # Count
     item_count = len(order.line_items)
 
-    # Get by identifier (keyword argument)
-    found = order.get_one_from_line_items(id=item1.id)  # Auto-generated
+    # Find one item by its id
+    found = next((i for i in order.line_items if i.id == item1.id), None)
     assert found is item1
 
-    # A miss raises ObjectNotFoundError
-    try:
-        order.get_one_from_line_items(id="no-such-item")
-    except ObjectNotFoundError:
+    # `next()` returns its default when no item matches
+    missing = next((i for i in order.line_items if i.id == "no-such-item"), None)
+    if missing is None:
         print("No such line item")
 
-    # Filter by equality
-    product_items = order.filter_line_items(product_id="P1")  # Auto-generated
-
-    # For comparisons, filter the collection in Python
-    expensive_items = [i for i in order.line_items if i.unit_price > D("100")]
+    # Find every item that matches
+    product_items = [i for i in order.line_items if i.product_id == "P1"]
+    expensive_items = [i for i in order.line_items if i.unit_price > Decimal("100")]
 
     # Remove specific item
-    order.remove_line_items(item1)  # Auto-generated helper
+    order.line_items.remove(item1)
 
-    # Remove by identifier
-    other = order.get_one_from_line_items(id=items[0].id)
-    assert other is items[0]
-    order.remove_line_items(other)
+    # Removing an item the list does not hold raises ValueError
+    try:
+        order.line_items.remove(item1)
+    except ValueError:
+        print("The order does not hold this item")
 ```
 
-### Custom Methods with HasMany
+### Methods That Change a Child List
 
-Only create custom methods when you need additional business logic beyond the auto-generated helpers:
+Write an aggregate method when a change to the list needs business logic:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
-domain = Domain(name="HasManyCustomMethods")
+domain = Domain(name="ChildListMethods")
 
 class LineItem(Entity, part_of="Order"):
-    product_id: String(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: Decimal(required=True, precision=19, scale=4)
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    unit_price: Decimal = field(precision=19, scale=4)
 
     @property
-    def subtotal(self) -> D:
+    def subtotal(self) -> Decimal:
         return self.quantity * self.unit_price
 
 class Order(Aggregate):
-    line_items = HasMany("LineItem")
-    # add_line_items(), remove_line_items() are auto-generated!
+    line_items: list["LineItem"] = field(default_factory=list)
 
-    def add_product(self, product_id: str, quantity: int, price: D):
-        """Custom method with validation and business logic.
-
-        Use this when you need more than adding an item. It still adds
-        new items through the generated add_line_items().
-        """
-        # Custom validation
+    def add_product(self, product_id: str, quantity: int, price: Decimal):
+        """Add a product, or raise the quantity of a product the order holds."""
         if quantity > 100:
             raise ValueError("Quantity exceeds maximum per order")
 
-        # Custom logic
-        existing = self.filter_line_items(product_id=product_id)
+        existing = [item for item in self.line_items if item.product_id == product_id]
         if existing:
-            # Update existing item
             existing[0].quantity += quantity
         else:
-            # Add new item using auto-generated helper
             item = LineItem(product_id=product_id, quantity=quantity, unit_price=price)
-            self.add_line_items([item])
+            self.line_items.append(item)
 
     @property
-    def total(self) -> D:
+    def total(self) -> Decimal:
         """Calculate order total."""
-        return sum((item.subtotal for item in self.line_items), D("0"))
+        return sum((item.subtotal for item in self.line_items), Decimal("0"))
 
 domain.init()
 ```
 
-### When to Use HasMany
+### When to Use a Child List
 
-**Use HasMany when**:
+**Use it when**:
 - One parent has multiple children
 - Children have identity (tracked separately)
 - Children are mutable
 - Need to add/remove children dynamically
 
 **Don't use when**:
-- Simple value collections (use List)
-- Immutable data (use ValueObject)
-- Linking to other aggregates (use an `Identifier` field)
+- The items are simple values (use `list[str]` or `list[int]`)
+- The items are immutable (use a list of value objects)
+- The items are aggregates (hold their ids)
 
-## ValueObject (Embedded Value Object)
+## A Value Object
 
 ### Purpose
 
-Use `ValueObject` field to embed an immutable value object within an aggregate or entity.
+Annotate a field with a value object class to embed the value object in an aggregate or entity.
 
 ### Basic Usage
 
 ```python
-from protean import Aggregate, ValueObject
-from protean.fields import ValueObject as ValueObjectField
+from decimal import Decimal
 
-domain = Domain(name="ValueObject")
+from protean import Aggregate, ValueObject
+from protean.fields import field
+
+domain = Domain(name="EmbeddedValueObject")
 
 class Money(ValueObject):
-    amount: Decimal(required=True, precision=19, scale=4)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -260,8 +245,8 @@ class Money(ValueObject):
         return Money(amount=self.amount + other.amount, currency=self.currency)
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    total = ValueObjectField(Money, required=True)  # Embedded VO
+    customer_id: str
+    total: Money  # Embedded VO
 ```
 
 ### Initialization Patterns
@@ -272,14 +257,16 @@ A value object is immutable. Changing one of its fields in place raises `Incorre
 
 ```python
 # fragment
+from decimal import Decimal
+
 # Wrong: cannot modify a value object's field
-order.total.amount = D("200.00")
+order.total.amount = Decimal("200.00")
 ```
 
 Replace the whole value object instead:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 domain.init()
 
@@ -287,7 +274,7 @@ with domain.domain_context():
     # Initialize with the object
     order = Order(
         customer_id="C123",
-        total=Money(amount=D("100.00"), currency="USD")
+        total=Money(amount=Decimal("100.00"), currency="USD")
     )
 
     # Access the value object
@@ -295,39 +282,41 @@ with domain.domain_context():
     print(order.total.currency)  # "USD"
 
     # Use its methods
-    shipping_cost = Money(amount=D("10.00"), currency="USD")
+    shipping_cost = Money(amount=Decimal("10.00"), currency="USD")
     grand_total = order.total.add(shipping_cost)
 
     # Replace the entire value object
-    order.total = Money(amount=D("200.00"), currency="USD")
+    order.total = Money(amount=Decimal("200.00"), currency="USD")
 ```
 
 ### Multiple Value Objects
 
 ```python
+from decimal import Decimal
+
 domain = Domain(name="MultipleValueObjects")
 
 class Money(ValueObject):
-    amount: Decimal(required=True, precision=19, scale=4)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 class Address(ValueObject):
-    street: String(required=True, max_length=100)
-    city: String(required=True, max_length=50)
-    postal_code: String(required=True, max_length=20)
+    street: str = field(max_length=100)
+    city: str = field(max_length=50)
+    postal_code: str = field(max_length=20)
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    shipping_address = ValueObjectField(Address, required=True)
-    billing_address = ValueObjectField(Address)  # Optional
-    total = ValueObjectField(Money, required=True)
+    customer_id: str
+    shipping_address: Address
+    billing_address: Address | None = None  # Optional
+    total: Money
 
 domain.init()
 ```
 
-### When to Use ValueObject
+### When to Use a Value Object
 
-**Use ValueObject when**:
+**Use it when**:
 - Multiple related attributes (amount + currency)
 - Immutable data
 - Complex validation rules
@@ -335,40 +324,38 @@ domain.init()
 - Behavior needed (methods like add(), format())
 
 **Don't use when**:
-- Single simple value (use simple field)
-- Mutable data (use Entity)
-- Has identity (use Entity)
+- Single simple value (use a simple field)
+- Mutable data (use an entity)
+- Data with identity (use an entity)
 
 See [../assets/add_value_object_field/domain.py](../assets/add_value_object_field/domain.py) for complete example.
 
-## Reference (Link Back to the Parent)
+## The Link Back to the Parent
 
 ### Purpose
 
-Use `Reference` on an entity to point at its parent: the aggregate root, or the parent entity
-when the entity is nested. It is the reverse side of a `HasMany` or `HasOne` field. The
-`Reference` named `post` stores the root's id in `post_id` and gives access to the root object
-through `post`.
+Protean links each child entity to its parent: the aggregate root, or the parent entity when
+the entity is nested. The child of a `Post` gets two attributes. `post_id` holds the parent's
+id, and `post` holds the parent object. The child class declares neither.
 
 ### Basic Usage
 
 ```python
 from protean import Aggregate, Entity
-from protean.fields import Reference
+from protean.fields import field
 
-domain = Domain(name="Reference")
+domain = Domain(name="ParentLink")
 
 class Post(Aggregate):
-    title = String(required=True, max_length=200)
-    comments = HasMany("Comment")
+    title: str = field(max_length=200)
+    comments: list["Comment"] = field(default_factory=list)
 
 class Comment(Entity, part_of="Post"):
-    body = Text(required=True)
-    post = Reference("Post")  # The root this comment belongs to
+    body: str
 ```
 
-When you leave the `Reference` out, `HasMany` and `HasOne` add it to the entity for you,
-named after the aggregate. Declare it yourself when you want a different name.
+To store the parent's id under another name, pass `via` on the parent's field:
+`comments: list["Comment"] = field(default_factory=list, via="article_id")`.
 
 ### Access Pattern
 
@@ -378,20 +365,11 @@ domain.init()
 with domain.domain_context():
     post = Post(title="Hello")
     comment = Comment(body="Nice post")
-    post.add_comments(comment)
+    post.comments.append(comment)
 
     print(comment.post_id == post.id)  # True
     print(comment.post is post)        # True
 ```
-
-### When to Use Reference
-
-**Use Reference when**:
-- An entity needs to point at the aggregate root it belongs to
-
-**Don't use when**:
-- Linking to another aggregate (use an `Identifier` field)
-- Linking a root to its children (use HasOne/HasMany)
 
 `protean check` reports a `Reference` to another aggregate as `CROSS_AGGREGATE_REFERENCE`.
 
@@ -399,8 +377,7 @@ with domain.domain_context():
 
 ### Purpose
 
-Aggregates link to each other by id only. Add an `Identifier` field that holds the other
-aggregate's id. Each aggregate stays its own consistency boundary, and you load the other
+Aggregates link to each other by id only. Add a field that holds the other aggregate's id. Each aggregate stays its own consistency boundary, and you load the other
 one through its repository only when you need it.
 
 ### Basic Usage
@@ -408,15 +385,15 @@ one through its repository only when you need it.
 ```python
 from datetime import date
 
-domain = Domain(name="IdentifierLink")
+domain = Domain(name="AggregateLink")
 
 class Customer(Aggregate):
-    name = String(required=True, max_length=100)
-    email = String(required=True, max_length=254)
+    name: str = field(max_length=100)
+    email: str = field(max_length=254)
 
 class Shipment(Aggregate):
-    customer_id = Identifier(required=True)  # Holds the Customer's id
-    shipped_on = Date(required=True)
+    customer_id: str  # Holds the Customer's id
+    shipped_on: date
 ```
 
 ### Access Pattern
@@ -436,35 +413,42 @@ with domain.domain_context():
     print(loaded.name)  # "Jane Doe"
 ```
 
-An `Identifier` field stores the id as a string, so an `Integer` id of `42` comes back as
-`"42"`, and `repository_for(...).get("42")` does not find an aggregate whose id field is
-`Integer(identifier=True)`. Give the target aggregate the default id or a `String` id.
+Annotate the link with the type of the other aggregate's id. A `str` field refuses an `int`
+id. To state the type once, name it with `type CustomerId = str`, and use `CustomerId` on the
+`Customer` id and on every field that links to a customer.
 
-### When to Use an Identifier Link
+A field annotated with the other aggregate's class, such as `customer: Customer`, raises
+`IncorrectUsageError`:
 
-**Use an `Identifier` field when**:
+> Field `customer` of `Shipment` names the aggregate `Customer`. A field holds another aggregate only by its identifier. Declare a field that holds the identifier of `Customer` in its place.
+
+### When to Link by Id
+
+**Hold the id when**:
 - The other object is an aggregate with its own lifecycle
 - You don't need the other aggregate loaded with this one
 - Eventual consistency between the two is acceptable
 
 **Don't use when**:
-- The other object is inside the same aggregate (use HasOne/HasMany)
-- The data is a value with no identity (use a ValueObject field)
+- The other object is inside the same aggregate (name the entity in the annotation)
+- The data is a value with no identity (name the value object in the annotation)
 - You always need the other aggregate's data (copy the fields you need)
 
 ## Common Patterns
 
-### Pattern 1: HasOne with Validation
+### Pattern 1: One Child Entity with Validation
 
 ```python
 from protean import Aggregate, Entity
 from protean.exceptions import ValidationError
 
-domain = Domain(name="HasOneValidation")
+domain = Domain(name="OneChildValidation")
 
 class Order(Aggregate):
-    status: String(choices=["draft", "placed", "shipped"])
-    shipping_info = HasOne("ShippingInfo")
+    status: str | None = field(
+        max_length=20, choices=["draft", "placed", "shipped"], default=None
+    )
+    shipping_info: "ShippingInfo | None" = None
 
     @invariant.post
     def placed_orders_must_have_shipping(self):
@@ -474,33 +458,33 @@ class Order(Aggregate):
             )
 
 class ShippingInfo(Entity, part_of="Order"):
-    address: String(required=True, max_length=500)
-    city: String(required=True, max_length=100)
+    address: str = field(max_length=500)
+    city: str = field(max_length=100)
 ```
 
-### Pattern 2: ValueObject in Entity
+### Pattern 2: Value Object in an Entity
 
 ```python
 domain = Domain(name="ValueObjectInEntity")
 
 class Customer(Aggregate):
-    name = String(required=True, max_length=100)
-    addresses = HasMany("Address")
+    name: str = field(max_length=100)
+    addresses: list["Address"] = field(default_factory=list)
 
 class Address(Entity, part_of="Customer"):
-    street: String(required=True)
-    location = ValueObjectField("Coordinates")  # VO in entity
+    street: str = field(max_length=200)
+    location: "Coordinates | None" = None  # VO in entity
 
 class Coordinates(ValueObject):
-    latitude: Float(required=True, min_value=-90.0, max_value=90.0)
-    longitude: Float(required=True, min_value=-180.0, max_value=180.0)
+    latitude: float = field(min_value=-90.0, max_value=90.0)
+    longitude: float = field(min_value=-180.0, max_value=180.0)
 ```
 
 ## See Also
 
 - [Field Types Guide](field-types.md): All available field types
-- [Complete association example](../assets/add_association_fields/domain.py)
-- [ValueObject example](../assets/add_value_object_field/domain.py)
+- [Complete child entity example](../assets/add_association_fields/domain.py)
+- [Value object example](../assets/add_value_object_field/domain.py)
 - [aggregate](../../aggregate/SKILL.md)
 - [entity](../../entity/SKILL.md)
 - [value-object](../../value-object/SKILL.md)

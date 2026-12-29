@@ -1,5 +1,7 @@
 """Define the order domain of audit_sample_codebase/domain.py with its problems fixed."""
 
+from decimal import Decimal
+
 from protean import (
     Aggregate,
     Command,
@@ -13,8 +15,7 @@ from protean import (
     handle,
     invariant,
 )
-from protean.fields import Decimal, HasMany, Identifier, Integer, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -26,32 +27,32 @@ domain.config["command_processing"] = "sync"
 
 
 class Money(ValueObject):
-    amount = Decimal(precision=19, scale=4, required=True)
-    currency = String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
     def multiply(self, factor: int) -> "Money":
         return Money(amount=self.amount * factor, currency=self.currency)
 
 
 class LineItem(Entity, part_of="Order"):
-    product_id = String(required=True)
-    quantity = Integer(required=True, min_value=1)
-    unit_price = ValueObjectField(Money, required=True)
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    unit_price: Money
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer_id = String(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True)
-    total_amount = Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
+    quantity: int
+    total_amount: Decimal = field(precision=19, scale=4)
 
 
 class Order(Aggregate):
-    customer_id = String(required=True)
-    items = HasMany(LineItem)
-    total = ValueObjectField(Money)
-    status = String(default="DRAFT")
+    customer_id: str = field(max_length=36)
+    items: list[LineItem] = field(default_factory=list)
+    total: Money | None = None
+    status: str = field(max_length=20, default="DRAFT")
 
     def place(self, product_id: str, quantity: int, unit_price: Money) -> None:
         line_item = LineItem(
@@ -59,7 +60,7 @@ class Order(Aggregate):
             quantity=quantity,
             unit_price=unit_price,
         )
-        self.add_items(line_item)
+        self.items.append(line_item)
         self.total = unit_price.multiply(quantity)
         self.status = "PLACED"
 
@@ -84,9 +85,9 @@ class Order(Aggregate):
 class Inventory(Aggregate):
     """The stock of one product."""
 
-    product_id = String(required=True, identifier=True)
-    quantity_available = Integer(default=0)
-    reserved_order_ids = List(content_type=String)
+    product_id: str = field(identifier=True, max_length=36)
+    quantity_available: int = 0
+    reserved_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id: str, quantity: int) -> None:
         if self.quantity_available < quantity:
@@ -98,18 +99,18 @@ class Inventory(Aggregate):
 
 
 class PlaceOrder(Command, part_of="Order"):
-    customer_id = String(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True)
-    unit_price = Decimal(precision=19, scale=4, required=True)
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
+    quantity: int
+    unit_price: Decimal = field(precision=19, scale=4)
 
 
 class ReserveStock(Command, part_of="Inventory"):
     """A request to reserve stock for one placed order."""
 
-    order_id = Identifier(required=True)
-    product_id = String(required=True)
-    quantity = Integer(required=True)
+    order_id: str
+    product_id: str = field(max_length=36)
+    quantity: int
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

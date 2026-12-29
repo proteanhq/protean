@@ -5,13 +5,16 @@ Value object invariants enforce rules inherent to a domain concept: rules that m
 ## Pattern
 
 ```python
+from decimal import Decimal
+
 from protean import ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, String
+from protean.fields import field
+
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, required=True)
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3)
 
     @invariant.post
     def amount_must_be_non_negative(self):

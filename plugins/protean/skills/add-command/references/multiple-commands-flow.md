@@ -9,18 +9,18 @@ One `Order` aggregate takes three commands, `PlaceOrder`, `PayOrder` and `Cancel
 The commands below all act on one `Order` aggregate:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4)
-    status: String(default="draft")
-    payment_method: String()
-    cancel_reason: String()
+    order_id: str = auto(identifier=True)
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal | None = field(precision=19, scale=4, default=None)
+    status: str = field(max_length=20, default="draft")
+    payment_method: str | None = field(max_length=50, default=None)
+    cancel_reason: str | None = field(max_length=200, default=None)
 
-    def place(self, total_amount: D):
+    def place(self, total_amount: Decimal):
         self.total_amount = total_amount
         self.status = "placed"
 
@@ -41,17 +41,17 @@ class Order(Aggregate):
 
 ```python
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal = field(precision=19, scale=4)
 
 class PayOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    payment_method: String(required=True)
+    order_id: str
+    payment_method: str = field(max_length=50)
 
 class CancelOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    reason: String(required=True)
+    order_id: str
+    reason: str = field(max_length=200)
 ```
 
 ### Shared Handler
@@ -82,8 +82,8 @@ When the aggregate already has commands and a handler, define the new command in
 
 ```python
 class RefundOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    refund_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    refund_amount: Decimal = field(precision=19, scale=4)
 ```
 
 Add a `@handle` method to the existing handler:
@@ -100,7 +100,7 @@ def handle_refund(self, command: RefundOrder):
 When the aggregate has no `refund` method yet, add it:
 
 ```python
-def refund(self, amount: D):
+def refund(self, amount: Decimal):
     if self.status != "paid":
         raise ValueError("Can only refund paid orders")
     self.status = "refunded"

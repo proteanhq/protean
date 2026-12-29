@@ -6,8 +6,7 @@ Usage:
 
 from protean import Aggregate, Domain, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -42,15 +41,15 @@ class EmailValidator:
 class Email(ValueObject):
     """The address a person receives email at."""
 
-    address: String(max_length=254, required=True, validators=[EmailValidator()])
+    address: str = field(max_length=254, validators=[EmailValidator()])
 
 
 class User(Aggregate):
     """A person who signs in to the application."""
 
-    email = ValueObjectField(Email, required=True)
-    name: String(max_length=100, required=True)
-    timezone: String(max_length=50)
+    email: Email
+    name: str = field(max_length=100)
+    timezone: str | None = field(max_length=50, default=None)
 
 
 domain.init()

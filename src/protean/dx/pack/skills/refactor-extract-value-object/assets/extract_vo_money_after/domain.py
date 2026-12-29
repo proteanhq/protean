@@ -4,11 +4,10 @@ Invoice and InvoiceLine compute with Money values in place of bare decimals. The
 version before extraction is in extract_vo_money_before/domain.py.
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity, ValueObject, invariant
-from protean.fields import Decimal, HasMany, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -16,8 +15,8 @@ domain = Domain()
 class Money(ValueObject):
     """A monetary amount in one currency."""
 
-    amount = Decimal(precision=19, scale=4, required=True)
-    currency = String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
     @invariant.post
     def amount_must_be_non_negative(self):
@@ -31,17 +30,17 @@ class Money(ValueObject):
             raise ValueError(f"Cannot add {self.currency} and {other.currency}")
         return Money(amount=self.amount + other.amount, currency=self.currency)
 
-    def multiply(self, factor: int | D) -> "Money":
+    def multiply(self, factor: int | Decimal) -> "Money":
         return Money(
-            amount=(self.amount * factor).quantize(D("0.0001")),
+            amount=(self.amount * factor).quantize(Decimal("0.0001")),
             currency=self.currency,
         )
 
 
 class InvoiceLine(Entity, part_of="Invoice"):
-    description = String(required=True, max_length=200)
-    quantity = Integer(required=True, min_value=1)
-    unit_price = ValueObjectField(Money, required=True)
+    description: str = field(max_length=200)
+    quantity: int = field(min_value=1)
+    unit_price: Money
 
     @property
     def line_total(self) -> Money:
@@ -49,11 +48,11 @@ class InvoiceLine(Entity, part_of="Invoice"):
 
 
 class Invoice(Aggregate):
-    customer_id = String(required=True)
-    lines = HasMany(InvoiceLine)
-    subtotal = ValueObjectField(Money)
-    tax = ValueObjectField(Money)
-    status = String(default="DRAFT")
+    customer_id: str = field(max_length=36)
+    lines: list[InvoiceLine] = field(default_factory=list)
+    subtotal: Money | None = None
+    tax: Money | None = None
+    status: str = field(max_length=20, default="DRAFT")
 
     def add_line(self, description: str, quantity: int, unit_price: Money) -> None:
         line = InvoiceLine(
@@ -61,7 +60,7 @@ class Invoice(Aggregate):
             quantity=quantity,
             unit_price=unit_price,
         )
-        self.add_lines(line)
+        self.lines.append(line)
 
         line_total = unit_price.multiply(quantity)
         if self.subtotal:
@@ -69,7 +68,7 @@ class Invoice(Aggregate):
         else:
             self.subtotal = line_total
 
-    def apply_tax(self, rate: D) -> None:
+    def apply_tax(self, rate: Decimal) -> None:
         if self.subtotal:
             self.tax = self.subtotal.multiply(rate)
 
@@ -86,9 +85,9 @@ domain.init()
 if __name__ == "__main__":
     with domain.domain_context():
         invoice = Invoice(customer_id="CUST-001")
-        invoice.add_line("Widget", 3, Money(amount=D("25.00")))
-        invoice.add_line("Gadget", 1, Money(amount=D("99.99")))
-        invoice.apply_tax(D("0.08"))
+        invoice.add_line("Widget", 3, Money(amount=Decimal("25.00")))
+        invoice.add_line("Gadget", 1, Money(amount=Decimal("99.99")))
+        invoice.apply_tax(Decimal("0.08"))
         print(f"Subtotal: {invoice.subtotal.amount} {invoice.subtotal.currency}")
         print(f"Tax: {invoice.tax.amount} {invoice.tax.currency}")
         print(f"Total: {invoice.total.amount}")

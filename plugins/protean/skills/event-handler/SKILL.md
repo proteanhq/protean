@@ -21,18 +21,18 @@ An event handler runs side effects when an aggregate raises an event: it updates
 
 ```python
 from protean import Aggregate, Command, Domain, Event, EventHandler, handle
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
+    order_id: str
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    status: String(default="draft")
-    confirmation_number: String()
+    order_id: str = auto(identifier=True)
+    status: str = field(max_length=20, default="draft")
+    confirmation_number: str | None = field(max_length=50, default=None)
 
     def place(self):
         self.status = "placed"
@@ -82,24 +82,24 @@ The example uses these elements:
 
 ```python
 class Account(Aggregate):
-    name: String(required=True)
-    status: String(default="active")
+    name: str = field(max_length=100)
+    status: str = field(max_length=20, default="active")
 
 class AccountRegistered(Event, part_of=Account):
-    account_id: Identifier(required=True)
-    name: String(required=True)
+    account_id: str
+    name: str = field(max_length=100)
 
 class AccountSuspended(Event, part_of=Account):
-    account_id: Identifier(required=True)
-    reason: String(required=True)
+    account_id: str
+    reason: str = field(max_length=200)
 
 class Notification(Aggregate):
-    notification_id: Identifier(identifier=True, max_length=255)
-    message: String(required=True)
+    notification_id: str = auto(identifier=True, max_length=255)
+    message: str = field(max_length=500)
 
 class SendNotification(Command, part_of=Notification):
-    notification_id: Identifier(required=True)
-    message: String(required=True)
+    notification_id: str = field(max_length=255)
+    message: str = field(max_length=500)
 ```
 
 Each method issues a `SendNotification` command. An account can be suspended
@@ -139,12 +139,13 @@ class AccountNotifier(EventHandler, part_of=Account):
 from protean import Aggregate, EventHandler
 from protean.exceptions import ObjectNotFoundError
 
+
 class Task(Aggregate):
-    title: String(required=True)
+    title: str = field(max_length=200)
 
 class AuditLog(Aggregate):
-    entry_id: Identifier(identifier=True, max_length=255)
-    event_type: String(required=True)
+    entry_id: str = auto(identifier=True, max_length=255)
+    event_type: str = field(max_length=50)
 
 class TaskAuditor(
     EventHandler,
@@ -177,10 +178,10 @@ import logging
 logger = logging.getLogger(__name__)
 
 class Shipment(Aggregate):
-    order_id: Identifier(required=True)
+    order_id: str
 
 class ShipmentDispatched(Event, part_of=Shipment):
-    shipment_id: Identifier(required=True)
+    shipment_id: str
 
 class ShipmentNotifier(EventHandler, part_of=Shipment):
     @handle(ShipmentDispatched)
@@ -223,7 +224,7 @@ changes when that work is already done:
   `try: repository.get(command.order_id)`, add B on `ObjectNotFoundError`, and
   return otherwise.
 - **When the command updates B**, keep a list of applied ids on B (for example
-  `applied_order_ids: List(content_type=String)`). The command handler returns
+  `applied_order_ids: list[str] = field(default_factory=list)`). The command handler returns
   early when the id is already in the list, and the aggregate method appends it.
   The list grows with every applied id and loads with B each time.
 
@@ -269,15 +270,15 @@ domain = Domain()
 
 # 1. Event on source aggregate
 class OrderShipped(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 # 2. Source aggregate raises event (Order's command handler calls ship())
 class Order(Aggregate):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    status: String(default="placed")
+    product_id: str
+    quantity: int
+    status: str = field(max_length=20, default="placed")
 
     def ship(self):
         self.status = "shipped"
@@ -289,15 +290,15 @@ class Order(Aggregate):
 
 # 3. Command to the target aggregate carries the order id from the event
 class ReduceStock(Command, part_of="Inventory"):
-    order_id: Identifier(required=True)
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 # 4. Target aggregate records which orders it has applied
 class Inventory(Aggregate):
-    product_id: Identifier(required=True)
-    stock_level: Integer(required=True)
-    applied_order_ids: List(content_type=String)
+    product_id: str
+    stock_level: int
+    applied_order_ids: list[str] = field(default_factory=list)
 
     def reduce_stock(self, order_id, quantity):
         self.stock_level -= quantity

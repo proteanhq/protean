@@ -4,7 +4,7 @@
 
 Protean's validation pipeline expects `ValidationError`, and it reports it under
 the field name on every field type. A `ValueError` is also reported under the
-field name, on a basic field such as `String` and on a `ValueObject` field.
+field name, on a `str` field and on a value object field.
 Any other exception type, such as `TypeError`, propagates unhandled, so a
 validator that raises `ValidationError` keeps one rule for every failure.
 
@@ -66,7 +66,7 @@ class MaxLenValidator:
 
 ```python
 # RIGHT: use the field parameter
-name: String(max_length=50)
+name: str | None = field(max_length=50, default=None)
 ```
 
 Reserve validators for what the built-ins can't express (formats, patterns,

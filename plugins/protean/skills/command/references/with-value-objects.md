@@ -1,6 +1,6 @@
 # Commands with Value Objects
 
-A command can carry a value object, such as `Money` or `Address`, through a `ValueObject()` field. The same value object class can be used in commands, events and aggregates.
+A command can carry a value object, such as `Money` or `Address`, in a field annotated with the value object class. The same value object class can be used in commands, events and aggregates.
 
 ## Code
 
@@ -12,56 +12,59 @@ The commands on this page belong to these aggregates:
 
 ```python
 class Order(Aggregate):
-    customer_id: String(required=True)
+    customer_id: str = field(max_length=36)
 
 class Customer(Aggregate):
-    name: String(required=True)
+    name: str = field(max_length=100)
 
 class User(Aggregate):
-    email: String(required=True)
+    email: str = field(max_length=254)
 ```
 
 ### Money
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from decimal import Decimal
+
+from protean.fields import field
+
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    total = ValueObjectField(Money, required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    total: Money
 ```
 
 ### Address
 
 ```python
 class Address(ValueObject):
-    street: String(required=True, max_length=200)
-    city: String(required=True, max_length=100)
-    state: String(max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(required=True, max_length=50)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str | None = field(max_length=50, default=None)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50)
 
 class UpdateCustomerAddress(Command, part_of="Customer"):
-    customer_id: Identifier(required=True)
-    new_address = ValueObjectField(Address, required=True)
+    customer_id: str
+    new_address: Address
 ```
 
 ## Multiple Value Objects in One Command
 
 ```python
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
 
     # Multiple value objects
-    total = ValueObjectField(Money, required=True)
-    shipping_address = ValueObjectField(Address, required=True)
-    billing_address = ValueObjectField(Address)  # Optional
+    total: Money
+    shipping_address: Address
+    billing_address: Address | None = None  # Optional
 ```
 
 ## Value Objects vs Simple Fields
@@ -70,8 +73,8 @@ Use a value object when several attributes form one concept (`Money` has an amou
 
 ```python
 class ChangeUserEmail(Command, part_of="User"):
-    user_id: Identifier(required=True)
-    new_email: String(required=True)  # Just a string
+    user_id: str
+    new_email: str = field(max_length=254)  # Just a string
 ```
 
 ## Related

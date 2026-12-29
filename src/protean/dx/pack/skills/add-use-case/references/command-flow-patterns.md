@@ -4,8 +4,8 @@ The handler methods on this page work on three small aggregates and their comman
 
 ```python
 class Account(Aggregate):
-    username: String(required=True)
-    email: String(required=True)
+    username: str = field(max_length=50)
+    email: str = field(max_length=254)
 
     @classmethod
     def register(cls, username, email):
@@ -13,15 +13,15 @@ class Account(Aggregate):
 
 
 class Ticket(Aggregate):
-    assignee: String()
+    assignee: str | None = field(max_length=100, default=None)
 
     def assign(self, assignee):
         self.assignee = assignee
 
 
 class Expense(Aggregate):
-    status: String(default="submitted")
-    approved_by: String()
+    status: str = field(max_length=20, default="submitted")
+    approved_by: str | None = field(max_length=100, default=None)
 
     def approve(self, approved_by):
         self.status = "approved"
@@ -29,19 +29,19 @@ class Expense(Aggregate):
 
 
 class RegisterAccount(Command, part_of=Account):
-    username: String(required=True)
-    email: String(required=True)
+    username: str = field(max_length=50)
+    email: str = field(max_length=254)
 
 
 class AssignTicket(Command, part_of=Ticket):
-    ticket_id: Identifier(required=True)
-    assignee: String(required=True)
+    ticket_id: str
+    assignee: str = field(max_length=100)
 
 
 class ApproveExpense(Command, part_of=Expense):
-    expense_id: Identifier(required=True)
-    approved_by: String(required=True)
-    requested_by_role: String(required=True)
+    expense_id: str
+    approved_by: str = field(max_length=100)
+    requested_by_role: str = field(max_length=50)
 
 
 ALLOWED_ROLES = ["manager", "finance"]

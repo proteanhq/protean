@@ -5,23 +5,11 @@ Usage:
 """
 
 from datetime import UTC, date, datetime
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Boolean,
-    Date,
-    DateTime,
-    Decimal,
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    String,
-    Text,
-)
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -33,62 +21,63 @@ def utc_now():
 class Product(Aggregate):
     """A product for sale."""
 
-    name: String(required=True, max_length=200, min_length=3)
-    sku: String(required=True, max_length=50, unique=True)
-    description: Text()
+    name: str = field(max_length=200, min_length=3)
+    sku: str = field(max_length=50, unique=True)
+    description: str | None = None
 
-    price: Decimal(
-        required=True, precision=19, scale=4, min_value=0.01, max_value=999999.99
+    price: Decimal = field(
+        precision=19, scale=4, min_value=Decimal("0.01"), max_value=Decimal("999999.99")
     )
-    stock_count: Integer(default=0, min_value=0, max_value=100000)
-    weight_kg: Float(min_value=0.1, max_value=1000.0)
+    stock_count: int = field(min_value=0, max_value=100000, default=0)
+    weight_kg: float | None = field(min_value=0.1, max_value=1000.0, default=None)
 
-    is_active: Boolean(default=True)
-    is_featured: Boolean(default=False)
+    is_active: bool = True
+    is_featured: bool = False
 
-    created_at: DateTime(default=utc_now)
-    available_from: Date()
+    created_at: datetime = field(default_factory=utc_now)
+    available_from: date | None = None
 
-    category: String(
-        required=True, choices=["electronics", "clothing", "food", "books", "toys"]
+    category: str = field(
+        max_length=50, choices=["electronics", "clothing", "food", "books", "toys"]
     )
 
-    discount_percent: Float(default=0.0, min_value=0.0, max_value=100.0)
+    discount_percent: float = field(min_value=0.0, max_value=100.0, default=0.0)
 
 
 class Order(Aggregate):
     """A customer's order."""
 
-    order_number: String(required=True, max_length=50, identifier=True)
-    customer_id: Identifier(required=True)
-    status: String(
-        default="draft",
+    order_number: str = field(identifier=True, max_length=50)
+    customer_id: str
+    status: str = field(
+        max_length=20,
         choices=["draft", "placed", "shipped", "delivered", "cancelled"],
+        default="draft",
     )
-    created_at: DateTime(default=utc_now)
+    created_at: datetime = field(default_factory=utc_now)
 
-    line_items = HasMany("LineItem")
+    line_items: list["LineItem"] = field(default_factory=list)
 
 
 class LineItem(Entity, part_of="Order"):
     """One product on an order."""
 
-    product_id: Identifier(required=True)
+    product_id: str
     # The order shows the name without loading the Product.
-    product_name: String(required=True, max_length=200)
+    product_name: str = field(max_length=200)
 
-    quantity: Integer(required=True, min_value=1, max_value=1000)
-    unit_price: Decimal(required=True, precision=19, scale=4, min_value=0.01)
+    quantity: int = field(min_value=1, max_value=1000)
+    unit_price: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
 
     # Price calculations use the discount, so it is a Decimal.
-    discount_percent: Decimal(
-        precision=5, scale=2, default=0, min_value=0, max_value=100
+    discount_percent: Decimal = field(
+        precision=5, scale=2, min_value=0, max_value=100, default=Decimal(0)
     )
 
-    notes: String(max_length=500)
+    notes: str | None = field(max_length=500, default=None)
 
     @property
-    def subtotal(self) -> D:
+    def subtotal(self) -> Decimal:
         base = self.quantity * self.unit_price
         discount = base * (self.discount_percent / 100)
         return base - discount
@@ -97,18 +86,18 @@ class LineItem(Entity, part_of="Order"):
 class ContactInfo(ValueObject):
     """The ways to reach a customer."""
 
-    email: String(required=True, max_length=254)
-    phone: String(max_length=20)
-    website: String(max_length=255)
+    email: str = field(max_length=254)
+    phone: str | None = field(max_length=20, default=None)
+    website: str | None = field(max_length=255, default=None)
 
 
 class Customer(Aggregate):
     """A person or business that buys from the store."""
 
-    customer_id: String(required=True, max_length=50, identifier=True)
-    name: String(required=True, max_length=100)
+    customer_id: str = field(identifier=True, max_length=50)
+    name: str = field(max_length=100)
 
-    contact: ValueObjectField(ContactInfo, required=True)
+    contact: ContactInfo
 
 
 domain.init()
@@ -120,7 +109,7 @@ if __name__ == "__main__":
             name="Wireless Mouse",
             sku="MOUSE-001",
             description="Ergonomic wireless mouse with USB receiver",
-            price=D("29.99"),
+            price=Decimal("29.99"),
             stock_count=50,
             weight_kg=0.15,
             category="electronics",
@@ -150,11 +139,11 @@ if __name__ == "__main__":
             product_id="PROD-001",
             product_name="Wireless Mouse",
             quantity=2,
-            unit_price=D("29.99"),
-            discount_percent=D("10"),
+            unit_price=Decimal("29.99"),
+            discount_percent=Decimal("10"),
             notes="Gift wrap requested",
         )
-        order.add_line_items(line_item)
+        order.line_items.append(line_item)
 
         print("Order created:")
         print(f"  Order Number: {order.order_number}")
@@ -178,7 +167,7 @@ if __name__ == "__main__":
             valid_product = Product(
                 name="Test Product",
                 sku="TEST-001",
-                price=D("50.00"),
+                price=Decimal("50.00"),
                 category="electronics",
             )
             print("  ✓ Valid price accepted")
@@ -189,7 +178,7 @@ if __name__ == "__main__":
             invalid_product = Product(
                 name="Test Product",
                 sku="TEST-002",
-                price=D("0"),
+                price=Decimal("0"),
                 category="electronics",
             )
             print("  ✗ Invalid price was accepted (should have failed!)")

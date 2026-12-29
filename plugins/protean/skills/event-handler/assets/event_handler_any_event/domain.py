@@ -9,7 +9,7 @@ Usage:
 
 from protean import Aggregate, Domain, Event, EventHandler, handle
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Identifier, String, Text
+from protean.fields import auto, field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -18,24 +18,24 @@ domain.config["event_processing"] = "sync"
 class TaskCreated(Event, part_of="Task"):
     """Raised when a task is created."""
 
-    task_id: Identifier(required=True)
-    title: String(required=True)
-    assignee: String(required=True)
+    task_id: str
+    title: str = field(max_length=200)
+    assignee: str = field(max_length=100)
 
 
 class TaskCompleted(Event, part_of="Task"):
     """Raised when a task is completed."""
 
-    task_id: Identifier(required=True)
+    task_id: str
 
 
 class Task(Aggregate):
     """A piece of work assigned to one person."""
 
-    task_id: Identifier(identifier=True)
-    title: String(required=True)
-    assignee: String(required=True)
-    status: String(default="pending")
+    task_id: str = auto(identifier=True)
+    title: str = field(max_length=200)
+    assignee: str = field(max_length=100)
+    status: str = field(max_length=20, default="pending")
 
     def create(self):
         self.status = "open"
@@ -57,9 +57,9 @@ class Task(Aggregate):
 class AuditLog(Aggregate):
     """The audit entry for one event."""
 
-    entry_id: Identifier(identifier=True, max_length=255)
-    event_type: String(required=True)
-    details: Text(required=True)
+    entry_id: str = auto(identifier=True, max_length=255)
+    event_type: str = field(max_length=50)
+    details: str
 
 
 class TaskAuditor(

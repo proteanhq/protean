@@ -4,35 +4,43 @@ Field constraints validate each field's value when it is assigned, in `__init__`
 
 ## Available Constraints
 
-### All fields
+A field with no default is required. `| None = None` makes a field optional.
+
+Two kinds of field refuse an empty value unless they pass `min_length=0`:
+
+- A required `list`, `set` or `dict`
+- A `str` with no `| None`, with or without a default
+
+### Fields that hold no child entity
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `required` | bool | Field must have a value (not None, "", [], etc.) |
-| `default` | any/callable | Default value when not provided |
-| `choices` | Enum/list | Value must be one of the specified options |
+| `default` | any | Value the field takes when none is passed |
+| `default_factory` | callable | Called to make the value when none is passed. A default value that is a list, a set or a dict needs it |
+| `choices` | list | Value must be one of the listed values. A `list`, `set` or `dict` field does not take it. To allow the members of an Enum class only, annotate the field with the class |
 | `validators` | list | Custom validator callables (see [custom-validator](../../custom-validator/SKILL.md)) |
 
-### String / Text fields
+### `str` fields
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `max_length` | int | Maximum character count (default 255 for String) |
-| `min_length` | int | Minimum character count |
+| `max_length` | int | Maximum character count (default: no limit) |
+| `min_length` | int | Minimum character count. `min_length=0` lets a required field hold an empty string |
 | `sanitize` | bool | Clean unsafe HTML with `bleach.clean()`: it escapes disallowed tags and removes disallowed attributes and HTML comments (default: off; set `True` per field, or domain-wide via `[field_defaults] sanitize`) |
 
-### Integer / Float fields
+### Number fields
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `min_value` | number | Minimum allowed value |
 | `max_value` | number | Maximum allowed value |
+| `precision`, `scale` | int | Total digits, and digits after the decimal point, on a `Decimal` field |
 
 ### Identity fields
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `identifier` | bool | Marks field as entity's unique ID (auto sets `required=True`, `unique=True`) |
+| `identifier` | bool | Marks the field as the entity's unique id. The field is then unique and takes no `default`. The caller passes the value, unless the field has a `default_factory` or is declared with `auto(identifier=True)`, which generates one |
 | `unique` | bool | Value must be unique across all instances |
 
 ## Related

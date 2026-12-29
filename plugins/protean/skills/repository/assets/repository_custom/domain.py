@@ -6,10 +6,10 @@ Usage:
     cheap_products = repo.find_affordable(max_price=50.0)
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Index, Repository
-from protean.fields import Boolean, Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -20,16 +20,16 @@ class Product(
 ):
     """An item in an online store's catalog."""
 
-    product_id: Identifier(identifier=True)
-    name: String(required=True, max_length=200)
-    category: String(required=True, max_length=50)
-    price: Decimal(precision=19, scale=4, required=True)
-    is_active: Boolean(default=True)
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=200)
+    category: str = field(max_length=50)
+    price: Decimal = field(precision=19, scale=4)
+    is_active: bool = True
 
     def deactivate(self):
         self.is_active = False
 
-    def update_price(self, new_price: D):
+    def update_price(self, new_price: Decimal):
         if new_price < 0:
             raise ValueError("Price cannot be negative")
         self.price = new_price
@@ -44,7 +44,7 @@ class ProductRepository(Repository, part_of=Product):
     def find_active(self):
         return self.query.filter(is_active=True).all()
 
-    def find_affordable(self, max_price: D):
+    def find_affordable(self, max_price: Decimal):
         return self.query.filter(price__lte=max_price).all()
 
     def find_by_name(self, name: str):

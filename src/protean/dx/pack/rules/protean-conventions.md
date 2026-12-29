@@ -27,15 +27,21 @@ globs: "**/*.py"
 
 ## Fields
 
-- Use **annotation-style** field definitions — both patterns are supported:
+- Declare a field with a type annotation. Put its rules and its default in
+  `field()` from `protean.fields`:
   ```python
-  # Preferred: type annotation with field instance
-  title: String = String(required=True, max_length=200)
-
-  # Also valid: field instance as annotation
-  title: String(required=True, max_length=200)
+  class Post(Aggregate):
+      id: str = auto(identifier=True)
+      title: str = field(max_length=200)
+      summary: str | None = field(max_length=500, default=None)
+      view_count: int = field(min_value=0, default=0)
+      comments: list["Comment"] = field(default_factory=list)
   ```
-- Never manually define auto-generated association helpers (`add_*`, `remove_*` for HasMany)
+- A field with no default is required. `| None = None` makes it optional
+- Give a list or a dict its default with `field(default_factory=list)` or `field(default_factory=dict)`
+- Use `auto(identifier=True)` for an id that Protean generates, and `field(identifier=True, max_length=36)` for a `str` id that the caller passes
+- Annotate with the value object or entity class to hold one. Hold another aggregate by its id: `customer_id: str`
+- Change a child list with the list's own operations: `self.items.append(item)`, `self.items.remove(item)`
 
 ## Invariants
 

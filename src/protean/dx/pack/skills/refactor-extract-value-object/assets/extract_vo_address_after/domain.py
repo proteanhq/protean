@@ -5,8 +5,7 @@ The version before extraction is in extract_vo_address_before/domain.py.
 """
 
 from protean import Aggregate, Domain, ValueObject, invariant
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -14,11 +13,11 @@ domain = Domain()
 class Address(ValueObject):
     """A physical mailing address."""
 
-    street = String(required=True, max_length=200)
-    city = String(required=True, max_length=100)
-    state = String(required=True, max_length=50)
-    zip_code = String(required=True, max_length=20)
-    country = String(max_length=100, default="US")
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    state: str = field(max_length=50)
+    zip_code: str = field(max_length=20)
+    country: str = field(max_length=100, default="US")
 
     @invariant.post
     def zip_code_must_not_be_empty(self):
@@ -34,15 +33,15 @@ class Address(ValueObject):
 
 
 class Customer(Aggregate):
-    name = String(required=True, max_length=100)
-    email = String(required=True, max_length=255)
-    billing_address = ValueObjectField(Address)
+    name: str = field(max_length=100)
+    email: str = field(max_length=255)
+    billing_address: Address | None = None
 
 
 class ShippingOrder(Aggregate):
-    customer_id = String(required=True)
-    shipping_address = ValueObjectField(Address)
-    status = String(default="PENDING")
+    customer_id: str = field(max_length=36)
+    shipping_address: Address | None = None
+    status: str = field(max_length=20, default="PENDING")
 
 
 domain.init()

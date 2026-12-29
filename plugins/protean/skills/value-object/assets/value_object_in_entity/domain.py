@@ -4,12 +4,11 @@ Usage:
     python value_object_in_entity/domain.py
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, Float, HasMany, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
 
@@ -17,8 +16,8 @@ domain = Domain()
 class Money(ValueObject):
     """An amount of money in one currency."""
 
-    currency: String(max_length=3, default="USD")
-    amount: Decimal(precision=19, scale=4, default=0)
+    currency: str = field(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
@@ -32,10 +31,10 @@ class Money(ValueObject):
 class Dimensions(ValueObject):
     """The size and weight of a product."""
 
-    length: Float(required=True)  # in cm
-    width: Float(required=True)  # in cm
-    height: Float(required=True)  # in cm
-    weight: Float(required=True)  # in kg
+    length: float  # in cm
+    width: float  # in cm
+    height: float  # in cm
+    weight: float  # in kg
 
     @property
     def volume(self) -> float:
@@ -45,12 +44,12 @@ class Dimensions(ValueObject):
 class LineItem(Entity, part_of="Order"):
     """One product line on an order."""
 
-    product_id: String(required=True, max_length=50)
-    product_name: String(required=True, max_length=100)
-    quantity: Integer(required=True, min_value=1)
+    product_id: str = field(max_length=50)
+    product_name: str = field(max_length=100)
+    quantity: int = field(min_value=1)
 
-    unit_price = ValueObjectField(Money, required=True)
-    dimensions = ValueObjectField(Dimensions)
+    unit_price: Money
+    dimensions: Dimensions | None = None
 
     @property
     def line_total(self) -> Money:
@@ -66,10 +65,10 @@ class LineItem(Entity, part_of="Order"):
 class InvoiceLine(Entity, part_of="Invoice"):
     """One billed item on an invoice."""
 
-    description: String(required=True, max_length=200)
-    quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObjectField(Money, required=True)
-    discount = ValueObjectField(Money)
+    description: str = field(max_length=200)
+    quantity: int = field(min_value=1)
+    unit_price: Money
+    discount: Money | None = None
 
     @invariant.post
     def discount_currency_matches_unit_price(self):
@@ -101,14 +100,14 @@ class InvoiceLine(Entity, part_of="Invoice"):
 class Order(Aggregate):
     """A customer's request to buy products."""
 
-    order_number: String(required=True, max_length=20, identifier=True)
-    customer_id: Identifier(required=True)
-    line_items = HasMany(LineItem)
+    order_number: str = field(identifier=True, max_length=20)
+    customer_id: str
+    line_items: list[LineItem] = field(default_factory=list)
 
     @property
     def order_total(self) -> Money:
         if not self.line_items:
-            return Money(currency="USD", amount=D("0"))
+            return Money(currency="USD", amount=Decimal("0"))
 
         total = self.line_items[0].line_total
         for item in self.line_items[1:]:
@@ -131,14 +130,14 @@ class Order(Aggregate):
 class Invoice(Aggregate):
     """A bill sent to a customer."""
 
-    invoice_number: String(required=True, max_length=20, identifier=True)
-    customer_id: Identifier(required=True)
-    invoice_lines = HasMany(InvoiceLine)
+    invoice_number: str = field(identifier=True, max_length=20)
+    customer_id: str
+    invoice_lines: list[InvoiceLine] = field(default_factory=list)
 
     @property
     def invoice_total(self) -> Money:
         if not self.invoice_lines:
-            return Money(currency="USD", amount=D("0"))
+            return Money(currency="USD", amount=Decimal("0"))
 
         total = self.invoice_lines[0].total
         for line in self.invoice_lines[1:]:
@@ -157,22 +156,22 @@ if __name__ == "__main__":
     with domain.domain_context():
         order = Order(order_number="ORD-001", customer_id="CUST-123")
 
-        order.add_line_items(
+        order.line_items.append(
             LineItem(
                 product_id="PROD-001",
                 product_name="Laptop",
                 quantity=2,
-                unit_price=Money(currency="USD", amount=D("1200.00")),
+                unit_price=Money(currency="USD", amount=Decimal("1200.00")),
                 dimensions=Dimensions(length=35.0, width=25.0, height=2.0, weight=2.5),
             )
         )
 
-        order.add_line_items(
+        order.line_items.append(
             LineItem(
                 product_id="PROD-002",
                 product_name="Mouse",
                 quantity=3,
-                unit_price=Money(currency="USD", amount=D("25.00")),
+                unit_price=Money(currency="USD", amount=Decimal("25.00")),
                 dimensions=Dimensions(length=10.0, width=6.0, height=4.0, weight=0.1),
             )
         )
@@ -205,20 +204,20 @@ if __name__ == "__main__":
         print("\n--- Invoice Example ---")
         invoice = Invoice(invoice_number="INV-001", customer_id="CUST-123")
 
-        invoice.add_invoice_lines(
+        invoice.invoice_lines.append(
             InvoiceLine(
                 description="Consulting Services - 10 hours",
                 quantity=10,
-                unit_price=Money(currency="USD", amount=D("150.00")),
-                discount=Money(currency="USD", amount=D("100.00")),
+                unit_price=Money(currency="USD", amount=Decimal("150.00")),
+                discount=Money(currency="USD", amount=Decimal("100.00")),
             )
         )
 
-        invoice.add_invoice_lines(
+        invoice.invoice_lines.append(
             InvoiceLine(
                 description="Software License",
                 quantity=1,
-                unit_price=Money(currency="USD", amount=D("500.00")),
+                unit_price=Money(currency="USD", amount=Decimal("500.00")),
             )
         )
 

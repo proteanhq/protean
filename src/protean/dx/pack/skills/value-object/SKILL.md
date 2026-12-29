@@ -39,19 +39,19 @@ See [Deciding Between Elements](https://docs.proteanhq.com/concepts/building-blo
 A value object is a class that subclasses `ValueObject`:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Domain, ValueObject
-from protean.fields import Decimal, String
+from protean.fields import field
 
 domain = Domain()
 
 class Money(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True, min_value=0)
+    currency: str = field(max_length=3)
+    amount: Decimal = field(precision=19, scale=4, min_value=0)
 ```
 
-Use the `Decimal` field for money, never `Float`. A float cannot hold most cents exactly. The field stores a standard-library `decimal.Decimal`, so do arithmetic on money with decimals too. Import the standard-library class under an alias (`from decimal import Decimal as D`) so it does not clash with the field of the same name.
+Annotate money as `Decimal` from the standard library, never as `float`. A float cannot hold most cents exactly. Do arithmetic on money with decimals too.
 
 ## Key rules
 
@@ -71,15 +71,18 @@ Use the `Decimal` field for money, never `Float`. A float cannot hold most cents
 ```python
 class Balance(ValueObject):
     """Currency and amount with field-level validations."""
-    currency: String(max_length=3, min_length=3, required=True)  # ISO code
-    amount: Decimal(precision=19, scale=4, required=True, min_value=0)  # No negative amounts
+    currency: str = field(max_length=3, min_length=3)  # ISO code
+    amount: Decimal = field(precision=19, scale=4, min_value=0)  # No negative amounts
 ```
 
 **Common field validation parameters**:
-- **All fields**: `required`, `default`, `unique`, `choices`, `validators`
-- **String**: `max_length`, `min_length`, `sanitize`
-- **Integer/Float/Decimal**: `min_value`, `max_value`
-- **Decimal**: `precision`, `scale`
+- **Every field**: `default`, `default_factory`, `validators`. A default value that is a list, a set or a dict needs `default_factory`
+- **A field that holds one value, such as a `str`, an `int`, an Enum member or another value object**: `choices`. A `list`, `set` or `dict` field does not take it
+- **`str`**: `max_length`, `min_length`, `sanitize`
+- **`int`, `float`, `Decimal`**: `min_value`, `max_value`
+- **`Decimal`**: `precision`, `scale`
+
+A field with no default is required.
 
 ### Value object with field-level validation
 
@@ -100,11 +103,7 @@ class EmailValidator:
 
 
 class Email(ValueObject):
-    address: String(
-        max_length=254,
-        required=True,
-        validators=[EmailValidator()]
-    )
+    address: str = field(max_length=254, validators=[EmailValidator()])
 ```
 
 **When to use field validators**: For single-field format validations (email format, phone format, etc.). For business rules involving multiple fields, use invariants instead.
@@ -113,8 +112,8 @@ class Email(ValueObject):
 
 ```python
 class Money(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    currency: str = field(max_length=3)
+    amount: Decimal = field(precision=19, scale=4)
 
     def add(self, other: "Money") -> "Money":
         """Add two Money values, ensuring same currency."""
@@ -126,7 +125,7 @@ class Money(ValueObject):
             amount=self.amount + other.amount
         )
 
-    def multiply(self, factor: int | D) -> "Money":
+    def multiply(self, factor: int | Decimal) -> "Money":
         """Multiply money by a whole number or a decimal."""
         return Money(
             currency=self.currency,
@@ -141,9 +140,10 @@ Value objects only support `@invariant.post` (since they're immutable and create
 ```python
 from protean import Aggregate, Entity, ValueObject, invariant
 
+
 class DateRange(ValueObject):
-    start_date: String(required=True)
-    end_date: String(required=True)
+    start_date: str = field(max_length=10)
+    end_date: str = field(max_length=10)
 
     @invariant.post
     def end_must_be_after_start(self):
@@ -156,8 +156,8 @@ class DateRange(ValueObject):
 
 class Price(ValueObject):
     # Use field-level validation for data type constraints
-    currency: String(max_length=3, min_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True, min_value=0)  # No negative amounts
+    currency: str = field(max_length=3, min_length=3)
+    amount: Decimal = field(precision=19, scale=4, min_value=0)  # No negative amounts
 
     @invariant.post
     def currency_must_be_valid_ISO_code(self):
@@ -171,27 +171,28 @@ class Price(ValueObject):
 
 **Best practices for value object invariants**:
 1. **Use descriptive names**: Clearly describe the business constraint
-2. **Field parameter or invariant**: `amount > 0` → Use `Decimal(precision=19, scale=4, min_value=D("0.01"))` (field validation), not an invariant. `end_date > start_date` → Use `@invariant.post` (cross-field business rule)
+2. **Field parameter or invariant**: `amount > 0` → Use `field(precision=19, scale=4, min_value=Decimal("0.01"))` (field validation), not an invariant. `end_date > start_date` → Use `@invariant.post` (cross-field business rule)
 
 ## Embedding in aggregates and entities
 
 ### In aggregates
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
+
 
 class Account(Aggregate):
-    balance = ValueObjectField(Balance, required=True)
-    account_number: String(required=True, max_length=20)
+    balance: Balance
+    account_number: str = field(max_length=20)
 ```
 
 ### In entities
 
 ```python
 class LineItem(Entity, part_of="Order"):
-    product_id: String(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObjectField(Money, required=True)
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    unit_price: Money
 
     @property
     def line_total(self) -> Money:
@@ -203,21 +204,21 @@ class LineItem(Entity, part_of="Order"):
 
 ```python
 class Address(ValueObject):
-    street: String(required=True, max_length=100)
-    city: String(required=True, max_length=50)
+    street: str = field(max_length=100)
+    city: str = field(max_length=50)
 
 
 class Order(Aggregate):
-    order_number: String(required=True, identifier=True)
-    shipping_address = ValueObjectField(Address, required=True)
-    billing_address = ValueObjectField(Address)
-    total = ValueObjectField(Money, required=True)
-    discount = ValueObjectField(Money)  # Optional
+    order_number: str = field(identifier=True, max_length=50)
+    shipping_address: Address
+    billing_address: Address | None = None
+    total: Money
+    discount: Money | None = None  # Optional
 ```
 
 ## Initialization patterns
 
-Building an aggregate needs an initialized domain and an active domain context. Pass a value object field as a whole `Balance` object: `Account(balance=Balance(currency="USD", amount=D("100.00")), account_number="ACC-12345")`.
+Building an aggregate needs an initialized domain and an active domain context. Pass a value object field as a whole `Balance` object: `Account(balance=Balance(currency="USD", amount=Decimal("100.00")), account_number="ACC-12345")`.
 
 A keyword named after a column, such as `balance_currency` or `balance_amount`, raises `ValidationError` instead. This holds for an aggregate, an entity, and a value object's own constructor alike. Read and change a value object only as an object: `account.balance.amount` to read, `account.balance = Balance(...)` to change, as the [example at the end of this page](#a-runnable-example) shows.
 
@@ -227,17 +228,17 @@ Value objects can contain other value objects:
 
 ```python
 class Coordinates(ValueObject):
-    latitude: Float(required=True, min_value=-90.0, max_value=90.0)
-    longitude: Float(required=True, min_value=-180.0, max_value=180.0)
+    latitude: float = field(min_value=-90.0, max_value=90.0)
+    longitude: float = field(min_value=-180.0, max_value=180.0)
 
 
 class Address(ValueObject):
-    street: String(required=True, max_length=100)
-    city: String(required=True, max_length=50)
-    state: String(required=True, max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(required=True, max_length=50)
-    coordinates = ValueObjectField(Coordinates)  # Nested VO
+    street: str = field(max_length=100)
+    city: str = field(max_length=50)
+    state: str = field(max_length=50)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50)
+    coordinates: Coordinates | None = None  # Nested VO
 
 
 # Pass the nested value object as an object
@@ -260,9 +261,11 @@ A plain dict in a `ValueObject` field raises `ValidationError`, on construction 
 Value objects cannot be modified after creation:
 
 ```python
+from decimal import Decimal
+
 from protean.exceptions import IncorrectUsageError
 
-balance = Balance(currency="USD", amount=D("100.00"))
+balance = Balance(currency="USD", amount=Decimal("100.00"))
 
 try:
     balance.currency = "EUR"
@@ -270,7 +273,7 @@ except IncorrectUsageError:
     print("Value objects are immutable")
 
 try:
-    balance.amount = D("200.00")
+    balance.amount = Decimal("200.00")
 except IncorrectUsageError:
     print("Value objects are immutable")
 ```
@@ -280,16 +283,18 @@ To "change" a value object, replace it entirely, as the [example at the end of t
 Methods in value objects must return NEW instances, not modify self:
 
 ```python
-m1 = Money(currency="USD", amount=D("100.00"))
-m2 = Money(currency="USD", amount=D("50.00"))
+from decimal import Decimal
+
+m1 = Money(currency="USD", amount=Decimal("100.00"))
+m2 = Money(currency="USD", amount=Decimal("50.00"))
 
 # add() returns NEW Money instance
 m3 = m1.add(m2)
 
 # Originals unchanged
-assert m1.amount == D("100.00")
-assert m2.amount == D("50.00")
-assert m3.amount == D("150.00")
+assert m1.amount == Decimal("100.00")
+assert m2.amount == Decimal("50.00")
+assert m3.amount == Decimal("150.00")
 ```
 
 ## Equality
@@ -297,9 +302,11 @@ assert m3.amount == D("150.00")
 Two value objects with the same attribute values are equal:
 
 ```python
-bal1 = Balance(currency="USD", amount=D("100.00"))
-bal2 = Balance(currency="USD", amount=D("100.00"))
-bal3 = Balance(currency="EUR", amount=D("100.00"))
+from decimal import Decimal
+
+bal1 = Balance(currency="USD", amount=Decimal("100.00"))
+bal2 = Balance(currency="USD", amount=Decimal("100.00"))
+bal3 = Balance(currency="EUR", amount=Decimal("100.00"))
 
 assert bal1 == bal2  # same values
 assert bal1 != bal3  # different currency
@@ -314,28 +321,30 @@ This is fundamentally different from entities, where identity matters:
 Every class on this page is declared above. Initialize the domain. Build an `Account` with a complete `Balance` object, then replace `balance`:
 
 ```python
+from decimal import Decimal
+
 domain.init()
 
 with domain.domain_context():
     account = Account(
-        balance=Balance(currency="USD", amount=D("100.00")),
+        balance=Balance(currency="USD", amount=Decimal("100.00")),
         account_number="ACC-12345"
     )
 
-    account.balance = Balance(currency="USD", amount=D("200.00"))
+    account.balance = Balance(currency="USD", amount=Decimal("200.00"))
 ```
 
 ## Common mistakes
 
-- **Trying to modify value objects**: VOs are immutable. Replace the entire VO instead: `account.balance = Balance(currency="USD", amount=D("200.00"))`
-- **Adding identity fields**: VOs cannot have fields marked `identifier=True` or `unique=True`; registering one raises `IncorrectUsageError`. A plain `Auto()` field is accepted, but it generates a new value per instance and breaks equality. Use Entity if you need identity.
-- **Using primitives instead of VOs**: Use `total = ValueObjectField(Money)` instead of separate `total_amount`/`total_currency` fields.
+- **Trying to modify value objects**: VOs are immutable. Replace the entire VO instead: `account.balance = Balance(currency="USD", amount=Decimal("200.00"))`
+- **Adding identity fields**: VOs cannot have fields marked `identifier=True` or `unique=True`; the class statement raises `IncorrectUsageError`. A field with `auto()` raises it too. Use Entity if you need identity.
+- **Using primitives instead of VOs**: Use `total: Money` instead of separate `total_amount`/`total_currency` fields.
 
 See [Anti-patterns](references/anti-patterns.md) for detailed examples of each mistake.
 
 ### Diagnostic reported by `check`
 
-- `VALUE_OBJECT_ENTITY_MISMATCH`: a method converts the value object with `OrderItem.from_value_object(item)`, and the value object lacks a field of `OrderItem` or declares a different type or limit for one. The message names the field and the call. Declare the field on the value object with the entity's type and limits, such as `sku: str = field(max_length=20)` on both. The rule skips the `id` that Protean adds, an `auto()` field and a `timestamp()` field, among others. No declaration clears the finding on a `Reference`, `HasMany` or `HasOne` field, so suppress it there.
+- `VALUE_OBJECT_ENTITY_MISMATCH`: a method converts the value object with `OrderItem.from_value_object(item)`, and the value object lacks a field of `OrderItem` or declares a different type or limit for one. The message names the field and the call. Declare the field on the value object with the entity's type and limits, such as `sku: str = field(max_length=20)` on both. The rule skips the `id` that Protean adds, an `auto()` field and a `timestamp()` field, among others. No declaration clears the finding on a field that holds a child entity, or on a field in the old form that links to another aggregate. Suppress it there.
 
 ### Diagnostic raised at run time
 

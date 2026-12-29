@@ -4,9 +4,8 @@
 the way ``check`` does.
 
 The before asset is one ``Domain`` whose ``Order`` and ``Shipment`` clusters
-reference each other. ``check`` also reports ``CROSS_AGGREGATE_REFERENCE`` on
-its cross-cluster ``Reference``. The skill names that code as a second problem,
-so the before test asserts only ``CIRCULAR_CLUSTER_DEPENDENCY``. The after asset splits the
+hold each other's id in fields of shared identity types. ``check`` reports
+``CIRCULAR_CLUSTER_DEPENDENCY`` on both clusters. The after asset splits the
 clusters into two ``Domain`` objects that talk by a published event.
 
 Both after domains run in one process. Each one configures its own ``inline``
@@ -128,7 +127,7 @@ def test_after_asset_clears_the_targeted_codes_on_both_domains():
         )
         assert _findings(ir, CROSS_REFERENCE) == [], (
             f"{domain.name} must not report {CROSS_REFERENCE}; the seam now crosses "
-            "by identity (order_id), with no Reference into the other context"
+            "by a plain order_id, with no field of the other context's identity type"
         )
 
 

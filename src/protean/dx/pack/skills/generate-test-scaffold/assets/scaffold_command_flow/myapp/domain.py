@@ -16,7 +16,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -24,17 +24,17 @@ domain = Domain()
 class UserRegistered(Event, part_of="User"):
     """A new user registered."""
 
-    user_id: Identifier(required=True)
-    email: String(required=True)
-    name: String(required=True)
+    user_id: str
+    email: str = field(max_length=255)
+    name: str = field(max_length=100)
 
 
 class User(Aggregate):
     """A person who signs up for the system."""
 
-    email: String(required=True, max_length=255)
-    name: String(required=True, max_length=100)
-    status: String(default="pending")
+    email: str = field(max_length=255)
+    name: str = field(max_length=100)
+    status: str = field(max_length=20, default="pending")
 
     @classmethod
     def register(cls, email, name):
@@ -57,8 +57,8 @@ class User(Aggregate):
 class RegisterUser(Command, part_of="User"):
     """Register a new user."""
 
-    email: String(required=True, max_length=255)
-    name: String(required=True, max_length=100)
+    email: str = field(max_length=255)
+    name: str = field(max_length=100)
 
 
 class UserCommandHandler(CommandHandler, part_of=User):

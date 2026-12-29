@@ -9,7 +9,7 @@ from datetime import datetime
 
 from protean import Aggregate, Command, CommandHandler, current_domain, handle
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String
+from protean.fields import field
 
 ALLOWED_ROLES = {"admin", "manager"}
 
@@ -19,15 +19,15 @@ def is_business_hours() -> bool:
 
 
 class Account(Aggregate):
-    status: String(default="open")
+    status: str = field(max_length=20, default="open")
 
     def close(self):
         self.status = "closed"
 
 
 class CloseAccount(Command, part_of=Account):
-    account_id: Identifier(required=True)
-    requested_by_role: String(required=True)
+    account_id: str
+    requested_by_role: str = field(max_length=50)
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

@@ -38,21 +38,21 @@ A single conditional for command routing (`if command.type == "express":`) is a 
 
 | Pattern | Should be | VO name |
 |---------|-----------|---------|
-| `amount` + `currency` | `ValueObject(Money)` | Money |
-| `street` + `city` + `state` + `zip_code` | `ValueObject(Address)` | Address |
-| `latitude` + `longitude` | `ValueObject(Coordinates)` | Coordinates |
-| `first_name` + `last_name` | `ValueObject(PersonName)` | PersonName |
-| `start_date` + `end_date` | `ValueObject(DateRange)` | DateRange |
-| `quantity` + `unit` | `ValueObject(Measurement)` | Measurement |
+| `amount` + `currency` | a field annotated `Money` | Money |
+| `street` + `city` + `state` + `zip_code` | a field annotated `Address` | Address |
+| `latitude` + `longitude` | a field annotated `Coordinates` | Coordinates |
+| `first_name` + `last_name` | a field annotated `PersonName` | PersonName |
+| `start_date` + `end_date` | a field annotated `DateRange` | DateRange |
+| `quantity` + `unit` | a field annotated `Measurement` | Measurement |
 
 **Single-field patterns:**
 
 | Pattern | Should be |
 |---------|-----------|
-| `email = String(...)` with email validator | `ValueObject(Email)` |
-| `phone = String(...)` with phone validator | `ValueObject(PhoneNumber)` |
-| `price = Float(...)` without currency | `ValueObject(Money)` |
-| `url = String(...)` with URL validator | `ValueObject(Url)` |
+| `email: str` with email validator | a field annotated `Email` |
+| `phone: str` with phone validator | a field annotated `PhoneNumber` |
+| `price: float` without currency | a field annotated `Money` |
+| `url: str` with URL validator | a field annotated `Url` |
 
 **Cross-aggregate repetition**: A field group that appears in two or more aggregates is a strong VO candidate.
 
@@ -85,7 +85,7 @@ other_repo.add(inventory)  # Different aggregate type
 | Field count | 12 | 20 |
 | Public method count | 8 | 15 |
 | Invariant count | 5 | 10 |
-| HasMany associations | 3 | 5 |
+| Lists of child entities | 3 | 5 |
 | Lines of code | 100 | 200 |
 
 **Qualitative signals:**

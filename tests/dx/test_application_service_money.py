@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from decimal import Decimal as D
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -44,10 +44,12 @@ def asset() -> dict:
 def test_fractional_amounts_total_exactly(asset):
     with asset["domain"].domain_context():
         svc = asset["OrderApplicationServices"]()
-        order_id = svc.place_order(customer_id="CUST-1", items=[D("0.10"), D("0.20")])
+        order_id = svc.place_order(
+            customer_id="CUST-1", items=[Decimal("0.10"), Decimal("0.20")]
+        )
 
         order = asset["domain"].repository_for(asset["Order"]).get(order_id)
-        assert order.total_amount == D("0.30")
+        assert order.total_amount == Decimal("0.30")
         assert order.item_count == 2
 
 

@@ -30,7 +30,7 @@ from pydantic import BaseModel
 
 from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle
 from protean.exceptions import InvalidStateError
-from protean.fields import DateTime, Float, Identifier, String
+from protean.fields import auto, field
 from protean.integrations.fastapi import (
     DomainContextMiddleware,
     register_exception_handlers,
@@ -42,17 +42,17 @@ domain = Domain()
 class Shipment(Aggregate):
     """A package on its way to the customer."""
 
-    shipment_id: Identifier(identifier=True)
-    origin: String(required=True, max_length=50)
-    destination: String(required=True, max_length=50)
-    weight: Float(required=True, min_value=0.1)
-    status: String(default="created")
-    tracking_number: String()
-    carrier: String()
-    created_at: DateTime()
-    delivered_at: DateTime()
-    cancelled_at: DateTime()
-    cancel_reason: String()
+    shipment_id: str = auto(identifier=True)
+    origin: str = field(max_length=50)
+    destination: str = field(max_length=50)
+    weight: float = field(min_value=0.1)
+    status: str = field(max_length=20, default="created")
+    tracking_number: str | None = field(max_length=50, default=None)
+    carrier: str | None = field(max_length=50, default=None)
+    created_at: datetime | None = None
+    delivered_at: datetime | None = None
+    cancelled_at: datetime | None = None
+    cancel_reason: str | None = field(max_length=200, default=None)
 
     def create(self):
         self.status = "created"
@@ -86,31 +86,31 @@ class Shipment(Aggregate):
 class CreateShipment(Command, part_of="Shipment"):
     """A request to create a new shipment."""
 
-    shipment_id: Identifier(required=True)
-    origin: String(required=True, max_length=50)
-    destination: String(required=True, max_length=50)
-    weight: Float(required=True, min_value=0.1)
+    shipment_id: str
+    origin: str = field(max_length=50)
+    destination: str = field(max_length=50)
+    weight: float = field(min_value=0.1)
 
 
 class UpdateTracking(Command, part_of="Shipment"):
     """A request to record a shipment's carrier and tracking number."""
 
-    shipment_id: Identifier(required=True)
-    tracking_number: String(required=True)
-    carrier: String(required=True)
+    shipment_id: str
+    tracking_number: str = field(max_length=50)
+    carrier: str = field(max_length=50)
 
 
 class DeliverShipment(Command, part_of="Shipment"):
     """A request to mark a shipment as delivered."""
 
-    shipment_id: Identifier(required=True)
+    shipment_id: str
 
 
 class CancelShipment(Command, part_of="Shipment"):
     """A request to cancel a shipment."""
 
-    shipment_id: Identifier(required=True)
-    reason: String(required=True)
+    shipment_id: str
+    reason: str = field(max_length=200)
 
 
 class ShipmentCommandHandler(CommandHandler, part_of=Shipment):

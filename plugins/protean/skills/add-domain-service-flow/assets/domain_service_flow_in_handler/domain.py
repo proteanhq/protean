@@ -26,7 +26,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, Integer, List, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -41,18 +41,18 @@ domain.config["command_processing"] = "sync"
 class StudentEnrolled(Event, part_of="Course"):
     """Raised when a course accepts a student."""
 
-    course_id: Identifier(required=True)
-    student_id: Identifier(required=True)
+    course_id: str
+    student_id: str
 
 
 class Course(Aggregate):
     """A course with a limited number of seats."""
 
-    course_id: Identifier(identifier=True)
-    title: String(required=True, max_length=200)
-    capacity: Integer(required=True)
+    course_id: str = auto(identifier=True)
+    title: str = field(max_length=200)
+    capacity: int
     # The length of the list is the number of seats taken.
-    student_ids: List(content_type=String)
+    student_ids: list[str] = field(default_factory=list)
 
     def enroll(self, student_id):
         self.student_ids = [*self.student_ids, student_id]
@@ -62,10 +62,10 @@ class Course(Aggregate):
 class Student(Aggregate):
     """A student who enrolls in courses."""
 
-    student_id: Identifier(identifier=True)
-    name: String(required=True, max_length=100)
-    status: String(default="active")
-    course_ids: List(content_type=String)
+    student_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    status: str = field(max_length=20, default="active")
+    course_ids: list[str] = field(default_factory=list)
 
     def assign_course(self, course_id):
         self.course_ids = [*self.course_ids, course_id]
@@ -95,15 +95,15 @@ class EnrollStudentService(DomainService, part_of=[Course, Student]):
 class EnrollStudent(Command, part_of="Course"):
     """A request to enroll a student in a course."""
 
-    course_id: Identifier(required=True)
-    student_id: Identifier(required=True)
+    course_id: str
+    student_id: str
 
 
 class AssignCourse(Command, part_of="Student"):
     """A request to record a course on a Student."""
 
-    student_id: Identifier(required=True)
-    course_id: Identifier(required=True)
+    student_id: str
+    course_id: str
 
 
 class CourseCommandHandler(CommandHandler, part_of=Course):

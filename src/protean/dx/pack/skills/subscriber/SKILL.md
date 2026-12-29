@@ -31,16 +31,18 @@ A subscriber consumes messages that another system publishes on a broker stream,
 ## Basic structure
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Command, Domain, Subscriber
-from protean.fields import Decimal, Identifier, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["message_processing"] = "sync"
 
 class Payment(Aggregate):
-    order_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
-    status: String(default="PENDING")
+    order_id: str
+    amount: Decimal = field(precision=19, scale=4)
+    status: str = field(max_length=20, default="PENDING")
 
     def confirm(self):
         self.status = "CONFIRMED"
@@ -79,8 +81,8 @@ class PaymentConfirmationSubscriber(Subscriber, stream="payment_gateway"):
 
 ```python
 class Order(Aggregate):
-    status: String(max_length=20, default="PENDING")
-    tracking_number: String(max_length=50)
+    status: str = field(max_length=20, default="PENDING")
+    tracking_number: str | None = field(max_length=50, default=None)
 
     def mark_paid(self):
         self.status = "PAID"
@@ -107,13 +109,13 @@ class ShippingUpdateSubscriber(Subscriber, stream="shipping_updates", broker="de
 
 ```python
 class Customer(Aggregate):
-    name: String(required=True)
-    email: String(required=True)
+    name: str = field(max_length=100)
+    email: str = field(max_length=254)
 
 class RegisterCustomer(Command, part_of="Customer"):
-    customer_id: Identifier(required=True)
-    name: String(required=True)
-    email: String(required=True)
+    customer_id: str
+    name: str = field(max_length=100)
+    email: str = field(max_length=254)
 
 class ERPUserSubscriber(Subscriber, stream="erp_user_events"):
     """Translates external ERP format into domain commands."""

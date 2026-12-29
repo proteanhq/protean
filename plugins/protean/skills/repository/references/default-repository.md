@@ -11,11 +11,14 @@ The complete implementation is in [assets/repository_default/domain.py](../asset
 The examples on this page use this aggregate:
 
 ```python
+from decimal import Decimal
+
+
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    status: String(max_length=20, default="draft")
-    total_amount: Decimal(precision=19, scale=4, default=0)
+    order_id: str = auto(identifier=True)
+    customer_id: str
+    status: str = field(max_length=20, default="draft")
+    total_amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
     def place(self, total_amount):
         self.total_amount = total_amount
@@ -35,7 +38,7 @@ The `add()` method:
 - Checks if the aggregate is new or already persisted (via internal state tracking)
 - For new aggregates: creates a new database record
 - For existing aggregates: updates the existing record
-- Automatically syncs child entities (HasMany/HasOne)
+- Automatically syncs child entities
 - Respects the active Unit of Work (if any)
 
 ### The `get()` Method
@@ -48,7 +51,7 @@ The `get()` method:
 ### Putting it together
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 domain.init()
 
@@ -58,7 +61,7 @@ with domain.domain_context():
     order = Order(order_id="ORD-001", customer_id="CUST-123")
     repo.add(order)  # Creates the record
 
-    order.place(total_amount=D("99.99"))
+    order.place(total_amount=Decimal("99.99"))
     repo.add(order)  # Updates the record (same method)
 
     order = domain.repository_for(Order).get("ORD-001")

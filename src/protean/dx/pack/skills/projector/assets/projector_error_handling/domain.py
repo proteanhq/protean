@@ -11,7 +11,7 @@ import logging
 
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -22,17 +22,17 @@ logger = logging.getLogger(__name__)
 class ShipmentDispatched(Event, part_of="Shipment"):
     """Raised when a shipment is dispatched."""
 
-    shipment_id: Identifier(required=True)
-    tracking_id: String(required=True)
-    destination: String(required=True)
+    shipment_id: str
+    tracking_id: str = field(max_length=50)
+    destination: str = field(max_length=200)
 
 
 class Shipment(Aggregate):
     """A parcel sent to an address."""
 
-    tracking_id: String(required=True)
-    destination: String(required=True)
-    status: String(default="pending")
+    tracking_id: str = field(max_length=50)
+    destination: str = field(max_length=200)
+    status: str = field(max_length=20, default="pending")
 
     def dispatch(self):
         if self.status == "dispatched":
@@ -50,10 +50,10 @@ class Shipment(Aggregate):
 class ShipmentStatus(Projection):
     """The dispatch status of one shipment, for queries."""
 
-    shipment_id: Identifier(identifier=True, required=True)
-    tracking_id: String(required=True)
-    destination: String(required=True)
-    status: String(default="dispatched")
+    shipment_id: str = field(identifier=True, max_length=36)
+    tracking_id: str = field(max_length=50)
+    destination: str = field(max_length=200)
+    status: str = field(max_length=20, default="dispatched")
 
 
 class ShipmentProjector(Projector, projector_for=ShipmentStatus, aggregates=[Shipment]):

@@ -25,9 +25,12 @@ def place_order(self, command):
 ```
 
 ```python
+from typing import Any
+
+
 class PlaceOrder(Command, part_of="Order"):
-    customer_id = Identifier(required=True)
-    items = List(content_type=Dict())
+    customer_id: str = field(max_length=36)
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 # Good: handler orchestrates, aggregate owns logic
@@ -48,31 +51,34 @@ Using raw fields where value objects should model domain concepts:
 # fragment
 # Bad: raw fields
 class Order:
-    total_amount = Decimal(precision=19, scale=4)
-    total_currency = String(default="USD")
-    shipping_street = String()
-    shipping_city = String()
-    shipping_zip = String()
+    total_amount: Decimal | None = field(precision=19, scale=4, default=None)
+    total_currency: str = field(max_length=3, default="USD")
+    shipping_street: str | None = field(max_length=100, default=None)
+    shipping_city: str | None = field(max_length=100, default=None)
+    shipping_zip: str | None = field(max_length=100, default=None)
 ```
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from decimal import Decimal
+
+from protean.fields import field
+
 
 class Money(ValueObject):
-    amount = Decimal(required=True, precision=19, scale=4)
-    currency = String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 
 class Address(ValueObject):
-    street = String(required=True)
-    city = String(required=True)
-    zip_code = String(required=True)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    zip_code: str = field(max_length=20)
 
 
 # Good: value objects
 class Order(Aggregate):
-    total = ValueObjectField(Money)
-    shipping_address = ValueObjectField(Address)
+    total: Money | None = None
+    shipping_address: Address | None = None
 ```
 
 ### The "Anemic Aggregate"
@@ -81,19 +87,22 @@ Aggregate is just a data container with no behavior:
 
 ```python
 # fragment
+from decimal import Decimal
+
+
 # Bad: anemic: no methods, no invariants
 class Order(Aggregate):
-    customer_id = String(required=True)
-    status = String(default="DRAFT")
-    total = Decimal(precision=19, scale=4, default=0)
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="DRAFT")
+    total: Decimal = field(precision=19, scale=4, default=Decimal(0))
 ```
 
 ```python
 # Good: rich: has behavior and rules
 class Order(Aggregate):
-    customer_id = String(required=True)
-    status = String(default="DRAFT")
-    total = ValueObjectField(Money)
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="DRAFT")
+    total: Money | None = None
 
     def place(self, items):
         # Business logic lives here
@@ -129,9 +138,9 @@ The fix keeps each handler to one aggregate. Order's own event handler reacts to
 
 ```python
 class Inventory(Aggregate):
-    available = Integer(default=0)
-    reserved = Integer(default=0)
-    reserved_order_ids = List(content_type=String)
+    available: int = 0
+    reserved: int = 0
+    reserved_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id, quantity):
         self.available -= quantity
@@ -140,15 +149,15 @@ class Inventory(Aggregate):
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    product_id = Identifier(required=True)
-    quantity = Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 class ReserveStock(Command, part_of="Inventory"):
-    order_id = Identifier(required=True)
-    product_id = Identifier(required=True)
-    quantity = Integer(required=True)
+    order_id: str
+    product_id: str
+    quantity: int
 
 
 # Good: events for cross-aggregate coordination
@@ -223,11 +232,11 @@ def complete_order(order_id):
 
 ```python
 class CompleteOrder(Command, part_of="Order"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderCompleted(Event, part_of="Order"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 # Good: event-driven
@@ -284,7 +293,7 @@ def quantity_must_be_positive(self):  # Validation #3 (duplicate)
 # Good: validate once, at the right layer
 class OrderLine(Aggregate):
     # Field constraint handles basic validation
-    quantity = Integer(required=True, min_value=1)
+    quantity: int = field(min_value=1)
 
     # Invariant handles complex business rules
     @invariant.post

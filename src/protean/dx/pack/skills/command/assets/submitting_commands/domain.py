@@ -10,10 +10,10 @@ Usage:
 """
 
 from datetime import UTC, datetime
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import DateTime, Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -21,13 +21,13 @@ domain = Domain()
 class Order(Aggregate):
     """A customer's order."""
 
-    order_id: Identifier(identifier=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4)
-    status: String(default="draft")
-    placed_at: DateTime()
+    order_id: str = auto(identifier=True)
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal | None = field(precision=19, scale=4, default=None)
+    status: str = field(max_length=20, default="draft")
+    placed_at: datetime | None = None
 
-    def place(self, total_amount: D):
+    def place(self, total_amount: Decimal):
         self.total_amount = total_amount
         self.status = "placed"
         self.placed_at = datetime.now(UTC)
@@ -36,24 +36,24 @@ class Order(Aggregate):
 class Shipment(Aggregate):
     """A shipment for an order."""
 
-    shipment_id: Identifier(identifier=True)
-    order_id: String(required=True)
-    status: String(default="pending")
+    shipment_id: str = auto(identifier=True)
+    order_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="pending")
 
 
 class PlaceOrder(Command, part_of="Order"):
     """A request to place an order."""
 
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal = field(precision=19, scale=4)
 
 
 class CreateShipment(Command, part_of="Shipment"):
     """A request to create a shipment for an order."""
 
-    shipment_id: Identifier(required=True)
-    order_id: String(required=True)
+    shipment_id: str
+    order_id: str = field(max_length=36)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

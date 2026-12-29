@@ -37,7 +37,7 @@ Domain unit tests are the **majority** of your test suite. They test the most im
 
 - VO construction, equality, immutability: guaranteed by the `ValueObject` base class
 - Command/event immutability: guaranteed by the base classes
-- Field-level validation (`required`, `max_length`, `min_value`, `choices`): Protean Layer 1
+- Field-level validation (`max_length`, `min_value`, `choices`, and a value for each field with no default): Protean Layer 1
 - Element registration in `domain.registry`: guaranteed for each class the domain registers at `init()`
 - `meta_.part_of` associations, `meta_.stream_category`: framework wiring
 - Command `.payload` dict access: framework feature
@@ -71,21 +71,21 @@ Read the domain code and fill in the checklist above.
 For each aggregate method, generate tests for:
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 
 class TestOrderBehavior:
     def test_place_sets_status_to_placed(self):
         """place() transitions status from draft to placed."""
         order = Order.create(customer_id="cust-1")
-        order.add_item(product_id="p-1", quantity=2, unit_price=D("10.00"))
+        order.add_item(product_id="p-1", quantity=2, unit_price=Decimal("10.00"))
         order.place()
         assert order.status == "placed"
 
     def test_place_raises_order_placed_event(self):
         """place() raises OrderPlaced with correct data."""
         order = Order.create(customer_id="cust-1")
-        order.add_item(product_id="p-1", quantity=2, unit_price=D("10.00"))
+        order.add_item(product_id="p-1", quantity=2, unit_price=Decimal("10.00"))
         order.place()
         assert len(order._events) == 1
         event = order._events[0]
@@ -95,7 +95,7 @@ class TestOrderBehavior:
     def test_place_fails_for_non_draft_order(self):
         """place() rejects orders not in draft status."""
         order = Order.create(customer_id="cust-1")
-        order.add_item(product_id="p-1", quantity=1, unit_price=D("5.00"))
+        order.add_item(product_id="p-1", quantity=1, unit_price=Decimal("5.00"))
         order.place()
         # place() raises ValueError for an order that is not a draft.
         with pytest.raises(ValueError, match="Cannot place order"):

@@ -8,36 +8,36 @@ move.
 from datetime import UTC, datetime
 
 from protean import Aggregate, Command, CommandHandler, Domain, Event, handle, invariant
-from protean.fields import DateTime, Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class TicketAssigned(Event, part_of="Ticket"):
-    ticket_id = Identifier(required=True)
-    assignee_id = String(required=True)
+    ticket_id: str
+    assignee_id: str = field(max_length=36)
 
 
 class TicketClosed(Event, part_of="Ticket"):
-    ticket_id = Identifier(required=True)
-    resolution = String(required=True)
+    ticket_id: str
+    resolution: str = field(max_length=500)
 
 
 class TicketEscalated(Event, part_of="Ticket"):
-    ticket_id = Identifier(required=True)
-    new_priority = Integer(required=True)
+    ticket_id: str
+    new_priority: int
 
 
 class Ticket(Aggregate):
     """A support request."""
 
-    title = String(required=True, max_length=200)
-    description = String(max_length=2000)
-    status = String(default="OPEN")
-    priority = Integer(default=1, min_value=1, max_value=5)
-    assignee_id = String()
-    resolution = String(max_length=500)
-    closed_at = DateTime()
+    title: str = field(max_length=200)
+    description: str | None = field(max_length=2000, default=None)
+    status: str = field(max_length=20, default="OPEN")
+    priority: int = field(min_value=1, max_value=5, default=1)
+    assignee_id: str | None = field(max_length=36, default=None)
+    resolution: str | None = field(max_length=500, default=None)
+    closed_at: datetime | None = None
 
     def assign(self, assignee_id: str) -> None:
         if self.status == "CLOSED":
@@ -79,17 +79,17 @@ class Ticket(Aggregate):
 
 
 class AssignTicket(Command, part_of="Ticket"):
-    ticket_id = String(required=True, identifier=True)
-    assignee_id = String(required=True)
+    ticket_id: str = field(identifier=True, max_length=36)
+    assignee_id: str = field(max_length=36)
 
 
 class CloseTicket(Command, part_of="Ticket"):
-    ticket_id = String(required=True, identifier=True)
-    resolution = String(required=True, max_length=500)
+    ticket_id: str = field(identifier=True, max_length=36)
+    resolution: str = field(max_length=500)
 
 
 class EscalateTicket(Command, part_of="Ticket"):
-    ticket_id = String(required=True, identifier=True)
+    ticket_id: str = field(identifier=True, max_length=36)
 
 
 class TicketCommandHandler(CommandHandler, part_of=Ticket):

@@ -17,7 +17,7 @@ from protean import (
 )
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils.globals import current_uow
 from protean.utils.mixins import _VERSION_RETRY_DEFAULTS
 
@@ -116,12 +116,12 @@ def _domain():
     runs: list[UnitOfWork] = []
 
     class Order(Aggregate):
-        name = String()
+        name: str | None = field(max_length=100, default=None)
 
     domain.register(Order)
 
     class PlaceOrder(Command, part_of=Order):
-        order_id = Identifier()
+        order_id: str | None = None
 
     domain.register(PlaceOrder)
 

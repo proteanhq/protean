@@ -28,18 +28,18 @@ The external system uses camelCase, nested `data` objects, and its own naming co
 
 ```python
 class Customer(Aggregate):
-    name: String(required=True)
-    email: String(required=True)
-    source: String(default="direct")
+    name: str = field(max_length=100)
+    email: str = field(max_length=254)
+    source: str = field(max_length=50, default="direct")
 
     def update_email(self, email: str) -> None:
         self.email = email
 
 class RegisterCustomer(Command, part_of="Customer"):
-    customer_id: Identifier(required=True)
-    name: String(required=True)
-    email: String(required=True)
-    source: String(default="erp")
+    customer_id: str
+    name: str = field(max_length=100)
+    email: str = field(max_length=254)
+    source: str = field(max_length=50, default="erp")
 ```
 
 The aggregate and the command use the domain's own language and carry nothing from the external format.

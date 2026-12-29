@@ -60,10 +60,6 @@ _INCLUDE_GUARD_INPUT = (
     "parse-only: the include guard reads it with ast to find which "
     "package modules a page includes, and never runs it"
 )
-_FIELD_CHECK_INPUT = (
-    "parse-only: the money and reference field checks read it with ast, and "
-    "never run it"
-)
 
 _MANIFEST_INPUT = (
     "parse-only: reconcile_manifest reads the domain name from domain.py with "
@@ -123,21 +119,6 @@ EXEMPT: dict[str, str] = {
     "TestIncludeGuard.test_package_modules_are_named_when_no_included_file_imports_them#1": _INCLUDE_GUARD_INPUT,
     "tests/docs/test_docs_src_runs.py::"
     "TestIncludeGuard.test_package_modules_count_through_a_chapter_that_imports_them#1": _INCLUDE_GUARD_INPUT,
-    "tests/dx/test_foundation_skill_fields.py::"
-    "test_a_decimal_without_precision_and_scale_is_reported#1": _FIELD_CHECK_INPUT,
-    "tests/dx/test_foundation_skill_fields.py::"
-    "test_a_float_deposit_in_any_skill_is_reported#1": _FIELD_CHECK_INPUT,
-    "tests/dx/test_foundation_skill_fields.py::test_a_float_price_is_reported#1": _FIELD_CHECK_INPUT,
-    "tests/dx/test_foundation_skill_fields.py::"
-    "test_a_float_that_is_not_money_is_not_reported#1": _FIELD_CHECK_INPUT,
-    "tests/dx/test_foundation_skill_fields.py::"
-    "test_a_fragment_reference_is_skipped#1": _FIELD_CHECK_INPUT,
-    "tests/dx/test_foundation_skill_fields.py::"
-    "test_a_reference_on_an_aggregate_is_reported#1": _FIELD_CHECK_INPUT,
-    "tests/dx/test_foundation_skill_fields.py::"
-    "test_a_reference_to_another_aggregate_is_reported#1": _FIELD_CHECK_INPUT,
-    "tests/dx/test_foundation_skill_fields.py::"
-    "test_a_reference_to_the_entitys_parent_is_accepted#1": _FIELD_CHECK_INPUT,
     "tests/eval/test_ir_probe.py::"
     "test_build_ir_returns_empty_for_a_domain_that_will_not_import#1": (
         "broken on purpose: the domain raises on import, so build_ir returns {}"
@@ -219,6 +200,18 @@ EXEMPT: dict[str, str] = {
 EXEMPT_FILES: dict[str, str] = {
     "tests/config/test_default_config_keys.py": (
         "Writes source to a file only so the default-config-key scan parses it, "
+        "and never imports or runs it."
+    ),
+    "tests/dx/test_foundation_skill_fields.py": (
+        "Writes source to a file only so the money and link checks parse it, "
+        "and never imports or runs it."
+    ),
+    "tests/dx/test_pack_message_limits.py": (
+        "Writes source to a file only so the limit check parses it, "
+        "and never imports or runs it."
+    ),
+    "tests/dx/test_pack_field_form.py": (
+        "Writes source to a file only so protean upgrade parses it, "
         "and never imports or runs it."
     ),
     "tests/ir/analysis/test_dataflow.py": (

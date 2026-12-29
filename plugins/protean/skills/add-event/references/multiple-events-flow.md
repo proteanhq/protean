@@ -7,27 +7,30 @@ An aggregate that raises different events from different lifecycle methods, with
 ### Multiple Events on One Aggregate
 
 ```python
+from datetime import datetime
+
+
 class ShipmentDispatched(Event, part_of="Shipment"):
-    shipment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    carrier: String(required=True)
+    shipment_id: str
+    order_id: str
+    carrier: str = field(max_length=50)
 
 class ShipmentDelivered(Event, part_of="Shipment"):
-    shipment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
-    delivered_at: DateTime(required=True)
+    shipment_id: str
+    order_id: str
+    delivered_at: datetime
 ```
 
 The `Shipment` aggregate raises these events from its lifecycle methods:
 
 ```python
 class Shipment(Aggregate):
-    shipment_id: Identifier(identifier=True)
-    order_id: Identifier(required=True)
-    carrier: String(required=True)
-    status: String(default="created")
-    tracking_info: String()
-    delivered_at: DateTime()
+    shipment_id: str = auto(identifier=True)
+    order_id: str
+    carrier: str = field(max_length=50)
+    status: str = field(max_length=20, default="created")
+    tracking_info: str | None = field(max_length=200, default=None)
+    delivered_at: datetime | None = None
 
     def dispatch(self):
         if self.status != "created":
@@ -72,10 +75,10 @@ The notification handler belongs to a separate `Notification` aggregate:
 
 ```python
 class Notification(Aggregate):
-    notification_id: Identifier(identifier=True, max_length=255)
-    recipient: String(required=True)
-    message: String(required=True)
-    notification_type: String(required=True)
+    notification_id: str = auto(identifier=True, max_length=255)
+    recipient: str = field(max_length=100)
+    message: str = field(max_length=500)
+    notification_type: str = field(max_length=50)
 ```
 
 ```python

@@ -7,7 +7,7 @@ Usage:
 """
 
 from protean import Aggregate, ApplicationService, Domain, current_domain, use_case
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -15,16 +15,18 @@ domain = Domain()
 class User(Aggregate):
     """A registered user."""
 
-    email: String(required=True)
-    name: String(required=True)
-    status: String(choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE")
+    email: str = field(max_length=254)
+    name: str = field(max_length=100)
+    status: str = field(
+        max_length=20, choices=["INACTIVE", "ACTIVE", "ARCHIVED"], default="INACTIVE"
+    )
 
 
 class UserApplicationServices(ApplicationService, part_of=User):
     """Use cases that register users."""
 
     @use_case
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         user = User(email=email, name=name)
         current_domain.repository_for(User).add(user)
         return user.id

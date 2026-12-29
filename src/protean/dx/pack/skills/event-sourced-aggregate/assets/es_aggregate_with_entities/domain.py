@@ -12,12 +12,11 @@ Usage:
 """
 
 import uuid
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity, Event, ValueObject
 from protean.core.aggregate import apply
-from protean.fields import Decimal, HasMany, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -25,66 +24,66 @@ domain = Domain()
 class Money(ValueObject):
     """An amount of money in a currency."""
 
-    amount: Decimal(precision=19, scale=4, required=True, min_value=0.01)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
+    currency: str = field(max_length=3, default="USD")
 
 
 class LineItem(Entity, part_of="Order"):
     """A product line in an order."""
 
-    item_id: Identifier(identifier=True)
-    product_id: String(required=True, max_length=50)
-    description: String(max_length=200)
-    quantity: Integer(required=True, min_value=1)
-    unit_price: ValueObjectField(Money, required=True)
+    item_id: str = auto(identifier=True)
+    product_id: str = field(max_length=50)
+    description: str | None = field(max_length=200, default=None)
+    quantity: int = field(min_value=1)
+    unit_price: Money
 
     @property
-    def subtotal(self) -> D:
+    def subtotal(self) -> Decimal:
         return self.quantity * self.unit_price.amount
 
 
 class OrderCreated(Event, part_of="Order"):
     """An order was created."""
 
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
+    order_id: str
+    customer_id: str = field(max_length=50)
 
 
 class ItemAdded(Event, part_of="Order"):
     """A customer added an item to an order."""
 
-    order_id: Identifier(required=True)
-    item_id: Identifier(required=True)
-    product_id: String(required=True)
-    description: String()
-    quantity: Integer(required=True)
-    unit_price: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    item_id: str
+    product_id: str = field(max_length=50)
+    description: str | None = field(max_length=200, default=None)
+    quantity: int
+    unit_price: Decimal = field(precision=19, scale=4)
 
 
 class ItemRemoved(Event, part_of="Order"):
     """A customer removed an item from an order."""
 
-    order_id: Identifier(required=True)
-    item_id: Identifier(required=True)
+    order_id: str
+    item_id: str
 
 
 class OrderConfirmed(Event, part_of="Order"):
     """An order was confirmed for processing."""
 
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class Order(Aggregate, event_sourced=True):
     """A customer's request to buy products."""
 
-    order_id: Identifier(identifier=True)
-    customer_id: String(required=True, max_length=50)
-    status: String(max_length=20, default="DRAFT")
-    items: HasMany(LineItem)
+    order_id: str = auto(identifier=True)
+    customer_id: str = field(max_length=50)
+    status: str = field(max_length=20, default="DRAFT")
+    items: list[LineItem] = field(default_factory=list)
 
     @property
-    def total(self) -> D:
-        return sum(item.subtotal for item in self.items)
+    def total(self) -> Decimal:
+        return sum((item.subtotal for item in self.items), Decimal("0"))
 
     @classmethod
     def create(cls, order_id, customer_id, items=None):
@@ -97,7 +96,9 @@ class Order(Aggregate, event_sourced=True):
 
         return order
 
-    def add_item(self, product_id, description="", quantity=1, unit_price=D("0.00")):
+    def add_item(
+        self, product_id, description="", quantity=1, unit_price=Decimal("0.00")
+    ):
         if self.status != "DRAFT":
             raise ValueError(f"Cannot add items to order in '{self.status}' status")
 
@@ -148,13 +149,13 @@ class Order(Aggregate, event_sourced=True):
             # The event carries a plain Decimal. LineItem holds the amount as Money.
             unit_price=Money(amount=event.unit_price),
         )
-        self.add_items(item)
+        self.items.append(item)
 
     @apply
     def item_removed(self, event: ItemRemoved):
         existing = [item for item in self.items if item.item_id == event.item_id]
         if existing:
-            self.remove_items(existing[0])
+            self.items.remove(existing[0])
 
     @apply
     def order_confirmed(self, event: OrderConfirmed):

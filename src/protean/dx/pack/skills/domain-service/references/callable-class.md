@@ -9,17 +9,20 @@ The complete implementation is in [assets/domain_service_callable/domain.py](../
 A condensed version, with the aggregates it works on. The service reads the inventory to check stock and changes only the order. `Order.confirm()` raises `OrderConfirmed` with the items, and the inventory reserves stock later, when an event handler issues it a command:
 
 ```python
+from typing import Any
+
 from protean import Aggregate, DomainService, Entity, Event
 from protean.exceptions import ValidationError
 
+
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    items = List(content_type=Dict)
+    order_id: str
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    status: String(default="PENDING")
+    customer_id: str
+    items: list["OrderItem"] = field(default_factory=list)
+    status: str = field(max_length=20, default="PENDING")
 
     def confirm(self):
         self.status = "CONFIRMED"
@@ -34,12 +37,12 @@ class Order(Aggregate):
         )
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
+    product_id: str
+    quantity: int
 
 class Inventory(Aggregate):
-    product_id: Identifier(required=True)
-    quantity: Integer(default=0)
+    product_id: str
+    quantity: int = 0
 
 class place_order(DomainService, part_of=[Order, Inventory]):
     def __init__(self, order, inventories):

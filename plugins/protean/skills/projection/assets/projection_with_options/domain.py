@@ -9,7 +9,7 @@ Usage:
 """
 
 from protean import DatabaseModel, Domain, Projection
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -17,10 +17,10 @@ domain = Domain()
 class UserDirectory(Projection, order_by=("last_name",), limit=50):
     """A read model for looking up users."""
 
-    user_id: Identifier(identifier=True, required=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    email: String(required=True)
+    user_id: str = field(identifier=True, max_length=36)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    email: str = field(max_length=254)
 
 
 class UserDirectoryModel(
@@ -34,22 +34,22 @@ class UserDirectoryModel(
 class FullReport(Projection, limit=None):
     """A generated report."""
 
-    report_id: Identifier(identifier=True, required=True)
-    title: String(max_length=200, required=True)
-    row_count: Integer(default=0)
+    report_id: str = field(identifier=True, max_length=36)
+    title: str = field(max_length=200)
+    row_count: int = 0
 
 
 class BaseView(Projection, abstract=True):
     """The common base of the concrete views."""
 
-    age: Integer(default=0)
+    age: int = 0
 
 
 class ConcreteView(BaseView):
     """A concrete view built on BaseView."""
 
-    view_id: Identifier(identifier=True)
-    name: String(max_length=100)
+    view_id: str = auto(identifier=True)
+    name: str | None = field(max_length=100, default=None)
 
 
 domain.init()

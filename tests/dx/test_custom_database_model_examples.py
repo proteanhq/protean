@@ -12,8 +12,8 @@ field backs, or it uses the rejected ``database_model=`` element option. A copy
 of the snippet kept in
 this file would still pass after the page broke.
 
-The page is a fragment: it assumes a ``domain``, the element bases and the field
-types are in scope, as the rest of the page does. The namespace below supplies
+The page is a fragment: it assumes a ``domain``, the element bases, ``field``,
+``auto`` and ``Decimal`` are in scope, as the rest of the page does. The namespace below supplies
 only those names. The snippet's own imports, class statements and columns all
 have to work.
 
@@ -23,6 +23,7 @@ matching field is rejected.
 """
 
 import re
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -32,7 +33,7 @@ import protean
 from protean import Aggregate, DatabaseModel, dx
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import Decimal, Float, HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 
 # These build their own domains and read package data; they never touch the
 # autouse ``test_domain`` fixture, so skip it and its initialization cost.
@@ -105,14 +106,17 @@ def _sqlite_domain() -> Domain:
     return domain
 
 
-def _run(snippets: list[str], domain: Domain, **scope) -> dict:
+def _run(snippets: list[str], domain: Domain) -> dict:
     """Execute page snippets in one shared namespace, and return it.
 
-    The namespace starts with the element bases. ``domain`` registers each
+    The namespace starts with the element bases, ``field``, ``auto`` and
+    ``Decimal``. ``domain`` registers each
     element class the snippets declare, in the order they declare it.
     """
     namespace = {name: getattr(protean, name) for name in protean.__all__}
-    namespace.update(scope, domain=domain, __name__=PAGE_MODULE)
+    namespace.update(
+        domain=domain, field=field, auto=auto, Decimal=Decimal, __name__=PAGE_MODULE
+    )
     for snippet in snippets:
         exec(compile(snippet, "<reference-page>", "exec"), namespace)
     # A snippet runs in no domain's folder, so no init() traversal finds its
@@ -134,7 +138,6 @@ class TestAggregateCustomDatabaseModel:
         namespace = _run(
             [_snippet(AGGREGATE_PAGE, "### Custom database models")],
             domain=domain,
-            String=String,
         )
 
         assert "CustomUserModel" in namespace, (
@@ -148,7 +151,7 @@ class TestAggregateCustomDatabaseModel:
             # `schema_name` on the model sets the table, so the aggregate's own
             # default name ("user") is not what is created.
             assert model.__tablename__ == "users"
-            # The declared column is the custom one, not an auto-generated String.
+            # The declared column is the custom one, not one Protean generated.
             assert isinstance(model.__table__.c.email.type, Text)
             assert model.__table__.c.email.unique is True
             # Protean still fills in the fields the model left alone.
@@ -163,7 +166,7 @@ class TestAggregateCustomDatabaseModel:
         with pytest.raises(ConfigurationError) as exc:
 
             class User(Aggregate, database_model=DetachedUserModel):
-                email: String(required=True, max_length=255)
+                email: str = field(max_length=255)
 
         assert "database_model" in str(exc.value)
 
@@ -172,7 +175,7 @@ class TestAggregateCustomDatabaseModel:
         domain = _sqlite_domain()
 
         class User(Aggregate):
-            email: String(required=True, max_length=255)
+            email: str = field(max_length=255)
 
         domain.register(User)
 
@@ -191,27 +194,18 @@ class TestEntityCustomDatabaseModel:
         domain = _sqlite_domain()
 
         namespace = _run(
-            [_snippet(ENTITY_PAGE, "### Custom database models")],
+            [
+                _snippet(ENTITY_PAGE, "### `part_of` (Required)"),
+                _snippet(ENTITY_PAGE, "### Custom database models"),
+            ],
             domain=domain,
-            String=String,
-            Integer=Integer,
-            Float=Float,
-            Identifier=Identifier,
-            Decimal=Decimal,
         )
 
         assert "LineItemModel" in namespace, (
             "the page's example no longer registers a custom database model"
         )
 
-        # The snippet's entity says `part_of="Order"`, so an Order aggregate has
-        # to exist for the string to resolve at init.
         line_item = namespace["LineItem"]
-
-        class Order(Aggregate):
-            items: HasMany(line_item)
-
-        domain.register(Order)
 
         domain.init(traverse=False)
         with domain.domain_context():
@@ -237,8 +231,6 @@ class TestProjectionCustomDatabaseModel:
                 _snippet(PROJECTION_PAGE, "### Custom database models"),
             ],
             domain=domain,
-            Identifier=Identifier,
-            String=String,
         )
 
         assert "CustomInventoryModel" in namespace, (

@@ -39,7 +39,9 @@ how to sort each aggregate onto its side.
 
 One domain holds both a sales context and a fulfilment context. `Order` (sales)
 points at its `Shipment` and `Shipment` (fulfilment) points back at its `Order`,
-both by `Reference`. Those two cross-cluster references form a cycle, so `check`
+each by a field that holds the other's id: `shipment_id: ShipmentId` and
+`order_id: OrderId`. Each annotation names the identity type of the other cluster,
+so Protean links the two. Those two links form a cycle, so `check`
 reports `CIRCULAR_CLUSTER_DEPENDENCY` on both clusters.
 
 [extract_bounded_context_before/domain.py](assets/extract_bounded_context_before/domain.py) is
@@ -64,16 +66,16 @@ reference that crosses the seam is a line in the rewrite work list. See the
 ### 2. Publish an event from the context that stays
 
 The original domain keeps the aggregates that stay behind. Here that is sales,
-and `Order` no longer holds a `Reference` to `Shipment`:
+and `Order` no longer holds the id of its `Shipment`:
 
 ```python
 sales = Domain(name="Sales")
 
 
 class Order(Aggregate):
-    customer_id = String(required=True, max_length=50)
-    address = String(required=True, max_length=200)
-    status = String(default="placed", max_length=20)
+    customer_id: str = field(max_length=50)
+    address: str = field(max_length=200)
+    status: str = field(max_length=20, default="placed")
 
     def place(self) -> None:
         self.status = "placed"
@@ -97,9 +99,9 @@ sales.config["outbox"]["external_brokers"] = ["events"]
 
 
 class OrderPlaced(Event, part_of="Order", published=True):
-    order_id = Identifier(required=True)
-    customer_id = String(required=True)
-    address = String(required=True)
+    order_id: str
+    customer_id: str = field(max_length=50)
+    address: str = field(max_length=200)
 ```
 
 ### 3. Stand up the second context
@@ -112,14 +114,14 @@ fulfilment = Domain(name="Fulfilment")
 
 
 class Shipment(Aggregate):
-    order_id = Identifier(required=True)
-    address = String(required=True, max_length=200)
-    status = String(default="pending", max_length=20)
+    order_id: str
+    address: str = field(max_length=200)
+    status: str = field(max_length=20, default="pending")
 
 
 class CreateShipment(Command, part_of="Shipment"):
-    order_id = Identifier(required=True)
-    address = String(required=True)
+    order_id: str
+    address: str = field(max_length=200)
 
 
 class ShipmentCommandHandler(CommandHandler, part_of=Shipment):
@@ -130,8 +132,7 @@ class ShipmentCommandHandler(CommandHandler, part_of=Shipment):
 ```
 
 The moved aggregate holds the far side by its identifier (`order_id`), a plain
-`Identifier` field. That identity is what replaces the `Reference` that used to
-cross the seam.
+`str` field. It replaces the `OrderId` field that linked the two clusters.
 
 Broker names are local to a `Domain`, so the consuming context declares the
 broker for itself too. Without this, sales dispatches to its `events` broker

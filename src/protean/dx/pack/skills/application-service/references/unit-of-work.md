@@ -8,15 +8,16 @@ The `@use_case` decorator wraps every call in a UnitOfWork:
 
 ```python
 from protean import Aggregate, ApplicationService
-from protean.fields import Identifier, String
+from protean.fields import field
+
 
 class User(Aggregate):
-    email: String(required=True)
-    name: String()
+    email: str = field(max_length=254)
+    name: str | None = field(max_length=100, default=None)
 
 class UserServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         # Implicitly inside UnitOfWork
         user = User(email=email, name=name)
         current_domain.repository_for(User).add(user)
@@ -27,7 +28,7 @@ Without the decorator, you would write the Unit of Work yourself:
 
 ```python
 class UserServicesByHand:
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         with UnitOfWork():
             user = User(email=email, name=name)
             current_domain.repository_for(User).add(user)

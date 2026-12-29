@@ -4,22 +4,24 @@ The examples share this setup. It defines the aggregates the events belong to an
 
 ```python
 from datetime import datetime, timezone
+from decimal import Decimal
+
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 class Order(Aggregate):
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    status: String(default="draft")
-    total = ValueObjectField(Money)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="draft")
+    total: Money | None = None
 
 class Payment(Aggregate):
-    payment_id: String(required=True, identifier=True)
+    payment_id: str = field(identifier=True, max_length=36)
 
 class Product(Aggregate):
-    product_id: String(required=True, identifier=True)
+    product_id: str = field(identifier=True, max_length=36)
 ```
 
 ## 1. Using Imperative Verbs Instead of Past-Tense
@@ -31,24 +33,24 @@ class PlaceOrder(
     Event,
     part_of="Order",
 ):  # Imperative verb - this is a COMMAND, not an event!
-    order_id: String(required=True)
+    order_id: str = field(max_length=36)
 ```
 
 ```python
 class ProcessPayment(Event, part_of="Payment"):  # Wrong - sounds like an instruction
-    payment_id: String(required=True)
+    payment_id: str = field(max_length=36)
 ```
 
 ### ✅ Correct
 
 ```python
 class OrderPlaced(Event, part_of="Order"):  # Past-tense - describes what happened
-    order_id: String(required=True, identifier=True)
+    order_id: str = field(identifier=True, max_length=36)
 ```
 
 ```python
 class PaymentProcessed(Event, part_of="Payment"):  # Past-tense - this already occurred
-    payment_id: String(required=True, identifier=True)
+    payment_id: str = field(identifier=True, max_length=36)
 ```
 
 **Why it matters:** Events represent facts that have occurred, not instructions to be executed. Imperative names suggest commands, which are conceptually different from events.
@@ -60,14 +62,14 @@ class PaymentProcessed(Event, part_of="Payment"):  # Past-tense - this already o
 ```python
 # fragment
 class OrderPlaced(Event):
-    order_id: String(required=True)
+    order_id: str = field(max_length=36)
 ```
 
 ### ✅ Correct
 
 ```python
 class OrderPlaced(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
+    order_id: str = field(identifier=True, max_length=36)
 ```
 
 **Why it matters:** Protean writes an event to its aggregate's stream. An event class with neither `part_of` nor `stream_category` passes its class statement, and `domain.init()` raises `IncorrectUsageError`: ``Event `OrderPlaced` needs to be associated with an aggregate or a stream``.
@@ -79,20 +81,24 @@ class OrderPlaced(Event, part_of="Order"):
 ```python
 # fragment
 class LineItem(Entity, part_of="Order"):
-    product_id: String(required=True)
-    quantity: Integer(required=True)
+    product_id: str = field(max_length=36)
+    quantity: int
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: String(required=True)
-    items = HasMany(LineItem)  # Wrong! Can't include entities
+    order_id: str = field(max_length=36)
+    items: list[LineItem] = field(default_factory=list)  # Wrong! Can't include entities
 ```
 
 ### ✅ Correct
 
 ```python
+from typing import Any
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: String(required=True, identifier=True)
-    items: List()  # Serialize entity data as dictionaries or simple values
+    order_id: str = field(identifier=True, max_length=36)
+    # Serialize entity data as dictionaries or simple values
+    items: list[Any] = field(default_factory=list)
     # Or use value objects instead of entities
 ```
 
@@ -105,8 +111,8 @@ class OrderPlaced(Event, part_of="Order"):
 ```python
 class OrderPlaced(Event, part_of="Order"):
     # Missing __version__ attribute
-    order_id: String(required=True)
-    customer_id: String(required=True)
+    order_id: str = field(max_length=36)
+    customer_id: str = field(max_length=36)
 ```
 
 ### ✅ Correct
@@ -115,8 +121,8 @@ class OrderPlaced(Event, part_of="Order"):
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1  # Always include version from the start
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
 ```
 
 **Why it matters:** `__version__` defaults to `1`, so both classes produce the event type `OrderPlaced.v1`. Writing it out keeps the version visible in the class for the day you add v2 and its upcaster.
@@ -127,7 +133,7 @@ class OrderPlaced(Event, part_of="Order"):
 
 ```python
 class Order(Aggregate):
-    status: String(default="draft")
+    status: str = field(max_length=20, default="draft")
 
     def place(self):
         # Wrong: Raising event before state change
@@ -143,9 +149,9 @@ class Order(Aggregate):
 
 ```python
 class Order(Aggregate):
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    status: String(default="draft")
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    status: str = field(max_length=20, default="draft")
 
     def place(self):
         # Change state first
@@ -234,8 +240,8 @@ class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
     # Missing identifier=True on order_id
-    order_id: String(required=True)
-    customer_id: String(required=True)
+    order_id: str = field(max_length=36)
+    customer_id: str = field(max_length=36)
 ```
 
 ### ✅ Correct
@@ -244,8 +250,8 @@ class OrderPlaced(Event, part_of="Order"):
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)  # Mark as identifier
-    customer_id: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)  # Mark as identifier
+    customer_id: str = field(max_length=36)
 ```
 
 **Why it matters:** The primary identifier field should be marked with `identifier=True` to indicate which field uniquely identifies the aggregate instance this event relates to.
@@ -258,8 +264,8 @@ class OrderPlaced(Event, part_of="Order"):
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
     # Missing timestamp!
 ```
 
@@ -269,9 +275,9 @@ class OrderPlaced(Event, part_of="Order"):
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    placed_at: DateTime(required=True)  # When did this happen?
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    placed_at: datetime  # When did this happen?
 ```
 
 **Why it matters:** Protean stamps every event with the time it was raised, in `_metadata.headers.time`. Add a field such as `placed_at` when consumers need the time of the business change in the payload.
@@ -282,29 +288,29 @@ class OrderPlaced(Event, part_of="Order"):
 
 ```python
 class OrderUpdated(Event, part_of="Order"):  # Too generic - what was updated?
-    order_id: String(required=True)
-    field_name: String()
-    new_value: String()
+    order_id: str = field(max_length=36)
+    field_name: str | None = field(max_length=100, default=None)
+    new_value: str | None = field(max_length=100, default=None)
 ```
 
 ```python
 class StateChanged(Event, part_of="Product"):  # What state? How did it change?
-    product_id: String(required=True)
-    new_state: String()
+    product_id: str = field(max_length=36)
+    new_state: str | None = field(max_length=100, default=None)
 ```
 
 ### ✅ Correct
 
 ```python
 class OrderShipped(Event, part_of="Order"):  # Specific - we know exactly what happened
-    order_id: String(required=True, identifier=True)
-    shipped_at: DateTime(required=True)
-    tracking_number: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    shipped_at: datetime
+    tracking_number: str = field(max_length=50)
 
 class OrderCancelled(Event, part_of="Order"):  # Specific state transition
-    order_id: String(required=True, identifier=True)
-    cancelled_at: DateTime(required=True)
-    reason: String(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    cancelled_at: datetime
+    reason: str = field(max_length=200)
 ```
 
 **Why it matters:** Event names should clearly communicate what happened. Specific names make the domain model explicit and events self-documenting.
@@ -317,8 +323,8 @@ class OrderCancelled(Event, part_of="Order"):  # Specific state transition
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
-    order_id: String()  # Should be required!
-    customer_id: String()  # Should be required!
+    order_id: str | None = field(max_length=36, default=None)  # Should be required!
+    customer_id: str | None = field(max_length=36, default=None)  # Should be required!
 ```
 
 ### ✅ Correct
@@ -327,9 +333,9 @@ class OrderPlaced(Event, part_of="Order"):
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 1
 
-    order_id: String(required=True, identifier=True)
-    customer_id: String(required=True)
-    placed_at: DateTime(required=True)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_id: str = field(max_length=36)
+    placed_at: datetime
 ```
 
 **Why it matters:** Critical event fields should be marked as required. Events should always have complete, valid data.

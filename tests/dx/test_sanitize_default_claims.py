@@ -1,6 +1,6 @@
 """The add-field and add-validation skills teach that ``sanitize`` is off by default.
 
-``String`` and ``Text`` leave ``sanitize`` unset, which defers to the
+A ``str`` field leaves ``sanitize`` unset, which defers to the
 domain-level ``[field_defaults] sanitize`` setting. ``tests/dx/test_plugin.py``
 checks only that the render matches the pack. That test stays green when a pack
 edit brings back a "default True" claim.
@@ -75,9 +75,9 @@ def test_framework_sanitize_default_is_off() -> None:
 
 
 def test_every_documented_site_is_found() -> None:
-    # String and Text in field-types.md, the example in validation.md, and the
+    # The option list in field-types.md, the example in validation.md, and the
     # table row in layer1-field-constraints.md.
-    assert len(_parameter_sites(FIELD_TYPES)) == 2
+    assert len(_parameter_sites(FIELD_TYPES)) == 1
     assert len(_example_sites(VALIDATION)) == 1
     assert len(_parameter_sites(LAYER1)) == 1
 
@@ -140,7 +140,7 @@ def test_default_on_claim_pattern_catches_known_wordings(claim: str) -> None:
     "text",
     [
         "- `sanitize` (default: off; set `True` per field)",
-        "user_input: String(sanitize=True)  # Opt-in: the default is off",
+        "user_input: str = field(sanitize=True)  # Opt-in: the default is off",
     ],
 )
 def test_default_on_claim_pattern_passes_the_current_wording(text: str) -> None:

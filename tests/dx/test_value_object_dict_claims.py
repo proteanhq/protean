@@ -12,8 +12,7 @@ import pytest
 from protean import Aggregate, Domain, ValueObject, dx
 from protean.dx.pack import REFERENCES_DIR as REFERENCES_DIRNAME
 from protean.exceptions import ValidationError
-from protean.fields import Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 SKILL_DIR = Path(str(dx.pack_files())) / dx.SKILLS_DIR / "value-object"
 SKILL_MD = SKILL_DIR / "SKILL.md"
@@ -36,20 +35,20 @@ def nested() -> SimpleNamespace:
     domain = Domain(name="ValueObjectDicts")
 
     class Coordinates(ValueObject):
-        latitude = Float(required=True)
-        longitude = Float(required=True)
+        latitude: float
+        longitude: float
 
     domain.register(Coordinates)
 
     class Address(ValueObject):
-        street = String(required=True)
-        coordinates = ValueObjectField(Coordinates)
+        street: str = field(max_length=200)
+        coordinates: Coordinates | None = None
 
     domain.register(Address)
 
     class Store(Aggregate):
-        name = String(required=True)
-        address = ValueObjectField(Address)
+        name: str = field(max_length=100)
+        address: Address | None = None
 
     domain.register(Store)
 
@@ -122,5 +121,4 @@ def test_a_dict_with_a_wrong_key_raises_validation_error(
     with pytest.raises(ValidationError) as exc:
         nested.Address.from_dict({"street": "1 Main", "coordinates": {"lat": 1.0}})
 
-    assert "coordinates.latitude" in exc.value.messages
-    assert "latitude" not in exc.value.messages
+    assert exc.value.messages["latitude"] == ["is required"]

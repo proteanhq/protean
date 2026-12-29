@@ -48,10 +48,13 @@ A fact event carries the complete current state of an aggregate after each persi
 ### Enabling Fact Events
 
 ```python
+from decimal import Decimal
+
+
 class Product(Aggregate, event_sourced=True, fact_events=True):
-    name: String(required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    status: String(default="ACTIVE")
+    name: str = field(max_length=100)
+    price: Decimal = field(precision=19, scale=4)
+    status: str = field(max_length=20, default="ACTIVE")
 ```
 
 ### How They Work

@@ -22,17 +22,17 @@ A command is a class that subclasses `Command`, with `part_of` as a class keywor
 
 ```python
 from protean import Aggregate, Command, Domain
-from protean.fields import String, Identifier
+from protean.fields import field
 
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: String(required=True)
+    customer_id: str = field(max_length=36)
 
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    product_id: String(required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    product_id: str = field(max_length=36)
 ```
 
 ## Key rules
@@ -40,7 +40,7 @@ class PlaceOrder(Command, part_of="Order"):
 1. **Commands must be associated with aggregates**: Always specify `part_of` parameter with the aggregate name
 2. **Commands are named with imperative verbs**: Use imperative mood: `PlaceOrder`, not `OrderPlaced`
 3. **Commands are immutable**: Once created, commands cannot be modified
-4. **Commands are DTOs**: Can contain simple fields and value objects, but NOT entities or aggregates (no HasOne, HasMany)
+4. **Commands are DTOs**: Can contain simple fields and value objects, but NOT entities or aggregates
 5. **Commands are unique**: Each command is unique throughout the domain
 6. **One handler per command**: A command can only be processed by one command handler
 7. **Commands carry intent**: They describe what should happen, not what happened (that is events)
@@ -60,36 +60,44 @@ A concrete command inherits the fields of its abstract base commands, through an
 
 ### Supported field types
 
-```python
-from protean.fields import (
-    String, Integer, Float, Boolean,
-    DateTime, Date, Identifier,
-    List, Dict, ValueObject,
-)
-```
+Annotate a field with a type such as these:
 
-Commands cannot use `HasOne`, `HasMany`, or `Reference` fields.
+| Data | Annotation |
+|------|------------|
+| Text | `str` |
+| Numbers | `int`, `float`, `Decimal` |
+| True or false | `bool` |
+| Dates and times | `date`, `datetime`, `time`, `timedelta` |
+| Binary data | `bytes` |
+| A UUID | `UUID` |
+| One of a fixed set | An `Enum` class |
+| A collection | `list[str]`, `set[str]`, `dict[str, Any]` |
+| A value object, or a list of them | `Money`, `list[Money]` |
 
-A command checks its field options, such as `required`, `max_length`, `min_value` and `max_value`, when it is created. It raises `ValidationError` (from `protean.exceptions`) for a value that breaks one, and for an unknown keyword argument.
+An annotation that names an entity or an aggregate raises `IncorrectUsageError` when the class statement runs. A quoted name that is not defined yet raises at `domain.init()`.
+
+A command checks each field's type and its rules, such as `max_length`, `min_value` and `max_value`, when it is created. It raises `ValidationError` (from `protean.exceptions`) for a value that breaks one, and for an unknown keyword argument.
 
 ## Quick example
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Command, CommandHandler, Domain, handle
-from protean.fields import DateTime, Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 # domain.config["command_processing"] = "sync"  # sets the domain-wide default; same key as domain.toml
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4)
+    order_id: str = auto(identifier=True)
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal | None = field(precision=19, scale=4, default=None)
 
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    total_amount: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str = field(max_length=36)
+    total_amount: Decimal = field(precision=19, scale=4)
 
 # Register the handler before init(); one registered after is not wired
 class OrderCommandHandler(CommandHandler, part_of="Order"):
@@ -144,28 +152,32 @@ Commands are submitted to the domain for processing, as the example above shows:
 ```python
 # fragment
 class PlaceOrder(Command, part_of="Order"):
-    items = HasMany(OrderItem)  # Wrong! Commands can't contain entities
+    # Wrong! Commands can't contain entities
+    items: list[OrderItem] = field(default_factory=list)
 ```
 
 Instead: Only fields and value objects
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from decimal import Decimal
+from typing import Any
+
+from protean.fields import field
 
 domain = Domain()
 
 class Order(Aggregate):
-    customer_id: String(required=True)
+    customer_id: str = field(max_length=36)
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
 class PlaceOrder(Command, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: String(required=True)
-    items: List()  # Serialize as list of dicts
-    total = ValueObjectField(Money)  # Value objects are allowed
+    order_id: str
+    customer_id: str = field(max_length=36)
+    items: list[Any] = field(default_factory=list)  # Serialize as list of dicts
+    total: Money | None = None  # Value objects are allowed
 ```
 
 ### Trying to modify a command after creation

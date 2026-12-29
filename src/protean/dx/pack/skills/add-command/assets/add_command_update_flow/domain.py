@@ -16,7 +16,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -24,11 +24,11 @@ domain = Domain()
 class Reservation(Aggregate):
     """A hotel reservation."""
 
-    reservation_id: Identifier(identifier=True)
-    guest_name: String(required=True, max_length=200)
-    room_type: String(required=True)
-    status: String(default="confirmed")
-    cancel_reason: String()
+    reservation_id: str = auto(identifier=True)
+    guest_name: str = field(max_length=200)
+    room_type: str = field(max_length=50)
+    status: str = field(max_length=20, default="confirmed")
+    cancel_reason: str | None = field(max_length=200, default=None)
 
     def cancel(self, reason: str):
         if self.status == "cancelled":
@@ -42,16 +42,16 @@ class Reservation(Aggregate):
 class MakeReservation(Command, part_of="Reservation"):
     """A request to make a new reservation."""
 
-    reservation_id: Identifier(required=True)
-    guest_name: String(required=True, max_length=200)
-    room_type: String(required=True)
+    reservation_id: str
+    guest_name: str = field(max_length=200)
+    room_type: str = field(max_length=50)
 
 
 class CancelReservation(Command, part_of="Reservation"):
     """A request to cancel an existing reservation."""
 
-    reservation_id: Identifier(required=True)
-    reason: String(required=True)
+    reservation_id: str
+    reason: str = field(max_length=200)
 
 
 class ReservationCommandHandler(CommandHandler, part_of=Reservation):

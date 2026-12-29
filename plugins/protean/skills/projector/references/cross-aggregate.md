@@ -7,38 +7,41 @@ A cross-aggregate projector listens to events from more than one aggregate and c
 The examples on this page use two aggregates:
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
 
+
 class User(Aggregate):
-    email: String()
-    name: String()
+    email: str | None = field(max_length=254, default=None)
+    name: str | None = field(max_length=100, default=None)
 
 class Transaction(Aggregate):
-    user_id: Identifier()
-    amount: Decimal(precision=19, scale=4)
+    user_id: str | None = None
+    amount: Decimal | None = field(precision=19, scale=4, default=None)
 ```
 
 Each event belongs to its own aggregate via `part_of`:
 
 ```python
 class Registered(Event, part_of="User"):
-    user_id: Identifier()
-    email: String()
-    name: String()
+    user_id: str | None = None
+    email: str | None = field(max_length=254, default=None)
+    name: str | None = field(max_length=100, default=None)
 
 class Transacted(Event, part_of="Transaction"):
-    user_id: Identifier()
-    amount: Decimal(precision=19, scale=4)
+    user_id: str | None = None
+    amount: Decimal | None = field(precision=19, scale=4, default=None)
 ```
 
 The projection combines data from both aggregates:
 
 ```python
 class Balances(Projection):
-    user_id: Identifier(identifier=True)
-    name: String()
-    balance: Decimal(precision=19, scale=4)
+    user_id: str = field(identifier=True, max_length=36)
+    name: str | None = field(max_length=100, default=None)
+    balance: Decimal | None = field(precision=19, scale=4, default=None)
 ```
 
 ## Specifying multiple aggregates

@@ -5,7 +5,7 @@
 ```
 Is it a single-field data constraint?
 ├── Yes → Layer 1 (field parameters)
-│   Examples: required, max_length, min_value, choices, validators=[]
+│   Examples: no default, max_length, min_value, choices, validators=[]
 │
 └── No → Does it involve multiple fields?
     ├── Within a value object → Layer 2 (VO @invariant.post)
@@ -29,11 +29,11 @@ Is it a single-field data constraint?
 
 | Rule | Implementation |
 |------|----------------|
-| "Name is required" | `name: String(required=True)` |
-| "Age must be 18-120" | `age: Integer(min_value=18, max_value=120)` |
-| "Status is draft/active/closed" | `status: String(choices=StatusEnum)` |
-| "Email must be valid format" | `email: String(validators=[EmailValidator()])` |
-| "Code must be XXX-NNNN" | `code: String(validators=[RegexValidator(...)])` |
+| "Name is required" | `name: str`, with no default |
+| "Age must be 18-120" | `age: int = field(min_value=18, max_value=120)` |
+| "Status is draft/active/closed" | `status: Status`, an Enum class |
+| "Email must be valid format" | `email: str = field(validators=[EmailValidator()])` |
+| "Code must be XXX-NNNN" | `code: str = field(validators=[RegexValidator(...)])` |
 
 ### Domain concept rules → Layer 2
 
@@ -94,7 +94,7 @@ def must_have_items_when_placed(self):
 ```python
 # fragment
 # BAD: Duplicates min_value=0 field constraint
-quantity: Integer(min_value=0)
+quantity: int | None = field(min_value=0, default=None)
 
 @invariant.post
 def quantity_must_be_non_negative(self):  # Redundant!

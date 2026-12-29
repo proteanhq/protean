@@ -9,7 +9,7 @@ Usage:
 
 from protean import Aggregate, Domain
 from protean.exceptions import ValidationError
-from protean.fields import String
+from protean.fields import field
 from protean.fields.validators import RegexValidator
 
 domain = Domain()
@@ -80,10 +80,9 @@ coupon_prefix = PrefixValidator(prefixes=["SAVE", "DISC", "FREE"], case_sensitiv
 class UserAccount(Aggregate):
     """An account a user signs in with."""
 
-    username: String(
-        required=True,
-        max_length=30,
+    username: str = field(
         identifier=True,
+        max_length=30,
         validators=[
             username_format,
             username_reserved,
@@ -91,19 +90,16 @@ class UserAccount(Aggregate):
             username_consecutive,
         ],
     )
-    display_name: String(required=True, max_length=100)
+    display_name: str = field(max_length=100)
 
 
 class Coupon(Aggregate):
     """A discount a customer can redeem."""
 
-    code: String(
-        required=True,
-        max_length=13,
-        identifier=True,
-        validators=[coupon_format, coupon_prefix],
+    code: str = field(
+        identifier=True, max_length=13, validators=[coupon_format, coupon_prefix]
     )
-    description: String(max_length=200)
+    description: str | None = field(max_length=200, default=None)
 
 
 domain.init()

@@ -16,9 +16,9 @@ sales = Domain(name="Sales")
 
 
 class Order(Aggregate):
-    customer_id = String(required=True, max_length=50)
-    address = String(required=True, max_length=200)
-    status = String(default="placed", max_length=20)
+    customer_id: str = field(max_length=50)
+    address: str = field(max_length=200)
+    status: str = field(max_length=20, default="placed")
 
     def place(self) -> None:
         self.status = "placed"
@@ -40,9 +40,9 @@ it is part of that context's published language:
 
 ```python
 class OrderPlaced(Event, part_of="Order", published=True):
-    order_id = Identifier(required=True)
-    customer_id = String(required=True)
-    address = String(required=True)
+    order_id: str
+    customer_id: str = field(max_length=50)
+    address: str = field(max_length=200)
 ```
 
 `published=True` says the event leaves this context. `check` then expects no
@@ -71,8 +71,8 @@ fulfilment = Domain(name="Fulfilment")
 
 
 class CreateShipment(Command, part_of="Shipment"):
-    order_id = Identifier(required=True)
-    address = String(required=True)
+    order_id: str
+    address: str = field(max_length=200)
 ```
 
 Broker names are local to a `Domain`. A second `Domain` does not see the first
@@ -101,7 +101,7 @@ real broker.
 ### 2. The event carries plain data
 
 A published event carries the fields the other context needs as plain values,
-and no `Reference` into the publishing context. The consumer holds what it was
+and no object of the publishing context. The consumer holds what it was
 told, so the two contexts stay independent.
 
 ### 3. The consuming context translates at a subscriber
@@ -152,13 +152,13 @@ and anti-corruption-layer pattern in full.
 ## Holding the other context by identity
 
 The consuming aggregate holds the far side by its identifier, a plain
-`Identifier` field:
+`str` field:
 
 ```python
 class Shipment(Aggregate):
-    order_id = Identifier(required=True)
-    address = String(required=True, max_length=200)
-    status = String(default="pending", max_length=20)
+    order_id: str
+    address: str = field(max_length=200)
+    status: str = field(max_length=20, default="pending")
 ```
 
 Fulfilment's own command handler opens the shipment the subscriber asked for:
@@ -173,6 +173,5 @@ class ShipmentCommandHandler(CommandHandler, part_of=Shipment):
 
 `order_id` records which order this shipment is for. Any other sales data
 fulfilment needs has to arrive as a field on the event, the way `address` does
-here. Fulfilment never loads the sales order. A `Reference`
-here would pull the sales aggregate back across the seam and bring the cycle
-back with it.
+here. Fulfilment never loads the sales order. An
+annotation that names the sales aggregate raises `IncorrectUsageError`.

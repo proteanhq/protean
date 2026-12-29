@@ -14,11 +14,12 @@ On providers with transactions, and on the in-memory provider, the rollback leav
 ```python
 from protean import Aggregate, ApplicationService
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String
+from protean.fields import field
+
 
 class User(Aggregate):
-    email: String(required=True)
-    name: String(required=True)
+    email: str = field(max_length=254)
+    name: str = field(max_length=100)
 
     @classmethod
     def register(cls, email, name):
@@ -26,7 +27,7 @@ class User(Aggregate):
 
 class UserServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         user = User.register(email, name)  # May raise ValidationError
         current_domain.repository_for(User).add(user)
         return user.id

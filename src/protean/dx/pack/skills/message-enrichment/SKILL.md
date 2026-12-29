@@ -92,9 +92,9 @@ def event_audit(event, aggregate):
     }
 
 class Order(Aggregate):
-    customer_id: String(required=True)
-    created_by: String()
-    updated_by: String()
+    customer_id: str = field(max_length=36)
+    created_by: str | None = field(max_length=100, default=None)
+    updated_by: str | None = field(max_length=100, default=None)
 
 @domain.aggregate_enricher
 def stamp_audit(aggregate):

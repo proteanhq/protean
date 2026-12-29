@@ -6,11 +6,11 @@ Usage:
     account.withdraw("700.00")  # Raises ValidationError
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, atomic_change, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, Float, String
+from protean.fields import field
 
 domain = Domain()
 
@@ -21,10 +21,12 @@ class InvalidTransferException(Exception): ...
 class Account(Aggregate):
     """A bank account that may overdraw up to its overdraft limit."""
 
-    account_number: String(required=True, max_length=50, identifier=True)
-    balance: Decimal(precision=19, scale=4, default=0)
-    overdraft_limit: Decimal(precision=19, scale=4, default=0, min_value=0)
-    status: String(max_length=20, default="active")
+    account_number: str = field(identifier=True, max_length=50)
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
+    overdraft_limit: Decimal = field(
+        precision=19, scale=4, min_value=0, default=Decimal(0)
+    )
+    status: str = field(max_length=20, default="active")
 
     @invariant.post
     def balance_must_be_above_overdraft_limit(self):
@@ -47,14 +49,14 @@ class Account(Aggregate):
 
     def deposit(self, amount):
         # Convert through str so that a float keeps its printed value.
-        amount = D(str(amount))
+        amount = Decimal(str(amount))
         if amount <= 0:
             raise ValueError("Deposit amount must be positive")
         self.balance += amount
 
     def withdraw(self, amount):
         # Convert through str so that a float keeps its printed value.
-        amount = D(str(amount))
+        amount = Decimal(str(amount))
         if amount <= 0:
             raise ValueError("Withdrawal amount must be positive")
         self.balance -= amount
@@ -68,10 +70,10 @@ class Account(Aggregate):
 class Warehouse(Aggregate):
     """A building that holds stock up to its capacity."""
 
-    name: String(required=True, max_length=100)
-    current_stock: Float(default=0.0, min_value=0.0)
-    reserved_stock: Float(default=0.0, min_value=0.0)
-    max_capacity: Float(required=True, min_value=0.0)
+    name: str = field(max_length=100)
+    current_stock: float = field(min_value=0.0, default=0.0)
+    reserved_stock: float = field(min_value=0.0, default=0.0)
+    max_capacity: float = field(min_value=0.0)
 
     @invariant.post
     def reserved_stock_cannot_exceed_current(self):

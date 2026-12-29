@@ -10,11 +10,11 @@ Usage:
     # TransactionProjector adds 100 to Alice's balance.
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Decimal, Identifier, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -23,23 +23,23 @@ domain.config["event_processing"] = "sync"
 class Registered(Event, part_of="User"):
     """Raised when a user registers."""
 
-    user_id: Identifier(required=True)
-    email: String(required=True)
-    name: String(required=True)
+    user_id: str
+    email: str = field(max_length=254)
+    name: str = field(max_length=100)
 
 
 class Transacted(Event, part_of="Transaction"):
     """Raised when a transaction changes a user's balance."""
 
-    user_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    user_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 
 class User(Aggregate):
     """A registered user."""
 
-    email: String(required=True)
-    name: String(required=True)
+    email: str = field(max_length=254)
+    name: str = field(max_length=100)
 
     @classmethod
     def register(cls, email, name):
@@ -51,8 +51,8 @@ class User(Aggregate):
 class Transaction(Aggregate):
     """An amount credited to or debited from a user."""
 
-    user_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    user_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
     @classmethod
     def transact(cls, user_id, amount):
@@ -64,9 +64,9 @@ class Transaction(Aggregate):
 class Balances(Projection):
     """A read model of each user's current balance."""
 
-    user_id: Identifier(identifier=True)
-    name: String()
-    balance: Decimal(precision=19, scale=4)
+    user_id: str = field(identifier=True, max_length=36)
+    name: str | None = field(max_length=100, default=None)
+    balance: Decimal | None = field(precision=19, scale=4, default=None)
 
 
 class TransactionProjector(
@@ -105,12 +105,12 @@ if __name__ == "__main__":
 
         balance = domain.repository_for(Balances).get(user.id)
         print(f"After deposit: {balance.name}, Balance: {balance.balance}")
-        assert balance.balance == D("100.00")
+        assert balance.balance == Decimal("100.00")
 
         txn2 = Transaction.transact(user_id=user.id, amount=-30.0)
         domain.repository_for(Transaction).add(txn2)
 
         balance = domain.repository_for(Balances).get(user.id)
         print(f"After withdrawal: {balance.name}, Balance: {balance.balance}")
-        assert balance.balance == D("70.00")
+        assert balance.balance == Decimal("70.00")
         print("Cross-aggregate projector working correctly!")

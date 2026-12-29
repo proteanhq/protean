@@ -4,31 +4,28 @@ Usage:
     python add_value_object_field/domain.py
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Entity, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Decimal, Float, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain()
-
-
 
 
 class Money(ValueObject):
     """An amount in one currency."""
 
-    amount: Decimal(required=True, precision=19, scale=4)
-    currency: String(max_length=3, default="USD")
+    amount: Decimal = field(precision=19, scale=4)
+    currency: str = field(max_length=3, default="USD")
 
     def add(self, other: "Money") -> "Money":
         if self.currency != other.currency:
             raise ValueError(f"Cannot add {self.currency} and {other.currency}")
         return Money(amount=self.amount + other.amount, currency=self.currency)
 
-    def multiply(self, factor: D | int) -> "Money":
-        amount = (self.amount * factor).quantize(D("0.0001"))
+    def multiply(self, factor: Decimal | int) -> "Money":
+        amount = (self.amount * factor).quantize(Decimal("0.0001"))
         return Money(amount=amount, currency=self.currency)
 
     def subtract(self, other: "Money") -> "Money":
@@ -40,11 +37,11 @@ class Money(ValueObject):
 class Address(ValueObject):
     """A postal address."""
 
-    street: String(required=True, max_length=100)
-    city: String(required=True, max_length=50)
-    state: String(required=True, max_length=50)
-    postal_code: String(required=True, max_length=20)
-    country: String(max_length=50, default="USA")
+    street: str = field(max_length=100)
+    city: str = field(max_length=50)
+    state: str = field(max_length=50)
+    postal_code: str = field(max_length=20)
+    country: str = field(max_length=50, default="USA")
 
     @property
     def full_address(self) -> str:
@@ -54,16 +51,16 @@ class Address(ValueObject):
 class Coordinates(ValueObject):
     """A point on the globe, in degrees of latitude and longitude."""
 
-    latitude: Float(required=True, min_value=-90.0, max_value=90.0)
-    longitude: Float(required=True, min_value=-180.0, max_value=180.0)
+    latitude: float = field(min_value=-90.0, max_value=90.0)
+    longitude: float = field(min_value=-180.0, max_value=180.0)
 
 
 class DateRange(ValueObject):
     """A period from a start date to a later end date."""
 
-    # Strings keep the example short. A real app uses Date.
-    start_date: String(required=True)
-    end_date: String(required=True)
+    # Strings keep the example short. A real app uses `date`.
+    start_date: str = field(max_length=10)
+    end_date: str = field(max_length=10)
 
     @invariant.post
     def end_must_be_after_start(self):
@@ -76,19 +73,21 @@ class DateRange(ValueObject):
         return 7
 
 
-
-
 class Order(Aggregate):
     """A customer's order."""
 
-    order_number: String(required=True, max_length=50, identifier=True)
-    customer_id: Identifier(required=True)
-    status: String(default="draft", choices=["draft", "placed", "shipped", "delivered"])
+    order_number: str = field(identifier=True, max_length=50)
+    customer_id: str
+    status: str = field(
+        max_length=20,
+        choices=["draft", "placed", "shipped", "delivered"],
+        default="draft",
+    )
 
-    total = ValueObjectField(Money, required=True)
-    shipping_cost = ValueObjectField(Money, required=True)
-    shipping_address = ValueObjectField(Address, required=True)
-    billing_address = ValueObjectField(Address)
+    total: Money
+    shipping_cost: Money
+    shipping_address: Address
+    billing_address: Address | None = None
 
     @property
     def grand_total(self) -> Money:
@@ -98,12 +97,12 @@ class Order(Aggregate):
 class Product(Aggregate):
     """A product for sale."""
 
-    sku: String(required=True, max_length=50, identifier=True)
-    name: String(required=True, max_length=200)
-    price = ValueObjectField(Money, required=True)
-    warehouse_location = ValueObjectField(Coordinates)
+    sku: str = field(identifier=True, max_length=50)
+    name: str = field(max_length=200)
+    price: Money
+    warehouse_location: Coordinates | None = None
 
-    def apply_discount(self, discount_percent: D):
+    def apply_discount(self, discount_percent: Decimal):
         if not (0 <= discount_percent <= 100):
             raise ValueError("Discount must be between 0 and 100")
 
@@ -114,21 +113,19 @@ class Product(Aggregate):
 class Event(Aggregate):
     """A scheduled event that people attend."""
 
-    event_id: String(required=True, max_length=50, identifier=True)
-    name: String(required=True, max_length=200)
-    location = ValueObjectField(Address, required=True)
-    date_range = ValueObjectField(DateRange, required=True)
-
-
+    event_id: str = field(identifier=True, max_length=50)
+    name: str = field(max_length=200)
+    location: Address
+    date_range: DateRange
 
 
 class LineItem(Entity, part_of="Order"):
     """One product on an order."""
 
-    product_id: Identifier(required=True)
-    product_name: String(required=True, max_length=200)
-    quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObjectField(Money, required=True)
+    product_id: str
+    product_name: str = field(max_length=200)
+    quantity: int = field(min_value=1)
+    unit_price: Money
 
     @property
     def line_total(self) -> Money:
@@ -151,8 +148,8 @@ if __name__ == "__main__":
         order = Order(
             order_number="ORD-001",
             customer_id="CUST-123",
-            total=Money(amount=D("150.00"), currency="USD"),
-            shipping_cost=Money(amount=D("10.00"), currency="USD"),
+            total=Money(amount=Decimal("150.00"), currency="USD"),
+            shipping_cost=Money(amount=Decimal("10.00"), currency="USD"),
             shipping_address=Address(
                 street="123 Main St", city="New York", state="NY", postal_code="10001"
             ),
@@ -171,33 +168,33 @@ if __name__ == "__main__":
         product = Product(
             sku="PROD-001",
             name="Wireless Mouse",
-            price=Money(amount=D("29.99"), currency="USD"),
+            price=Money(amount=Decimal("29.99"), currency="USD"),
             warehouse_location=Coordinates(latitude=40.7128, longitude=-74.0060),
         )
 
         print(f"Product: {product.name}")
         print(f"Original price: ${product.price.amount:.2f}")
 
-        product.apply_discount(D("20"))
+        product.apply_discount(Decimal("20"))
         print(f"After 20% discount: ${product.price.amount:.2f}")
 
         print("\nTrying to modify value object directly:")
         try:
-            product.price.amount = D("50.00")
+            product.price.amount = Decimal("50.00")
             print("  ERROR: Should have prevented modification!")
         except Exception:
             print("  ✓ Correctly prevented: Value objects are immutable")
 
         print("\nReplacing value object:")
-        product.price = Money(amount=D("19.99"), currency="USD")
+        product.price = Money(amount=Decimal("19.99"), currency="USD")
         print(f"  New price: ${product.price.amount:.2f}")
         print()
 
         print("3. Value Object Methods")
         print("-" * 60)
 
-        price1 = Money(amount=D("100.00"), currency="USD")
-        price2 = Money(amount=D("50.00"), currency="USD")
+        price1 = Money(amount=Decimal("100.00"), currency="USD")
+        price2 = Money(amount=Decimal("50.00"), currency="USD")
 
         total = price1.add(price2)
         print(f"${price1.amount:.2f} + ${price2.amount:.2f} = ${total.amount:.2f}")
@@ -216,8 +213,8 @@ if __name__ == "__main__":
         print("4. Currency Validation")
         print("-" * 60)
 
-        usd = Money(amount=D("100.00"), currency="USD")
-        eur = Money(amount=D("100.00"), currency="EUR")
+        usd = Money(amount=Decimal("100.00"), currency="USD")
+        eur = Money(amount=Decimal("100.00"), currency="EUR")
 
         try:
             mixed = usd.add(eur)
@@ -232,8 +229,8 @@ if __name__ == "__main__":
         order4 = Order(
             order_number="ORD-004",
             customer_id="CUST-999",
-            total=Money(amount=D("100.00"), currency="USD"),
-            shipping_cost=Money(amount=D("10.00"), currency="USD"),
+            total=Money(amount=Decimal("100.00"), currency="USD"),
+            shipping_cost=Money(amount=Decimal("10.00"), currency="USD"),
             shipping_address=Address(
                 street="789 Pine Rd", city="Seattle", state="WA", postal_code="98101"
             ),

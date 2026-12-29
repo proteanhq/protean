@@ -1,6 +1,6 @@
 # Composing Validators
 
-When a single field needs to satisfy multiple rules (format, business logic, deny-list), compose validators by passing a list to the `validators=[]` parameter. Validators run in list order, and validation stops at the first failing validator.
+When a single field needs to satisfy multiple rules (format, business logic, deny-list), compose validators by passing a list to the `validators=[]` parameter. Validators run in list order. On a field that holds no child entity, validation stops at the first failing validator.
 
 ## Code
 
@@ -57,20 +57,20 @@ Then list them on the field in the order they should run:
 
 ```python
 class UserAccount(Aggregate):
-    username: String(
-        required=True,
+    username: str = field(
+        max_length=50,
         validators=[
-            format_validator,      # Step 1: Check format
-            reserved_validator,    # Step 2: Check reserved words
-            profanity_validator,   # Step 3: Check profanity
-            consecutive_validator, # Step 4: Check consecutive specials
+            format_validator,  # Step 1: Check format
+            reserved_validator,  # Step 2: Check reserved words
+            profanity_validator,  # Step 3: Check profanity
+            consecutive_validator,  # Step 4: Check consecutive specials
         ],
     )
-    display_name: String(required=True, max_length=100)
+    display_name: str = field(max_length=100)
 ```
 
-**Execution order**:
-1. Empty values (`None`, `""`, `[]`, `()`, `{}`) skip the validators entirely. Use `required=True` to reject a missing value.
+**Execution order** on a field that holds no child entity:
+1. Empty values (`None`, `""`, `[]`, `()`, `{}`) skip the validators entirely. Give the field no default to reject a missing value.
 2. Built-in constraints such as `max_length` and `min_value` run first. A value that fails one of them never reaches the custom validators.
 3. Validators run in list order.
 4. Validation stops at the first failing validator. Later validators do not run.
@@ -78,7 +78,7 @@ class UserAccount(Aggregate):
 
 The user sees one error for the field at a time. Once the user fixes that, the next rule in the list fails on the next attempt.
 
-**`ValueObject` and `ValueObjectList` fields behave differently**: every validator in the list runs, and the field reports one error for each validator that failed.
+These rules hold for a value object field too. A child entity field runs its whole list of validators and adds a message for each failure. An empty list of child entities reaches the validators.
 
 ## Combining RegexValidator with Custom Validators
 
@@ -106,7 +106,7 @@ coupon_validators = [
     PrefixValidator(prefixes=["SAVE", "DISC", "FREE"]),
 ]
 
-code: String(validators=coupon_validators)
+code: str | None = field(max_length=50, validators=coupon_validators, default=None)
 ```
 
 ## Only the First Failure Is Reported

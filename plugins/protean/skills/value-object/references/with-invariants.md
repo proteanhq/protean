@@ -11,13 +11,15 @@ The complete implementation is in [assets/value_object_with_invariants/domain.py
 ### Simple Invariant
 
 ```python
+from decimal import Decimal
+
 from protean import ValueObject
 from protean.exceptions import ValidationError
 
 
 class Balance(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    currency: str = field(max_length=3)
+    amount: Decimal = field(precision=19, scale=4)
 
     @invariant.post
     def check_balance_is_positive_if_currency_is_USD(self):
@@ -34,8 +36,8 @@ The rule reads two fields, `currency` and `amount`, so it cannot be a field vali
 
 ```python
 class DiscountPercentage(ValueObject):
-    percentage: Float(required=True)
-    customer_type: String(max_length=20, required=True)
+    percentage: float
+    customer_type: str = field(max_length=20)
 
     @invariant.post
     def percentage_must_be_valid(self):
@@ -62,9 +64,9 @@ Every invariant runs, in definition order, even after one fails. The messages of
 
 ```python
 class PaymentMethod(ValueObject):
-    credit_card_number: String(max_length=16)
-    bank_account_number: String(max_length=20)
-    paypal_email: String(max_length=254)
+    credit_card_number: str | None = field(max_length=16, default=None)
+    bank_account_number: str | None = field(max_length=20, default=None)
+    paypal_email: str | None = field(max_length=254, default=None)
 
     @invariant.post
     def exactly_one_payment_method_required(self):
@@ -85,11 +87,11 @@ class PaymentMethod(ValueObject):
 
 ```python
 class ShippingAddress(ValueObject):
-    street: String(required=True, max_length=100)
-    city: String(required=True, max_length=50)
-    state: String(max_length=50)
-    postal_code: String(max_length=20)
-    country: String(required=True, max_length=50)
+    street: str = field(max_length=100)
+    city: str = field(max_length=50)
+    state: str | None = field(max_length=50, default=None)
+    postal_code: str | None = field(max_length=20, default=None)
+    country: str = field(max_length=50)
 
     @invariant.post
     def us_addresses_require_state_and_zip(self):
@@ -109,8 +111,8 @@ class ShippingAddress(ValueObject):
 
 ```python
 class Temperature(ValueObject):
-    celsius: Float(required=True)
-    fahrenheit: Float(required=True)
+    celsius: float
+    fahrenheit: float
 
     @invariant.post
     def values_must_be_consistent(self):
@@ -132,8 +134,8 @@ class Temperature(ValueObject):
 
 ```python
 class OrderQuantityDiscount(ValueObject):
-    quantity: Integer(required=True, min_value=1)
-    discount_percentage: Float(required=True, min_value=0, max_value=100)
+    quantity: int = field(min_value=1)
+    discount_percentage: float = field(min_value=0, max_value=100)
 
     @invariant.post
     def bulk_discount_rules(self):
@@ -161,9 +163,9 @@ class OrderQuantityDiscount(ValueObject):
 
 ```python
 class Rectangle(ValueObject):
-    length: Float(required=True, min_value=0)
-    width: Float(required=True, min_value=0)
-    area: Float(required=True, min_value=0)
+    length: float = field(min_value=0)
+    width: float = field(min_value=0)
+    area: float = field(min_value=0)
 
     @invariant.post
     def area_must_match_dimensions(self):
@@ -191,10 +193,13 @@ The rule reads one field: a format, a range or a choice. See [Value Objects with
 The rule reads two or more fields, or one field's rule depends on another's value.
 
 ```python
+from datetime import datetime
+
+
 class CreditCard(ValueObject):
-    number: String(max_length=16, required=True)
-    expiry_month: Integer(required=True)
-    expiry_year: Integer(required=True)
+    number: str = field(max_length=16)
+    expiry_month: int
+    expiry_year: int
 
     @invariant.post
     def card_not_expired(self):
@@ -212,26 +217,26 @@ class CreditCard(ValueObject):
 ## Testing Invariants
 
 ```python
-from decimal import Decimal as D
+from decimal import Decimal
 
 import pytest
 
 
 def test_valid_usd_balance():
     # Positive USD balance is valid
-    balance = Balance(currency="USD", amount=D("100.00"))
-    assert balance.amount == D("100.00")
+    balance = Balance(currency="USD", amount=Decimal("100.00"))
+    assert balance.amount == Decimal("100.00")
 
 def test_negative_usd_balance_fails():
     # Negative USD balance violates invariant
     with pytest.raises(ValidationError) as exc:
-        Balance(currency="USD", amount=D("-100.00"))
+        Balance(currency="USD", amount=Decimal("-100.00"))
     assert "Balance cannot be negative for USD" in str(exc.value)
 
 def test_negative_eur_balance_allowed():
     # Negative EUR balance is allowed (different rule)
-    balance = Balance(currency="EUR", amount=D("-50.00"))
-    assert balance.amount == D("-50.00")
+    balance = Balance(currency="EUR", amount=Decimal("-50.00"))
+    assert balance.amount == Decimal("-50.00")
 ```
 
 ## Common Mistakes
@@ -259,8 +264,8 @@ Invariants enforce rules at creation time. Methods validate operations:
 
 ```python
 class Money(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    currency: str = field(max_length=3)
+    amount: Decimal = field(precision=19, scale=4)
 
     @invariant.post
     def amount_must_be_valid(self):

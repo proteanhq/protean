@@ -83,14 +83,14 @@ Look for conditionals, calculations, state checks, or validation in handlers, se
 
 ### 2. Primitive obsession: missing value objects
 
-**Detect**: Groups of fields that always appear together, or bare `String`/`Float`/`Integer`
+**Detect**: Groups of fields that always appear together, or bare `str`/`float`/`int`
 fields representing domain concepts that deserve their own type.
 
 **Signals**:
 - Field groups: `amount` + `currency`, `street` + `city` + `zip_code` + `state`
 - Fields with `_email`, `_phone`, `_url` suffixes
-- `Float` fields representing money
-- `String` fields with validators that could be a VO (email, phone, URL patterns)
+- `float` fields representing money
+- `str` fields with validators that could be a VO (email, phone, URL patterns)
 - Same field group repeated across multiple aggregates/entities
 
 **Severity**: MEDIUM
@@ -118,7 +118,7 @@ more than one aggregate class.
 - More than 8-10 public methods
 - More than 5 invariants
 - Unrelated groups of fields (e.g., order fields + shipping fields + payment fields)
-- Multiple `HasMany` associations pointing to unrelated entity types
+- Several lists of child entities whose entity types are unrelated
 
 **Severity**: HIGH
 **Fix**: [split-aggregate](../split-aggregate/SKILL.md)
@@ -288,25 +288,28 @@ Prioritize fixes by:
 A domain with these elements:
 
 ```python
+from decimal import Decimal
+from typing import Any
+
 from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import ValidationError
 
 
 class Order(Aggregate):
-    buyer_id = Identifier(required=True)
-    total = Decimal(precision=19, scale=4)
-    status = String(default="DRAFT")
+    buyer_id: str
+    total: Decimal | None = field(precision=19, scale=4, default=None)
+    status: str = field(max_length=20, default="DRAFT")
 
 
 class Inventory(Aggregate):
-    quantity = Integer(default=0)
+    quantity: int = 0
 
 
 class PlaceOrder(Command, part_of=Order):
-    buyer_id = Identifier(required=True)
-    product_id = Identifier(required=True)
-    quantity = Integer(required=True)
-    items = List(content_type=Dict())
+    buyer_id: str
+    product_id: str
+    quantity: int
+    items: list[dict[str, Any]] = field(default_factory=list)
 ```
 
 and this handler:

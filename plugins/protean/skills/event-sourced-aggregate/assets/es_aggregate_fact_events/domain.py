@@ -9,11 +9,11 @@ Usage:
         )
 """
 
-from decimal import Decimal as D
+from decimal import Decimal
 
 from protean import Aggregate, Domain, Event
 from protean.core.aggregate import apply
-from protean.fields import Decimal, Identifier, String
+from protean.fields import auto, field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
@@ -22,43 +22,43 @@ domain.config["event_processing"] = "sync"
 class Category(Aggregate):
     """A group of related products."""
 
-    category_id: Identifier(identifier=True)
-    name: String(required=True, max_length=100)
-    description: String(max_length=500)
+    category_id: str = auto(identifier=True)
+    name: str = field(max_length=100)
+    description: str | None = field(max_length=500, default=None)
 
 
 class ProductCreated(Event, part_of="Product"):
     """A product was listed in the catalog."""
 
-    product_id: Identifier(required=True)
-    name: String(required=True)
-    price: Decimal(precision=19, scale=4, required=True)
-    category_id: Identifier()
+    product_id: str
+    name: str = field(max_length=200)
+    price: Decimal = field(precision=19, scale=4)
+    category_id: str | None = None
 
 
 class ProductPriceChanged(Event, part_of="Product"):
     """A product's price changed."""
 
-    product_id: Identifier(required=True)
-    old_price: Decimal(precision=19, scale=4, required=True)
-    new_price: Decimal(precision=19, scale=4, required=True)
+    product_id: str
+    old_price: Decimal = field(precision=19, scale=4)
+    new_price: Decimal = field(precision=19, scale=4)
 
 
 class ProductDiscontinued(Event, part_of="Product"):
     """A product was discontinued."""
 
-    product_id: Identifier(required=True)
-    reason: String()
+    product_id: str
+    reason: str | None = field(max_length=200, default=None)
 
 
 class Product(Aggregate, event_sourced=True, fact_events=True):
     """A product that the store sells."""
 
-    product_id: Identifier(identifier=True)
-    name: String(required=True, max_length=200)
-    price: Decimal(precision=19, scale=4, required=True, min_value=0.01)
-    category_id: Identifier()
-    status: String(max_length=20, default="ACTIVE")
+    product_id: str = auto(identifier=True)
+    name: str = field(max_length=200)
+    price: Decimal = field(precision=19, scale=4, min_value=Decimal("0.01"))
+    category_id: str | None = None
+    status: str = field(max_length=20, default="ACTIVE")
 
     @classmethod
     def create(cls, product_id, name, price, category_id=None):
@@ -134,7 +134,7 @@ if __name__ == "__main__":
         print(f"\nProduct (ES+facts): {product.name}, ${product.price:.2f}")
         print(f"Delta events: {len(product._events)}")
 
-        product.change_price(D("24.99"))
+        product.change_price(Decimal("24.99"))
         print(f"After price change: ${product.price:.2f}")
         print(f"Delta events: {len(product._events)}")
 

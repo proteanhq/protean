@@ -18,33 +18,35 @@ A process manager coordinates a business process that spans several aggregates. 
 ## Basic structure
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Domain, Event, ProcessManager, handle
-from protean.fields import Decimal, Identifier, String
+from protean.fields import field
 
 domain = Domain(__file__, "ecommerce")
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    total: Decimal(precision=19, scale=4, required=True)
+    order_id: str
+    customer_id: str
+    total: Decimal = field(precision=19, scale=4)
 
 class PaymentConfirmed(Event, part_of="Payment"):
-    payment_id: Identifier(required=True)
-    order_id: Identifier(required=True)
+    payment_id: str
+    order_id: str
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    total: Decimal(precision=19, scale=4, required=True)
+    customer_id: str
+    total: Decimal = field(precision=19, scale=4)
 
 class Payment(Aggregate):
-    order_id: Identifier(required=True)
+    order_id: str
 
 class OrderFulfillmentPM(
     ProcessManager,
     stream_categories=["ecommerce::order", "ecommerce::payment"],
 ):
-    order_id: Identifier()
-    status: String(default="new")
+    order_id: str | None = None
+    status: str = field(max_length=20, default="new")
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:
@@ -89,17 +91,17 @@ When PM field names differ from event field names, use a dictionary:
 
 ```python
 class Invoice(Aggregate):
-    ext_order_ref: Identifier(required=True)
+    ext_order_ref: str
 
 class ExternalPaymentReceived(Event, part_of=Invoice):
-    ext_order_ref: Identifier(required=True)
+    ext_order_ref: str
 
 class ReconciliationCompleted(Event, part_of=Invoice):
-    ext_order_ref: Identifier(required=True)
+    ext_order_ref: str
 
 class PaymentReconciliationPM(ProcessManager, aggregates=[Invoice]):
-    order_id: Identifier()
-    status: String(default="pending")
+    order_id: str | None = None
+    status: str = field(max_length=20, default="pending")
 
     @handle(
         ExternalPaymentReceived,
@@ -164,22 +166,22 @@ import logging
 logger = logging.getLogger(__name__)
 
 class Account(Aggregate):
-    email: String(required=True)
+    email: str = field(max_length=254)
 
 class AccountCreated(Event, part_of=Account):
-    account_id: Identifier(required=True)
+    account_id: str
 
 class EmailVerified(Event, part_of=Account):
-    account_id: Identifier(required=True)
+    account_id: str
 
 class OnboardingPM(ProcessManager, aggregates=[Account]):
-    account_id: Identifier()
-    status: String(default="new")
+    account_id: str | None = None
+    status: str = field(max_length=20, default="new")
 
     @handle(AccountCreated, start=True, correlate="account_id")
     def on_account_created(self, event) -> None:
         self.account_id = event.account_id
-        self.status = "awaiting_verification"
+        self.status = "awaiting_email"
 
     @handle(EmailVerified, correlate="account_id", end=True)
     def on_email_verified(self, event) -> None:
@@ -198,12 +200,13 @@ Only the server engine calls `handle_error`. With `event_processing = "sync"`, `
 
 ```python
 # fragment
-from decimal import Decimal as D
+from decimal import Decimal
+
 
 # WRONG: PM is doing business validation
 @handle(PaymentConfirmed, correlate="order_id")
 def on_payment_confirmed(self, event):
-    if event.amount < self.total * D("0.95"):
+    if event.amount < self.total * Decimal("0.95"):
         current_domain.process(RejectPayment(...))
 ```
 

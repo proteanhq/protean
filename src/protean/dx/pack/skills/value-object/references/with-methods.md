@@ -11,15 +11,14 @@ The complete implementation is in [assets/value_object_with_methods/domain.py](.
 ### Basic Operations
 
 ```python
-from decimal import ROUND_HALF_EVEN
-from decimal import Decimal as D
+from decimal import ROUND_HALF_EVEN, Decimal
 
-FOUR_PLACES = D("0.0001")  # the field stores four decimal places
+FOUR_PLACES = Decimal("0.0001")  # the field stores four decimal places
 
 
 class Money(ValueObject):
-    currency: String(max_length=3, required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    currency: str = field(max_length=3)
+    amount: Decimal = field(precision=19, scale=4)
 
     def add(self, other: "Money") -> "Money":
         """Add two Money values, ensuring same currency."""
@@ -41,14 +40,14 @@ class Money(ValueObject):
             amount=self.amount - other.amount
         )
 
-    def multiply(self, factor: int | D) -> "Money":
+    def multiply(self, factor: int | Decimal) -> "Money":
         """Multiply money by a factor."""
         return Money(
             currency=self.currency,
             amount=(self.amount * factor).quantize(FOUR_PLACES, rounding=ROUND_HALF_EVEN)
         )
 
-    def divide(self, divisor: int | D) -> "Money":
+    def divide(self, divisor: int | Decimal) -> "Money":
         """Divide money by a divisor."""
         if divisor == 0:
             raise ValueError("Cannot divide by zero")
@@ -85,11 +84,11 @@ class Money(ValueObject):
         return self.amount < other.amount
 ```
 
-The `amount` field is the Protean `Decimal` field, which stores a standard-library `decimal.Decimal`. The standard-library class is imported as `D` so the two names do not clash. Use `D("8.75")` for money literals, never floats.
+The `amount` field stores a standard-library `decimal.Decimal`. Build a money literal from a string, such as `amount=Decimal("8.75")`, never from a float.
 
 ### Arithmetic Operations
 
-`add`, `subtract`, `multiply` and `divide` each return a new `Money` instance. `add` and `subtract` refuse two different currencies, and `divide` refuses a zero divisor. `multiply` and `divide` round the result to the four decimal places the field allows. Without rounding, `D("100") / 3` has too many digits and the field rejects it.
+`add`, `subtract`, `multiply` and `divide` each return a new `Money` instance. `add` and `subtract` refuse two different currencies, and `divide` refuses a zero divisor. `multiply` and `divide` round the result to the four decimal places the field allows. Without rounding, 100 divided by 3 has too many digits and the field rejects it.
 
 ### Computed Properties
 
@@ -104,23 +103,28 @@ The `amount` field is the Protean `Decimal` field, which stores a standard-libra
 ### Money Operations
 
 ```python
-price = Money(currency="USD", amount=D("100.00"))
-tax = Money(currency="USD", amount=D("8.75"))
+from decimal import Decimal
+
+price = Money(currency="USD", amount=Decimal("100.00"))
+tax = Money(currency="USD", amount=Decimal("8.75"))
 total = price.add(tax)
 
 # With discount
-discount_rate = D("0.10")  # 10%
+discount_rate = Decimal("0.10")  # 10%
 discount = price.multiply(discount_rate)
 final_price = price.subtract(discount)
-assert final_price.amount == D("90.00")
+assert final_price.amount == Decimal("90.00")
 ```
 
 ### Date Range Operations
 
 ```python
+from datetime import date, datetime
+
+
 class DateRange(ValueObject):
-    start_date: String(required=True)
-    end_date: String(required=True)
+    start_date: str = field(max_length=10)
+    end_date: str = field(max_length=10)
 
     @property
     def duration_days(self) -> int:
@@ -144,12 +148,12 @@ class DateRange(ValueObject):
 
 ```python
 class Coordinates(ValueObject):
-    latitude: Float(required=True)
-    longitude: Float(required=True)
+    latitude: float
+    longitude: float
 
     def distance_to(self, other: "Coordinates") -> float:
         """Calculate distance to another point using Haversine formula."""
-        from math import radians, sin, cos, sqrt, atan2
+        from math import atan2, cos, radians, sin, sqrt
 
         R = 6371  # Earth radius in km
 
@@ -169,8 +173,8 @@ class Coordinates(ValueObject):
 
 ```python
 class Weight(ValueObject):
-    value: Float(required=True, min_value=0)
-    unit: String(required=True, choices=['kg', 'lb', 'oz', 'g'])
+    value: float = field(min_value=0)
+    unit: str = field(max_length=100, choices=['kg', 'lb', 'oz', 'g'])
 
     def to_kilograms(self) -> "Weight":
         """Convert to kilograms."""
@@ -200,12 +204,13 @@ class Weight(ValueObject):
 ### In Entity Methods
 
 ```python
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
+
 
 class LineItem(Entity, part_of="Order"):
-    product_id: String(required=True)
-    quantity: Integer(required=True, min_value=1)
-    unit_price = ValueObjectField(Money, required=True)
+    product_id: str = field(max_length=36)
+    quantity: int = field(min_value=1)
+    unit_price: Money
 
     @property
     def total(self) -> Money:
@@ -216,13 +221,16 @@ class LineItem(Entity, part_of="Order"):
 ### In Aggregate Methods
 
 ```python
+from decimal import Decimal
+
+
 class Order(Aggregate):
-    line_items = HasMany(LineItem)
+    line_items: list[LineItem] = field(default_factory=list)
 
     def calculate_total(self) -> Money:
         """Sum all line items using Money's add method."""
         if not self.line_items:
-            return Money(currency="USD", amount=D("0.00"))
+            return Money(currency="USD", amount=Decimal("0.00"))
 
         total = self.line_items[0].total
         for item in self.line_items[1:]:
@@ -230,41 +238,43 @@ class Order(Aggregate):
 
         return total
 
-    def apply_discount(self, percentage: D) -> Money:
+    def apply_discount(self, percentage: Decimal) -> Money:
         """Calculate discounted total."""
         total = self.calculate_total()
-        discount_factor = D("1") - (percentage / D("100"))
+        discount_factor = Decimal("1") - (percentage / Decimal("100"))
         return total.multiply(discount_factor)
 ```
 
 ## Testing Value Object Methods
 
 ```python
+from decimal import Decimal
+
 import pytest
 
 
 def test_money_addition():
-    m1 = Money(currency="USD", amount=D("100.00"))
-    m2 = Money(currency="USD", amount=D("50.00"))
+    m1 = Money(currency="USD", amount=Decimal("100.00"))
+    m2 = Money(currency="USD", amount=Decimal("50.00"))
     result = m1.add(m2)
 
-    assert result.amount == D("150.00")
+    assert result.amount == Decimal("150.00")
     assert result.currency == "USD"
     # Original instances unchanged (immutability)
-    assert m1.amount == D("100.00")
+    assert m1.amount == Decimal("100.00")
 
 def test_cannot_add_different_currencies():
-    m1 = Money(currency="USD", amount=D("100.00"))
-    m2 = Money(currency="EUR", amount=D("50.00"))
+    m1 = Money(currency="USD", amount=Decimal("100.00"))
+    m2 = Money(currency="EUR", amount=Decimal("50.00"))
 
     with pytest.raises(ValueError) as exc:
         m1.add(m2)
     assert "different currencies" in str(exc.value)
 
 def test_money_is_positive():
-    m1 = Money(currency="USD", amount=D("100.00"))
-    m2 = Money(currency="USD", amount=D("-50.00"))
-    m3 = Money(currency="USD", amount=D("0.00"))
+    m1 = Money(currency="USD", amount=Decimal("100.00"))
+    m2 = Money(currency="USD", amount=Decimal("-50.00"))
+    m3 = Money(currency="USD", amount=Decimal("0.00"))
 
     assert m1.is_positive is True
     assert m2.is_positive is False

@@ -19,16 +19,16 @@ A query is a class that subclasses `Query`, with `part_of` as a class keyword: `
 
 ```python
 from protean import Domain, Projection, Query
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String(max_length=100)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_name: str | None = field(max_length=100, default=None)
 
 class GetOrderById(Query, part_of="OrderSummary"):
-    order_id: Identifier(required=True)
+    order_id: str
 ```
 
 ## Key rules
@@ -37,7 +37,7 @@ class GetOrderById(Query, part_of="OrderSummary"):
 2. **Queries carry read intent**: They describe what to fetch, named for the result: `GetOrderById`, `SearchOrders`, `ListActiveUsers` (not imperative like commands)
 3. **Queries are immutable**: Setting a field after construction raises `IncorrectUsageError`; create a new instance instead
 4. **Validated at construction**: Missing/invalid fields raise `ValidationError` immediately, before dispatch
-5. **Basic field types only**: Fields are simple types (String, Integer, Float, Boolean, Date, DateTime, Identifier) plus value objects; no `HasOne`, `HasMany`, or `Reference`
+5. **Simple types and value objects only**: A query holds no entity and no aggregate
 6. **Queries are answered by query handlers**: Define a `query_handler` and dispatch with `domain.dispatch(query)` (see the `query-handler` skill)
 7. **Queries have no side effects**: Dispatch never mutates state or runs a Unit of Work; reads are stateless
 8. **Lightweight DTOs**: Unlike commands/events, queries carry no metadata, stream, or event-store concerns
@@ -51,31 +51,37 @@ class GetOrderById(Query, part_of="OrderSummary"):
 
 ### Supported field types
 
-```python
-from protean.fields import (
-    String, Integer, Float, Boolean,
-    DateTime, Date, Identifier,
-    List, Dict, ValueObject,
-)
-```
+Annotate a field with a type such as these:
+
+| Data | Annotation |
+|------|------------|
+| Text | `str` |
+| Numbers | `int`, `float`, `Decimal` |
+| True or false | `bool` |
+| Dates and times | `date`, `datetime`, `time`, `timedelta` |
+| Binary data | `bytes` |
+| A UUID | `UUID` |
+| One of a fixed set | An `Enum` class |
+| A collection | `list[str]`, `set[str]`, `dict[str, Any]` |
+| A value object, or a list of them | `Money`, `list[Money]` |
 
 ## Quick example
 
 ```python
 from protean import Domain, Projection, Query, QueryHandler, current_domain, read
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String(max_length=100)
-    status: String(max_length=20)
+    order_id: str = field(identifier=True, max_length=36)
+    customer_name: str | None = field(max_length=100, default=None)
+    status: str | None = field(max_length=20, default=None)
 
 class SearchOrders(Query, part_of="OrderSummary"):
-    status: String()
-    page: Integer(default=1, min_value=1)
-    page_size: Integer(default=20, min_value=1)
+    status: str | None = field(max_length=20, default=None)
+    page: int = field(min_value=1, default=1)
+    page_size: int = field(min_value=1, default=20)
 
 class OrderSummaryQueryHandler(QueryHandler, part_of="OrderSummary"):
     @read(SearchOrders)

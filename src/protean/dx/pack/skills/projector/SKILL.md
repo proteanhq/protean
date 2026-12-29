@@ -31,19 +31,19 @@ A projector keeps one projection up to date: it listens to domain events and wri
 ```python
 from protean import Aggregate, Domain, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 
 domain = Domain()
 domain.config["event_processing"] = "sync"
 
 class ProductAdded(Event, part_of="Product"):
-    product_id: Identifier(required=True)
-    name: String(required=True)
-    stock_quantity: Integer(required=True)
+    product_id: str
+    name: str = field(max_length=100)
+    stock_quantity: int
 
 class Product(Aggregate):
-    name: String(required=True)
-    stock_quantity: Integer(default=0)
+    name: str = field(max_length=100)
+    stock_quantity: int = 0
 
     @classmethod
     def create(cls, name, stock_quantity=0):
@@ -54,9 +54,9 @@ class Product(Aggregate):
         return product
 
 class ProductInventory(Projection):
-    product_id: Identifier(identifier=True, required=True)
-    name: String(required=True)
-    stock_quantity: Integer(default=0)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
+    stock_quantity: int = 0
 
 class ProductInventoryProjector(
     Projector,
@@ -83,7 +83,7 @@ class ProductInventoryProjector(
 5. **No return values**: Projector methods do NOT return values (CQRS pattern)
 6. **Implicit UnitOfWork**: Each handler method runs within a UnitOfWork context automatically
 7. **Multiple projectors per event**: Different projectors can process the same event into different projections
-8. **Projections reject References and Associations**: `Reference` and Associations (`HasOne`/`HasMany`) are not allowed; basic field types and `ValueObject` fields are allowed (a `ValueObject` is stored as flattened shadow fields)
+8. **Projections hold no entity and no aggregate**: Simple types, lists, dicts and value objects are allowed. The database stores a value object in one column per inner field
 9. **Events can be redelivered**: Write each handler so a repeat is safe, or set `idempotent=True` (see Projector options)
 
 ## Projector options
@@ -108,8 +108,8 @@ class ProductInventoryProjector(
 
 ```python
 class StockAdjusted(Event, part_of="Product"):
-    product_id: Identifier(required=True)
-    new_stock_quantity: Integer(required=True)
+    product_id: str
+    new_stock_quantity: int
 
 class ProductInventoryProjector(
     Projector,
@@ -136,28 +136,31 @@ class ProductInventoryProjector(
 ## Quick example: Cross-aggregate projector
 
 ```python
+from decimal import Decimal
+
 from protean import Aggregate, Event, Projection, Projector
-from protean.fields import Decimal
+from protean.fields import field
+
 
 class User(Aggregate):
-    name: String(required=True)
+    name: str = field(max_length=100)
 
 class Transaction(Aggregate):
-    user_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    user_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 class Registered(Event, part_of=User):
-    user_id: Identifier(required=True)
-    name: String(required=True)
+    user_id: str
+    name: str = field(max_length=100)
 
 class Transacted(Event, part_of=Transaction):
-    user_id: Identifier(required=True)
-    amount: Decimal(precision=19, scale=4, required=True)
+    user_id: str
+    amount: Decimal = field(precision=19, scale=4)
 
 class Balances(Projection):
-    user_id: Identifier(identifier=True, required=True)
-    name: String()
-    balance: Decimal(precision=19, scale=4, default=0)
+    user_id: str = field(identifier=True, max_length=36)
+    name: str | None = field(max_length=100, default=None)
+    balance: Decimal = field(precision=19, scale=4, default=Decimal(0))
 
 class TransactionProjector(
     Projector,
@@ -182,8 +185,8 @@ A redelivered `Transacted` adds the amount twice here, and a redelivered `Regist
 
 ```python
 class ProductCatalog(Projection):
-    product_id: Identifier(identifier=True, required=True)
-    name: String(required=True)
+    product_id: str = field(identifier=True, max_length=36)
+    name: str = field(max_length=100)
 
 class ProductInventoryProjector(
     Projector,
@@ -210,8 +213,8 @@ class ProductCatalogProjector(
 
 ```python
 class SystemMetrics(Projection):
-    metric: String(identifier=True)
-    count: Integer(default=0)
+    metric: str = field(identifier=True, max_length=100)
+    count: int = 0
 
 class SystemMetricsProjector(
     Projector,
@@ -263,7 +266,7 @@ event, or remove the handler for the orphaned type.
 ```python
 # fragment
 class MyProjection:  # Wrong! Not registered with domain
-    product_id: Identifier(identifier=True)
+    product_id: str = field(identifier=True, max_length=36)
 
 class MyProjector(Projector, projector_for=MyProjection, aggregates=[Product]):
     pass
