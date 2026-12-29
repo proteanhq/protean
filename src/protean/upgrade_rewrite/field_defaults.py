@@ -47,8 +47,8 @@ _VALUE_PATHS = {
 }
 
 
-# The methods of a list, dict or set that leave it as it is.
-_READING_METHODS = {"copy", "count", "get", "index", "items", "keys", "values"}
+# The methods of a list, dict or set that change nothing and return none of its lists.
+_READING_METHODS = {"count", "index", "keys"}
 
 
 def _assigned_values(module: ModuleContext, trusted: set[str]) -> dict[str, ast.expr]:
@@ -217,7 +217,8 @@ class DefaultSorter:
         """Return the source of a ``transitions`` map with each state as a member.
 
         ``None`` means that the source does not show each state to be a member or
-        the value of one, or that a comment sits inside a state to rewrite.
+        the value of one, that a state to rewrite holds a comment or sits outside
+        the call, or that the module can change a map or list it names.
         """
         if self.is_none(expression):
             return self.module.source.segment(expression)
@@ -284,7 +285,12 @@ class DefaultSorter:
         return held if self._only_read(expression.id) else None
 
     def _only_read(self, name: str) -> bool:
-        """Return whether no statement changes the module's list, dict or set through ``name``."""
+        """Return whether no statement changes ``name`` or its items through that name.
+
+        An assignment or a deletion of an item returns ``False``, as does any
+        method outside ``_READING_METHODS`` on ``name`` or on an item. A change
+        through another name for the same object is not found.
+        """
         parents = self.module.source.parents
         for node in ast.walk(self.module.source.tree):
             if not (isinstance(node, ast.Name) and node.id == name):

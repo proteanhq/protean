@@ -908,7 +908,17 @@ class Order(""",
 @pytest.mark.parametrize(
     "transitions", ["CHANGED", "{OrderStatus.DRAFT: CHANGED[OrderStatus.DRAFT]}"]
 )
-def test_a_map_changed_through_its_name_keeps_the_old_call(tmp_path, transitions):
+@pytest.mark.parametrize(
+    "change",
+    [
+        'CHANGED[OrderStatus.DRAFT].append("DRAFT")',
+        'CHANGED.get(OrderStatus.DRAFT).append("DRAFT")',
+        'for targets in CHANGED.values(): targets.append("DRAFT")',
+    ],
+)
+def test_a_map_changed_through_its_name_keeps_the_old_call(
+    tmp_path, transitions, change
+):
     path = _case(tmp_path, "status_map_values.py")
     path.write_text(
         path.read_text()
@@ -916,7 +926,7 @@ def test_a_map_changed_through_its_name_keeps_the_old_call(tmp_path, transitions
         .replace(
             "DONE = [",
             "CHANGED = {OrderStatus.DRAFT: [OrderStatus.PLACED]}\n"
-            'CHANGED[OrderStatus.DRAFT].append("DRAFT")\nDONE = [',
+            f"{change}\nDONE = [",
         )
     )
 

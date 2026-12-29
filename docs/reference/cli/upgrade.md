@@ -199,8 +199,10 @@ A tuple of `choices` becomes a list. A
 `transitions` map names each state as a member of the Enum. In a map written in the
 call, the pass writes the member for each value, so `"DRAFT"` becomes
 `OrderStatus.DRAFT`. A map or a list of targets passed by name keeps its source when
-the module only reads the name and the map holds nothing but members. The pass leaves
-a call with any other map unchanged.
+the map holds nothing but members and no statement changes it through that name. A
+call of `get()`, `items()`, `values()` or `copy()` on the name counts as a change,
+because the code can edit the lists it returns. The pass leaves a call with any other
+map unchanged.
 `pickled` on `List` goes away. `error_messages` renames `invalid`
 to `type` and `invalid_choice` to `choices`. An optional text field with no
 `min_length` gets `min_length=0` when its default is `""`, a module constant that holds `""`,
@@ -267,10 +269,12 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
 - The source does not show that each state in `transitions` is a member of the Enum,
   or a comment sits inside a state that the pass would rewrite. Write the map in the
   call with members, then run the command again.
-- A literal default breaks a literal `min_value`, `max_value`, `greater_than`,
-  `less_than`, `min_length`, `max_length` or `choices` of the same call, such as
-  `Integer(min_value=1, default=0)`. `field()` refuses that default. Change one of the
-  two, then run the command again.
+- The default breaks a limit of the same call, and the source shows both values, as in
+  `Integer(min_value=1, default=0)`. The pass compares a number with `min_value`,
+  `max_value`, `greater_than` and `less_than`, and a text with `min_length` and
+  `max_length`. It compares a text or a number with a list or tuple of `choices` that
+  is not an Enum. `field()` refuses such a default. Change one of the two, then run
+  the command again.
 - A required `String`, `Text` or `Identifier` has the default `""`, which the old
   field refuses. Remove `default=` or `required=True`.
 - `error_messages` is not a readable dictionary with string-literal keys, or a
