@@ -180,6 +180,15 @@ def test_a_custom_set_refuses_a_number_outside_json(dao, number):
     assert article.marks == set()
 
 
+def test_a_custom_set_refuses_an_item_of_a_type_json_cannot_hold(dao):
+    with pytest.raises(TypeError, match="Canonical JSON cannot write"):
+        dao.update_all(Q(name="a"), {"scores": [object()], "marks": ["a"]})
+
+    [article] = dao.query.filter(name="a").all().items
+    assert article.scores is None
+    assert article.marks == set()
+
+
 def test_a_claim_writes_a_list_given_for_a_set_field_as_a_set(dao):
     [claimed] = dao.claim(Q(name="a"), {"marks": ["b", "a", "b"]}, limit=1)
 

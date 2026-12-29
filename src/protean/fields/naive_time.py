@@ -132,6 +132,8 @@ def stored_update_value(field_obj: Any, name: str, value: Any) -> Any:
             or holds an aware ``time``, text with a UTC offset or a number. The
             error names ``name``.
         ValueError: The value for a ``Custom`` set field holds NaN or infinity.
+        TypeError: The value for a ``Custom`` set field holds an item of a type
+            that JSON cannot hold.
     """
     if _validator_of(field_obj) is None:
         return _stored_form_of_update(field_obj, value)
