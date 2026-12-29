@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import importlib
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+from protean.exceptions import ConfigurationError
 from protean.port.broker import BrokerCapabilities
 from protean.utils.dlq import collect_dlq_stream_brokers
 from protean.utils.telemetry import get_domain_metrics
@@ -19,6 +22,85 @@ if TYPE_CHECKING:
     from protean.server.engine import Engine
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _DLQSettings:
+    retention_hours: int
+    alert_threshold: int
+    check_interval_seconds: int
+    alert_callback: str | None
+
+
+def _dlq_table(domain: Domain) -> dict[str, Any]:
+    table = domain.config.get("server", {}).get("dlq", {})
+    if not isinstance(table, dict):
+        raise ConfigurationError(f"[server.dlq] must be a table, got {table!r}")
+    return table
+
+
+def _checked_whole_number(key: str, value: Any) -> int:
+    """Return ``value`` as an ``int`` of at least 1.
+
+    Accepts a string that holds a whole number, because a ``${VAR}`` in
+    ``domain.toml`` arrives as a string.
+
+    Raises:
+        ConfigurationError: ``value`` is not a positive whole number.
+    """
+    number = 0
+    if isinstance(value, (int, float, str)) and not isinstance(value, bool):
+        # ``int()`` raises ``OverflowError`` for an infinite float.
+        with contextlib.suppress(ValueError, OverflowError):
+            number = int(value)
+    is_fraction = isinstance(value, float) and number != value
+    if number < 1 or is_fraction:
+        raise ConfigurationError(
+            f"server.dlq.{key} must be a positive whole number, got {value!r}"
+        )
+    return number
+
+
+def _dlq_settings(domain: Domain) -> _DLQSettings:
+    """Return the checked ``[server.dlq]`` values, whatever ``enabled`` holds.
+
+    Raises:
+        ConfigurationError: The section is not a table, or a value is invalid.
+    """
+    table = _dlq_table(domain)
+    alert_callback = table.get("alert_callback")
+    if alert_callback is not None and not isinstance(alert_callback, str):
+        raise ConfigurationError(
+            f"server.dlq.alert_callback must be a dotted import path, "
+            f"got {alert_callback!r}"
+        )
+    return _DLQSettings(
+        retention_hours=_checked_whole_number(
+            "retention_hours", table.get("retention_hours", 168)
+        ),
+        alert_threshold=_checked_whole_number(
+            "alert_threshold", table.get("alert_threshold", 100)
+        ),
+        check_interval_seconds=_checked_whole_number(
+            "check_interval_seconds", table.get("check_interval_seconds", 60)
+        ),
+        alert_callback=alert_callback,
+    )
+
+
+def _dlq_maintenance_enabled(domain: Domain) -> bool:
+    """Return whether ``[server.dlq]`` turns the maintenance task on.
+
+    Checks the other values only when the task is on.
+
+    Raises:
+        ConfigurationError: The section is not a table, or the task is on and a
+            value is invalid.
+    """
+    if not _dlq_table(domain).get("enabled", False):
+        return False
+    _dlq_settings(domain)
+    return True
 
 
 def _resolve_callback(dotted_path: str | None) -> Callable[..., Any] | None:
@@ -78,6 +160,10 @@ class DLQMaintenanceTask:
 
     Args:
         engine: The engine that runs the task and holds the subscriptions.
+
+    Raises:
+        ConfigurationError: ``[server.dlq]`` is not a table, or holds an invalid
+            value.
     """
 
     def __init__(self, engine: Engine) -> None:
@@ -85,11 +171,11 @@ class DLQMaintenanceTask:
         self.domain: Domain = engine.domain
         self.keep_going = True
 
-        dlq_config = self.domain.config.get("server", {}).get("dlq", {})
-        self.retention_hours: int = int(dlq_config.get("retention_hours", 168))
-        self.alert_threshold: int = int(dlq_config.get("alert_threshold", 100))
-        self.alert_callback = _resolve_callback(dlq_config.get("alert_callback"))
-        self.check_interval: int = int(dlq_config.get("check_interval_seconds", 60))
+        settings = _dlq_settings(self.domain)
+        self.retention_hours: int = settings.retention_hours
+        self.alert_threshold: int = settings.alert_threshold
+        self.alert_callback = _resolve_callback(settings.alert_callback)
+        self.check_interval: int = settings.check_interval_seconds
 
         self._dlq_stream_brokers: list[tuple[str, str]] = collect_dlq_stream_brokers(
             self.domain

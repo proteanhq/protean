@@ -54,6 +54,7 @@ class TestServerCommand:
         change_working_directory_to("test7")
 
         mock_domain = MagicMock()
+        mock_domain.config = {}
         mock_domain.has_outbox = False
         mock_domain.brokers = {"default": MagicMock()}
 
