@@ -11,7 +11,6 @@ from protean import Aggregate, DatabaseModel, Domain
 from protean.adapters.database.sqlalchemy import SADatabase
 from protean.adapters.event_store.sql.store import SqlEventStore
 from protean.exceptions import ConfigurationError
-from protean.fields import String
 from tests.shared import POSTGRES_URI, provider_adapter
 
 from .conftest import (
@@ -28,11 +27,11 @@ OWN_SCHEMA = f"{PG_SCHEMA}_own"
 
 
 class Account(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class Message(Aggregate):
-    body: String()
+    body: str | None = None
 
 
 class MessageModel(DatabaseModel, part_of=Message, schema_name="messages"):

@@ -1,9 +1,9 @@
 from protean import Aggregate
-from protean.fields import List, String
+from protean.fields import List, field
 
 
 class User(Aggregate):
-    emails: List(content_type=String())
+    emails: list[str] = field(default_factory=list)
 
 
 class Record(Aggregate):

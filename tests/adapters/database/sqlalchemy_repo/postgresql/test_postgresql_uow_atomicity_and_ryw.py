@@ -19,25 +19,24 @@ from sqlalchemy import text
 
 from protean import Aggregate, Domain, Entity, UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import HasMany, Integer, Reference, String
+from protean.fields import field
 from tests.shared import POSTGRES_PORT, provider_adapter
 
 pytestmark = [pytest.mark.postgresql, pytest.mark.no_test_domain]
 
 
 class Register(Aggregate):
-    title: String(max_length=100, required=False)
-    postings = HasMany("Posting")
+    title: str | None = field(max_length=100, default=None)
+    postings: list["Posting"] = field(default_factory=list)
 
 
 class Posting(Entity, part_of=Register):
-    memo: String(max_length=100, required=False)
-    register = Reference("Register")
+    memo: str | None = field(max_length=100, default=None)
 
 
 class Wallet(Aggregate):
-    name: String(max_length=50, required=True, unique=True)
-    balance: Integer(default=0)
+    name: str = field(max_length=50, unique=True)
+    balance: int = 0
 
 
 @pytest.fixture
@@ -106,7 +105,7 @@ class TestUoWAtomicity:
         repo = uow_domain.repository_for(Register)
         with UnitOfWork():
             register = Register(title="iso")
-            register.add_postings(Posting(memo="x"))
+            register.postings.append(Posting(memo="x"))
             repo.add(register)  # Flushes the parent inside the UoW.
             assert _rows(uow_domain, "register") == 0
         assert _rows(uow_domain, "register") == 1

@@ -15,7 +15,7 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import Integer, Reference, String, field
+from protean.fields import Reference, field
 from protean.utils.reflection import attributes, fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -33,22 +33,27 @@ class Loan(Entity):
 
 
 class Invoice(Aggregate):
-    number: Integer(identifier=True)
+    number: int = field(identifier=True)
 
 
 class Counter(Aggregate):
     seq: int = field(identifier=True)
+    tallies: list["Tally"] = field(via="counter_seq", default_factory=list)
 
 
-class Tally(Aggregate):
-    counter: Reference("Counter")
+class Tally(Entity, part_of=Counter):
+    total: int | None = None
 
 
 def test_an_identifier_with_choices_of_mixed_types_raises():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class Badge(Aggregate):
-            code: String(identifier=True, choices=Code)
+            code: str = field(
+                identifier=True,
+                max_length=20,
+                choices=[member.value for member in Code],
+            )
 
     assert "`code`" in str(exc.value)
     assert "choice 1," in str(exc.value)

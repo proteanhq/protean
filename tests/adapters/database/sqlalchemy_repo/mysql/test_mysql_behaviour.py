@@ -13,6 +13,7 @@ seconds, the stored column types and the isolation level.
 """
 
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from sqlalchemy import text
@@ -20,8 +21,7 @@ from sqlalchemy.exc import DatabaseError
 
 from protean import Aggregate, Domain, Entity, Index, UnitOfWork, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import DateTime, Dict, HasMany, Integer, List, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Text, field
 from tests.shared import MARIADB_URI, MYSQL_URI, provider_adapter
 
 pytestmark = [pytest.mark.mysql, pytest.mark.no_test_domain]
@@ -33,37 +33,37 @@ SERVERS = [
 
 
 class Note(Aggregate):
-    title: String(max_length=50)
-    body: Text()
-    written_at: DateTime()
-    tags: List()
-    extra: Dict()
-    read_count: Integer(default=0)
+    title: str | None = field(max_length=50, default=None)
+    body: str | None = None
+    written_at: datetime | None = None
+    tags: list[Any] = field(default_factory=list)
+    extra: dict[str, Any] | list[Any] = field(default_factory=dict)
+    read_count: int = 0
 
 
 class Profile(ValueObject):
-    handle: String(max_length=None)
+    handle: Text()
 
 
 class Author(Aggregate, indexes=[Index("profile__handle", name="ix_handle")]):
-    profile: ValueObjectField(Profile)
+    profile: Profile | None = None
 
 
 class Bio(ValueObject):
-    text: String(max_length=900)
+    text: str | None = field(max_length=900, default=None)
 
 
 class Writer(Aggregate, indexes=[Index("bio__text", name="ix_bio")]):
-    bio: ValueObjectField(Bio)
+    bio: Bio | None = None
 
 
 class Post(Aggregate):
-    title: String(max_length=50)
-    comments = HasMany("Comment")
+    title: str | None = field(max_length=50, default=None)
+    comments: list["Comment"] = field(default_factory=list)
 
 
 class Comment(Entity, part_of=Post, indexes=[Index("post_id", name="ix_post")]):
-    body: String(max_length=100)
+    body: str | None = field(max_length=100, default=None)
 
 
 @pytest.fixture(params=SERVERS)
@@ -506,8 +506,8 @@ class TestCompositeKeyBoundary:
                 indexes=[Index("slug", "rank", name="ix_edge")],
                 domain=domain,
             ):
-                slug: String(max_length=max_length)
-                rank: Integer()
+                slug: str | None = field(max_length=max_length, default=None)
+                rank: int | None = None
 
             domain.init(traverse=False)
 

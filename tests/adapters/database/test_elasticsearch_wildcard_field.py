@@ -7,6 +7,7 @@ import datetime
 import uuid
 from decimal import Decimal
 from enum import Enum
+from typing import Any
 
 import pytest
 from elasticsearch import dsl as elasticsearch_dsl
@@ -17,15 +18,14 @@ from protean.adapters.database.elasticsearch import (
     _holds_text_items,
     _wildcard_field_class,
 )
-from protean.fields import Integer, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Integer, List, String, field
 from protean.utils.reflection import attributes
 
 TEXT_WITH_WILDCARD = {"type": "text", "fields": {"keyword": {"type": "wildcard"}}}
 
 
 class Note(Aggregate):
-    body = String(max_length=None)
+    body: str | None = field(max_length=None, default=None)
 
 
 class Level(Enum):
@@ -47,11 +47,11 @@ class Catalog(Aggregate):
     marks: set[str] | None = None
     refs: list[uuid.UUID] | None = None
     levels: list[Level] | None = None
-    names = List(content_type=String())
+    names: list[str] = field(default_factory=list)
     days = List(content_type=String(choices=["2026-01-01", "alpha"]))
-    labels = ValueObjectField(Labels)
+    labels: Labels | None = None
     counts: list[int] | None = None
-    anything = List()
+    anything: list[Any] = field(default_factory=list)
     prices: list[Decimal] | None = None
     ranks: list[Rank] | None = None
     numbers: set[int] | None = None

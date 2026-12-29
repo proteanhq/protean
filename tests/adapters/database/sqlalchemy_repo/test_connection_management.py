@@ -2,13 +2,13 @@ import pytest
 from sqlalchemy import orm, text
 
 from protean import Aggregate, Domain, UnitOfWork
-from protean.fields import Integer, String
+from protean.fields import field
 from tests.shared import POSTGRES_URI, provider_adapter
 
 
 class DummyEntity(Aggregate):
-    name: String(max_length=100, required=True)
-    age: Integer(default=0)
+    name: str = field(max_length=100)
+    age: int = 0
 
 
 @pytest.mark.sa_provider

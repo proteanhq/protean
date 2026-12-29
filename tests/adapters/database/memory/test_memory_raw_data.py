@@ -2,11 +2,11 @@ import pytest
 
 from protean import Aggregate
 from protean.exceptions import IncorrectUsageError, NotSupportedError
-from protean.fields import String
+from protean.fields import field
 
 
 class Person(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture

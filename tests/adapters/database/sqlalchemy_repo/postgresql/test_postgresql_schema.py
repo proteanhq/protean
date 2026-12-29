@@ -3,18 +3,18 @@ from sqlalchemy import inspect
 
 from protean import Aggregate, DatabaseModel, Domain
 from protean.adapters.database.sqlalchemy import PostgresqlDatabase
-from protean.fields import Integer, String
+from protean.fields import field
 from tests.shared import POSTGRES_URI, provider_adapter
 
 
 # A unique name keeps this table apart from the tables of other tests.
 class UniqueSchemaTestEntity(Aggregate):
-    name: String(max_length=100, required=True)
-    count: Integer(default=0)
+    name: str = field(max_length=100)
+    count: int = 0
 
 
 class UniqueCustomSchemaEntity(Aggregate):
-    title: String(max_length=200, required=True)
+    title: str = field(max_length=200)
 
 
 class UniqueCustomSchemaEntityModel(
@@ -26,7 +26,7 @@ class UniqueCustomSchemaEntityModel(
 
 
 class DropTestEntity(Aggregate):
-    name: String(max_length=100, required=True)
+    name: str = field(max_length=100)
 
 
 @pytest.mark.postgresql

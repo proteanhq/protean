@@ -28,7 +28,6 @@ from protean.adapters.database.sqlalchemy import (
     render_index_ddl,
 )
 from protean.exceptions import ValidationError
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
 from protean.utils.query import F, Q
 from tests.shared import provider_adapter
@@ -62,7 +61,7 @@ class Invoice(
     rate: float | None = None
     rounded: int | None = None
     tax: Decimal | None = None
-    paid = ValueObjectField(Money)
+    paid: Money | None = None
 
 
 @pytest.fixture
@@ -108,11 +107,11 @@ class TestColumnDefinition:
         class Quote(Aggregate):
             price: Decimal
 
-        class QuoteModel(DatabaseModel):
+        class QuoteModel(DatabaseModel, part_of=Quote):
             price = Column(Numeric(10, 2))
 
         test_domain.register(Quote)
-        test_domain.register(QuoteModel, part_of=Quote)
+        test_domain.register(QuoteModel)
         test_domain.init(traverse=False)
 
         model_cls = test_domain.repository_for(Quote)._dao.database_model_cls
@@ -461,11 +460,11 @@ class TestPartialIndexPredicate:
         ):
             price: Decimal
 
-        class OfferModel(DatabaseModel):
+        class OfferModel(DatabaseModel, part_of=Offer, database_type="sqlite"):
             price = column
 
         test_domain.register(Offer)
-        test_domain.register(OfferModel, part_of=Offer, database_type="sqlite")
+        test_domain.register(OfferModel)
         test_domain.init(traverse=False)
         table = test_domain.repository_for(Offer)._dao.database_model_cls.__table__
         table.metadata.create_all(provider_adapter(test_domain, "default")._engine)

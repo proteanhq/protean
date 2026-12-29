@@ -15,15 +15,14 @@ from protean import (
 )
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasMany, Integer, Reference, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import String, field
 
 pytestmark = pytest.mark.no_test_domain
 
 
 class Address(ValueObject):
-    street: String(max_length=50)
-    city: String(max_length=50)
+    street: str | None = field(max_length=50, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Shipment(
@@ -35,8 +34,8 @@ class Shipment(
         Index("name", where=Q(ship__city="Pune"), name="ix_where"),
     ],
 ):
-    name: String(max_length=50)
-    ship: ValueObjectField(Address)
+    name: str | None = field(max_length=50, default=None)
+    ship: Address | None = None
 
 
 # A bare dialect name as a test id reads as the marker that needs its database,
@@ -108,8 +107,8 @@ def _index_names(domain, element_cls):
 
 def test_a_field_with_two_underscores_keeps_them_in_the_index_name(shipping):
     class Gauge(Aggregate, indexes=[Index("level__in"), Index("level_in")]):
-        level__in: Integer()
-        level_in: Integer()
+        level__in: int | None = None
+        level_in: int | None = None
 
     assert _index_names(shipping, Gauge) == [
         "ix_gauge_level__in",
@@ -119,7 +118,7 @@ def test_a_field_with_two_underscores_keeps_them_in_the_index_name(shipping):
 
 def test_a_path_beside_a_field_with_its_flat_name_keeps_its_index_name_apart(shipping):
     class Crate(Aggregate, indexes=[Index("ship__city"), Index("ship_city")]):
-        ship: ValueObjectField(Address)
+        ship: Address | None = None
         ship_city: String(max_length=50, referenced_as="port")
 
     assert _index_names(shipping, Crate) == [
@@ -140,8 +139,8 @@ def test_an_f_in_where_names_its_column(shipping):
     class Retry(
         Aggregate, indexes=[Index("tries", where=Q(tries__lt=F("cap")), name="ix_due")]
     ):
-        tries: Integer(default=0)
-        cap: Integer(default=0)
+        tries: int = 0
+        cap: int = 0
 
     class RetryModel(DatabaseModel, part_of=Retry, database_type="postgresql"):
         cap = sa.Column("max_tries")
@@ -181,19 +180,19 @@ class TestRefusedNames:
     ):
         class Parcel(Aggregate, indexes=[index]):
             code: String(max_length=50, referenced_as="ref")
-            ship: ValueObjectField(Address)
+            ship: Address | None = None
 
         shipping.register(Parcel)
 
         with pytest.raises(IncorrectUsageError, match=message):
             shipping.init(traverse=False)
 
-    def test_a_reference_names_its_link(self, shipping):
+    def test_a_parent_names_its_link(self, shipping):
         class Order(Aggregate):
-            items = HasMany("Item")
+            items: list["Item"] = field(default_factory=list)
 
         class Item(Entity, part_of=Order, indexes=[Index("order")]):
-            order = Reference(Order)
+            label: str | None = field(max_length=20, default=None)
 
         shipping.register(Order)
         shipping.register(Item)
@@ -206,7 +205,7 @@ class TestRefusedNames:
             text: str = field()
 
         class Memo(Aggregate, indexes=[Index("note__text")]):
-            note: ValueObjectField(Note)
+            note: Note | None = None
 
         shipping.register(Memo)
 

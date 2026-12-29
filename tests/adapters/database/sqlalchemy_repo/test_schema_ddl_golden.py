@@ -14,13 +14,16 @@ To regenerate the file after a deliberate schema change, run this module with
 ``PROTEAN_REGEN_DDL_GOLDEN=1`` and review the diff of ``ddl_golden.json``.
 """
 
+import datetime
+import decimal
 import importlib.util
 import itertools
 import json
 import os
 import re
+import uuid
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
 from sqlalchemy import Column, create_mock_engine
@@ -37,22 +40,13 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import (
-    Auto,
-    Boolean,
-    Date,
-    DateTime,
     Dict,
-    Float,
-    HasMany,
-    HasOne,
-    Identifier,
-    Integer,
     List,
-    String,
     Text,
     ValueObjectList,
+    auto,
+    field,
 )
-from protean.fields import Decimal as ProteanDecimal
 from protean.fields import ValueObject as ValueObjectField
 from tests.conformance.database import (
     test_complex_fields,
@@ -95,69 +89,74 @@ def next_int():
 
 
 class Measure(ValueObject):
-    amount: Float()
-    unit: String(max_length=10)
+    amount: float | None = None
+    unit: str | None = field(max_length=10, default=None)
 
 
 class Address(ValueObject):
-    street: String(max_length=100)
-    city: String(max_length=50)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=50, default=None)
+
+
+type Text20 = Annotated[str, field(max_length=20)]
 
 
 class Catalogue(Aggregate):
     """One column of every kind the model builder maps."""
 
-    title: String(max_length=100, required=True)
-    slug: String(max_length=60, unique=True)
-    summary: Text()
-    unbounded: String(max_length=None)
-    pages: Integer()
-    rating: Float()
-    active: Boolean(default=True)
-    published_on: Date()
-    published_at: DateTime()
-    price: ProteanDecimal(precision=10, scale=2)
-    attributes: Dict()
-    tags: List()
-    labels: List(content_type=String(max_length=20))
-    counts: List(content_type=Integer())
-    plain_counts: List(content_type=int)
+    title: str = field(max_length=100)
+    slug: str | None = field(max_length=60, unique=True, default=None)
+    summary: str | None = None
+    unbounded: str | None = field(max_length=None, default=None)
+    pages: int | None = None
+    rating: float | None = None
+    active: bool = True
+    published_on: datetime.date | None = None
+    published_at: datetime.datetime | None = None
+    price: decimal.Decimal | None = field(precision=10, scale=2, default=None)
+    attributes: dict[str, Any] | list[Any] = field(default_factory=dict)
+    tags: list[Any] = field(default_factory=list)
+    labels: list[Text20] = field(default_factory=list)
+    counts: list[int] = field(default_factory=list)
+    plain_counts: list[int] = field(default_factory=list)
     blobs: List(content_type=Dict())
-    measures: List(content_type=ValueObjectField(Measure))
-    ratings: List(content_type=Float())
-    address = ValueObjectField(Address)
+    measures: list[Measure] = field(default_factory=list)
+    ratings: list[float] = field(default_factory=list)
     legacy_measures = ValueObjectList(content_type=ValueObjectField(Measure))
     pickled_measures = ValueObjectList(
         content_type=ValueObjectField(Measure), pickled=True
     )
     legacy_names = ValueObjectList(content_type=str)
-    external_id: Identifier()
-    status: String(max_length=10, choices=("open", "closed"))
-    level: Integer(choices=(1, 2, 3))
+    external_id: str | None = None
+    status: str | None = field(max_length=10, choices=["open", "closed"], default=None)
+    level: int | None = field(choices=[1, 2, 3], default=None)
     bare_list: list[Any] | None = None
     measure_obj: Measure | None = None
+    # The golden file pins the column order: the identifier, then the address.
+    id: uuid.UUID = auto(identifier=True)
+    address: Address | None = None
 
 
 class Shelf(Aggregate):
     """An aggregate whose entities carry reference columns."""
 
-    name: String(max_length=50)
-    books = HasMany("Book")
-    label = HasOne("Label")
+    name: str | None = field(max_length=50, default=None)
+    books: list["Book"] = field(default_factory=list)
+    label: "Label | None" = None
 
 
 class Book(Entity, part_of=Shelf, indexes=[Index("shelf_id")]):
-    title: String(max_length=100)
-    published_at: DateTime(required=True)
+    title: str | None = field(max_length=100, default=None)
+    published_at: datetime.datetime
 
 
 class Label(Entity, part_of=Shelf):
-    text: String(max_length=30)
+    text: str | None = field(max_length=30, default=None)
 
 
 class KeyedByString(Aggregate):
-    code: String(identifier=True, max_length=20)
-    name: String(max_length=50)
+    code: str = field(identifier=True, max_length=20)
+    name: str | None = field(max_length=50, default=None)
 
 
 class UnboundedUnique(Aggregate):
@@ -165,11 +164,11 @@ class UnboundedUnique(Aggregate):
 
 
 class WideUnique(Aggregate):
-    handle: String(max_length=1000, unique=True)
+    handle: str | None = field(max_length=1000, unique=True, default=None)
 
 
 class UniqueLabels(Aggregate):
-    labels: List(unique=True)
+    labels: list[Any] = field(unique=True, default_factory=list)
 
 
 class PickledKey(Aggregate):
@@ -204,11 +203,11 @@ INDEXED_JOB_RAW_INDEXES = [
 
 
 class IndexedJob(Aggregate, indexes=INDEXED_JOB_INDEXES):
-    status: String(max_length=32, default="pending")
-    priority: Integer(default=0)
-    message_id: String(max_length=64)
-    correlation_id: String(max_length=64)
-    note: String(max_length=200)
+    status: str = field(max_length=32, default="pending")
+    priority: int = 0
+    message_id: str | None = field(max_length=64, default=None)
+    correlation_id: str | None = field(max_length=64, default=None)
+    note: str | None = field(max_length=200, default=None)
 
 
 class IndexedJobModel(
@@ -227,25 +226,47 @@ SIZED_KEYS_INDEXES = [
 class SizedKeys(Aggregate, indexes=SIZED_KEYS_INDEXES):
     """Fixed-width and bounded columns, which fit InnoDB's key cap."""
 
-    flag: Boolean()
-    count: Integer()
-    ratio: Float()
-    day: Date()
-    at: DateTime()
-    amount: ProteanDecimal(precision=12, scale=3)
-    loose_amount: ProteanDecimal(precision=19, scale=4)
-    code: String(max_length=100)
-    address = ValueObjectField(Address)
+    flag: bool | None = None
+    count: int | None = None
+    ratio: float | None = None
+    day: datetime.date | None = None
+    at: datetime.datetime | None = None
+    amount: decimal.Decimal | None = field(precision=12, scale=3, default=None)
+    loose_amount: decimal.Decimal | None = field(precision=19, scale=4, default=None)
+    code: str | None = field(max_length=100, default=None)
+    id: uuid.UUID = auto(identifier=True)
+    address: Address | None = None
+
+
+class StringSizedKeys(Aggregate, indexes=SIZED_KEYS_INDEXES):
+    """``SizedKeys`` with a ``str`` identifier, under the same table name."""
+
+    flag: bool | None = None
+    count: int | None = None
+    ratio: float | None = None
+    day: datetime.date | None = None
+    at: datetime.datetime | None = None
+    amount: decimal.Decimal | None = field(precision=12, scale=3, default=None)
+    loose_amount: decimal.Decimal | None = field(precision=19, scale=4, default=None)
+    code: str | None = field(max_length=100, default=None)
+    id: str = auto(identifier=True)
+    address: Address | None = None
+
+
+class StringSizedKeysModel(
+    DatabaseModel, part_of=StringSizedKeys, schema_name="sized_keys"
+):
+    pass
 
 
 class UnsizedDecimalKey(Aggregate, indexes=[Index("amount")]):
     """A ``Decimal`` with no ``precision`` and ``scale``, which some dialects refuse."""
 
-    amount: ProteanDecimal()
+    amount: decimal.Decimal | None = None
 
 
 class JsonKey(Aggregate, indexes=[Index("tags")]):
-    tags: List()
+    tags: list[Any] = field(default_factory=list)
 
 
 class TextKey(Aggregate, indexes=[Index("body")]):
@@ -253,8 +274,8 @@ class TextKey(Aggregate, indexes=[Index("body")]):
 
 
 class WideKey(Aggregate, indexes=[Index("first", "second")]):
-    first: String(max_length=700)
-    second: String(max_length=100)
+    first: str | None = field(max_length=700, default=None)
+    second: str | None = field(max_length=100, default=None)
 
 
 class VOListKey(Aggregate, indexes=[Index("measures")]):
@@ -266,8 +287,8 @@ class PickledVOListKey(Aggregate, indexes=[Index("measures")]):
 
 
 class Ticket(Aggregate, indexes=[Index("subject", "body")]):
-    subject: String(max_length=100)
-    body: String(max_length=500)
+    subject: str | None = field(max_length=100, default=None)
+    body: str | None = field(max_length=500, default=None)
 
 
 class TicketModel(DatabaseModel, part_of=Ticket):
@@ -278,13 +299,13 @@ class TicketModel(DatabaseModel, part_of=Ticket):
 class Counter(Aggregate):
     """Takes its identity from the domain's ``identity_type``."""
 
-    total: Integer()
+    total: int | None = None
 
 
 class CounterWithIndex(Aggregate, indexes=[Index("id", "total")]):
     """``Counter`` with an index on its identifier, under the same table name."""
 
-    total: Integer()
+    total: int | None = None
 
 
 class CounterWithIndexModel(
@@ -294,19 +315,19 @@ class CounterWithIndexModel(
 
 
 class CounterWithItems(Aggregate):
-    items = HasMany("CounterItem")
+    items: list["CounterItem"] = field(default_factory=list)
 
 
 class CounterItem(Entity, part_of=CounterWithItems):
-    amount: Integer()
+    amount: int | None = None
 
 
 class IntegerKeyed(Aggregate):
-    code: Integer(identifier=True)
+    code: int = field(identifier=True)
 
 
 class ModelledCounter(Aggregate):
-    total: Integer()
+    total: int | None = None
 
 
 class ModelledCounterModel(DatabaseModel, part_of=ModelledCounter):
@@ -314,29 +335,30 @@ class ModelledCounterModel(DatabaseModel, part_of=ModelledCounter):
 
 
 class StringIdInIntegerDomain(Aggregate):
-    ref: Auto(identifier=True, identity_type="string")
+    ref: str = field(identifier=True, max_length=255)
 
 
 class Money(ValueObject):
-    amount = Float(required=True)
-    currency = String(max_length=3)
+    amount: float
+    currency: str | None = field(max_length=3, default=None)
 
 
 class Price(ValueObject):
-    money = ValueObjectField(Money, required=True)
-    label = String(max_length=20)
+    money: Money
+    label: str | None = field(max_length=20, default=None)
 
 
 class Invoice(Aggregate):
-    discount = ValueObjectField(Money)
-    total = ValueObjectField(Money, required=True)
-    price = ValueObjectField(Price)
-    list_price = ValueObjectField(Price, required=True)
+    id: uuid.UUID = auto(identifier=True)
+    discount: Money | None = None
+    total: Money
+    price: Price | None = None
+    list_price: Price
 
 
 # A class split off for another set of options keeps the golden key of the
 # class it split from.
-GOLDEN_NAMES = {CounterWithIndex: "Counter"}
+GOLDEN_NAMES = {CounterWithIndex: "Counter", StringSizedKeys: "SizedKeys"}
 
 UUID_DOMAIN = {"identity_type": "uuid"}
 STRING_DOMAIN = {"identity_type": "string"}
@@ -394,8 +416,8 @@ CASES = [
     (
         "string_index_widths",
         STRING_DOMAIN,
-        [SizedKeys],
-        {},
+        [StringSizedKeys],
+        {StringSizedKeys: StringSizedKeysModel},
     ),
     (
         "custom_model",

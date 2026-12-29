@@ -12,15 +12,15 @@ from sqlalchemy.dialects import postgresql
 
 from protean import Aggregate, Domain
 from protean.adapters.database.sqlalchemy import PostgresqlDatabase
-from protean.fields import Dict, Integer, List, String
+from protean.fields import Dict, List, field
 from tests.shared import POSTGRES_URI
 
 pytestmark = pytest.mark.no_test_domain
 
 
 class Shelf(Aggregate):
-    name: String(max_length=50)
-    declared_list: List()
+    name: str | None = field(max_length=50, default=None)
+    declared_list: list[Any] = field(default_factory=list)
     any_list: list[Any]
     dict_rows: list[dict[str, Any]]
     optional_any_list: list[Any] | None = None
@@ -29,7 +29,7 @@ class Shelf(Aggregate):
     list_or_dict: list[Any] | dict[str, Any] | None = None
     dict_or_list: dict[str, Any] | list[Any] | None = None
     strings: list[str]
-    integers: List(content_type=Integer())
+    integers: list[int] = field(default_factory=list)
     dicts: List(content_type=Dict())
 
 

@@ -10,14 +10,16 @@ import pytest
 from protean import Aggregate, Domain
 from protean.adapters.database.sqlalchemy import MssqlDatabase
 from protean.exceptions import IncorrectUsageError
-from protean.fields import String
+from protean.fields import String, field
 from tests.shared import MSSQL_URI
 
 pytestmark = [pytest.mark.mssql, pytest.mark.no_test_domain]
 
 
 class UniqueStatus(Aggregate):
-    status: String(max_length=20, choices=["draft", "published"], unique=True)
+    status: str | None = field(
+        max_length=20, choices=["draft", "published"], unique=True, default=None
+    )
 
 
 class UnboundedStatus(Aggregate):

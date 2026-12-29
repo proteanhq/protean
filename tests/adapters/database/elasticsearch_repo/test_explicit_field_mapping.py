@@ -6,19 +6,8 @@ import pytest
 from elasticsearch.dsl import Text
 
 from protean import Aggregate, DatabaseModel, ValueObject
-from protean.fields import (
-    Boolean,
-    Date,
-    DateTime,
-    Dict,
-    Float,
-    Integer,
-    List,
-    String,
-    ValueObjectList,
-    field,
-)
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import ValueObjectList, field
 from tests.field.coupons import (
     CouponCode,
     dump_coupon,
@@ -32,15 +21,15 @@ from tests.shared import provider_adapter
 class MappedAggregate(Aggregate):
     """An aggregate with one field of each type the Elasticsearch mapping covers."""
 
-    name: String(max_length=100, required=True)
-    description: String(max_length=500)
-    age: Integer()
-    score: Float()
-    is_active: Boolean(default=True)
-    created_at: DateTime(default=datetime.now)
-    birth_date: Date()
-    tags: List()
-    metadata: Dict()
+    name: str = field(max_length=100)
+    description: str | None = field(max_length=500, default=None)
+    age: int | None = None
+    score: float | None = None
+    is_active: bool = True
+    created_at: datetime = field(default_factory=datetime.now)
+    birth_date: date | None = None
+    tags: list[Any] = field(default_factory=list)
+    metadata: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 def _get_mapping_props(test_domain, entity_cls) -> dict:
@@ -128,17 +117,17 @@ class TestExplicitFieldMapping:
 
 
 class Address(ValueObject, part_of="AggregateWithVO"):
-    street: String(max_length=200)
-    city: String(max_length=100)
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
 
 
 class Tag(ValueObject, part_of="AggregateWithVO"):
-    label: String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
 
 class AggregateWithVO(Aggregate):
-    name: String(max_length=100, required=True)
-    address = ValueObjectField(Address)
+    name: str = field(max_length=100)
+    address: Address | None = None
     tags = ValueObjectList(content_type=ValueObjectField(value_object_cls=Tag))
 
 
@@ -333,7 +322,7 @@ def test_a_lookup_on_a_list_of_json_items_is_refused(test_domain, lookup, reason
 class Delivery(Aggregate):
     day: SharedDeliveryDay
     others: list[SharedDeliveryDay]
-    window = ValueObjectField(DeliveryWindow)
+    window: DeliveryWindow | None = None
 
 
 @pytest.mark.elasticsearch

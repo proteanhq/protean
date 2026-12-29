@@ -6,43 +6,42 @@ import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Float, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from tests.shared import provider_adapter
 
 
 class Address(ValueObject):
-    city: String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
     country: str | None = "IN"
 
 
 class Email(ValueObject):
-    address: String(max_length=254)
+    address: str | None = field(max_length=254, default=None)
 
 
 class Phone(ValueObject):
-    country_code: String(max_length=4)
-    number: String(max_length=15)
+    country_code: str | None = field(max_length=4, default=None)
+    number: str | None = field(max_length=15, default=None)
 
 
 class Point(ValueObject):
-    x: Float()
-    y: Float(default=5.0)
+    x: float | None = None
+    y: float = 5.0
 
 
 class Pin(ValueObject):
-    label: String(max_length=20)
+    label: str | None = field(max_length=20, default=None)
     point: Point | None = None
 
 
 class Tag(ValueObject):
-    label: String(max_length=20)
+    label: str | None = field(max_length=20, default=None)
     meta: dict[str, Any] | None = None
 
 
 class Shipment(Aggregate):
     shipping_address: Address | None = None
-    billing_address = ValueObjectField(Address)
+    billing_address: Address | None = None
 
 
 class Account(Aggregate):
@@ -50,7 +49,7 @@ class Account(Aggregate):
 
 
 class Member(Aggregate):
-    email = ValueObjectField(Email, unique=True)
+    email: Email | None = field(unique=True, default=None)
 
 
 class Contact(Aggregate):
@@ -58,11 +57,11 @@ class Contact(Aggregate):
 
 
 class Map(Aggregate):
-    pin = ValueObjectField(Pin, unique=True)
+    pin: Pin | None = field(unique=True, default=None)
 
 
 class Badge(Aggregate):
-    tag = ValueObjectField(Tag, unique=True)
+    tag: Tag | None = field(unique=True, default=None)
 
 
 _ELEMENTS = (Shipment, Account, Member, Contact, Map, Badge)

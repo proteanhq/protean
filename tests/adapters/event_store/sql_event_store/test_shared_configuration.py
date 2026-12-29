@@ -14,7 +14,6 @@ from protean import Aggregate, Domain
 from protean.adapters.event_store.sql.store import _on_sqlite_connect
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ConfigurationError
-from protean.fields import String
 from tests.shared import POSTGRES_URI, provider_adapter
 
 from .conftest import BACKENDS, PG_SCHEMA, row_count, shared_database
@@ -269,7 +268,7 @@ class TestSqliteSettingsOnTheSharedEngine:
 
 
 class Ledger(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 def row_count_or_none(domain: Domain, table: str) -> int | None:

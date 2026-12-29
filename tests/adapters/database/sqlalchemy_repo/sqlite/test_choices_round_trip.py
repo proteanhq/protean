@@ -7,13 +7,13 @@ With a ``VARCHAR`` column, SQLite stores the value as text, and the reloaded
 import pytest
 
 from protean import Aggregate
-from protean.fields import Integer, String
+from protean.fields import field
 from tests.shared import provider_adapter
 
 
 class Ticket(Aggregate):
-    status: String(max_length=20, choices=["open", "closed"], required=True)
-    level: Integer(choices=[1, 2, 3], required=True)
+    status: str = field(max_length=20, choices=["open", "closed"])
+    level: int = field(choices=[1, 2, 3])
 
 
 @pytest.fixture

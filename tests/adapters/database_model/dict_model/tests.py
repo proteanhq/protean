@@ -3,17 +3,16 @@ import pytest
 from protean import DatabaseModel
 from protean.adapters.database.memory import MemoryModel
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Text
 
 from .elements import Email, Person, Provider, ProviderCustomModel, Receiver, User
 
 
 class ReceiverModelWithExtraField(DatabaseModel, part_of=Receiver):
-    about = Text()
+    about: str | None = None
 
 
 class ProviderCustomMemoryModel(MemoryModel, part_of=Provider, schema_name="adults"):
-    name = Text()
+    name: str | None = None
 
 
 class TestDatabaseModel:

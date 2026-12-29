@@ -1,8 +1,7 @@
 """A declared identifier and each column that links to it take the identifier's type.
 
-This holds on every ``identity_type``. The implicit ``id``, and an ``Auto`` or
-``Identifier`` field that sets no ``identity_type``, keep the column the domain's
-``identity_type`` sets.
+This holds on every ``identity_type``. The implicit ``id``, and an ``auto`` field,
+keep the column the domain's ``identity_type`` sets.
 """
 
 import itertools
@@ -13,24 +12,14 @@ from sqlalchemy import inspect
 
 from protean import Aggregate, Entity
 from protean.domain import Domain
-from protean.fields import (
-    Auto,
-    Custom,
-    Decimal,
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    Reference,
-    String,
-    field,
-)
+from protean.fields import Decimal, Float, auto, field
 from protean.fields.association import _ReferenceField
 from protean.utils.reflection import attributes
 from tests.shared import provider_adapter
 
 IDENTITY_TYPES = ["string", "integer", "uuid"]
 DOMAIN_COLUMNS = {"string": "VARCHAR(36)", "integer": "INTEGER", "uuid": "CHAR(32)"}
+_HELD_TYPE = {"string": str, "integer": int, "uuid": uuid.UUID}
 
 _counter = itertools.count(1)
 
@@ -84,47 +73,51 @@ def round_trip(domain: Domain, aggregate, identity):
 
 
 class Book(Aggregate):
-    isbn: String(identifier=True)
-    title: String(max_length=50)
+    isbn: str = field(identifier=True, max_length=255)
+    title: str | None = field(max_length=50, default=None)
 
 
 class Invoice(Aggregate):
-    number: Integer(identifier=True)
-    customer: String(max_length=50)
+    number: int = field(identifier=True)
+    customer: str | None = field(max_length=50, default=None)
 
 
 class StringParent(Aggregate):
-    code: String(identifier=True)
-    children: HasMany("StringChild")
+    code: str = field(identifier=True, max_length=255)
+    children: list["StringChild"] = field(
+        via="string_parent_code", default_factory=list
+    )
 
 
 class StringChild(Entity, part_of=StringParent):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class IntegerParent(Aggregate):
-    number: Integer(identifier=True)
-    children: HasMany("IntegerChild")
+    number: int = field(identifier=True)
+    children: list["IntegerChild"] = field(
+        via="integer_parent_number", default_factory=list
+    )
 
 
 class IntegerChild(Entity, part_of=IntegerParent):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class ImplicitParent(Aggregate):
-    children: HasMany("ImplicitChild")
+    children: list["ImplicitChild"] = field(default_factory=list)
 
 
 class ImplicitChild(Entity, part_of=ImplicitParent):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Loan(Aggregate):
-    invoice: Reference("IntegerParent")
+    invoice_number: int | None = None
 
 
 class Lease(Aggregate):
-    book: Reference("StringParent")
+    book_code: str | None = None
 
 
 class Counter(Aggregate):
@@ -132,23 +125,28 @@ class Counter(Aggregate):
 
 
 class Tally(Aggregate):
-    counter: Reference("Counter")
+    counter_seq: int | None = None
 
 
 class Implicit(Aggregate):
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
 
 
-class WithAuto(Aggregate):
-    ref: Auto(identifier=True)
+def auto_aggregates(identity_type: str) -> tuple[type[Aggregate], type[Aggregate]]:
+    """Return ``WithAuto`` and ``WithIdentifier`` typed for ``identity_type``."""
+    held_type = _HELD_TYPE[identity_type]
 
+    class WithAuto(Aggregate):
+        ref: held_type = auto(identifier=True)
 
-class WithIdentifier(Aggregate):
-    ref: Identifier(identifier=True)
+    class WithIdentifier(Aggregate):
+        ref: held_type = auto(identifier=True)
+
+    return WithAuto, WithIdentifier
 
 
 class Device(Aggregate):
-    serial = Custom(uuid.UUID, identifier=True)
+    serial: uuid.UUID = field(identifier=True)
 
 
 class Priced(Aggregate):
@@ -284,15 +282,12 @@ class TestALinkColumnTakesTheParentIdentifierType:
                 StringChild,
                 IntegerChild,
                 ImplicitChild,
-                Loan,
-                Lease,
-                Tally,
             )
             for field_obj in attributes(element).values()
             if type(field_obj) is _ReferenceField
         ]
 
-        assert len(links) == 6
+        assert len(links) == 3
         assert all(isinstance(link.reference.to_cls, type) for link in links)
 
     def test_child_links_save_and_load_back(self, domain):
@@ -311,9 +306,9 @@ class TestALinkColumnTakesTheParentIdentifierType:
         assert [c.name for c in integer_loaded.children] == ["b"]
         assert integer_loaded.children[0].integer_parent_number == 7
 
-    def test_a_reference_holder_loads_the_link_value_from_its_column(self, domain):
-        # A ``HasMany`` child takes its link value from the parent object, so
-        # only an aggregate that holds a ``Reference`` reads the link column.
+    def test_a_link_field_loads_its_value_from_its_column(self, domain):
+        # A child entity takes its link value from the parent object, so only an
+        # aggregate that holds another's identity reads the link column.
         create_tables(domain)
 
         loan = round_trip(domain, Loan(invoice_number=7), None)
@@ -336,8 +331,7 @@ class TestAnIdentifierWithNoTypeFollowsTheDomain:
         yield from registered_domain(
             identity_type,
             Implicit,
-            WithAuto,
-            WithIdentifier,
+            *auto_aggregates(identity_type),
         )
 
     @pytest.mark.parametrize(

@@ -8,16 +8,16 @@ from protean import Aggregate, Entity, Event
 from protean.adapters.database.memory import MemorySession
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import HasMany, Identifier, Integer, Reference, String
+from protean.fields import field
 from tests.shared import provider_adapter
 
 
 class Counter(Aggregate):
-    value: Integer(default=0)
+    value: int = 0
 
 
 class User(Aggregate):
-    name: String()
+    name: str | None = None
 
     def rename(self, name):
         self.name = name
@@ -25,32 +25,30 @@ class User(Aggregate):
 
 
 class Renamed(Event, part_of=User):
-    id: Identifier()
-    name: String()
+    id: str | None = None
+    name: str | None = None
 
 
 class Gauge(Aggregate, database="secondary"):
-    value: Integer(default=0)
+    value: int = 0
 
 
 class Shelf(Aggregate):
-    name: String()
-    boxes = HasMany("Box")
+    name: str | None = None
+    boxes: list["Box"] = field(default_factory=list)
 
 
 class Box(Entity, part_of=Shelf):
-    label: String()
-    shelf = Reference("Shelf")
+    label: str | None = None
 
 
 class Rack(Aggregate, database="secondary"):
-    name: String()
-    bins = HasMany("Bin")
+    name: str | None = None
+    bins: list["Bin"] = field(default_factory=list)
 
 
 class Bin(Entity, part_of=Rack):
-    label: String()
-    rack = Reference("Rack")
+    label: str | None = None
 
 
 @pytest.fixture(autouse=True)

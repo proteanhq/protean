@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from sqlalchemy.exc import DataError, DBAPIError
 
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 from tests.shared import (
     MARIADB_URI,
     MSSQL_URI,
@@ -37,7 +37,7 @@ RAW = b"\x00\xff"
 
 
 class Attachment(Aggregate):
-    name: String(max_length=20)
+    name: str | None = field(max_length=20, default=None)
     content: bytes
 
 

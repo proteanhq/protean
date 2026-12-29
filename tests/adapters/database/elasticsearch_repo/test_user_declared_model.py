@@ -3,13 +3,13 @@ from elasticsearch.dsl import Keyword, Text
 
 from protean import Aggregate, DatabaseModel
 from protean.adapters.database.elasticsearch import ElasticsearchModel
-from protean.fields import String
+from protean.fields import field
 from tests.shared import provider_adapter
 
 
 class Author(Aggregate):
-    name: String(max_length=50)
-    about: String(max_length=200)
+    name: str | None = field(max_length=50, default=None)
+    about: str | None = field(max_length=200, default=None)
 
 
 class AuthorModel(DatabaseModel, part_of=Author, schema_name="user_declared_authors"):

@@ -3,13 +3,13 @@
 import pytest
 
 from protean import Aggregate, DatabaseModel
-from protean.fields import String
+from protean.fields import field
 from protean.utils import occ_trace
 from tests.shared import provider_adapter
 
 
 class Customer(Aggregate):
-    email: String(max_length=100)
+    email: str | None = field(max_length=100, default=None)
 
 
 class CustomerModel(DatabaseModel, part_of=Customer, schema_name="crm_customers"):

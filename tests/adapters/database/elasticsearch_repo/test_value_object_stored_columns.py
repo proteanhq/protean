@@ -3,24 +3,23 @@
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.fields import Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from tests.shared import provider_adapter
 
 
 class Location(ValueObject):
-    latitude: Float()
-    longitude: Float()
+    latitude: float | None = None
+    longitude: float | None = None
 
 
 class Address(ValueObject):
-    city: String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
     location: Location | None = None
 
 
 class Shipment(Aggregate):
     shipping_address: Address | None = None
-    billing_address = ValueObjectField(Address)
+    billing_address: Address | None = None
 
 
 @pytest.fixture

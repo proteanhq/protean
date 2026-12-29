@@ -2,15 +2,15 @@ import pytest
 
 from protean import Aggregate, UnitOfWork
 from protean.adapters.database.memory import MemorySession
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.infra.dao import DAO
 from protean.infra.database import Database
 from protean.port.database import DatabaseCapabilities
 
 
 class StandaloneTestEntity(Aggregate):
-    name: String(max_length=100, required=True)
-    value: Integer()
+    name: str = field(max_length=100)
+    value: int | None = None
 
 
 @pytest.fixture(autouse=True)

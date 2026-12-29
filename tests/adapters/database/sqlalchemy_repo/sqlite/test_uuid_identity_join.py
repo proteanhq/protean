@@ -11,7 +11,7 @@ from sqlalchemy import inspect, text
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import String
+from protean.fields import field
 from tests.shared import provider_adapter
 
 pytestmark = [pytest.mark.sqlite, pytest.mark.no_test_domain]
@@ -24,7 +24,7 @@ def next_int() -> int:
 
 
 class Customer(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class UUIDOrder(Aggregate):

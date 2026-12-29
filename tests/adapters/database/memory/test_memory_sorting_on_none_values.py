@@ -1,13 +1,12 @@
 import datetime
 
 from protean import Aggregate
-from protean.fields import Date, Integer, String
 
 
 class User(Aggregate):
-    name: String()
-    joined_on: Date()
-    seq: Integer()
+    name: str | None = None
+    joined_on: datetime.date | None = None
+    seq: int | None = None
 
 
 def test_for_sorting_without_nulls(test_domain):

@@ -28,17 +28,7 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import (
-    Custom,
-    Decimal,
-    HasMany,
-    Identifier,
-    Reference,
-    String,
-    computed,
-    field,
-)
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Custom, Decimal, Reference, auto, computed, field
 from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
 from tests.support.ddl import unquoted_collations
 
@@ -92,8 +82,8 @@ class ProductWithChoices(Aggregate):
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
-    lines = HasMany("OrderLine")
+    name: str | None = field(max_length=50, default=None)
+    lines: list["OrderLine"] = field(default_factory=list)
 
 
 class OrderLine(Entity, part_of=Order):
@@ -101,7 +91,7 @@ class OrderLine(Entity, part_of=Order):
 
 
 class PriceList(Projection):
-    code = Identifier(identifier=True)
+    code: str = auto(identifier=True)
     price: decimal.Decimal
 
 
@@ -110,7 +100,7 @@ class WholeAmount(Aggregate):
 
 
 class Invoice(Aggregate):
-    total = ValueObjectField(Money)
+    total: Money | None = None
 
 
 class AnnotatedInvoice(Aggregate):
@@ -121,9 +111,12 @@ class RenamedPrice(Aggregate):
     price = Decimal(referenced_as="unit_price")
 
 
+# The copy keeps no ``precision`` and ``scale`` of its source.
+WholeAmountCopy = value_object_from_entity(WholeAmount, exclude={"id"})
+
+
 class Shipment(Aggregate):
-    # The copy keeps no ``precision`` and ``scale`` of its source.
-    item = ValueObjectField(value_object_from_entity(WholeAmount, exclude={"id"}))
+    item: WholeAmountCopy | None = None
 
 
 class Rate(Aggregate):
@@ -139,7 +132,7 @@ class RenamedLinkQuote(Aggregate):
 
 
 class SizedPair(Aggregate):
-    price = Custom(decimal.Decimal | None, precision=19, scale=4)
+    price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
 
 
 class SeveralTypes(Aggregate):

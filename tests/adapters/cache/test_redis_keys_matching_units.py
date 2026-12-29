@@ -15,14 +15,14 @@ import pytest
 from protean import Projection
 from protean.adapters.cache.redis import RedisCache
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 pytestmark = pytest.mark.no_test_domain
 
 
 class CacheEntry(Projection):
-    key: Identifier(identifier=True)
-    value: String(required=True)
+    key: str = auto(identifier=True)
+    value: str
 
 
 def _encoded(key: str | bytes) -> bytes:

@@ -15,7 +15,6 @@ import pytest
 from protean import Aggregate, Domain
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Integer
 from tests.shared import provider_adapter
 
 UNITS_PER_PROCESS = 200
@@ -23,7 +22,7 @@ WRITERS = ("left", "right")
 
 
 class Tally(Aggregate):
-    count = Integer(default=0)
+    count: int = 0
 
 
 def build_domain(tmp_path: Path, **settings: Any) -> Domain:

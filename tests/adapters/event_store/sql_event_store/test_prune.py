@@ -15,7 +15,6 @@ from protean.adapters.event_store.sql.store import SqlEventStore, _Append
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Identifier, String
 from tests.shared import FrozenClock
 
 # Past every global position the tests write.
@@ -408,17 +407,17 @@ class TestTrimStreams:
 
 
 class Registered(Event, part_of="User"):
-    user_id = Identifier(required=True)
-    name = String()
+    user_id: str
+    name: str | None = None
 
 
 class Renamed(Event, part_of="User"):
-    user_id = Identifier(required=True)
-    name = String()
+    user_id: str
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    name = String()
+    name: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:

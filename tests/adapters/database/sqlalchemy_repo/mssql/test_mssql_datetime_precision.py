@@ -12,14 +12,13 @@ from sqlalchemy import inspect, text
 from sqlalchemy.dialects import mssql as mssql_dialect
 
 from protean import Aggregate
-from protean.fields import DateTime
 from tests.shared import initialize_domain, provider_adapter
 
 from .elements import MssqlTimestampedEntity
 
 
 class MssqlLegacyTimestampedEntity(Aggregate):
-    occurred_at: DateTime()
+    occurred_at: datetime | None = None
 
 
 def column_type(provider, table, name):

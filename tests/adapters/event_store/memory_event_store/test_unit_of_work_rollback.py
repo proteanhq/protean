@@ -4,16 +4,15 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Identifier, String
 
 
 class User(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Registered(Event, part_of=User):
-    id = Identifier()
-    name = String()
+    id: str | None = None
+    name: str | None = None
 
 
 @pytest.fixture(autouse=True)

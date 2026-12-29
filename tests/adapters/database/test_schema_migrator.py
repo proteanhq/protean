@@ -1,5 +1,6 @@
 import configparser
 import contextlib
+import datetime
 import importlib
 import logging
 import os
@@ -29,7 +30,7 @@ from protean.adapters.database.sqlalchemy import (
 from protean.core.index import Index
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import DateTime, String
+from protean.fields import field
 from tests.shared import provider_adapter
 
 alembic_command = pytest.importorskip("alembic.command")
@@ -54,8 +55,8 @@ MIGRATOR_MODULE = "protean.adapters.database.schema_migrator.alembic_migrator"
 
 
 class Product(Aggregate):
-    name = String(max_length=50)
-    released_at = DateTime()
+    name: str | None = field(max_length=50, default=None)
+    released_at: datetime.datetime | None = None
 
 
 @pytest.fixture
@@ -327,7 +328,7 @@ def build_archive(index: Index) -> tuple[type[Aggregate], type[DatabaseModel]]:
     """Return a fresh ``Archive`` and its model in ``reporting``, which declares ``index``."""
 
     class Archive(Aggregate):
-        title = String(max_length=50)
+        title: str | None = field(max_length=50, default=None)
 
     class ArchiveModel(DatabaseModel, part_of=Archive, indexes=[index]):
         __table_args__ = {"schema": "reporting"}
@@ -551,7 +552,7 @@ class TestTableInASecondSchema:
 
 
 class Note(Aggregate):
-    body = String(max_length=50)
+    body: str | None = field(max_length=50, default=None)
 
 
 class NoteModel(

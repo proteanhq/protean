@@ -21,7 +21,7 @@ from protean.adapters.database.sqlalchemy import (
     render_index_ddl,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Custom, FieldSpec, HasMany, String, ValueObjectList, field
+from protean.fields import Custom, FieldSpec, String, ValueObjectList, field
 from protean.fields import ValueObject as ValueObjectField
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
     compiled_type,
@@ -55,7 +55,7 @@ class Attachment(Aggregate):
     content: bytes
     preview: bytes | None = None
     kind: bytes = field(default=b"a", choices=[b"a", b"b"])
-    seal = ValueObjectField(Seal)
+    seal: Seal | None = None
     chunks: list[bytes] = field(default_factory=list)
     gaps: list[bytes | None] = field(default_factory=list)
     keys: set[bytes] = field(default_factory=set)
@@ -66,7 +66,7 @@ class Attachment(Aggregate):
 # ``field(identifier=True)`` refuses a ``bytes`` annotation, and ``FieldSpec`` accepts one.
 class Blob(Aggregate):
     digest: FieldSpec(bytes, identifier=True)
-    name: String(max_length=20)
+    name: str | None = field(max_length=20, default=None)
 
 
 class UniqueBlob(Aggregate):
@@ -87,11 +87,11 @@ class PickledKey(Aggregate):
 
 class Vault(Aggregate):
     key: FieldSpec(bytes, identifier=True)
-    drawers = HasMany("Drawer")
+    drawers: list["Drawer"] = field(via="vault_key", default_factory=list)
 
 
 class Drawer(Entity, part_of=Vault):
-    label: String(max_length=20)
+    label: str | None = field(max_length=20, default=None)
 
 
 BYTES_ATTRIBUTES = ["content", "preview", "kind", "seal_stamp", "mark"]
@@ -280,8 +280,8 @@ def bytes_index_aggregate(*fields):
     class Scan(Aggregate, indexes=[Index(*fields, name="ix_scan")]):
         payload: bytes
         note: String(max_length=None)
-        name: String(max_length=20)
-        seal = ValueObjectField(Seal)
+        name: str | None = field(max_length=20, default=None)
+        seal: Seal | None = None
 
     return Scan
 
@@ -352,9 +352,9 @@ class TestDeclaredIndexes:
 
         class Vault(Aggregate, domain=domain):
             key: FieldSpec(bytes, identifier=True)
-            drawers = HasMany("Drawer")
+            trays: list["Tray"] = field(via="vault_key", default_factory=list)
 
-        class Drawer(
+        class Tray(
             Entity, part_of=Vault, indexes=[Index(*fields, name="ix")], domain=domain
         ):
             digest: FieldSpec(bytes, identifier=True)
@@ -363,7 +363,7 @@ class TestDeclaredIndexes:
             domain.init(traverse=False)
             with domain.domain_context():
                 with pytest.raises(IncorrectUsageError) as exc:
-                    render_index_ddl(Drawer, dialect)
+                    render_index_ddl(Tray, dialect)
         finally:
             domain.close()
 

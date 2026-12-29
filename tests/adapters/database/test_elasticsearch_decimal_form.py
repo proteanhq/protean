@@ -21,9 +21,8 @@ from protean.adapters.database.elasticsearch import (
     _loaded_value,
 )
 from protean.exceptions import DatabaseError, IncorrectUsageError, ValidationError
-from protean.fields import Custom, Dict, HasMany, List, field
+from protean.fields import Custom, List, field
 from protean.fields import Decimal as DecimalField
-from protean.fields import ValueObject as ValueObjectField
 from protean.utils.query import Q
 from protean.utils.reflection import attributes
 
@@ -44,7 +43,7 @@ class Discount(ValueObject):
 
 
 class Terms(ValueObject):
-    discount = ValueObjectField(Discount)
+    discount: Discount | None = None
 
 
 class Instalment(Entity):
@@ -60,22 +59,26 @@ class Invoice(Aggregate):
     amount: Decimal | None = None
     charges: list[Decimal] = field(default_factory=list)
     refunds: set[Decimal] = field(default_factory=set)
-    credits = List(content_type=Decimal, referenced_as="credit_list")
+    credits: list[Decimal] = field(default_factory=list)
     readings: list[Decimal | None] = field(default_factory=list)
     taxes: dict[str, Decimal] = field(default_factory=dict)
-    vat = DecimalField(choices=[Decimal("1.50"), Decimal(20)])
-    discount = ValueObjectField(Discount)
-    terms = ValueObjectField(Terms)
+    vat: Decimal | None = field(choices=[Decimal("1.50"), Decimal(20)], default=None)
+    discount: Discount | None = None
+    terms: Terms | None = None
     past_discounts: list[Discount] = field(default_factory=list)
     discounts_by_code: dict[str, Discount] = field(default_factory=dict)
-    instalments = HasMany(Instalment)
+    instalments: list[Instalment] = field(via="invoice_number", default_factory=list)
     tags: list[str] = field(default_factory=list)
     weights: list[float] = field(default_factory=list)
     adjustments = List()
-    extras = Dict()
+    extras: dict[str, Any] | list[Any] = field(default_factory=dict)
     deposit = Custom(Deposit)
     copies: int = 1
     paid: bool = False
+
+
+class InvoiceModel(DatabaseModel, part_of=Invoice, database_type="elasticsearch"):
+    credits = "credit_list"
 
 
 @pytest.fixture
@@ -86,6 +89,7 @@ def daos() -> Iterator[dict[type, ElasticsearchDAO]]:
     """
     domain = Domain(name="Elasticsearch decimal form")
     domain.register(Invoice)
+    domain.register(InvoiceModel)
     domain.register(Instalment, part_of=Invoice)
     domain.register(Discount)
     domain.register(Terms)
@@ -94,8 +98,8 @@ def daos() -> Iterator[dict[type, ElasticsearchDAO]]:
     provider = ESDatabase("default", domain, config)
     with domain.domain_context():
         yield {
-            cls: provider.dao_for(cls, provider.model_for(cls, None))
-            for cls in (Invoice, Instalment)
+            cls: provider.dao_for(cls, provider.model_for(cls, model_cls))
+            for cls, model_cls in ((Invoice, InvoiceModel), (Instalment, None))
         }
     domain.close()
 

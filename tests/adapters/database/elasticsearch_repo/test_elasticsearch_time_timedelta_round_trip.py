@@ -4,10 +4,8 @@ from datetime import time, timedelta
 
 import pytest
 
-from protean import Aggregate, ValueObject
-from protean.fields import ValueObject as ValueObjectField
+from protean import Aggregate, DatabaseModel, ValueObject
 from protean.fields import field
-from protean.fields.spec import FieldSpec
 from tests.shared import provider_adapter
 
 
@@ -22,14 +20,19 @@ class Schedule(Aggregate):
     opens: list[time] = field(default_factory=list)
     by_day: dict[str, timedelta] = field(default_factory=dict)
     starts: dict[str, time] = field(default_factory=dict)
-    rest = FieldSpec(timedelta, referenced_as="pause")
-    plan = ValueObjectField(Plan)
+    rest: timedelta | None = None
+    plan: Plan | None = None
+
+
+class ScheduleModel(DatabaseModel, part_of=Schedule, database_type="elasticsearch"):
+    rest = "pause"
 
 
 @pytest.fixture
 def repo(test_domain):
     test_domain.register(Plan)
     test_domain.register(Schedule)
+    test_domain.register(ScheduleModel)
     test_domain.init(traverse=False)
 
     adapter = provider_adapter(test_domain)

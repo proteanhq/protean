@@ -21,7 +21,6 @@ from protean.fields import (
     Integer,
     List,
     Status,
-    String,
     field,
 )
 from tests.shared import POSTGRES_URI, provider_adapter
@@ -38,12 +37,12 @@ pytestmark = [pytest.mark.postgresql, pytest.mark.no_test_domain]
 
 
 class TypedTagHolder(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     tags: list[str]
 
 
 class TypedScoreHolder(Aggregate):
-    player: String(max_length=50)
+    player: str | None = field(max_length=50, default=None)
     scores: list[int]
 
 

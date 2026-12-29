@@ -6,25 +6,26 @@ import pytest
 
 from protean import Aggregate
 from protean.adapters.database.elasticsearch import _loaded_value
-from protean.fields import Date, DateTime, Float, Integer
+from protean.fields import field
 from protean.fields.spec import FieldSpec
 from protean.utils.reflection import attributes
 from tests.shared import provider_adapter
 
 
 class Shift(Aggregate):
-    day = Date(choices=[date(2026, 1, 1), date(2026, 2, 1)])
+    day: date | None = field(choices=[date(2026, 1, 1), date(2026, 2, 1)], default=None)
     opens = FieldSpec(time, choices=[time(9), time(17, 30)])
     wait = FieldSpec(timedelta, choices=[timedelta(minutes=5), timedelta(hours=1)])
-    since = Date()
-    rate = Float(choices=[16777216.0, 16777217.0])
-    count = Integer(choices=[2, 2147483648])
-    level = Float(choices=[16777217.0, 16777220.0])
-    moment = DateTime(
+    since: date | None = None
+    rate: float | None = field(choices=[16777216.0, 16777217.0], default=None)
+    count: int | None = field(choices=[2, 2147483648], default=None)
+    level: float | None = field(choices=[16777217.0, 16777220.0], default=None)
+    moment: datetime | None = field(
         choices=[
             datetime(2026, 1, 1, 9, 0, 0, 100, tzinfo=UTC),
             datetime(2026, 1, 1, 9, 0, 0, 200, tzinfo=UTC),
-        ]
+        ],
+        default=None,
     )
     span = FieldSpec(
         timedelta, choices=[timedelta(minutes=5), timedelta(days=200_000_000)]

@@ -7,11 +7,10 @@ import pytest
 
 from protean import ValueObject
 from protean.adapters.database.sqlalchemy import _custom_json_dumps
-from protean.fields import String
 
 
 class Dimension(ValueObject):
-    unit = String()
+    unit: str | None = None
 
 
 def test_a_value_object_serializes_as_its_dict(test_domain):

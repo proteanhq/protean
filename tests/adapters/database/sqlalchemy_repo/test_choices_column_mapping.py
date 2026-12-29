@@ -26,9 +26,7 @@ from protean.adapters.database.sqlalchemy import (
     _resolve_python_type,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Boolean, Date, DateTime, Float, Integer, String
-from protean.fields import Decimal as ProteanDecimal
-from protean.fields import Status as StatusField
+from protean.fields import String, field
 from protean.utils.reflection import attributes
 from tests.adapters.database.sqlalchemy_repo.test_mssql_column_mapping import stub_dbapi
 from tests.shared import MARIADB_URI, MSSQL_URI, MYSQL_URI, POSTGRES_URI
@@ -53,31 +51,41 @@ class MixedEnum(enum.Enum):
 
 
 class Graded(Aggregate):
-    status: String(max_length=20, choices=["draft", "published"])
-    required_status: String(
-        max_length=20, choices=["draft", "published"], required=True
+    status: str | None = field(
+        max_length=20, choices=["draft", "published"], default=None
     )
-    enum_status: String(max_length=20, choices=Status)
-    level: Integer(choices=[1, 2, 3])
-    required_level: Integer(choices=[1, 2, 3], required=True)
-    ratio: Float(choices=[1.5, 2.5])
-    flag: Boolean(choices=[True, False])
-    price: ProteanDecimal(
+    required_status: str = field(max_length=20, choices=["draft", "published"])
+    enum_status: str | None = field(
+        max_length=20, choices=[member.value for member in Status], default=None
+    )
+    level: int | None = field(choices=[1, 2, 3], default=None)
+    required_level: int = field(choices=[1, 2, 3])
+    ratio: float | None = field(choices=[1.5, 2.5], default=None)
+    flag: bool | None = field(choices=[True, False], default=None)
+    price: decimal.Decimal | None = field(
         choices=[decimal.Decimal("1.50"), decimal.Decimal("2.50")],
         precision=5,
         scale=2,
+        default=None,
     )
-    day: Date(choices=[datetime.date(2026, 1, 1), datetime.date(2026, 2, 1)])
-    moment: DateTime(
-        choices=[datetime.datetime(2026, 1, 1, 9), datetime.datetime(2026, 1, 1, 17)]
+    day: datetime.date | None = field(
+        choices=[datetime.date(2026, 1, 1), datetime.date(2026, 2, 1)], default=None
     )
-    grade: Integer(choices=Grade)
-    stage: StatusField(Grade)
-    named_stage: StatusField(Status, max_length=10)
+    moment: datetime.datetime | None = field(
+        choices=[datetime.datetime(2026, 1, 1, 9), datetime.datetime(2026, 1, 1, 17)],
+        default=None,
+    )
+    grade: Grade | None = None
+    stage: Grade | None = None
+    named_stage: str | None = field(
+        max_length=10, choices=[member.value for member in Status], default=None
+    )
 
 
 class UniqueStatus(Aggregate):
-    status: String(max_length=20, choices=["draft", "published"], unique=True)
+    status: str | None = field(
+        max_length=20, choices=["draft", "published"], unique=True, default=None
+    )
 
 
 class UnboundedStatus(Aggregate):
@@ -88,15 +96,17 @@ class UnboundedStatus(Aggregate):
 # bytes. The 3080-byte key exceeds the 3072-byte limit only when the check
 # counts the choices field.
 class WideChoices(Aggregate):
-    slug: String(max_length=700)
-    status: String(max_length=70, choices=["draft", "published"])
+    slug: str | None = field(max_length=700, default=None)
+    status: str | None = field(
+        max_length=70, choices=["draft", "published"], default=None
+    )
 
 
 # VARCHAR(768) fills the 3072-byte key. The 4 bytes of the Integer column
 # exceed it.
 class FullKey(Aggregate):
-    slug: String(max_length=768)
-    level: Integer(choices=[1, 2, 3])
+    slug: str | None = field(max_length=768, default=None)
+    level: int | None = field(choices=[1, 2, 3], default=None)
 
 
 def host_domain(aggregates):
@@ -205,14 +215,18 @@ class TestResolvedType:
 class TestMixedTypeChoices:
     @pytest.mark.parametrize(
         ("choices", "culprit"),
-        [(["a", 1], "1"), ([True, 1], "True"), (MixedEnum, "1")],
+        [
+            (["a", 1], "1"),
+            ([True, 1], "True"),
+            ([member.value for member in MixedEnum], "1"),
+        ],
         ids=["mixed", "bool_and_int", "mixed_enum"],
     )
     def test_a_choice_of_another_type_fails_at_class_creation(self, choices, culprit):
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Mixed(Aggregate):
-                code: String(max_length=20, choices=choices)
+                code: str | None = field(max_length=20, choices=choices, default=None)
 
         assert "`code`" in str(exc.value)
         assert f"choice {culprit}," in str(exc.value)

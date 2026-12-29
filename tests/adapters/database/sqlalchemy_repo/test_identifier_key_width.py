@@ -9,7 +9,7 @@ from protean.adapters.database.sqlalchemy import (
     _mysql_field_key_width,
 )
 from protean.domain import Domain
-from protean.fields import DateTime, HasMany, Integer, Reference, String, field
+from protean.fields import DateTime, Reference, field
 from protean.utils.reflection import attributes, fields
 
 pytestmark = pytest.mark.no_test_domain
@@ -18,30 +18,30 @@ STRING_KEY_WIDTH = _IDENTITY_STRING_LENGTH * _MYSQL_BYTES_PER_CHAR
 
 
 class Book(Aggregate):
-    isbn: String(identifier=True)
-    pages: HasMany("Page")
+    isbn: str = field(identifier=True, max_length=255)
+    pages: list["Page"] = field(via="book_isbn", default_factory=list)
 
 
 class Page(Entity, part_of=Book):
-    number: Integer()
+    number: int | None = None
 
 
 class Invoice(Aggregate):
-    number: Integer(identifier=True)
-    lines: HasMany("Line")
+    number: int = field(identifier=True)
+    lines: list["Line"] = field(via="invoice_number", default_factory=list)
 
 
 class Line(Entity, part_of=Invoice):
-    amount: Integer()
+    amount: int | None = None
 
 
 class Ticket(Aggregate):
     ticket_id: int = field(identifier=True)
-    notes: HasMany("Note")
+    notes: list["Note"] = field(via="ticket_ticket_id", default_factory=list)
 
 
 class Note(Entity, part_of=Ticket):
-    body: String()
+    body: str | None = None
 
 
 class Reading(Aggregate):
@@ -134,15 +134,15 @@ def test_a_link_to_an_unresolved_class_takes_a_255_character_column():
 
 class Product(Aggregate):
     sku: str = field(identifier=True, max_length=13)
-    variants: HasMany("Variant")
+    variants: list["Variant"] = field(via="product_sku", default_factory=list)
 
 
 class Variant(Entity, part_of=Product):
-    colour: String(max_length=20)
+    colour: str | None = field(max_length=20, default=None)
 
 
 class Customer(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture

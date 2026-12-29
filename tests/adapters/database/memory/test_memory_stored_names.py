@@ -1,11 +1,11 @@
 """A memory database model that renames a field with a string."""
 
 from protean import Aggregate, DatabaseModel
-from protean.fields import String
+from protean.fields import field
 
 
 class Customer(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 def test_a_renamed_field_saves_and_loads(test_domain):

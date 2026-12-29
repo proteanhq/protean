@@ -5,7 +5,6 @@ import pytest
 from protean import Aggregate, DatabaseModel, Repository
 from protean.adapters.database.memory import MemoryDatabase
 from protean.exceptions import ConfigurationError
-from protean.fields import String
 from protean.infra.registry import databases
 
 
@@ -48,7 +47,7 @@ def registered_adapters() -> Iterator[None]:
 
 
 class Account(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 def build_account_repository(database_type: object = "ALL") -> type[Repository]:

@@ -24,8 +24,7 @@ from protean.adapters.database.sqlalchemy import (
     _resolve_python_type,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Integer, List, Status, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Integer, List, Status, field
 from protean.utils.reflection import attributes
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
     compiled_type,
@@ -69,7 +68,7 @@ class Swatch(Aggregate):
     colors: list[Color] = field(default_factory=list)
     sizes: list[Size] = field(default_factory=list)
     refs: list[uuid.UUID] = field(default_factory=list)
-    tag = ValueObjectField(Tag)
+    tag: Tag | None = None
 
 
 class MixedStage(enum.Enum):
@@ -152,7 +151,7 @@ def holder_of(collection, item_type):
 # 3076-byte key exceeds InnoDB's 3072-byte limit only when the check counts the
 # UUID field.
 class WideUuidKey(Aggregate):
-    slug: String(max_length=737)
+    slug: str | None = field(max_length=737, default=None)
     ref: uuid.UUID | None = None
 
 

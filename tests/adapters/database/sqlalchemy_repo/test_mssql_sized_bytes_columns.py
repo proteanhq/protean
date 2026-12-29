@@ -12,7 +12,7 @@ from sqlalchemy.dialects import mssql
 
 from protean import Aggregate, DatabaseModel, Domain, Index
 from protean.exceptions import ValidationError
-from protean.fields import FieldSpec, String, field
+from protean.fields import FieldSpec, field
 from protean.utils.query import Q
 from tests.shared import MSSQL_URI, provider_adapter
 
@@ -78,7 +78,7 @@ class IndexedBlobModel(DatabaseModel, part_of=IndexedBlob, database_type="mssql"
 
 
 class TenantBlob(Aggregate, indexes=[Index("tenant", "digest", unique=True)]):
-    tenant: String(max_length=20)
+    tenant: str | None = field(max_length=20, default=None)
     digest: bytes
 
 

@@ -1,13 +1,12 @@
-"""``setup_database`` creates the table for a class-target ``Reference`` (#2296).
+"""``setup_database`` creates the table of an aggregate that holds another's identity (#2296).
 
-The table belongs to an aggregate whose ``Reference`` names its target by
-class, and the row round-trips.
+The link is a plain field of the target's identifier type, and the row round-trips.
 """
 
 import pytest
 
 from protean import Aggregate
-from protean.fields import Reference, String
+from protean.fields import field
 
 # The class names are unique in this directory. Other tests leave their
 # tables in the shared SQLite file, and ``setup_database`` skips a table that
@@ -16,11 +15,11 @@ from protean.fields import Reference, String
 
 
 class Shopper(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class ShopperBasket(Aggregate):
-    shopper = Reference(Shopper)
+    shopper_id: str | None = None
 
 
 @pytest.mark.sqlite
@@ -33,7 +32,7 @@ def test_setup_database_and_round_trip_with_class_target(test_domain):
     try:
         shopper = Shopper(name="John")
         test_domain.repository_for(Shopper).add(shopper)
-        basket = ShopperBasket(shopper=shopper)
+        basket = ShopperBasket(shopper_id=shopper.id)
         test_domain.repository_for(ShopperBasket).add(basket)
 
         reloaded = test_domain.repository_for(ShopperBasket).get(basket.id)

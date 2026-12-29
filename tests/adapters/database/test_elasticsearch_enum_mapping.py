@@ -14,19 +14,7 @@ from pydantic.fields import FieldInfo
 
 from protean import Aggregate, ValueObject
 from protean.adapters.database.elasticsearch import _es_field_mapping_for
-from protean.fields import (
-    Boolean,
-    Date,
-    DateTime,
-    FieldSpec,
-    Float,
-    Integer,
-    String,
-    field,
-)
-from protean.fields import Decimal as ProteanDecimal
-from protean.fields import Status as StatusField
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import FieldSpec, field
 from protean.fields.resolved import ResolvedField
 from protean.utils.reflection import attributes
 
@@ -69,7 +57,7 @@ class Swatch(Aggregate):
     tone: Tone | None = None
     ref: uuid.UUID | None = None
     sizes: list[Size] = field(default_factory=list)
-    tag = ValueObjectField(Tag)
+    tag: Tag | None = None
 
 
 def mapping_of(attribute):
@@ -102,33 +90,37 @@ def test_a_list_of_members_keeps_the_dynamic_mapping():
 
 class Item(Aggregate):
     plain_enum: SizeTwo | None = None
-    enum_choices: Integer(choices=SizeTwo)
-    int_choices: Integer(choices=[2, 10])
+    enum_choices: SizeTwo | None = None
+    int_choices: int | None = field(choices=[2, 10], default=None)
     open_status: str | None = field(choices=["x", "y"])
 
 
 class Graded(Aggregate):
-    status: String(max_length=20, choices=["draft", "published"])
-    required_status: String(
-        max_length=20, choices=["draft", "published"], required=True
+    status: str | None = field(
+        max_length=20, choices=["draft", "published"], default=None
     )
-    enum_status: String(max_length=20, choices=Status)
-    level: Integer(choices=[1, 2, 3])
-    required_level: Integer(choices=[1, 2, 3], required=True)
-    ratio: Float(choices=[1.5, 2.5])
-    flag: Boolean(choices=[True, False])
-    price: ProteanDecimal(
+    required_status: str = field(max_length=20, choices=["draft", "published"])
+    enum_status: Status | None = None
+    level: int | None = field(choices=[1, 2, 3], default=None)
+    required_level: int = field(choices=[1, 2, 3])
+    ratio: float | None = field(choices=[1.5, 2.5], default=None)
+    flag: bool | None = field(choices=[True, False], default=None)
+    price: decimal.Decimal | None = field(
         choices=[decimal.Decimal("1.50"), decimal.Decimal("2.50")],
         precision=5,
         scale=2,
+        default=None,
     )
-    day: Date(choices=[datetime.date(2026, 1, 1), datetime.date(2026, 2, 1)])
-    moment: DateTime(
-        choices=[datetime.datetime(2026, 1, 1, 9), datetime.datetime(2026, 1, 1, 17)]
+    day: datetime.date | None = field(
+        choices=[datetime.date(2026, 1, 1), datetime.date(2026, 2, 1)], default=None
     )
-    grade: Integer(choices=Grade)
-    stage: StatusField(Grade)
-    named_stage: StatusField(Status, max_length=10)
+    moment: datetime.datetime | None = field(
+        choices=[datetime.datetime(2026, 1, 1, 9), datetime.datetime(2026, 1, 1, 17)],
+        default=None,
+    )
+    grade: Grade | None = None
+    stage: Grade | None = None
+    named_stage: Status | None = None
     opens = FieldSpec(datetime.time, choices=[datetime.time(9), datetime.time(17)])
     wait = FieldSpec(
         datetime.timedelta,
@@ -179,19 +171,22 @@ class TestChoicesMapping:
 
 
 class Ranged(Aggregate):
-    wide: Integer(choices=[2, 2**31])
-    huge: Integer(choices=[2, 2**63])
-    close: Float(choices=[16777216.0, 16777217.0])
-    vast: Float(choices=[1.5, 1e300])
-    rounded: Float(choices=[16777217.0, 16777220.0])
-    tiny: Float(choices=[1e-50, 1.5])
-    precise: DateTime(
+    wide: int | None = field(choices=[2, 2**31], default=None)
+    huge: int | None = field(choices=[2, 2**63], default=None)
+    close: float | None = field(choices=[16777216.0, 16777217.0], default=None)
+    vast: float | None = field(choices=[1.5, 1e300], default=None)
+    rounded: float | None = field(choices=[16777217.0, 16777220.0], default=None)
+    tiny: float | None = field(choices=[1e-50, 1.5], default=None)
+    precise: datetime.datetime | None = field(
         choices=[
             datetime.datetime(2026, 1, 1, 9, 0, 0, 100),
             datetime.datetime(2026, 1, 1, 9, 0, 0, 200),
-        ]
+        ],
+        default=None,
     )
-    millis: DateTime(choices=[datetime.datetime(2026, 1, 1, 9, 0, 0, 1000)])
+    millis: datetime.datetime | None = field(
+        choices=[datetime.datetime(2026, 1, 1, 9, 0, 0, 1000)], default=None
+    )
     endless = FieldSpec(
         datetime.timedelta,
         choices=[datetime.timedelta(minutes=5), datetime.timedelta(days=200_000_000)],

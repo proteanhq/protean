@@ -9,7 +9,9 @@ SQL Server's ``DATETIME`` rounds to increments of about 3 ms, so two timestamps
 written microseconds apart can read back equal without any error.
 """
 
+import datetime
 import types
+from typing import Any
 
 import pytest
 from sqlalchemy import Column
@@ -32,8 +34,7 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.core.index import Index
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Date, DateTime, Dict, HasMany, List, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import String, Text, field
 from protean.utils.consume_idempotency import ProcessedMessage
 from protean.utils.outbox import Outbox
 from protean.utils.query import Q
@@ -43,20 +44,20 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class Booking(Aggregate):
-    reference: String(max_length=50)
-    booked_at: DateTime(required=True)
-    cancelled_at: DateTime()
-    travel_date: Date()
-    extra: Dict()
+    reference: str | None = field(max_length=50, default=None)
+    booked_at: datetime.datetime
+    cancelled_at: datetime.datetime | None = None
+    travel_date: datetime.date | None = None
+    extra: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class Window(ValueObject):
-    opens_at: DateTime()
-    opens_on: Date()
+    opens_at: datetime.datetime | None = None
+    opens_on: datetime.date | None = None
 
 
 class Slot(Aggregate):
-    window: ValueObjectField(Window)
+    window: Window | None = None
 
 
 def host_domain(aggregate_cls):
@@ -248,15 +249,15 @@ def user(*indexes):
     """Return a fresh ``User`` aggregate that declares ``indexes``."""
 
     class User(Aggregate, indexes=list(indexes)):
-        name: String(max_length=100)
+        name: str | None = field(max_length=100, default=None)
         city: String(max_length=None)
         bio: Text()
-        prefs: Dict()
-        tags: List()
-        zip_code: String(max_length=255)
-        summary: Text(max_length=200)
-        alias: String(max_length=None, referenced_as="alias_col")
-        windows: List(content_type=ValueObjectField(Window))
+        prefs: dict[str, Any] | list[Any] = field(default_factory=dict)
+        tags: list[Any] = field(default_factory=list)
+        zip_code: str | None = field(max_length=255, default=None)
+        summary: str | None = field(max_length=200, default=None)
+        alias: String(max_length=None)
+        windows: list[Window] = field(default_factory=list)
 
     return User
 
@@ -293,6 +294,17 @@ class TestIndexKeyColumnsOnSqlServer:
         assert "'ix_key'" in message
         assert "max_length" in message
         assert "include=" in message
+
+    def test_a_renamed_unbounded_key_column_is_refused_by_its_domain_name(self):
+        user_cls = user(Index("alias", name="ix_key"))
+
+        class AliasModel(DatabaseModel, part_of=user_cls, database_type="mssql"):
+            alias = Column("alias_col")
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            mssql_index_names(user_cls, model_cls=AliasModel)
+
+        assert "on 'User' covers alias, which maps" in str(exc.value)
 
     @pytest.mark.parametrize("field_name", UNBOUNDED)
     def test_the_renderer_refuses_an_unbounded_key_column(self, field_name):
@@ -360,7 +372,7 @@ class TestIndexKeyColumnsOnSqlServer:
 
 class Place(Aggregate, indexes=[Index("window__opens_at", "city", name="ix_place")]):
     city: String(max_length=None)
-    window: ValueObjectField(Window)
+    window: Window | None = None
 
 
 class TestValueObjectNameInAKeyOnSqlServer:
@@ -489,11 +501,6 @@ class TestCustomModelKeyColumnsOnSqlServer:
         assert "ix_tags" in note_index_names(index)
 
 
-class Rack(Aggregate):
-    name: String(max_length=50)
-    slots = HasMany("Bin")
-
-
 class TestAssociationKeyColumnOnSqlServer:
     """The error for an association key column gives a remedy other than ``max_length``.
 
@@ -512,7 +519,10 @@ class TestAssociationKeyColumnOnSqlServer:
             },
         )
         try:
-            domain.register(Rack)
+
+            class Rack(Aggregate, domain=domain):
+                name: str | None = field(max_length=50, default=None)
+                slots: list["Bin"] = field(default_factory=list)
 
             class Bin(
                 Entity,
@@ -520,7 +530,7 @@ class TestAssociationKeyColumnOnSqlServer:
                 indexes=[Index(field_name, name="ix_rack")],
                 domain=domain,
             ):
-                label: String(max_length=50)
+                label: str | None = field(max_length=50, default=None)
 
             domain.init(traverse=False)
         except Exception:
@@ -636,7 +646,7 @@ class TestARenamedKeyColumn:
 
 def test_a_stated_not_null_list_column_stores_none_as_json_null():
     class Basket(Aggregate):
-        items: List()
+        items: list[Any] = field(default_factory=list)
 
     class BasketModel(DatabaseModel, part_of=Basket, database_type="mysql"):
         items = Column("item_list", nullable=False)
@@ -663,8 +673,8 @@ class Contact(
         Index("name", include=("city",), where=Q(name="Kit"), name="ix_name"),
     ],
 ):
-    name: String(max_length=50)
-    city: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 @pytest.mark.parametrize("column_form", [Column, mapped_column])

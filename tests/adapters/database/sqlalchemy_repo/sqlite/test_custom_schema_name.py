@@ -3,7 +3,7 @@
 import pytest
 
 from protean import Aggregate, DatabaseModel
-from protean.fields import String
+from protean.fields import field
 from protean.utils import occ_trace
 from tests.shared import provider_adapter
 
@@ -11,7 +11,7 @@ pytestmark = pytest.mark.sqlite
 
 
 class Subscriber(Aggregate):
-    email = String(max_length=100)
+    email: str | None = field(max_length=100, default=None)
 
 
 class SubscriberModel(DatabaseModel, part_of=Subscriber, schema_name="crm_subscribers"):

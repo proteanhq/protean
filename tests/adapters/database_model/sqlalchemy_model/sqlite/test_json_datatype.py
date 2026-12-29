@@ -1,15 +1,18 @@
+from datetime import datetime
+from typing import Any
+
 import pytest
 from sqlalchemy import types as sa_types
 
 from protean import Aggregate
-from protean.fields import DateTime, Dict, String
+from protean.fields import field
 from protean.utils import _utcnow_func
 
 
 class Event(Aggregate):
-    name: String(max_length=255)
-    created_at: DateTime(default=_utcnow_func)
-    payload: Dict()
+    name: str | None = field(max_length=255, default=None)
+    created_at: datetime = field(default_factory=_utcnow_func)
+    payload: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 @pytest.mark.sqlite

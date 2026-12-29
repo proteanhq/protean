@@ -1,16 +1,16 @@
 import pytest
 
 from protean import Aggregate, F
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
 
 class FJob(Aggregate):
-    name = String(max_length=50)
-    retry_count = Integer(default=0)
-    max_retries = Integer(default=3)
-    ceiling = Integer()  # Nullable, so a test can compare against a NULL target.
+    name: str | None = field(max_length=50, default=None)
+    retry_count: int = 0
+    max_retries: int = 3
+    ceiling: int | None = None  # Nullable, so a test can compare against a NULL target.
 
 
 @pytest.fixture

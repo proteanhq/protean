@@ -6,8 +6,7 @@ from sqlalchemy import orm
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
 from protean.exceptions import ConfigurationError
-from protean.fields import Auto, HasMany, Reference, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from tests.shared import provider_adapter
 
 SQLITE_CONFIG = {
@@ -18,25 +17,24 @@ SQLITE_CONFIG = {
 
 
 class Customer(Aggregate):
-    name = String(max_length=50, required=True, unique=True)
+    name: str = field(max_length=50, unique=True)
 
 
 class Note(Aggregate):
-    name = String(max_length=50, required=True)
+    name: str = field(max_length=50)
 
 
 class Address(ValueObject):
-    city = String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Order(Aggregate):
-    shipping_address = ValueObjectField(Address)
-    items = HasMany("OrderItem", via="order_id")
+    shipping_address: Address | None = None
+    items: list["OrderItem"] = field(default_factory=list)
 
 
-class OrderItem(Entity):
-    sku = String(max_length=20)
-    order = Reference(Order)
+class OrderItem(Entity, part_of=Order):
+    sku: str | None = field(max_length=20, default=None)
 
 
 def _create_tables(domain, *aggregates):
@@ -175,7 +173,7 @@ class TestARenamedValueObjectAttributeAndLink:
             order_id = sa.Column("order_ref")
 
         test_domain.register(Order)
-        test_domain.register(OrderItem, part_of=Order)
+        test_domain.register(OrderItem)
         test_domain.register(OrderModel)
         test_domain.register(OrderItemModel)
         inspector = _create_tables(test_domain, Order, OrderItem)
@@ -215,7 +213,7 @@ class TestALinkThatInitAdds:
 
     @staticmethod
     def _create(domain, by_name, *, with_backup=True, **declared):
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
         class Person(Aggregate):
@@ -232,7 +230,7 @@ class TestALinkThatInitAdds:
             schema_name="linked_workers",
         )
         domain.register(Person)
-        domain.register(Worker, part_of=Person)
+        domain.register(Worker)
         domain.register(WorkerModel)
         inspector = _create_tables(domain, Person, Worker)
         return Person, Worker, _columns(inspector, "linked_workers")
@@ -361,14 +359,19 @@ class TestTheIdentityCheck:
     @staticmethod
     def _init(declared):
         class Ticket(Aggregate):
-            number = Auto(
-                identifier=True, identity_type="integer", identity_strategy="uuid"
-            )
+            number: int = auto(identifier=True)
 
         class TicketModel(DatabaseModel, part_of=Ticket, database_type="sqlite"):
             number = declared
 
-        domain = Domain(name="Tickets", config=SQLITE_CONFIG)
+        domain = Domain(
+            name="Tickets",
+            config={
+                **SQLITE_CONFIG,
+                "identity_type": "integer",
+                "identity_strategy": "uuid",
+            },
+        )
         try:
             domain.register(Ticket)
             domain.register(TicketModel)

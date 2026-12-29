@@ -15,17 +15,18 @@ from protean.fields import (
     Integer,
     List,
     String,
+    field,
 )
 
 
 class ArrayUser(Aggregate):
-    email = String(max_length=255, required=True, unique=True)
-    roles = List()  # The content type defaults to String.
+    email: str = field(max_length=255, unique=True)
+    roles: List()  # The content type defaults to String.
 
 
 class IntegerArrayUser(Aggregate):
-    email = String(max_length=255, required=True, unique=True)
-    roles = List(content_type=Integer)
+    email: str = field(max_length=255, unique=True)
+    roles: list[int] = field(default_factory=list)
 
 
 @pytest.mark.sqlite

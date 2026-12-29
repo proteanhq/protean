@@ -1,10 +1,9 @@
 from protean import Aggregate
-from protean.fields.basic import String
 from protean.utils.globals import current_domain
 
 
 class User(Aggregate):
-    email: String()
+    email: str | None = None
 
 
 def test_for_in_lookup(test_domain):

@@ -6,36 +6,42 @@ import uuid
 
 import pytest
 
-from protean import Aggregate, Entity, ValueObject
+from protean import Aggregate, DatabaseModel, Entity, ValueObject
 from protean.core.database_model import _entity_to_dict
-from protean.fields import HasMany, Integer, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Address(ValueObject):
-    street = String(max_length=100)
-    city = String(max_length=50)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Order(Aggregate):
-    customer_name = String(max_length=50, required=True)
-    amount = Integer(default=0)
-    items = HasMany("OrderItem")
+    customer_name: str = field(max_length=50)
+    amount: int = 0
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name = String(max_length=100, required=True)
-    quantity = Integer(default=1)
+    product_name: str = field(max_length=100)
+    quantity: int = 1
 
 
 class PersonWithVO(Aggregate):
-    name = String(max_length=50, required=True)
-    address = ValueObjectField(Address)
+    name: str = field(max_length=50)
+    address: Address | None = None
 
 
-class UserWithReferencedAs(Aggregate):
-    name = String(max_length=50, referenced_as="full_name")
-    age = Integer(default=21, referenced_as="years")
+class UserWithStoredNames(Aggregate):
+    name: str | None = field(max_length=50, default=None)
+    age: int = 21
+
+
+class UserWithStoredNamesModel(
+    DatabaseModel, part_of=UserWithStoredNames, database_type="memory"
+):
+    name = "full_name"
+    age = "years"
 
 
 class Color(enum.Enum):
@@ -97,15 +103,16 @@ class TestEntityToDictWithValueObject:
         assert "address" not in result
 
 
-class TestEntityToDictWithReferencedAs:
+class TestEntityToDictWithStoredNames:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(UserWithReferencedAs)
+        test_domain.register(UserWithStoredNames)
+        test_domain.register(UserWithStoredNamesModel)
         test_domain.init(traverse=False)
 
-    def test_referenced_as_changes_key(self, test_domain):
-        user = UserWithReferencedAs(name="Dave", age=30)
-        model_cls = test_domain.repository_for(UserWithReferencedAs)._database_model
+    def test_a_stored_name_is_the_key(self, test_domain):
+        user = UserWithStoredNames(name="Dave", age=30)
+        model_cls = test_domain.repository_for(UserWithStoredNames)._database_model
         result = model_cls._entity_to_dict(user)
 
         assert "full_name" in result
@@ -125,7 +132,7 @@ class TestEntityToDictWithReference:
 
     def test_child_entity_includes_reference_attribute(self, test_domain):
         order = Order(customer_name="Eve", amount=200)
-        order.add_items(OrderItem(product_name="Widget", quantity=3))
+        order.items.append(OrderItem(product_name="Widget", quantity=3))
 
         model_cls = test_domain.repository_for(OrderItem)._database_model
         item = order.items[0]

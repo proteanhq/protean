@@ -3,12 +3,12 @@ from typing import Any
 import pytest
 
 from protean import Aggregate
-from protean.fields import String
+from protean.fields import field
 from tests.shared import provider_adapter
 
 
 class Ledger(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     history: list[Any] | None
 
 

@@ -10,7 +10,6 @@ from elasticsearch.serializer import JsonSerializer
 
 from protean import Aggregate, ValueObject
 from protean.adapters.database.elasticsearch import _es_stored_field_value
-from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import attributes
 
 
@@ -27,7 +26,7 @@ class Basket(Aggregate):
     prices: set[Money] | None = None
     refunds: list[Money] | None = None
     by_day: dict[str, Money] | None = None
-    quoted = ValueObjectField(Prices)
+    quoted: Prices | None = None
     seal: bytes | None = None
     keys: set[bytes] | None = None
     parts: dict[str, bytes] | None = None

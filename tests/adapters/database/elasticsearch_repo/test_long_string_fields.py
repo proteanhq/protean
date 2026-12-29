@@ -1,13 +1,13 @@
 import contextlib
+import uuid
+from typing import Annotated
 
 import pytest
 from elasticsearch.dsl import Keyword, Text
 from elasticsearch.exceptions import NotFoundError
 
 from protean import Aggregate, DatabaseModel, ValueObject
-from protean.fields import Auto, Identifier, List, String, field
-from protean.fields import Text as TextField
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
@@ -19,13 +19,13 @@ LONG_E = "é" * 20000
 
 
 class Article(Aggregate):
-    body = TextField()
-    summary = String(max_length=None)
-    title = String()
-    code = String(max_length=8191)
-    over_limit = String(max_length=8192)
-    note = String(max_length=10000)
-    ref = Identifier()
+    body: str | None = None
+    summary: str | None = field(max_length=None, default=None)
+    title: str | None = field(max_length=255, default=None)
+    code: str | None = field(max_length=8191, default=None)
+    over_limit: str | None = field(max_length=8192, default=None)
+    note: str | None = field(max_length=10000, default=None)
+    ref: str | None = field(max_length=255, default=None)
     remark: str | None = None
     subtitle: str | None = field(max_length=50000, default=None)
     rank: int | None = field(min_value=0, default=None)
@@ -34,17 +34,20 @@ class Article(Aggregate):
 
 
 class Post(Aggregate):
-    headline = String(max_length=50)
-    body = TextField()
-    story = TextField()
+    headline: str | None = field(max_length=50, default=None)
+    body: str | None = None
+    story: str | None = None
 
 
 class PostModel(DatabaseModel, part_of=Post, schema_name="long_string_posts"):
     headline = Text(fields={"keyword": Keyword()})
 
 
+type Label = Annotated[str, field(min_length=0)]
+
+
 class Tagged(Aggregate):
-    tags = List(content_type=String())
+    tags: list[Label] = field(default_factory=list)
 
 
 class TaggedModel(DatabaseModel, part_of=Tagged, schema_name="long_string_tagged"):
@@ -52,7 +55,7 @@ class TaggedModel(DatabaseModel, part_of=Tagged, schema_name="long_string_tagged
 
 
 class Memo(Aggregate):
-    body = TextField()
+    body: str | None = None
 
 
 class MemoModel(DatabaseModel, part_of=Memo, schema_name="long_string_memos"):
@@ -60,15 +63,15 @@ class MemoModel(DatabaseModel, part_of=Memo, schema_name="long_string_memos"):
 
 
 class Address(ValueObject):
-    street = TextField()
+    street: str | None = None
 
 
 class Shop(Aggregate):
-    address = ValueObjectField(Address)
+    address: Address | None = None
 
 
 class Ticket(Aggregate):
-    serial = Auto()
+    serial: uuid.UUID = auto()
 
 
 def _drop_index(provider, model_cls):

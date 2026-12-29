@@ -16,7 +16,7 @@ from alembic.autogenerate import produce_migrations
 from alembic.operations import Operations
 from alembic.operations.ops import MigrationScript, ModifyTableOps
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import event, inspect, text
+from sqlalchemy import Column, event, inspect, text
 from sqlalchemy.dialects.mysql.base import MySQLDialect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.schema import CreateIndex
@@ -28,7 +28,7 @@ from protean.adapters.database.schema_migrator.autogenerate import (
 )
 from protean.adapters.database.sqlalchemy import _null_sort_dialect
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.port.dao import HoldBack
 from protean.utils import fqn
 from protean.utils.query import Q
@@ -62,18 +62,18 @@ ROW_COUNT = 2000
 
 
 class Item(Aggregate, indexes=[Index("seq")]):
-    seq = Integer()
-    label = String(max_length=20)
+    seq: int | None = None
+    label: str | None = field(max_length=20, default=None)
 
 
 class Pair(Aggregate, indexes=[Index("a", "b")]):
-    a = Integer()
-    b = Integer()
+    a: int | None = None
+    b: int | None = None
 
 
 class PairWithDescendingB(Aggregate, indexes=[Index("a", "b", desc=("b",))]):
-    a = Integer()
-    b = Integer()
+    a: int | None = None
+    b: int | None = None
 
 
 class PairWithDescendingBModel(
@@ -83,13 +83,13 @@ class PairWithDescendingBModel(
 
 
 class Ranked(Aggregate, indexes=[Index("rank")]):
-    rank = Integer(required=True)
+    rank: int
 
 
 class Shelved(Aggregate):
     """An identifier-ordered element for the claim and bounded-delete paths."""
 
-    status = String(max_length=20)
+    status: str | None = field(max_length=20, default=None)
 
 
 def _build_domain(provider, uri, **db_options):
@@ -539,8 +539,8 @@ LONG_INDEX_NAME = "ix_" + "i" * 59
 
 
 class ItemWithLongIndexName(Aggregate, indexes=[Index("seq", name=LONG_INDEX_NAME)]):
-    seq = Integer()
-    label = String(max_length=20)
+    seq: int | None = None
+    label: str | None = field(max_length=20, default=None)
 
 
 class ItemWithLongIndexNameModel(
@@ -579,8 +579,8 @@ def _innodb_index_names(uri, element, model=None):
 
 def _wide_element(max_length, index):
     class Edge(Aggregate, indexes=[index]):
-        slug = String(max_length=max_length)
-        rank = Integer()
+        slug: str | None = field(max_length=max_length, default=None)
+        rank: int | None = None
 
     return Edge
 
@@ -589,7 +589,8 @@ def _many_column_element(count, index):
     return type(
         "Spread",
         (Aggregate,),
-        {f"c{i}": Integer() for i in range(count)},
+        {"__annotations__": {f"c{i}": int | None for i in range(count)}}
+        | {f"c{i}": None for i in range(count)},
         indexes=[index],
     )
 
@@ -642,7 +643,7 @@ LONG_COLUMN = "f" * 62
 Lengthy = type(
     "Lengthy",
     (Aggregate,),
-    {LONG_COLUMN: Integer()},
+    {"__annotations__": {LONG_COLUMN: int | None}, LONG_COLUMN: None},
     indexes=[Index(LONG_COLUMN, name="ix_long")],
 )
 
@@ -779,8 +780,12 @@ class TestNullSortIndexesSetting:
 
 
 class Clashing(Aggregate, indexes=[Index("seq")]):
-    seq = Integer()
-    nl_seq = Integer(referenced_as="_nl_seq")
+    seq: int | None = None
+    nl_seq: int | None = None
+
+
+class ClashingModel(DatabaseModel, part_of=Clashing, database_type="mssql"):
+    nl_seq = Column("_nl_seq")
 
 
 @pytest.mark.mssql
@@ -796,6 +801,7 @@ class TestGeneratedColumnNameClash:
         )
         try:
             domain.register(Clashing)
+            domain.register(ClashingModel)
             domain.init(traverse=False)
             with domain.domain_context():
                 with pytest.raises(IncorrectUsageError, match="_nl_seq"):
@@ -807,8 +813,8 @@ class TestGeneratedColumnNameClash:
 class ItemWithClashingIndex(
     Aggregate, indexes=[Index("seq"), Index("label", name="ix_item_seq_nl")]
 ):
-    seq = Integer()
-    label = String(max_length=20)
+    seq: int | None = None
+    label: str | None = field(max_length=20, default=None)
 
 
 class ItemWithClashingIndexModel(
@@ -818,8 +824,8 @@ class ItemWithClashingIndexModel(
 
 
 class ItemWithClashingRawIndex(Aggregate, indexes=[Index("seq")]):
-    seq = Integer()
-    label = String(max_length=20)
+    seq: int | None = None
+    label: str | None = field(max_length=20, default=None)
 
 
 class ItemWithClashingRawIndexModel(
@@ -1094,8 +1100,8 @@ class TestSchemaMigrations:
 
 
 class Stock(Aggregate, indexes=[Index("seq")]):
-    seq = Integer()
-    label = String(max_length=20)
+    seq: int | None = None
+    label: str | None = field(max_length=20, default=None)
 
 
 class StockModel(DatabaseModel, part_of=Stock, schema_name="stock"):
@@ -1103,7 +1109,7 @@ class StockModel(DatabaseModel, part_of=Stock, schema_name="stock"):
 
 
 class StockWithoutSeq(Aggregate):
-    label = String(max_length=20)
+    label: str | None = field(max_length=20, default=None)
 
 
 class StockWithoutSeqModel(DatabaseModel, part_of=StockWithoutSeq, schema_name="stock"):
@@ -1111,9 +1117,9 @@ class StockWithoutSeqModel(DatabaseModel, part_of=StockWithoutSeq, schema_name="
 
 
 class StockWithNote(Aggregate):
-    seq = Integer()
-    label = String(max_length=20)
-    note = String(max_length=20)
+    seq: int | None = None
+    label: str | None = field(max_length=20, default=None)
+    note: str | None = field(max_length=20, default=None)
 
 
 class StockWithNoteModel(DatabaseModel, part_of=StockWithNote, schema_name="stock"):
@@ -1127,8 +1133,8 @@ MANUAL_NULL_KEY_INDEX = Index.from_sql(
 
 
 class StockWithRawIndex(Aggregate):
-    seq = Integer()
-    label = String(max_length=20)
+    seq: int | None = None
+    label: str | None = field(max_length=20, default=None)
 
 
 class StockWithRawIndexModel(
@@ -1141,8 +1147,8 @@ class StockWithRawIndexModel(
 
 
 class StockWithRawAndLabelIndexes(Aggregate, indexes=[Index("label")]):
-    seq = Integer()
-    label = String(max_length=20)
+    seq: int | None = None
+    label: str | None = field(max_length=20, default=None)
 
 
 class StockWithRawAndLabelIndexesModel(

@@ -3,8 +3,7 @@ from elasticsearch.dsl import Keyword, Text
 
 from protean import Aggregate, DatabaseModel
 from protean.adapters.database.elasticsearch import ElasticsearchModel
-from protean.fields import String
-from protean.fields import Text as ProteanText
+from protean.fields import field
 
 from .elements import (
     ComplexUser,
@@ -21,8 +20,8 @@ from .elements import (
 # ``elements``.
 class IndexNameElements:
     class Person(Aggregate):
-        name = String(max_length=50, required=True)
-        about = ProteanText()
+        name: str = field(max_length=50)
+        about: str | None = None
 
     class PeopleModel(ElasticsearchModel, DatabaseModel, part_of=Person):
         name = Text(fields={"raw": Keyword()})

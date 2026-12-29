@@ -5,10 +5,9 @@ from typing import Any
 
 import pytest
 
-from protean import Aggregate, Domain, ValueObject
+from protean import Aggregate, DatabaseModel, Domain, ValueObject
 from protean.adapters.database.elasticsearch import ElasticsearchDAO, ESDatabase
-from protean.fields import List, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.infra.name_translation import query_names
 from protean.utils.query import Q
 
@@ -27,18 +26,27 @@ class Article(Aggregate):
     title: str
     tags: list[str] = field(default_factory=list)
     marks: set[str] = field(default_factory=set)
-    labels = List(str, referenced_as="label_list")
+    labels: list[str] = field(default_factory=list)
     history: list[Any] | None = None
-    palette = ValueObjectField(Palette)
+    palette: Palette | None = None
     points: list[Point] | None = None
-    corners = List(content_type=ValueObjectField(Point))
+    corners: list[Point] = field(default_factory=list)
+
+
+class ArticleModel(DatabaseModel, part_of=Article, database_type="elasticsearch"):
+    labels = "label_list"
 
 
 class Swapped(Aggregate):
     """An aggregate where one field's stored name is another field's name."""
 
-    tags = List(str, referenced_as="tag_list")
-    label = String(referenced_as="tags")
+    tags: list[str] = field(default_factory=list)
+    label: str | None = field(max_length=255, default=None)
+
+
+class SwappedModel(DatabaseModel, part_of=Swapped, database_type="elasticsearch"):
+    tags = "tag_list"
+    label = "tags"
 
 
 @pytest.fixture
@@ -49,13 +57,14 @@ def dao() -> Iterator[ElasticsearchDAO]:
     """
     domain = Domain(name="Elasticsearch collection filters")
     domain.register(Article)
+    domain.register(ArticleModel)
     domain.register(Palette)
     domain.register(Point)
     domain.init(traverse=False)
     config = {"provider": "elasticsearch", "database_uri": {"hosts": ["localhost"]}}
     provider = ESDatabase("default", domain, config)
     with domain.domain_context():
-        yield provider.dao_for(Article, provider.model_for(Article, None))
+        yield provider.dao_for(Article, provider.model_for(Article, ArticleModel))
     domain.close()
 
 
@@ -64,11 +73,12 @@ def swapped_dao() -> Iterator[ElasticsearchDAO]:
     """Yield the DAO of ``Swapped``."""
     domain = Domain(name="Elasticsearch swapped names")
     domain.register(Swapped)
+    domain.register(SwappedModel)
     domain.init(traverse=False)
     config = {"provider": "elasticsearch", "database_uri": {"hosts": ["localhost"]}}
     provider = ESDatabase("default", domain, config)
     with domain.domain_context():
-        yield provider.dao_for(Swapped, provider.model_for(Swapped, None))
+        yield provider.dao_for(Swapped, provider.model_for(Swapped, SwappedModel))
     domain.close()
 
 

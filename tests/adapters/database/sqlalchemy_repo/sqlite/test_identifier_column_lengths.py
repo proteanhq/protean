@@ -5,7 +5,7 @@ from sqlalchemy import inspect
 
 from protean import Aggregate, Entity
 from protean.domain import Domain
-from protean.fields import Auto, HasMany, Identifier, String, Text, auto, field
+from protean.fields import String, Text, auto, field
 from tests.shared import provider_adapter
 
 pytestmark = [pytest.mark.sqlite, pytest.mark.no_test_domain]
@@ -21,11 +21,11 @@ class Coupon(Aggregate):
 
 
 class Customer(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Ticket(Aggregate):
-    ticket_id: Auto(identifier=True)
+    ticket_id: str = auto(identifier=True)
 
 
 class Account(Aggregate):
@@ -33,7 +33,7 @@ class Account(Aggregate):
 
 
 class Book(Aggregate):
-    isbn: String(identifier=True, max_length=13)
+    isbn: str = field(identifier=True, max_length=13)
 
 
 class Shelf(Aggregate):
@@ -46,22 +46,20 @@ class Note(Aggregate):
 
 class Product(Aggregate):
     sku: str = field(identifier=True, max_length=13)
-    variants: HasMany("Variant")
+    variants: list["Variant"] = field(via="product_sku", default_factory=list)
 
 
 class Variant(Entity, part_of=Product):
-    colour: String(max_length=20)
+    colour: str | None = field(max_length=20, default=None)
 
 
 class Voucher(Aggregate):
-    voucher_id: Identifier(identifier=True)
+    voucher_id: str = auto(identifier=True, max_length=255)
 
 
 class Badge(Aggregate):
-    badge_id: Auto(
-        identifier=True,
-        identity_strategy="function",
-        identity_function=forty_characters,
+    badge_id: str = field(
+        identifier=True, max_length=255, default_factory=forty_characters
     )
 
 
@@ -141,7 +139,7 @@ def test_an_identifier_field_on_the_function_strategy_is_varchar_255():
     assert columns["voucher"]["voucher_id"] == "VARCHAR(255)"
 
 
-def test_an_auto_field_with_its_own_function_stores_a_40_character_value():
+def test_an_identifier_with_its_own_function_stores_a_40_character_value():
     domain = sqlite_domain(Badge)
     try:
         with domain.domain_context():

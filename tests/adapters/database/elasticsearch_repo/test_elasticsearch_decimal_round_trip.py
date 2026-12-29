@@ -10,8 +10,7 @@ from elasticsearch.helpers import scan
 from protean import Aggregate, DatabaseModel, Entity, Projection, ValueObject
 from protean.exceptions import DatabaseError, ObjectNotFoundError
 from protean.fields import Decimal as DecimalField
-from protean.fields import HasMany, List, Reference, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
@@ -28,33 +27,39 @@ class LedgerDiscount(ValueObject):
 
 
 class LedgerInvoice(Aggregate):
-    customer = String(max_length=50)
+    customer: str | None = field(max_length=50, default=None)
     amount: Decimal | None = None
     charges: list[Decimal] = field(default_factory=list)
     refunds: set[Decimal] = field(default_factory=set)
     taxes: dict[str, Decimal] = field(default_factory=dict)
-    credits = List(content_type=Decimal, referenced_as="credit_list")
-    vat = DecimalField(choices=[Decimal("1.50"), Decimal(20)])
-    discount = ValueObjectField(LedgerDiscount)
+    credits: list[Decimal] = field(default_factory=list)
+    vat: Decimal | None = field(choices=[Decimal("1.50"), Decimal(20)], default=None)
+    discount: LedgerDiscount | None = None
+
+
+class LedgerInvoiceModel(
+    DatabaseModel, part_of=LedgerInvoice, database_type="elasticsearch"
+):
+    credits = "credit_list"
 
 
 class LedgerRate(Aggregate):
     value = DecimalField(identifier=True)
-    label = String(max_length=50)
-    tiers = HasMany("LedgerTier")
+    label: str | None = field(max_length=50, default=None)
+    tiers: list["LedgerTier"] = field(via="ledger_rate_value", default_factory=list)
 
 
-class LedgerTier(Entity):
+class LedgerTier(Entity, part_of=LedgerRate):
     floor: Decimal
 
 
 class LedgerQuote(Aggregate):
-    customer = String(max_length=50)
-    rate = Reference(LedgerRate)
+    customer: str | None = field(max_length=50, default=None)
+    rate_value: Decimal | None = None
 
 
 class LedgerBalance(Projection):
-    account_number = String(identifier=True, max_length=50)
+    account_number: str = field(identifier=True, max_length=50)
     amount: Decimal
 
 
@@ -87,8 +92,9 @@ class LedgerGaugeModel(DatabaseModel, part_of=LedgerGauge, schema_name="ledger_g
 def domain(test_domain):
     test_domain.register(LedgerDiscount)
     test_domain.register(LedgerInvoice)
+    test_domain.register(LedgerInvoiceModel)
     test_domain.register(LedgerRate)
-    test_domain.register(LedgerTier, part_of=LedgerRate)
+    test_domain.register(LedgerTier)
     test_domain.register(LedgerQuote)
     test_domain.register(LedgerBalance)
     test_domain.register(LedgerCounter)
@@ -533,7 +539,7 @@ class TestADecimalIdentifier:
 
     def test_children_load_through_the_link(self, rates):
         rate = LedgerRate(value=Decimal("-2.50"))
-        rate.add_tiers(LedgerTier(floor=Decimal("10.0")))
+        rate.tiers.append(LedgerTier(floor=Decimal("10.0")))
         rates.add(rate)
 
         tiers = rates.get(Decimal("-2.5")).tiers
@@ -541,7 +547,7 @@ class TestADecimalIdentifier:
 
     def test_a_child_with_a_number_is_saved_again(self, rates, client):
         rate = LedgerRate(value=Decimal("2.5"))
-        rate.add_tiers(LedgerTier(floor=Decimal(10)))
+        rate.tiers.append(LedgerTier(floor=Decimal(10)))
         rates.add(rate)
         tiers = rates._domain.repository_for(LedgerTier)
         (tier_id,) = [tier.id for tier in rate.tiers]
