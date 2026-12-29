@@ -69,7 +69,7 @@ def _sql_mentions(call: ast.Call, names: frozenset[str]) -> bool | None:
 
 def _index_values(
     classes: ProjectClasses, ref: ClassRef
-) -> Iterable[tuple[ModuleContext, set[str], ast.expr]]:
+) -> Iterable[tuple[ModuleContext, frozenset[str], ast.expr]]:
     """Yield each ``indexes`` value of a class, with its module and the names bound once there."""
     values = [(ref.module, k) for k in ref.cls.keywords]
     for form in classes.elements(ref.module).declarations(ref.cls):
@@ -78,7 +78,7 @@ def _index_values(
     found = [(module, k.value) for module, k in values if k.arg == "indexes"]
     found.extend((ref.module, value) for value in _meta_indexes(ref.cls))
     for module, value in found:
-        yield module, single_top_level_bindings(module.source), value
+        yield module, single_top_level_bindings(module.source, module.project), value
 
 
 def index_entries(
@@ -90,7 +90,7 @@ def index_entries(
     when the expression is not a list or tuple literal, or when it unpacks one.
     """
     if isinstance(value, ast.Name):
-        trusted = single_top_level_bindings(module.source)
+        trusted = single_top_level_bindings(module.source, module.project)
         value = _index_binding(module, trusted, value.id) or value
     if not isinstance(value, (ast.List, ast.Tuple)) or any(
         isinstance(entry, ast.Starred) for entry in value.elts
@@ -138,7 +138,7 @@ def _indexes_value(option: ast.stmt) -> ast.expr | None:
 
 def _index_mentions(
     module: ModuleContext,
-    trusted: set[str],
+    trusted: frozenset[str],
     expression: ast.expr,
     sought: _Sought,
     seen: frozenset[str],
@@ -220,7 +220,7 @@ def _predicate_mentions(expression: ast.expr, field_name: str) -> bool | None:
 
 
 def _index_binding(
-    module: ModuleContext, trusted: set[str], name: str
+    module: ModuleContext, trusted: frozenset[str], name: str
 ) -> ast.expr | None:
     """Return the value a module name holds when a class header reads it.
 

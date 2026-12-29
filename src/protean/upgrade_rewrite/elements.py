@@ -166,7 +166,7 @@ class Elements:
         return forms
 
     def _key(self, cls: ast.ClassDef) -> tuple[Path, str]:
-        return self.scope.source.path.resolve(), cls.name
+        return self.scope.project.resolved(self.scope.source.path), cls.name
 
     def called_kind(self, cls: ast.ClassDef) -> str | None:
         """Return the element kind that a decorator or a call in any module gives ``cls``."""
@@ -226,7 +226,7 @@ class Elements:
         assert source is not None
         statements = [s for s in source.tree.body if isinstance(s, ast.ClassDef)]
         cls = [s for s in statements if s.name == origin[1]][-1]
-        return Elements(Scope(source, project)), cls
+        return Elements(Scope.of(source, project)), cls
 
 
 def _calls_elsewhere(project: Project) -> dict[tuple[Path, str], list[Form]]:
@@ -234,7 +234,7 @@ def _calls_elsewhere(project: Project) -> dict[tuple[Path, str], list[Form]]:
     if project.calls_elsewhere is None:
         project.calls_elsewhere = {}
         for source in project.sources:
-            scope = Scope(source, project)
+            scope = Scope.of(source, project)
             for form in collect(scope).unmatched:
                 assert isinstance(form.call, ast.Call)
                 found = Elements(scope).find(form.call.args[0], form.node)

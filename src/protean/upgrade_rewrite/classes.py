@@ -68,16 +68,21 @@ class ProjectClasses:
         self._bases: dict[ClassRef, tuple[list[ClassRef], bool]] = {}
         self._kinds: dict[ClassRef, str | None] = {}
         self._models: dict[ClassRef, list[ClassRef]] | None = None
+        self._sources: list[SourceFile] | None = None
+        self._by_name: dict[str, list[ClassRef]] | None = None
         self.fields = FieldReader(self)
 
     def sources(self) -> list[SourceFile]:
         """Return each parsed file of the project, the targets included."""
-        found = {source.path.resolve(): source for source in self.project.sources}
-        for path in self.project.targets:
-            source = self.project.parse(path).source
-            if source is not None:
-                found.setdefault(source.path.resolve(), source)
-        return list(found.values())
+        if self._sources is None:
+            resolved = self.project.resolved
+            found = {resolved(source.path): source for source in self.project.sources}
+            for path in self.project.targets:
+                source = self.project.parse(path).source
+                if source is not None:
+                    found.setdefault(resolved(source.path), source)
+            self._sources = list(found.values())
+        return list(self._sources)
 
     def module(self, source: SourceFile) -> ModuleContext:
         """Return the shared context of the module that ``source`` holds."""
@@ -94,7 +99,7 @@ class ProjectClasses:
 
     def _context(self, source: SourceFile) -> tuple[ModuleContext, Elements]:
         if source not in self._contexts:
-            path = source.path.resolve()
+            path = self.project.resolved(source.path)
             if path not in self._modules:
                 module = ModuleContext(source, self.project)
                 self._modules[path] = module, Elements(module.scope)
@@ -169,12 +174,10 @@ class ProjectClasses:
         if not folder:
             return None
         found = [
-            ClassRef(self.module(source), statement)
-            for source in self.sources()
-            for statement in source.tree.body
-            if isinstance(statement, ast.ClassDef)
-            and statement.name == name
-            and self.project.folder_domains(source.path) == folder
+            ref
+            for ref in self.named(name)
+            if ref.module.source.parents.get(ref.cls) is ref.module.source.tree
+            and self.project.folder_domains(ref.module.source.path) == folder
         ]
         return found[0] if len(found) == 1 else None
 
@@ -272,6 +275,14 @@ class ProjectClasses:
                 if isinstance(node, ast.ClassDef)
             ]
         return self._classes
+
+    def named(self, name: str) -> list[ClassRef]:
+        """Return each class statement of the project called ``name``."""
+        if self._by_name is None:
+            self._by_name = {}
+            for ref in self.all_classes():
+                self._by_name.setdefault(ref.name, []).append(ref)
+        return list(self._by_name.get(name, []))
 
     def kind(self, ref: ClassRef) -> str | None:
         """Return the element kind of ``ref``, or ``None`` when the source states none."""

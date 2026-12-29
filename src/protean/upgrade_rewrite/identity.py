@@ -45,7 +45,7 @@ def identity_settings(project: Project, file: Path) -> IdentitySettings | None:
     """
     domains = project.folder_domains(file)
     if not domains:
-        settings = _from_file(project, file.resolve().parent)
+        settings = _from_file(project, project.resolved(file).parent)
         passed = {
             _domain_settings(project, info)
             for info in project.unowned_domains(file)

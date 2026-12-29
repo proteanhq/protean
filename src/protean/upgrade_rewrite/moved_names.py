@@ -219,14 +219,14 @@ class NameMover:
             found = project.resolve_import(
                 source.path, statement.module, statement.level
             )
-            if found == file.resolve():
+            if found == project.resolved(file):
                 if statement.lineno >= self.place:
                     raise LeftUnchanged(
                         f"a copied field needs a name from `{file.name}`, and this module imports that file after the place of the written class. Move the import up, then run the command again."
                     )
                 return "." * statement.level + (statement.module or "")
             relative = relative or (bool(statement.level) and found is not None)
-        if self._imports_back(file.resolve()):
+        if self._imports_back(project.resolved(file)):
             raise LeftUnchanged(
                 f"a copied field needs a name from `{file.name}`, and that module imports this one. The new import would make a cycle. Move the name to a module of its own, then run the command again."
             )
@@ -239,29 +239,32 @@ class NameMover:
 
     def _absolute_path(self, file: Path) -> str | None:
         project = self.classes.project
-        for root in (project.root.resolve() / "src", project.root.resolve()):
-            if file.resolve().is_relative_to(root):
-                parts = _module_parts(file.resolve().relative_to(root))
+        file, top = project.resolved(file), project.resolved(project.root)
+        for root in (top / "src", top):
+            if file.is_relative_to(root):
+                parts = _module_parts(file.relative_to(root))
                 path = ".".join(parts)
                 found = project.resolve_import(self.target.source.path, path, 0)
                 valid = parts and all(part.isidentifier() for part in parts)
-                return path if valid and found == file.resolve() else None
+                return path if valid and found == file else None
         return None
 
     def _relative_path(self, file: Path) -> str | None:
-        folder = self.target.source.path.resolve().parent
+        project = self.classes.project
+        file = project.resolved(file)
+        folder = project.resolved(self.target.source.path).parent
         level = 1
-        while not file.resolve().is_relative_to(folder):
+        while not file.is_relative_to(folder):
             folder = folder.parent
             level += 1
-        parts = _module_parts(file.resolve().relative_to(folder))
+        parts = _module_parts(file.relative_to(folder))
         if not all(part.isidentifier() for part in parts):
             return None
         return "." * level + ".".join(parts)
 
     def _imports_back(self, file: Path) -> bool:
         """Return whether the imports that run when ``file`` loads lead to the target module."""
-        target = self.target.source.path.resolve()
+        target = self.classes.project.resolved(self.target.source.path)
         waiting, seen = [file], {file}
         while waiting:
             for each in self._imported_files(waiting.pop()):

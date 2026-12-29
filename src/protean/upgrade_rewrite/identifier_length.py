@@ -209,7 +209,8 @@ class _OldIdentifier(_OldCall):
         if self.site.kind not in IDENTITY_FIELDS:
             return self._text(self._own_value(None, None), ["identifier=True"])
         settings = identity_settings(
-            self.classes.project, self.module.source.path.resolve()
+            self.classes.project,
+            self.classes.project.resolved(self.module.source.path),
         )
         own = self._own_settings(settings) if settings is not None else None
         if own is None or own.type != "string":
@@ -388,7 +389,7 @@ def _new_fix(
     if kind is None or not _stored(classes, holder, kind):
         return None
     if function == "auto":
-        path = module.source.path.resolve()
+        path = classes.project.resolved(module.source.path)
         settings = identity_settings(classes.project, path)
         if settings is None or settings.strategy != "function":
             return None

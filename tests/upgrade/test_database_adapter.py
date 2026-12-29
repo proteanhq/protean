@@ -13,6 +13,12 @@ DOMAIN = "from protean import Domain\n\nshop = Domain({arguments})\n"
 VARIABLE = "SHOP_TEST_PROVIDER"
 
 
+def _empty_project(root: Path) -> Project:
+    project = Project(root, [])
+    project.settle_domains()
+    return project
+
+
 @pytest.fixture(autouse=True)
 def no_environment(monkeypatch):
     monkeypatch.delenv("PROTEAN_ENV", raising=False)
@@ -21,7 +27,7 @@ def no_environment(monkeypatch):
 
 def _of_config(tmp_path: Path, config: str, database: str = "default") -> Adapter:
     (tmp_path / "domain.toml").write_text(config)
-    return adapter(Project(tmp_path, []), tmp_path / "order.py", database)
+    return adapter(_empty_project(tmp_path), tmp_path / "order.py", database)
 
 
 def _of_call(tmp_path: Path, arguments: str, config: str = "") -> Adapter:
@@ -38,7 +44,7 @@ def _of_call(tmp_path: Path, arguments: str, config: str = "") -> Adapter:
 
 class TestConfigFile:
     def test_no_config_file_means_memory(self, tmp_path):
-        found = adapter(Project(tmp_path, []), tmp_path / "order.py", "default")
+        found = adapter(_empty_project(tmp_path), tmp_path / "order.py", "default")
         assert found == Adapter("memory")
 
     def test_the_named_provider(self, tmp_path):
@@ -53,7 +59,7 @@ class TestConfigFile:
         (tmp_path / "pyproject.toml").write_text(
             '[tool.protean.databases.default]\nprovider = "mssql"\n'
         )
-        found = adapter(Project(tmp_path, []), tmp_path / "order.py", "default")
+        found = adapter(_empty_project(tmp_path), tmp_path / "order.py", "default")
         assert found == Adapter("mssql")
 
     @pytest.mark.parametrize(
@@ -68,7 +74,7 @@ class TestConfigFile:
     @pytest.mark.parametrize("config", ["[databases", "[tool]\nprotean = 5\n"])
     def test_a_file_the_command_cannot_read(self, tmp_path, config):
         (tmp_path / "pyproject.toml").write_text(config)
-        found = adapter(Project(tmp_path, []), tmp_path / "order.py", "default")
+        found = adapter(_empty_project(tmp_path), tmp_path / "order.py", "default")
         assert found == Adapter(None, "the command cannot read the config file")
 
 

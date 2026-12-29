@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ast
 import builtins
+from collections.abc import Mapping
+from dataclasses import dataclass
 
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.field_names import resolve_field, resolve_new
@@ -53,7 +55,9 @@ _VALUE_PATHS = {
 _READING_METHODS = {"count", "index", "keys"}
 
 
-def _assigned_values(module: ModuleContext, trusted: set[str]) -> dict[str, ast.expr]:
+def _assigned_values(
+    module: ModuleContext, trusted: frozenset[str]
+) -> dict[str, ast.expr]:
     """Return the expression that a module-level assignment gives each trusted name."""
     values: dict[str, ast.expr] = {}
     for statement in module.source.tree.body:
@@ -77,6 +81,44 @@ def _is_literal(expression: ast.expr) -> bool:
     return True
 
 
+@dataclass(frozen=True)
+class DefaultNames:
+    """The module-level names of one module that a field default can read."""
+
+    # The names bound once, by a top-level statement.
+    trusted: frozenset[str]
+    # The trusted names of functions and classes.
+    callables: frozenset[str]
+    # The trusted names that a module-level assignment binds, with the expression.
+    assigned: Mapping[str, ast.expr]
+    # The assigned names whose expression is a literal.
+    literals: Mapping[str, ast.expr]
+    # The mutable literal names read anywhere other than as a ``default=``.
+    shared: frozenset[str]
+
+
+def default_names(module: ModuleContext) -> DefaultNames:
+    """Return the module-level names of ``module`` that a field default can read."""
+    scope = module.scope
+    if scope.default_names is None:
+        scope.default_names = _read_default_names(module)
+    return scope.default_names
+
+
+def _read_default_names(module: ModuleContext) -> DefaultNames:
+    trusted = single_top_level_bindings(module.source, module.project)
+    callables = frozenset(
+        statement.name
+        for statement in module.source.tree.body
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        and statement.name in trusted
+    )
+    assigned = _assigned_values(module, trusted)
+    literals = {name: value for name, value in assigned.items() if _is_literal(value)}
+    shared = _shared_mutable_names(module, literals)
+    return DefaultNames(trusted, callables, assigned, literals, shared)
+
+
 class DefaultSorter:
     """Classify the default and the states of one field without evaluating application expressions.
 
@@ -87,22 +129,13 @@ class DefaultSorter:
     def __init__(self, module: ModuleContext, statement: ast.stmt) -> None:
         self.module = module
         self.statement = statement
-        self.trusted = single_top_level_bindings(module.source)
-        self.callables = {
-            statement.name
-            for statement in module.source.tree.body
-            if isinstance(
-                statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-            )
-            and statement.name in self.trusted
-        }
+        names = default_names(module)
+        self.trusted = names.trusted
+        self.callables = names.callables
         self.enums = EnumResolver(module)
-        # Each module-level name bound once, with the expression it holds.
-        self.assigned = _assigned_values(module, self.trusted)
-        self.literals = {
-            name: value for name, value in self.assigned.items() if _is_literal(value)
-        }
-        self.shared = _shared_mutable_names(module, self.literals)
+        self.assigned = names.assigned
+        self.literals = names.literals
+        self.shared = names.shared
 
     def sort(
         self, expression: ast.expr, enum: EnumInfo | None
@@ -414,8 +447,8 @@ def _passes_on(used: ast.AST, parent: ast.AST) -> bool:
 
 
 def _shared_mutable_names(
-    module: ModuleContext, literals: dict[str, ast.expr]
-) -> set[str]:
+    module: ModuleContext, literals: Mapping[str, ast.expr]
+) -> frozenset[str]:
     """Return mutable literal names read anywhere other than as a ``default=``.
 
     Any other read can alias, pass on or mutate the object, so its contents
@@ -437,7 +470,7 @@ def _shared_mutable_names(
         parent = module.source.parents.get(node)
         if not (isinstance(parent, ast.keyword) and parent.arg == "default"):
             shared.add(node.id)
-    return shared
+    return frozenset(shared)
 
 
 def _empty_set_call(expression: ast.expr) -> bool:

@@ -4,20 +4,25 @@ from __future__ import annotations
 
 import ast
 import re
+import weakref
 from collections.abc import Iterator
 from functools import cached_property
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from protean.upgrade_rewrite.project import (
     DomainInfo,
     FolderStatus,
     Project,
     is_init_without_traverse,
-    mark_shared,
     module_domains,
     read_project,
 )
 from protean.upgrade_rewrite.source import SourceFile
+
+if TYPE_CHECKING:
+    from protean.upgrade_rewrite.field_defaults import DefaultNames
+    from protean.upgrade_rewrite.forms import ModuleForms
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
@@ -37,13 +42,28 @@ _WORDS = re.compile(r"[A-Za-z][a-z0-9]*")
 
 
 class Scope:
-    """Answer which binding a name has at a node of one module."""
+    """Answer which binding a name has at a node of one module.
+
+    Get one with ``Scope.of``, so each module of a project has one scope.
+    """
 
     def __init__(self, source: SourceFile, project: Project) -> None:
         self.source = source
         self.project = project
         self._bindings: dict[ast.AST, set[str]] = {}
-        self._classes: dict[ast.AST, dict[str, list[ast.ClassDef]]] = {}
+        self._binders: dict[ast.AST, dict[str, list[ast.stmt]]] = {}
+        # The results that ``forms``, ``field_types`` and ``field_defaults`` compute
+        # from the whole scanned module. Each is ``None`` until first asked for.
+        self.forms: ModuleForms | None = None
+        self.top_level_names: frozenset[str] | None = None
+        self.default_names: DefaultNames | None = None
+
+    @classmethod
+    def of(cls, source: SourceFile, project: Project) -> Scope:
+        """Return the one scope of ``source`` in ``project``."""
+        if source not in project.scopes:
+            project.scopes[source] = cls(source, project)
+        return project.scopes[source]
 
     def enclosing_functions(self, node: ast.AST) -> list[ast.AST]:
         """Return the functions that hold ``node``, innermost first."""
@@ -259,13 +279,19 @@ class Scope:
         """Return whether the project module that an import names binds ``name`` itself."""
         file = self.project.resolve_import(self.source.path, module, level)
         source = self.project.parse(file).source if file else None
-        return source is not None and name in Scope(source, self.project).module_names
+        return (
+            source is not None and name in Scope.of(source, self.project).module_names
+        )
 
     def find_class(self, name: str, at: ast.AST) -> ast.ClassDef | None:
         """Return the class statement that ``name`` names at ``at`` in this module."""
         scopes = [*self.enclosing_functions(at), self.source.tree]
         for scope in scopes:
-            candidates = self._classes_in(scope).get(name)
+            candidates = [
+                statement
+                for statement in self._binders_in(scope).get(name, [])
+                if isinstance(statement, ast.ClassDef)
+            ]
             if candidates:
                 before = [c for c in candidates if c.lineno <= at.lineno]  # type: ignore[attr-defined]
                 return before[-1] if before else candidates[0]
@@ -279,9 +305,7 @@ class Scope:
         That scope is the innermost function around ``at`` that binds ``name``,
         or the module.
         """
-        home = self.home(name, at)
-        body = home.body if isinstance(home.body, list) else []  # type: ignore[attr-defined]
-        return [s for s in _statements(body) if name in _own_bindings(s)]
+        return list(self._binders_in(self.home(name, at)).get(name, []))
 
     def home(self, name: str, at: ast.AST) -> ast.AST:
         """Return the innermost function around ``at`` that binds ``name``, or the module."""
@@ -346,23 +370,23 @@ class Scope:
 
     def _rebound(self, name: str, home: ast.AST, start: int, end: int) -> bool:
         """Return whether ``home`` binds ``name`` only from line ``start`` on, or again before ``end``."""
-        body = home.body if isinstance(home.body, list) else []  # type: ignore[attr-defined]
-        lines = [s.lineno for s in _statements(body) if name in _own_bindings(s)]
+        lines = [s.lineno for s in self._binders_in(home).get(name, [])]
         if home is not self.source.tree and name in self._parameters(home):
             lines.append(0)
         return bool(lines) and (
             min(lines) >= start or any(start <= n < end for n in lines)
         )
 
-    def _classes_in(self, scope: ast.AST) -> dict[str, list[ast.ClassDef]]:
-        if scope not in self._classes:
-            found: dict[str, list[ast.ClassDef]] = {}
+    def _binders_in(self, scope: ast.AST) -> dict[str, list[ast.stmt]]:
+        """Return the statements of ``scope`` that bind each name, in source order."""
+        if scope not in self._binders:
+            found: dict[str, list[ast.stmt]] = {}
             body = scope.body if isinstance(scope.body, list) else []  # type: ignore[attr-defined]
-            for node in _statements(body):
-                if isinstance(node, ast.ClassDef):
-                    found.setdefault(node.name, []).append(node)
-            self._classes[scope] = found
-        return self._classes[scope]
+            for statement in _statements(body):
+                for name in _own_bindings(statement):
+                    found.setdefault(name, []).append(statement)
+            self._binders[scope] = found
+        return self._binders[scope]
 
 
 def dotted(node: ast.expr) -> list[str]:
@@ -461,20 +485,31 @@ def load_project(target: Path) -> Project:
     """
     project = read_project(target)
     for source in project.sources:
-        scope = Scope(source, project)
+        scope = Scope.of(source, project)
         for node in ast.walk(source.tree):
             if not is_init_without_traverse(node):
                 continue
             domain = scope.trace(node.func.value, node)  # type: ignore[attr-defined]
             if domain is not None and domain.status is FolderStatus.OWN:
                 domain.status = FolderStatus.NONE
-    mark_shared(project.domains)
+    project.settle_domains()
     return project
 
 
-def class_bindings(cls: ast.ClassDef) -> list[tuple[ast.stmt, set[str]]]:
+# The bindings of each class body, kept while its class statement is in use. No pass
+# changes a syntax tree, so the answer for a class statement never changes.
+_class_bindings: weakref.WeakKeyDictionary[
+    ast.ClassDef, tuple[tuple[ast.stmt, frozenset[str]], ...]
+] = weakref.WeakKeyDictionary()
+
+
+def class_bindings(cls: ast.ClassDef) -> tuple[tuple[ast.stmt, frozenset[str]], ...]:
     """Return each statement of the class body, nested blocks included, with the names it binds."""
-    return [(s, _own_bindings(s)) for s in _statements(cls.body)]
+    if cls not in _class_bindings:
+        _class_bindings[cls] = tuple(
+            (s, frozenset(_own_bindings(s))) for s in _statements(cls.body)
+        )
+    return _class_bindings[cls]
 
 
 def is_class_variable(annotation: ast.expr) -> bool:
