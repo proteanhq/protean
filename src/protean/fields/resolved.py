@@ -928,9 +928,10 @@ def serialize_custom_value(field_obj: Any, value: Any) -> Any:
 def serializer_output(field_obj: Any, lookup_name: str, value: Any) -> Any:
     """Return a filter value with each instance of a class that has a serializer replaced by the serializer's output.
 
-    Each member of an ``in`` collection is one whole field value. A value of
-    any other field comes back unchanged. For the shadow attribute of an
-    embedded value object's field, the real field decides.
+    Each member of an ``in`` collection is one whole field value. A list or a
+    tuple that ``exact`` or ``in`` compares with a set field holds equal items
+    once. A value of any other field comes back unchanged. For the shadow
+    attribute of an embedded value object's field, the real field decides.
     """
     source = getattr(field_obj, "field_obj", field_obj)
     if not isinstance(source, ResolvedField):
@@ -938,20 +939,25 @@ def serializer_output(field_obj: Any, lookup_name: str, value: Any) -> Any:
     if source._conversion is None and source._item_conversion is None:
         return value
     if lookup_name == "in" and isinstance(value, (list, tuple, set, frozenset)):
-        return [source._serialized(member) for member in value]
+        return [
+            source._serialized(_distinct_set_items(source, member)) for member in value
+        ]
+    if lookup_name == "exact":
+        value = _distinct_set_items(source, value)
     return source._serialized(value)
 
 
 def whole_collection_value(field_obj: Any, value: Any) -> Any:
-    """Return a collection to compare with a list or set field, in the field's stored form.
+    """Return a collection to store in a list or set field, or to compare with one, in the field's stored form.
 
     A list field gives a list in the order of ``value``. A set field reads a
-    list or a tuple as a set, so the result is sorted and holds no duplicate.
+    list or a tuple as a set, so the result is sorted and holds equal items once.
     ``None`` and an ``F`` reference come back unchanged.
     """
     if not isinstance(value, (list, tuple, set, frozenset)):
         return value
     if _is_set_field(field_obj):
+        value = _distinct_set_items(field_obj, value)
         if field_obj.field_kind == "custom":
             items = _distinct([field_obj.as_dict(item) for item in value])
             return sorted(items, key=canonical_json)
@@ -959,6 +965,23 @@ def whole_collection_value(field_obj: Any, value: Any) -> Any:
     if isinstance(value, tuple):
         value = list(value)
     return serialize_custom_value(field_obj, value)
+
+
+def _distinct_set_items(field_obj: ResolvedField, value: Any) -> Any:
+    """Return a list or a tuple given for a set field as a list that holds equal items once.
+
+    The first of the equal items stays. Any other value comes back unchanged.
+    """
+    # Equal items can have different stored forms, such as the text of
+    # ``Decimal("1.0")`` and ``Decimal("1.00")``, so this runs before the items
+    # take their stored form.
+    if (
+        _is_set_field(field_obj)
+        and isinstance(value, (list, tuple))
+        and not is_converted_instance(field_obj, value)
+    ):
+        return _distinct(list(value))
+    return value
 
 
 def _stored_set(field_obj: ResolvedField, value: Any) -> list[Any]:
