@@ -34,10 +34,8 @@ from protean.exceptions import IncorrectUsageError
 from protean.fields import (
     HasMany,
     HasOne,
-    Identifier,
     List,
     Reference,
-    String,
     ValueObjectFromEntity,
     auto,
     field,
@@ -86,16 +84,14 @@ DATA_BASES = {
 }
 
 
-def _projection_namespace() -> dict:
-    return {"id": Identifier(identifier=True)}
-
-
 def _declare(kind: str, name: str, annotations: dict, namespace: dict) -> type:
     """Create an element class of ``kind`` with ``annotations`` and ``namespace``."""
     base, _ = DATA_BASES[kind]
+    annotations = dict(annotations)
     body = {"__annotations__": annotations, "__module__": __name__, **namespace}
     if kind == "projection":
-        body.update(_projection_namespace())
+        annotations["id"] = str
+        body["id"] = field(identifier=True, max_length=255)
     return type(name, (base,), body)
 
 
@@ -1038,7 +1034,7 @@ class TestQuotedNamesBesideAValueObjectField:
         self, test_domain, base
     ):
         class Holder(base):
-            id = Identifier(identifier=True)
+            id: str = field(identifier=True, max_length=255)
             first: "Buyer | None" = ValueObjectField(Address)
             second: "Unknown | None" = ValueObjectField(Address)  # noqa: F821 - the name under test
 
@@ -1367,17 +1363,11 @@ class TestBindingsOfAQuotedNameBesideAValueObjectField:
         holder = _declare_any("command", f"{name} | Unknown | None")
         _register(test_domain, "command", holder)
         test_domain.register(
-            type(name, (Entity,), {"__module__": "retail", "label": String()}),
+            _labelled(name, Entity, "retail"),
             part_of=Order,
         )
         if name == "Thing":
-            test_domain.register(
-                type(
-                    name,
-                    (ValueObject,),
-                    {"__module__": "wholesale", "label": String()},
-                )
-            )
+            test_domain.register(_labelled(name, ValueObject, "wholesale"))
 
         test_domain.init(traverse=False)
 
@@ -1414,15 +1404,31 @@ def _declare_any(kind: str, annotation) -> type:
         (base,),
         {
             "__module__": __name__,
-            "__annotations__": {"item": annotation},
-            "id": Identifier(identifier=True) if is_identified else Identifier(),
+            "__annotations__": {
+                "item": annotation,
+                "id": str if is_identified else str | None,
+            },
+            "id": field(identifier=True, max_length=255) if is_identified else None,
             "item": ValueObjectField(Address),
         },
     )
 
 
 def _buyer(base: type, module: str) -> type:
-    return type("Buyer", (base,), {"__module__": module, "name": String()})
+    return _labelled("Buyer", base, module)
+
+
+def _labelled(name: str, base: type, module: str) -> type:
+    """Create a class ``name`` in ``module`` with one optional text field."""
+    return type(
+        name,
+        (base,),
+        {
+            "__module__": module,
+            "__annotations__": {"label": str | None},
+            "label": None,
+        },
+    )
 
 
 def _register_buyer_entity_and_aggregate(domain) -> None:

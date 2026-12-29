@@ -7,7 +7,7 @@ import pytest
 
 from protean import Aggregate, Entity, ValueObject
 from protean.exceptions import ConfigurationError, ValidationError
-from protean.fields import Dict, List, String, field
+from protean.fields import Dict, List, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import fields
 
@@ -143,7 +143,15 @@ class TestEntityHolder:
 
 
 def _rate_in_module(module):
-    return type("Rate", (ValueObject,), {"__module__": module, "amount": String()})
+    return type(
+        "Rate",
+        (ValueObject,),
+        {
+            "__module__": module,
+            "__annotations__": {"amount": str | None},
+            "amount": None,
+        },
+    )
 
 
 class TestFullyQualifiedName:
