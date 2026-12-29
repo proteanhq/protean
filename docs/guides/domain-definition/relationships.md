@@ -303,7 +303,8 @@ When an aggregate is deleted, its enclosed entities are deleted with it. They
 cannot exist independently.
 
 Removing a stored entity from a `HasMany` collection marks it for deletion
-during the next persistence operation. This holds for `remove_<field>`, for the
+during the next persistence operation, unless
+[another parent has already saved it](#entities-saved-under-another-parent). This holds for `remove_<field>`, for the
 list calls that remove an entity, and for an assigned list that leaves the
 entity out. Removing an entity
 that was never stored drops it from the pending changes, so the save writes
@@ -311,7 +312,14 @@ nothing for it.
 
 The save also deletes the entities enclosed in a removed entity, at every
 depth. This holds for an entity removed from a `HasMany`, and for a `HasOne`
-entity set to `None` or replaced. The save deletes each row after the rows enclosed in it.
+entity set to `None` or replaced. The save deletes each row after the rows enclosed
+in it.
+
+The save keeps an enclosed entity that
+[another parent has already saved](#entities-saved-under-another-parent). It also
+keeps a stored enclosed entity that you assign to the `HasOne` field that held the
+removed entity. The entities enclosed in a kept entity stay with it.
+
 An entity removed from one field of its parent and added to another field
 keeps its row and the entities enclosed in it.
 
@@ -353,6 +361,32 @@ The save does not compare the entities in that copy with the stored ones. An ent
 stored after the copy was loaded stays stored, and the save does not restore an
 entity deleted since then. The save raises `ObjectNotFoundError` when you edited an
 entity in the copy and its row was deleted after the copy was loaded.
+
+### Entities saved under another parent
+
+You can take a stored entity out of one parent and assign it to a `HasOne` field of
+another parent. The new parent can be an entity of the same aggregate, or another
+aggregate. The assignment replaces or clears the entity's link to the old parent,
+except in the two cases at the end of this section.
+
+When the new parent is saved first, the save of the old parent keeps the entity and
+the entities enclosed in it. The entity must have no edit since the save of the new
+parent, and must not hold its link to the old parent. When it has an edit, the save of
+the old parent deletes the entity, and the next save of the new parent stores it
+again.
+
+When the old parent is saved first, its save deletes the entity. The save of the new
+parent then stores it again.
+
+The save of the old parent also deletes an entity that still holds its link to the old
+parent. The assignment leaves that link in place in two cases:
+
+- The new parent uses another link field, and the entity declares the old link as a field
+  that is frozen or takes no `None`. You cannot clear such a link. A field with
+  `required=True` or with a default such as `Identifier(default="none")` takes no `None`.
+- The new parent is of a different class and uses another link field, and the old link
+  accepts `None` and is not frozen. Set the old link to `None` before you save the new
+  parent, and the entity keeps its row.
 
 ## Loading Behavior
 

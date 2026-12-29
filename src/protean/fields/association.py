@@ -672,8 +672,11 @@ class HasOne(Association):
 
     The parent's ``_temp_cache`` records the change as ``ADDED``, ``UPDATED`` or
     ``DELETED``. The repository reads this record to decide what to persist. Replacing or
-    removing a stored child also records that child, so the save deletes it. A later
-    replacement keeps the recorded stored child.
+    removing a stored child also records that child for deletion. The save keeps the
+    child's row when another field of the same parent holds the child. It also keeps
+    the row when a save has stored the child under another parent, the child is
+    unchanged since, and the child no longer holds its link to this parent. A later
+    replacement leaves the recorded child in place.
     A new object that carries the stored child's identity replaces the stored child
     and the entities enclosed in it, also when ``None`` is assigned in between.
     Assigning a stored, unchanged child back to a stored parent records no change for
@@ -1482,8 +1485,8 @@ def _link_has_one_child(field: HasOne, instance: Any, value: Any) -> None:
 
 
 def _stored_old_child(cache: HasOneChanges, current_value: Any) -> Any:
-    # ``old_value`` holds only a stored child, because the save deletes it. A child
-    # that was never stored has no record to delete.
+    # A child that was never stored has no row for the save to delete, so ``old_value``
+    # holds only a stored child.
     if cache.old_value is not None:
         return cache.old_value
     if current_value is not None and current_value.state_.is_persisted:

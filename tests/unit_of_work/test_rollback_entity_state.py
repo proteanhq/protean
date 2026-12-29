@@ -608,16 +608,16 @@ class TestNoteMerge:
 
 
 def _edit_and_save_twice(order, note, text):
-    """Edit the stored ``note`` in place, assign it back, and save the order twice.
+    """Edit the stored ``note`` in place, assign it back and save the order, twice.
 
-    The second save writes the note from its change record and clears that record.
+    Each save writes the note from its change record and clears that record.
     """
-    note.text = text
-    order.note = note
-    _add(order)
-    assert order._temp_cache["note"].change == "UPDATED"
-    _add(order)
-    assert order._temp_cache["note"].change is None
+    for _ in range(2):
+        note.text = text
+        order.note = note
+        assert order._temp_cache["note"].change == "UPDATED"
+        _add(order)
+        assert order._temp_cache["note"].change is None
 
 
 class TestNoRestore:
