@@ -109,7 +109,7 @@ class AuditEntry(Aggregate):
 class RecordAudit(Command, part_of="AuditEntry"):
     """A request to record one audit entry, under the id of the audited event."""
 
-    entry_id: str
+    entry_id: str = field(max_length=255)
     ticket_id: str
     action: str = field(max_length=50)
     detail: str | None = field(max_length=500, default=None)

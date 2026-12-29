@@ -192,7 +192,7 @@ class GiftWrap(Entity, part_of="Order"):
 
 
 class StartShipment(Command, part_of="Shipment"):
-    order_id: str
+    order_id: str = field(max_length=36)
 ```
 
 The event handler in `Order`'s cluster issues the command:

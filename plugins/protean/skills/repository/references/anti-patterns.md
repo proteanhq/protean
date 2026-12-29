@@ -22,7 +22,7 @@ class Inventory(Aggregate):
 
 class PlaceOrder(Command, part_of=Order):
     order_id: str = field(identifier=True)
-    product_id: str
+    product_id: str = field(max_length=50)
     quantity: int = 1
 ```
 
@@ -34,7 +34,7 @@ class PlaceOrder(Command, part_of=Order):
 # fragment
 class LineItem(Entity, part_of="Order"):
     item_id: str = auto(identifier=True)
-    product_id: str = field(max_length=36)
+    product_id: str = field(max_length=50)
 
 class LineItemRepository(Repository, part_of=LineItem):  # Wrong! LineItem is an entity, not an aggregate
     pass

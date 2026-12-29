@@ -50,7 +50,7 @@ class ReactivateAccount(Command, part_of="Account"):
 class SendNotification(Command, part_of="Notification"):
     """A request to create one notification."""
 
-    notification_id: str
+    notification_id: str = field(max_length=255)
     account_id: str
     notification_type: str = field(max_length=50)
     message: str

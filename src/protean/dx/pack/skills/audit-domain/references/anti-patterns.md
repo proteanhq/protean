@@ -29,7 +29,7 @@ from typing import Any
 
 
 class PlaceOrder(Command, part_of="Order"):
-    customer_id: str
+    customer_id: str = field(max_length=36)
     items: list[dict[str, Any]] = field(default_factory=list)
 
 

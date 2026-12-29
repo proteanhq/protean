@@ -38,7 +38,7 @@ class DispatchShipment(Command, part_of="Shipment"):
 class RecordShipmentLog(Command, part_of="ShipmentLog"):
     """A request to record one log entry for a shipment."""
 
-    log_id: str
+    log_id: str = field(max_length=255)
     shipment_id: str
     message: str
 

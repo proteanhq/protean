@@ -98,7 +98,7 @@ class Notification(Aggregate):
     message: str = field(max_length=500)
 
 class SendNotification(Command, part_of=Notification):
-    notification_id: str
+    notification_id: str = field(max_length=255)
     message: str = field(max_length=500)
 ```
 

@@ -37,7 +37,7 @@ class ShipmentLog(Aggregate):
     message: str
 
 class RecordShipmentLog(Command, part_of=ShipmentLog):
-    log_id: str
+    log_id: str = field(max_length=255)
     shipment_id: str
     message: str
 ```

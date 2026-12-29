@@ -48,7 +48,7 @@ class PlaceOrder(Command, part_of="Order"):
 class StartShipment(Command, part_of="Shipment"):
     """A request to start the shipment for a placed order."""
 
-    order_id: str
+    order_id: str = field(max_length=36)
 
 
 class OrderPlaced(Event, part_of="Order"):

@@ -116,7 +116,7 @@ class Notification(Aggregate):
 class SendNotification(Command, part_of="Notification"):
     """Send one alert about a shipment."""
 
-    notification_id: str
+    notification_id: str = field(max_length=255)
     recipient: str = field(max_length=100)
     message: str = field(max_length=500)
     notification_type: str = field(max_length=50)

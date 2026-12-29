@@ -48,7 +48,7 @@ class LineItem(Entity, part_of=Order):
 
 class PlaceOrder(Command, part_of=Order):
     order_id: str = field(identifier=True)
-    customer_id: str
+    customer_id: str = field(max_length=36)
 
 
 class CancelOrder(Command, part_of=Order):
