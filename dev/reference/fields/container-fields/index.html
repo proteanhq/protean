@@ -6718,15 +6718,16 @@ or a <code>field()</code>. The check skips a base class's annotation in these ca
   is not a Protean element already inherits the base class, and the element
   inherits that model.</li>
 </ul>
-<p>Two cases depend on a Pydantic base class, such as another element:</p>
-<ul>
-<li>When the mixin's annotation has no value and a Pydantic base class has a field
-  of the same name, the element takes the field of the Pydantic base class, with
-  the checks that field has.</li>
-<li>When an element inherits a field and a plain mixin gives the same name a value,
-  Pydantic 2.13 and later can drop the check and the field's other constraints.
-  Remove the value from the mixin to keep them.</li>
-</ul>
+<p>When the mixin's annotation has no value and a Pydantic base class, such as
+another element, has a field of the same name, the element takes the field of the
+Pydantic base class, with the checks that field has.</p>
+<p>A plain value over a field inherited from another Protean element, in the class
+body or on a plain mixin, replaces only the default. The field keeps the check and
+its other constraints. A plain mixin can hold a <code>list</code>, <code>dict</code> or <code>set</code>, and each
+instance gets its own copy. The same value in the class body, such as
+<code>tags = ["a"]</code>, raises <code>IncorrectUsageError</code>. Declare the field on the subclass with
+a default factory, as in
+<code>tags: list[str] = field(default_factory=lambda: ["a"])</code>.</p>
 <p>An untyped <code>List()</code> field keeps unchecked content, also when it is annotated
 <code>items: list[Any] = List()</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>

@@ -6690,9 +6690,10 @@ follow the same rule.</p>
 <p>A field that the element takes from a Pydantic model that is not a Protean element
 skips the rule and keeps each <code>datetime</code> as given. So does a field that a plain
 mixin annotates without <code>field()</code>. To apply the rule, declare the field on the
-element class. An element that inherits the field can lose the rule when a plain
-mixin gives the same name a plain value, such as <code>at = datetime(2026, 1, 1)</code>.
-Remove the value from the mixin to keep the rule.</p>
+element class.</p>
+<p>A plain value over a field inherited from another Protean element, such as
+<code>at = datetime(2026, 1, 1)</code>, replaces only the default. The field keeps the rule.
+The value can come from the class body or from a plain mixin.</p>
 <p>A <code>Status</code> field whose Enum has <code>datetime</code> values keeps each value as the Enum
 declares it. So does a <code>List()</code> field whose <code>content_type</code> is a <code>Literal</code> of
 <code>datetime</code> values with <code>| None</code>.</p>
@@ -6943,13 +6944,16 @@ fall in the years 1 to 9999. A save of a longer duration raises
 plain mixin, holds a time with no <code>tzinfo</code> or UTC offset. The field raises
 <code>ValidationError</code> for an aware <code>time</code>, for text with an offset, such as
 <code>"09:00:00Z"</code>, and for a number. The rule covers each <code>time</code> in a list, a set or
-a dict. An element that inherits the field can lose these checks when a plain
-mixin gives the same name a plain value, such as <code>opens = time(1)</code>. Remove the
-value from the mixin to keep them.</p>
+a dict.</p>
+<p>A plain value over a field inherited from another Protean element, such as
+<code>opens = time(1)</code>, replaces only the default. The field keeps these checks. The
+value can come from the class body or from a plain mixin.</p>
 <p>When you declare such a field by its annotation, a default or a choice with a
 <code>tzinfo</code> raises <code>IncorrectUsageError</code>. The error comes as Python creates the
 class, or at <code>domain.init()</code> when the annotation holds a name that Python cannot
-resolve while it creates the class.</p>
+resolve while it creates the class. On a field with a <code>before</code>, <code>wrap</code> or <code>plain</code>
+Pydantic validator, Protean skips this check of the default and validates the
+default when you build an instance with it.</p>
 <p>A field that the element takes from a Pydantic model that is not a Protean element
 skips these checks. So does a field that a plain mixin annotates without
 <code>field()</code>. To apply the checks, declare the field on the element class.</p>

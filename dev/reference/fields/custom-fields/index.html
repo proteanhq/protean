@@ -6204,15 +6204,11 @@ resolve yet, Protean checks them in <code>domain.init()</code>. Protean raises
 <li>either option is combined with <code>choices</code> or <code>identifier=True</code>,</li>
 <li>either option is not callable, or is an <code>async def</code> or a generator function,</li>
 <li>a quoted name inside an unquoted <code>Optional[...]</code> does not resolve, as in
-  <code>Optional["CouponCode"]</code>. Protean raises this error when it creates the class,</li>
-<li>a mixin sets a plain default for a field whose converter comes from another
-  base class. Set that default in the class body.</li>
+  <code>Optional["CouponCode"]</code>. Protean raises this error when it creates the class.</li>
 </ul>
 <p>A subclass can replace the default of an inherited field with a plain value and no
-annotation, as in <code>coupon = "RUSH-10"</code>. The converter and the serializer stay. With
-Pydantic 2.13 or earlier, an instance of the class or <code>None</code> there raises
-<code>PydanticUserError</code>. Declare the field again in the subclass, with its annotation,
-both options and the new default.</p>
+annotation, as in <code>coupon = "RUSH-10"</code>. The value can come from the class body or
+from a plain mixin. The converter and the serializer stay.</p>
 <p>Protean refuses these classes on a field that sets both options:</p>
 <ul>
 <li>an aggregate class or an entity class,</li>

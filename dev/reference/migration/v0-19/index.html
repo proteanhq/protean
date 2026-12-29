@@ -10474,6 +10474,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Read <code>e.messages["email.address"]</code> in place of <code>e.messages["address"]</code>. A field annotated with the value object, as in <code>email: Email &#124; None = None</code>, adds no prefix. Its error key is the name of the field inside <code>Email</code>, which is <code>address</code> here. <code>protean upgrade</code> writes that form, so read <code>e.messages["address"]</code> after you run it.</td>
 </tr>
 <tr>
+<td><strong id="a-plain-value-over-an-inherited-field-keeps-the-fields-rules">A plain value over an inherited field keeps the field's rules</strong></td>
+<td>A plain value with no annotation, such as <code>label = "x"</code> in the class body or on a plain mixin, now replaces only the default of a field inherited from another Protean element. With Pydantic 2.13 and later, Protean 0.18 dropped the field's other options, so <code>Child(label="abcdef")</code> was accepted over <code>label = String(max_length=3)</code>. It now raises <code>ValidationError</code>, as on the base. A value that the field rejects, such as <code>label = "abcdef"</code>, raises <code>IncorrectUsageError</code>. The error comes when Protean creates the class. When the field's annotation holds a name that does not resolve yet, a <code>time</code> field or a field declared with <code>field()</code> raises at <code>domain.init()</code> instead, and any other field raises <code>ValidationError</code> when you build an instance with the default. On a field with a <code>before</code>, <code>wrap</code> or <code>plain</code> Pydantic validator, a rejected value also raises <code>ValidationError</code> at that point. A function or a class with the name of the field raises too, and so does a Pydantic <code>Field(...)</code> on a plain mixin. So does any plain value over an inherited <code>timestamp()</code>, and any plain value other than <code>...</code> over an inherited <code>field(identifier=True)</code> or <code>auto(identifier=True)</code>. A <code>list</code>, <code>dict</code> or <code>set</code> in the class body raises, and a plain mixin can hold one. On an aggregate, an entity or a projection, any plain value over an inherited <code>ValueObject()</code>, <code>Reference()</code>, <code>HasOne()</code> or <code>HasMany()</code> field raises. A constant on another element class that comes with the field's class as a base follows the same rules as a value on a plain mixin. A mixin listed after a base also replaces a default that the base took from another mixin: with <code>class Shop(ShortLabels, Base)</code> and <code>class Branch(Shop, LongLabels)</code>, <code>Branch</code> takes the value of <code>LongLabels</code>, where 0.18 took the value of <code>ShortLabels</code>.</td>
+<td>Give the field a value that it accepts. For other rules, declare the field on the subclass with its annotation, as in <code>label: str = field(default="abcdef", max_length=6)</code>. For a <code>list</code>, <code>dict</code> or <code>set</code>, use <code>tags: list[str] = field(default_factory=lambda: ["a"])</code>. Rename a function or a class that has the name of a field. Replace a Pydantic <code>Field(...)</code> with its plain value. Remove a value over a <code>ValueObject()</code> or an association field. To keep the default of the earlier mixin, set it in the body of the subclass. Remove the value over a <code>timestamp()</code> field, which Protean fills from the domain clock, and over an identifier.</td>
+</tr>
+<tr>
 <td><strong id="field-defaults-are-checked-when-the-class-is-created">Field defaults are checked when the class is created</strong></td>
 <td>A field declared by its annotation with a <code>list</code>, <code>dict</code> or <code>set</code> default, a function or class as the default, or a default the field rejects raises <code>IncorrectUsageError</code> when Protean creates the class. <code>field(default_factory=f)</code> raises it when <code>f</code> has a parameter with no default.</td>
 <td>Use <code>field(default_factory=...)</code> for a mutable or computed default, and give a default the field accepts, such as <code>note: str &#124; None = None</code>. See the <a href="../../../concepts/internals/field-system/#mutable-defaults">field system page</a>.</td>
@@ -14681,10 +14686,10 @@ takes from a plain mixin's <code>field()</code>, the rule covers these, with or 
 </ul>
 <p>The rule skips a field that the element takes from a Pydantic model that is not a
 Protean element, and a field that a plain mixin annotates without <code>field()</code>. To
-apply the rule, declare the field on the element class. An element that inherits
-a field can lose the rule when a plain mixin gives the same name a plain value,
-such as <code>at = datetime(2026, 1, 1)</code>. Remove the value from the mixin to keep the
-rule.</p>
+apply the rule, declare the field on the element class.</p>
+<p>A plain value over a field inherited from another Protean element, such as
+<code>at = datetime(2026, 1, 1)</code> on a plain mixin,
+<a href="#a-plain-value-over-an-inherited-field-keeps-the-fields-rules">replaces only the default</a>.</p>
 <p>A <code>Status</code> field whose Enum has <code>datetime</code> values keeps each value as the Enum
 declares it. So does a <code>List()</code> field whose <code>content_type</code> is a <code>Literal</code> of
 <code>datetime</code> values with <code>| None</code>.</p>
@@ -14849,9 +14854,10 @@ database treated the value differently:</p>
 <span class="c1"># ValidationError: {'opens': ['A `time` field takes a time with no `tzinfo` or UTC offset. Pass a naive `time`, and keep the time zone in a field of its own']}</span>
 </code></pre></div>
 <p>The rule covers <code>time</code>, <code>list[time]</code>, <code>set[time]</code> and <code>dict[str, time]</code>, with or
-without <code>| None</code>, on every kind of element. An element that inherits the field
-can lose the rule when a plain mixin gives the same name a plain value, such as
-<code>opens = time(1)</code>. Remove the value from the mixin to keep the rule.</p>
+without <code>| None</code>, on every kind of element. A plain value over a
+field inherited from another Protean element, such as <code>opens = time(1)</code> on a plain
+mixin,
+<a href="#a-plain-value-over-an-inherited-field-keeps-the-fields-rules">replaces only the default</a>.</p>
 <p>The rule skips a field that the element takes from a Pydantic model that is not a
 Protean element, and a field that a plain mixin annotates without <code>field()</code>. A
 query on such a field accepts the values that the field holds. To apply the rule,
@@ -14868,7 +14874,9 @@ declare the field on the element class.</p>
   its annotation, a default or choice with a <code>tzinfo</code> raises
   <code>IncorrectUsageError</code>. The error comes as Python creates the class, or at
   <code>domain.init()</code> when the annotation holds a name that Python cannot resolve
-  while it creates the class.</li>
+  while it creates the class. On a field with a <code>before</code>, <code>wrap</code> or <code>plain</code> Pydantic
+  validator, Protean skips this check of the default and validates the default
+  when you build an instance with it.</li>
 </ul>
 <h3 id="keep-the-time-zone-in-its-own-field">Keep the time zone in its own field</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>

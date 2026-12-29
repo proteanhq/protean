@@ -186,7 +186,9 @@ A date and time, represented in Python by a `datetime.datetime` instance.
 
 A field that you declare on an element class, or with `field()` on a plain mixin, holds every value as a UTC-aware `datetime`. It reads a naive value, or a naive string, as UTC and converts an aware value to UTC. It converts its `choices` the same way when it is declared. It reads the values of an `Enum` class of choices the same way when it builds its type. Each item of a `List(content_type=DateTime())`, `list[datetime]` or `set[datetime]` field and each value of a `dict[str, datetime]` field, declared in one of these two places, follow the same rule.
 
-A field that the element takes from a Pydantic model that is not a Protean element skips the rule and keeps each `datetime` as given. So does a field that a plain mixin annotates without `field()`. To apply the rule, declare the field on the element class. An element that inherits the field can lose the rule when a plain mixin gives the same name a plain value, such as `at = datetime(2026, 1, 1)`. Remove the value from the mixin to keep the rule.
+A field that the element takes from a Pydantic model that is not a Protean element skips the rule and keeps each `datetime` as given. So does a field that a plain mixin annotates without `field()`. To apply the rule, declare the field on the element class.
+
+A plain value over a field inherited from another Protean element, such as `at = datetime(2026, 1, 1)`, replaces only the default. The field keeps the rule. The value can come from the class body or from a plain mixin.
 
 A `Status` field whose Enum has `datetime` values keeps each value as the Enum declares it. So does a `List()` field whose `content_type` is a `Literal` of `datetime` values with `| None`.
 
@@ -338,9 +340,11 @@ To convert a column that Protean 0.18 created, see the [0.19 migration guide](ht
 
 A filter compares the values as times and durations on every database. So `length__gt=timedelta(hours=1, minutes=30)` matches a ten-hour slot.
 
-A `time` field that you declare on an element class, or with `field()` on a plain mixin, holds a time with no `tzinfo` or UTC offset. The field raises `ValidationError` for an aware `time`, for text with an offset, such as `"09:00:00Z"`, and for a number. The rule covers each `time` in a list, a set or a dict. An element that inherits the field can lose these checks when a plain mixin gives the same name a plain value, such as `opens = time(1)`. Remove the value from the mixin to keep them.
+A `time` field that you declare on an element class, or with `field()` on a plain mixin, holds a time with no `tzinfo` or UTC offset. The field raises `ValidationError` for an aware `time`, for text with an offset, such as `"09:00:00Z"`, and for a number. The rule covers each `time` in a list, a set or a dict.
 
-When you declare such a field by its annotation, a default or a choice with a `tzinfo` raises `IncorrectUsageError`. The error comes as Python creates the class, or at `domain.init()` when the annotation holds a name that Python cannot resolve while it creates the class.
+A plain value over a field inherited from another Protean element, such as `opens = time(1)`, replaces only the default. The field keeps these checks. The value can come from the class body or from a plain mixin.
+
+When you declare such a field by its annotation, a default or a choice with a `tzinfo` raises `IncorrectUsageError`. The error comes as Python creates the class, or at `domain.init()` when the annotation holds a name that Python cannot resolve while it creates the class. On a field with a `before`, `wrap` or `plain` Pydantic validator, Protean skips this check of the default and validates the default when you build an instance with it.
 
 A field that the element takes from a Pydantic model that is not a Protean element skips these checks. So does a field that a plain mixin annotates without `field()`. To apply the checks, declare the field on the element class.
 
