@@ -1,13 +1,13 @@
 import pytest
 
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasMany
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
 
 class Order(Aggregate):
-    lines = HasMany("OrderLine")
+    lines: list["OrderLine"] = field(default_factory=list)
 
     def add_line(self, price, quantity):
         self.lines.append(OrderLine(price=price, quantity=quantity))

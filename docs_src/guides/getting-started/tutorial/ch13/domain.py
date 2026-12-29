@@ -15,7 +15,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, field
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="bookshelf")
@@ -50,7 +50,7 @@ class Inventory(Aggregate):
 class Order(Aggregate):
     customer_name: str = field(max_length=150)
     status: str = field(max_length=20, default="PENDING")
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
 
     def quantities_by_title(self) -> dict[str, int]:
         """Total quantity per book, adding up lines for the same title."""

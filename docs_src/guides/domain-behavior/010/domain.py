@@ -2,7 +2,7 @@
 from datetime import date
 
 from protean import Aggregate, Domain, Entity, Event
-from protean.fields import Date, HasMany, field
+from protean.fields import Date, field
 
 domain = Domain()
 
@@ -10,7 +10,7 @@ domain = Domain()
 class Patron(Aggregate):
     name: str = field(max_length=50)
     status: str = field(choices=["ACTIVE", "INACTIVE"], default="ACTIVE")
-    holds = HasMany("Hold")
+    holds: list["Hold"] = field(default_factory=list)
 
     def cancel_hold(self, hold_id):
         self.get_one_from_holds(id=hold_id).cancel_hold()

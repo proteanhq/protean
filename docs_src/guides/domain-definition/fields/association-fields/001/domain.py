@@ -1,13 +1,13 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasOne, field
+from protean.fields import field
 
 domain = Domain()
 
 
 class Book(Aggregate):
     title: str = field(max_length=100)
-    author = HasOne("Author")
+    author: "Author | None" = None
 
 
 class Author(Entity, part_of="Book"):

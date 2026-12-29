@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasMany
+from protean.fields import field
 
 domain = Domain(name="Identity")
 
@@ -7,7 +7,7 @@ domain = Domain(name="Identity")
 # --8<-- [start:class_statement]
 class User(Aggregate, limit=50, fact_events=True):
     name: str
-    addresses = HasMany("Address")
+    addresses: list["Address"] = field(default_factory=list)
 
 
 class Address(Entity, part_of=User):

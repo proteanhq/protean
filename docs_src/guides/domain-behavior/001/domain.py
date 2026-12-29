@@ -4,7 +4,7 @@ from enum import Enum
 
 from protean import Aggregate, Domain, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import HasMany
+from protean.fields import field
 
 domain = Domain()
 
@@ -20,7 +20,7 @@ class Order(Aggregate):
     order_date: date | None = None
     total_amount: float | None = None
     status: OrderStatus | None = None
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
 
     @invariant.post
     def total_amount_of_order_must_equal_sum_of_subtotal_of_all_items(self):

@@ -1,6 +1,6 @@
 from protean import Aggregate, Domain, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, field
+from protean.fields import field
 
 domain = Domain()
 
@@ -9,7 +9,7 @@ domain = Domain()
 class Order(Aggregate):
     customer_id: str
     status: str = field(max_length=20, default="draft")
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
 
     @invariant.post
     def must_have_items_when_placed(self):

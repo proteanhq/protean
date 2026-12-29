@@ -10,7 +10,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, field
+from protean.fields import field
 
 domain = Domain(name="Bookstore")
 
@@ -53,7 +53,7 @@ class Order(Aggregate):
     customer_name: str = field(max_length=100)
     total_amount: float = 0.0
     status: str = field(max_length=20, default="PENDING")
-    items = HasMany(OrderItem)
+    items: list[OrderItem] = field(default_factory=list)
 
     @invariant.post
     def total_should_be_sum_of_item_prices(self):

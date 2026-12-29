@@ -1,7 +1,7 @@
 from typing import Any
 
 from protean import Aggregate, Domain, Entity, Event
-from protean.fields import HasMany, field
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
@@ -20,7 +20,7 @@ class OrderItem(Entity, part_of="Order"):
 
 class Order(Aggregate):
     customer_id: str
-    items = HasMany(OrderItem)
+    items: list[OrderItem] = field(default_factory=list)
     total: float = 0.0
 
     def place(self):

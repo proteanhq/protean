@@ -1,13 +1,13 @@
 from protean import Aggregate, Domain, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, field
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
 
 # --8<-- [start:aggregate]
 class Order(Aggregate):
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
 
     @invariant.post
     def must_have_at_least_one_item(self):

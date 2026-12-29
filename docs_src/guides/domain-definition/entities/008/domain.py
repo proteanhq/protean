@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasMany, field
+from protean.fields import field
 
 domain = Domain()
 
@@ -7,7 +7,7 @@ domain = Domain()
 # --8<-- [start:automatic_reference]
 class Order(Aggregate):
     number: str | None = field(max_length=20, default=None)
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):

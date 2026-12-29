@@ -13,14 +13,14 @@ from protean import (
     use_case,
 )
 from protean.exceptions import InvalidStateError
-from protean.fields import HasMany, field
+from protean.fields import field
 
 domain = Domain()
 
 
 class Order(Aggregate):
     customer_id: str
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
     status: str = "draft"
 
     @invariant.post

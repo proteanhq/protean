@@ -1,14 +1,14 @@
 import decimal
 
 from protean import Aggregate, Domain
-from protean.fields import HasMany, field
+from protean.fields import field
 
 domain = Domain()
 
 
 class Order(Aggregate):
     number: str | None = field(max_length=20, default=None)
-    line_items = HasMany("ProductLineItem")
+    line_items: list["ProductLineItem"] = field(default_factory=list)
 
 
 # --8<-- [start:base_class]

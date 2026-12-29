@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasOne, field
+from protean.fields import field
 
 domain = Domain(name="Publishing")
 
@@ -7,7 +7,7 @@ domain = Domain(name="Publishing")
 # --8<-- [start:dict]
 class Post(Aggregate):
     title: str | None = field(max_length=100, default=None)
-    stats = HasOne("Statistic")
+    stats: "Statistic | None" = None
 
 
 class Statistic(Entity, part_of=Post):

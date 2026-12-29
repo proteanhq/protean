@@ -10,7 +10,7 @@ from bookshelf.events import (
 )
 from protean import Aggregate, Entity, Index, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, field
+from protean.fields import field
 
 
 class Money(ValueObject):
@@ -72,7 +72,7 @@ domain.register(Book)
 class Order(Aggregate):
     customer_name: str = field(max_length=150)
     status: OrderStatus = OrderStatus.PENDING
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
 
     def add_item(self, book_title: str, quantity: int, unit_price: Money):
         self.items.append(

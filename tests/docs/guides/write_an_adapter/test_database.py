@@ -33,7 +33,7 @@ from protean import Aggregate, Entity
 from protean.adapters.database.memory import MemoryDatabase
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
-from protean.fields import HasMany, field
+from protean.fields import field
 from protean.infra.registry import databases
 from protean.port.dao import REQUIRED_LOOKUPS
 from protean.port.database import (
@@ -167,7 +167,7 @@ class Customer(Aggregate):
 
 class Order(Aggregate):
     number: str | None = field(max_length=50, default=None)
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
@@ -176,7 +176,7 @@ class OrderItem(Entity, part_of=Order):
 
 class Shipment(Aggregate, database="secondary"):
     carrier: str | None = field(max_length=50, default=None)
-    parcels = HasMany("Parcel")
+    parcels: list["Parcel"] = field(default_factory=list)
 
 
 class Parcel(Entity, part_of=Shipment):

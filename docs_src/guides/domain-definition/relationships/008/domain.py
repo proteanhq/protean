@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import HasMany, field
+from protean.fields import field
 
 domain = Domain(name="Ordering")
 
@@ -7,7 +7,7 @@ domain = Domain(name="Ordering")
 # --8<-- [start:aggregates]
 class Order(Aggregate):
     customer_id: str  # References Customer aggregate
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class Customer(Aggregate):

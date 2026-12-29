@@ -16,7 +16,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, field
+from protean.fields import field
 
 domain = Domain()
 domain.config["command_processing"] = "sync"
@@ -31,7 +31,7 @@ class OrderStatus(Enum):
 
 class Order(Aggregate):
     customer_id: str
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
     status: OrderStatus = OrderStatus.PENDING
     payment_id: str | None = None
 

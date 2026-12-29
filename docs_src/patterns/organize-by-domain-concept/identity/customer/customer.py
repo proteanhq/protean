@@ -3,7 +3,7 @@ from protean.exceptions import ObjectNotFoundError
 from identity import domain
 
 from protean import Aggregate, Entity
-from protean.fields import HasMany
+from protean.fields import field
 
 
 class Address(Entity, part_of="Customer"):
@@ -16,7 +16,7 @@ domain.register(Address)
 
 class Customer(Aggregate):
     name: str
-    addresses = HasMany(Address)
+    addresses: list[Address] = field(default_factory=list)
     default_address_id: str | None = None
 
     def add_address(self, street, city):

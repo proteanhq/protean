@@ -1,6 +1,6 @@
 from protean import Aggregate, Domain, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, field
+from protean.fields import field
 
 domain = Domain()
 
@@ -8,7 +8,7 @@ domain = Domain()
 # --8<-- [start:attach]
 class Order(Aggregate):
     max_quantity: int = 10
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):

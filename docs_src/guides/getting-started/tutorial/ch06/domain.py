@@ -12,7 +12,7 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.fields import HasMany, Identifier, field
+from protean.fields import Identifier, field
 from protean.utils.globals import current_domain
 
 domain = Domain()
@@ -70,7 +70,7 @@ class OrderStatus(Enum):
 class Order(Aggregate):
     customer_name: str = field(max_length=150)
     status: OrderStatus = OrderStatus.PENDING
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
 
     def confirm(self):
         self.status = OrderStatus.CONFIRMED.value

@@ -11,7 +11,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, field
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="fidelis")
@@ -69,7 +69,7 @@ class Account(Aggregate, event_sourced=True):
     balance: float = 0.0
     status: str = field(max_length=20, default="ACTIVE")
     # --8<-- [start:signatories_field]
-    signatories: HasMany(AuthorizedSignatory)
+    signatories: list[AuthorizedSignatory] = field(default_factory=list)
 
     # --8<-- [end:signatories_field]
     @invariant.post

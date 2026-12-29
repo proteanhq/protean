@@ -1,6 +1,6 @@
 # --8<-- [start:domain]
 from protean import Aggregate, Domain, Entity, Repository
-from protean.fields import HasMany, field
+from protean.fields import field
 
 domain = Domain(name="Shop")
 
@@ -28,7 +28,7 @@ class Order(Aggregate):
     customer_name: str = field(max_length=100)
     status: str = field(max_length=20, default="PENDING")
     total_amount: float = 0.0
-    items = HasMany(OrderItem)
+    items: list[OrderItem] = field(default_factory=list)
 
 
 # --8<-- [end:domain]

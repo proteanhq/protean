@@ -3,7 +3,7 @@
 from enum import Enum
 
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import HasMany, field
+from protean.fields import field
 
 # --8<-- [end:imports]
 domain = Domain()
@@ -44,7 +44,7 @@ class Order(Aggregate):
     customer_email: str = field(max_length=254)
     shipping_address: Address | None = None
     status: OrderStatus = OrderStatus.PENDING
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 # --8<-- [end:order_aggregate]

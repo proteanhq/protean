@@ -14,7 +14,7 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import HasMany, auto, field
+from protean.fields import auto, field
 from protean.integrations.fastapi import DomainContextMiddleware
 
 domain = Domain(
@@ -32,7 +32,7 @@ class Order(Aggregate):
     customer_id: str
     status: str = "draft"
     total: float | None = None
-    items = HasMany(OrderItem)
+    items: list[OrderItem] = field(default_factory=list)
 
     def add_item(self, product_id, quantity=1):
         self.items.append(OrderItem(product_id=product_id, quantity=quantity))

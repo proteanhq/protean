@@ -10,7 +10,7 @@ from protean import (
     Repository,
     handle,
 )
-from protean.fields import HasMany, auto, field
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Warehouse")
@@ -34,7 +34,7 @@ class OrderItem(Entity, part_of="Order"):
 class Order(Aggregate):
     customer_id: str | None = field(max_length=50, default=None)
     status: str = field(max_length=20, default="placed")
-    items = HasMany(OrderItem)
+    items: list[OrderItem] = field(default_factory=list)
 
     @classmethod
     def create(cls, customer_id, items, **kwargs):

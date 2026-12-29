@@ -1,6 +1,6 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import HasOne, field
+from protean.fields import field
 
 domain = Domain()
 
@@ -19,7 +19,7 @@ class Customer(Entity, part_of="Order"):
 
 
 class Order(Aggregate):
-    customer = HasOne(Customer)
+    customer: Customer | None = None
 
 
 # --8<-- [end:full]

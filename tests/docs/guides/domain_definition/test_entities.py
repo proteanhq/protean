@@ -15,7 +15,7 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import HasMany, HasOne, field
+from protean.fields import HasOne, field
 from protean.utils.reflection import attributes, declared_fields
 from tests.docs.support import load_example
 
@@ -282,7 +282,7 @@ class TestCommonErrors:
 
         class Post(Aggregate):
             name: str | None = None
-            comments = HasMany("Comment")
+            comments: list["Comment"] = field(default_factory=list)
 
         domain.register(Post)
 

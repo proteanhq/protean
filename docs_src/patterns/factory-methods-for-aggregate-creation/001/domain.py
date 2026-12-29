@@ -17,7 +17,7 @@ domain = Domain(name="FactoryMethodsOrders")
 # --8<-- [start:elements]
 from protean import current_domain, handle
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, auto, field
+from protean.fields import auto, field
 
 
 class Address(ValueObject):
@@ -220,7 +220,7 @@ class CartLine(Entity, part_of="Cart"):
 
 
 class Cart(Aggregate):
-    items = HasMany(CartLine)
+    items: list[CartLine] = field(default_factory=list)
 
 
 class Customer(Aggregate):

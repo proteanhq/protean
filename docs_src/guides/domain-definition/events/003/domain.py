@@ -2,7 +2,7 @@
 import json
 
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasOne, field
+from protean.fields import field
 
 domain = Domain(name="Authentication")
 
@@ -12,7 +12,7 @@ class User(Aggregate, fact_events=True):
     email: str
     status: str | None = field(choices=["ACTIVE", "ARCHIVED"], default=None)
 
-    account = HasOne("Account")
+    account: "Account | None" = None
 
 
 class Account(Entity, part_of=User):

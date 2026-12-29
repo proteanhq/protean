@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Entity, invariant
-from protean.fields import HasMany, field
+from protean.fields import field
 
 domain = Domain()
 
@@ -10,7 +10,7 @@ from protean.exceptions import ValidationError
 
 class Order(Aggregate):
     customer_id: str
-    items = HasMany("OrderItem")
+    items: list["OrderItem"] = field(default_factory=list)
     status: str = "draft"
 
     @invariant.post

@@ -1,13 +1,16 @@
-from protean import Aggregate, Domain
-from protean.fields import String
+from protean import Aggregate, DatabaseModel, Domain
 
 domain = Domain(name="People")
 
 
 # --8<-- [start:aggregate]
 class Person(Aggregate):
-    name: String(required=True, referenced_as="full_name")
+    name: str
     email: str | None = None
+
+
+class PersonMemoryModel(DatabaseModel, part_of=Person, database_type="memory"):
+    name = "full_name"
 
 
 # --8<-- [end:aggregate]
