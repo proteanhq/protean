@@ -2,8 +2,9 @@
 
 The script prints the number of fields it compared, then the names that differ, as JSON.
 
-Usage: ``python line_defaults.py <tree>``, with the ``moved`` case of
-``value_object_from_entity``. The test runs this in a fresh process.
+Usage: ``python line_defaults.py <tree>``, with the ``moved`` or
+``moved_spellings`` case of ``value_object_from_entity``. The test runs this in a
+fresh process.
 """
 
 import importlib
