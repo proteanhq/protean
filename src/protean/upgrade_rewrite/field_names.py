@@ -167,6 +167,13 @@ def quoted_expression(text: str) -> ast.expr | None:
         return None
 
 
+def quoted_text(text: str) -> str:
+    """Return a string literal for ``text``, in double quotes when it needs no escape there."""
+    literal = repr(text)
+    plain = '"' not in text and literal == f"'{text}'"
+    return f'"{text}"' if plain else literal
+
+
 def quoted_annotations(tree: ast.AST) -> list[tuple[ast.Constant, ast.expr]]:
     """Return each quoted text in an annotation under ``tree``, with the expression it holds."""
     annotations = [

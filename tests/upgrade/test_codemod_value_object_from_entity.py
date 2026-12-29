@@ -794,6 +794,32 @@ class TestMovedNames:
         printed = python("line_defaults.py", tmp_path / "project")
         assert json.loads(printed) == [12, []]
 
+    @pytest.mark.parametrize(
+        ("field", "written"),
+        [
+            (
+                """state: 'Literal["new", "old"]' = "new\"""",
+                """state: 'Literal["new", "old"]' = "new\"""",
+            ),
+            (
+                """state: 'Literal["new", "old"]' = field(unique=True, max_length=3)""",
+                """state: 'Literal["new", "old"] | None' = field(max_length=3, default=None)""",
+            ),
+            (
+                """state: "Literal['new', 'old']" = field(unique=True, max_length=3)""",
+                """state: "Literal['new', 'old'] | None" = field(max_length=3, default=None)""",
+            ),
+        ],
+    )
+    def test_a_quoted_type_keeps_the_quotes_inside_it(self, tmp_path, field, written):
+        result = self._run(
+            tmp_path,
+            ("names", "from typing import Any", "from typing import Any, Literal"),
+            ("names", 'mode: str = field(choices=["a", "b"], default="a")', field),
+        )
+
+        assert written in _class(result, "LineValueObject", "use.py")
+
     def test_a_relative_import_brings_a_name_from_a_package(self, tmp_path):
         result = self._run(
             tmp_path,

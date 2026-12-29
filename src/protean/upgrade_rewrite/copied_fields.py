@@ -25,6 +25,7 @@ from protean.upgrade_rewrite.field_names import (
     bound_arguments,
     entity_projections,
     field_value,
+    quoted_text,
     resolve_from,
 )
 from protean.upgrade_rewrite.field_roles import linked_identity
@@ -400,7 +401,7 @@ def _with_none(annotation: ast.expr, text: str, shape: Shape) -> str:
     if shape.accepts_none:
         return text
     if isinstance(annotation, ast.Constant):
-        return f'"{annotation.value!s} | None"'
+        return quoted_text(f"{annotation.value!s} | None")
     return f"{text} | None"
 
 

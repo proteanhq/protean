@@ -8,7 +8,11 @@ from pathlib import Path
 
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import ProjectClasses
-from protean.upgrade_rewrite.field_names import declared_name, quoted_expression
+from protean.upgrade_rewrite.field_names import (
+    declared_name,
+    quoted_expression,
+    quoted_text,
+)
 from protean.upgrade_rewrite.field_types import TypeNames, class_binds
 from protean.upgrade_rewrite.field_values import Binding
 from protean.upgrade_rewrite.imports import ImportChanges
@@ -318,7 +322,7 @@ class _Move:
         for constant in _quoted_types(source.tree):
             inner = self.text(str(constant.value), quoted=True)
             edits.append(
-                Edit(source.start(constant), source.end(constant), f'"{inner}"')
+                Edit(source.start(constant), source.end(constant), quoted_text(inner))
             )
         return source.apply(edits)
 
