@@ -6,7 +6,7 @@ import pytest
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import DateTime, List
+from protean.fields import field
 from tests.shared import POSTGRES_URI, provider_adapter
 
 # psycopg passes ``options`` to the server, which sets the session time zone.
@@ -14,9 +14,11 @@ KOLKATA_SESSION_URI = f"{POSTGRES_URI}?options=-c%20TimeZone%3DAsia%2FKolkata"
 
 
 class Booking(Aggregate):
-    at = DateTime()
-    moment = DateTime(choices=[datetime(2026, 1, 1, 9), datetime(2026, 1, 1, 17)])
-    times = List(content_type=DateTime())
+    at: datetime | None = None
+    moment: datetime | None = field(
+        choices=[datetime(2026, 1, 1, 9), datetime(2026, 1, 1, 17)], default=None
+    )
+    times: list[datetime] = field(default_factory=list)
 
 
 @pytest.mark.postgresql

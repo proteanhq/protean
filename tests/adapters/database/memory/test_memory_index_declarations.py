@@ -1,10 +1,10 @@
 from protean import Aggregate, Index
-from protean.fields import String
+from protean.fields import field
 
 
 class Job(Aggregate, indexes=[Index("status"), Index("ref", unique=True)]):
-    ref = String(max_length=20, identifier=True)
-    status = String(max_length=20)
+    ref: str = field(identifier=True, max_length=20)
+    status: str | None = field(max_length=20, default=None)
 
 
 def test_memory_adapter_persists_and_queries_with_indexes_declared(test_domain):

@@ -24,7 +24,7 @@ from protean.adapters.database.sqlalchemy import (
     _StoredInterval,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import String, field
+from protean.fields import field
 from protean.utils.reflection import attributes
 from tests.adapters.database.sqlalchemy_repo.test_choices_column_mapping import (
     host_domain,
@@ -52,12 +52,12 @@ class Slot(Aggregate):
 # so each key below exceeds InnoDB's 3072-byte limit only when the check counts
 # the second field.
 class WideTimeKey(Aggregate):
-    slug: String(max_length=767)
+    slug: str | None = field(max_length=767, default=None)
     opens: datetime.time | None = None
 
 
 class WideTimedeltaKey(Aggregate):
-    slug: String(max_length=767)
+    slug: str | None = field(max_length=767, default=None)
     length: datetime.timedelta | None = None
 
 

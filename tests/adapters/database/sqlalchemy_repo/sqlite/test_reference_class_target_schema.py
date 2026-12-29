@@ -7,7 +7,7 @@ class, and the row round-trips.
 import pytest
 
 from protean import Aggregate
-from protean.fields import Reference, String
+from protean.fields import Reference, field
 
 # The class names are unique in this directory. Other tests leave their
 # tables in the shared SQLite file, and ``setup_database`` skips a table that
@@ -16,7 +16,7 @@ from protean.fields import Reference, String
 
 
 class Shopper(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class ShopperBasket(Aggregate):

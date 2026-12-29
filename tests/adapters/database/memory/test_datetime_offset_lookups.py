@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 import pytest
 
 from protean import Aggregate
-from protean.fields import Date, DateTime, List
+from protean.fields import field
 
 PLUS_TWO = timezone(timedelta(hours=2))
 MINUS_TWO = timezone(timedelta(hours=-2))
@@ -18,15 +18,15 @@ SAME_INSTANT = datetime(2026, 10, 20, 14, 0, tzinfo=PLUS_TWO)
 
 
 class Slot(Aggregate):
-    at = DateTime()
+    at: datetime | None = None
 
 
 class Window(Aggregate):
-    times = List(content_type=DateTime)
+    times: list[datetime] = field(default_factory=list)
 
 
 class Day(Aggregate):
-    on = Date()
+    on: date | None = None
 
 
 @pytest.fixture

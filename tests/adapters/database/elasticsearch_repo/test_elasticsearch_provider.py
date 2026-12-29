@@ -1,4 +1,5 @@
 import traceback
+import uuid
 
 import pytest
 from elasticsearch import Elasticsearch
@@ -6,7 +7,7 @@ from elasticsearch import Elasticsearch
 from protean import Aggregate, Domain, Entity, Projection, Subscriber
 from protean.adapters.database.elasticsearch import ESDatabase
 from protean.exceptions import ConfigurationError
-from protean.fields import HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 from tests.shared import initialize_domain, provider_adapter
 
 from .elements import Alien, Person
@@ -86,17 +87,17 @@ class TestESDatabase:
 
 
 class ESOrder(Aggregate, event_sourced=True):
-    name: String(required=True)
-    items = HasMany("ESLineItem")
+    name: str
+    items: list["ESLineItem"] = field(default_factory=list)
 
 
 class ESLineItem(Entity, part_of=ESOrder):
-    sku: String(required=True)
+    sku: str
 
 
 class CacheLeaderboard(Projection, cache="default"):
-    entry_id: Identifier(identifier=True)
-    score: Integer()
+    entry_id: uuid.UUID = auto(identifier=True)
+    score: int | None = None
 
 
 @pytest.mark.elasticsearch
@@ -185,21 +186,21 @@ class ESAuditLog(Subscriber, stream="audit", idempotent=True):
 
 
 class ESAbstractRecord(Aggregate):
-    label: String()
+    label: str | None = None
 
 
 class ESShelf(Aggregate):
-    name: String(required=True)
-    items = HasMany("ESShelfItem")
+    name: str
+    items: list["ESShelfItem"] = field(default_factory=list)
 
 
 class ESShelfItem(Entity, part_of=ESShelf):
-    sku: String(required=True)
+    sku: str
 
 
 class ESShelfSummary(Projection):
-    shelf_id: Identifier(identifier=True)
-    item_count: Integer()
+    shelf_id: uuid.UUID = auto(identifier=True)
+    item_count: int | None = None
 
 
 def _domain_with_prefix(name: str, prefix: str) -> Domain:

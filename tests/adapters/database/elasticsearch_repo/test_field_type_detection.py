@@ -1,38 +1,38 @@
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
 from protean import Aggregate
-from protean.fields import Boolean, Date, DateTime, Float, Integer, String
+from protean.fields import field
 
 
 class DummyEntity(Aggregate):
     """An aggregate with one field of each type the keyword field detection covers."""
 
-    name: String(max_length=100, required=True)
-    description: String(max_length=500)
-    age: Integer()
-    score: Float()
-    count: Integer(default=0)
-    is_active: Boolean(default=True)
-    created_at: DateTime(default=datetime.now)
-    birth_date: Date()
+    name: str = field(max_length=100)
+    description: str | None = field(max_length=500, default=None)
+    age: int | None = None
+    score: float | None = None
+    count: int = 0
+    is_active: bool = True
+    created_at: datetime = field(default_factory=datetime.now)
+    birth_date: date | None = None
 
 
 class MinimalEntity(Aggregate):
     """The case where every field maps to Keyword."""
 
-    title: String(max_length=100, required=True)
-    content: String(max_length=1000)
+    title: str = field(max_length=100)
+    content: str | None = field(max_length=1000, default=None)
 
 
 class NumericEntity(Aggregate):
     """An aggregate with only numeric fields."""
 
-    value: Integer()
-    ratio: Float()
-    enabled: Boolean()
-    timestamp: DateTime()
+    value: int | None = None
+    ratio: float | None = None
+    enabled: bool | None = None
+    timestamp: datetime | None = None
 
 
 @pytest.mark.elasticsearch

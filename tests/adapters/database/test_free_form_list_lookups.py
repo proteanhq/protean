@@ -9,11 +9,11 @@ import typing
 from typing import Any
 
 import pytest
+from sqlalchemy import Column
 
-from protean import Aggregate, ValueObject
+from protean import Aggregate, DatabaseModel, ValueObject
 from protean.domain import Domain
-from protean.fields import List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.query import Q
 from tests.shared import ELASTICSEARCH_URI, POSTGRES_URI
 
@@ -21,15 +21,28 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class Ledger(Aggregate):
-    name: String(max_length=50)
-    history: List()
+    name: str | None = field(max_length=50, default=None)
+    history: list[Any] = field(default_factory=list)
     rows: list[dict[str, Any]] | None = None
     tags: list[str] | None = None
 
 
 class Archive(Aggregate):
-    name: String(max_length=50)
-    entries: List(referenced_as="entry_list")
+    name: str | None = field(max_length=50, default=None)
+    entries: list[Any] = field(default_factory=list)
+
+
+def _archive_model(provider: str) -> type[DatabaseModel]:
+    """Return a model that stores ``entries`` as ``entry_list`` on ``provider``."""
+
+    class ArchiveModel(DatabaseModel, part_of=Archive, database_type=provider):
+        entries = (
+            "entry_list"
+            if provider in ("memory", "elasticsearch")
+            else Column("entry_list")
+        )
+
+    return ArchiveModel
 
 
 class Variants(Aggregate):
@@ -39,12 +52,12 @@ class Variants(Aggregate):
 
 
 class Labels(ValueObject):
-    tags: List()
+    tags: list[Any] = field(default_factory=list)
 
 
 class Shelf(Aggregate):
-    name: String(max_length=50)
-    labels = ValueObjectField(Labels)
+    name: str | None = field(max_length=50, default=None)
+    labels: Labels | None = None
 
 
 def _database_config(provider: str, tmp_path: Any) -> dict[str, Any]:
@@ -70,6 +83,7 @@ def domain(request, tmp_path):
     try:
         domain.register(Ledger)
         domain.register(Archive)
+        domain.register(_archive_model(request.param))
         domain.register(Labels)
         domain.register(Shelf)
         if request.param == "memory":

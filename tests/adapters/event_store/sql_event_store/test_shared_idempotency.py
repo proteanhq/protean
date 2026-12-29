@@ -11,7 +11,6 @@ import pytest
 
 from protean import Aggregate, Command, CommandHandler, Domain
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Identifier
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 from tests.shared import REDIS_URI
@@ -28,11 +27,11 @@ class Account(Aggregate):
 
 
 class Notify(Command, part_of=Account):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class Open(Command, part_of=Account):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 # What ``send`` returned inside ``AccountHandler.open``.

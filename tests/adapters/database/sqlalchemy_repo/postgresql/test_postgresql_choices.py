@@ -8,13 +8,13 @@ import pytest
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Integer, String
+from protean.fields import field
 from tests.shared import POSTGRES_URI, provider_adapter
 
 
 class Grade(Aggregate):
-    status: String(max_length=20, choices=["open", "closed"], required=True)
-    level: Integer(choices=[1, 2, 3], required=True)
+    status: str = field(max_length=20, choices=["open", "closed"])
+    level: int = field(choices=[1, 2, 3])
 
 
 @pytest.mark.postgresql

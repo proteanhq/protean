@@ -24,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 
 from protean import Aggregate, Domain, UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Integer
+from protean.fields import field
 from protean.utils import occ_trace
 from tests.shared import POSTGRES_PORT, provider_adapter
 
@@ -32,12 +32,12 @@ pytestmark = [pytest.mark.postgresql, pytest.mark.no_test_domain]
 
 
 class OCCTraceCounter(Aggregate):
-    value = Integer(default=0)
+    value: int = 0
 
 
 class OCCTraceTally(Aggregate):
-    id = Integer(identifier=True)
-    value = Integer(default=0)
+    id: int = field(identifier=True)
+    value: int = 0
 
 
 @pytest.fixture

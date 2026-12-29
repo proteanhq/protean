@@ -86,6 +86,7 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
 - **`register()` with options:** the options move to the class statement of a
   class in the same module. The command deletes the call when the class sits in
   its domain's folder, and keeps `shop.register(Order)` outside every folder.
+  It deletes the call in both places when the class becomes abstract.
   A decorator without options and one `register()` call with options merge
   into one class statement.
 - **`register()` without options:** inside the domain's folder the command
@@ -1483,7 +1484,10 @@ A decorated class states its domain only where the folder rule cannot give one:
 A `shop.aggregate(Order)` call that is not a decorator keeps a call in the two
 rows that give `domain=shop`. The class gets the `Aggregate` base and states
 no domain. The call becomes `shop.register(Order)` in its place. A call on a `test_domain` fixture becomes
-`test_domain.register(Order)` in the same way.
+`test_domain.register(Order)` in the same way. The command deletes the call when
+`abstract=True` makes the class abstract, since `register()` refuses an abstract class.
+The domain's registry held the class before the rewrite, and holds only its concrete
+subclasses after it.
 
 The command finds the domain files under the project root. The project root is
 the nearest folder at or above `<path>` that holds `pyproject.toml`. A domain
@@ -1526,10 +1530,19 @@ it was:
 - A call whose options name a value that the class statement cannot read, such
   as a name the module binds after the class, or a name local to the function
   that holds the call.
-- A class under a `test_domain` fixture decorator whose `abstract` option is
-  not a constant, such as `abstract=flag`. With a true constant such as
-  `abstract=True`, the command adds no `register()` line, since `register()`
-  refuses an abstract class.
+- A class whose `abstract` option is a constant other than `True` or `False`, such as
+  `abstract=1`. The class statement refuses that value.
+- An abstract class when the same module holds a `register()` call on it with no
+  options that the rewrite keeps. The rewrite deletes such a call in the domain's
+  folder, or when it writes `domain=` on the class. `register()` refuses an
+  abstract class, so the kept call would raise. The command does not look for such a
+  call in other modules. Delete a call in another module by hand.
+- A class whose `abstract` option is not a constant, such as `abstract=flag`, when
+  the rewrite would write a `register()` call for the class. The rewrite writes that
+  call for a decorator on a `test_domain` fixture. It also writes one for a call it
+  keeps, such as `shop.register(Order, abstract=flag)` outside every domain folder.
+  The command also leaves the class when the same module holds a `register()` call
+  on it with no options that the rewrite keeps.
 - A `register()` call in a domain's folder on a class whose class statement the
   command cannot find under the project root.
 - A class in a module that binds the name of the added base, such as

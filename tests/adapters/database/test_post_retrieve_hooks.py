@@ -1,19 +1,19 @@
 import pytest
 
 from protean import Aggregate, Entity, Event, UnitOfWork
-from protean.fields import HasOne, Identifier, Integer, String
+from protean.fields import field
 from protean.infra.dao_tracking import sync_event_position
 
 
 class Wallet(Entity, part_of="Customer"):
-    balance: Integer(default=0)
+    balance: int = 0
 
 
 class Customer(Aggregate):
-    name: String(max_length=100, required=True)
-    email: String(max_length=255, required=True)
+    name: str = field(max_length=100)
+    email: str = field(max_length=255)
 
-    wallet = HasOne(Wallet)
+    wallet: Wallet | None = None
 
     def update_balance(self, new_balance: int) -> None:
         self.wallet.balance = new_balance
@@ -21,25 +21,25 @@ class Customer(Aggregate):
 
 
 class BalanceUpdated(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    new_balance: Integer(required=True)
+    customer_id: str
+    new_balance: int
 
 
 class CustomerRegistered(Event, part_of=Customer):
-    customer_id: Identifier(required=True)
-    name: String(max_length=100, required=True)
-    email: String(max_length=255, required=True)
+    customer_id: str
+    name: str = field(max_length=100)
+    email: str = field(max_length=255)
 
 
 class SimpleEntity(Entity, part_of="SimpleAggregate"):
     """A named child entity of ``SimpleAggregate``."""
 
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class SimpleAggregate(Aggregate):
-    name: String(max_length=50, required=True)
-    simple = HasOne(SimpleEntity)
+    name: str = field(max_length=50)
+    simple: SimpleEntity | None = None
 
 
 @pytest.fixture(autouse=True)

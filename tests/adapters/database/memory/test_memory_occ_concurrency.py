@@ -13,7 +13,7 @@ import pytest
 from protean import Aggregate, Entity
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import HasMany, Integer, Reference, String
+from protean.fields import field
 from protean.utils import occ_trace
 from tests.shared import provider_adapter
 
@@ -21,20 +21,18 @@ _WORKERS = 8
 
 
 class Counter(Aggregate):
-    label: String(max_length=20, required=False)
-    value: Integer(default=0)
+    label: str | None = field(max_length=20, default=None)
+    value: int = 0
 
 
 class Order(Aggregate):
-    label: String(max_length=20, required=False)
-    lines = HasMany("OrderLine")
+    label: str | None = field(max_length=20, default=None)
+    lines: list["OrderLine"] = field(default_factory=list)
 
 
 class OrderLine(Entity, part_of=Order):
-    sku: String(max_length=20, required=True)
-    quantity: Integer(default=0)
-
-    order = Reference(Order)
+    sku: str = field(max_length=20)
+    quantity: int = 0
 
 
 @pytest.fixture(autouse=True)
@@ -55,7 +53,7 @@ def _seed_counter(test_domain):
 def _seed_order(test_domain):
     with UnitOfWork():
         seed = Order(label="seed")
-        seed.add_lines(OrderLine(sku="A", quantity=0))
+        seed.lines.append(OrderLine(sku="A", quantity=0))
         test_domain.repository_for(Order).add(seed)
     return seed.id
 

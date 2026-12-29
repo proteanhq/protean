@@ -4,17 +4,17 @@ import pytest
 from sqlalchemy import inspect, text
 
 from protean import Aggregate, Entity
-from protean.fields import HasMany, String
+from protean.fields import HasMany, String, field
 from tests.shared import provider_adapter
 
 
 class Museum(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     exhibits = HasMany("Exhibit", via="museum_ref")
 
 
 class Exhibit(Entity, part_of=Museum):
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
     museum_ref: String(required=True, unique=True, max_length=77)
 
 

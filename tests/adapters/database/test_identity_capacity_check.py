@@ -7,11 +7,11 @@ tests cover the registry side of the check, which needs no SQL database.
 import sys
 
 from protean import Aggregate
-from protean.fields import String
+from protean.fields import field
 
 
 class Note(Aggregate):
-    title = String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
 
 
 def test_without_sqlalchemy_the_check_is_skipped(test_domain, monkeypatch):

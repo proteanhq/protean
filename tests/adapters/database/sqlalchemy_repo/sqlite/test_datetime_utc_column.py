@@ -12,7 +12,7 @@ from sqlalchemy.schema import CreateTable
 
 from protean import Aggregate
 from protean.adapters.database.sqlalchemy import UTCDateTime
-from protean.fields import DateTime, String
+from protean.fields import field
 from tests.shared import provider_adapter
 
 pytestmark = pytest.mark.sqlite
@@ -30,8 +30,8 @@ SAME_INSTANT = datetime(2026, 10, 20, 14, 0, tzinfo=PLUS_TWO)
 
 
 class Slot(Aggregate):
-    name = String(max_length=50)
-    at = DateTime()
+    name: str | None = field(max_length=50, default=None)
+    at: datetime | None = None
 
 
 @pytest.fixture

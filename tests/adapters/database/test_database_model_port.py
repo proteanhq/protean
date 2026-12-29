@@ -11,7 +11,7 @@ from protean import Aggregate, DatabaseModel
 from protean.adapters.database.elasticsearch import ElasticsearchModel
 from protean.adapters.database.memory import MemoryModel
 from protean.adapters.database.sqlalchemy import SqlalchemyModel
-from protean.fields import String
+from protean.fields import field
 from protean.infra.dao_write import _stored_value
 from protean.port.database import DatabaseModelPort
 
@@ -54,7 +54,7 @@ def test_a_model_with_a_library_metaclass_cannot_subclass_the_port(model_cls):
 
 
 class Person(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class PersonModel(DatabaseModel, part_of=Person):

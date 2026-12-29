@@ -6,7 +6,6 @@ import pytest
 from protean import Aggregate, Command, Domain, Event, ProcessManager
 from protean.adapters.event_store.sql.store import SqlEventStore
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Boolean, Identifier, String
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 from tests.shared import POSTGRES_URI
@@ -18,21 +17,21 @@ during_handler: list = []
 
 
 class Order(Aggregate):
-    status = String(default="new")
+    status: str = "new"
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    fail = Boolean(default=False)
+    order_id: str
+    fail: bool = False
 
 
 class Reserve(Command, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class Fulfilment(ProcessManager, stream_categories=["shared0::order"]):
-    order_id = Identifier()
-    status = String(default="new")
+    order_id: str | None = None
+    status: str = "new"
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_placed(self, event: OrderPlaced) -> None:

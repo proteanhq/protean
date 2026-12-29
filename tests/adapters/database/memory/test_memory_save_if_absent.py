@@ -8,25 +8,25 @@ from protean.adapters.database.memory import MemoryModel
 from protean.core.index import Index
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError, ValidationError
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 from protean.infra.dao import DAO
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
 class KeyedRow(Aggregate, indexes=[Index("key", unique=True)]):
-    key: String(max_length=50)
-    note: String(max_length=50)
+    key: str | None = field(max_length=50, default=None)
+    note: str | None = field(max_length=50, default=None)
 
 
 class NumberKeyedRow(Aggregate, indexes=[Index("key", unique=True)]):
-    id: Integer(identifier=True)
-    key: String(max_length=50)
-    note: String(max_length=50)
+    id: int = field(identifier=True)
+    key: str | None = field(max_length=50, default=None)
+    note: str | None = field(max_length=50, default=None)
 
 
 class UpperKeyedRow(Aggregate, indexes=[Index("key", unique=True)]):
-    key: String(max_length=50)
+    key: str | None = field(max_length=50, default=None)
 
 
 class UpperKeyedRowModel(MemoryModel, DatabaseModel, part_of=UpperKeyedRow):
@@ -204,12 +204,12 @@ def test_a_reused_unit_of_work_starts_with_no_dropped_rows(test_domain):
 
 
 class EmailKeyedRow(Aggregate, indexes=[Index("key", unique=True)]):
-    key: String(max_length=50)
-    email: String(max_length=50, unique=True)
+    key: str | None = field(max_length=50, default=None)
+    email: str | None = field(max_length=50, unique=True, default=None)
 
 
 class UniqueKeyFieldRow(Aggregate, indexes=[Index("key", unique=True)]):
-    key: String(max_length=50, unique=True)
+    key: str | None = field(max_length=50, unique=True, default=None)
 
 
 @pytest.fixture
@@ -263,39 +263,39 @@ def test_a_unique_field_failure_outside_the_key_logs_the_error(
 
 
 class Member(Aggregate, indexes=[Index("email", unique=True)]):
-    email: String(max_length=50)
-    note: String(max_length=50)
+    email: str | None = field(max_length=50, default=None)
+    note: str | None = field(max_length=50, default=None)
 
     def register(self) -> None:
         self.raise_(Registered(member_id=self.id, email=self.email))
 
 
 class Registered(Event, part_of=Member):
-    member_id: Identifier()
-    email: String(max_length=50)
+    member_id: str | None = None
+    email: str | None = field(max_length=50, default=None)
 
 
 class NumberedMember(Aggregate, indexes=[Index("email", unique=True)]):
-    id: Integer(identifier=True)
-    email: String(max_length=50)
+    id: int = field(identifier=True)
+    email: str | None = field(max_length=50, default=None)
 
     def register(self) -> None:
         self.raise_(NumberedRegistered(numbered_member_id=self.id))
 
 
 class NumberedRegistered(Event, part_of=NumberedMember):
-    numbered_member_id: Identifier()
+    numbered_member_id: int | None = None
 
 
 class Bystander(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def note(self) -> None:
         self.raise_(Noted(bystander_id=self.id))
 
 
 class Noted(Event, part_of=Bystander):
-    bystander_id: Identifier()
+    bystander_id: str | None = None
 
 
 @pytest.fixture
@@ -531,14 +531,14 @@ def test_a_session_whose_last_commit_dropped_a_row_resets_the_record(
 
 
 class UpperIdMember(Aggregate, indexes=[Index("email", unique=True)]):
-    email: String(max_length=50)
+    email: str | None = field(max_length=50, default=None)
 
     def register(self) -> None:
         self.raise_(UpperIdRegistered(upper_id_member_id=self.id))
 
 
 class UpperIdRegistered(Event, part_of=UpperIdMember):
-    upper_id_member_id: Identifier()
+    upper_id_member_id: str | None = None
 
 
 class UpperIdMemberModel(MemoryModel, DatabaseModel, part_of=UpperIdMember):
@@ -573,9 +573,9 @@ def test_a_model_that_stores_another_identifier_still_finds_the_events(
 
 
 class MemberCard(Projection, indexes=[Index("email", unique=True)]):
-    card_id: Identifier(identifier=True)
-    email: String(max_length=50)
-    note: String(max_length=50)
+    card_id: str = auto(identifier=True)
+    email: str | None = field(max_length=50, default=None)
+    note: str | None = field(max_length=50, default=None)
 
 
 def test_a_lost_key_of_a_projection_drops_the_row(test_domain, members):
@@ -640,8 +640,8 @@ attempts: list[bool] = []
 
 
 class RegisterMember(Command, part_of=Member):
-    member_id: Identifier(identifier=True)
-    email: String(max_length=50)
+    member_id: str = field(identifier=True)
+    email: str | None = field(max_length=50, default=None)
 
 
 class RegisterMemberHandler(CommandHandler, part_of=Member):

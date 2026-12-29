@@ -3,18 +3,18 @@ from datetime import UTC, datetime
 import pytest
 
 from protean import Aggregate
-from protean.fields import DateTime, String
+from protean.fields import field, timestamp
 from protean.utils.globals import g
 
 _SENTINEL = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 class Ledger(Aggregate):
-    name: String(max_length=50)
-    created_at: DateTime(auto_now_add=True)
-    updated_at: DateTime(auto_now=True)
-    created_by: String(max_length=50)
-    updated_by: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
+    created_at: datetime = timestamp(on="create")
+    updated_at: datetime = timestamp(on="save")
+    created_by: str | None = field(max_length=50, default=None)
+    updated_by: str | None = field(max_length=50, default=None)
 
 
 @pytest.mark.postgresql

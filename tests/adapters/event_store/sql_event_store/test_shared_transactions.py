@@ -7,7 +7,6 @@ from protean import Aggregate, Command, CommandHandler, Domain, Event
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError, TransactionError
-from protean.fields import Identifier, String
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
@@ -18,16 +17,16 @@ attempts: list[str] = []
 
 
 class Opened(Event, part_of="Account"):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class Renamed(Event, part_of="Account"):
-    account_id = Identifier(required=True)
-    name = String(required=True)
+    account_id: str
+    name: str
 
 
 class Account(Aggregate, event_sourced=True):
-    name = String()
+    name: str | None = None
 
     @apply
     def on_opened(self, event: Opened) -> None:
@@ -39,8 +38,8 @@ class Account(Aggregate, event_sourced=True):
 
 
 class Rename(Command, part_of=Account):
-    account_id = Identifier(required=True)
-    name = String(required=True)
+    account_id: str
+    name: str
 
 
 def rename(account_id: str, name: str) -> None:

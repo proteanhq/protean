@@ -9,16 +9,16 @@ from redis import Redis
 
 from protean import Projection
 from protean.adapters.cache.redis import RedisCache
-from protean.fields import Identifier, String
+from protean.fields import auto
 from tests.shared import REDIS_URI
 
 pytestmark = pytest.mark.redis
 
 
 class Token(Projection):
-    key: Identifier(identifier=True)
-    user_id: Identifier(required=True)
-    email: String(required=True)
+    key: str = auto(identifier=True)
+    user_id: str
+    email: str
 
 
 @pytest.fixture(autouse=True)

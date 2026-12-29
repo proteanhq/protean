@@ -10,7 +10,7 @@ from elasticsearch.exceptions import NotFoundError
 
 from protean import Aggregate, DatabaseModel
 from protean.exceptions import DatabaseError
-from protean.fields import List, String, field
+from protean.fields import field
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
@@ -19,11 +19,14 @@ pytestmark = pytest.mark.elasticsearch
 TEXT_WITH_WILDCARD = {"type": "text", "fields": {"keyword": {"type": "wildcard"}}}
 
 
+type Day = Annotated[str, field(choices=["2026-01-01", "alpha"])]
+
+
 class Bookmark(Aggregate):
     tags: list[str] | None = None
     marks: set[str] | None = None
-    names = List(content_type=String())
-    days = List(content_type=String(choices=["2026-01-01", "alpha"]))
+    names: list[str] = field(default_factory=list)
+    days: list[Day] = field(default_factory=list)
 
 
 class Priority(Enum):
@@ -37,7 +40,7 @@ type Label = Annotated[str, field(min_length=0)]
 class Ticket(Aggregate):
     priorities: list[Priority] | None = None
     labels: list[Label] | None = None
-    names = List(content_type=String())
+    names: list[Label] = field(default_factory=list)
 
 
 class Diary(Aggregate):

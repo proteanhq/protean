@@ -3,14 +3,13 @@ import re
 from protean import Aggregate, DatabaseModel, Repository, ValueObject
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Integer, String, Text
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Person(Aggregate):
-    first_name = String(max_length=50, required=True)
-    last_name = String(max_length=50, required=True)
-    age = Integer(default=21)
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    age: int = 21
 
 
 class PersonRepository(Repository):
@@ -21,7 +20,7 @@ class PersonRepository(Repository):
 class Email(ValueObject):
     REGEXP = r"\"?([-a-zA-Z0-9.`?{}]+@\w+\.\w+)\"?"
 
-    address = String(max_length=254, required=True)
+    address: str = field(max_length=254)
 
     @invariant.post
     def validate_email_address(self):
@@ -30,27 +29,27 @@ class Email(ValueObject):
 
 
 class User(Aggregate):
-    email = ValueObjectField(Email, required=True)
-    password = String(required=True, max_length=255)
+    email: Email
+    password: str = field(max_length=255)
 
 
 class Provider(Aggregate):
-    name = String()
-    age = Integer()
+    name: str | None = None
+    age: int | None = None
 
 
 class ProviderCustomModel(DatabaseModel, part_of=Provider, schema_name="adults"):
-    name = Text()
+    name: str | None = None
 
 
 class Receiver(Aggregate):
-    name = String()
-    age = Integer()
+    name: str | None = None
+    age: int | None = None
 
 
 class Widget(Aggregate):
-    name = String()
-    weight = Integer()
+    name: str | None = None
+    weight: int | None = None
 
 
 class WidgetCustomModel(DatabaseModel, part_of=Widget):

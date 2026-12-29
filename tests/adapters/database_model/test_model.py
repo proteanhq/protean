@@ -2,7 +2,7 @@ import pytest
 
 from protean import Aggregate, DatabaseModel
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Integer, String, Text
+from protean.fields import field
 from protean.utils import _fully_qualified_name
 from tests.adapters.database_model.dict_model.elements import (
     Provider,
@@ -11,83 +11,83 @@ from tests.adapters.database_model.dict_model.elements import (
 
 
 class ProviderModelWithoutSchemaName(DatabaseModel, part_of=Provider):
-    name = Text()
+    name: str | None = None
 
 
 class ProviderWithSchemaName(Aggregate):
-    name = String()
-    age = Integer()
+    name: str | None = None
+    age: int | None = None
 
 
 class ProviderWithSchemaNameModel(
     DatabaseModel, part_of=ProviderWithSchemaName, schema_name="adults"
 ):
-    name = Text()
+    name: str | None = None
 
 
 class Item(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 # The nesting gives the second Item another qualname, as a second module
 # would. The two aggregates then get different fully qualified names.
 class ItemNamespace:
     class Item(Aggregate):
-        code = Integer()
+        code: int | None = None
 
 
 class Order(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class OrderMemoryModel(DatabaseModel, part_of=Order, database_type="memory"):
-    name = Text()
+    name: str | None = None
 
 
 class OrderOtherModel(DatabaseModel, part_of=Order, database_type="postgresql"):
-    name = Text()
+    name: str | None = None
 
 
 class Product(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class ProductGenericModel(DatabaseModel, part_of=Product):
-    name = Text()
+    name: str | None = None
 
 
 class ProductMemoryModel(DatabaseModel, part_of=Product, database_type="memory"):
-    name = Text()
+    name: str | None = None
 
 
 class Widget(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class WidgetGenericModel(DatabaseModel, part_of=Widget):
-    name = Text()
+    name: str | None = None
 
 
 class Gadget(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class GadgetPostgresModel(DatabaseModel, part_of=Gadget, database_type="postgresql"):
-    name = Text()
+    name: str | None = None
 
 
 class Invoice(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class InvoiceMemoryModel(DatabaseModel, part_of=Invoice, database_type="memory"):
-    name = Text()
+    name: str | None = None
 
 
 class InvoiceDuplicateMemoryModel(
     DatabaseModel, part_of=Invoice, database_type="memory"
 ):
-    name = Text()
+    name: str | None = None
 
 
 @pytest.mark.database

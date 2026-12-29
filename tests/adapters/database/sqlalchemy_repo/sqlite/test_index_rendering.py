@@ -12,7 +12,7 @@ from protean.adapters.database.sqlalchemy import (
 )
 from protean.core.index import RENDERED_INDEX_DIALECTS
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Integer, String
+from protean.fields import field
 from tests.shared import provider_adapter
 
 JOB_INDEXES = [
@@ -29,35 +29,35 @@ JOB_INDEXES = [
 
 
 class IndexedJob(Aggregate, indexes=JOB_INDEXES):
-    status = String(max_length=32, default="pending")
-    priority = Integer(default=0)
-    message_id = String(max_length=64)
-    correlation_id = String(max_length=64)
+    status: str = field(max_length=32, default="pending")
+    priority: int = 0
+    message_id: str | None = field(max_length=64, default=None)
+    correlation_id: str | None = field(max_length=64, default=None)
 
 
 class IndexedJobWithCoveringIndex(
     Aggregate, indexes=[Index("status", include=("priority",), name="ix_cover")]
 ):
-    status = String(max_length=32, default="pending")
-    priority = Integer(default=0)
-    message_id = String(max_length=64)
-    correlation_id = String(max_length=64)
+    status: str = field(max_length=32, default="pending")
+    priority: int = 0
+    message_id: str | None = field(max_length=64, default=None)
+    correlation_id: str | None = field(max_length=64, default=None)
 
 
 class IndexedJobWithPartialIndex(
     Aggregate, indexes=[Index("status", where=Q(status="pending"), name="ix_part")]
 ):
-    status = String(max_length=32, default="pending")
-    priority = Integer(default=0)
-    message_id = String(max_length=64)
-    correlation_id = String(max_length=64)
+    status: str = field(max_length=32, default="pending")
+    priority: int = 0
+    message_id: str | None = field(max_length=64, default=None)
+    correlation_id: str | None = field(max_length=64, default=None)
 
 
 class IndexedJobWithRawIndex(Aggregate):
-    status = String(max_length=32, default="pending")
-    priority = Integer(default=0)
-    message_id = String(max_length=64)
-    correlation_id = String(max_length=64)
+    status: str = field(max_length=32, default="pending")
+    priority: int = 0
+    message_id: str | None = field(max_length=64, default=None)
+    correlation_id: str | None = field(max_length=64, default=None)
 
 
 class IndexedJobWithRawIndexModel(
@@ -73,24 +73,24 @@ class IndexedJobWithAnEntryThatIsNotAnIndex(
     Aggregate,
     indexes=[Index("status", name="ix_status"), "status"],
 ):
-    status = String(max_length=32, default="pending")
-    priority = Integer(default=0)
-    message_id = String(max_length=64)
-    correlation_id = String(max_length=64)
+    status: str = field(max_length=32, default="pending")
+    priority: int = 0
+    message_id: str | None = field(max_length=64, default=None)
+    correlation_id: str | None = field(max_length=64, default=None)
 
 
 def indexed_job_where(predicate) -> type:
     class IndexedJob(Aggregate, indexes=[Index("status", where=predicate)]):
-        status = String(max_length=32, default="pending")
-        priority = Integer(default=0)
-        message_id = String(max_length=64)
-        correlation_id = String(max_length=64)
+        status: str = field(max_length=32, default="pending")
+        priority: int = 0
+        message_id: str | None = field(max_length=64, default=None)
+        correlation_id: str | None = field(max_length=64, default=None)
 
     return IndexedJob
 
 
 class Plain(Aggregate):
-    name = String(max_length=32)
+    name: str | None = field(max_length=32, default=None)
 
 
 @pytest.fixture
@@ -316,7 +316,7 @@ class TestPartialIndexPredicate:
 
 
 class Customer(Aggregate, indexes=[Index("email")]):
-    email = String(max_length=100)
+    email: str | None = field(max_length=100, default=None)
 
 
 class CustomerModel(DatabaseModel, part_of=Customer, schema_name="crm_customers"):

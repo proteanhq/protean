@@ -1,23 +1,24 @@
 import contextlib
+from typing import Any
 
 import pytest
 from sqlalchemy import inspect
 
 from protean import Aggregate, DatabaseModel, Domain
 from protean.adapters.database.sqlalchemy import MssqlDatabase
-from protean.fields import Dict, Integer, List, String
+from protean.fields import field
 from tests.shared import MSSQL_URI, provider_adapter
 
 
 class UniqueMssqlSchemaTestEntity(Aggregate):
-    name: String(max_length=100, required=True)
-    count: Integer(default=0)
-    metadata: Dict()
+    name: str = field(max_length=100)
+    count: int = 0
+    metadata: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class UniqueMssqlCustomSchemaEntity(Aggregate):
-    title: String(max_length=200, required=True)
-    data: Dict()
+    title: str = field(max_length=200)
+    data: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class UniqueMssqlCustomSchemaEntityModel(
@@ -30,9 +31,9 @@ class UniqueMssqlCustomSchemaEntityModel(
 
 # A class name of its own keeps this table apart from other tests' tables.
 class MssqlJsonUniqueEntity(Aggregate):
-    name: String(max_length=100, required=True)
-    config_data: Dict()
-    tags: List()
+    name: str = field(max_length=100)
+    config_data: dict[str, Any] | list[Any] = field(default_factory=dict)
+    tags: list[Any] = field(default_factory=list)
 
 
 @pytest.mark.mssql

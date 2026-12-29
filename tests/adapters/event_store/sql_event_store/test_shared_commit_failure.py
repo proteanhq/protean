@@ -25,7 +25,7 @@ from protean.core import unit_of_work
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, TransactionError
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
@@ -33,16 +33,16 @@ from .conftest import BACKENDS, row_count, sqlite_uri
 
 
 class Opened(Event, part_of="Account"):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class Deposited(Event, part_of="Account"):
-    account_id = Identifier(required=True)
-    amount = Integer(required=True)
+    account_id: str
+    amount: int
 
 
 class Account(Aggregate, event_sourced=True):
-    balance = Integer(default=0)
+    balance: int = 0
 
     @apply
     def on_opened(self, event: Opened) -> None:
@@ -55,12 +55,12 @@ class Account(Aggregate, event_sourced=True):
 
 
 class Customer(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Deposit(Command, part_of=Account):
-    account_id = Identifier(required=True)
-    amount = Integer(required=True)
+    account_id: str
+    amount: int
 
 
 class AccountHandler(CommandHandler, part_of=Account):
@@ -73,8 +73,8 @@ class AccountHandler(CommandHandler, part_of=Account):
 
 
 class Balance(Projection):
-    account_id = Identifier(identifier=True)
-    amount = Integer(default=0)
+    account_id: str = auto(identifier=True)
+    amount: int = 0
 
 
 class BalanceUpdater(EventHandler, part_of=Account):

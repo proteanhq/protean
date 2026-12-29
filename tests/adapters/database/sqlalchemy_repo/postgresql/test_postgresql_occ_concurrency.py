@@ -21,7 +21,7 @@ from sqlalchemy import text
 from protean import Aggregate, Domain, Entity
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import HasMany, Integer, Reference, String
+from protean.fields import field
 from tests.shared import POSTGRES_PORT, provider_adapter
 
 pytestmark = pytest.mark.no_test_domain
@@ -30,21 +30,18 @@ _WORKERS = 8
 
 
 class OCCCounter(Aggregate):
-    label: String(max_length=20, required=False)
-    value: Integer(default=0)
+    label: str | None = field(max_length=20, default=None)
+    value: int = 0
 
 
 class OCCOrder(Aggregate):
-    label: String(max_length=20, required=False)
-    lines = HasMany("OCCLine")
+    label: str | None = field(max_length=20, default=None)
+    lines: list["OCCLine"] = field(default_factory=list)
 
 
 class OCCLine(Entity, part_of=OCCOrder):
-    sku: String(max_length=20, required=True)
-    quantity: Integer(default=0)
-
-    # Named to match the HasMany back-reference derived from ``OCCOrder``.
-    occ_order = Reference(OCCOrder)
+    sku: str = field(max_length=20)
+    quantity: int = 0
 
 
 @pytest.fixture
@@ -88,7 +85,7 @@ def concurrency_domain():
 def _seed_occ_order(domain):
     with UnitOfWork():
         seed = OCCOrder(label="seed")
-        seed.add_lines(OCCLine(sku="A", quantity=0))
+        seed.lines.append(OCCLine(sku="A", quantity=0))
         domain.repository_for(OCCOrder).add(seed)
     return seed.id
 

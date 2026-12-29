@@ -19,25 +19,24 @@ from sqlalchemy import text
 
 from protean import Aggregate, Domain, Entity, UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import HasMany, Integer, Reference, String
+from protean.fields import field
 from tests.shared import MSSQL_URI, provider_adapter
 
 pytestmark = [pytest.mark.mssql, pytest.mark.no_test_domain]
 
 
 class Register(Aggregate):
-    title: String(max_length=100, required=False)
-    postings = HasMany("Posting")
+    title: str | None = field(max_length=100, default=None)
+    postings: list["Posting"] = field(default_factory=list)
 
 
 class Posting(Entity, part_of=Register):
-    memo: String(max_length=100, required=False)
-    register = Reference("Register")
+    memo: str | None = field(max_length=100, default=None)
 
 
 class Wallet(Aggregate):
-    name: String(max_length=50, required=True, unique=True)
-    balance: Integer(default=0)
+    name: str = field(max_length=50, unique=True)
+    balance: int = 0
 
 
 @pytest.fixture

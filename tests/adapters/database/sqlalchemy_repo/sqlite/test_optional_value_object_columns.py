@@ -7,37 +7,36 @@ import pytest
 
 from protean import Aggregate, Entity, Projection, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Float, HasMany, Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from tests.shared import provider_adapter
 
 
 class Money(ValueObject):
-    amount = Float(required=True)
-    currency = String(max_length=3, default="USD")
+    amount: float
+    currency: str = field(max_length=3, default="USD")
 
 
 class Price(ValueObject):
-    money = ValueObjectField(Money, required=True)
-    label = String(max_length=20)
+    money: Money
+    label: str | None = field(max_length=20, default=None)
 
 
 class Order(Aggregate):
-    total = ValueObjectField(Money, required=True)
-    discount = ValueObjectField(Money)
-    price = ValueObjectField(Price)
-    list_price = ValueObjectField(Price, required=True)
-    reference = String(max_length=20, required=True)
-    lines = HasMany("OrderLine")
+    total: Money
+    discount: Money | None = None
+    price: Price | None = None
+    list_price: Price
+    reference: str = field(max_length=20)
+    lines: list["OrderLine"] = field(default_factory=list)
 
 
 class OrderLine(Entity, part_of=Order):
-    rebate = ValueObjectField(Money)
+    rebate: Money | None = None
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    discount = ValueObjectField(Money)
+    order_id: str = auto(identifier=True)
+    discount: Money | None = None
 
 
 def _columns(domain, element_cls):

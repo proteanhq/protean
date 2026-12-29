@@ -18,7 +18,6 @@ from protean.adapters.database.elasticsearch import (
     _es_stored_value,
     _loaded_value,
 )
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
 from protean.utils.reflection import attributes
 
@@ -36,7 +35,7 @@ class Slot(Aggregate):
     gaps: set[timedelta] = field(default_factory=set)
     starts: dict[str, time] = field(default_factory=dict)
     notes: list[Any] = field(default_factory=list)
-    window = ValueObjectField(Window)
+    window: Window | None = None
 
 
 def mapping_of(attribute):

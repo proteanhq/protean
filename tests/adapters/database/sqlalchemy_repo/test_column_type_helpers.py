@@ -16,7 +16,7 @@ from protean.adapters.database.sqlalchemy import (
     _postgresql_array_item_type,
     _union_column_arm,
 )
-from protean.fields import Dict, Float, String
+from protean.fields import Dict, Float, field
 from protean.fields.basic import ValueObjectList
 from protean.fields.embedded import ValueObject as ValueObjectField
 
@@ -24,7 +24,7 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class Address(ValueObject):
-    street: String(max_length=50)
+    street: str | None = field(max_length=50, default=None)
 
 
 class TestFieldMappingForEmbeddedFields:

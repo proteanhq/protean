@@ -4,14 +4,14 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
 from protean import Aggregate
-from protean.fields import String
+from protean.fields import field
 from protean.port.dao import HoldBack
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
 
 class Label(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture

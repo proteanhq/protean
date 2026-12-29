@@ -4,7 +4,7 @@ from sqlalchemy import MetaData, inspect
 from protean import Aggregate, Entity, Event, Projection, Projector
 from protean.core.projector import on
 from protean.domain import Domain
-from protean.fields import HasMany, Identifier, Integer, String
+from protean.fields import auto, field
 from tests.shared import POSTGRES_URI, provider_adapter
 
 _built_domains: list[Domain] = []
@@ -28,40 +28,40 @@ def _close_built_domains():
 
 
 class Person(Aggregate):
-    name: String(required=True)
-    addresses = HasMany("Address")
+    name: str
+    addresses: list["Address"] = field(default_factory=list)
 
 
 class Address(Entity, part_of=Person):
-    street: String(required=True)
+    street: str
 
 
 class PersonSummary(Projection):
-    person_id: Identifier(identifier=True)
-    name: String()
+    person_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class Ledger(Aggregate, event_sourced=True):
-    balance: Integer(default=0)
+    balance: int = 0
 
 
 class Leaderboard(Projection, cache="default"):
-    entry_id: Identifier(identifier=True)
-    score: Integer()
+    entry_id: str = auto(identifier=True)
+    score: int | None = None
 
 
 class Invoice(Aggregate, database="other"):
-    number: String(required=True)
+    number: str
 
 
 # `register()` refuses a class declared abstract, so this one takes the
 # `abstract` option at registration instead.
 class AbstractRecord(Aggregate):
-    created_by: String()
+    created_by: str | None = None
 
 
 class PersonRenamed(Event, part_of=Person):
-    person_id: Identifier()
+    person_id: str | None = None
 
 
 class PersonSummaryProjector(

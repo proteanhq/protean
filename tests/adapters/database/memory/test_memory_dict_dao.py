@@ -1,12 +1,12 @@
 import pytest
 
 from protean import Aggregate
-from protean.fields import String
+from protean.fields import field
 
 
 class User(Aggregate):
-    email: String(max_length=255, required=True, unique=True)
-    password: String(max_length=3026)
+    email: str = field(max_length=255, unique=True)
+    password: str | None = field(max_length=3026, default=None)
 
 
 @pytest.fixture(autouse=True)

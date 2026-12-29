@@ -10,7 +10,6 @@ import uuid
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.fields import ValueObject as ValueObjectField
 from tests.shared import provider_adapter
 
 
@@ -33,7 +32,7 @@ class Swatch(Aggregate):
     color: Color | None = None
     size: Size | None = None
     ref: uuid.UUID | None = None
-    tag = ValueObjectField(Tag)
+    tag: Tag | None = None
 
 
 @pytest.fixture

@@ -1,7 +1,7 @@
 """psycopg 3 binds a Python ``str`` as text, and PostgreSQL has no ``integer = text`` operator.
 
-A declared ``Auto`` or ``Identifier`` holds its value as a string, so these tests
-cover that case for an integer identity.
+An old ``Auto`` or ``Identifier`` holds its value as a string, and an ``int``
+field holds an integer. These tests cover both for an integer identity.
 """
 
 import itertools
@@ -10,7 +10,7 @@ import pytest
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Auto, Identifier, Integer, String
+from protean.fields import Auto, Identifier, auto, field
 from protean.utils.query import Q
 from protean.utils.reflection import id_field
 from tests.shared import POSTGRES_URI, provider_adapter
@@ -23,29 +23,27 @@ def next_int() -> int:
 
 
 class Counted(Aggregate):
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
 
 
 class DeclaredAuto(Aggregate):
-    ticket_id: Auto(identifier=True)
-    title: String(max_length=50)
+    ticket_id: int = auto(identifier=True)
+    title: str | None = field(max_length=50, default=None)
 
 
 class FieldFunction(Aggregate):
-    ticket_id: Auto(
-        identifier=True, identity_strategy="function", identity_function=next_int
-    )
-    title: String(max_length=50)
+    ticket_id: int = field(identifier=True, default_factory=next_int)
+    title: str | None = field(max_length=50, default=None)
 
 
 class IdentifierDefault(Aggregate):
     ticket_id: Identifier(identifier=True, default="7")
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
 
 
 class CallerFilled(Aggregate):
-    code: String(identifier=True, max_length=20)
-    title: String(max_length=50)
+    code: str = field(identifier=True, max_length=20)
+    title: str | None = field(max_length=50, default=None)
 
 
 def postgres_domain(aggregate_cls, **config) -> Domain:
@@ -76,7 +74,7 @@ def postgres_domain(aggregate_cls, **config) -> Domain:
         (DeclaredAuto, {"identity_strategy": "function"}, {}, "INTEGER"),
         (FieldFunction, {}, {}, "INTEGER"),
         (IdentifierDefault, {}, {}, "INTEGER"),
-        # A ``String`` identifier takes a column of its own type.
+        # A ``str`` identifier takes a column of its own type.
         (CallerFilled, {}, {"code": "42"}, "VARCHAR(20)"),
     ],
 )
@@ -111,8 +109,8 @@ def test_an_integer_identity_saves_and_loads_back(
 
 class TiedJob(Aggregate):
     job_id: Auto(identifier=True)
-    status: String(max_length=20, default="ready")
-    seq: Integer(required=True)
+    status: str = field(max_length=20, default="ready")
+    seq: int
 
 
 @pytest.mark.postgresql

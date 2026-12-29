@@ -4,12 +4,13 @@
 The generic claim tests cover the claim contract.
 """
 
+import datetime
 import threading
 
 import pytest
 
 from protean import Aggregate, DatabaseModel
-from protean.fields import DateTime, Integer, String
+from protean.fields import field
 from protean.integrations.pytest import assert_query_count
 from protean.port.dao import HoldBack
 from protean.utils.query import Q
@@ -17,10 +18,10 @@ from tests.shared import provider_adapter
 
 
 class ClaimJob(Aggregate):
-    status = String(max_length=20, default="ready")
-    priority = Integer(default=0)
-    locked_by = String(max_length=50)
-    locked_until = DateTime()
+    status: str = field(max_length=20, default="ready")
+    priority: int = 0
+    locked_by: str | None = field(max_length=50, default=None)
+    locked_until: datetime.datetime | None = None
 
 
 # This module leaves its table in place. Under the default name, the generic
@@ -49,9 +50,9 @@ def claim_domain(test_domain):
 
 
 class KeyedClaimJob(Aggregate):
-    status = String(max_length=20, default="ready")
-    key = String(max_length=20)
-    seq = Integer(required=True)
+    status: str = field(max_length=20, default="ready")
+    key: str | None = field(max_length=20, default=None)
+    seq: int
 
 
 class KeyedClaimJobModel(

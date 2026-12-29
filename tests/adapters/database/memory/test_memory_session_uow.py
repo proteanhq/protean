@@ -1,24 +1,25 @@
 import threading
 from collections.abc import Callable
+from typing import Any
 
 import pytest
 
 from protean import Aggregate, UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Dict, Integer, List, String
+from protean.fields import field
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
 
 class Product(Aggregate):
-    name: String(max_length=100, required=True)
-    price: Integer()
+    name: str = field(max_length=100)
+    price: int | None = None
 
 
 class Catalog(Aggregate):
-    name: String(max_length=100, required=True)
-    tags: List(content_type=String)
-    attributes: Dict()
+    name: str = field(max_length=100)
+    tags: list[str] = field(default_factory=list)
+    attributes: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 @pytest.fixture(autouse=True)

@@ -1,13 +1,15 @@
+import datetime
+
 from protean import Aggregate
-from protean.fields import DateTime, Integer, String
+from protean.fields import field
 
 
 class MssqlTestEntity(Aggregate):
-    name: String(max_length=50)
-    description: String(max_length=200)
-    age: Integer()
+    name: str | None = field(max_length=50, default=None)
+    description: str | None = field(max_length=200, default=None)
+    age: int | None = None
 
 
 class MssqlTimestampedEntity(Aggregate):
-    label: String(max_length=50)
-    occurred_at: DateTime()
+    label: str | None = field(max_length=50, default=None)
+    occurred_at: datetime.datetime | None = None

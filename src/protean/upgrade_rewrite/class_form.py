@@ -24,6 +24,7 @@ from protean.upgrade_rewrite.forms import (
     left_abstract,
     left_late,
     left_other_module,
+    left_registered_abstract,
     left_several,
     left_unpacked,
 )
@@ -77,6 +78,8 @@ class _Plan:
     domain: str | None = None
     # The receiver text of the ``register(X)`` line the fixture rule adds.
     register: str | None = None
+    # ``register(X)`` refuses an abstract class, so the rewrite writes no such call.
+    abstract: bool = False
 
 
 class ClassFormPass:
@@ -186,6 +189,8 @@ class _Rewriter:
         self.moves = moves.module(self.source) if moves is not None else ModuleMoves()
         # The lines the pass adds after a line of the source, by line number.
         self.insertions: dict[int, list[str]] = {}
+        # The statements whose lines the pass deletes.
+        self.deleted: set[ast.stmt] = set()
 
     def run(self) -> tuple[list[Edit], list[OldForm], ImportChanges]:
         forms = collect(self.scope)
@@ -281,7 +286,7 @@ class _Rewriter:
         decorator = next((f for f in declaring if f.is_decorator), None)
         if decorator is not None:
             self._place_plan(plan, decorator)
-        if not self._settle_abstract(plan):
+        if declaring and not self._settle_abstract(plan, plain):
             return None
         for form in plain:
             self._plan_plain(plan, form)
@@ -291,35 +296,53 @@ class _Rewriter:
             self._need(plan.kind)
         return plan
 
-    def _settle_abstract(self, plan: _Plan) -> bool:
-        """Drop the fixture rule's ``register()`` line for an abstract class.
+    def _settle_abstract(self, plan: _Plan, plain: list[Form]) -> bool:
+        """Write no ``register(X)`` call for an abstract class.
 
-        Returns ``False``, and lists each form as left, when no constant says
-        whether the class is abstract.
+        Returns ``False``, and lists each form as left, when the class statement
+        would refuse the value of ``abstract``, when the rewrite would write or
+        keep such a call and the value is not a constant, or when the class is
+        abstract and the rewrite would keep a call in ``plain``.
         """
-        if plan.register is None:
+        value = _abstract_value(plan)
+        if value is None:
             return True
-        abstract = _abstract(plan)
-        if abstract is None:
-            for form in plan.forms:
-                self._leave(form, left_abstract(plan.cls.name))
-            return False
-        if abstract:
-            # ``register()`` refuses an abstract class.
+        writes_call = plan.domain is None and any(
+            form.placement is not Placement.FOLDER for form in plan.forms
+        )
+        reason = None
+        if not isinstance(value, ast.Constant):
+            if writes_call or not all(self._deletes_plain(plan, f) for f in plain):
+                reason = left_abstract(plan.cls.name)
+        elif not isinstance(value.value, bool):
+            reason = left_abstract(plan.cls.name)
+        elif value.value:
+            plan.abstract = True
             plan.register = None
-        return True
+            if not all(self._deletes_plain(plan, f) for f in plain):
+                reason = left_registered_abstract(plan.cls.name)
+        if reason is None:
+            return True
+        for form in plan.forms:
+            self._leave(form, reason)
+        return False
 
     def _plan_plain(self, plan: _Plan, form: Form) -> None:
         """Add a ``register()`` call with no options to ``plan`` when the rewrite deletes it."""
-        registered = plan.domain is not None or plan.register is not None
         placement = self.placer.place(form)
-        if placement is Placement.FOLDER or (
-            registered and isinstance(placement, Placement)
-        ):
+        if isinstance(placement, str):
+            self._leave_in_folder(form, placement)
+        elif self._deletes_plain(plan, form):
             form.placement = placement
             plan.forms.append(form)
-        elif isinstance(placement, str):
-            self._leave_in_folder(form, placement)
+
+    def _deletes_plain(self, plan: _Plan, form: Form) -> bool:
+        """Return whether the rewrite of ``plan`` deletes a ``register()`` call with no options."""
+        registered = plan.domain is not None or plan.register is not None
+        placement = self.placer.place(form)
+        return placement is Placement.FOLDER or (
+            registered and isinstance(placement, Placement)
+        )
 
     def _settled(self, cls: ast.ClassDef, declaring: list[Form]) -> bool:
         """Return whether the placed forms give ``cls`` one kind and one set of options.
@@ -673,16 +696,17 @@ class _Rewriter:
     def _write_plan(self, plan: _Plan) -> None:
         header = self._write_header(plan)
         # A class that states its domain, or gets the fixture rule's
-        # ``register()`` line, needs no other call to register it.
-        registered = plan.domain is not None or plan.register is not None
+        # ``register()`` line, needs no other call to register it. An abstract
+        # class takes none, because ``register()`` refuses it.
+        unneeded = plan.domain is not None or plan.register is not None or plan.abstract
         for form in plan.forms:
             if form.is_decorator:
                 self._write_decorator(form, header or "")
-            elif form.placement is Placement.FOLDER or registered:
-                self._delete_call(form)
+            elif form.placement is Placement.FOLDER or unneeded:
+                self._delete_call(form, abstract=plan.abstract)
             else:
                 self._write_register_call(form)
-                registered = True
+                unneeded = True
         if plan.register is not None:
             cls = plan.cls
             indent = self.source.indent(cls.lineno)
@@ -811,7 +835,7 @@ class _Rewriter:
         )
         self._add(form.code, *self._form_span(form), header)
 
-    def _delete_call(self, form: Form) -> None:
+    def _delete_call(self, form: Form, *, abstract: bool = False) -> None:
         """Delete the call of ``form``, or put the class name in its place when it is assigned."""
         statement = form.node
         assert isinstance(statement, ast.stmt)
@@ -829,6 +853,11 @@ class _Rewriter:
                 "Delete this call. Its options move to the class statement of "
                 f"{form.class_name}."
             )
+            if abstract:
+                fix += (
+                    f" {form.class_name} is abstract, so the domain's registry "
+                    f"no longer holds it."
+                )
         else:
             fix = (
                 f"Delete this call. {form.class_name} gets its domain from its folder."
@@ -848,20 +877,25 @@ class _Rewriter:
         return self.source.start(node), self.source.end(node)
 
     def _delete(self, statement: ast.stmt) -> Edit:
-        """Return the edit that deletes ``statement``, with its lines when it fills them."""
-        if self._sole_statement(statement) or not self.source.fills_lines(statement):
+        """Return the edit that deletes ``statement``, with its lines when it fills them.
+
+        The last statement left in a block becomes ``pass``.
+        """
+        if self._last_left(statement) or not self.source.fills_lines(statement):
             return Edit(*self._span(statement), "pass")
+        self.deleted.add(statement)
         end_lineno = statement.end_lineno or statement.lineno
         return self.source.delete_lines(statement.lineno, end_lineno)
 
-    def _sole_statement(self, statement: ast.stmt) -> bool:
+    def _last_left(self, statement: ast.stmt) -> bool:
+        """Return whether the pass deletes every other statement in the block of ``statement``."""
         parent = self.source.parents.get(statement)
         if parent is None or isinstance(parent, ast.Module):
             return False
         for name in ("body", "orelse", "finalbody"):
             block = getattr(parent, name, None)
             if isinstance(block, list) and statement in block:
-                return len(block) == 1
+                return all(s is statement or s in self.deleted for s in block)
         return False
 
     # --- final edits and follow-on findings ------------------------------
@@ -953,15 +987,10 @@ def _only_names(statement: ast.stmt, name: str) -> bool:
     return all(isinstance(t, ast.Name) and t.id == name for t in targets)
 
 
-def _abstract(plan: _Plan) -> bool | None:
-    """Return whether the options make the class of ``plan`` abstract, or ``None`` when no constant says."""
+def _abstract_value(plan: _Plan) -> ast.expr | None:
+    """Return the ``abstract`` value that the class statement of ``plan`` gets."""
     keywords = [k for f in plan.forms for k in f.options] + plan.cls.keywords
-    values = [k.value for k in keywords if k.arg == "abstract"]
-    if not values:
-        return False
-    if isinstance(values[-1], ast.Constant):
-        return bool(values[-1].value)
-    return None
+    return next((k.value for k in keywords if k.arg == "abstract"), None)
 
 
 def _left_foreign(kind: str) -> str:

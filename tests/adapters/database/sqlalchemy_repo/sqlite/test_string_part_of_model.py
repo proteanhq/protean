@@ -3,7 +3,7 @@ from sqlalchemy import inspect
 
 from protean import Aggregate, DatabaseModel
 from protean.domain import Domain
-from protean.fields import String
+from protean.fields import field
 from tests.shared import provider_adapter
 
 
@@ -12,7 +12,7 @@ class OrderModel(DatabaseModel, part_of="Order", schema_name="custom_orders"):
 
 
 class Order(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture

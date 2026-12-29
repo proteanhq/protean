@@ -6,13 +6,13 @@ The ``uuid`` strategy makes such a value: a 128-bit integer.
 import itertools
 
 import pytest
-from sqlalchemy import Column
+from sqlalchemy import Column, TypeDecorator
 from sqlalchemy import String as SAString
 
 from protean import Aggregate, DatabaseModel, Entity, Event, Projection
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Auto, HasMany, Identifier, Integer, String, field
+from protean.fields import Auto, Identifier, auto, field
 from protean.utils.reflection import id_field
 from tests.shared import provider_adapter
 
@@ -48,12 +48,12 @@ def sqlite_domain():
 
 
 class Tiny(Aggregate):
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
 
 
 class Ticket(Aggregate):
-    ticket_id: Auto(identifier=True)
-    title: String(max_length=50)
+    ticket_id: int = auto(identifier=True)
+    title: str | None = field(max_length=50, default=None)
 
 
 # The refusal tests assert the class names ``Ticket``, ``Tiny`` and ``Book``.
@@ -75,33 +75,29 @@ class IdentifierWithNoDefault:
 
 
 class InMemory(Aggregate):
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
 
 
 class OnSqlite(Aggregate, database="sqlite"):
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
 
 
 class Order(Aggregate):
-    order_id: Auto(
-        identifier=True,
-        identity_strategy="function",
-        identity_function=next_int,
-    )
-    lines: HasMany("Line")
+    order_id: int = field(identifier=True, default_factory=next_int)
+    lines: list["Line"] = field(via="order_order_id", default_factory=list)
 
 
 class Line(Entity, part_of=Order):
-    quantity: Integer()
+    quantity: int | None = None
 
 
 class Board(Projection):
-    board_id: Auto(identifier=True)
-    title: String(max_length=50)
+    board_id: int = auto(identifier=True)
+    title: str | None = field(max_length=50, default=None)
 
 
 class Late(Aggregate):
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
 
 
 def ticket_with_identity_type(identity_type: str) -> type:
@@ -113,7 +109,7 @@ def ticket_with_identity_type(identity_type: str) -> type:
 
 class TicketWithIntegerFactory(Aggregate):
     ticket_id: int = field(identifier=True, default_factory=next_int)
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
 
 
 class TicketWithFunctionStrategy(Aggregate):
@@ -129,11 +125,11 @@ class TicketWithDefault(Aggregate):
 
 
 class TicketWithDefaultFactory(Aggregate):
-    ticket_id: Identifier(identifier=True, default_factory=lambda: "7")
+    ticket_id: str = field(identifier=True, max_length=255, default_factory=lambda: "7")
 
 
 class TicketWithStringCode(Aggregate):
-    code: String(identifier=True, max_length=20)
+    code: str = field(identifier=True, max_length=20)
 
 
 class TicketWithAnnotatedCode(Aggregate):
@@ -141,11 +137,24 @@ class TicketWithAnnotatedCode(Aggregate):
 
 
 class TicketWithCustomModel(Aggregate):
-    ticket_id: Auto(identifier=True)
+    ticket_id: int = auto(identifier=True)
+
+
+class IntegerAsText(TypeDecorator):
+    """Stores an ``int`` of any size as text."""
+
+    impl = SAString(50)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return None if value is None else str(value)
+
+    def process_result_value(self, value, dialect):
+        return None if value is None else int(value)
 
 
 class TicketCustomModel(DatabaseModel, part_of=TicketWithCustomModel):
-    ticket_id = Column(SAString(50), primary_key=True)
+    ticket_id = Column(IntegerAsText, primary_key=True)
 
 
 class StringTicketWithCustomModel(Aggregate):
@@ -158,45 +167,41 @@ class StringTicketCustomModel(DatabaseModel, part_of=StringTicketWithCustomModel
 
 class CustomModelWithoutTheIdentityColumn:
     class Tiny(Aggregate):
-        title: String(max_length=50)
+        title: str | None = field(max_length=50, default=None)
 
     class TinyModel(DatabaseModel, part_of=Tiny):
         title = Column(SAString(50))
 
 
 class Account(Aggregate, event_sourced=True):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Opened(Event, part_of=Account):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class RecordWithoutIdentifier(Aggregate, auto_add_id_field=False):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 # `register()` refuses a class declared abstract, so these two take the
 # `abstract` option at registration instead.
 class AbstractRecord(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class AbstractNamedRecord(Entity):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Named(Entity, abstract=True):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Shelf(Aggregate):
-    shelf_id: Auto(
-        identifier=True,
-        identity_strategy="function",
-        identity_function=next_int,
-    )
-    books: HasMany("Book")
+    shelf_id: int = field(identifier=True, default_factory=next_int)
+    books: list["Book"] = field(via="shelf_shelf_id", default_factory=list)
 
 
 class Book(Named, Entity, part_of=Shelf):
@@ -205,14 +210,10 @@ class Book(Named, Entity, part_of=Shelf):
 
 class RegisteredAfterInit:
     class Shelf(Aggregate):
-        shelf_id: Auto(
-            identifier=True,
-            identity_strategy="function",
-            identity_function=next_int,
-        )
+        shelf_id: int = field(identifier=True, default_factory=next_int)
 
     class Book(Entity, part_of=Shelf):
-        name: String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
 
 def round_trip(domain, aggregate_cls, **values):

@@ -3,18 +3,17 @@
 import pytest
 
 from protean import Aggregate, DatabaseModel, Q, ValueObject
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from tests.shared import provider_adapter
 
 
 class Address(ValueObject):
-    city = String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Customer(Aggregate):
-    name: String(max_length=50)
-    address = ValueObjectField(Address)
+    name: str | None = field(max_length=50, default=None)
+    address: Address | None = None
 
 
 class CustomerModel(

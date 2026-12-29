@@ -318,10 +318,20 @@ def left_late(name: str, late: list[str]) -> str:
 
 
 def left_abstract(name: str) -> str:
-    """Return why the command leaves a class whose ``abstract`` option is not a constant."""
+    """Return why the command leaves a class whose ``abstract`` option is not ``True`` or ``False``."""
     return (
         f"Left unchanged: the command cannot tell whether {name} is abstract. "
         f"Write `abstract=True` or `abstract=False` on the class statement of {name}."
+    )
+
+
+def left_registered_abstract(name: str) -> str:
+    """Return why the command leaves an abstract class that a call with no options registers."""
+    return (
+        f"Left unchanged: another call registers {name} with no options, and "
+        f"`register()` refuses an abstract class. Delete that call or declare a "
+        f"concrete class for it. Then write `abstract=True` on the class "
+        f"statement of {name}."
     )
 
 

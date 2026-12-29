@@ -14,7 +14,6 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from protean import Aggregate, Command, CommandHandler, Domain, Event
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Boolean, Identifier, String
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
@@ -24,11 +23,11 @@ notified: list[str] = []
 
 
 class Opened(Event, part_of="Account"):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class Account(Aggregate, event_sourced=True):
-    name = String()
+    name: str | None = None
 
     @apply
     def on_opened(self, event: Opened) -> None:
@@ -36,20 +35,20 @@ class Account(Aggregate, event_sourced=True):
 
 
 class Invoice(Aggregate):
-    number = String()
+    number: str | None = None
 
 
 class Invoiced(Event, part_of=Invoice):
-    invoice_id = Identifier(required=True)
+    invoice_id: str
 
 
 class Open(Command, part_of=Account):
-    account_id = Identifier(required=True)
-    fail = Boolean(default=False)
+    account_id: str
+    fail: bool = False
 
 
 class Notify(Command, part_of=Account):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class AccountHandler(CommandHandler, part_of=Account):

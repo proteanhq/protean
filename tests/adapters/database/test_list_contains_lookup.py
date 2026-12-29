@@ -7,15 +7,15 @@ and ``overlap`` on a list or set field with ``NotImplementedError``.
 
 import uuid
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
+from sqlalchemy import Column
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.value_object import BaseValueObject
+from protean import Aggregate, DatabaseModel, ValueObject
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
-from protean.fields import List, String, ValueObject
+from protean.fields import field
 from protean.utils.query import F, Q
 from tests.shared import (
     ELASTICSEARCH_URI,
@@ -33,26 +33,43 @@ class Level(Enum):
     HIGH = "high"
 
 
-class Item(BaseAggregate):
+type Rank = Annotated[str, field(choices=["JUDGE", "x y", "judge", "x"])]
+
+
+class Item(Aggregate):
     name: str
     tags: list[str] | None = None
-    labels: List(str, referenced_as="label_list")
+    labels: list[str] = field(default_factory=list)
     marks: set[str] | None = None
     levels: list[Level] | None = None
     refs: list[uuid.UUID] | None = None
-    ranks = List(String(choices=["JUDGE", "x y", "judge", "x"]))
+    ranks: list[Rank] = field(default_factory=list)
 
 
-class Palette(BaseValueObject):
+def _item_model(provider: str) -> type[DatabaseModel]:
+    """Return a model that stores ``labels`` as ``label_list`` on ``provider``."""
+    database_type = "mysql" if provider == "mariadb" else provider
+
+    class ItemModel(DatabaseModel, part_of=Item, database_type=database_type):
+        labels = (
+            "label_list"
+            if provider in ("memory", "elasticsearch")
+            else Column("label_list")
+        )
+
+    return ItemModel
+
+
+class Palette(ValueObject):
     colors: list[str]
 
 
-class Swatch(BaseAggregate):
-    palette = ValueObject(Palette)
+class Swatch(Aggregate):
+    palette: Palette | None = None
 
 
-class Board(BaseAggregate):
-    palette = ValueObject(Palette)
+class Board(Aggregate):
+    palette: Palette | None = None
     counts: list[int] | None = None
 
 
@@ -80,6 +97,7 @@ def domain(request, tmp_path):
     )
     try:
         domain.register(Item)
+        domain.register(_item_model(request.param))
         domain.register(Palette)
         domain.register(Swatch)
         if request.param == "memory":

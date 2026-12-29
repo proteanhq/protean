@@ -11,7 +11,10 @@ timestamp, a case-insensitive match, or index DDL compiled for the wrong
 database.
 """
 
+import datetime
+import decimal
 import logging
+from typing import Any
 
 import pytest
 import sqlalchemy
@@ -39,21 +42,11 @@ from protean.adapters.database.sqlalchemy import (
 from protean.core.index import RENDERED_INDEX_DIALECTS
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.fields import (
-    Boolean,
-    Date,
-    DateTime,
-    Dict,
-    Float,
-    HasMany,
-    Integer,
-    List,
     String,
     Text,
     ValueObjectList,
     field,
 )
-from protean.fields import Decimal as ProteanDecimal
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields.embedded import ValueObject as VOField
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import _domain_context_stack
@@ -104,13 +97,13 @@ def table_for(aggregate_cls, uri=MYSQL_URI, identity_type="uuid", **config):
 
 
 class Article(Aggregate):
-    title: String(max_length=50)
-    body: Text()
-    unbounded: String(max_length=None)
-    published_at: DateTime()
-    tags: List()
-    extra: Dict()
-    views: Integer()
+    title: str | None = field(max_length=50, default=None)
+    body: str | None = None
+    unbounded: str | None = field(max_length=None, default=None)
+    published_at: datetime.datetime | None = None
+    tags: list[Any] = field(default_factory=list)
+    extra: dict[str, Any] | list[Any] = field(default_factory=dict)
+    views: int | None = None
 
 
 class TestDialectNames:
@@ -287,15 +280,15 @@ class Unbounded(Aggregate):
 
 
 class TooWide(Aggregate):
-    slug: String(max_length=769, unique=True)
+    slug: str | None = field(max_length=769, unique=True, default=None)
 
 
 class AtLimit(Aggregate):
-    slug: String(max_length=768, unique=True)
+    slug: str | None = field(max_length=768, unique=True, default=None)
 
 
 class Item(ValueObject):
-    sku: String(max_length=20)
+    sku: str | None = field(max_length=20, default=None)
 
 
 class CartWithUniqueItems(Aggregate):
@@ -307,7 +300,7 @@ class Basket(Aggregate):
 
 
 class LongProse(Aggregate):
-    essay: String(max_length=4000)
+    essay: str | None = field(max_length=4000, default=None)
 
 
 def model_error(domain, aggregate_cls):
@@ -370,12 +363,12 @@ class TestKeyColumnGuards:
 
 
 class WideIndexed(Aggregate, indexes=[Index("slug", name="ix_wide")]):
-    slug: String(max_length=769)
+    slug: str | None = field(max_length=769, default=None)
 
 
 class Composite(Aggregate, indexes=[Index("first", "second", name="ix_both")]):
-    first: String(max_length=500)
-    second: String(max_length=500)
+    first: str | None = field(max_length=500, default=None)
+    second: str | None = field(max_length=500, default=None)
 
 
 class Prose(Aggregate, indexes=[Index("essay", name="ix_essay")]):
@@ -383,52 +376,52 @@ class Prose(Aggregate, indexes=[Index("essay", name="ix_essay")]):
 
 
 class Fits(Aggregate, indexes=[Index("slug", name="ix_fits")]):
-    slug: String(max_length=768)
+    slug: str | None = field(max_length=768, default=None)
 
 
 # A 700-character string takes 2800 bytes, an Integer 4 bytes and a UUID
 # identity 128 bytes, so the key takes 2932 bytes.
 class Mixed(Aggregate, indexes=[Index("slug", "rank", "id", name="ix_mix")]):
-    slug: String(max_length=700)
-    rank: Integer()
+    slug: str | None = field(max_length=700, default=None)
+    rank: int | None = None
 
 
-def edge_with(field):
-    """Return a fresh ``Edge`` whose ``ix_edge`` index covers a full VARCHAR(768) and ``field``."""
+def edge_with(held_type):
+    """Return a fresh ``Edge`` whose ``ix_edge`` index covers a full VARCHAR(768) and a ``held_type``."""
 
     class Edge(Aggregate, indexes=[Index("slug", "other", name="ix_edge")]):
-        slug: String(max_length=768)
-        other = field
+        slug: str | None = field(max_length=768, default=None)
+        other: held_type | None = None
 
     return Edge
 
 
 class FitsWithRank(Aggregate, indexes=[Index("slug", "rank", name="ix_fits")]):
-    slug: String(max_length=767)
-    rank: Integer()
+    slug: str | None = field(max_length=767, default=None)
+    rank: int | None = None
 
 
 class EdgeAt767(Aggregate, indexes=[Index("slug", "ratio", name="ix_edge")]):
-    slug: String(max_length=767)
-    ratio: Float()
+    slug: str | None = field(max_length=767, default=None)
+    ratio: float | None = None
 
 
 class PricedByDecimal(Aggregate, indexes=[Index("slug", "amount", name="ix_priced")]):
-    slug: String(max_length=768)
-    amount = ProteanDecimal(precision=10, scale=2)
+    slug: str | None = field(max_length=768, default=None)
+    amount: decimal.Decimal | None = field(precision=10, scale=2, default=None)
 
 
 # The domain's identity_type sets the column type of the added identifier. On
 # the uuid strategy a string identity is VARCHAR(36), which takes 144 bytes.
 class KeyedByString(Aggregate, indexes=[Index("id", "slug", name="ix_str_id")]):
-    slug: String(max_length=740)
+    slug: str | None = field(max_length=740, default=None)
 
 
 def keyed(max_length):
     """Return a fresh ``Keyed`` whose ``ix_keyed`` index covers its slug and identity."""
 
     class Keyed(Aggregate, indexes=[Index("slug", "id", name="ix_keyed")]):
-        slug: String(max_length=max_length)
+        slug: str | None = field(max_length=max_length, default=None)
 
     return Keyed
 
@@ -436,11 +429,11 @@ def keyed(max_length):
 # CHAR(32) takes 128 bytes, where a string identity's VARCHAR(36) takes 144
 # bytes.
 class KeyedByUuid(Aggregate, indexes=[Index("id", "slug", name="ix_uuid_id")]):
-    slug: String(max_length=600)
+    slug: str | None = field(max_length=600, default=None)
 
 
 class Raw(Aggregate):
-    slug: String(max_length=769)
+    slug: str | None = field(max_length=769, default=None)
 
 
 class RawModel(
@@ -454,31 +447,31 @@ class RawModel(
 
 
 class Profile(ValueObject):
-    bio: String(max_length=900)
+    bio: str | None = field(max_length=900, default=None)
 
 
 class Author(Aggregate, indexes=[Index("profile__bio", name="ix_bio")]):
-    profile: ValueObjectField(Profile)
+    profile: Profile | None = None
 
 
 class Handle(ValueObject):
-    nickname: String(max_length=None)
+    nickname: str | None = field(max_length=None, default=None)
 
 
-class Member(Aggregate, indexes=[Index("handle__nickname", name="ix_nick")]):
-    handle: ValueObjectField(Handle)
+class Member(Aggregate):
+    handle: Handle | None = None
 
 
 class Address(ValueObject):
-    city: String(max_length=100)
+    city: str | None = field(max_length=100, default=None)
 
 
 class Store(Aggregate, indexes=[Index("address__city", name="ix_city")]):
-    address: ValueObjectField(Address)
+    address: Address | None = None
 
 
 class WideElsewhere(Aggregate, indexes=[Index("slug", name="ix_pg")]):
-    slug: String(max_length=769)
+    slug: str | None = field(max_length=769, default=None)
 
 
 class TestDeclaredIndexKeyWidths:
@@ -522,23 +515,23 @@ class TestDeclaredIndexKeyWidths:
         assert "ix_mix" in {index.name for index in table.indexes}
 
     @pytest.mark.parametrize(
-        "field,width",
+        "held_type,width",
         [
-            (Integer(), 4),
-            (Float(), 4),
-            (Boolean(), 1),
-            (Date(), 3),
-            (DateTime(), 8),
+            (int, 4),
+            (float, 4),
+            (bool, 1),
+            (datetime.date, 3),
+            (datetime.datetime, 8),
         ],
         ids=["integer", "float", "boolean", "date", "datetime"],
     )
-    def test_a_fixed_width_column_pushes_a_full_key_over(self, field, width):
+    def test_a_fixed_width_column_pushes_a_full_key_over(self, held_type, width):
         """InnoDB caps the whole key, so a non-string column counts."""
         # VARCHAR(768) fills the 3072-byte key, so any other column exceeds it.
         # Each width is the byte cost measured on MySQL and on MariaDB. A
         # DateTime is DATETIME(6), which takes 8 bytes.
         with pytest.raises(IncorrectUsageError) as exc:
-            table_for(edge_with(field))
+            table_for(edge_with(held_type))
 
         assert f"{3072 + width} bytes" in str(exc.value)
 
@@ -717,24 +710,27 @@ def json_holder(*indexes):
     """Return a fresh ``JsonHolder`` that declares ``indexes``."""
 
     class JsonHolder(Aggregate, indexes=list(indexes)):
-        payload: Dict()
-        labels: List()
-        name: String(max_length=50)
+        payload: dict[str, Any] | list[Any] = field(default_factory=dict)
+        labels: list[Any] = field(default_factory=list)
+        name: str | None = field(max_length=50, default=None)
 
     return JsonHolder
 
 
 class Tagged(Aggregate):
-    labels: List(unique=True)
+    labels: list[Any] = field(unique=True, default_factory=list)
 
 
 def cart_indexed_on_items(pickled):
     """Return a fresh ``Cart`` with an index over its value object list."""
 
     class Cart(Aggregate, indexes=[Index("items", name="ix_items")]):
-        items = ValueObjectList(VOField(Item), pickled=pickled)
+        items: list[Item] = field(default_factory=list)
 
-    return Cart
+    class PickledCart(Aggregate, indexes=[Index("items", name="ix_items")]):
+        items = ValueObjectList(VOField(Item), pickled=True)
+
+    return PickledCart if pickled else Cart
 
 
 class TestJsonKeyColumns:
@@ -809,7 +805,7 @@ class TestJsonKeyColumns:
 
 
 class NarrowedDoc(Aggregate, indexes=[Index("slug", name="ix_narrow")]):
-    slug: String(max_length=900)
+    slug: str | None = field(max_length=900, default=None)
 
 
 class NarrowedDocModel(DatabaseModel, part_of=NarrowedDoc):
@@ -817,7 +813,7 @@ class NarrowedDocModel(DatabaseModel, part_of=NarrowedDoc):
 
 
 class WidenedNote(Aggregate, indexes=[Index("slug", name="ix_wide")]):
-    slug: String(max_length=50)
+    slug: str | None = field(max_length=50, default=None)
 
 
 class WidenedNoteModel(DatabaseModel, part_of=WidenedNote):
@@ -825,7 +821,7 @@ class WidenedNoteModel(DatabaseModel, part_of=WidenedNote):
 
 
 class Essay(Aggregate, indexes=[Index("body", name="ix_body")]):
-    body: String(max_length=100)
+    body: str | None = field(max_length=100, default=None)
 
 
 def essay_model(column_type):
@@ -838,11 +834,11 @@ def essay_model(column_type):
 
 
 class Bio(ValueObject):
-    text: String(max_length=900)
+    text: str | None = field(max_length=900, default=None)
 
 
 class Writer(Aggregate, indexes=[Index("bio__text", name="ix_bio")]):
-    bio: ValueObjectField(Bio)
+    bio: Bio | None = None
 
 
 class TestMappedColumnKeyWidths:
@@ -917,14 +913,14 @@ class TestMappedColumnKeyWidths:
 
 
 class Journal(Aggregate):
-    title: String(max_length=50)
-    notes = HasMany("Note")
+    title: str | None = field(max_length=50, default=None)
+    notes: list["Note"] = field(default_factory=list)
 
 
 class Note(
     Entity, part_of=Journal, indexes=[Index("text", "journal_id", name="ix_tj")]
 ):
-    text: String(max_length=750)
+    text: str | None = field(max_length=750, default=None)
 
 
 class TestAssociationColumns:
@@ -940,11 +936,11 @@ class TestAssociationColumns:
         domain = host_domain([], identity_type=identity_type)
 
         class Post(Aggregate, domain=domain):
-            title: String(max_length=50)
-            comments = HasMany("Comment")
+            title: str | None = field(max_length=50, default=None)
+            comments: list["Comment"] = field(default_factory=list)
 
         class Comment(Entity, part_of=Post, indexes=list(indexes), domain=domain):
-            body: String(max_length=100)
+            body: str | None = field(max_length=100, default=None)
 
         try:
             domain.init(traverse=False)
@@ -966,10 +962,10 @@ class TestAssociationColumns:
 
         class Product(Aggregate, domain=domain):
             sku: str = field(identifier=True, max_length=13)
-            variants = HasMany("Variant")
+            variants: list["Variant"] = field(via="product_sku", default_factory=list)
 
         class Variant(Entity, part_of=Product, domain=domain):
-            colour: String(max_length=20)
+            colour: str | None = field(max_length=20, default=None)
 
         try:
             domain.init(traverse=False)
@@ -1052,7 +1048,7 @@ class TestConnectArgsValidation:
 
 
 class CharsetDoc(Aggregate):
-    slug: String(max_length=50)
+    slug: str | None = field(max_length=50, default=None)
 
 
 class CharsetDocModel(DatabaseModel, part_of=CharsetDoc):
@@ -1096,7 +1092,7 @@ class TestRenderWithACustomModel:
         domain = host_domain([])
 
         class Doc(Aggregate, indexes=[Index("slug", name="ix_slug")], domain=domain):
-            slug: String(max_length=field_len)
+            slug: str | None = field(max_length=field_len, default=None)
 
         class DocCustomModel(DatabaseModel, part_of=Doc, domain=domain):
             slug = Column(sa_types.String(col_len))
@@ -1198,13 +1194,13 @@ class TestTableArgs:
 
 
 class IndexedJob(Aggregate, indexes=[Index("owner", "status", name="ix_owner")]):
-    owner: String(max_length=50)
-    status: String(max_length=20)
+    owner: str | None = field(max_length=50, default=None)
+    status: str | None = field(max_length=20, default=None)
 
 
 class JobIndexedOnOwner(Aggregate, indexes=[Index("owner", name="ix_owner")]):
-    owner: String(max_length=50)
-    status: String(max_length=20)
+    owner: str | None = field(max_length=50, default=None)
+    status: str | None = field(max_length=20, default=None)
 
 
 class TestIndexDdl:
@@ -1232,7 +1228,7 @@ class TestIndexDdl:
 
 
 class WideSlug(Aggregate, indexes=[Index("slug", name="ix_wide")]):
-    slug: String(max_length=769)
+    slug: str | None = field(max_length=769, default=None)
 
 
 class TestRenderPathKeyWidths:
@@ -1267,15 +1263,15 @@ class TestRenderPathKeyWidths:
 class PartialJob(
     Aggregate, indexes=[Index("status", name="ix_partial", where=Q(status="open"))]
 ):
-    owner: String(max_length=50)
-    status: String(max_length=20)
+    owner: str | None = field(max_length=50, default=None)
+    status: str | None = field(max_length=20, default=None)
 
 
 class CoveringJob(
     Aggregate, indexes=[Index("status", name="ix_covering", include=["owner"])]
 ):
-    owner: String(max_length=50)
-    status: String(max_length=20)
+    owner: str | None = field(max_length=50, default=None)
+    status: str | None = field(max_length=20, default=None)
 
 
 class TestUnsupportedIndexFeatures:
@@ -1330,7 +1326,7 @@ class TestRepositoryBinding:
 
 
 class Subscriber(Aggregate, indexes=[Index("email")]):
-    email: String(max_length=100)
+    email: str | None = field(max_length=100, default=None)
 
 
 class SubscriberModel(

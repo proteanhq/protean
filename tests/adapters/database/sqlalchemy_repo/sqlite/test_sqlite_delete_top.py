@@ -1,7 +1,7 @@
 import pytest
 
 from protean import Aggregate
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.infra import dao as dao_module
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
@@ -9,8 +9,8 @@ from tests.shared import provider_adapter
 
 
 class Prunable(Aggregate):
-    status = String(max_length=20, default="old")
-    rank = Integer(default=0)
+    status: str = field(max_length=20, default="old")
+    rank: int = 0
 
 
 @pytest.fixture

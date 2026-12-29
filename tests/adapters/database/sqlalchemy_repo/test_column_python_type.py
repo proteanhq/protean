@@ -5,22 +5,24 @@ with no connection. ``test_choices_column_mapping.py`` covers fields declared
 with ``choices``. Those fields resolve through a ``Literal``.
 """
 
+from typing import Any
+
 import pytest
 from sqlalchemy.dialects import postgresql, sqlite
 
 from protean import Aggregate, Domain
 from protean.adapters.database.sqlalchemy import PostgresqlDatabase, SqliteDatabase
-from protean.fields import Dict, String
+from protean.fields import field
 from tests.shared import POSTGRES_URI
 
 pytestmark = pytest.mark.no_test_domain
 
 
 class Profile(Aggregate):
-    name: String(max_length=50, required=True)
-    nickname: String(max_length=50)
+    name: str = field(max_length=50)
+    nickname: str | None = field(max_length=50, default=None)
     tags: list[str]
-    settings: Dict()
+    settings: dict[str, Any] | list[Any] = field(default_factory=dict)
     counts: dict[str, int]
 
 

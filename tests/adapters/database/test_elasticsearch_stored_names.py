@@ -7,17 +7,16 @@ import pytest
 from protean import Aggregate, DatabaseModel, Domain, Entity, Projection, ValueObject
 from protean.adapters.database.elasticsearch import ESDatabase
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 
 class Address(ValueObject):
-    city = String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Shipment(Aggregate):
-    name = String(max_length=50)
-    address = ValueObjectField(Address)
+    name: str | None = field(max_length=50, default=None)
+    address: Address | None = None
 
 
 class ShipmentModel(
@@ -108,12 +107,12 @@ class TestTheVersionName:
 
 
 class Parcel(Entity, part_of=Shipment):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class ShipmentView(Projection):
-    shipment_id = Identifier(identifier=True)
-    name = String(max_length=50)
+    shipment_id: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
 
 
 @pytest.mark.no_test_domain

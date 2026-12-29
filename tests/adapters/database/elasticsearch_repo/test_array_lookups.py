@@ -5,13 +5,13 @@ from elasticsearch.exceptions import NotFoundError
 
 from protean import Aggregate
 from protean.adapters.database import elasticsearch as repo
-from protean.fields import List, String
+from protean.fields import field
 from tests.shared import provider_adapter
 
 
 class Tagged(Aggregate):
-    name = String(max_length=50)
-    tags = List(content_type=String)
+    name: str | None = field(max_length=50, default=None)
+    tags: list[str] = field(default_factory=list)
 
 
 # Elasticsearch fields hold several values natively, so ``Any`` and ``Overlap``

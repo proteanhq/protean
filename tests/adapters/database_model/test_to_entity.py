@@ -1,38 +1,46 @@
 import pytest
 
-from protean import Aggregate, ValueObject
-from protean.fields import Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean import Aggregate, DatabaseModel, ValueObject
+from protean.fields import field
 
 
 class Address(ValueObject):
-    street = String(max_length=100)
-    city = String(max_length=50)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class PersonSimple(Aggregate):
-    first_name = String(max_length=50, required=True)
-    last_name = String(max_length=50, required=True)
-    age = Integer(default=21)
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    age: int = 21
 
 
 class PersonWithVO(Aggregate):
-    name = String(max_length=50, required=True)
-    address = ValueObjectField(Address)
+    name: str = field(max_length=50)
+    address: Address | None = None
 
 
-class AddressWithReferencedAs(ValueObject):
-    street = String(max_length=100, referenced_as="strt")
+class PersonWithStoredNameInVO(Aggregate):
+    name: str = field(max_length=50)
+    address: Address | None = None
 
 
-class PersonWithReferencedAsInVO(Aggregate):
-    name = String(max_length=50, required=True)
-    address = ValueObjectField(AddressWithReferencedAs)
+class PersonWithStoredNameInVOModel(
+    DatabaseModel, part_of=PersonWithStoredNameInVO, database_type="memory"
+):
+    address_street = "strt"
 
 
-class PersonWithReferencedAs(Aggregate):
-    name = String(max_length=50, referenced_as="full_name")
-    age = Integer(default=21, referenced_as="years")
+class PersonWithStoredNames(Aggregate):
+    name: str | None = field(max_length=50, default=None)
+    age: int = 21
+
+
+class PersonWithStoredNamesModel(
+    DatabaseModel, part_of=PersonWithStoredNames, database_type="memory"
+):
+    name = "full_name"
+    age = "years"
 
 
 class TestBaseToEntity:
@@ -90,15 +98,16 @@ class TestToEntityWithValueObject:
         assert restored.address is None
 
 
-class TestToEntityWithReferencedAs:
+class TestToEntityWithStoredNames:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(PersonWithReferencedAs)
+        test_domain.register(PersonWithStoredNames)
+        test_domain.register(PersonWithStoredNamesModel)
         test_domain.init(traverse=False)
 
-    def test_referenced_as_roundtrip(self, test_domain):
-        person = PersonWithReferencedAs(name="Eve", age=35)
-        model_cls = test_domain.repository_for(PersonWithReferencedAs)._database_model
+    def test_stored_names_roundtrip(self, test_domain):
+        person = PersonWithStoredNames(name="Eve", age=35)
+        model_cls = test_domain.repository_for(PersonWithStoredNames)._database_model
         model_obj = model_cls.from_entity(person)
         restored = model_cls.to_entity(model_obj)
 
@@ -106,25 +115,22 @@ class TestToEntityWithReferencedAs:
         assert restored.age == 35
 
 
-class TestToEntityWithReferencedAsInValueObject:
+class TestToEntityWithStoredNameInValueObject:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):
-        test_domain.register(PersonWithReferencedAsInVO)
+        test_domain.register(PersonWithStoredNameInVO)
+        test_domain.register(PersonWithStoredNameInVOModel)
         test_domain.init(traverse=False)
 
-    def test_value_object_field_with_referenced_as_roundtrip(self, test_domain):
-        person = PersonWithReferencedAsInVO(
-            name="Frank", address=AddressWithReferencedAs(street="Main")
-        )
-        model_cls = test_domain.repository_for(
-            PersonWithReferencedAsInVO
-        )._database_model
+    def test_value_object_field_with_a_stored_name_roundtrip(self, test_domain):
+        person = PersonWithStoredNameInVO(name="Frank", address=Address(street="Main"))
+        model_cls = test_domain.repository_for(PersonWithStoredNameInVO)._database_model
 
         assert model_cls._entity_to_dict(person)["strt"] == "Main"
 
         restored = model_cls.to_entity(model_cls.from_entity(person))
 
-        assert restored.address == AddressWithReferencedAs(street="Main")
+        assert restored.address == Address(street="Main")
 
 
 class TestMemoryGetValueOverride:

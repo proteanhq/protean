@@ -8,69 +8,74 @@ import pytest
 
 from protean import Aggregate, DatabaseModel, Index, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.query import Q
 
 
 class Account(Aggregate, indexes=[Index("email", unique=True)]):
-    email = String(max_length=100)
-    name = String(max_length=50)
-    counter = Integer(default=0)
+    email: str | None = field(max_length=100, default=None)
+    name: str | None = field(max_length=50, default=None)
+    counter: int = 0
 
 
 class Message(
     Aggregate,
     indexes=[Index("message_id", "target_broker", unique=True)],
 ):
-    message_id = String(max_length=50)
-    target_broker = String(max_length=50)
+    message_id: str | None = field(max_length=50, default=None)
+    target_broker: str | None = field(max_length=50, default=None)
 
 
 class Session(Aggregate, indexes=[Index("token", unique=True)]):
-    token = String(max_length=50)
+    token: str | None = field(max_length=50, default=None)
 
 
 class Job(Aggregate, indexes=[Index("status")]):
-    status = String(max_length=20)
+    status: str | None = field(max_length=20, default=None)
 
 
 class AccountWithPartialUniqueIndex(
     Aggregate,
     indexes=[Index("email", unique=True, where=Q(("status", "active")))],
 ):
-    email = String(max_length=100)
-    status = String(max_length=10)
+    email: str | None = field(max_length=100, default=None)
+    status: str | None = field(max_length=10, default=None)
 
 
-class AccountWithReferencedEmail(Aggregate, indexes=[Index("email", unique=True)]):
-    email = String(max_length=100, referenced_as="email_address")
+class AccountWithStoredEmail(Aggregate, indexes=[Index("email", unique=True)]):
+    email: str | None = field(max_length=100, default=None)
+
+
+class AccountWithStoredEmailModel(
+    DatabaseModel, part_of=AccountWithStoredEmail, database_type="memory"
+):
+    email = "email_address"
 
 
 class Balance(ValueObject):
-    currency = String(max_length=3)
-    amount = Integer()
+    currency: str | None = field(max_length=3, default=None)
+    amount: int | None = None
 
 
 class AccountWithUniqueBalance(
     Aggregate,
     indexes=[Index("balance__currency", "balance__amount", unique=True)],
 ):
-    balance = ValueObjectField(Balance)
+    balance: Balance | None = None
 
 
 class AccountWithUniqueCurrency(
     Aggregate, indexes=[Index("balance__currency", unique=True)]
 ):
-    balance: ValueObjectField(Balance)
+    balance: Balance | None = None
 
 
 class AccountWithUniqueLevel(Aggregate, indexes=[Index("level__in", unique=True)]):
-    level__in: Integer()
+    level__in: int | None = None
 
 
 class AccountWithRawIndex(Aggregate, indexes=[Index("email", unique=True)]):
-    email = String(max_length=100)
+    email: str | None = field(max_length=100, default=None)
 
 
 class AccountWithRawIndexModel(
@@ -207,18 +212,19 @@ def test_resaving_unchanged_row_does_not_collide_with_itself(test_domain):
     assert dao.query.all().total == 1
 
 
-def test_unique_index_resolves_referenced_as_attribute(test_domain):
-    test_domain.register(AccountWithReferencedEmail)
+def test_unique_index_resolves_a_stored_name(test_domain):
+    test_domain.register(AccountWithStoredEmail)
+    test_domain.register(AccountWithStoredEmailModel)
 
     test_domain.init(traverse=False)
-    dao = test_domain.repository_for(AccountWithReferencedEmail)._dao
+    dao = test_domain.repository_for(AccountWithStoredEmail)._dao
 
-    dao.save(AccountWithReferencedEmail(email="a@example.com"))
+    dao.save(AccountWithStoredEmail(email="a@example.com"))
 
     # Records are keyed by "email_address"; enforcement must still find the
     # collision when the index declares the field name "email".
     with pytest.raises(ValidationError):
-        dao.save(AccountWithReferencedEmail(email="a@example.com"))
+        dao.save(AccountWithStoredEmail(email="a@example.com"))
 
 
 def test_composite_unique_index_over_value_object_attributes(test_domain):

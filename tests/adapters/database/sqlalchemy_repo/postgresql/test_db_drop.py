@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 from tests.shared import POSTGRES_URI, provider_adapter
 from tests.support.migrations import (
     add_unowned_table,
@@ -37,9 +37,10 @@ def _new_provider(url: str, **settings: str) -> Iterator[Any]:
         **settings,
     }
 
-    @domain.aggregate
     class Book(Aggregate):
-        title: String(max_length=100)
+        title: str | None = field(max_length=100, default=None)
+
+    domain.register(Book)
 
     domain.init(traverse=False)
     try:

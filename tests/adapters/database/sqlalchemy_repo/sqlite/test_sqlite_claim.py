@@ -1,10 +1,11 @@
+import datetime
 import itertools
 
 import pytest
 
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields import Auto, DateTime, Integer, String
+from protean.fields import Auto, field
 from protean.infra import dao as dao_module
 from protean.port.dao import HoldBack
 from protean.port.database import DatabaseCapabilities
@@ -13,17 +14,17 @@ from tests.shared import provider_adapter
 
 
 class ClaimJob(Aggregate):
-    status = String(max_length=20, default="ready")
-    priority = Integer(default=0)
-    locked_by = String(max_length=50)
-    locked_until = DateTime()
+    status: str = field(max_length=20, default="ready")
+    priority: int = 0
+    locked_by: str | None = field(max_length=50, default=None)
+    locked_until: datetime.datetime | None = None
 
 
 class IntKeyedJob(Aggregate):
     job_id: Auto(identifier=True)
-    status: String(max_length=20, default="ready")
-    key: String(max_length=20)
-    seq: Integer(required=True)
+    status: str = field(max_length=20, default="ready")
+    key: str | None = field(max_length=20, default=None)
+    seq: int
 
 
 @pytest.fixture

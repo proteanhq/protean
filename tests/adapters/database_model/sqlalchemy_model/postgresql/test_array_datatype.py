@@ -15,24 +15,25 @@ from protean.fields import (
     Integer,
     List,
     String,
+    field,
 )
 from protean.utils.globals import current_domain
 
 
 class ArrayUser(Aggregate):
-    email = String(max_length=255, required=True, unique=True)
-    roles = List(content_type=String())
-    integers = List(content_type=Integer)
+    email: str = field(max_length=255, unique=True)
+    roles: list[str] = field(default_factory=list)
+    integers: list[int] = field(default_factory=list)
 
 
 class FreeFormArrayUser(Aggregate):
-    email = String(max_length=255, required=True, unique=True)
-    roles = List()
+    email: str = field(max_length=255, unique=True)
+    roles: List()
 
 
 class IntegerArrayUser(Aggregate):
-    email = String(max_length=255, required=True, unique=True)
-    roles = List(content_type=Integer)
+    email: str = field(max_length=255, unique=True)
+    roles: list[int] = field(default_factory=list)
 
 
 class BytesArrayUser(Aggregate):
