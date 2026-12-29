@@ -57,7 +57,7 @@ property. `_owner` is the aggregate only when the entity is a direct child of
 the aggregate. Once the entity belongs to an aggregate, `_root` is always that
 aggregate:
 
-```python hl_lines="15 36"
+```python hl_lines="16-19 40"
 --8<-- "guides/domain-behavior/010/domain.py:full"
 ```
 

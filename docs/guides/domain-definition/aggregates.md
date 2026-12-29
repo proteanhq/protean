@@ -19,7 +19,7 @@ because it composes and manages a cluster of objects. In Protean, the terms
 
 Aggregates are declared as a subclass of `Aggregate`:
 
-```python hl_lines="8"
+```python hl_lines="10"
 --8<-- "guides/domain-definition/001/domain.py:full"
 ```
 
@@ -34,7 +34,7 @@ reference lists the class keywords of `Aggregate`.
 Aggregates enclose a number of fields and associate behaviors with them to
 represent a domain concept.
 
-```python hl_lines="9-10"
+```python hl_lines="11-12"
 --8<-- "guides/domain-definition/001/domain.py:full"
 ```
 
@@ -55,7 +55,7 @@ Protean offers, with its options.
 
 An aggregate can be initialized by passing field values as key-value pairs:
 
-```python hl_lines="19"
+```python hl_lines="20"
 --8<-- "guides/domain-definition/002/domain.py:full"
 ```
 
@@ -264,7 +264,7 @@ A HasOne field on an aggregate establishes a has-one relation with a child
 entity. In the example below, `Post` has exactly one `Statistic` record
 associated with it.
 
-```python hl_lines="18 22-25"
+```python hl_lines="18 22-24"
 --8<-- "guides/domain-definition/008/domain.py:full"
 ```
 
@@ -278,7 +278,7 @@ In [3]: current_domain.repository_for(Post).add(post)
 
 ### `HasMany`
 
-```python hl_lines="19 28-31"
+```python hl_lines="19 27-29"
 --8<-- "guides/domain-definition/008/domain.py:full"
 ```
 

@@ -13,7 +13,7 @@ Value Object within an entity or within another value object.
 - **`value_object_cls`**: The class of the value object to be embedded, or
   its name as a string. The domain resolves a name at `domain.init()`.
 
-```python hl_lines="8-15 19"
+```python hl_lines="7-14 18"
 --8<-- "guides/domain-definition/fields/container-fields/003/domain.py:full"
 ```
 
@@ -224,7 +224,7 @@ persists the content of the `List` as a list of dicts, so for persistence the
 field behaves like `List(Dict())`. Unlike `List(Dict())`, it also validates each
 item against the value object.
 
-```python hl_lines="8-12 18"
+```python hl_lines="7-11 17"
 --8<-- "guides/domain-definition/fields/container-fields/004/domain.py:full"
 ```
 
@@ -461,7 +461,7 @@ MySQL, MariaDB and SQL Server, and loads back as a `time` or `timedelta`.
 
 A field that represents a dictionary.
 
-```python hl_lines="9"
+```python hl_lines="11"
 --8<-- "guides/domain-definition/fields/container-fields/002/domain.py:full"
 ```
 

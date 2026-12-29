@@ -84,7 +84,7 @@ Process managers are declared as a subclass of `ProcessManager`. Each
 handler method uses the `@handle` decorator with additional parameters for
 lifecycle management and event correlation.
 
-```python hl_lines="52 57 62 66"
+```python hl_lines="51 56 61 65"
 --8<-- "guides/consume-state/process-managers/001/domain.py:full"
 ```
 

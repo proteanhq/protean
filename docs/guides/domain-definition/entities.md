@@ -23,7 +23,7 @@ etc.) changes over time.
 
 An Entity is a class that subclasses `Entity`:
 
-```python hl_lines="13-14"
+```python hl_lines="15-16"
 --8<-- "guides/domain-definition/007/domain.py:full"
 ```
 

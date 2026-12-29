@@ -27,7 +27,7 @@ A field annotated with a Python type, such as `name: str` or
 `auto()`.
 [Plain type style](./defining-fields.md#plain-type-style) lists the cases.
 
-```python hl_lines="8"
+```python hl_lines="7"
 --8<-- "guides/domain-definition/fields/options/001/domain.py:full"
 ```
 
@@ -165,7 +165,7 @@ builds a new one each time.
 
 For example, to give a `List` field a default list of topics, use a function:
 
-```python hl_lines="8-9 14"
+```python hl_lines="10-11 16"
 --8<-- "guides/domain-definition/fields/options/004/domain.py:full"
 ```
 
@@ -368,7 +368,7 @@ A field-function argument. Field functions such as `String()` take
 The name of the field as referenced in the database or external systems.
 Defaults to the field's name.
 
-```python hl_lines="9"
+```python hl_lines="9 12-13"
 --8<-- "guides/domain-definition/fields/options/008/domain.py:full"
 ```
 
@@ -392,7 +392,7 @@ Validators are
 [callable `Class` instances](https://docs.python.org/3/reference/datamodel.html#class-instances)
 that are invoked whenever a field's value is changed.
 
-```python hl_lines="10-17 21"
+```python hl_lines="10-17 21-25"
 --8<-- "guides/domain-definition/fields/options/010/domain.py:full"
 ```
 

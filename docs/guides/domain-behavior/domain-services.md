@@ -193,7 +193,7 @@ change never happens.
 
 ## A Full-Blown Example
 
-```python hl_lines="107-151"
+```python hl_lines="98-142"
 --8<-- "guides/domain-behavior/006/domain.py:full"
 ```
 

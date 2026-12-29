@@ -499,7 +499,7 @@ Shop(opens=time(9), time_zone="Europe/Paris")
 
 A `True`/`False` field.
 
-```python hl_lines="9"
+```python hl_lines="8"
 --8<-- "guides/domain-definition/fields/simple-fields/007/domain.py:full"
 ```
 

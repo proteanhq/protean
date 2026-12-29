@@ -15,7 +15,7 @@ Projections are populated in response to domain events by
 
 A projection is a class that subclasses `Projection`.
 
-```python hl_lines="8"
+```python hl_lines="9"
 --8<-- "guides/consume-state/projections/001/domain.py:projection"
 ```
 

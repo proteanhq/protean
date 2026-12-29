@@ -273,7 +273,7 @@ A `Reference` field establishes the inverse relationship from child entities to 
 
 Protean adds a `Reference` field to every entity an aggregate holds. The field takes the aggregate's name, such as `post` for `Post`. An entity that a `HasMany` or `HasOne` field holds may declare this `Reference` itself, under the same name.
 
-```python hl_lines="8"
+```python hl_lines="1"
 --8<-- "guides/domain-definition/fields/association-fields/003/domain.py:explicit_reference"
 ```
 
@@ -308,7 +308,7 @@ The same name has to be specified on the `HasOne` or `HasMany` field with the `v
 
 By default, association fields name the foreign key `<aggregate_name>_<identifier_name>`, such as `product_id` for a `Product` whose identifier is `id`. The `via` parameter allows you to specify a custom field name for the foreign key relationship:
 
-```python hl_lines="3 8"
+```python hl_lines="3"
 --8<-- "guides/domain-definition/fields/association-fields/005/domain.py:via"
 ```
 

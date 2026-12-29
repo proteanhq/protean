@@ -139,7 +139,7 @@ during `protean db setup`:
 You can supply a custom SQLAlchemy Model in place of the one that Protean
 generates internally, allowing you full customization.
 
-```python hl_lines="11-16 24-26"
+```python hl_lines="10-15 23-25"
 # fragment
 --8<-- "adapters/database/postgresql/001/domain.py:full"
 ```

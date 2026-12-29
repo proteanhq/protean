@@ -26,7 +26,7 @@ modeling, where you state what something **is** instead of assigning it a value.
 
 Fields are assigned as class variables, using the same field functions:
 
-```python hl_lines="8-9 13-14"
+```python hl_lines="8 12-13"
 --8<-- "guides/domain-definition/fields/defining-fields/002/domain.py:full"
 ```
 
