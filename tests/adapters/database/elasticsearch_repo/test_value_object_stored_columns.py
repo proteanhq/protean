@@ -1,4 +1,4 @@
-"""Both value object field forms store one field per inner field on Elasticsearch."""
+"""Each value object field stores one field per inner field on Elasticsearch."""
 
 import pytest
 

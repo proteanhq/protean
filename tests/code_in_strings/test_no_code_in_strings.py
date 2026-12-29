@@ -237,6 +237,10 @@ EXEMPT_FILES: dict[str, str] = {
         "Writes source to a file only so the symbol table parses it, "
         "and never imports or runs it."
     ),
+    "tests/upgrade/test_abstract_registration.py": (
+        "Writes source to a file only so protean upgrade parses it, "
+        "and never imports or runs it."
+    ),
     "tests/upgrade/test_identifier_length.py": (
         "Writes source to a file only so protean upgrade parses it, "
         "and never imports or runs it."

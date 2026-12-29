@@ -1,4 +1,4 @@
-"""Both value object field forms store one column per inner field on SQLite."""
+"""Each value object field stores one column per inner field on SQLite."""
 
 from typing import Any
 
@@ -92,7 +92,7 @@ def _row(domain, element_cls, identifier):
 
 @pytest.mark.sqlite
 class TestRoundTrip:
-    def test_both_forms_store_one_column_per_inner_field(self, sqlite_domain):
+    def test_each_field_stores_one_column_per_inner_field(self, sqlite_domain):
         shipment = Shipment(
             shipping_address=Address(city="Pune"),
             billing_address=Address(city="Delhi", country="FR"),
@@ -106,7 +106,7 @@ class TestRoundTrip:
         assert row.billing_address_city == "Delhi"
         assert row.billing_address_country == "FR"
 
-    def test_both_forms_load_back_as_value_objects(self, sqlite_domain):
+    def test_each_field_loads_back_as_a_value_object(self, sqlite_domain):
         repo = sqlite_domain.repository_for(Shipment)
         shipment = Shipment(
             shipping_address=Address(city="Pune", country=None),
@@ -129,7 +129,7 @@ class TestRoundTrip:
         assert loaded.shipping_address is None
         assert loaded.billing_address is None
 
-    def test_filter_on_a_column_of_each_form(self, sqlite_domain):
+    def test_filter_on_a_column_of_each_field(self, sqlite_domain):
         repo = sqlite_domain.repository_for(Shipment)
         repo.add(Shipment(shipping_address=Address(city="Pune")))
         repo.add(Shipment(billing_address=Address(city="Pune")))

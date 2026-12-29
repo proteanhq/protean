@@ -1444,7 +1444,9 @@ A decorated class states its domain only where the folder rule cannot give one:
 A `shop.aggregate(Order)` call that is not a decorator keeps a call in the two
 rows that give `domain=shop`. The class gets the `Aggregate` base and states
 no domain. The call becomes `shop.register(Order)` in its place. A call on a `test_domain` fixture becomes
-`test_domain.register(Order)` in the same way.
+`test_domain.register(Order)` in the same way. The command deletes the call when a
+constant such as `abstract=True` makes the class abstract, since `register()` refuses
+an abstract class.
 
 The command finds the domain files under the project root. The project root is
 the nearest folder at or above `<path>` that holds `pyproject.toml`. A domain
@@ -1487,10 +1489,10 @@ it was:
 - A call whose options name a value that the class statement cannot read, such
   as a name the module binds after the class, or a name local to the function
   that holds the call.
-- A class under a `test_domain` fixture decorator whose `abstract` option is
-  not a constant, such as `abstract=flag`. With a true constant such as
-  `abstract=True`, the command adds no `register()` line, since `register()`
-  refuses an abstract class.
+- A class whose `abstract` option is not a constant, such as `abstract=flag`, when
+  the rewrite would write a `register()` call for the class. The rewrite writes that
+  call for a decorator on a `test_domain` fixture. It also writes one for a call it
+  keeps, such as `shop.register(Order, abstract=flag)` outside every domain folder.
 - A `register()` call in a domain's folder on a class whose class statement the
   command cannot find under the project root.
 - A class in a module that binds the name of the added base, such as
