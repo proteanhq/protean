@@ -1157,8 +1157,8 @@ specific to `Custom`:
   method, and with literal values that are not all `str` or all `int`.
 - The first argument is a `Literal`, such as `Literal["web", "phone"]`, or an alias of
   one. No field takes one. When the values are all `str` or all `int`, write that type
-  and list the values in `field(choices=[...])`. A field without `required=True` also
-  needs `| None` and `default=None`. For other values, or for a `Literal` inside another
+  and list the values in `field(choices=[...])`. A field with no `required=True` and no
+  default also needs `| None` and `default=None`. For other values, or for a `Literal` inside another
   type such as `list[...]`, write a type that a field takes and check the value with
   `validators=[...]`.
 - The first argument is not a name or a dotted name, such as `list[str]` or
@@ -1553,11 +1553,11 @@ it was:
   block.
 - A class whose `abstract` option is not a constant, such as `abstract=flag`, or
   whose class statement unpacks its keywords with `**`, when the rewrite would write a
-  `register()` call for the class. The rewrite writes that
-  call for a decorator on a `test_domain` fixture. It also writes one for a call it
-  keeps, such as `shop.register(Order, abstract=flag)` outside every domain folder.
-  With `abstract=flag`, the command also leaves the class when the same module holds a `register()` call
-  on it with no options that the rewrite keeps.
+  `register()` call for the class. The rewrite writes that call for a decorator on a
+  `test_domain` fixture. It also writes one for a call it keeps, such as
+  `shop.register(Order, abstract=flag)` outside every domain folder. With
+  `abstract=flag`, the command also leaves the class when the same module holds a
+  `register()` call on it with no options that the rewrite keeps.
 - A class whose `abstract=True` comes from a call in a `with pytest.raises(...)` block.
 - A `register()` call in a domain's folder on a class whose class statement the
   command cannot find under the project root.

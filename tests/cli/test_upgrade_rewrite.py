@@ -770,6 +770,10 @@ class TestUnsafeRewrites:
         [
             ("abstract_beside_plain", "another call registers Base with no options"),
             ("abstract_in_raises", "a `pytest.raises` block holds a call"),
+            (
+                "abstract_in_raises_in_folder",
+                "a `pytest.raises` block holds a call",
+            ),
             ("abstract_number", "cannot tell whether Base is abstract"),
             ("abstract_none", "cannot tell whether Base is abstract"),
             ("abstract_unpacked_keywords", "cannot tell whether Base is abstract"),
@@ -799,6 +803,16 @@ class TestUnsafeRewrites:
         text = path.read_text()
         assert "class Base(Aggregate, abstract=True):" in text
         assert text.count("test_domain.register(") == 1
+        self._run_test(path)
+
+    def test_abstract_class_decorated_in_a_raises_block_is_rewritten(self, tmp_path):
+        path = self._module(tmp_path, "abstract_decorator_in_raises")
+        self._run_test(path)
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        assert "class Base(Aggregate, abstract=True, nonsense=3):" in path.read_text()
         self._run_test(path)
 
     def test_abstract_calls_that_fill_a_block_leave_pass(self, tmp_path):

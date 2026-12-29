@@ -325,12 +325,13 @@ class _Rewriter:
         if unsettled:
             return self._leave_all(plan, left_abstract(name))
         if isinstance(value, ast.Constant) and value.value:
+            calls = [form.node for form in plan.forms if not form.is_decorator]
+            if any(map(self._in_raises, calls)):
+                return self._leave_all(plan, left_abstract_in_raises(name))
             plan.abstract = True
             plan.register = None
             if self._keeps_plain(plan, plain):
                 return self._leave_all(plan, left_registered_abstract(name))
-            if writes_call and any(self._in_raises(form.node) for form in plan.forms):
-                return self._leave_all(plan, left_abstract_in_raises(name))
         return True
 
     def _keeps_plain(self, plan: _Plan, plain: list[Form]) -> bool:
@@ -347,7 +348,7 @@ class _Rewriter:
         return False
 
     def _in_raises(self, node: ast.AST) -> bool:
-        """Return whether a ``with pytest.raises(...)`` block of the same function holds ``node``."""
+        """Return whether a ``with`` block of the same function that calls ``raises`` holds ``node``."""
         parent = self.source.parents.get(node)
         while parent is not None and not isinstance(parent, (*FUNCTIONS, ast.ClassDef)):
             if isinstance(parent, (ast.With, ast.AsyncWith)) and any(
@@ -933,7 +934,10 @@ class _Rewriter:
         return self.source.delete_lines(statement.lineno, end_lineno)
 
     def _last_left(self, statement: ast.stmt) -> bool:
-        """Return whether the pass deletes every other statement in the block of ``statement``."""
+        """Return whether deleting ``statement`` would empty its block, after the deletions so far.
+
+        A module can be empty, so its statements give ``False``.
+        """
         parent = self.source.parents.get(statement)
         if parent is None or isinstance(parent, ast.Module):
             return False

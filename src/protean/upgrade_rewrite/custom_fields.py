@@ -312,7 +312,7 @@ def _literal_reason(
         return f"{reason} Its values are not all `str` or all `int`, so `choices` cannot list them. Write `{name}` by hand with one type that a field takes, such as `str`, and check the value with `validators=[...]`, or declare a class for the value and write a converter and a serializer for it."
     [type_] = types
     choices = ", ".join(module.source.segment(value) for value in values)
-    return f"{reason} Write `{name}: {type_} | None = field(default=None, choices=[{choices}])` by hand, with the other options of the call. When the call passes `required=True`, write `{name}: {type_} = field(choices=[{choices}])`."
+    return f"{reason} Write `{name}: {type_} | None = field(default=None, choices=[{choices}])` by hand, with the other options of the call. When the call passes `required=True` or a default, write `{name}: {type_} = field(choices=[{choices}])` with that option."
 
 
 def _literal_type(value: ast.expr) -> str:
