@@ -21,6 +21,9 @@ SCALARS = {
     "DateTime",
 }
 IDENTITY_FIELDS = {"Auto", "Identifier"}
+# Field functions that hold text. An ``Identifier`` with ``identifier=True`` takes its
+# type from the domain's settings instead.
+TEXT_FIELDS = {"String", "Text", "Identifier"}
 ASSOCIATIONS = {"HasMany", "HasOne"}
 # Field functions that name an element class.
 ELEMENT_FIELDS = {*ASSOCIATIONS, "Reference", "ValueObject"}

@@ -17,7 +17,7 @@ from protean.upgrade_rewrite import findings as codes
 from protean.upgrade_rewrite.associations import Declaration, Links, read_of
 from protean.upgrade_rewrite.class_form import ModuleContext, _exported
 from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses, is_false
-from protean.upgrade_rewrite.copied_fields import Translation
+from protean.upgrade_rewrite.copied_fields import Copy, Translation
 from protean.upgrade_rewrite.custom_fields import (
     PLAIN_WRAPPERS,
     PYDANTIC_MODULES,
@@ -41,6 +41,7 @@ from protean.upgrade_rewrite.field_names import (
     POSITIONAL,
     SCALARS,
     SUPPORTED,
+    TEXT_FIELDS,
     FieldCall,
     bound_arguments,
     conditional_import,
@@ -95,9 +96,6 @@ from protean.upgrade_rewrite.written_value_objects import (
 
 # Scalars whose new type an identifier accepts.
 IDENTIFIER_SCALARS = {"String", "Text", "Integer"}
-# Field functions that hold text. An ``Identifier`` with ``identifier=True`` takes its
-# type from the domain's settings instead.
-TEXT_FIELDS = {"String", "Text", "Identifier"}
 # The module that defines each function the pass writes.
 WRITTEN_FUNCTIONS = {
     "auto": "protean.fields.simple",
@@ -183,14 +181,6 @@ class _Result:
     behaviours: list[tuple[str, str]] = field(default_factory=list)
     # The value object class of a field that names an entity.
     projection: Projection | None = None
-
-
-@dataclass(frozen=True)
-class _Copy:
-    """A field that a value object class copies from an entity."""
-
-    # The identity type of a field that holds one.
-    identity: str | None
 
 
 class FieldFormPass:
@@ -368,14 +358,14 @@ class _Rewriter:
             self.needed.add("field")
 
     def _copied(
-        self, module: ModuleContext, site: FieldCall, identity: str | None
+        self, module: ModuleContext, site: FieldCall, copy: Copy
     ) -> Translation:
         """Return the statement that copies ``site``, a field of an entity in ``module``."""
         if conditional_import(module, site.call.func):
             return Translation(reason=_conditional_import_reason())
         names = dict.fromkeys(WRITTEN_FUNCTIONS, FIELD)
         form = _FORMS.get(site.kind, _Statement)
-        statement = form(module, site, self.links, names, copy=_Copy(identity))
+        statement = form(module, site, self.links, names, copy=copy)
         result = statement.run()
         return Translation(
             result.text,
@@ -630,7 +620,7 @@ class _Statement:
         links: Links,
         names: dict[str, str],
         *,
-        copy: _Copy | None = None,
+        copy: Copy | None = None,
         written: Callable[[], WrittenClasses] | None = None,
     ) -> None:
         self.module = module
@@ -1276,7 +1266,7 @@ class _Statement:
         ``str`` annotation keeps that floor, and ``str | None`` drops it.
         """
         return (
-            self.required
+            (self.required or (self.copy is not None and self.copy.refuses_empty))
             and self.enum is None
             and self.kind in TEXT_FIELDS
             and "min_length" not in self.by_name

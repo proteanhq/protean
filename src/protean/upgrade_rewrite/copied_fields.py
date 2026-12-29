@@ -10,17 +10,19 @@ import ast
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from protean.upgrade_rewrite.annotation_shapes import Shape
+from protean.upgrade_rewrite.annotation_shapes import Shape, refuses_empty
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import (
     IMPLICIT_ID,
     ClassRef,
     IdentifierField,
     is_false,
+    is_none,
 )
 from protean.upgrade_rewrite.field_catalog import CatalogField, FieldCatalog, Role
 from protean.upgrade_rewrite.field_names import (
     ASSOCIATIONS,
+    TEXT_FIELDS,
     FieldCall,
     bound_arguments,
     entity_projections,
@@ -49,6 +51,8 @@ _LIMITS = {
     "precision",
     "scale",
 }
+# Arguments that decide on an empty value in place of the type.
+_LENGTH_RULES = {"choices", "min_length"}
 _DEFAULTS = {"default", "default_factory"}
 _CONVERSIONS = {"converter", "serializer"}
 # The arguments that name the type of an old field.
@@ -92,8 +96,18 @@ class Translation:
     holds_member: bool = False
 
 
-# Translate a reduced field call. The text of the identity type is the third argument.
-Translate = Callable[[ModuleContext, FieldCall, str | None], Translation]
+@dataclass(frozen=True)
+class Copy:
+    """What the copy of a field takes from the entity beside the arguments of its call."""
+
+    # The identity type of a field that holds one.
+    identity: str | None
+    # The entity's field refused "", and its optional copy has to state that.
+    refuses_empty: bool
+
+
+# Translate a reduced field call.
+Translate = Callable[[ModuleContext, FieldCall, Copy], Translation]
 
 
 class FieldCopier:
@@ -276,7 +290,9 @@ class FieldCopier:
         if not optional:
             kept |= _DEFAULTS | {"required"}
         site = _reduced(holder, statement, declared.name, value, arguments, kept)
-        written = self.translate(module, site, identity)
+        floor = _loses_floor(value.kind, arguments, identity, optional=optional)
+        copy = Copy(identity, floor)
+        written = self.translate(module, site, copy)
         if written.text is None:
             raise LeftUnchanged(_reason(written.reason or "Write the class by hand."))
         copied.text, copied.changes = written.text, written.changes
@@ -319,6 +335,7 @@ class FieldCopier:
             if name in kept
         ]
         if optional:
+            options += self._floor(copied.module, statement, declared, arguments)
             annotation = _with_none(statement.annotation, annotation, declared.shape)
             if options:
                 options.append("default=None")
@@ -327,6 +344,27 @@ class FieldCopier:
             assigned_text = f" = {FIELD}({', '.join(options)})"
         copied.text = f"{copied.name}: {annotation}{assigned_text}"
         return copied
+
+    def _floor(
+        self,
+        module: ModuleContext,
+        statement: ast.AnnAssign,
+        declared: CatalogField,
+        arguments: dict[str, ast.expr],
+    ) -> list[str]:
+        """Return the option that keeps an optional copy refusing an empty value.
+
+        ``str`` refuses ``""``, and ``str | None`` accepts it.
+        """
+        assert declared.shape is not None and declared.value is not None
+        if declared.shape.accepts_none or _LENGTH_RULES & arguments.keys():
+            return []
+        required = declared.value.kind == "field" and not _DEFAULTS & arguments.keys()
+        annotation = statement.annotation
+        refuses = refuses_empty(
+            self.classes, module, annotation, statement, required=required
+        )
+        return ["min_length=1"] if refuses else []
 
     def _fills(
         self, module: ModuleContext, annotation: ast.AST, at: ast.stmt, depth: int = 0
@@ -375,6 +413,26 @@ def _flag(arguments: dict[str, ast.expr], name: str) -> bool:
         return True
     raise LeftUnchanged(
         f"the source does not settle `{name}`. Write `{name}=True` or remove the argument, then run the command again."
+    )
+
+
+def _loses_floor(
+    kind: str, arguments: dict[str, ast.expr], identity: str | None, *, optional: bool
+) -> bool:
+    """Return whether the copy of an old field would accept the ``""`` the field refused.
+
+    Required text with no length rule of its own refuses ``""``. An ``optional`` copy
+    drops ``required``.
+    """
+    required = arguments.get("required")
+    return (
+        optional
+        and kind in TEXT_FIELDS
+        and identity in {None, "string"}
+        and not _LENGTH_RULES & arguments.keys()
+        and required is not None
+        and not is_none(required)
+        and _flag(arguments, "required")
     )
 
 

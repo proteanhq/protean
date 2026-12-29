@@ -30,7 +30,7 @@ class LineItemValueObject(ValueObject, domain=d):
     number: str | None = None
     code: str | None = None
     supplier: str | None = None
-    sku: str | None = field(max_length=20, default=None)
+    sku: str | None = field(max_length=20, min_length=1, default=None)
     name: str = field(max_length=LIMIT)
     note: str | None = None
     size: Size | None = None

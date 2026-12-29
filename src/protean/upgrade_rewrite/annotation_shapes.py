@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from protean.upgrade_rewrite.class_form import ModuleContext
@@ -36,6 +37,15 @@ _COLLECTIONS = {
     "list",
     "set",
     "tuple",
+}
+# The collections that refuse an empty value when the field has no default.
+_FLOORED_COLLECTIONS = {
+    "builtins.dict",
+    "builtins.list",
+    "builtins.set",
+    "typing.Dict",
+    "typing.List",
+    "typing.Set",
 }
 # Packages whose types outside ``_COLLECTIONS`` hold one plain value.
 _PLAIN_PACKAGES = {"builtins", "datetime", "decimal", "enum", "protean", "uuid"}
@@ -211,21 +221,72 @@ def names_text(
     classes: ProjectClasses, module: ModuleContext, annotation: ast.expr, at: ast.stmt
 ) -> bool:
     """Return whether ``annotation`` is ``str``, quoted, bare or through a plain alias."""
+    return _external_name(classes, module, annotation, at, _unquoted) == "builtins.str"
+
+
+def refuses_empty(
+    classes: ProjectClasses,
+    module: ModuleContext,
+    annotation: ast.expr,
+    at: ast.stmt,
+    *,
+    required: bool,
+) -> bool:
+    """Return whether a field with no ``min_length`` of its own refuses an empty value.
+
+    A ``str`` refuses ``""``. A list, a set or a dict refuses an empty one when the
+    field is ``required``. A shared type that states a ``min_length`` decides itself.
+    """
+    name = _external_name(classes, module, annotation, at, _type_without_floor)
+    return name == "builtins.str" or (required and name in _FLOORED_COLLECTIONS)
+
+
+def _external_name(
+    classes: ProjectClasses,
+    module: ModuleContext,
+    annotation: ast.expr,
+    at: ast.stmt,
+    opened: Callable[[ast.expr], ast.expr | None],
+) -> str | None:
+    """Return the full name of the type outside the project that ``annotation`` names.
+
+    ``opened`` gives the name inside the annotation, and inside each alias on the way.
+    """
     for _ in range(_LONGEST_CHAIN):
-        name = _unquoted(annotation)
+        name = opened(annotation)
         if not isinstance(name, (ast.Name, ast.Attribute)):
-            return False
+            return None
         found = classes.fields.bindings(module, name, at)
         if len(found) != 1:
-            return False
+            return None
         [binding] = found
         if binding.external:
-            return binding.external == "builtins.str"
+            return binding.external
         node = binding.node
         if binding.module is None or not isinstance(node, _ALIASES) or not node.value:
-            return False
+            return None
         module, annotation, at = binding.module, node.value, node
-    return False
+    return None
+
+
+def _type_without_floor(annotation: ast.expr) -> ast.expr | None:
+    """Return the type that ``annotation`` holds, or None when it states a ``min_length``."""
+    name = _unquoted(annotation)
+    while isinstance(name, ast.Subscript):
+        if dotted(name.value)[-1:] != ["Annotated"]:
+            return name.value
+        if not isinstance(name.slice, ast.Tuple) or any(
+            _states_min_length(each) for each in name.slice.elts[1:]
+        ):
+            return None
+        name = _unquoted(name.slice.elts[0])
+    return name
+
+
+def _states_min_length(metadata: ast.expr) -> bool:
+    return isinstance(metadata, ast.Call) and any(
+        keyword.arg == "min_length" for keyword in metadata.keywords
+    )
 
 
 def _unquoted(annotation: ast.expr) -> ast.expr | None:

@@ -41,6 +41,13 @@ def _shop(
     return run(tmp_path, {"shop.py": f"{_text(entity, command)}{end}"}, config)
 
 
+SHARED_EXTRA = (
+    "from typing import Annotated\n"
+    "from protean.fields import field\n\n"
+    "type Extra = Annotated[str, field(max_length=9)]\n"
+    "type Bare = str\n"
+    "type Low = Annotated[str, field(min_length=0, max_length=9)]\n"
+)
 DECORATED = (
     "class PlaceOrder(Command, domain=d, part_of=Order)",
     "@d.command(part_of=Order)\nclass PlaceOrder",
@@ -446,6 +453,118 @@ class TestFields:
 
         assert values == [True, False]
 
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "extra = String(max_length=9, required=True, unique=True)",
+            "extra = String(max_length=9, unique=True)",
+            "extra: Extra = field(unique=True)",
+        ],
+        ids=["required", "optional", "annotated"],
+    )
+    def test_a_field_made_optional_treats_an_empty_value_as_before(
+        self, tmp_path, field
+    ):
+        text = _text(entity=field).replace(
+            "\nd = Domain(", f"\n{SHARED_EXTRA}\nd = Domain("
+        )
+        assert SHARED_EXTRA in text
+        run(tmp_path, {"shop.py": text}, STRING)
+        before = tmp_path / "before"
+        before.mkdir()
+        (before / "shop.py").write_text(text)
+
+        old, new = (
+            json.loads(python("accepts_empty_text.py", tree))
+            for tree in (before, tmp_path / "project")
+        )
+
+        assert old is new is ("required" not in field and "Extra" not in field)
+
+    @pytest.mark.parametrize(
+        ("field", "written"),
+        [
+            (
+                "extra = Text(required=True, unique=True)",
+                "extra: str | None = field(min_length=1, default=None)",
+            ),
+            (
+                'extra = String(max_length=9, required=True, unique=True, default="a")',
+                "extra: str | None = field(max_length=9, min_length=1, default=None)",
+            ),
+            (
+                "extra = String(max_length=9, required=True, unique=True, min_length=0)",
+                "extra: str | None = field(max_length=9, min_length=0, default=None)",
+            ),
+            (
+                'extra = String(max_length=9, required=True, unique=True, choices=["a"])',
+                'extra: str | None = field(max_length=9, choices=["a"], default=None)',
+            ),
+            (
+                "extra = String(max_length=9, required=None, unique=True)",
+                "extra: str | None = field(max_length=9, default=None)",
+            ),
+        ],
+    )
+    def test_required_text_made_optional_keeps_its_lowest_length(
+        self, tmp_path, field, written
+    ):
+        text = _text(entity=field).replace(
+            "    HasMany,\n", "    HasMany,\n    Text,\n"
+        )
+        result = run(tmp_path, {"shop.py": text}, STRING)
+
+        assert written in _class(result, "OrderItemValueObject")
+
+    def test_a_unique_text_field_whose_required_is_open_is_left(self, tmp_path):
+        entity = "extra = String(max_length=9, required=bool(d), unique=True)"
+        result = _shop(tmp_path, entity=entity)
+
+        assert "the source does not settle `required`" in _left(result, FIELD)
+
+    @pytest.mark.parametrize(
+        ("field", "written"),
+        [
+            (
+                "extra: Low = field(unique=True)",
+                "extra: Low | None = None",
+            ),
+            (
+                "extra: Bare = field(unique=True)",
+                "extra: Bare | None = field(min_length=1, default=None)",
+            ),
+            (
+                "extra: str = field(unique=True, max_length=9, min_length=0)",
+                "extra: str | None = field(max_length=9, min_length=0, default=None)",
+            ),
+            (
+                'extra: str = field(unique=True, max_length=9, choices=["a"])',
+                'extra: str | None = field(max_length=9, choices=["a"], default=None)',
+            ),
+            (
+                "extra: list[str] = field(unique=True)",
+                "extra: list[str] | None = field(min_length=1, default=None)",
+            ),
+            (
+                "extra: list[str] = field(unique=True, default_factory=list)",
+                "extra: list[str] | None = None",
+            ),
+            (
+                "extra: int = field(unique=True)",
+                "extra: int | None = None",
+            ),
+        ],
+    )
+    def test_an_annotated_field_made_optional_keeps_its_lowest_length(
+        self, tmp_path, field, written
+    ):
+        text = _text(entity=field).replace(
+            "\nd = Domain(", f"\n{SHARED_EXTRA}\nd = Domain("
+        )
+        result = run(tmp_path, {"shop.py": text}, STRING)
+
+        assert written in _class(result, "OrderItemValueObject")
+
     def test_a_shared_type_and_no_identifier_is_reported(self, tmp_path):
         text = (CASES / "annotated.py").read_text()
         text = text.replace("size: int = 1\n", "size: Size = 1\n").replace(
@@ -486,7 +605,10 @@ class TestFields:
         result = run(tmp_path, {"shop.py": text}, STRING)
 
         written = _class(result, "OrderItemValueObject")
-        assert "code: str | None = field(max_length=40, default=None)" in written
+        assert (
+            "code: str | None = field(max_length=40, min_length=1, default=None)"
+            in written
+        )
         found = result.at("item = ValueObjectFromEntity(OrderItem)")
         assert found[CODE].endswith(LIMITS)
 
@@ -529,9 +651,9 @@ class TestFields:
 
         assert _class(result, "OrderItemValueObject") == [
             "class OrderItemValueObject(ValueObject, domain=d):",
-            "number: str | None = None",
-            "code: str | None = None",
-            "sku: str | None = field(max_length=20, default=None)",
+            "number: str | None = field(min_length=1, default=None)",
+            "code: str | None = field(min_length=1, default=None)",
+            "sku: str | None = field(max_length=20, min_length=1, default=None)",
             "quantity: int = field(default=1, min_value=1)",
             'note: "str | None" = None',
             "made: datetime.datetime | None = None",
@@ -672,7 +794,7 @@ class TestFields:
         assert _class(result, "BoxValueObject")[1:] == [
             "id: str | None = None",
             "size: int | None = None",
-            'code: "str | None" = field(max_length=5, default=None)',
+            'code: "str | None" = field(max_length=5, min_length=1, default=None)',
         ]
 
     def test_methods_and_plain_names_of_the_entity_are_left_out(self, tmp_path):
@@ -965,7 +1087,7 @@ class TestMovedNames:
         result = self._run(tmp_path)
 
         assert _class(result, "LineValueObject", "use.py")[1:] == [
-            "number: str | None = field(max_length=9, default=None)",
+            "number: str | None = field(max_length=9, min_length=1, default=None)",
             "day: datetime.date | None = None",
             'amount: decimal.Decimal = decimal.Decimal("1.5")',
             "owner: uuid.UUID | None = None",
@@ -1012,7 +1134,7 @@ class TestMovedNames:
         result = self._run(tmp_path, tree="moved_spellings")
 
         assert _class(result, "LineValueObject", "use.py")[1:] == [
-            "number: str | None = field(max_length=9, default=None)",
+            "number: str | None = field(max_length=9, min_length=1, default=None)",
             r'sizes: "dict[str, \"Size\"] | None" = None',
             "label: (str |",
             "None) = None",
@@ -1032,8 +1154,8 @@ class TestMovedNames:
         result = self._run(tmp_path, tree="moved_spellings")
 
         assert _class(result, "TagValueObject", "use.py")[1:] == [
-            "name: str | None = field(max_length=9, default=None)",
-            r'sizes: "list[\"Size\"] | None" = None',
+            "name: str | None = field(max_length=9, min_length=1, default=None)",
+            r'sizes: "list[\"Size\"] | None" = field(min_length=1, default=None)',
             "size: (Size) | None = None",
         ]
 

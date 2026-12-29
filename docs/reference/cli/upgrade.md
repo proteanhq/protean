@@ -895,6 +895,8 @@ order:
 - An identifier or a field with `unique=True` becomes optional, with `None` as its default.
 - A field with `auto_now` or `auto_now_add`, or a `timestamp()` field, becomes optional
   too, and its default becomes `None`.
+- A field that becomes optional gets `min_length=1` when the entity's field refused an
+  empty value with no `min_length` of its own. The class then refuses it too.
 - An entity with no declared identifier gives the class an optional `id`, with the
   [identity type](#identity-settings) of the domain. The class gets no `id` when the
   entity is abstract or sets `auto_add_id_field=False`, or when `exclude=` names `id`.
