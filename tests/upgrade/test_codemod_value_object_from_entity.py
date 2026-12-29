@@ -859,6 +859,25 @@ class TestMovedNames:
         assert "from shop.kinds import Size\n" in result.after["src/shop/use.py"]
 
     @pytest.mark.parametrize(
+        ("line", "name"),
+        [
+            ("from builtins import str as Text", "Text"),
+            ("import builtins as b", "b.str"),
+        ],
+    )
+    def test_a_builtin_with_another_name_is_written_as_the_builtin(
+        self, tmp_path, line, name
+    ):
+        result = self._run(
+            tmp_path,
+            ("names", "import uuid", f"import uuid\n{line}"),
+            ("names", "mode: str", f"mode: {name}"),
+        )
+
+        written = 'mode: str = field(choices=["a", "b"], default="a")'
+        assert written in _class(result, "LineValueObject", "use.py")
+
+    @pytest.mark.parametrize(
         ("line", "field"),
         [
             (

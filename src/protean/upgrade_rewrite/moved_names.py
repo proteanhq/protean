@@ -83,9 +83,9 @@ class NameMover:
     def outside(self, path: str, parts: list[str], origin: ModuleContext) -> str:
         """Return the spelling of ``parts`` whose first name stands for the outside ``path``."""
         full = [*path.split("."), *parts[1:]]
-        if full[0] == "builtins":
-            self.require_builtin(parts[0])
-            return ".".join(parts)
+        if full[0] == "builtins" and len(full) > 1:
+            self.require_builtin(full[1])
+            return ".".join(full[1:])
         if full[:2] == ["typing", "Any"]:
             return ".".join([self.types.any(), *full[2:]])
         if full[0] in _STANDARD and len(full) > 1:
