@@ -5974,6 +5974,9 @@ _CHOICE_READERS: dict[type, _ChoiceReader] = {
 }
 
 
+_SUB_SECOND_OFFSET = re.compile(r"([+-])00:00:00\.([0-9]{6})\Z")
+
+
 def _read_isoformat(v: Any) -> Any:
     """Return the datetime whose ``isoformat()`` is the text ``v``, with its offset.
 
@@ -5985,9 +5988,19 @@ def _read_isoformat(v: Any) -> Any:
         parsed = _dt.datetime.fromisoformat(v)
     except ValueError:
         return v
+    if parsed.isoformat() == v:
+        return parsed
+    # Some Python releases, such as 3.12.13, 3.13.12 and 3.14.3, read an offset
+    # under one second as zero.
+    match = _SUB_SECOND_OFFSET.search(v)
+    if match is None:
+        return v
+    sign, digits = match.groups()
+    offset = _dt.timedelta(microseconds=int(sign + digits))
+    restored = parsed.replace(tzinfo=_dt.timezone(offset))
     # ``fromisoformat()`` also reads forms that ``isoformat()`` never writes,
-    # such as a space separator with seconds in the offset.
-    return parsed if parsed.isoformat() == v else v
+    # such as a space separator with an offset under one second.
+    return restored if restored.isoformat() == v else v
 
 
 def _read_each(read: Callable[[Any], Any], v: Any) -> Any:
