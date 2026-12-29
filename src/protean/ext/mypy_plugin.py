@@ -36,6 +36,7 @@ from mypy.nodes import (
     Expression,
     ExpressionStmt,
     FuncDef,
+    IfStmt,
     Import,
     ImportFrom,
     MemberExpr,
@@ -51,6 +52,7 @@ from mypy.nodes import (
     Var,
 )
 from mypy.plugin import AnalyzeTypeContext, ClassDefContext, FunctionContext, Plugin
+from mypy.server.trigger import make_wildcard_trigger
 from mypy.types import (
     AnyType,
     CallableType,
@@ -816,6 +818,8 @@ _METADATA_KEY = "protean"
 _SYNTHESIZED_INIT = "synthesized_init"
 # Metadata key for the names a class declares with ``field(init=False)``.
 _INIT_FALSE_NAMES = "init_false_names"
+# Metadata flag for an ``__init__`` whose ``id`` keyword this plugin added.
+_ID_ADDED = "id_added"
 
 # ``NameExpr.fullname`` is not resolved at MRO time, so a field factory is
 # matched on its short name, such as ``String``.
@@ -879,7 +883,7 @@ def _strip_rejected_field_annotations(ctx: ClassDefContext) -> None:
     ``Any``. ``unanalyzed_type`` keeps the original, so a re-analysis in
     mypy's fine-grained mode sees the raw form and repeats this step.
     """
-    for stmt in ctx.cls.defs.body:
+    for stmt in _field_statements(ctx.cls.defs):
         if _is_rejected_field_annotation(stmt):
             assert isinstance(stmt, AssignmentStmt)
             stmt.type = AnyType(TypeOfAny.special_form)
@@ -941,6 +945,10 @@ def _synthesize_init(
 
     info: TypeInfo = ctx.cls.info
 
+    # dmypy then builds this ``__init__`` again when a parent's fields change.
+    for parent in _user_parents(info):
+        ctx.api.add_plugin_dependency(make_wildcard_trigger(parent.fullname))
+
     if _declares_own_init(ctx, info):
         return
 
@@ -976,6 +984,7 @@ def _synthesize_init(
         inherited_required = _generated_init_required_names(info) - own_names
         required = _required_field_names(ctx) | inherited_required
 
+    id_added = "id" not in own_names and _parent_id_is_added(info)
     if (
         add_id
         and decorator_name in _AUTO_ID_DECORATORS
@@ -985,12 +994,34 @@ def _synthesize_init(
         has_id = "id" in excluded or any(f[0] == "id" for f in fields)
         if not has_id:
             with contextlib.suppress(KeyError, AssertionError):
-                str_type = ctx.api.named_type("builtins.str", [])
-                fields.insert(0, ("id", str_type))
+                fields.append(("id", ctx.api.named_type("builtins.str", [])))
+                id_added = True
+    if id_added:
+        # Last, so mypy reports a positional argument as it does without the
+        # plugin. An inherited one comes before the fields of the class.
+        fields.sort(key=lambda field: field[0] == "id")
 
-    # A subclass reads these to drop the names from the keywords it inherits.
-    info.metadata.setdefault(_METADATA_KEY, {})[_INIT_FALSE_NAMES] = sorted(excluded)
+    # A subclass reads these for the keywords it inherits.
+    metadata = info.metadata.setdefault(_METADATA_KEY, {})
+    metadata[_INIT_FALSE_NAMES] = sorted(excluded)
+    metadata[_ID_ADDED] = id_added
     _install_synthesized_init(ctx, info, fields, required)
+
+
+def _field_statements(block: Block) -> Iterator[Statement]:
+    """Yield each statement of a class body, including those inside an ``if``.
+
+    Leaves out a branch that mypy finds unreachable, such as one for another
+    Python version. mypy's dataclass transform reads the same statements.
+    """
+    for stmt in block.body:
+        if not isinstance(stmt, IfStmt):
+            yield stmt
+            continue
+        branches = [*stmt.body, *([stmt.else_body] if stmt.else_body else [])]
+        for branch in branches:
+            if not branch.is_unreachable:
+                yield from _field_statements(branch)
 
 
 def _has_element_decorator(ctx: ClassDefContext) -> bool:
@@ -1014,7 +1045,7 @@ def _required_field_names(ctx: ClassDefContext) -> set[str]:
         if not {"default", "default_factory"} & set(call.arg_names)
     }
     required: set[str] = set()
-    for stmt in ctx.cls.defs.body:
+    for stmt in _field_statements(ctx.cls.defs):
         if (
             not isinstance(stmt, AssignmentStmt)
             or len(stmt.lvalues) != 1
@@ -1051,7 +1082,7 @@ def _field_calls(ctx: ClassDefContext) -> Iterator[tuple[str, CallExpr]]:
     # Python evaluates each right-hand side before binding its target, so a
     # call sees only the class names bound by the statements above it.
     class_names: set[str] = set()
-    for stmt in ctx.cls.defs.body:
+    for stmt in _field_statements(ctx.cls.defs):
         if (
             isinstance(stmt, AssignmentStmt)
             and len(stmt.lvalues) == 1
@@ -1110,7 +1141,7 @@ def _declares_own_init(ctx: ClassDefContext, info: TypeInfo) -> bool:
 
     An ``__init__`` this plugin built on an earlier pass does not count.
     """
-    synthesized = _synthesized_init_node(info)
+    synthesized = _synthesized_init_node(ctx)
     # The class body is not analyzed yet when this hook runs, so an ``__init__``
     # written in it shows up only as a statement, not in ``info.names``.
     if any(
@@ -1132,22 +1163,31 @@ def _declares_own_init(ctx: ClassDefContext, info: TypeInfo) -> bool:
     return False
 
 
-def _synthesized_init_node(info: TypeInfo) -> FuncDef | None:
-    """Return the ``__init__`` this plugin built for *info* on an earlier pass.
+def _synthesized_init_node(ctx: ClassDefContext) -> FuncDef | None:
+    """Return the ``__init__`` this plugin built for the class on an earlier pass.
 
     mypy runs the hook again on a class it defers, for example in an import
     cycle, and the ``__init__`` is rebuilt from what that pass resolves.
     """
-    if not info.metadata.get(_METADATA_KEY, {}).get(_SYNTHESIZED_INIT):
-        return None
-    sym = info.names.get("__init__")
-    return sym.node if sym is not None and isinstance(sym.node, FuncDef) else None
+    # dmypy discards the ``TypeInfo`` and its metadata before it runs the hook
+    # again, and keeps the class body. Python allows no ``def`` on the line of
+    # its class statement, so the line tells this ``__init__`` from a written one.
+    return next(
+        (
+            stmt
+            for stmt in ctx.cls.defs.body
+            if isinstance(stmt, FuncDef)
+            and stmt.name == "__init__"
+            and stmt.line == ctx.cls.line
+        ),
+        None,
+    )
 
 
 def _factory_fields(ctx: ClassDefContext) -> list[tuple[str, Type]]:
     """Return ``(name, type)`` for each ``name = FieldFactory(...)`` in the class body."""
     fields: list[tuple[str, Type]] = []
-    for stmt in ctx.cls.defs.body:
+    for stmt in _field_statements(ctx.cls.defs):
         field = _factory_field(ctx, stmt)
         if field is not None:
             fields.append(field)
@@ -1211,7 +1251,7 @@ def _add_annotation_only_fields(
     """Append annotation-only fields such as ``name: String()`` to *fields*."""
     # Mypy rejected the call in the annotation at parse time and kept no Python
     # type, so the keyword is typed ``Any``.
-    for stmt in ctx.cls.defs.body:
+    for stmt in _field_statements(ctx.cls.defs):
         if not _is_rejected_field_annotation(stmt):
             continue
         assert isinstance(stmt, AssignmentStmt)
@@ -1238,7 +1278,7 @@ def _add_plain_annotation_fields(
     # written (``unanalyzed_type``), and mypy analyzes it with the rest of the
     # ``__init__`` signature, which sits in the class body. Semantic analysis
     # can fill ``type`` in for an unannotated literal.
-    for stmt in ctx.cls.defs.body:
+    for stmt in _field_statements(ctx.cls.defs):
         if (
             not isinstance(stmt, AssignmentStmt)
             or len(stmt.lvalues) != 1
@@ -1291,15 +1331,16 @@ def _install_synthesized_init(
         fallback=ctx.api.named_type("builtins.function", []),
     )
 
-    func = FuncDef("__init__", args, Block([PassStmt()]))
+    # Passed here, the signature is also the ``unanalyzed_type`` that dmypy
+    # restores when it rechecks the function.
+    func = FuncDef("__init__", args, Block([PassStmt()]), signature)
     func.info = info
-    func.type = signature
     func._fullname = f"{info.fullname}.__init__"
     func.is_class = False
     func.is_static = False
     func.set_line(ctx.cls)
 
-    previous = _synthesized_init_node(info)
+    previous = _synthesized_init_node(ctx)
     if previous is not None:
         ctx.cls.defs.body = [stmt for stmt in ctx.cls.defs.body if stmt is not previous]
     info.names["__init__"] = SymbolTableNode(MDEF, func)
@@ -1334,11 +1375,17 @@ def _is_class_var(ctx: ClassDefContext, annotation: Type) -> bool:
     return sym.node.fullname in ("typing.ClassVar", "typing_extensions.ClassVar")
 
 
-def _nearest_parent_init(info: TypeInfo) -> tuple[TypeInfo, SymbolTableNode] | None:
-    """Return the nearest parent below the framework classes defining ``__init__``."""
+def _user_parents(info: TypeInfo) -> Iterator[TypeInfo]:
+    """Yield each parent of the class that comes before the framework classes."""
     for entry in info.mro[1:]:
         if entry.fullname.startswith(_FRAMEWORK_PREFIXES):
             break
+        yield entry
+
+
+def _nearest_parent_init(info: TypeInfo) -> tuple[TypeInfo, SymbolTableNode] | None:
+    """Return the nearest parent below the framework classes defining ``__init__``."""
+    for entry in _user_parents(info):
         sym = entry.names.get("__init__")
         if sym is not None:
             return entry, sym
@@ -1380,6 +1427,17 @@ def _generated_init_keywords(
     return list(keywords.items()), excluded
 
 
+def _parent_id_is_added(info: TypeInfo) -> bool:
+    """Tell whether the ``id`` keyword a class inherits is one the plugin added.
+
+    The nearest parent whose ``__init__`` takes an ``id`` decides it.
+    """
+    for entry, init_sym in _generated_parent_inits(info):
+        if any(name == "id" for name, _ in _init_keywords(init_sym)):
+            return bool(entry.metadata.get(_METADATA_KEY, {}).get(_ID_ADDED))
+    return False
+
+
 def _generated_init_required_names(info: TypeInfo) -> set[str]:
     """Return the keywords the caller must pass to a parent ``__init__`` built from fields.
 
@@ -1403,9 +1461,7 @@ def _generated_parent_inits(
     info: TypeInfo,
 ) -> Iterator[tuple[TypeInfo, SymbolTableNode]]:
     """Yield each parent below the framework classes with an ``__init__`` built from fields."""
-    for entry in info.mro[1:]:
-        if entry.fullname.startswith(_FRAMEWORK_PREFIXES):
-            break
+    for entry in _user_parents(info):
         init_sym = entry.names.get("__init__")
         if init_sym is not None and _is_generated_init(entry, init_sym):
             yield entry, init_sym

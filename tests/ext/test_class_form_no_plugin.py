@@ -4,9 +4,11 @@ The marked fixture states the lines each checker reports and the types it
 reveals. The pyright tests skip only when no ``pyright`` executable is on PATH.
 """
 
+import inspect
 import re
 import shutil
 import subprocess
+import typing
 from functools import lru_cache
 from pathlib import Path
 
@@ -56,25 +58,26 @@ def _run_mypy(path: Path, config: str, *flags: str) -> list[tuple[int, str, str]
 
 
 @lru_cache(maxsize=2)
-def _mypy_results(config: str) -> tuple[set[int], dict[int, str]]:
-    """Return the error lines and the revealed type per line of the marked fixture."""
+def _mypy_results(config: str) -> tuple[list[tuple[int, str]], dict[int, str]]:
+    """Return the errors, each with its line, and the revealed types of the marked fixture."""
     diagnostics = _run_mypy(_FIXTURE, config)
     revealed = {
         line: match[1]
         for line, _, text in diagnostics
         if (match := re.match(r'Revealed type is "(.+)"', text))
     }
-    return {line for line, kind, _ in diagnostics if kind == "error"}, revealed
+    errors = [(line, text) for line, kind, text in diagnostics if kind == "error"]
+    return errors, revealed
 
 
-@lru_cache(maxsize=1)
-def _pyright_results() -> tuple[set[int], dict[int, str]]:
-    """Return the error lines and the revealed type per line of the marked fixture."""
+@lru_cache(maxsize=2)
+def _pyright_results(path: Path) -> tuple[set[int], dict[int, str]]:
+    """Return the error lines and the revealed type per line of *path*."""
     pyright = shutil.which("pyright")
     if pyright is None:
         pytest.skip("pyright executable not found on PATH")
     proc = subprocess.run(
-        [pyright, "--outputjson", str(_FIXTURE)],
+        [pyright, "--outputjson", str(path)],
         capture_output=True,
         text=True,
         check=False,
@@ -93,8 +96,8 @@ def _pyright_results() -> tuple[set[int], dict[int, str]]:
     return errors, revealed
 
 
-def _marked_errors() -> set[int]:
-    lines = _FIXTURE.read_text().splitlines()
+def _marked_errors(path: Path = _FIXTURE) -> set[int]:
+    lines = path.read_text().splitlines()
     marked = {n for n, line in enumerate(lines, 1) if line.rstrip().endswith("# E")}
     assert len(marked) > 0
     return marked
@@ -117,18 +120,27 @@ def _short(revealed: dict[int, str]) -> dict[int, str]:
 
 class TestEachCheckerReadsTheFields:
     def test_pyright_reports_the_marked_lines(self) -> None:
-        assert _pyright_results()[0] == _marked_errors()
+        assert _pyright_results(_FIXTURE)[0] == _marked_errors()
 
     def test_pyright_reveals_the_annotations(self) -> None:
-        assert _short(_pyright_results()[1]) == _marked_reveals()
+        assert _short(_pyright_results(_FIXTURE)[1]) == _marked_reveals()
 
     @pytest.mark.parametrize("config", [_NO_PLUGIN, _PLUGIN])
     def test_mypy_reports_the_marked_lines(self, config: str) -> None:
-        assert _mypy_results(config)[0] == _marked_errors()
+        assert {line for line, _ in _mypy_results(config)[0]} == _marked_errors()
+
+    def test_mypy_gives_the_same_errors_with_and_without_the_plugin(self) -> None:
+        without_plugin = _mypy_results(_NO_PLUGIN)[0]
+        assert len(without_plugin) > 0
+        assert _mypy_results(_PLUGIN)[0] == without_plugin
 
     @pytest.mark.parametrize("config", [_NO_PLUGIN, _PLUGIN])
     def test_mypy_reveals_the_annotations(self, config: str) -> None:
         assert _short(_mypy_results(config)[1]) == _marked_reveals()
+
+    def test_pyright_reports_a_misspelled_error_messages_key_in_auto(self) -> None:
+        path = _EXT_DIR / "fixtures" / "class_form_auto_error_messages.py"
+        assert _pyright_results(path)[0] == _marked_errors(path)
 
 
 def _call_errors(path: Path, config: str, *flags: str) -> list[str]:
@@ -251,3 +263,24 @@ class TestErrorMessages:
             "type",
         }
         assert ErrorMessages.__total__ is False
+
+
+class TestFieldOverloads:
+    # The keywords each overload leaves out. A call that passes one of them
+    # matches another overload.
+    _LEFT_OUT: typing.ClassVar[list[set[str]]] = [
+        set(),
+        {"transitions"},
+        {"default", "transitions"},
+        {"default", "transitions"},
+        {"default", "transitions"},
+    ]
+
+    def test_each_overload_carries_the_other_runtime_keywords(self) -> None:
+        runtime = set(inspect.signature(field).parameters)
+        assert "transitions" in runtime
+        carried = [
+            set(inspect.signature(overload).parameters)
+            for overload in typing.get_overloads(field)
+        ]
+        assert carried == [runtime - left_out for left_out in self._LEFT_OUT]

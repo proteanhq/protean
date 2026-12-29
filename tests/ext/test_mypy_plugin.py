@@ -755,16 +755,19 @@ class TestAnnotationOnlyIdentifier:
 
 
 def _run_dmypy_before_and_after(
-    module: Path, before: str, after: str
+    module: Path, before: str, after: str, *others: Path
 ) -> tuple[subprocess.CompletedProcess[str], subprocess.CompletedProcess[str]]:
-    """Check *module* with one dmypy daemon, holding *before* and then *after*."""
+    """Check *module* with one dmypy daemon, holding *before* and then *after*.
+
+    Both runs also check the *others*, which stay unchanged.
+    """
     status_file = module.parent / "dmypy.json"
     dmypy = [sys.executable, "-m", "mypy.dmypy", "--status-file", str(status_file)]
 
     def run(source: str) -> subprocess.CompletedProcess[str]:
         module.write_text(source)
         return subprocess.run(
-            [*dmypy, "run", "--", *_MYPY_FLAGS[:2], str(module)],
+            [*dmypy, "run", "--", *_MYPY_FLAGS[:2], *map(str, (module, *others))],
             capture_output=True,
             text=True,
             cwd=module.parent,
@@ -818,6 +821,33 @@ class TestDaemonRecheck:
         assert _extract_revealed_types(second.stdout.splitlines()) == ["str"], (
             second.stdout + second.stderr
         )
+
+    def test_subclass_in_another_module_follows_a_moved_default(
+        self, tmp_path: Path
+    ) -> None:
+        package = tmp_path / "daemon_shop"
+        shutil.copytree(
+            FIXTURES_DIR / "daemon_shop",
+            package,
+            ignore=shutil.ignore_patterns("__pycache__", "parent_after.py"),
+        )
+        first, second = _run_dmypy_before_and_after(
+            package / "parent.py",
+            (FIXTURES_DIR / "daemon_shop" / "parent.py").read_text(),
+            (FIXTURES_DIR / "daemon_shop" / "parent_after.py").read_text(),
+            package / "child.py",
+            package / "calls.py",
+        )
+
+        def errors(result: subprocess.CompletedProcess[str]) -> list[str]:
+            return [line for line in result.stdout.splitlines() if ": error:" in line]
+
+        assert errors(first) == [
+            'calls.py:5: error: Missing named argument "number" for "PricedSeat"  [call-arg]'
+        ], first.stdout + first.stderr
+        assert errors(second) == [
+            'calls.py:6: error: Missing named argument "row" for "PricedSeat"  [call-arg]'
+        ], second.stdout + second.stderr
 
 
 _INIT_FALSE = "init_false_fields.py"

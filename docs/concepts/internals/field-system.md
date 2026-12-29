@@ -345,9 +345,12 @@ name, builds each held `field()` call and rebuilds the class. It raises
 ### IDE type checkers and `FieldSpec`
 
 A checker reads an annotated field, such as `name: str = field(max_length=50)`,
-with no plugin or setting. The metaclass of the Pydantic element kinds carries
-`dataclass_transform`, which tells a checker to build the constructor from the
-class's annotations and `field()` calls.
+with no plugin or setting. `dataclass_transform` tells a checker to build the
+constructor from the class's annotations and `field()` calls. The metaclass of the
+Pydantic element kinds carries it, and the base class that aggregates and entities
+share carries its own. pyright reads the one on the metaclass for every kind. mypy
+reads the one on the base class for aggregates and entities, and the one on the
+metaclass for the other kinds.
 
 Because annotation-style fields place a `FieldSpec` instance (a function call
 like `String(max_length=100)`) in the annotation position, static type checkers

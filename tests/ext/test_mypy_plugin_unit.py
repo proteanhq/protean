@@ -1291,7 +1291,7 @@ class TestBodyAnnotatesIdentifier:
 
         assert info.names["id"].node.type == str_type
         keywords = dict(_init_keywords(info.names["__init__"]))
-        assert list(keywords) == ["id", "pid"]
+        assert list(keywords) == ["pid", "id"]
         assert keywords["id"] == str_type
 
     def test_readable_source_adds_no_id(self, tmp_path):

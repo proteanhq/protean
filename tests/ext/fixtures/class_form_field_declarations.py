@@ -7,6 +7,8 @@ pyright, mypy with no plugin and mypy with the plugin each read this file.
 
 import datetime
 import decimal
+import sys
+import uuid
 from enum import Enum
 
 from protean import (
@@ -186,6 +188,14 @@ GeneratedOrder(name="a", created_at="x")  # E
 reveal_type(GeneratedOrder(name="a").created_at)  # R: datetime
 
 
+class Tagged(Aggregate):
+    id: uuid.UUID = auto()
+    sent_at: datetime.datetime = timestamp(
+        on="save",
+        error_messages={"requird": "Give a time"},  # E
+    )
+
+
 class Coupon(ValueObject):
     code: CouponCode = field(converter=CouponCode.parse, serializer=dump_coupon)
 
@@ -226,6 +236,14 @@ PriorityOrder(name="a")  # E
 PriorityOrder(name="a", level=1, cache="y")  # E
 
 
+# The third position is ``level``, after the two fields of the parent.
+class LevelledAggregate(MyAggregate):
+    level: int
+
+
+LevelledAggregate("a", None, "b")  # E
+
+
 # A subclass that redeclares a required field with a default makes it optional.
 class NamedOrder(Order):
     name: str = "unnamed"
@@ -233,3 +251,21 @@ class NamedOrder(Order):
 
 NamedOrder()
 NamedOrder(name=None)  # E
+
+
+# Each checker reads the branch for the running Python and skips the other one.
+class ConditionalOrder(Order):
+    if sys.version_info >= (4,):
+        tags: list[str]
+        dropped: str
+    else:
+        name: str = "unnamed"
+        level: int
+        hidden: str = field(init=False, default="")
+
+
+ConditionalOrder(level=1)
+ConditionalOrder(name="a", level=1)
+ConditionalOrder()  # E
+ConditionalOrder(level=1, hidden="y")  # E
+ConditionalOrder(level=1, dropped="y")  # E

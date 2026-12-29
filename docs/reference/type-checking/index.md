@@ -1,9 +1,10 @@
 # Type Checking
 
 With no plugin, pyright and mypy read the annotations and the `field()` calls in
-the body of a class-form element and of its parent elements. They do not read the
-fields that a mixin declares, as [Known Limitations](#known-limitations)
-describes. For the fields they read, both checkers report a call that:
+the body of an element class and of its parent elements. Neither checker reads
+the fields that a mixin declares. In the class form, an element class extends its
+Protean base, and neither the class nor a parent element has an element
+decorator. For the class form, both checkers report a constructor call that:
 
 - leaves out a public name annotated with no value, such as `note: str`
 - leaves out an annotated `field()` call that passes none of `default`,
@@ -23,6 +24,14 @@ Order(name="Books")
 Order(note="Gift")  # error: name is missing
 Order(name=None)    # error: name takes a str
 ```
+
+Both checkers also compare the `default` or `default_factory` of a `field()` call
+with the annotation. They compare `choices` when the call passes neither of the
+two. A `field()` call that passes `transitions` gets no check of `default`,
+`default_factory` or `choices`.
+
+When a field has a `converter`, pyright takes the type of its constructor keyword
+from the converter's parameter. mypy takes it from the annotation.
 
 Protean also ships an optional **mypy plugin** for what a class body does not
 state. It handles three patterns:
@@ -165,9 +174,7 @@ without the plugin. The plugin adds these members:
   raises `AttributeError` at runtime. The
   [identity types table](../domain-elements/identity.md#identity-types)
   shows the value it holds at runtime.
-- a keyword `__init__`, which also takes the `id` that the plugin adds. A
-  decorated class that extends its Protean base directly gets its `__init__` from
-  mypy, and that `__init__` takes no added `id`.
+- a keyword `__init__`
 - `add_<field>()` and `remove_<field>()` for each `HasMany` field
 
 Aggregates, entities, value objects, commands, events, projections and queries
@@ -176,8 +183,8 @@ plain annotations. A plain annotation such
 as `note: str` or `note: str = "draft"` is a pydantic field at runtime, and it is
 accepted as a keyword of its annotated type.
 
-In the `__init__` that the plugin builds for a class-form element, two kinds of
-field are required keywords:
+In the `__init__` that the plugin builds for the class form, two kinds of field
+are required keywords:
 
 - a public name annotated with a Python type and given no value, such as
   `note: str`
@@ -187,23 +194,12 @@ field are required keywords:
 Every other keyword is optional, including the added `id` and each field
 declared with a factory such as `String(required=True)`.
 
-When the plugin reads the parent's fields, a subclass keeps the parent's required
-keywords, unless it redeclares the field. With two such parents, the first parent
-that has the field decides. [Known Limitations](#known-limitations) describes the
-parent whose fields the plugin does not read.
+A subclass keeps the required keywords of its parent. To change one, redeclare
+the field with an annotation, such as `name: str = "unnamed"`. The keyword stays
+required after `name = "unnamed"`. With two parents that have the field, the first
+one decides.
 
-On a class with an element decorator, every keyword of the `__init__` that the
-plugin builds is optional.
-
-mypy builds the `__init__` of a process manager, and of a decorated class that
-extends its Protean base directly. These keywords are required in it:
-
-- the two kinds of field above
-- a private name with no value, such as `_cache: str`
-- on an aggregate or an entity, an annotated `HasMany`, `HasOne`, `Reference` or
-  `ValueObject` field, such as `items: list[Item] = HasMany(Item)`
-
-Each `__init__` leaves out a field
+The `__init__` leaves out a field
 declared with `field(init=False)`, so mypy reports a call that passes it. A
 class that redeclares a parent's field with `init=False` leaves it out too,
 and so do its subclasses. With two parents, the first parent that declares
@@ -217,8 +213,7 @@ with an element decorator its base, as
 describes, along with the limits of that form. In the class form, a mixin listed as a base stays in the class, as at
 runtime. A class that
 extends another element class, such as an aggregate that extends an abstract
-aggregate, keeps its parent. Its `__init__` takes the parent's fields, except from
-the parent that [Known Limitations](#known-limitations) describes.
+aggregate, keeps its parent, and its `__init__` takes the parent's fields.
 
 ## Class keywords
 
@@ -305,28 +300,13 @@ Protean's own repository ships this configuration in its
 ## Known Limitations
 
 - **Process manager `__init__`**: The plugin does not build the keyword
-  `__init__` of a process manager. mypy builds one from the class's annotations
-  and `field()` calls, with or without the plugin. That `__init__` types each
-  keyword from the field's annotation.
-
-- **Fields declared on a mixin**: When an element lists a plain class as a base,
-  the annotations and `field()` calls of that class are fields at runtime. pyright
-  and mypy, with or without the plugin, do not read them as constructor keywords.
-  Both accept a call that leaves out a required one, which raises
-  `ValidationError` at runtime. Both report a call that passes one as an unknown
-  keyword. Declare the field in the body of the element to have it checked.
+  `__init__` of a process manager. mypy builds one from the Pydantic base, with
+  or without the plugin. That `__init__` types each keyword from the field's
+  annotation.
 
 - **The added `id` without the plugin**: When an aggregate, entity or projection
   declares no identifier, mypy without the plugin and pyright report `id=` in a
   constructor call as an unknown keyword.
-
-- **A subclass of a decorated class that extends its Protean base**: The plugin
-  leaves the parent's fields out of the subclass `__init__` when only the parent
-  has an element decorator, and both classes are in one module or in two modules
-  that import each other. mypy then reports a call that passes a parent field, and
-  accepts a call that leaves out a required one. Without the decorator on the
-  parent, the plugin reads the parent's fields. A process manager does not have
-  this limit, because mypy builds its `__init__`.
 
 - **`abstract` and `auto_add_id_field` as a name**: The plugin reads only the
   literal `abstract=True` or `auto_add_id_field=False` in the class statement.
