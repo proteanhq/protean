@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from protean import Aggregate, Domain, Subscriber, ValueObject, current_domain
 from protean.fields import field
 

@@ -1,4 +1,6 @@
 # --8<-- [start:model]
+from typing import Any
+
 from protean import (
     Aggregate,
     Command,
@@ -103,7 +105,7 @@ class InventoryEventHandler(EventHandler, part_of=Order):
 
 
 # --8<-- [start:endpoint]
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Header

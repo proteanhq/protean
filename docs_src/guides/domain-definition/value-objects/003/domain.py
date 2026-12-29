@@ -1,3 +1,5 @@
+from decimal import Decimal as D
+
 from protean import Aggregate, Domain, ValueObject
 from protean.fields import field
 

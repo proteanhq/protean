@@ -214,6 +214,67 @@ class TestDomainCall:
         assert _annotation(outcome(root / "order.py", root)) == "int"
 
 
+class TestConfigWrites:
+    """A statement below ``Domain(...)`` that changes the config."""
+
+    def _project(self, tmp_path: Path, statement: str) -> Path:
+        root = project(tmp_path, "order.py", "domain_plain.py", config=INTEGER)
+        path = root / "domain_plain.py"
+        path.write_text(f"{path.read_text()}\n{statement}\n")
+        return root
+
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            'domain.config["identity_type"] = "string"',
+            'domain.config["identity_type"] = IdentityType.STRING.value',
+            'domain.config["identity_strategy"] = "function"',
+            'domain.config.update({"identity_type": "string"})',
+            'domain.config.update(identity_type="string")',
+            "domain.config.update(settings)",
+            "domain.config[key] = value",
+            'domain.config = {"identity_type": "string"}',
+            "domain.config = {}",
+        ],
+    )
+    def test_a_changed_setting_leaves_the_sites(self, tmp_path, statement):
+        root = self._project(tmp_path, statement)
+        _assert_unreadable(outcome(root / "order.py", root))
+
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            'domain.config["command_processing"] = "sync"',
+            'domain.config["databases"]["default"] = {"provider": "sqlite"}',
+            'domain.config.update({"event_processing": "sync"})',
+            'domain.config["identity_type"] = "integer"',
+        ],
+    )
+    def test_any_other_write_keeps_the_settings(self, tmp_path, statement):
+        root = self._project(tmp_path, statement)
+        assert _annotation(outcome(root / "order.py", root)) == "int"
+
+    def test_a_write_to_another_domain(self, tmp_path):
+        root = project(tmp_path, "order.py", "domain_plain.py", config=INTEGER)
+        other = tmp_path / "project" / "billing"
+        other.mkdir()
+        (other / "domain.py").write_text(
+            "from protean import Domain\n\nbilling = Domain()\n"
+            'billing.config["identity_type"] = "string"\n'
+        )
+        assert _annotation(outcome(root / "order.py", root)) == "int"
+
+    def test_a_domain_that_owns_no_folder(self, tmp_path):
+        root = project(
+            tmp_path, "order.py", "domain_options_literal.py", config=INTEGER
+        )
+        path = root / "domain_options_literal.py"
+        path.write_text(
+            f'{path.read_text()}\ndomain.config["identity_type"] = "string"\n'
+        )
+        _assert_unreadable(outcome(root / "order.py", root))
+
+
 class TestEnvironment:
     def test_unset_variable_in_another_key(self, tmp_path, monkeypatch):
         monkeypatch.delenv("DATABASE_URL", raising=False)

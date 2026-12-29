@@ -10,7 +10,7 @@ domain.config["identity_type"] = IdentityType.INTEGER.value
 
 
 class User(Aggregate):
-    user_id: str = auto(identifier=True)
+    user_id: int = auto(identifier=True)
     name: str
     subscribed: bool = False
 

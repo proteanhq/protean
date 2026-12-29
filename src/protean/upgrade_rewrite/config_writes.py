@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from protean.upgrade_rewrite.project import DomainInfo, Project
@@ -36,9 +36,8 @@ class ConfigWrite:
         """Return the file and line of the statement."""
         return f"{self.source.path.name}:{self.line}"
 
-    def changes(self, database: str, provider: str) -> bool:
-        """Return whether ``database`` can have another provider than ``provider`` afterwards."""
-        path = ["databases", database, "provider"]
+    def changes(self, path: Sequence[str], current: str) -> bool:
+        """Return whether the setting at the keys of ``path`` can differ from ``current`` afterwards."""
         if any(
             key not in (None, step) for key, step in zip(self.keys, path, strict=False)
         ):
@@ -58,7 +57,7 @@ class ConfigWrite:
             if step not in names:
                 return not merges
             value, merges = value.values[names.index(step)], False
-        return not (isinstance(value, ast.Constant) and value.value == provider)
+        return not (isinstance(value, ast.Constant) and value.value == current)
 
 
 def config_writes(project: Project) -> list[ConfigWrite]:

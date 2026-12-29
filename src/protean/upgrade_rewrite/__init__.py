@@ -29,7 +29,12 @@ from protean.upgrade_rewrite.findings import (
     syntax_error,
     unreadable,
 )
-from protean.upgrade_rewrite.imports import ImportChanges, import_edits
+from protean.upgrade_rewrite.imports import (
+    ImportChanges,
+    first_uses,
+    import_edits,
+    require_late_imports,
+)
 from protean.upgrade_rewrite.model_report import model_notes
 from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.report_rules import ReportPass
@@ -143,7 +148,9 @@ def _scan(project: Project) -> list[FileResult]:
         # A name that one pass stops using can be read in the text of another.
         changes.unused.update(unused_domain_imports(module, edits))
         # An import comes before a class that a pass inserts at the same place.
-        edits = [*import_edits(parsed.source, changes), *edits]
+        require_late_imports(parsed.source, module.scope, edits, changes)
+        uses = first_uses(parsed.source, edits)
+        edits = [*import_edits(parsed.source, changes, uses), *edits]
         result.forms.extend(model_notes(module))
         if edits:
             edits = parsed.source.keep_lines_before_insertions(edits)

@@ -1,4 +1,6 @@
 # --8<-- [start:value_objects]
+from datetime import date
+
 from protean import (
     Aggregate,
     Command,
@@ -55,7 +57,7 @@ class DateRange(ValueObject):
 # --8<-- [end:value_objects]
 
 # --8<-- [start:aggregate]
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 
 

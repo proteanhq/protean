@@ -1,3 +1,5 @@
+from typing import Any
+
 from protean import Aggregate, Command, CommandHandler, Domain, current_domain, handle
 from protean.fields import auto, field
 
@@ -28,7 +30,6 @@ class PlaceOrder(Command, part_of=Order):
 
 # --8<-- [start:api]
 import uuid
-from typing import Any
 
 from fastapi import FastAPI
 from pydantic import BaseModel

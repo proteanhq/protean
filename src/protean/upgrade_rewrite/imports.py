@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import ast
+import re
 import sys
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from protean.upgrade_rewrite.scope import FUNCTIONS
+from protean.upgrade_rewrite.scope import FUNCTIONS, Scope, _imported_paths
 from protean.upgrade_rewrite.source import Edit, SourceFile
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Iterable, Iterator, Mapping
 
 # Each removed ``Base*`` name, with the name ``protean`` exports for it.
 BASE_NAMES = {
@@ -47,6 +48,9 @@ FIELD_ALIAS = "ValueObjectField"
 LINE_LIMIT = 88
 
 Alias = tuple[str, str | None]
+
+# A name that starts an expression, so the ``date`` of ``datetime.date`` is none.
+_READ_NAME = re.compile(r"(?<![\w.])[^\W\d]\w*")
 
 
 @dataclass
@@ -134,23 +138,88 @@ def render_from(
     return f"from {module} import ({newline}{inner}{indent})"
 
 
-def import_edits(source: SourceFile, changes: ImportChanges) -> list[Edit]:
-    """Return one edit for each changed import, plus any new import block."""
+def first_uses(
+    source: SourceFile, edits: Iterable[Edit], *, new: bool = False
+) -> dict[str, int]:
+    """Return where ``edits`` first write each name that Python reads while it imports the module.
+
+    A function body is left out, because it runs when something calls the function.
+    With ``new``, a name that the replaced text already holds is left out too.
+    """
+    bodies = [
+        (source.start(node.body[0]), source.end(node))
+        for node in ast.walk(source.tree)
+        if isinstance(node, FUNCTIONS[:2])
+    ]
+    uses: dict[str, int] = {}
+    for edit in edits:
+        if any(start <= edit.start < end for start, end in bodies):
+            continue
+        names = set(_READ_NAME.findall(edit.text))
+        if new:
+            names -= set(_READ_NAME.findall(source.text[edit.start : edit.end]))
+        for name in names:
+            uses[name] = min(edit.start, uses.get(name, edit.start))
+    return uses
+
+
+def require_late_imports(
+    source: SourceFile, scope: Scope, edits: list[Edit], changes: ImportChanges
+) -> None:
+    """Add each import that ``edits`` rely on and that the module runs only after the first use.
+
+    A project module is left out, because an earlier import of it can form a cycle.
+    """
+    for name, place in first_uses(source, edits, new=True).items():
+        statements = scope.bindings(name, source.tree)
+        if not statements or source.start(statements[0]) < place:
+            continue
+        paths = {_imported_paths(statement).get(name) for statement in statements}
+        path = paths.pop()
+        top = all(source.parents.get(each) is source.tree for each in statements)
+        if paths or path is None or not top or not _outside_project(path):
+            continue
+        if isinstance(statements[0], ast.ImportFrom):
+            module, _, imported = path.rpartition(".")
+            changes.require(module, imported, name if name != imported else None)
+        elif name == path:
+            changes.plain.add(path)
+        else:
+            changes.aliased[path] = name
+
+
+def _outside_project(module: str) -> bool:
+    root = module.split(".")[0]
+    return root == "protean" or root in sys.stdlib_module_names
+
+
+def import_edits(
+    source: SourceFile, changes: ImportChanges, uses: Mapping[str, int] | None = None
+) -> list[Edit]:
+    """Return one edit for each changed import, plus any new import block.
+
+    ``uses`` holds where the rewritten module first reads a name. An import from
+    ``protean`` or the standard library then runs before that place.
+    """
+    uses = uses or {}
+    end = len(source.text) + 1
     edits: list[Edit] = []
-    new: list[str] = [
-        f"import {module}"
-        for module in sorted(changes.plain)
+    new: list[tuple[str, int]] = []
+    for module in sorted(changes.plain):
+        place = uses.get(module.split(".")[0], end)
         if not any(
             isinstance(statement, ast.Import)
+            and source.start(statement) < place
             and any(
                 alias.name == module and alias.asname in {None, module}
                 for alias in statement.names
             )
             for statement in source.tree.body
-        )
-    ]
+        ):
+            new.append((f"import {module}", place))
     new.extend(
-        f"import {module} as {name}" for module, name in sorted(changes.aliased.items())
+        (f"import {module} as {name}", uses.get(name, end))
+        for module, name in sorted(changes.aliased.items())
     )
     project: list[str] = []
     modules = {*changes.add, *changes.remove}
@@ -165,32 +234,52 @@ def import_edits(source: SourceFile, changes: ImportChanges) -> list[Edit]:
             for statement in statements
             if all(alias.name != "*" for alias in statement.names)
         ]
-        if not writable:
-            block = project if module in changes.project else new
-            block.extend(_new_from(source, module, changes))
-            continue
-        edits.extend(_merge_from(source, module, writable, changes))
+        # An earlier import of a project module can form a cycle.
+        places = uses if _outside_project(module) else {}
+        added = changes.add.get(module, [])
+        late = [
+            alias
+            for alias in added
+            if not writable
+            or source.start(writable[0]) >= _first_use([alias], places, end)
+        ]
+        texts = _new_from(source, module, late, changes)
+        if module in changes.project:
+            project.extend(texts)
+        else:
+            new.extend((text, _first_use(late, places, end)) for text in texts)
+        if writable:
+            early = [alias for alias in added if alias not in late]
+            edits.extend(_merge_from(source, module, writable, early, changes, places))
     # ``_merge_from`` drops the unused names of the statements that it writes.
     edits.extend(
         _drop_unused(source, statement, names)
         for statement, names in changes.unused.items()
         if _module_of(statement) not in modules
     )
-    standard = [text for text in new if _standard_text(text)]
-    other = [text for text in new if not _standard_text(text)]
+    standard = [each for each in new if _standard_text(each[0])]
+    other = [each for each in new if not _standard_text(each[0])]
     edits.extend(_standard_import_edits(source, standard))
     if other:
-        edits.append(insert_import(source, source.newline.join(other)))
+        text = source.newline.join(text for text, _ in other)
+        edits.append(insert_import(source, text, min(place for _, place in other)))
     if project:
         edits.append(_insert_project_imports(source, project))
     return edits
 
 
-def _new_from(source: SourceFile, module: str, changes: ImportChanges) -> list[str]:
-    """Return the ``from`` import that ``module`` needs, or nothing when it needs none."""
+def _first_use(aliases: list[Alias], uses: Mapping[str, int], end: int) -> int:
+    """Return the first place that reads one of ``aliases``, or ``end``."""
+    return min((uses.get(asname or name, end) for name, asname in aliases), default=end)
+
+
+def _new_from(
+    source: SourceFile, module: str, added: list[Alias], changes: ImportChanges
+) -> list[str]:
+    """Return the ``from`` import that adds ``added``, or nothing when it needs none."""
     aliases = [
         alias
-        for alias in changes.add.get(module, [])
+        for alias in added
         if alias[0] not in changes.remove.get(module, set()) or alias[1] is not None
     ]
     if not aliases:
@@ -248,14 +337,17 @@ def _merge_from(
     source: SourceFile,
     module: str,
     statements: list[ast.ImportFrom],
+    added_names: list[Alias],
     changes: ImportChanges,
+    places: Mapping[str, int],
 ) -> Iterable[Edit]:
-    existing = [alias for statement in statements for alias in _aliases(statement)]
+    """Yield the edits that drop names from ``statements`` and add ``added_names`` to one that runs before their first use."""
     removed = changes.remove.get(module, set())
-    additions = [
-        alias for alias in changes.add.get(module, []) if alias not in existing
-    ]
-    target = _merge_target(statements)
+    place = _first_use(added_names, places, len(source.text) + 1)
+    early = [each for each in statements if source.start(each) < place]
+    existing = [alias for statement in early for alias in _aliases(statement)]
+    additions = [alias for alias in added_names if alias not in existing]
+    target = _merge_target(early)
     for statement in statements:
         used = _used_aliases(statement, changes.unused.get(statement, set()))
         kept = [alias for alias in used if alias[0] not in removed]
@@ -339,18 +431,16 @@ def _delete_import(source: SourceFile, statement: ast.ImportFrom) -> Edit:
     return Edit(start, end, "")
 
 
-def _standard_import_edits(source: SourceFile, imports: list[str]) -> list[Edit]:
-    """Place new standard-library imports in isort order within their group."""
+def _standard_import_edits(
+    source: SourceFile, imports: list[tuple[str, int]]
+) -> list[Edit]:
+    """Place each new standard-library import in isort order within its group, before its first use."""
     placements: dict[tuple[int, bool], list[str]] = {}
-    statements = [
-        statement
-        for statement in source.tree.body
-        if isinstance(statement, (ast.Import, ast.ImportFrom))
-    ]
-    standard = [
-        statement for statement in statements if _sorts_before_protean(statement)
-    ]
-    for text in imports:
+    for text, place in imports:
+        statements = _imports_before(source, place)
+        standard = [
+            statement for statement in statements if _sorts_before_protean(statement)
+        ]
         key = _import_sort_key(text)
         later = next(
             (
@@ -413,10 +503,22 @@ def _standard_text(text: str) -> bool:
     return module in sys.stdlib_module_names
 
 
-def insert_import(source: SourceFile, text: str) -> Edit:
-    """Insert ``text`` at the module's top-level import position."""
+def _imports_before(
+    source: SourceFile, place: int
+) -> list[ast.Import | ast.ImportFrom]:
+    """Return the top-level imports that start before ``place``."""
+    return [
+        statement
+        for statement in source.tree.body
+        if isinstance(statement, (ast.Import, ast.ImportFrom))
+        and source.start(statement) < place
+    ]
+
+
+def insert_import(source: SourceFile, text: str, place: int | None = None) -> Edit:
+    """Insert ``text`` at the module's top-level import position, above ``place`` when given."""
     body = source.tree.body
-    imports = [s for s in body if isinstance(s, (ast.Import, ast.ImportFrom))]
+    imports = _imports_before(source, len(source.text) + 1 if place is None else place)
     newline = source.newline
     later = [s for s in imports if not _sorts_before_protean(s)]
     if later:
