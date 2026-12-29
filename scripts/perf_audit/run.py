@@ -123,7 +123,7 @@ def _measure(spec: scenarios.Scenario, backend: str, label: str) -> dict[str, An
                 cpu.append(busy)
                 wall.append(real)
             findings += _at_one_size(spec, run, domain, operation)
-    findings += analyze.growth(run, spec.expect)
+    findings += analyze.growth(run, spec.expect, exact=not spec.engine)
     findings += analyze.statements(run)
     if spec.needs and backend != "memory":
         findings += analyze.over_budget(run, spec.needs)
@@ -151,7 +151,7 @@ def _at_one_size(
     position = len(run.traces)
     if position == 1 and spec.pure:
         return _left_behind(run, operation)
-    if position == 2 and not spec.engine:
+    if position == 2 and not spec.engine and not spec.startup:
         return _repeats(run, operation)
     if position == len(run.sizes) and run.backend == "postgresql":
         return analyze.index_gaps(run, domain.databases["default"]._adapter._engine)
@@ -168,7 +168,14 @@ def _trace(
 def _repeats(run: analyze.Run, operation: scenarios.Operation) -> list[analyze.Finding]:
     first = _trace(operation, keep_calls=True)
     second = _trace(operation, keep_calls=True)
-    return analyze.repeats(run, second, measure.repeated_work(first, second))
+    given = operation.prepare()
+    inside = measure.trace(
+        lambda: operation.run(given), keep_calls=True, by_content=True
+    )
+    return [
+        *analyze.repeats(run, second, measure.repeated_work(first, second)),
+        *analyze.same_work(run, inside, measure.done_twice(inside)),
+    ]
 
 
 def _left_behind(
@@ -178,6 +185,9 @@ def _left_behind(
     return [
         run.finding("left behind", name, f"{rate:.1f} objects per call", 0.0)
         for name, rate in rates.items()
+    ] + [
+        run.finding("cache never read", name, "every call adds an entry", 0.0)
+        for name in measure.dead_caches(lambda: operation.run(operation.prepare()))
     ]
 
 

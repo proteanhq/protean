@@ -11,7 +11,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from itertools import count
+from itertools import count, cycle
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
@@ -25,6 +25,8 @@ from protean import (
     Entity,
     Event,
     EventHandler,
+    Index,
+    ProcessManager,
     Projection,
     Projector,
     UnitOfWork,
@@ -68,6 +70,8 @@ class Scenario:
     needs: Callable[[int], int] | None = None
     # Reads leave nothing behind, so the audit can look for leaked objects.
     pure: bool = False
+    # Runs once in a process, so work it repeats in the next run costs nothing.
+    startup: bool = False
     # The engine takes several reads to drain, so its counts vary a little.
     engine: bool = False
     redis: bool = False
@@ -151,7 +155,7 @@ def shop() -> SimpleNamespace:
         street: String(max_length=50)
         city: String(max_length=50)
 
-    class Order(Aggregate):
+    class Order(Aggregate, indexes=[Index("status")]):
         name: String(max_length=50, required=True)
         total: Float()
         status: String(max_length=20)
@@ -310,9 +314,7 @@ def change_child(backend: str, n: int) -> tuple[Domain, Operation]:
 @scenario("Convert to a dict", axis="children", expect="linear", pure=True)
 def to_dict(backend: str, n: int) -> tuple[Domain, Operation]:
     domain, model = shop_domain(backend)
-    with domain.domain_context():
-        order = model.make(n)
-    return domain, Operation(lambda _: order.to_dict())
+    return domain, Operation(lambda order: order.to_dict(), lambda: model.make(n))
 
 
 @scenario("Raise events", axis="events", expect="linear")
@@ -320,8 +322,8 @@ def raise_events(backend: str, n: int) -> tuple[Domain, Operation]:
     domain, model = shop_domain(backend)
 
     def run(order: Any) -> None:
-        for _ in range(n):
-            order.raise_(model.Placed(order_id=order.id, name="x"))
+        for i in range(n):
+            order.raise_(model.Placed(order_id=order.id, name=f"event {i}"))
 
     return domain, Operation(run, model.make)
 
@@ -351,7 +353,9 @@ def append_to_list(backend: str, n: int) -> tuple[Domain, Operation]:
     )
 
 
-@scenario("Start a domain", axis="elements in the domain", expect="linear")
+@scenario(
+    "Start a domain", axis="elements in the domain", expect="linear", startup=True
+)
 def start_domain(backend: str, n: int) -> tuple[Domain, Operation]:
     source = "\n".join(
         f"class A{i}(Aggregate):\n    a: String()\n"
@@ -369,6 +373,39 @@ def start_domain(backend: str, n: int) -> tuple[Domain, Operation]:
 
     return shop_domain(backend)[0], Operation(
         lambda new: new.init(traverse=False), prepare
+    )
+
+
+@scenario("Append to a child list", axis="children already there", expect="flat")
+def append_child_directly(backend: str, n: int) -> tuple[Domain, Operation]:
+    domain, model = shop_domain(backend)
+    return domain, Operation(
+        lambda order: order.items.append(model.Item(sku="new", quantity=1, price=1.0)),
+        lambda: model.make(n),
+    )
+
+
+@scenario("Set several attributes", axis="attributes", expect="linear")
+def set_several(backend: str, n: int) -> tuple[Domain, Operation]:
+    lines = "\n".join(f"    f{i}: String()" for i in range(n))
+    Wide = from_source(f"class Wide(Aggregate):\n{lines}\n")["Wide"]
+    domain = make_domain(backend)
+    ready(domain, Wide)
+
+    def run(wide: Any) -> None:
+        for i in range(n):
+            setattr(wide, f"f{i}", "y")
+
+    return domain, Operation(run, lambda: Wide(**{f"f{i}": "x" for i in range(n)}))
+
+
+@scenario("Create an aggregate", axis="keys in a dict field", expect="linear")
+def create_by_dict_keys(backend: str, n: int) -> tuple[Domain, Operation]:
+    Loose = from_source("class Loose(Aggregate):\n    data: Dict()\n")["Loose"]
+    domain = make_domain(backend)
+    ready(domain, Loose)
+    return domain, Operation(
+        lambda data: Loose(data=data), lambda: {f"k{i}": i for i in range(n)}
     )
 
 
@@ -437,6 +474,80 @@ def save_changed_child(backend: str, n: int) -> tuple[Domain, Operation]:
 
 
 @scenario(
+    "Remove one child",
+    axis="children",
+    expect="flat",
+    backends=DATABASES,
+    needs=lambda n: 4,
+)
+def remove_child(backend: str, n: int) -> tuple[Domain, Operation]:
+    domain, model = shop_domain(backend)
+    repo = domain.repository_for(model.Order)
+
+    def prepare() -> Any:
+        order = model.make(n)
+        repo.add(order)
+        loaded = repo.get(order.id)
+        loaded.remove_items(loaded.items[0])
+        return loaded
+
+    return domain, Operation(repo.add, prepare)
+
+
+@scenario(
+    "Find one of many matches",
+    axis="rows that match",
+    expect="flat",
+    backends=DATABASES,
+    needs=lambda n: 2,
+)
+def first_match(backend: str, n: int) -> tuple[Domain, Operation]:
+    domain, model = shop_domain(backend)
+    repo = domain.repository_for(model.Order)
+    _add_open_orders(domain, model, n)
+    return domain, Operation(lambda _: repo.query.filter(status="open").first)
+
+
+@scenario(
+    "Ask whether any row matches",
+    axis="rows that match",
+    expect="flat",
+    backends=DATABASES,
+    needs=lambda n: 1,
+)
+def any_match(backend: str, n: int) -> tuple[Domain, Operation]:
+    domain, model = shop_domain(backend)
+    repo = domain.repository_for(model.Order)
+    _add_open_orders(domain, model, n)
+    return domain, Operation(lambda _: bool(repo.query.filter(status="open")))
+
+
+@scenario(
+    "Update every match",
+    axis="rows that match",
+    expect="linear",
+    backends=DATABASES,
+    needs=lambda n: 1,
+)
+def update_matches(backend: str, n: int) -> tuple[Domain, Operation]:
+    domain, model = shop_domain(backend)
+    repo = domain.repository_for(model.Order)
+    _add_open_orders(domain, model, n)
+    return domain, Operation(
+        lambda _: repo.query.filter(status="open").update(total=5.0), handled=int
+    )
+
+
+def _add_open_orders(domain: Domain, model: Any, n: int) -> None:
+    repo = domain.repository_for(model.Order)
+    with domain.domain_context():
+        for _ in range(n):
+            order = model.make()
+            order.status = "open"
+            repo.add(order)
+
+
+@scenario(
     "Load an aggregate and its children",
     axis="children",
     expect="linear",
@@ -448,9 +559,13 @@ def load(backend: str, n: int) -> tuple[Domain, Operation]:
     domain, model = shop_domain(backend)
     repo = domain.repository_for(model.Order)
     with domain.domain_context():
-        order = model.make(n)
-        repo.add(order)
-    return domain, Operation(lambda _: len(repo.get(order.id).items), handled=int)
+        orders = [model.make(n) for _ in range(2)]
+        for order in orders:
+            repo.add(order)
+    ids = cycle([order.id for order in orders])
+    return domain, Operation(
+        lambda order_id: len(repo.get(order_id).items), lambda: next(ids), handled=int
+    )
 
 
 @scenario(
@@ -468,7 +583,8 @@ def load_by_rows(backend: str, n: int) -> tuple[Domain, Operation]:
         orders = [model.make() for _ in range(n)]
         for order in orders:
             repo.add(order)
-    return domain, Operation(lambda _: repo.get(orders[0].id))
+    ids = cycle([order.id for order in orders])
+    return domain, Operation(repo.get, lambda: next(ids))
 
 
 @scenario(
@@ -575,8 +691,8 @@ def commit_events(backend: str, n: int) -> tuple[Domain, Operation]:
 
     def prepare() -> Any:
         order = model.make()
-        for _ in range(n):
-            order.raise_(model.Placed(order_id=order.id, name="x"))
+        for i in range(n):
+            order.raise_(model.Placed(order_id=order.id, name=f"event {i}"))
         return order
 
     return domain, Operation(domain.repository_for(model.Order).add, prepare)
@@ -599,8 +715,8 @@ def commit_outbox(backend: str, n: int) -> tuple[Domain, Operation]:
 
     def prepare() -> Any:
         order = model.make()
-        for _ in range(n):
-            order.raise_(model.Placed(order_id=order.id, name="x"))
+        for i in range(n):
+            order.raise_(model.Placed(order_id=order.id, name=f"event {i}"))
         return order
 
     return domain, Operation(domain.repository_for(model.Order).add, prepare)
@@ -631,6 +747,60 @@ def project(backend: str, n: int) -> tuple[Domain, Operation]:
         for _ in range(n):
             domain.process(model.Place(name="earlier"))
     return domain, Operation(domain.process, lambda: model.Place(name="now"))
+
+
+@scenario(
+    "Process a command",
+    axis="handlers of its event",
+    expect="linear",
+    backends=DATABASES,
+)
+def command_by_event_handlers(backend: str, n: int) -> tuple[Domain, Operation]:
+    model = shop()
+    listeners = [_listener(model, f"Listener{i}", []) for i in range(n)]
+    domain = make_domain(backend)
+    for listener in listeners:
+        domain.register(listener, part_of=model.Order)
+    ready(domain, *model.elements)
+    names = count()
+    return domain, Operation(
+        domain.process, lambda: model.Place(name=f"order {next(names)}")
+    )
+
+
+@scenario(
+    "Handle one event in a process manager",
+    axis="events it handled before",
+    expect="flat",
+    backends=DATABASES,
+)
+def process_manager(backend: str, n: int) -> tuple[Domain, Operation]:
+    model = shop()
+
+    class Fulfilment(ProcessManager):
+        order_id: Identifier()
+        steps: Integer(default=0)
+
+        @handle(model.Placed, start=True, correlate="order_id")
+        def placed(self, event: Any) -> None:
+            self.steps += 1
+
+    domain = make_domain(backend)
+    for element in model.elements:
+        domain.register(element)
+    domain.register(Fulfilment, stream_categories=[f"{domain.normalized_name}::order"])
+    ready(domain)
+    with domain.domain_context():
+        order = model.make()
+
+    def prepare() -> Any:
+        order.raise_(model.Placed(order_id=order.id, name="x"))
+        return order._events[-1]
+
+    with domain.domain_context():
+        for _ in range(n):
+            Fulfilment._handle(prepare())
+    return domain, Operation(Fulfilment._handle, prepare)
 
 
 # --- event sourcing ----------------------------------------------------------
@@ -748,6 +918,15 @@ def drain(domain: Domain, seen: list[str], expected: int) -> None:
         Engine(domain, test_mode=True).run()
 
 
+def _listener(model: Any, name: str, seen: list[str]) -> type:
+    """Return an event handler class that adds each order id to *seen*."""
+
+    def placed(self: Any, event: Any) -> None:
+        seen.append(event.order_id)
+
+    return type(name, (EventHandler,), {"placed": handle(model.Placed)(placed)})
+
+
 def listening(backend: str, seen: list[str], *, stream: bool) -> tuple[Domain, Any]:
     """Return a domain whose one event handler adds each order id to *seen*."""
     model = shop()
@@ -796,9 +975,63 @@ def engine_event_store(backend: str, n: int) -> tuple[Domain, Operation]:
     "Drain the outbox and Redis with the engine",
     axis="messages waiting",
     expect="linear",
-    backends=("postgresql",),
+    backends=("sqlite", "postgresql"),
     engine=True,
     redis=True,
 )
 def engine_stream(backend: str, n: int) -> tuple[Domain, Operation]:
     return _draining(backend, n, stream=True)
+
+
+@scenario(
+    "Drain the event store with the engine",
+    axis="handlers of one event",
+    expect="linear",
+    sizes=(2, 4, 8, 16),
+    engine=True,
+)
+def engine_by_handlers(backend: str, n: int) -> tuple[Domain, Operation]:
+    model = shop()
+    seen: list[str] = []
+    listeners = [_listener(model, f"Listener{i}", seen) for i in range(n)]
+    domain = make_domain(backend, event_processing="async")
+    for listener in listeners:
+        domain.register(listener, part_of=model.Order)
+    ready(domain, *model.elements)
+
+    def prepare() -> None:
+        for i in range(5):
+            domain.process(model.Place(name=f"order {i}"))
+        seen.clear()
+
+    return domain, Operation(lambda _: Engine(domain, test_mode=True).run(), prepare)
+
+
+@scenario(
+    "Drain the event store with a handler that saves",
+    axis="messages waiting",
+    expect="linear",
+    backends=("postgresql",),
+    engine=True,
+)
+def engine_saving(backend: str, n: int) -> tuple[Domain, Operation]:
+    model = shop()
+    seen: list[str] = []
+
+    class Closer(EventHandler, part_of=model.Order):
+        @handle(model.Placed)
+        def placed(self, event: Any) -> None:
+            repo = current_domain.repository_for(model.Order)
+            order = repo.get(event.order_id)
+            order.status = "closed"
+            repo.add(order)
+            seen.append(event.order_id)
+
+    domain, _ = shop_domain(backend, Closer, model=model, event_processing="async")
+
+    def prepare() -> None:
+        for i in range(n):
+            domain.process(model.Place(name=f"order {i}"))
+        seen.clear()
+
+    return domain, Operation(lambda _: drain(domain, seen, n), prepare)

@@ -13,8 +13,11 @@ SECTIONS = {
     "count after select": "Counts sent after a select",
     "blocks the event loop": "Calls that block the event loop",
     "no usable index": "Reads with no usable index (PostgreSQL)",
+    "done twice": "Work done twice inside one operation",
+    "cache never read": "Caches that are filled and never read",
     "waits": "Operations that sleep or wait for a lock",
     "busy at rest": "Engines that stay busy with no work",
+    "held up by a failure": "Messages held up by a failing one",
     "slow at low load": "Slow delivery to an idle engine",
     "no index for the order": "Reads that sort every match (PostgreSQL)",
     "grows faster than its input": "Cost that grows faster than its input",
@@ -23,6 +26,11 @@ SECTIONS = {
     "repeated work": "Work that gives the same result every time",
     "left behind": "Objects left in memory",
 }
+
+
+# Rows shown for each kind, and causes for each kind in the first list.
+ROWS = 25
+TOP = 3
 
 
 def summarise(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -75,10 +83,13 @@ def render(
     out += [f"{len(results) - len(failed)} runs, {len(causes)} causes.", ""]
     if known is not None:
         out += _changes(causes, known)
+    out += _start_here(causes)
     for kind, title in SECTIONS.items():
         rows = [_cause_row(cause, known) for cause in causes if cause["kind"] == kind]
         if rows:
-            out += [f"## {title}", "", *_CAUSE_HEAD, *rows, ""]
+            out += [f"## {title}", "", *_CAUSE_HEAD, *rows[:ROWS], ""]
+        if len(rows) > ROWS:
+            out += [f"{len(rows) - ROWS} more are in `report.json`.", ""]
     out += [
         "## Every run",
         "",
@@ -105,16 +116,26 @@ _RUN_HEAD = [
 ]
 
 
+def _start_here(causes: list[dict[str, Any]]) -> list[str]:
+    """Return the costliest causes of each kind, most serious kind first."""
+    out = ["## Start here", ""]
+    for kind, title in SECTIONS.items():
+        top = [cause for cause in causes if cause["kind"] == kind][:TOP]
+        if top:
+            out.append(f"- **{title}:** " + "; ".join(f"`{c['at']}`" for c in top))
+    return [*out, ""]
+
+
 def _rest_table(results: list[dict[str, Any]]) -> list[str]:
     rows = [
         f"| {result['scenario']} | {result['backend']} | {result['rate']:.1f} "
-        f"| {result['delivery_ms'] or 0:.1f} |"
+        f"| {result['delivery_ms'] or 0:.1f} | {result['held_up_ms'] / 1000:.1f} |"
         for result in results
         if "rate" in result
     ]
     head = [
-        "| Engine | Backend | Statements a second when idle | Median delivery in ms |",
-        "|---|---|---|---|",
+        "| Engine | Backend | Statements a second when idle | Median delivery in ms | Wait behind a failure in s |",
+        "|---|---|---|---|---|",
     ]
     return ["## Engine at rest", "", *head, *rows, ""] if rows else []
 

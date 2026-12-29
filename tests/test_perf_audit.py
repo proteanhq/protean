@@ -6,6 +6,7 @@ tests give each rule a small operation or a hand-built trace with a known cost.
 
 from __future__ import annotations
 
+import functools
 import importlib
 import sys
 from functools import partial
@@ -158,6 +159,48 @@ class TestRepeatedWork:
         assert measure.repeated_work(first, second) == []
 
 
+class TestDoneTwice:
+    def test_a_second_call_on_equal_content_is_reported(self):
+        def _total(rows):
+            total = 0
+            for row in rows:
+                total += row["price"]
+            return total
+
+        def _operation(_marker):
+            return _total([{"price": 1}] * 5) + _total([{"price": 1}] * 5)
+
+        trace = measure.trace(partial(_operation, 1), keep_calls=True, by_content=True)
+        (found,) = measure.done_twice(trace)
+
+        assert (found.code, found.calls) == (_total.__code__, 1)
+
+    def test_a_second_call_on_other_content_is_left_out(self):
+        def _double(rows):
+            return [2 * row for row in rows]
+
+        def _operation(_marker):
+            return _double([1, 2]) + _double([3, 4])
+
+        trace = measure.trace(partial(_operation, 1), keep_calls=True, by_content=True)
+
+        assert measure.done_twice(trace) == []
+
+
+class TestDeadCaches:
+    def test_only_a_cache_that_no_call_reads_is_reported(self):
+        def _fact(key):
+            return key
+
+        _fact.__module__ = "protean.made_up"
+        cached = functools.lru_cache(maxsize=4)(_fact)
+
+        assert measure.dead_caches(lambda: cached(object())) == [
+            f"protean.made_up.{_fact.__qualname__}"
+        ]
+        assert measure.dead_caches(lambda: cached("same")) == []
+
+
 def _io(text: str, params: Any = None, *, on_loop: bool = False):
     return measure.IO("sql", text, repr(params), on_loop, "dao.py:1 DAO.run", params)
 
@@ -199,6 +242,12 @@ class TestStatements:
         select = _io("SELECT a FROM item WHERE id = %s", 1)
 
         assert self._kinds(lambda n: [select, select]) == {"duplicate statement"}
+
+    def test_a_select_repeated_after_a_write_to_its_table_is_left_out(self):
+        select = _io("SELECT a FROM item WHERE id = %s", 1)
+        write = _io("UPDATE item SET a = 2")
+
+        assert self._kinds(lambda n: [select, write, select]) == set()
 
     def test_a_count_after_its_select_is_reported(self):
         def counted(n):

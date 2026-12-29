@@ -47,6 +47,8 @@ kind, with the operation where it costs most.
 | Grows with something unrelated | The cost should stay flat and does not, such as a load that slows down as other rows are added. |
 | Grows faster than its input | The cost should be linear and is higher, such as quadratic. |
 | Repeated work | A call gives the same result in every operation, so the result could be worked out once per class or per domain. |
+| Done twice | One operation calls a function again with the same input. |
+| Cache never read | Every call adds an entry to a cache and none finds one. |
 | Statement per item | One statement is sent for each item where one for all could do. |
 | Duplicate statement | The same select is sent again with the same values. |
 | Count after select | A `count(*)` follows a select on the same table. |
@@ -56,6 +58,7 @@ kind, with the operation where it costs most.
 | Waits | The operation sleeps or waits for a lock. Only the memory backend is checked, since a database call also waits. |
 | Left behind | Objects stay in memory after the operation ends. |
 | Busy at rest | An engine with no message waiting keeps sending statements. |
+| Held up by a failure | A message behind a failing one waits over half a second. |
 | Slow at low load | An idle engine takes over 100 ms to handle one new message. |
 
 A cause is a candidate to check. Some costs protect a promise that Protean makes.

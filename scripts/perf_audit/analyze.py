@@ -20,6 +20,8 @@ FLAT_LINES_PER_ITEM = 1.0
 LINEAR_POWER = 1.20
 # A repeated call matters when it takes this share of the operation's lines.
 REPEAT_SHARE = 0.02
+# A call this short costs no less when its result is kept.
+TRIVIAL_LINES = 3
 
 
 @dataclass
@@ -75,8 +77,12 @@ def power(sizes: list[int], costs: list[float]) -> float:
     return max(0.0, math.log(second / first, ratio))
 
 
-def growth(run: Run, expect: str) -> list[Finding]:
-    """Return the functions whose lines grow faster than the scenario expects."""
+def growth(run: Run, expect: str, *, exact: bool = True) -> list[Finding]:
+    """Return the functions whose lines grow faster than the scenario expects.
+
+    With ``exact=False`` the counts vary from run to run, so a small quadratic
+    cost is left out.
+    """
     totals = [trace.lines for trace in run.traces]
     added = totals[-1] - totals[0]
     if expect == "flat" and added < FLAT_LINES_PER_ITEM * run.sizes[-1]:
@@ -88,7 +94,10 @@ def growth(run: Run, expect: str) -> list[Finding]:
     for code in run.traces[-1].by_owner:
         series = [trace.by_owner[code] for trace in run.traces]
         degree = power(run.sizes, [float(value) for value in series])
-        if series[-1] - series[0] <= 0.05 * added or degree <= limit:
+        # A small quadratic cost matters, since it takes over at a larger size.
+        steep = exact and degree >= 1.7 and series[-1] >= 4 * run.sizes[-1]
+        small = series[-1] - series[0] <= 0.05 * added
+        if degree <= limit or (small and not steep):
             continue
         detail = f"grows as size^{degree:.1f}"
         found.append(
@@ -132,7 +141,7 @@ def repeats(run: Run, trace: Trace, repeated: list[Repeat]) -> list[Finding]:
     found = []
     for entry in repeated:
         share = entry.lines / trace.lines
-        if share < REPEAT_SHARE:
+        if share < REPEAT_SHARE or entry.lines <= TRIVIAL_LINES * entry.calls:
             continue
         detail = f"{entry.calls} calls gave the same result as in the operation before"
         if entry.returns_nothing:
@@ -151,6 +160,22 @@ def repeats(run: Run, trace: Trace, repeated: list[Repeat]) -> list[Finding]:
     return found
 
 
+def same_work(run: Run, trace: Trace, repeated: list[Repeat]) -> list[Finding]:
+    """Return the functions that did the same work twice inside one operation."""
+    return [
+        run.finding(
+            "done twice",
+            where(entry.code),
+            f"{entry.calls} extra calls on an input already worked on",
+            entry.lines / trace.lines,
+            calls=entry.calls,
+        )
+        for entry in repeated
+        if entry.lines >= REPEAT_SHARE * trace.lines
+        and entry.lines > TRIVIAL_LINES * entry.calls
+    ]
+
+
 # --- statements --------------------------------------------------------------
 
 
@@ -165,8 +190,12 @@ def shape(io: IO) -> str:
 def _asked(owner: str, text: str) -> str:
     """Return the cause for a statement: who needs it, and on which table."""
     verb = text.split(" ", 1)[0]
+    return f"{owner} ({verb} {_table(text)})".replace(" )", ")")
+
+
+def _table(text: str) -> str:
     table = re.search(r'(?:FROM|INTO|UPDATE) (?:public\.)?"?(\w+)"?', text)
-    return f"{owner} ({verb} {table[1]})" if table else f"{owner} ({verb})"
+    return table[1] if table else ""
 
 
 def statements(run: Run) -> list[Finding]:
@@ -188,12 +217,18 @@ def over_budget(run: Run, needed: Callable[[int], int]) -> list[Finding]:
         run.finding(
             "over its statement budget",
             run.label,
-            f"sends {sent} at size {run.sizes[-1]}, and {enough} would do",
+            f"sends {sent} at size {run.sizes[-1]}, and {enough} would do. "
+            f"Most: {_most_sent(run)}",
             1 - enough / sent,
             sent=[len(t.io) for t in run.traces],
             needed=enough,
         )
     ]
+
+
+def _most_sent(run: Run) -> str:
+    asked = Counter(_asked(io.owner, io.text) for io in run.last)
+    return "; ".join(f"{count} {cause}" for cause, count in asked.most_common(4))
 
 
 def _per_item(run: Run) -> Iterator[Finding]:
@@ -202,7 +237,9 @@ def _per_item(run: Run) -> Iterator[Finding]:
     )
     for index, trace in enumerate(run.traces):
         for io in trace.io:
-            series[(shape(io), io.owner)][index] += 1
+            # A blocking read returns a batch, so its count follows the polling.
+            if io.text != "XREADGROUP":
+                series[(shape(io), io.owner)][index] += 1
     for (text, owner), counts in series.items():
         rate = (counts[-1] - counts[-2]) / (run.sizes[-1] - run.sizes[-2])
         if rate >= 0.2:
@@ -217,14 +254,17 @@ def _per_item(run: Run) -> Iterator[Finding]:
 
 
 def _sent_again(run: Run) -> Iterator[Finding]:
-    exact = Counter(
-        (io.text, io.params, io.owner)
-        for io in run.last
-        if io.kind == "sql" and io.text.startswith("SELECT")
-    )
+    known: dict[str, set[tuple[str, str]]] = defaultdict(set)
     again: Counter[tuple[str, str]] = Counter()
-    for (text, _params, owner), count in exact.items():
-        again[(shape(IO("sql", text, "", False, owner)), owner)] += count - 1
+    for io in run.last:
+        table = _table(io.text)
+        if io.text.startswith(("INSERT", "UPDATE", "DELETE")):
+            # A read after a write can give a new answer.
+            known[table].clear()
+        elif io.text.startswith("SELECT") and not table.startswith("pg_"):
+            if table and (io.text, io.params) in known[table]:
+                again[(shape(io), io.owner)] += 1
+            known[table].add((io.text, io.params))
     for (text, owner), count in again.items():
         if count:
             detail = f"sent again with the same values: {text}"
@@ -278,7 +318,7 @@ def index_gaps(run: Run, engine: Any) -> list[Finding]:
         (shape(io), io.owner): io
         for io in run.last
         if io.kind == "sql"
-        and io.text.startswith(("SELECT", "UPDATE", "DELETE"))
+        and io.text.startswith(("SELECT", "UPDATE", "DELETE", "WITH"))
         and " WHERE " in io.text
     }
     found = []

@@ -8,6 +8,7 @@ the audit also compares CPU time with the line count.
 from __future__ import annotations
 
 import asyncio
+import functools
 import gc
 import inspect
 import sys
@@ -56,6 +57,8 @@ class Call:
     returned: bool = False
     # Statements sent between the call and its return.
     io: int = 0
+    # The arguments by content, when the trace was asked for it.
+    content: Any = None
 
 
 @dataclass
@@ -100,9 +103,10 @@ class _Frame:
 class _Tracer:
     """The ``sys.monitoring`` callbacks that fill a ``Trace``."""
 
-    def __init__(self, out: Trace, keep_calls: bool) -> None:
+    def __init__(self, out: Trace, keep_calls: bool, by_content: bool) -> None:
         self.out = out
         self.keep_calls = keep_calls
+        self.by_content = by_content
         self.stacks: dict[int, list[_Frame]] = {}
         self.suspended: dict[int, _Frame] = {}
 
@@ -131,7 +135,10 @@ class _Tracer:
             local = sys._getframe(1).f_locals
             count = code.co_argcount + code.co_kwonlyargcount
             args = tuple(local.get(name) for name in code.co_varnames[:count])
-            self.out.calls.append(Call(code, args, call, io=len(self.out.io)))
+            content = tuple(map(_content, args)) if self.by_content else None
+            self.out.calls.append(
+                Call(code, args, call, io=len(self.out.io), content=content)
+            )
             call = len(self.out.calls) - 1
         stack.append(_Frame(code, call, owner, self.out.lines))
 
@@ -180,16 +187,40 @@ class _Tracer:
         stack.append(frame)
 
 
-def trace(operation: Callable[[], Any], *, keep_calls: bool = False) -> Trace:
+def _content(value: Any, depth: int = 4) -> Any:
+    """Return a key that is equal for two values with the same content.
+
+    It looks inside containers and Pydantic objects. Any other object counts as
+    equal only to itself.
+    """
+    if isinstance(value, _ATOMS):
+        return (type(value), value)
+    if depth == 0:
+        return id(value)
+    if type(value) in (list, tuple):
+        return (type(value), *(_content(item, depth - 1) for item in value))
+    if type(value) is dict:
+        return (dict, *((key, _content(value[key], depth - 1)) for key in value))
+    if hasattr(type(value), "__pydantic_fields__"):
+        held = object.__getattribute__(value, "__dict__")
+        return (type(value), _content(dict(held), depth - 1))
+    return id(value)
+
+
+def trace(
+    operation: Callable[[], Any], *, keep_calls: bool = False, by_content: bool = False
+) -> Trace:
     """Run *operation* once and count the lines it executes.
 
     With ``keep_calls=True`` the trace also holds every call to a Protean
     function with its arguments and result. The trace keeps those objects
     alive, so an ``id`` stays unique across two traces that are compared.
+    With ``by_content=True`` each call also holds a key for what its arguments
+    contain.
     """
     monitoring = sys.monitoring
     out = Trace()
-    tracer = _Tracer(out, keep_calls)
+    tracer = _Tracer(out, keep_calls, by_content)
     callbacks = tracer.callbacks()
     monitoring.use_tool_id(_TOOL, "protean-perf-audit")
     mask = 0
@@ -289,8 +320,7 @@ def _observe_sqlalchemy(record: Callable[..., None], undo: list[Callable]) -> No
     def before(
         _c: Any, _cur: Any, sql: str, params: Any, _ctx: Any, many: bool
     ) -> None:
-        if not sql.startswith("PRAGMA"):
-            record("sql-many" if many else "sql", sql, params)
+        record("sql-many" if many else "sql", sql, params)
 
     def commit(_c: Any) -> None:
         record("commit", "COMMIT", ())
@@ -438,15 +468,47 @@ def repeated_work(first: Trace, second: Trace) -> list[Repeat]:
     return sorted(found.values(), key=lambda entry: -entry.lines)
 
 
+def done_twice(trace: Trace) -> list[Repeat]:
+    """Return the functions that worked on the same input more than once.
+
+    The trace needs ``by_content=True``. The lines of the costliest call in each
+    group are left out, since the work has to be done once.
+    """
+    groups: dict[Any, list[Call]] = {}
+    inside: set[int] = set()
+    seen: set[Any] = set()
+    for index, call in enumerate(trace.calls):
+        key = (call.code, call.content)
+        if call.parent in inside:
+            inside.add(index)
+            continue
+        if not call.returned or call.io or call.result is None or not call.args:
+            continue
+        if key in seen:
+            inside.add(index)
+        seen.add(key)
+        groups.setdefault(key, []).append(call)
+    found: dict[CodeType, Repeat] = {}
+    for calls in groups.values():
+        if len(calls) < 2:
+            continue
+        entry = found.setdefault(calls[0].code, Repeat(calls[0].code, None))
+        entry.calls += len(calls) - 1
+        entry.lines += sum(c.lines for c in calls) - max(c.lines for c in calls)
+        entry.returns_nothing = False
+    return sorted(found.values(), key=lambda entry: -entry.lines)
+
+
 # --- memory -------------------------------------------------------------------
 
 
 def retained(operation: Callable[[], Any], *, rounds: int = 60) -> dict[str, float]:
     """Return the objects each call leaves behind, by type name.
 
-    Only types that grow by at least half an object per call are returned.
+    Only types that grow by at least half an object per call are returned. The
+    first calls fill the bounded caches, which hold up to 128 entries.
     """
-    for _ in range(10):
+    for _ in range(150):
         operation()
 
     def census() -> Counter[str]:
@@ -462,3 +524,22 @@ def retained(operation: Callable[[], Any], *, rounds: int = 60) -> dict[str, flo
     after = census()
     grown = {name: (after[name] - before[name]) / rounds for name in after}
     return {name: rate for name, rate in grown.items() if rate >= 0.5}
+
+
+def dead_caches(operation: Callable[[], Any], *, rounds: int = 20) -> list[str]:
+    """Return the ``lru_cache`` functions that each call fills and none reads."""
+    caches = [
+        item
+        for item in gc.get_objects()
+        if isinstance(item, functools._lru_cache_wrapper)
+        and (item.__module__ or "").startswith("protean")
+    ]
+    before = [cache.cache_info() for cache in caches]
+    for _ in range(rounds):
+        operation()
+    return [
+        f"{cache.__module__}.{cache.__qualname__}"
+        for cache, old in zip(caches, before, strict=True)
+        if cache.cache_info().hits == old.hits
+        and cache.cache_info().misses >= old.misses + rounds
+    ]
