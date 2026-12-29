@@ -24,6 +24,7 @@ from protean.upgrade_rewrite.forms import (
     left_abstract,
     left_late,
     left_other_module,
+    left_registered_abstract,
     left_several,
     left_unpacked,
 )
@@ -283,7 +284,7 @@ class _Rewriter:
         decorator = next((f for f in declaring if f.is_decorator), None)
         if decorator is not None:
             self._place_plan(plan, decorator)
-        if not self._settle_abstract(plan):
+        if declaring and not self._settle_abstract(plan, plain):
             return None
         for form in plain:
             self._plan_plain(plan, form)
@@ -293,27 +294,36 @@ class _Rewriter:
             self._need(plan.kind)
         return plan
 
-    def _settle_abstract(self, plan: _Plan) -> bool:
+    def _settle_abstract(self, plan: _Plan, plain: list[Form]) -> bool:
         """Write no ``register(X)`` call for an abstract class.
 
-        Returns ``False``, and lists each form as left, when the rewrite would
-        write such a call and no constant says whether the class is abstract.
+        Returns ``False``, and lists each form as left, when the class statement
+        would refuse the value of ``abstract``, when the rewrite would write such
+        a call and the value is not a constant, or when a call in ``plain``
+        registers the abstract class.
         """
-        rewrites_call = plan.domain is None and any(
-            not form.is_decorator and form.placement is not Placement.FOLDER
-            for form in plan.forms
-        )
-        if plan.register is None and not rewrites_call:
+        value = _abstract_value(plan)
+        if value is None:
             return True
-        abstract = _abstract(plan)
-        if abstract is None:
-            for form in plan.forms:
-                self._leave(form, left_abstract(plan.cls.name))
-            return False
-        if abstract:
-            plan.register = None
+        writes_call = plan.domain is None and any(
+            form.placement is not Placement.FOLDER for form in plan.forms
+        )
+        reason = None
+        if not isinstance(value, ast.Constant):
+            if writes_call:
+                reason = left_abstract(plan.cls.name)
+        elif not isinstance(value.value, bool):
+            reason = left_abstract(plan.cls.name)
+        elif value.value:
             plan.abstract = True
-        return True
+            plan.register = None
+            if any(self.placer.place(f) is not Placement.FOLDER for f in plain):
+                reason = left_registered_abstract(plan.cls.name)
+        if reason is None:
+            return True
+        for form in plan.forms:
+            self._leave(form, reason)
+        return False
 
     def _plan_plain(self, plan: _Plan, form: Form) -> None:
         """Add a ``register()`` call with no options to ``plan`` when the rewrite deletes it."""
@@ -686,7 +696,7 @@ class _Rewriter:
             if form.is_decorator:
                 self._write_decorator(form, header or "")
             elif form.placement is Placement.FOLDER or unneeded:
-                self._delete_call(form)
+                self._delete_call(form, abstract=plan.abstract)
             else:
                 self._write_register_call(form)
                 unneeded = True
@@ -818,7 +828,7 @@ class _Rewriter:
         )
         self._add(form.code, *self._form_span(form), header)
 
-    def _delete_call(self, form: Form) -> None:
+    def _delete_call(self, form: Form, *, abstract: bool = False) -> None:
         """Delete the call of ``form``, or put the class name in its place when it is assigned."""
         statement = form.node
         assert isinstance(statement, ast.stmt)
@@ -836,6 +846,11 @@ class _Rewriter:
                 "Delete this call. Its options move to the class statement of "
                 f"{form.class_name}."
             )
+            if abstract:
+                fix += (
+                    f" {form.class_name} is abstract, so the domain's registry "
+                    f"no longer holds it."
+                )
         else:
             fix = (
                 f"Delete this call. {form.class_name} gets its domain from its folder."
@@ -960,15 +975,10 @@ def _only_names(statement: ast.stmt, name: str) -> bool:
     return all(isinstance(t, ast.Name) and t.id == name for t in targets)
 
 
-def _abstract(plan: _Plan) -> bool | None:
-    """Return whether the options make the class of ``plan`` abstract, or ``None`` when no constant says."""
+def _abstract_value(plan: _Plan) -> ast.expr | None:
+    """Return the ``abstract`` value that the class statement of ``plan`` gets."""
     keywords = [k for f in plan.forms for k in f.options] + plan.cls.keywords
-    values = [k.value for k in keywords if k.arg == "abstract"]
-    if not values:
-        return False
-    if isinstance(values[-1], ast.Constant):
-        return bool(values[-1].value)
-    return None
+    return next((k.value for k in keywords if k.arg == "abstract"), None)
 
 
 def _left_foreign(kind: str) -> str:

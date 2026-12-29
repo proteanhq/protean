@@ -97,7 +97,7 @@ class TestContainerItems:
 
 
 @pytest.mark.elasticsearch
-class TestReferencedAs:
+class TestStoredName:
     def test_a_timedelta_under_another_name_loads_equal(self, repo):
         schedule = Schedule(rest=timedelta(minutes=15, microseconds=2))
         repo.add(schedule)

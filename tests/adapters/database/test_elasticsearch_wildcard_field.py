@@ -7,7 +7,7 @@ import datetime
 import uuid
 from decimal import Decimal
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
 from elasticsearch import dsl as elasticsearch_dsl
@@ -18,10 +18,14 @@ from protean.adapters.database.elasticsearch import (
     _holds_text_items,
     _wildcard_field_class,
 )
-from protean.fields import Integer, List, String, field
+from protean.fields import field
 from protean.utils.reflection import attributes
 
 TEXT_WITH_WILDCARD = {"type": "text", "fields": {"keyword": {"type": "wildcard"}}}
+
+
+type Day = Annotated[str, field(choices=["2026-01-01", "alpha"])]
+type Size = Annotated[int, field(choices=[1, 2])]
 
 
 class Note(Aggregate):
@@ -48,7 +52,7 @@ class Catalog(Aggregate):
     refs: list[uuid.UUID] | None = None
     levels: list[Level] | None = None
     names: list[str] = field(default_factory=list)
-    days = List(content_type=String(choices=["2026-01-01", "alpha"]))
+    days: list[Day] = field(default_factory=list)
     labels: Labels | None = None
     counts: list[int] | None = None
     anything: list[Any] = field(default_factory=list)
@@ -60,7 +64,7 @@ class Catalog(Aggregate):
     blobs: list[bytes] | None = None
     flags: list[bool] | None = None
     ratios: list[float] | None = None
-    sizes = List(content_type=Integer(choices=[1, 2]))
+    sizes: list[Size] = field(default_factory=list)
     notes: dict[str, str] | None = None
 
 

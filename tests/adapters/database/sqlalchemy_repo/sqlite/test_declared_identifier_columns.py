@@ -12,7 +12,7 @@ from sqlalchemy import inspect
 
 from protean import Aggregate, Entity
 from protean.domain import Domain
-from protean.fields import Decimal, Float, auto, field
+from protean.fields import Decimal, Float, Reference, auto, field
 from protean.fields.association import _ReferenceField
 from protean.utils.reflection import attributes
 from tests.shared import provider_adapter
@@ -113,11 +113,11 @@ class ImplicitChild(Entity, part_of=ImplicitParent):
 
 
 class Loan(Aggregate):
-    invoice_number: int | None = None
+    invoice: Reference("IntegerParent")
 
 
 class Lease(Aggregate):
-    book_code: str | None = None
+    book: Reference("StringParent")
 
 
 class Counter(Aggregate):
@@ -125,24 +125,21 @@ class Counter(Aggregate):
 
 
 class Tally(Aggregate):
-    counter_seq: int | None = None
+    counter: Reference("Counter")
 
 
 class Implicit(Aggregate):
     title: str | None = field(max_length=50, default=None)
 
 
-def auto_aggregates(identity_type: str) -> tuple[type[Aggregate], type[Aggregate]]:
-    """Return ``WithAuto`` and ``WithIdentifier`` typed for ``identity_type``."""
+def auto_aggregate(identity_type: str) -> type[Aggregate]:
+    """Return ``WithAuto`` typed for ``identity_type``."""
     held_type = _HELD_TYPE[identity_type]
 
     class WithAuto(Aggregate):
         ref: held_type = auto(identifier=True)
 
-    class WithIdentifier(Aggregate):
-        ref: held_type = auto(identifier=True)
-
-    return WithAuto, WithIdentifier
+    return WithAuto
 
 
 class Device(Aggregate):
@@ -282,12 +279,15 @@ class TestALinkColumnTakesTheParentIdentifierType:
                 StringChild,
                 IntegerChild,
                 ImplicitChild,
+                Loan,
+                Lease,
+                Tally,
             )
             for field_obj in attributes(element).values()
             if type(field_obj) is _ReferenceField
         ]
 
-        assert len(links) == 3
+        assert len(links) == 6
         assert all(isinstance(link.reference.to_cls, type) for link in links)
 
     def test_child_links_save_and_load_back(self, domain):
@@ -306,9 +306,9 @@ class TestALinkColumnTakesTheParentIdentifierType:
         assert [c.name for c in integer_loaded.children] == ["b"]
         assert integer_loaded.children[0].integer_parent_number == 7
 
-    def test_a_link_field_loads_its_value_from_its_column(self, domain):
-        # A child entity takes its link value from the parent object, so only an
-        # aggregate that holds another's identity reads the link column.
+    def test_a_reference_holder_loads_the_link_value_from_its_column(self, domain):
+        # A ``HasMany`` child takes its link value from the parent object, so
+        # only an aggregate that holds a ``Reference`` reads the link column.
         create_tables(domain)
 
         loan = round_trip(domain, Loan(invoice_number=7), None)
@@ -331,12 +331,12 @@ class TestAnIdentifierWithNoTypeFollowsTheDomain:
         yield from registered_domain(
             identity_type,
             Implicit,
-            *auto_aggregates(identity_type),
+            auto_aggregate(identity_type),
         )
 
     @pytest.mark.parametrize(
         "table, column",
-        [("implicit", "id"), ("with_auto", "ref"), ("with_identifier", "ref")],
+        [("implicit", "id"), ("with_auto", "ref")],
     )
     def test_the_column_follows_the_domain_identity_type(
         self, domain, identity_type, table, column

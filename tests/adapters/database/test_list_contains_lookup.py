@@ -7,7 +7,7 @@ and ``overlap`` on a list or set field with ``NotImplementedError``.
 
 import uuid
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
 from sqlalchemy import Column
@@ -15,7 +15,7 @@ from sqlalchemy import Column
 from protean import Aggregate, DatabaseModel, ValueObject
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
-from protean.fields import List, String, field
+from protean.fields import field
 from protean.utils.query import F, Q
 from tests.shared import (
     ELASTICSEARCH_URI,
@@ -33,6 +33,9 @@ class Level(Enum):
     HIGH = "high"
 
 
+type Rank = Annotated[str, field(choices=["JUDGE", "x y", "judge", "x"])]
+
+
 class Item(Aggregate):
     name: str
     tags: list[str] | None = None
@@ -40,7 +43,7 @@ class Item(Aggregate):
     marks: set[str] | None = None
     levels: list[Level] | None = None
     refs: list[uuid.UUID] | None = None
-    ranks = List(String(choices=["JUDGE", "x y", "judge", "x"]))
+    ranks: list[Rank] = field(default_factory=list)
 
 
 def _item_model(provider: str) -> type[DatabaseModel]:

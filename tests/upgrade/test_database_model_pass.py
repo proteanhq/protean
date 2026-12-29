@@ -1071,12 +1071,26 @@ class TestTreeThatHoldsProtean:
     """The scanned tree holds the source of Protean beside the application."""
 
     @staticmethod
-    def _run(tmp_path: Path, header: str, indexes: str, *before: str) -> Result:
+    def _run(
+        tmp_path: Path,
+        header: str,
+        indexes: str,
+        *before: str,
+        extra: dict[str, str] | None = None,
+        protean_index: str = "",
+    ) -> Result:
+        """Upgrade ``shop.py`` beside Protean's source.
+
+        ``extra`` adds modules, and ``protean_index`` adds text to Protean's ``index.py``.
+        """
         package = Path(upgrade_rewrite.__file__).parents[1]
         files = {
             "src/protean/__init__.py": "from .core.index import Index\n",
             "src/protean/core/__init__.py": "",
-            "src/protean/core/index.py": (package / "core" / "index.py").read_text(),
+            "src/protean/core/index.py": (
+                (package / "core" / "index.py").read_text() + protean_index
+            ),
+            **(extra or {}),
             "shop.py": "\n".join(
                 [
                     "from protean import Domain",
@@ -1174,6 +1188,36 @@ class TestTreeThatHoldsProtean:
         assert len(self._raw(result)) == 1
         assert result.exit_code == 1
         assert f"indexes={indexes}" in result.after["shop.py"]
+
+    def test_a_raw_index_in_the_index_file_of_the_project_is_listed(self, tmp_path):
+        own_index = (
+            "from protean import Index as Portable\n\n\n"
+            "class Index:\n    def __new__(cls):\n"
+            '        return Portable.from_sql("sqlite", "CREATE INDEX a")\n'
+        )
+        result = self._run(
+            tmp_path,
+            "from index import Index",
+            "[Index()]",
+            extra={"index.py": own_index},
+        )
+
+        assert self._raw(result) == ["shop.py:8"]
+        assert result.exit_code == 1
+
+    def test_a_raw_index_of_another_protean_class_is_listed(self, tmp_path):
+        result = self._run(
+            tmp_path,
+            "from protean.core.index import RawIndexes",
+            "[RawIndexes()]",
+            protean_index=(
+                "\n\nclass RawIndexes:\n    def __new__(cls):\n"
+                '        return Index.from_sql("sqlite", "CREATE INDEX a")\n'
+            ),
+        )
+
+        assert self._raw(result) == ["shop.py:8"]
+        assert result.exit_code == 1
 
 
 class TestModelNotes:

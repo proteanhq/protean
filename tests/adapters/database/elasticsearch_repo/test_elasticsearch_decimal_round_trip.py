@@ -10,7 +10,7 @@ from elasticsearch.helpers import scan
 from protean import Aggregate, DatabaseModel, Entity, Projection, ValueObject
 from protean.exceptions import DatabaseError, ObjectNotFoundError
 from protean.fields import Decimal as DecimalField
-from protean.fields import field
+from protean.fields import Reference, field
 from protean.utils.query import Q
 from tests.shared import provider_adapter
 
@@ -55,7 +55,7 @@ class LedgerTier(Entity, part_of=LedgerRate):
 
 class LedgerQuote(Aggregate):
     customer: str | None = field(max_length=50, default=None)
-    rate_value: Decimal | None = None
+    rate = Reference(LedgerRate)
 
 
 class LedgerBalance(Projection):
