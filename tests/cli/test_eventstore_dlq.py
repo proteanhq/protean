@@ -25,7 +25,6 @@ from protean import (
 )
 from protean.cli import app
 from protean.cli.result import EXIT_USAGE
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
     EventStoreSubscription,
@@ -40,14 +39,14 @@ runner = CliRunner()
 
 
 class Registered(Event, part_of="User"):
-    id = Identifier()
-    email = String()
-    name = String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
-    name = String()
+    email: str | None = None
+    name: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:

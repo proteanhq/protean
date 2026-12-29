@@ -38,17 +38,17 @@ _LOADING_MODULE = (
     _NOISE
     + """
 from protean import Aggregate, Domain, Event
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Noisy")
 
 
 class Account(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class AccountOpened(Event, part_of=Account):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 """
 )
 

@@ -31,7 +31,7 @@ from protean import (
 from protean.cli import app
 from protean.cli import eventstore as eventstore_cli
 from protean.cli.result import EXIT_FAILURE, EXIT_USAGE
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
     EventStoreSubscription,
@@ -50,14 +50,14 @@ WIDE = {"COLUMNS": "200"}  # Stops rich from wrapping the confirmation line.
 
 
 class Registered(Event, part_of="User"):
-    id = Identifier()
-    email = String()
-    name = String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
-    name = String()
+    email: str | None = None
+    name: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:
@@ -86,8 +86,8 @@ class SecondFailingHandler(EventHandler, part_of=User):
 
 
 class UserListing(Projection):
-    id = Identifier(identifier=True)
-    email = String()
+    id: str = auto(identifier=True)
+    email: str | None = None
 
 
 class FailingProjector(Projector, projector_for=UserListing, aggregates=[User]):
@@ -110,11 +110,11 @@ class FailingProcessManager(
 
 
 class Order(Aggregate):
-    total = String()
+    total: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    total = String()
+    total: str | None = None
 
 
 class CancelOrder(Command, part_of=Order):
@@ -124,7 +124,7 @@ class CancelOrder(Command, part_of=Order):
     has a ``CommandDispatcher``, because its other command handlers exist.
     """
 
-    total = String()
+    total: str | None = None
 
 
 class ToggleCommandHandler(CommandHandler, part_of=Order):

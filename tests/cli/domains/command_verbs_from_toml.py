@@ -1,12 +1,12 @@
 from protean import Aggregate, Command, Domain
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Stock(Aggregate):
-    title = String()
+    title: str | None = None
 
 
 class AdjustStock(Command, part_of=Stock):
-    stock_id = Identifier(identifier=True)
+    stock_id: str = field(identifier=True)

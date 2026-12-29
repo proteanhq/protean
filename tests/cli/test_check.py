@@ -900,29 +900,28 @@ _SKILLS_ROOT = Path(protean.__file__).parent / "dx" / "pack" / "skills"
 
 _ONE_AGGREGATE = """
 from protean import Aggregate, Domain
-from protean.fields import String
 
 domain = Domain({args})
 
 
 class {name}(Aggregate, domain=domain):
-    title = String()
+    title: str | None = None
 """
 
 _COMMAND_VERBS_DOMAIN = """
 from protean import Aggregate, Command, Domain
-from protean.fields import Identifier, String
+from protean.fields import field
 
 domain = Domain(__name__)
 domain.config["lint"]["command_verbs"] = {verbs!r}
 
 
 class Stock(Aggregate, domain=domain):
-    title = String()
+    title: str | None = None
 
 
 class AdjustStock(Command, part_of=Stock, domain=domain):
-    stock_id = Identifier(identifier=True)
+    stock_id: str = field(identifier=True)
 """
 
 _BAD_COMMAND_VERBS = ["adjust", [1], [""], ["void-it"]]
