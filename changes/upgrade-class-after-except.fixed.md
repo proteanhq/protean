@@ -1,0 +1,1 @@
+[CLI] `protean upgrade` leaves a registration call unchanged when the module declares the class, another statement also binds its name, and the source does not settle which one the call names, such as a class in a `try` block with a fallback in the `except` block. It used to change one of the classes and delete the call, which could leave the class in use unregistered.

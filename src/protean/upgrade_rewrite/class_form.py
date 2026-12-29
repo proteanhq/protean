@@ -30,6 +30,7 @@ from protean.upgrade_rewrite.forms import (
     left_registration,
     left_several,
     left_unpacked,
+    left_unsettled_class,
 )
 from protean.upgrade_rewrite.imports import (
     BASE_NAMES,
@@ -365,6 +366,8 @@ class _Rewriter:
         placement = self.placer.place(form)
         if isinstance(placement, str):
             self._leave_in_folder(form, placement)
+        elif not in_raises(self.source, form.node) and not self._names_its_class(form):
+            self._leave_in_folder(form, left_unsettled_class(form))
         elif self._deletes_plain(plan, form):
             form.placement = placement
             plan.forms.append(form)
@@ -372,9 +375,10 @@ class _Rewriter:
     def _deletes_plain(self, plan: _Plan, form: Form) -> bool:
         """Return whether the rewrite of ``plan`` deletes a ``register()`` call with no options.
 
-        A call in a ``raises`` block stays, because the test expects it to fail.
+        A call in a ``raises`` block stays, because the test expects it to fail. So
+        does a call that can name another class.
         """
-        if in_raises(self.source, form.node):
+        if in_raises(self.source, form.node) or not self._names_its_class(form):
             return False
         registered = plan.domain is not None or plan.register is not None
         placement = self.placer.place(form)
@@ -433,8 +437,19 @@ class _Rewriter:
         if isinstance(placement, str):
             self._leave(form, placement)
             return False
+        if not self._names_its_class(form):
+            self._leave(form, left_unsettled_class(form))
+            return False
         form.placement = placement
         return True
+
+    def _names_its_class(self, form: Form) -> bool:
+        """Return whether the source settles the class of ``form``, as it does for a decorator."""
+        return (
+            form.is_decorator
+            or form.class_node is None
+            or self.scope.settles_class(form.class_node, form.node)
+        )
 
     def _late_options(self, form: Form) -> list[str]:
         """Return the names in the options of a call that the class statement cannot read."""

@@ -299,6 +299,39 @@ class Scope:
                 return None
         return None
 
+    def settles_class(self, cls: ast.ClassDef, at: ast.AST) -> bool:
+        """Return whether the source shows that the name of ``cls`` means ``cls`` at ``at``.
+
+        It does when no other statement binds the name in that scope. It also does
+        when ``cls`` is above ``at``, in a block around it and in the same function,
+        and no other statement binds the name between the two. An assignment that
+        passes the class to a call, such as ``Order = wrap(Order)``, does not count.
+        """
+        others = [
+            statement
+            for statement in self.bindings(cls.name, at)
+            if statement not in (cls, at) and not _passes_on(statement, cls.name)
+        ]
+        if not others:
+            return True
+        if self.enclosing_functions(cls) != self.enclosing_functions(at):
+            return False
+        around = {at, *self._parents(at)}
+        block = _block_of(self.source.parents[cls], cls)
+        start, end = cls.lineno, at.lineno  # type: ignore[attr-defined]
+        return (
+            start < end
+            and not around.isdisjoint(block)
+            and not any(start < other.lineno < end for other in others)
+        )
+
+    def _parents(self, node: ast.AST) -> Iterator[ast.AST]:
+        """Yield the nodes that hold ``node``, innermost first."""
+        parent = self.source.parents.get(node)
+        while parent is not None:
+            yield parent
+            parent = self.source.parents.get(parent)
+
     def bindings(self, name: str, at: ast.AST) -> list[ast.stmt]:
         """Return each statement that binds ``name`` in the scope that a load at ``at`` reads.
 
@@ -409,6 +442,19 @@ def last_name(expression: ast.expr | None) -> str:
     return parts[-1] if parts else ""
 
 
+def _block_of(parent: ast.AST, child: ast.AST) -> list[ast.AST]:
+    """Return the list of nodes in ``parent`` that holds ``child``."""
+    blocks = (value for _, value in ast.iter_fields(parent) if isinstance(value, list))
+    return next(block for block in blocks if child in block)
+
+
+def _passes_on(statement: ast.stmt, name: str) -> bool:
+    """Return whether ``statement`` assigns the result of a call that takes ``name`` first."""
+    value = statement.value if isinstance(statement, ast.Assign) else None
+    first = value.args[0] if isinstance(value, ast.Call) and value.args else None
+    return isinstance(first, ast.Name) and first.id == name
+
+
 def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:
     if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
         return {node.id}
@@ -463,18 +509,18 @@ def _own_bindings(statement: ast.stmt) -> set[str]:
 
 
 def _statements(body: list[ast.stmt]) -> list[ast.stmt]:
-    """Return the statements of ``body``, with those of nested blocks, outside nested scopes."""
+    """Return the statements of ``body`` and its nested blocks, outside nested scopes, in source order."""
     found: list[ast.stmt] = []
     for statement in body:
         found.append(statement)
         if isinstance(statement, (*FUNCTIONS[:2], ast.ClassDef)):
             continue
-        for name in ("body", "orelse", "finalbody"):
+        found.extend(_statements(getattr(statement, "body", None) or []))
+        for name in ("handlers", "cases"):
+            for block in getattr(statement, name, None) or []:
+                found.extend(_statements(block.body))
+        for name in ("orelse", "finalbody"):
             found.extend(_statements(getattr(statement, name, None) or []))
-        for handler in getattr(statement, "handlers", None) or []:
-            found.extend(_statements(handler.body))
-        for case in getattr(statement, "cases", None) or []:
-            found.extend(_statements(case.body))
     return found
 
 
