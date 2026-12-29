@@ -9,25 +9,16 @@ import pytest
 
 from protean import Aggregate, Domain, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
+from protean.fields import Dict, auto, computed, field
 from protean.fields import ValueObject as VOField
-from protean.fields import auto, computed, field
 from protean.fields.basic import ValueObjectList
-from protean.fields.simple import (
-    Auto,
-    Date,
-    DateTime,
-    Decimal,
-    Float,
-    Identifier,
-    Integer,
-    Status,
-    String,
-)
+from protean.fields.simple import Integer, Status, String
 from protean.ir import SCHEMA_PATH, load_schema
 from protean.ir.builder import IRBuilder
 from protean.ir.shared_types import resolve_shared_types
 from tests.field import shared_types_deferred
 from tests.ir.support import shared_types as shared
+from tests.ir.support.type_namespace import field_namespace
 
 from .elements import (
     build_database_model_domain,
@@ -116,11 +107,23 @@ class TestFieldKinds:
         assert f["content_type"] == "Address"
         assert f["target"] == local_fqn(build_field_test_domain, "Address")
 
-    def test_untyped_dict_field_has_no_content_type_or_target(self, product_fields):
+    def test_untyped_dict_field_holds_any_value_and_has_no_target(self, product_fields):
         f = product_fields["metadata_field"]
         assert f["kind"] == "standard"
-        assert "content_type" not in f
+        assert f["content_type"] == "Any"
         assert "target" not in f
+
+    def test_dict_function_with_no_value_type_records_no_content_type(self):
+        domain = Domain(name="DictFunction", root_path=".")
+        try:
+            domain.register(Packing)
+            domain.init(traverse=False)
+            entry = IRBuilder(domain)._extract_fields(Packing)["details"]
+        finally:
+            domain.close()
+        assert entry["kind"] == "standard"
+        assert entry["type"] == "Dict"
+        assert "content_type" not in entry
 
     def test_value_object_field(self, product_fields):
         f = product_fields["shipping_address"]
@@ -133,8 +136,12 @@ class TestFieldKinds:
         assert "target" in f
 
 
+class Packing(Aggregate):
+    details = Dict()
+
+
 class Note(Aggregate):
-    body = String(max_length=200, sanitize=False)
+    body: str | None = field(max_length=200, sanitize=False, default=None)
 
 
 @pytest.mark.no_test_domain
@@ -167,12 +174,11 @@ class TestSparseRepresentation:
         assert product_fields["name"].get("sanitize") is True
         assert "sanitize" not in product_fields["price"]
 
-    def test_sanitize_absent_for_an_unset_string_or_text(self, product_fields):
-        # Protean resolves the sanitize setting of an unset String or Text
-        # field from the domain default at validation time, so the IR records
-        # no marker for it. A check
-        # written as ``is not False`` would emit the marker here.
-        assert "sanitize" not in product_fields["description"]  # unset Text
+    def test_sanitize_absent_for_a_text_field_that_leaves_it_out(self, product_fields):
+        # Protean resolves an absent ``sanitize`` from the domain default at
+        # validation time, so the IR records no marker for it. A check written as
+        # ``is not False`` would emit the marker here.
+        assert "sanitize" not in product_fields["description"]
 
     def test_sanitize_absent_for_an_explicit_false_string(self):
         domain = Domain(name="ExplicitFalseSanitize", root_path=".")
@@ -421,22 +427,22 @@ def _aggregate_fields(ir: dict, name: str) -> dict:
 
 
 class Tag(ValueObject):
-    label = String(max_length=50, required=True)
+    label: str = field(max_length=50)
 
 
 class Article(Aggregate):
-    title = String(max_length=200, required=True)
+    title: str = field(max_length=200)
     tags = ValueObjectList(VOField(Tag))
     scores = ValueObjectList(content_type=float)
 
 
 class Email(ValueObject):
-    address = String(max_length=255, required=True)
+    address: str = field(max_length=255)
 
 
 class User(Aggregate):
-    name = String(max_length=100, required=True)
-    email = VOField(Email, required=True)
+    name: str = field(max_length=100)
+    email: Email
 
 
 @pytest.mark.no_test_domain
@@ -497,8 +503,8 @@ class TestRequiredValueObjectField:
 
 
 class Product(Aggregate):
-    name = String(max_length=100, required=True)
-    sku = String(max_length=50, unique=True)
+    name: str = field(max_length=100)
+    sku: str | None = field(max_length=50, unique=True, default=None)
 
 
 @pytest.mark.no_test_domain
@@ -516,7 +522,7 @@ class TestUniqueNonIdentifierField:
 
 
 class Rating(Aggregate):
-    score = Integer(min_value=0, max_value=100)
+    score: int | None = field(min_value=0, max_value=100, default=None)
 
 
 @pytest.mark.no_test_domain
@@ -542,7 +548,7 @@ class _EvenNumber(Enum):
 def _choices_ir(**fields) -> dict:
     domain = Domain(name="ChoicesTest", root_path=".")
     try:
-        domain.register(type("Gauge", (Aggregate,), fields))
+        domain.register(type("Gauge", (Aggregate,), field_namespace(fields)))
         domain.init(traverse=False)
         return _aggregate_fields(IRBuilder(domain).build(), "Gauge")
     finally:
@@ -552,25 +558,31 @@ def _choices_ir(**fields) -> dict:
 @pytest.mark.no_test_domain
 class TestChoicesKeepTheirType:
     def test_integer_list_choices_stay_integers_in_numeric_order(self):
-        choices = _choices_ir(size=Integer(choices=[10, 2, 4]))["size"]["choices"]
+        choices = _choices_ir(
+            size=(int | None, field(choices=[10, 2, 4], default=None))
+        )["size"]["choices"]
         assert choices == [2, 4, 10]
         assert all(type(c) is int for c in choices)
 
     def test_float_list_choices_stay_floats_in_numeric_order(self):
-        choices = _choices_ir(ratio=Float(choices=[1.5, 0.5]))["ratio"]["choices"]
+        choices = _choices_ir(
+            ratio=(float | None, field(choices=[1.5, 0.5], default=None))
+        )["ratio"]["choices"]
         assert choices == [0.5, 1.5]
         assert all(type(c) is float for c in choices)
 
     def test_integer_list_and_enum_choices_give_the_same_entry(self):
         fields = _choices_ir(
-            from_list=Integer(choices=[2, 4, 10]),
-            from_enum=Integer(choices=_EvenNumber),
+            from_list=(int | None, field(choices=[2, 4, 10], default=None)),
+            from_enum=(_EvenNumber | None, None),
         )
         assert fields["from_list"]["choices"] == [2, 4, 10]
         assert fields["from_list"]["choices"] == fields["from_enum"]["choices"]
 
     def test_string_list_choices_sort_alphabetically(self):
-        choices = _choices_ir(tag=String(choices=["b", "a", "c"]))["tag"]["choices"]
+        choices = _choices_ir(
+            tag=(str | None, field(choices=["b", "a", "c"], default=None))
+        )["tag"]["choices"]
         assert choices == ["a", "b", "c"]
 
     def test_tuple_choices_are_accepted(self):
@@ -582,16 +594,20 @@ class TestChoicesKeepTheirType:
 class TestMixedTypeChoices:
     def test_mixed_choices_fail_at_class_creation(self):
         with pytest.raises(IncorrectUsageError, match="`code`.*choice 3,"):
-            _choices_ir(code=String(choices=["a", 3, "b", 1]))
+            _choices_ir(
+                code=(str | None, field(choices=["a", 3, "b", 1], default=None))
+            )
 
     def test_mixed_choices_fail_whatever_the_input_order(self):
         with pytest.raises(IncorrectUsageError, match="`code`.*choice 1,"):
-            _choices_ir(code=String(choices=[1, "a"]))
+            _choices_ir(code=(str | None, field(choices=[1, "a"], default=None)))
         with pytest.raises(IncorrectUsageError, match="`code`.*choice 1,"):
-            _choices_ir(code=String(choices=["a", 1]))
+            _choices_ir(code=(str | None, field(choices=["a", 1], default=None)))
 
     def test_float_choices_sort_by_value(self):
-        choices = _choices_ir(ratio=Float(choices=[1.0, 2.5, 0.5]))["ratio"]["choices"]
+        choices = _choices_ir(
+            ratio=(float | None, field(choices=[1.0, 2.5, 0.5], default=None))
+        )["ratio"]["choices"]
         assert choices == [0.5, 1.0, 2.5]
 
     def test_status_values_of_mixed_types_sort_by_type_name_then_value(self):
@@ -606,62 +622,84 @@ class TestMixedTypeChoices:
 
     def test_a_bool_choice_on_an_integer_field_fails_at_class_creation(self):
         with pytest.raises(IncorrectUsageError, match="`flag`.*choice True,"):
-            _choices_ir(flag=Integer(choices=[True, 1]))
+            _choices_ir(flag=(int | None, field(choices=[True, 1], default=None)))
         with pytest.raises(IncorrectUsageError, match="`flag`.*choice True,"):
-            _choices_ir(flag=Integer(choices=[1, True]))
+            _choices_ir(flag=(int | None, field(choices=[1, True], default=None)))
 
 
 @pytest.mark.no_test_domain
 class TestChoicesInJsonForm:
     def test_decimal_choices_are_decimal_strings_in_numeric_order(self):
         choices = _choices_ir(
-            price=Decimal(choices=[PyDecimal("10.50"), PyDecimal("2.5")])
+            price=(
+                PyDecimal | None,
+                field(choices=[PyDecimal("10.50"), PyDecimal("2.5")], default=None),
+            )
         )["price"]["choices"]
         assert choices == ["2.5", "10.50"]
 
     def test_date_choices_are_iso_strings_in_date_order(self):
-        choices = _choices_ir(day=Date(choices=[date(2021, 1, 1), date(2020, 6, 1)]))[
-            "day"
-        ]["choices"]
+        choices = _choices_ir(
+            day=(
+                date | None,
+                field(choices=[date(2021, 1, 1), date(2020, 6, 1)], default=None),
+            )
+        )["day"]["choices"]
         assert choices == ["2020-06-01", "2021-01-01"]
 
     def test_datetime_choices_are_iso_strings(self):
-        choices = _choices_ir(at=DateTime(choices=[datetime(2020, 1, 1, 9, 30)]))["at"][
-            "choices"
-        ]
+        choices = _choices_ir(
+            at=(
+                datetime | None,
+                field(choices=[datetime(2020, 1, 1, 9, 30)], default=None),
+            )
+        )["at"]["choices"]
         assert choices == ["2020-01-01T09:30:00+00:00"]
 
     def test_naive_and_aware_datetime_choices_are_written_in_utc(self):
         naive = datetime(2020, 1, 1, 9, 30)
         offset = datetime(2020, 1, 1, 12, 30, tzinfo=timezone(timedelta(hours=3)))
-        choices = _choices_ir(at=DateTime(choices=[offset, naive]))["at"]["choices"]
+        choices = _choices_ir(
+            at=(datetime | None, field(choices=[offset, naive], default=None))
+        )["at"]["choices"]
         assert choices == ["2020-01-01T09:30:00+00:00", "2020-01-01T09:30:00+00:00"]
 
     def test_enum_members_in_a_list_fail_at_class_creation(self):
         with pytest.raises(IncorrectUsageError, match="`size`.*_EvenNumber.TEN"):
-            _choices_ir(size=Integer(choices=[_EvenNumber.TEN, _EvenNumber.TWO]))
+            _choices_ir(
+                size=(
+                    int | None,
+                    field(choices=[_EvenNumber.TEN, _EvenNumber.TWO], default=None),
+                )
+            )
 
     def test_nan_choice_is_written_as_a_string(self):
-        choices = _choices_ir(ratio=Float(choices=[1.0, float("nan"), 0.5]))["ratio"][
-            "choices"
-        ]
+        choices = _choices_ir(
+            ratio=(float | None, field(choices=[1.0, float("nan"), 0.5], default=None))
+        )["ratio"]["choices"]
         assert choices == [0.5, 1.0, "nan"]
 
     def test_a_none_choice_fails_at_class_creation(self):
         with pytest.raises(IncorrectUsageError, match="`tag`.*choice None,"):
-            _choices_ir(tag=String(choices=["b", None, "a"]))
+            _choices_ir(tag=(str | None, field(choices=["b", None, "a"], default=None)))
 
 
 @pytest.mark.no_test_domain
 class TestChoicesFieldType:
     def test_float_field_with_a_whole_number_first_choice_is_a_float(self):
-        entry = _choices_ir(ratio=Float(choices=[1.0, 0.5]))["ratio"]
+        entry = _choices_ir(
+            ratio=(float | None, field(choices=[1.0, 0.5], default=None))
+        )["ratio"]
         assert entry["type"] == "Float"
         assert [type(c) for c in entry["choices"]] == [float, float]
 
     def test_float_type_does_not_depend_on_the_choice_order(self):
-        first = _choices_ir(ratio=Float(choices=[1.0, 0.5]))["ratio"]
-        second = _choices_ir(ratio=Float(choices=[0.5, 1.0]))["ratio"]
+        first = _choices_ir(
+            ratio=(float | None, field(choices=[1.0, 0.5], default=None))
+        )["ratio"]
+        second = _choices_ir(
+            ratio=(float | None, field(choices=[0.5, 1.0], default=None))
+        )["ratio"]
         assert first == second
 
     def test_empty_literal_is_a_string(self):
@@ -669,11 +707,11 @@ class TestChoicesFieldType:
 
 
 class Location(ValueObject):
-    city = String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
 
 
 class StoreView(Projection):
-    store_id = Identifier(identifier=True)
+    store_id: str = auto(identifier=True)
     annotated: Location | None = None
     declared = VOField(Location)
 
@@ -701,7 +739,7 @@ class TestProjectionValueObjectField:
 
 
 class Parcel(Aggregate):
-    tracking_id = Auto()
+    tracking_id: str = auto()
 
 
 @pytest.mark.no_test_domain
@@ -716,7 +754,7 @@ def test_an_auto_field_entry_holds_no_increment_key():
 
     assert cluster["aggregate"]["fields"]["tracking_id"] == {
         "kind": "auto",
-        "nullable": True,
+        "min_length": 1,
         "type": "String",
     }
 

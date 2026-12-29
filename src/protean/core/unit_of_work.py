@@ -98,6 +98,7 @@ class _StateUndo:
     def __init__(self) -> None:
         # Holding each object keeps it alive, so its ``id()`` is not reused.
         self._flags: dict[int, tuple[str, Any, tuple[bool, bool, bool, bool]]] = {}
+        self._last_saves: dict[int, tuple[str, Any, int]] = {}
         self._trackers: dict[
             tuple[int, str], tuple[str, Any, list[HasManyChanges | HasOneChanges]]
         ] = {}
@@ -105,13 +106,16 @@ class _StateUndo:
         self._loaded: list[tuple[str, Any, str, dict[int, Any]]] = []
 
     def record_flags(self, provider_name: str, entity: Any) -> None:
-        """Keep the flags of ``entity`` from before its first save.
+        """Keep the flags and the last save number of ``entity`` from before its first save.
 
         The changed flag is kept true when ``entity`` was changed before any
         save, because the rollback undoes the write of that change. It is also
         kept true when a save in this transaction deleted ``entity`` before.
         """
         state = entity.state_
+        self._last_saves.setdefault(
+            id(entity), (provider_name, entity, state.last_save)
+        )
         _, _, (new, changed, destroyed, due) = self._flags.setdefault(
             id(entity),
             (
@@ -160,6 +164,11 @@ class _StateUndo:
             for key, record in self._flags.items()
             if record[0] != provider_name
         }
+        self._last_saves = {
+            key: record
+            for key, record in self._last_saves.items()
+            if record[0] != provider_name
+        }
         self._trackers = {
             key: record
             for key, record in self._trackers.items()
@@ -197,6 +206,9 @@ class _StateUndo:
                 ) and not new
                 state._new, state._destroyed = new, destroyed
                 state.fact_event_due = due
+        for provider_name, entity, last_save in self._last_saves.values():
+            if undone(provider_name):
+                entity.state_.last_save = last_save
 
     def _restore_trackers(self, undone: Callable[[str], bool]) -> None:
         # Every tracker is merged before one is settled, because settling a tracker
@@ -472,9 +484,12 @@ class UnitOfWork:
         ]
 
     def _reject_items_inside_atomic_change(self) -> None:
-        """Raise ``IncorrectUsageError`` when an aggregate to commit has an ``atomic_change`` block open."""
-        # Committing it would store the events raised inside the block before
-        # the block's exit check runs.
+        """Raise ``IncorrectUsageError`` when an aggregate to commit is inside an open ``atomic_change`` block or write.
+
+        ``_reject_save_inside_atomic_change`` says when a write is open.
+        """
+        # Committing it would store the events raised inside the block or write
+        # before its last check runs.
         for _, item in self._items_to_commit():
             _reject_save_inside_atomic_change(item)
 
@@ -682,12 +697,15 @@ class UnitOfWork:
             BaseException: The exception that failed a nested UnitOfWork, when
                 one did. The transaction is rolled back first.
             IncorrectUsageError: An aggregate saved in this transaction is
-                inside an open ``atomic_change`` block, or an event-sourced
-                aggregate's events would be appended to a store that commits on
-                its own connection while another database write ran in this
-                transaction, or beside a state-based aggregate's events. No
-                session is committed, no event of the saved aggregates is
-                appended, and the UnitOfWork stays in progress.
+                inside an open ``atomic_change`` block. Also raised inside a
+                ``pre`` invariant that a write to that aggregate runs, and
+                inside a ``post`` invariant that a ``HasOne`` assignment,
+                ``add_<field>()`` or ``remove_<field>()`` runs. Also raised when
+                an event-sourced aggregate's events would be appended to a store
+                that commits on its own connection while another database write
+                ran in this transaction, or beside a state-based aggregate's
+                events. No session is committed, no event of the saved
+                aggregates is appended, and the UnitOfWork stays in progress.
         """
         logger.debug("uow.committing", extra={"uow_id": id(self)})
         if not self._in_progress:

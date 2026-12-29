@@ -1,20 +1,19 @@
 from protean import Aggregate, Domain, Event, Projection, Projector, handle
-from protean.fields import Identifier
-from protean.fields.simple import String
+from protean.fields import auto, field
 from protean.ir.builder import IRBuilder
 
 
 class Order(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class OrderPlaced(Event, part_of=Order):
-    name = String(required=True)
+    name: str
 
 
 class OrderView(Projection):
-    order_id = Identifier(identifier=True)
-    name = String(max_length=100)
+    order_id: str = auto(identifier=True)
+    name: str | None = field(max_length=100, default=None)
 
 
 class OrderProjector(Projector, projector_for=OrderView, aggregates=[Order]):
@@ -24,13 +23,13 @@ class OrderProjector(Projector, projector_for=OrderView, aggregates=[Order]):
 
 
 class VerifiedPurchases(Projection, externally_populated=True):
-    order_id = Identifier(identifier=True)
-    name = String(max_length=100)
+    order_id: str = auto(identifier=True)
+    name: str | None = field(max_length=100, default=None)
 
 
 class PlainView(Projection):
-    order_id = Identifier(identifier=True)
-    name = String(max_length=100)
+    order_id: str = auto(identifier=True)
+    name: str | None = field(max_length=100, default=None)
 
 
 class TestProjectionWithoutProjector:

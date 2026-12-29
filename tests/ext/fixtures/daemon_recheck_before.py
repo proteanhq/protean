@@ -9,7 +9,7 @@ class Order(Aggregate):
 
 
 class LineItem(Entity, part_of=Order):
-    sku = String()
+    sku: str | None = None
 
 
 order = Order(name="a")

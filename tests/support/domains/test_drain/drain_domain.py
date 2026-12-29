@@ -1,9 +1,9 @@
 from protean import Aggregate
 from protean.domain import Domain
-from protean.fields.simple import String
+from protean.fields import field
 
 domain = Domain(name="TEST_DRAIN")
 
 
 class Widget(Aggregate):
-    name = String(max_length=50, required=True)
+    name: str = field(max_length=50)

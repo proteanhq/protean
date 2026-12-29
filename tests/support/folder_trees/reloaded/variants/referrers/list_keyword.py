@@ -1,11 +1,11 @@
 from fa_shop import product
 
 from protean import Projection, Projector
-from protean.fields import Identifier
+from protean.fields import auto
 
 
 class View(Projection):
-    id = Identifier(identifier=True)
+    id: str = auto(identifier=True)
 
 
 class Referrer(Projector, projector_for=View, aggregates=[product.Product]):

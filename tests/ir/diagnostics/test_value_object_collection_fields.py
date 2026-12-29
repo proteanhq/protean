@@ -5,8 +5,7 @@ from typing import Any
 import pytest
 
 from protean import Aggregate, Domain, ValueObject
-from protean.fields import List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import fqn
@@ -15,7 +14,7 @@ REMOVED_CODE = "VALUE_OBJECT_MUTABLE_FIELD"
 
 
 class Shipment(Aggregate):
-    carrier = String(max_length=50)
+    carrier: str | None = field(max_length=50, default=None)
 
 
 class Stamp(ValueObject):
@@ -38,7 +37,7 @@ class StampSheet(ValueObject, part_of=Shipment):
     stamps: list[Stamp]
     stamps_by_code: dict[str, Stamp]
     distinct_stamps: set[Stamp]
-    legacy_stamps = List(content_type=ValueObjectField(Stamp))
+    legacy_stamps: list[Stamp] = field(default_factory=list)
 
 
 class SuppressingLabel(ValueObject, part_of=Shipment, suppress_checks=[REMOVED_CODE]):

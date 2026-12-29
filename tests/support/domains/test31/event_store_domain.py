@@ -7,7 +7,7 @@ the event store, and the event store has no cluster-wide ownership.
 """
 
 from protean import Aggregate, Domain, Event, EventHandler
-from protean.fields import String
+from protean.fields import field
 from protean.server.subscription.profiles import SubscriptionType
 from protean.utils.mixins import handle
 
@@ -15,11 +15,11 @@ domain = Domain(name="TEST31")
 
 
 class Order(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class OrderPlaced(Event, part_of=Order):
-    name = String()
+    name: str | None = None
 
 
 class OrderEventHandler(

@@ -18,24 +18,24 @@ import urllib.request
 import httpx
 
 from protean import Aggregate, Event, EventHandler, ProcessManager, handle
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 PARTNER_URL = "https://partner.example/orders"
 
 
 class IoOrder(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class IoPlaced(Event, part_of=IoOrder):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class publish(Event, part_of=IoOrder):
     """An event that shares its name with an entry of ``UNAMBIGUOUS_IO_NAMES``."""
 
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class PersistsAndCallsOut(EventHandler, part_of=IoOrder):
@@ -113,8 +113,8 @@ class IoFulfillmentPM(ProcessManager):
     during that call, the same as in an event handler.
     """
 
-    order_id = Identifier()
-    status = String(default="new")
+    order_id: str | None = None
+    status: str = "new"
 
     @handle(IoPlaced, start=True, correlate="order_id")
     def on_placed(self, event):

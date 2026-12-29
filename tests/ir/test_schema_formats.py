@@ -14,17 +14,7 @@ from typer.testing import CliRunner
 from protean import Aggregate, Command, Entity, Event, Projection, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.cli import app
-from protean.fields import (
-    DateTime,
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    Reference,
-    String,
-    field,
-)
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import DateTime, Identifier, auto, field
 from protean.ir.generators import avro
 from protean.ir.generators.avro import (
     generate_avro_schema,
@@ -120,7 +110,7 @@ class Level(enum.IntEnum):
 
 
 class Box(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Packed(Event, part_of=Box):
@@ -365,13 +355,13 @@ class TestProtobufMapping:
 
 
 class OrderWithOrderId(Aggregate):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderPlacedWithQuantity(Event, part_of=OrderWithOrderId):
     __version__ = 2
-    order_id = Identifier(identifier=True)
-    qty = Integer(required=True)
+    order_id: str = field(identifier=True)
+    qty: int
 
 
 class TestSchemaWriterFormats:
@@ -553,28 +543,28 @@ class TestAvroComplexFields:
 
 
 class OrderPlaced(Event, part_of=OrderWithOrderId):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class Customer(Aggregate):
-    email = String()
+    email: str | None = None
 
 
 class CustomerLookup(Projection):
-    email = Identifier(identifier=True, required=True)
-    customer_id = Identifier()
+    email: str = auto(identifier=True)
+    customer_id: str | None = None
 
 
 class Ref(ValueObject):
-    ref_id = Identifier()
+    ref_id: str | None = None
 
 
 class Account(Aggregate):
-    ref = ValueObjectField(Ref)
+    ref: Ref | None = None
 
 
 class AccountOpened(Event, part_of=Account):
-    customer_id = Identifier(required=True)
+    customer_id: str
 
 
 class TestGenerateAllSchemas:
@@ -1030,30 +1020,30 @@ def _vo_field(target: str, kind: str = "value_object") -> dict[str, Any]:
 # The class is at module level, so its fqn and proto package are a plain dotted
 # module path. A class defined in a function carries "<locals>" in its fqn.
 class Dimensions(ValueObject, part_of="Order"):
-    weight = Float()
+    weight: float | None = None
 
 
 class Package(Entity, part_of="Order"):
-    dimensions = ValueObjectField(Dimensions)
+    dimensions: Dimensions | None = None
 
 
 class Order(Aggregate):
-    name = String()
-    packages = HasMany(Package)
+    name: str | None = None
+    packages: list[Package] = field(default_factory=list)
 
 
 class ShippingAddress(ValueObject):
-    city = String()
+    city: str | None = None
 
 
 class CustomerCard(Projection):
-    customer_id = Identifier(identifier=True)
-    address = ValueObjectField(ShippingAddress)
+    customer_id: str = auto(identifier=True)
+    address: ShippingAddress | None = None
 
 
 class CustomerReport(Projection):
-    customer_id = Identifier(identifier=True)
-    address = ValueObjectField(ShippingAddress)
+    customer_id: str = auto(identifier=True)
+    address: ShippingAddress | None = None
 
 
 class TestProtobufSchemaTree:
@@ -1594,12 +1584,11 @@ class Meter(Aggregate):
     odd: str | None = "a"
     opt: str | None = None
     tags: list[str] = field(default_factory=list)
-    readings = HasMany("MeterReading")
+    readings: list["MeterReading"] = field(default_factory=list)
 
 
 class MeterReading(Entity, part_of=Meter):
     value: float
-    meter = Reference(Meter)
 
 
 class MeterRead(Event, part_of=Meter):
@@ -1607,9 +1596,9 @@ class MeterRead(Event, part_of=Meter):
     day: datetime.date = datetime.date(2020, 1, 1)
     day_or_none: datetime.date | None = datetime.date(2020, 1, 1)
     naive: datetime.datetime = datetime.datetime(2020, 1, 1, 10)
-    offset = DateTime(default="2020-01-01T10:00:00+05:00")
+    offset: datetime.datetime = "2020-01-01T10:00:00+05:00"
     old: datetime.datetime | None = datetime.datetime(1960, 1, 1, 0, 0, 0, 500000)
-    text_number = Integer(default="7")
+    text_number: int = "7"
 
 
 class TestNullBranchOfABuiltDomain:

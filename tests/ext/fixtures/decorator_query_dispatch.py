@@ -12,14 +12,14 @@ from typing import cast
 
 from protean import Projection
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 domain = Domain(__file__, "TestDomain")
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    status = String(max_length=20)
+    order_id: str = auto(identifier=True)
+    status: str | None = field(max_length=20, default=None)
 
 
 @domain.query(part_of=OrderSummary)

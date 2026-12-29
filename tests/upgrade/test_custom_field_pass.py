@@ -12,6 +12,9 @@ from textwrap import indent
 
 import pytest
 
+from protean import Aggregate, Domain
+from protean.exceptions import ValidationError
+from protean.fields import field
 from protean.upgrade_rewrite.findings import TITLES
 from tests.support.upgrade_roles import STRING, upgrade
 
@@ -100,6 +103,16 @@ def _case(tmp_path: Path, name: str, **slots: str) -> Result:
 
 def _field(tmp_path: Path, statement: str, slot: str = "field") -> Result:
     return _case(tmp_path, "field.py", **{slot: statement})
+
+
+def _aggregate(annotation: str, value: str) -> type[Aggregate]:
+    """Return an aggregate whose field ``at`` has the advised annotation and value."""
+    namespace = {
+        "__module__": __name__,
+        "__annotations__": {"at": eval(annotation)},
+        "at": eval(value, {"field": field}),
+    }
+    return type(f"Shop{len(annotation)}", (Aggregate,), namespace)
 
 
 def _run(*arguments: object) -> subprocess.CompletedProcess[str]:
@@ -272,6 +285,110 @@ class TestConverterAndSerializer:
         assert all(text in fix for text in missing), fix
         assert present is None or present not in fix
         assert "does not show the class" not in fix
+
+    @pytest.mark.parametrize(
+        ("type_", "advice"),
+        [
+            (
+                "list[str]",
+                "`list[str]` is not the name of a class. Write `at: list[str]` by hand",
+            ),
+            (
+                'typing.Literal["a", 1]',
+                "Its values are not all `str` or all `int`, so `choices` cannot",
+            ),
+            (
+                "typing.Literal[None]",
+                "Its values are not all `str` or all `int`, so `choices` cannot",
+            ),
+            (
+                "typing.Literal[Status.LIVE]",
+                "Its values are not all `str` or all `int`, so `choices` cannot",
+            ),
+            (
+                'list[typing.Literal["a"]]',
+                "with the type of the values in place of the `Literal`",
+            ),
+            (
+                'typing.Annotated[typing.Literal["a"], "note"]',
+                "with the type of the values in place of the `Literal`",
+            ),
+        ],
+    )
+    def test_a_type_that_is_no_class_name_says_what_to_write(
+        self, tmp_path, type_, advice
+    ):
+        result = _field(tmp_path, f"at = Custom({type_})")
+
+        assert result.has(f"at = Custom({type_})")
+        assert advice in result.reason("at")
+
+    @pytest.mark.parametrize(
+        ("type_", "good", "bad"),
+        [
+            ('typing.Literal["a", "b"]', "b", "c"),
+            ('typing_extensions.Literal["a"]', "a", "b"),
+            ("typing.Literal[-1, 2]", -1, 3),
+            ('typing.Literal["a", None]', "a", "b"),
+            ('typing.Literal["a"] | None', "a", "b"),
+            ('None | typing.Literal["a"]', "a", "b"),
+            ('typing.Optional[typing.Literal["a"]]', "a", "b"),
+            ("Channel", "web", "shop"),
+            ("ChannelAgain", "web", "shop"),
+            ("Region", "east", "north"),
+        ],
+    )
+    def test_the_advice_for_a_literal_gives_a_field_that_works(
+        self, tmp_path, type_, good, bad
+    ):
+        result = _field(tmp_path, f"at = Custom({type_})")
+
+        assert result.has(f"at = Custom({type_})")
+        reason = result.reason("at")
+        assert f"no field takes the type `{type_}`" in reason
+        advised = re.findall(r"`at: ([^`]+) = ([^`]+)`", reason)
+        optional, required = (
+            _aggregate(annotation, value) for annotation, value in advised
+        )
+        domain = Domain(name="shop")
+        domain.register(optional)
+        domain.register(required)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            assert optional().at is None
+            for cls in (optional, required):
+                assert cls(at=good).at == good
+                with pytest.raises(ValidationError, match="Input should be"):
+                    cls(at=bad)
+            with pytest.raises(ValidationError, match="is required"):
+                required()
+
+    @pytest.mark.parametrize(
+        ("type_", "options", "good", "bad"),
+        [
+            ('typing.Literal["a", "b"]', "identifier=True, max_length=1", "a", "c"),
+            ("typing.Literal[1, 2]", "identifier=True", 1, 3),
+        ],
+    )
+    def test_the_advice_for_a_literal_identifier_gives_a_field_that_works(
+        self, tmp_path, type_, options, good, bad
+    ):
+        statement = f"at = Custom({type_}, identifier=True)"
+        result = _field(tmp_path, statement)
+
+        assert result.has(statement)
+        reason = result.reason("at")
+        assert "When the call passes `required=True`, `identifier=True` or" in reason
+        assert ("also need `max_length`" in reason) is ("max_length" in options)
+        annotation, value = re.findall(r"`at: ([^`]+) = ([^`]+)`", reason)[-1]
+        order = _aggregate(annotation, value.replace(")", f", {options})"))
+        domain = Domain(name="shop")
+        domain.register(order)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            assert order(at=good).at == good
+            with pytest.raises(ValidationError, match="Input should be"):
+                order(at=bad)
 
     def test_a_class_that_the_source_does_not_resolve_is_a_custom_type(self, tmp_path):
         result = _field(tmp_path, "at = Custom(d.Nowhere)")

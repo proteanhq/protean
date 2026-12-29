@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from protean import Aggregate, Command, Domain, Entity, Event, Projection
-from protean.fields import Auto, HasMany, Identifier, auto, field
+from protean.fields import Auto, Identifier, auto, field
 from protean.ir.builder import IRBuilder
 
 pytestmark = pytest.mark.no_test_domain
@@ -64,7 +64,7 @@ def test_an_entity_and_a_projection_added_id_record_36_characters():
     try:
 
         class Account(Aggregate, domain=domain):
-            holders = HasMany("Holder")
+            holders: list[Holder] = field(default_factory=list)
 
         class Holder(Entity, part_of=Account):
             name: str | None = None

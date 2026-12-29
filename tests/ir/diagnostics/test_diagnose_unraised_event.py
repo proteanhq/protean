@@ -1,7 +1,7 @@
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 from protean.ir.analysis import FactCatalog
 from protean.ir.builder import IRBuilder
 from protean.ir.diagnostics import REGISTRY, DiagnosticCode
@@ -9,6 +9,7 @@ from protean.utils import fqn
 from tests.ir.diagnostics._helpers import _findings
 from tests.ir.support import journal_events as j
 from tests.ir.support import unraised_event_domain as m
+from tests.ir.support.type_namespace import field_namespace
 
 CODE = DiagnosticCode.UNRAISED_EVENT.value
 
@@ -207,7 +208,11 @@ class TestTheRuleStaysSilent:
 
     def test_it_fails_open_when_the_cluster_classes_are_unreachable(self):
         domain = _domain("UnraisedFailOpen")
-        ghost = type("GhostAggregate", (Aggregate,), {"name": String(max_length=50)})
+        ghost = type(
+            "GhostAggregate",
+            (Aggregate,),
+            field_namespace({"name": (str | None, field(max_length=50, default=None))}),
+        )
         domain.register(ghost)
         domain.register(m.Vanished)
         domain.init(traverse=False)

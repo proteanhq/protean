@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from protean import Aggregate
+from protean import Aggregate, Domain
 from protean.cli import app
 from protean.upgrade_rewrite import _check_compiles, scan
 from protean.upgrade_rewrite.class_form import _binds
@@ -724,6 +724,242 @@ class TestUnsafeRewrites:
 
         assert result.exit_code == 1
         assert "cannot tell whether Base is abstract" in result.stdout
+        assert path.read_bytes() == before
+
+    @staticmethod
+    def _run_test(path: Path, *args) -> None:
+        """Run the one test function of the module at ``path`` on a new domain."""
+        domain = Domain(name="Shop")
+        with domain.domain_context():
+            runpy.run_path(str(path))["test_orders"](domain, *args)
+
+    def test_abstract_option_of_a_call_moves_and_the_call_goes(self, tmp_path):
+        path = self._module(tmp_path, "abstract_call")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Base(Aggregate, abstract=True):" in text
+        assert "register(" not in text
+        self._run_test(path)
+
+    def test_false_abstract_option_of_a_call_keeps_the_call(self, tmp_path):
+        path = self._module(tmp_path, "abstract_false_call")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Order(Aggregate, abstract=False):" in text
+        assert text.endswith("    test_domain.register(Order)\n")
+        self._run_test(path)
+
+    def test_abstract_option_of_a_call_that_is_no_constant_is_left(self, tmp_path):
+        path = self._module(tmp_path, "abstract_flag_call")
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert "cannot tell whether Base is abstract" in result.stdout
+        assert path.read_bytes() == before
+
+    @pytest.mark.parametrize(
+        ("name", "reason"),
+        [
+            ("abstract_beside_plain", "another call registers Base with no options"),
+            ("abstract_in_raises", "a `pytest.raises` block holds a call"),
+            (
+                "abstract_in_raises_in_folder",
+                "a `pytest.raises` block holds a call",
+            ),
+            ("abstract_number", "cannot tell whether Base is abstract"),
+            ("abstract_none", "cannot tell whether Base is abstract"),
+            ("abstract_unpacked_keywords", "cannot tell whether Base is abstract"),
+        ],
+    )
+    def test_abstract_class_that_the_rewrite_would_break_is_left(
+        self, tmp_path, name, reason
+    ):
+        path = self._module(tmp_path, name)
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert reason in " ".join(result.stdout.split())
+        assert path.read_bytes() == before
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "options_in_raises",
+            "options_in_raises_in_folder",
+            "options_in_raises_beside_decorator",
+        ],
+    )
+    def test_call_with_options_that_a_test_expects_to_fail_is_left(
+        self, tmp_path, name
+    ):
+        path = self._module(tmp_path, name)
+        before = path.read_bytes()
+        self._run_test(path)
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        output = " ".join(result.stdout.split())
+        assert "a `pytest.raises` block holds a call that registers Order" in output
+        assert path.read_bytes() == before
+
+    def test_call_that_a_test_expects_to_fail_stays_beside_an_abstract_class(
+        self, tmp_path
+    ):
+        path = self._module(tmp_path, "abstract_refused")
+        self._run_test(path)
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Base(Aggregate, abstract=True):" in text
+        assert text.count("test_domain.register(") == 1
+        self._run_test(path)
+
+    def test_call_that_a_test_expects_to_fail_stays_in_a_domain_folder(self, tmp_path):
+        path = self._module(tmp_path, "abstract_refused_in_folder")
+        self._run_test(path)
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Base(Aggregate, abstract=True):" in text
+        assert text.endswith(
+            "    with pytest.raises(IncorrectUsageError):\n        shop.register(Base)\n"
+        )
+        self._run_test(path)
+        assert _upgrade(path).exit_code == 0
+        assert path.read_text() == text
+
+    @pytest.mark.parametrize(
+        ("name", "line", "call"),
+        [
+            ("declared", "class Invoice(Aggregate):", "shop.register(Invoice)"),
+            ("imported", "from shop.items import Order", "shop.register(Order)"),
+            ("assigned", "class ItemVO(ValueObject):", "shop.register(ItemVO)"),
+        ],
+    )
+    def test_module_level_call_in_a_raises_block_stays(
+        self, tmp_path, name, line, call
+    ):
+        root = _tree("raises_in_folder", tmp_path)
+
+        result = _upgrade(root)
+
+        assert result.exit_code == 0, result.stdout
+        text = (root / "shop" / f"{name}.py").read_text()
+        assert line in text
+        assert text.endswith(f"with pytest.raises(Exception):\n    {call}\n")
+
+    def test_abstract_class_decorated_in_a_raises_block_is_rewritten(self, tmp_path):
+        path = self._module(tmp_path, "abstract_decorator_in_raises")
+        self._run_test(path)
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        assert "class Base(Aggregate, abstract=True, nonsense=3):" in path.read_text()
+        self._run_test(path)
+
+    def test_abstract_calls_that_fill_a_block_leave_pass(self, tmp_path):
+        path = self._module(tmp_path, "abstract_calls_fill_block")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Order(Aggregate, abstract=True):" in text
+        assert "class Payment(Aggregate, abstract=True):" in text
+        assert "class Item(Entity, part_of=Order):" in text
+        assert text.endswith("def test_orders(test_domain):\n    pass\n")
+        self._run_test(path)
+        assert _upgrade(path).exit_code == 0
+        assert path.read_text() == text
+
+    def test_kind_call_on_an_abstract_class_goes_with_the_reason(self, tmp_path):
+        path = self._module(tmp_path, "abstract_kind_call")
+
+        stdout = " ".join(_upgrade("--check", path).stdout.split())
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        assert "Base is abstract, and `register()` refuses an abstract class" in stdout
+        assert "from its folder" not in stdout
+        assert "test_domain.aggregate(" not in path.read_text()
+        self._run_test(path)
+
+    def test_registration_arguments_say_what_to_write(self, tmp_path):
+        path = self._module(tmp_path, "registration_argument_forms")
+        before = path.read_bytes()
+
+        result = _upgrade("--check", path, "--format", "json")
+
+        fixes = {
+            int(entry["element"].rpartition(":")[2]): entry["remediation"]
+            for entry in json.loads(result.stdout)
+        }
+        lines = before.decode().splitlines()
+        by_line = {lines[number - 1].strip(): fix for number, fix in fixes.items()}
+        decorated = by_line["@test_domain.aggregate(internal=True)"]
+        assert "Make Order subclass `Aggregate`, and pass `internal` in a" in decorated
+        both = by_line[
+            "test_domain.register(Payment, internal=True, auto_generated=True)"
+        ]
+        assert "no keyword for `internal` and `auto_generated`" in both
+        assert "also removes `internal` and `auto_generated` from" in both
+        assert "subclass" not in both
+        unset = by_line["test_domain.register(Refund, internal=False)"]
+        assert "Drop `internal=False`, which changes nothing." in unset
+        assert "The release that removes" not in unset
+        framework = by_line["test_domain.register(Invoice, framework=True)"]
+        assert "no keyword for `framework`" in framework
+        beside = by_line["@test_domain.aggregate"]
+        assert "another statement that registers Cart is left unchanged" in beside
+        assert _upgrade(path).exit_code == 1
+        assert path.read_bytes() == before
+
+    def test_registration_arguments_stay_in_the_call(self, tmp_path):
+        path = self._module(tmp_path, "registration_arguments")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert "a class statement has no keyword for `internal`" in result.stdout
+        assert "a class statement has no keyword for `auto_generated`" in result.stdout
+        text = path.read_text()
+        assert "class Order(Aggregate):" in text
+        assert "    test_domain.register(Order, internal=True)\n" in text
+        assert "class OrderPlaced(Event):" in text
+        assert (
+            "    test_domain.register(OrderPlaced, part_of=Order, auto_generated=True)\n"
+            in text
+        )
+        # An option with a class keyword moves as before.
+        assert "class OrderShipped(Event, part_of=Order):" in text
+        assert "    test_domain.register(OrderShipped)\n" in text
+        self._run_test(path)
+
+    def test_registration_argument_for_a_class_elsewhere_stays(self, tmp_path):
+        path = self._module(tmp_path, "registration_arguments_elsewhere")
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert "a class statement has no keyword for `internal`" in result.stdout
+        assert "Move these options to the class statement" not in result.stdout
         assert path.read_bytes() == before
 
     @pytest.mark.parametrize("name", ["bound_after", "rebound"])

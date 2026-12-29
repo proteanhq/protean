@@ -27,11 +27,13 @@ from protean.core._replay import (
 )
 from protean.core.entity import (
     BaseEntity,
+    _add_to_open_writes,
     _ApplyRun,
     _bind_association_methods,
     _bind_reference_shadows,
     _EntitySnapshot,
     _EntityState,
+    _EventMark,
     _init_reference_shadows,
     _restore_entities,
     _rewind_stamps,
@@ -607,14 +609,21 @@ class BaseAggregate(BaseEntity):
             self._rewind_events(mark)
             raise
 
-    def _event_mark(self) -> tuple[int, int, int]:
+    def _event_mark(self) -> _EventMark:
         """Record the event bookkeeping so ``_rewind_events`` can go back to it."""
-        return len(self._events), self._version, self._event_position
+        return list(self._events), self._version, self._event_position
 
-    def _rewind_events(self, mark: tuple[int, int, int]) -> None:
-        """Drop events raised since ``mark`` and restore the version counters."""
-        events_count, self._version, self._event_position = mark
-        del self._events[events_count:]
+    def _rewind_events(self, mark: _EventMark) -> None:
+        """Drop events raised since ``mark`` and restore the counters they moved."""
+        events, version, self._event_position = mark
+        # Only an event-sourced aggregate moves its version when it raises an event.
+        # On any other, a rollback since the mark can have set the version back.
+        if self.meta_.is_event_sourced:
+            self._version = version
+        # A rollback since the mark can have removed a fact event, so the count of
+        # events does not show which ones are new.
+        known = {id(event) for event in events}
+        self._events[:] = [event for event in self._events if id(event) in known]
 
     def _record_event(self, event: Any, stream: str) -> None:
         """Enrich ``event`` with metadata and append it to ``_events``.
@@ -868,6 +877,7 @@ class BaseAggregate(BaseEntity):
             "_events": [],
             "_disable_invariant_checks": True,  # Replay runs without checks.
             "_atomic_snapshots": [],
+            "_open_writes": [],
             "_replaying": False,  # ``_apply`` sets it for each event.
             "_invariants": defaultdict(dict),
         }
@@ -1395,7 +1405,7 @@ class atomic_change:
     def __init__(self, aggregate: Any) -> None:
         self.aggregate = aggregate
         self._entity_snapshots: list[_EntitySnapshot] = []
-        self._event_mark: tuple[int, int, int] = (0, 0, 0)
+        self._event_mark: _EventMark = ([], 0, 0)
         self._checks_were_disabled = False
         self._stamps: tuple[_ApplyRun, dict[int, Any]] | None = None
 
@@ -1404,6 +1414,10 @@ class atomic_change:
             self.aggregate._precheck()
         self._entity_snapshots = self._take_snapshots()
         self._stamps = _stamp_mark()
+        # A plain, value object or ``Reference`` assignment in the block takes no
+        # snapshot. When a ``pre`` invariant opens the block, the write that runs
+        # the invariant needs these to undo it.
+        _add_to_open_writes(self.aggregate, self._entity_snapshots)
         self.aggregate._atomic_snapshots.append(self._entity_snapshots)
         self._event_mark = self.aggregate._event_mark()
         # An enclosing block, such as the one around an ``@apply`` handler
@@ -1530,16 +1544,26 @@ def _check_status_transition(
 
 
 class _SaveInsideAtomicChangeError(IncorrectUsageError):
-    """A save, or a ``UnitOfWork`` commit, of an aggregate inside an open ``atomic_change`` block."""
+    """A save, or a ``UnitOfWork`` commit, of an aggregate inside an open ``atomic_change`` block or write."""
 
 
 def _reject_save_inside_atomic_change(entity_obj: Any) -> None:
-    """Raise ``IncorrectUsageError`` when ``entity_obj``'s aggregate is inside an open ``atomic_change`` block.
+    """Raise ``IncorrectUsageError`` when ``entity_obj``'s aggregate is inside an open ``atomic_change`` block or write.
+
+    A write is open while its ``pre`` invariants run. A ``HasOne`` assignment, an
+    ``add_<name>`` call and a ``remove_<name>`` call are open until they return.
 
     A projection, or an entity saved on its own, has no aggregate, so it passes.
     """
     root = getattr(entity_obj, "_root", None) or entity_obj
-    if isinstance(root, BaseAggregate) and root._atomic_snapshots:
+    if not isinstance(root, BaseAggregate):
+        return
+    if root._open_writes:
+        raise _SaveInsideAtomicChangeError(
+            f"`{type(root).__name__}` cannot be saved inside an invariant that a "
+            "change to it runs. Save it after the change."
+        )
+    if root._atomic_snapshots:
         raise _SaveInsideAtomicChangeError(
             f"`{type(root).__name__}` cannot be saved inside an open "
             "`atomic_change` block. Save it after the block exits."

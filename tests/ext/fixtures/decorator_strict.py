@@ -6,7 +6,6 @@ from pydantic import BaseModel
 
 from protean import Upcaster
 from protean.domain import Domain
-from protean.fields import String
 
 domain = Domain(name="Strict")
 
@@ -20,12 +19,12 @@ class Greeter:
 
 @domain.aggregate
 class Greeted(Greeter):
-    name: str | None = String()
+    name: str | None = None
 
 
 @domain.value_object
 class Legacy(BaseModel):
-    code: str = String(required=True)
+    code: str
 
 
 Greeted().hello()  # E: attr-defined

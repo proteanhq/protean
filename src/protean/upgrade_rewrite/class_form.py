@@ -22,9 +22,12 @@ from protean.upgrade_rewrite.forms import (
     Placer,
     collect,
     left_abstract,
+    left_beside,
+    left_in_raises,
     left_late,
     left_other_module,
     left_registered_abstract,
+    left_registration,
     left_several,
     left_unpacked,
 )
@@ -41,7 +44,7 @@ from protean.upgrade_rewrite.imports import (
 )
 from protean.upgrade_rewrite.module_moves import ModuleMoves
 from protean.upgrade_rewrite.project import Project
-from protean.upgrade_rewrite.scope import Scope
+from protean.upgrade_rewrite.scope import FUNCTIONS, Scope, last_name
 from protean.upgrade_rewrite.source import COMPOUND, Edit, SourceFile
 
 
@@ -152,6 +155,20 @@ def _is_domain(module: ModuleContext, statement: ast.ImportFrom, name: str) -> b
     return file is not None and module.project.domain(file, name) is not None
 
 
+def in_raises(source: SourceFile, node: ast.AST) -> bool:
+    """Return whether a ``with`` block of the same function that calls ``raises`` holds ``node``."""
+    parent = source.parents.get(node)
+    while parent is not None and not isinstance(parent, (*FUNCTIONS, ast.ClassDef)):
+        if isinstance(parent, (ast.With, ast.AsyncWith)) and any(
+            isinstance(item.context_expr, ast.Call)
+            and last_name(item.context_expr.func) == "raises"
+            for item in parent.items
+        ):
+            return True
+        parent = source.parents.get(parent)
+    return False
+
+
 def deleted_registrations(module: ModuleContext, name: str) -> list[ast.stmt]:
     """Return each ``register(<name>)`` statement that the pass deletes for a class written as ``name``."""
     placer = Placer(module.scope, module.project)
@@ -162,6 +179,7 @@ def deleted_registrations(module: ModuleContext, name: str) -> list[ast.stmt]:
         and isinstance(form.node, ast.stmt)
         and not (form.options or form.unpacked or form.kind)
         and placer.place(form) is Placement.FOLDER
+        and not in_raises(module.source, form.node)
     ]
 
 
@@ -299,30 +317,45 @@ class _Rewriter:
     def _settle_abstract(self, plan: _Plan, plain: list[Form]) -> bool:
         """Write no ``register(X)`` call for an abstract class.
 
-        Returns ``False``, and lists each form as left, when the class statement
-        would refuse the value of ``abstract``, when the rewrite would write or
-        keep such a call and the value is not a constant, or when the class is
-        abstract and the rewrite would keep a call in ``plain``.
+        Returns ``False``, and lists each form as left, in these cases:
+
+        - The class statement would refuse the value of ``abstract``.
+        - The class is abstract, and the rewritten module would raise.
+        - The rewrite would write or keep a ``register()`` call, and the source
+          does not say whether the class is abstract.
         """
+        name = plan.cls.name
         value = _abstract_value(plan)
-        if value is None:
-            return True
         writes_call = plan.domain is None and any(
             form.placement is not Placement.FOLDER for form in plan.forms
         )
-        reason = None
-        if not isinstance(value, ast.Constant):
-            if writes_call or not all(self._deletes_plain(plan, f) for f in plain):
-                reason = left_abstract(plan.cls.name)
-        elif not isinstance(value.value, bool):
-            reason = left_abstract(plan.cls.name)
-        elif value.value:
+        if value is None:
+            # ``class Base(Aggregate, **OPTIONS)`` can pass ``abstract``.
+            unpacks = any(k.arg is None for k in plan.cls.keywords)
+            unsettled = writes_call and unpacks
+        elif isinstance(value, ast.Constant):
+            unsettled = not isinstance(value.value, bool)
+        else:
+            unsettled = writes_call or self._keeps_plain(plan, plain)
+        if unsettled:
+            return self._leave_all(plan, left_abstract(name))
+        if isinstance(value, ast.Constant) and value.value:
             plan.abstract = True
             plan.register = None
-            if not all(self._deletes_plain(plan, f) for f in plain):
-                reason = left_registered_abstract(plan.cls.name)
-        if reason is None:
-            return True
+            if self._keeps_plain(plan, plain):
+                return self._leave_all(plan, left_registered_abstract(name))
+        return True
+
+    def _keeps_plain(self, plan: _Plan, plain: list[Form]) -> bool:
+        """Return whether the rewrite keeps a call in ``plain`` that a test does not expect to fail."""
+        return any(
+            not self._deletes_plain(plan, form)
+            and not in_raises(self.source, form.node)
+            for form in plain
+        )
+
+    def _leave_all(self, plan: _Plan, reason: str) -> bool:
+        """List each form of ``plan`` as left, and return ``False``."""
         for form in plan.forms:
             self._leave(form, reason)
         return False
@@ -337,7 +370,12 @@ class _Rewriter:
             plan.forms.append(form)
 
     def _deletes_plain(self, plan: _Plan, form: Form) -> bool:
-        """Return whether the rewrite of ``plan`` deletes a ``register()`` call with no options."""
+        """Return whether the rewrite of ``plan`` deletes a ``register()`` call with no options.
+
+        A call in a ``raises`` block stays, because the test expects it to fail.
+        """
+        if in_raises(self.source, form.node):
+            return False
         registered = plan.domain is not None or plan.register is not None
         placement = self.placer.place(form)
         return placement is Placement.FOLDER or (
@@ -364,7 +402,7 @@ class _Rewriter:
         if not all(placed):
             for form, ok in zip(declaring, placed, strict=True):
                 if ok:
-                    self._leave(form, left_several(cls.name))
+                    self._leave(form, left_beside(cls.name))
             return False
         return True
 
@@ -379,6 +417,13 @@ class _Rewriter:
         """Set the placement of ``form``, or list it as left and return ``False``."""
         if form.unpacked:
             self._leave(form, left_unpacked(form.class_name))
+            return False
+        if form.registration_arguments:
+            self._leave(form, left_registration(form))
+            return False
+        if not form.is_decorator and in_raises(self.source, form.node):
+            # The class statement can raise the error outside the block.
+            self._leave(form, left_in_raises(form.class_name))
             return False
         late = self._late_options(form)
         if late:
@@ -413,10 +458,13 @@ class _Rewriter:
         The command cannot rewrite a class in another module from here, so it
         leaves each such call. Inside a domain's folder, a ``register()`` call
         with no options goes when the class's module is in the same folder, and
-        stays listed when the command cannot find the class's module.
+        stays listed when the command cannot find the class's module. A call in a
+        ``raises`` block stays, because the test expects it to fail.
         """
         if form.unpacked:
             self._leave(form, left_unpacked(form.class_name))
+        elif form.registration_arguments:
+            self._leave(form, left_registration(form))
         elif form.class_name in self.module.assigned_classes:
             self._assigned(form)
         elif form.options or form.kind is not None:
@@ -425,7 +473,9 @@ class _Rewriter:
             placement = self.placer.place(form)
             if isinstance(placement, str):
                 self._leave_in_folder(form, placement)
-            elif placement is Placement.FOLDER:
+            elif placement is Placement.FOLDER and not in_raises(
+                self.source, form.node
+            ):
                 origin = self._class_file(form.class_name)
                 folder = self.project.folder_domains(self.source.path)
                 if origin is None:
@@ -446,7 +496,7 @@ class _Rewriter:
         placement = self.placer.place(form)
         if isinstance(placement, str):
             self._leave_in_folder(form, placement)
-        elif placement is Placement.FOLDER:
+        elif placement is Placement.FOLDER and not in_raises(self.source, form.node):
             form.placement = placement
             self._delete_call(form)
 
@@ -836,7 +886,10 @@ class _Rewriter:
         self._add(form.code, *self._form_span(form), header)
 
     def _delete_call(self, form: Form, *, abstract: bool = False) -> None:
-        """Delete the call of ``form``, or put the class name in its place when it is assigned."""
+        """Delete the call of ``form``, or put the class name in its place when it is assigned.
+
+        ``abstract`` says that the class is abstract after the rewrite.
+        """
         statement = form.node
         assert isinstance(statement, ast.stmt)
         if _only_names(statement, form.class_name):
@@ -858,6 +911,11 @@ class _Rewriter:
                     f" {form.class_name} is abstract, so the domain's registry "
                     f"no longer holds it."
                 )
+        elif abstract:
+            fix = (
+                f"Delete this call. {form.class_name} is abstract, and "
+                "`register()` refuses an abstract class."
+            )
         else:
             fix = (
                 f"Delete this call. {form.class_name} gets its domain from its folder."
@@ -888,7 +946,10 @@ class _Rewriter:
         return self.source.delete_lines(statement.lineno, end_lineno)
 
     def _last_left(self, statement: ast.stmt) -> bool:
-        """Return whether the pass deletes every other statement in the block of ``statement``."""
+        """Return whether deleting ``statement`` would empty its block, after the deletions so far.
+
+        A module can be empty, so its statements give ``False``.
+        """
         parent = self.source.parents.get(statement)
         if parent is None or isinstance(parent, ast.Module):
             return False

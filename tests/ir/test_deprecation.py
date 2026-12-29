@@ -26,7 +26,7 @@ from protean import (
     ValueObject,
 )
 from protean.exceptions import ConfigurationError
-from protean.fields import Float, Identifier, String
+from protean.fields import String, auto, field
 from protean.ir.builder import IRBuilder
 from protean.ir.diff import (
     _check_deprecations,
@@ -148,7 +148,7 @@ class OrderDeprecatedWithRemoval(
 
 
 class DeprecatedOrderView(Projection, deprecated="0.15"):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 @pytest.mark.no_test_domain
@@ -455,8 +455,10 @@ class LegacyPublishedEvent(
 
 
 class FieldOrder(Aggregate):
-    name = String()
-    old_field = String(deprecated={"since": "0.14", "removal": "0.17"})
+    name: str | None = None
+    old_field: str | None = field(
+        deprecated={"since": "0.14", "removal": "0.17"}, default=None
+    )
 
 
 @pytest.mark.no_test_domain
@@ -650,8 +652,10 @@ class NoRemovalOrder(Aggregate, deprecated="0.15"):
 
 
 class FieldDiagOrder(Aggregate):
-    name = String()
-    old_field = String(deprecated={"since": "0.14", "removal": "0.17"})
+    name: str | None = None
+    old_field: str | None = field(
+        deprecated={"since": "0.14", "removal": "0.17"}, default=None
+    )
 
 
 class CleanDiagOrder(Aggregate):
@@ -1235,7 +1239,7 @@ class OrderService(ApplicationService, part_of=Order, deprecated="0.16"):
 
 
 class OrderView(Projection, deprecated="0.16"):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class Inventory(Aggregate):
@@ -1265,8 +1269,8 @@ class PMOrder(Aggregate):
 
 
 class PMOrderPlaced(Event, part_of=PMOrder):
-    order_id = Identifier(required=True)
-    total = Float(required=True)
+    order_id: str
+    total: float
 
 
 class OrderFulfillment(
@@ -1274,7 +1278,7 @@ class OrderFulfillment(
     stream_categories=["pm_order"],
     deprecated="0.16",
 ):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(PMOrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event):
@@ -1282,7 +1286,7 @@ class OrderFulfillment(
 
 
 class OrderDashboard(Projection):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderDashboardProjector(
@@ -1297,15 +1301,15 @@ class OrderDashboardProjector(
 
 
 class OrderViewWithoutDeprecated(Projection):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class GetOrder(Query, part_of=OrderViewWithoutDeprecated, deprecated="0.16"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class GetOrderWithoutDeprecated(Query, part_of=OrderViewWithoutDeprecated):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderQueryHandler(
@@ -1533,7 +1537,7 @@ class TestIRBuilderDeprecatedAllElements:
 
 
 class OldView(Projection, deprecated="0.15"):
-    view_id = Identifier(identifier=True)
+    view_id: str = auto(identifier=True)
 
 
 class OldService(DomainService, part_of=[Order, Inventory], deprecated="0.16"):
@@ -1541,7 +1545,7 @@ class OldService(DomainService, part_of=[Order, Inventory], deprecated="0.16"):
 
 
 class OrderWithOldField(Aggregate):
-    old_field = String(deprecated="0.14")
+    old_field: str | None = field(deprecated="0.14", default=None)
 
 
 class LineItemDeprecatedWithRemoval(
@@ -1614,16 +1618,20 @@ class TestIRDiagnosticsDeprecatedExtended:
 
 
 class OrderWithName(Aggregate):
-    name = String()
-    old_name = String(deprecated={"since": "0.14", "removal": "0.17"})
+    name: str | None = None
+    old_name: str | None = field(
+        deprecated={"since": "0.14", "removal": "0.17"}, default=None
+    )
 
 
 class PlaceOrderWithOldField(Command, part_of=Order):
-    old_field = String(deprecated="0.14")
+    old_field: str | None = field(deprecated="0.14", default=None)
 
 
 class OrderPlacedPublished(Event, part_of=Order, published=True):
-    old_field = String(deprecated={"since": "0.14", "removal": "0.17"})
+    old_field: str | None = field(
+        deprecated={"since": "0.14", "removal": "0.17"}, default=None
+    )
 
 
 @pytest.mark.no_test_domain

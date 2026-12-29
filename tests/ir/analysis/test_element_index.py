@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields import Identifier
+from protean.fields import auto
 from protean.ir.analysis import ElementIndex, MethodRole, SourceProvider
 from protean.ir.builder import IRBuilder
 from tests.ir.support import behavioral_domain
@@ -402,7 +402,7 @@ class TestRebuiltElements:
 
         @domain.aggregate
         class Rebuilt:
-            rebuilt_id = Identifier(identifier=True)
+            rebuilt_id: str = auto(identifier=True)
 
             def real_behavior(self) -> None:
                 pass
@@ -426,7 +426,7 @@ class TestRebuiltElements:
         class Enclosing:
             @domain.aggregate
             class Ledger:
-                ledger_id = Identifier(identifier=True)
+                ledger_id: str = auto(identifier=True)
 
                 def post_entry(self) -> None:
                     pass
@@ -445,7 +445,7 @@ class TestRebuiltElements:
 
         @domain.aggregate
         class Wrapped:
-            wrapped_id = Identifier(identifier=True)
+            wrapped_id: str = auto(identifier=True)
 
             @classmethod
             def build(cls) -> None:
@@ -469,7 +469,7 @@ class TestRebuiltElements:
 
         @domain.aggregate
         class Fieldless:
-            fieldless_id = Identifier(identifier=True)
+            fieldless_id: str = auto(identifier=True)
 
         domain.init(traverse=False)
         index = ElementIndex(domain)

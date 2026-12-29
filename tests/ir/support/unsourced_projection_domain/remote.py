@@ -5,10 +5,10 @@ resolve it.
 """
 
 from protean import Projection
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 
 class RemoteProjection(Projection):
-    key = Identifier(identifier=True)
-    headline = String(max_length=50)
-    byline = String(max_length=50)
+    key: str = auto(identifier=True)
+    headline: str | None = field(max_length=50, default=None)
+    byline: str | None = field(max_length=50, default=None)

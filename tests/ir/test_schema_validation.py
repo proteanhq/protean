@@ -9,14 +9,7 @@ import pytest
 from jsonschema import ValidationError, validate
 
 from protean import Aggregate, Domain, Event
-from protean.fields.simple import (
-    Boolean,
-    Date,
-    DateTime,
-    Decimal,
-    Float,
-    Integer,
-)
+from protean.fields import field
 from protean.ir import EXAMPLES_DIR, load_schema
 from protean.ir.builder import IRBuilder
 from protean.ir.generators.avro import generate_avro_schemas
@@ -105,20 +98,22 @@ class _Level(Enum):
 
 
 class Gauge(Aggregate):
-    size = Integer(choices=[2, 4, 10])
-    level = Integer(choices=_Level)
-    ratio = Float(choices=[0.5, 1.5])
+    size: int | None = field(choices=[2, 4, 10], default=None)
+    level: _Level | None = None
+    ratio: float | None = field(choices=[0.5, 1.5], default=None)
 
 
 class GaugeWithFlag(Aggregate):
-    flag = Boolean(choices=[True, False])
-    price = Decimal(choices=[PyDecimal("2.5"), PyDecimal("10.50")])
-    day = Date(choices=[date(2020, 1, 1)])
-    at = DateTime(choices=[datetime(2020, 1, 1, 9, 30)])
+    flag: bool | None = field(choices=[True, False], default=None)
+    price: PyDecimal | None = field(
+        choices=[PyDecimal("2.5"), PyDecimal("10.50")], default=None
+    )
+    day: date | None = field(choices=[date(2020, 1, 1)], default=None)
+    at: datetime | None = field(choices=[datetime(2020, 1, 1, 9, 30)], default=None)
 
 
 class GaugeWithoutLevel(Aggregate):
-    size = Integer(choices=[2, 4])
+    size: int | None = field(choices=[2, 4], default=None)
 
 
 @pytest.mark.no_test_domain

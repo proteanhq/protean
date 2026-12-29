@@ -1,14 +1,13 @@
 """Fixture: @domain.command injects BaseCommand methods."""
 
 from protean.domain import Domain
-from protean.fields import String
 
 domain = Domain(__file__, "TestDomain")
 
 
 @domain.command
 class PlaceOrder:
-    order_id = String(required=True)
+    order_id: str
 
 
 cmd = PlaceOrder(order_id="123")  # type: ignore[call-arg]

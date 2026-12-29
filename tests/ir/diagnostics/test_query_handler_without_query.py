@@ -8,8 +8,7 @@ from protean import (
     QueryHandler,
     handle,
 )
-from protean.fields import Identifier
-from protean.fields.simple import String
+from protean.fields import auto, field
 from protean.ir.builder import IRBuilder
 from protean.utils.mixins import read
 from tests.ir.diagnostics._helpers import (
@@ -18,7 +17,7 @@ from tests.ir.diagnostics._helpers import (
 
 
 class OrderView(Projection):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 # A query handler needs only a projection and no ``@read`` method. With
@@ -28,7 +27,7 @@ class OrderViewQueryHandler(QueryHandler, part_of=OrderView):
 
 
 class GetOrder(Query, part_of=OrderView):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderViewQueryHandlerWithByOrder(QueryHandler, part_of=OrderView):
@@ -38,11 +37,11 @@ class OrderViewQueryHandlerWithByOrder(QueryHandler, part_of=OrderView):
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderViewProjector(

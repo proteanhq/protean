@@ -1,5 +1,4 @@
 from protean import Aggregate, Domain, Event
-from protean.fields.simple import Float
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from tests.ir.diagnostics._helpers import (
@@ -8,25 +7,25 @@ from tests.ir.diagnostics._helpers import (
 
 
 class Account(Aggregate, event_sourced=True):
-    balance = Float()
+    balance: float | None = None
 
 
 class Deposited(Event, part_of=Account):
-    amount = Float()
+    amount: float | None = None
 
 
 class AccountNotEventSourced(Aggregate):
-    balance = Float()
+    balance: float | None = None
 
 
 class AccountWithFactEvents(Aggregate, event_sourced=True, fact_events=True):
-    balance = Float()
+    balance: float | None = None
 
 
 class BaseAccount(Aggregate, event_sourced=True):
     """Registered ``abstract`` by the test that reads it."""
 
-    balance = Float()
+    balance: float | None = None
 
 
 class AccountWithSuppressChecks(
@@ -34,11 +33,11 @@ class AccountWithSuppressChecks(
     event_sourced=True,
     suppress_checks=["ES_AGGREGATE_NO_EVENTS"],
 ):
-    balance = Float()
+    balance: float | None = None
 
 
 class Ledger(Aggregate, event_sourced=True):
-    balance = Float()
+    balance: float | None = None
 
 
 class TestESAggregateNoEvents:

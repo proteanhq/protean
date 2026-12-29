@@ -2,13 +2,12 @@ import multiprocessing
 import sys
 
 from protean import Aggregate, Domain
-from protean.fields import String
 
 domain = Domain(name="Spawned")
 
 
 class Product(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 def build():

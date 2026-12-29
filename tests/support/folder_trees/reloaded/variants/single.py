@@ -1,11 +1,10 @@
 from protean import Aggregate, DatabaseModel, Domain
-from protean.fields import String
 
 domain = Domain(name="Single")
 
 
 class Order(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class OrderModel(DatabaseModel, part_of=Order):

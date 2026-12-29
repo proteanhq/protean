@@ -11,11 +11,11 @@ from typer.testing import CliRunner
 from protean import Aggregate, DatabaseModel, Domain, ValueObject
 from protean.cli import app
 from protean.exceptions import ConfigurationError
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from protean.ir.diff import classify_changes, diff_ir
 from tests.ir.support.git_repo import commit_ir
+from tests.ir.support.type_namespace import field_namespace
 from tests.shared import close_support_domains
 
 pytestmark = pytest.mark.usefixtures("isolated_git")
@@ -638,14 +638,21 @@ def _address_ir(renamed: bool, keep_column: bool = False) -> dict:
     """
     domain = Domain(name="Shop", root_path=".")
     attributes = (
-        {"town": String(renamed_from="city")} if renamed else {"city": String()}
+        {"town": (str | None, field(renamed_from="city", default=None))}
+        if renamed
+        else {"city": (str | None, None)}
     )
-    address = type("Address", (ValueObject,), {"__module__": "shop", **attributes})
+    address = type(
+        "Address", (ValueObject,), {"__module__": "shop", **field_namespace(attributes)}
+    )
     domain.register(address)
     order = type(
         "Order",
         (Aggregate,),
-        {"__module__": "shop", "shipping_address": ValueObjectField(address)},
+        {
+            "__module__": "shop",
+            **field_namespace({"shipping_address": (address | None, None)}),
+        },
     )
     domain.register(order)
     if keep_column:

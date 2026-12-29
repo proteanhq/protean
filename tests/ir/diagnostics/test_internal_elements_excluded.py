@@ -1,14 +1,14 @@
 from protean import Aggregate, Domain
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 
 
 class Order(Aggregate):
-    customer_name = String(max_length=100, required=True)
+    customer_name: str = field(max_length=100)
 
 
 class InternalTracker(Aggregate):
-    status = String(max_length=20)
+    status: str | None = field(max_length=20, default=None)
 
 
 class TestInternalElementsExcluded:

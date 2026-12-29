@@ -5,13 +5,12 @@ of this module.
 """
 
 from protean import Command, CommandHandler, handle
-from protean.fields import Identifier
 from tests.ir.support.helper_invokes_domain import Shipment
 from tests.ir.support.helper_invokes_imported import *
 
 
 class StarProbe(Command, part_of="Shipment"):
-    shipment_id = Identifier()
+    shipment_id: str | None = None
 
 
 def refund_starred(shipment):

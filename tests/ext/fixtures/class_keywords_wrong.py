@@ -13,15 +13,15 @@ from protean import (
     Repository,
     ValueObject,
 )
-from protean.fields import String
+from protean.fields import field
 
 
 class Order(Aggregate, stream_categroy="order"):  # E: [call-arg] did you mean
-    name = String()
+    name: str | None = None
 
 
 class OrderPlaced(Event, part_off=Order):  # E: [call-arg] did you mean
-    order_id = String()
+    order_id: str | None = None
 
 
 class BadAbstract(Aggregate, abstract="yes"):  # E: [arg-type]
@@ -41,11 +41,11 @@ class Extra(Aggregate, extra="allow"):  # E: [call-arg]
 
 
 class Auditable(Aggregate, abstract=True):
-    created_by = String()
+    created_by: str | None = None
 
 
 class Account(Auditable, stream_categroy="account"):  # E: [call-arg]
-    holder = String()
+    holder: str | None = None
 
 
 class Mixin:
@@ -53,35 +53,35 @@ class Mixin:
 
 
 class Tagged(Mixin, Aggregate, stream_categroy="tagged"):  # E: [call-arg] once
-    tag = String()
+    tag: str | None = None
 
 
 class Price(ValueObject, part_off=Order):  # E: [call-arg]
-    amount = String()
+    amount: str | None = None
 
 
 class LineItem(Entity, part_off=Order):  # E: [call-arg]
-    sku = String()
+    sku: str | None = None
 
 
 class StoredItem(Entity, part_of=Order, database="other"):  # E: [call-arg]
-    sku = String()
+    sku: str | None = None
 
 
 class PlaceOrder(Command, part_off=Order):  # E: [call-arg]
-    order_id = String()
+    order_id: str | None = None
 
 
 class FindOrder(Query, part_off=Order):  # E: [call-arg]
-    order_id = String()
+    order_id: str | None = None
 
 
 class OrderSummary(Projection, limt=10):  # E: [call-arg]
-    order_id = String(identifier=True)
+    order_id: str = field(identifier=True, max_length=50)
 
 
 class Fulfilment(ProcessManager, stream_categroy="order"):  # E: [call-arg]
-    order_id = String()
+    order_id: str | None = None
 
 
 class OrderRepository(Repository, part_off=Order):  # E: mypy's own [call-arg]

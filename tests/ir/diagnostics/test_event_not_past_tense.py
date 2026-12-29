@@ -1,6 +1,5 @@
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
     _assert_naming_diagnostic_shape,
@@ -8,39 +7,39 @@ from tests.ir.diagnostics._helpers import (
 
 
 class OrderCreating(Event, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderProcessing(Event, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderCreated(Event, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderStatus(Event, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderShipping(Event, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderSyncing(Event, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class TestEventNotPastTense:

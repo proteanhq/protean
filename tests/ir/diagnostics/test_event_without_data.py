@@ -1,12 +1,11 @@
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 
 
 class Order(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class OrderNudged(Event, part_of=Order):
@@ -14,11 +13,11 @@ class OrderNudged(Event, part_of=Order):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderWithFactEvents(Aggregate, fact_events=True):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class TestEventWithoutData:

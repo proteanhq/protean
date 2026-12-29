@@ -1,8 +1,8 @@
 from fa_shop import product
 
 from protean import Aggregate
-from protean.fields import List, ValueObject
+from protean.fields import field
 
 
 class Referrer(Aggregate):
-    prices = List(content_type=ValueObject(product.Money))
+    prices: list[product.Money] = field(default_factory=list)

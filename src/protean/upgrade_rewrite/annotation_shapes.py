@@ -202,7 +202,7 @@ class _Reading:
             return Shape(settled=False)
         if isinstance(node, ast.ClassDef):
             return self._project_class(self.classes.ref(module, node))
-        value = _alias_value(node)
+        value = alias_value(node)
         if value is None:
             return Shape(settled=False)
         assert isinstance(node, ast.stmt)
@@ -296,7 +296,7 @@ def _unquoted(annotation: ast.expr) -> ast.expr | None:
     return annotation
 
 
-def _alias_value(node: ast.AST) -> ast.expr | None:
+def alias_value(node: ast.AST) -> ast.expr | None:
     """Return the type that ``type X = ...``, ``X = ...`` or ``X = NewType("X", ...)`` names."""
     if isinstance(node, ast.TypeAlias):
         return node.value

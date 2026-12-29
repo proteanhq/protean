@@ -52,8 +52,11 @@ def block_alembic(monkeypatch: Any) -> None:
 
 
 DOMAIN_HEADER = """
+from datetime import datetime
+from typing import Any
+
 from protean import Aggregate, DatabaseModel, Domain, Index
-from protean.fields import DateTime, Dict, Integer, List, String, auto
+from protean.fields import auto, field
 from protean.utils.query import Q
 
 domain = Domain(name="Shop")
@@ -118,17 +121,17 @@ def no_change_model(dialect: str) -> str:
         )
     return f"""
 class Product(Aggregate, indexes=[{", ".join(indexes)}]):
-    name = String(max_length=50)
-    sku = String(max_length=20, unique=True)
-    price = Integer()
-    tags = List()
-    extra = Dict()
-    released_at = DateTime()
+    name: str | None = field(max_length=50, default=None)
+    sku: str | None = field(max_length=20, unique=True, default=None)
+    price: int | None = None
+    tags: list[Any] = field(default_factory=list)
+    extra: dict[str, Any] | list[Any] = field(default_factory=dict)
+    released_at: datetime | None = None
 
 
 class Counter(Aggregate):
     id: str = auto(identifier=True)
-    label = String(max_length=20)
+    label: str | None = field(max_length=20, default=None)
 """
 
 
@@ -160,8 +163,8 @@ def raw_index_model(dialect: str, with_price_index: bool = False) -> str:
         )
     return f"""
 class Product(Aggregate):
-    name = String(max_length=50)
-    price = Integer()
+    name: str | None = field(max_length=50, default=None)
+    price: int | None = None
 
 
 class ProductModel(DatabaseModel, part_of=Product, indexes=[{", ".join(indexes)}]):

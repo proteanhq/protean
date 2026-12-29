@@ -1,7 +1,7 @@
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
     _FIXTURES,
@@ -10,7 +10,7 @@ from tests.ir.diagnostics._helpers import (
 
 
 class Widget(Aggregate):
-    label = String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
 
 class TestSuppressionAllowList:

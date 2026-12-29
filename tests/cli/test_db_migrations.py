@@ -347,7 +347,8 @@ class TestATableCopyKeepsItsIndexes:
         start_at_head(project, raw_index_model("sqlite"))
         project.write(
             raw_index_model("sqlite").replace(
-                "price = Integer()", "price = Integer()\n    stock = Integer()"
+                "price: int | None = None",
+                "price: int | None = None\n    stock: int | None = None",
             )
         )
 

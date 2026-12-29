@@ -1,10 +1,10 @@
 from protean import Aggregate
-from protean.fields import HasMany, String
+from protean.fields import field
 
 
 class Order(Aggregate):
-    gone = HasMany("Removed")
+    gone: list["Removed"] = field(default_factory=list)  # noqa: F821
 
 
 class Order(Aggregate):  # noqa: F811
-    name = String()
+    name: str | None = None

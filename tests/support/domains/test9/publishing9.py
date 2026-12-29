@@ -4,18 +4,17 @@ from datetime import datetime
 
 from protean import Aggregate, Entity
 from protean.domain import Domain
-from protean.fields import DateTime, HasMany, Reference, String
+from protean.fields import field
 
 domain = Domain(name="TEST9")
 
 
 class Post(Aggregate):
-    title: String(max_length=50)
-    created_on: DateTime(default=datetime.now)
+    title: str | None = field(max_length=50, default=None)
+    created_on: datetime = field(default_factory=datetime.now)
 
-    comments = HasMany("Comment")
+    comments: list["Comment"] = field(default_factory=list)
 
 
 class Comment(Entity, part_of=Post):
-    content: String(max_length=500)
-    post = Reference(Post)
+    content: str | None = field(max_length=500, default=None)

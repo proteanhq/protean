@@ -7,8 +7,7 @@ from protean import (
     EventHandler,
     handle,
 )
-from protean.fields import Identifier
-from protean.fields.simple import String
+from protean.fields import field
 from protean.ir.builder import IRBuilder
 from tests.ir.diagnostics._helpers import (
     build_diagnostics_test_domain,
@@ -17,15 +16,15 @@ from tests.ir.elements import build_published_event_domain
 
 
 class ItemCreated(Event, part_of="Item"):
-    item_id = Identifier(identifier=True)
+    item_id: str = field(identifier=True)
 
 
 class CreateItem(Command, part_of="Item"):
-    name = String(required=True)
+    name: str
 
 
 class Item(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class ItemHandler(EventHandler, part_of=Item):
@@ -41,11 +40,11 @@ class ItemCommandHandler(CommandHandler, part_of=Item):
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class Order(Aggregate, fact_events=True):
-    customer_name = String(max_length=100, required=True)
+    customer_name: str = field(max_length=100)
 
 
 class TestDiagnostics:

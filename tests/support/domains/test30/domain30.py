@@ -6,17 +6,17 @@ Both upcasters target the same event and from_version, so the chain build raises
 """
 
 from protean import Aggregate, Domain, Event, Upcaster
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="TEST30")
 
 
 class Order(Aggregate, event_sourced=True):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class OrderPlaced(Event, part_of=Order):
-    name = String()
+    name: str | None = None
 
 
 class UpcastA(Upcaster, event_type=OrderPlaced, from_version=1, to_version=2):

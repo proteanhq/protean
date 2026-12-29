@@ -1,11 +1,11 @@
 from protean import Projection
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, Reference
+from protean.fields import Reference, auto
 
 try:
 
     class OrderView(Projection):
-        order_id = Identifier(identifier=True)
+        order_id: str = auto(identifier=True)
         order = Reference("Order")
 
 except IncorrectUsageError as exc:
