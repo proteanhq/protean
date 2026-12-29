@@ -609,9 +609,15 @@ def _sync_has_many(
     for item in _changed_and_not_added(getattr(entity, field_name), cache):
         repo._persist_child(child_cls, item)
 
-    for item in cache.updated.values():
-        # A child the field holds is already written, and has no change left.
-        if item.state_.is_changed and not item.state_.is_destroyed:
+    for key, item in cache.updated.items():
+        # A child moved here and then added again is in ``cache.added`` too, and the
+        # loop below writes it. Any other child the field holds is already written,
+        # and has no change left.
+        if (
+            key not in cache.added
+            and item.state_.is_changed
+            and not item.state_.is_destroyed
+        ):
             repo._persist_child(child_cls, item)
 
     # The loop takes each child out of ``cache.added``, so it reads a copy.

@@ -254,6 +254,25 @@ class TestHasManyWriteCount:
             by_content["c"].id: "c",
         }
 
+    def test_a_moved_child_added_again_is_written_once(self, test_domain, monkeypatch):
+        """A child moved to another field, edited and added there again gets one write (#3062)."""
+        wagon_repo = test_domain.repository_for(Wagon)
+        wagon = Wagon(fitted=[Wheel(name="original")])
+        wagon_repo.add(wagon)
+
+        wagon = wagon_repo.get(wagon.id)
+        wheel = wagon.fitted[0]
+        wagon.remove_fitted(wheel)
+        wagon.add_spare(wheel)
+        wheel.name = "changed"
+        wagon.add_spare(wheel)
+        writes = _writes_of_save(monkeypatch, wagon_repo, wagon)
+
+        assert writes == {wheel.id: 1}
+        reloaded = wagon_repo.get(wagon.id)
+        assert reloaded.fitted == []
+        assert [(w.id, w.name) for w in reloaded.spare] == [(wheel.id, "changed")]
+
     def test_two_objects_of_a_child_moved_to_another_field_are_written_once(
         self, test_domain, monkeypatch
     ):
