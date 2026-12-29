@@ -204,23 +204,7 @@ def import_edits(
     uses = uses or {}
     end = len(source.text) + 1
     edits: list[Edit] = []
-    new: list[tuple[str, int]] = []
-    for module in sorted(changes.plain):
-        place = uses.get(module.split(".")[0], end)
-        if not any(
-            isinstance(statement, ast.Import)
-            and source.start(statement) < place
-            and any(
-                alias.name == module and alias.asname in {None, module}
-                for alias in statement.names
-            )
-            for statement in source.tree.body
-        ):
-            new.append((f"import {module}", place))
-    new.extend(
-        (f"import {module} as {name}", uses.get(name, end))
-        for module, name in sorted(changes.aliased.items())
-    )
+    new = _new_module_imports(source, changes, uses, end)
     project: list[str] = []
     modules = {*changes.add, *changes.remove}
     for module in sorted(modules):
@@ -266,6 +250,29 @@ def import_edits(
     if project:
         edits.append(_insert_project_imports(source, project))
     return edits
+
+
+def _new_module_imports(
+    source: SourceFile, changes: ImportChanges, uses: Mapping[str, int], end: int
+) -> list[tuple[str, int]]:
+    """Return each ``import <module>`` line that the module lacks before its first use, with that place."""
+    new: list[tuple[str, int]] = []
+    for module in sorted(changes.plain):
+        place = uses.get(module.split(".")[0], end)
+        if not any(
+            isinstance(statement, ast.Import)
+            and any(
+                alias.name == module and alias.asname in {None, module}
+                for alias in statement.names
+            )
+            for statement in _imports_before(source, place)
+        ):
+            new.append((f"import {module}", place))
+    new.extend(
+        (f"import {module} as {name}", uses.get(name, end))
+        for module, name in sorted(changes.aliased.items())
+    )
+    return new
 
 
 def _first_use(aliases: list[Alias], uses: Mapping[str, int], end: int) -> int:
