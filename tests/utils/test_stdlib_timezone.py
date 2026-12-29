@@ -1,7 +1,7 @@
 """The framework's own elements hold every datetime in UTC, with a stdlib timezone.
 
-pydantic-core gives a parsed offset its own ``TzInfo`` class, and a ``TzInfo``
-freed at interpreter exit can crash the process.
+pydantic-core gives a parsed offset its own ``TzInfo`` class, and the conversion
+to UTC replaces it.
 """
 
 from datetime import UTC, datetime, timezone
