@@ -25,6 +25,7 @@ from protean.upgrade_rewrite.field_catalog import (
     Flattened,
     Role,
     labels,
+    links_catalog,
 )
 from protean.upgrade_rewrite.field_form import project_links
 from protean.upgrade_rewrite.findings import OldForm, guide, old_form
@@ -67,9 +68,7 @@ class ReportPass:
 
 def project_catalog(project: Project) -> FieldCatalog:
     """Return the field catalogue of ``project``, building it once."""
-    if project.catalog is None:
-        project.catalog = FieldCatalog(project_links(project))
-    return project.catalog
+    return links_catalog(project_links(project))
 
 
 def _line(form: OldForm) -> int:

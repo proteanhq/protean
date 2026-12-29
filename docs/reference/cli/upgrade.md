@@ -11,9 +11,13 @@
 - a `Base*` name, such as `BaseAggregate`
 - a field declared with `String`, `Text`, `Integer`, `Float`, `Decimal`,
   `Boolean`, `Date`, `DateTime`, `Status`, `List`, `Dict`, `Auto`,
-  `Identifier`, `ValueObject`, `HasMany`, `HasOne`, `Reference` or `Custom`
+  `Identifier`, `ValueObject`, `ValueObjectFromEntity`, `HasMany`, `HasOne`,
+  `Reference` or `Custom`
 - a field of a child entity with the name of its [link](#the-link-of-a-child) to
   the parent, also in the new form, when a field of the parent now adds that link
+- a call to a [child method](#child-methods), such as `order.add_items(item)`
+- a [value object class](#value-objects-made-from-an-entity) from
+  `value_object_from_entity()`
 - a method with Pydantic's `@computed_field`, which the command
   [reports and leaves unchanged](#computed-fields)
 - a [stored name, table name or SQL index](#database-models) on an element:
@@ -118,8 +122,8 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   use of the field is left and `__all__` does not list the name, the command
   removes the import.
 
-The command keeps every other line of the file byte for byte, apart from these
-changes:
+The command keeps the text outside each rewrite byte for byte. The exceptions are
+these changes to blank lines, comments and statements around a rewrite:
 
 - It removes the blank lines before a deleted call when a blank line or the
   end of the file follows the call.
@@ -135,7 +139,13 @@ changes:
 - It writes the class name in place of a deleted call whose result the module
   assigns to another name, such as `Order2 = shop.aggregate(Order)`.
 - It puts blank lines before a `register()` line that it adds after a class: two
-  at module level and one in an indented block, such as a function body.
+  at module level and one in an indented block, such as a function body. The
+  `register()` line of a value object class that it writes follows that line with no
+  blank line between them.
+- It adds blank lines above a [value object class that it writes](#value-objects-made-from-an-entity)
+  until there are two. It does the same below a class that replaces a
+  `value_object_from_entity()` assignment, unless the file ends there.
+- It moves a comment at the end of such an assignment to the first line of the class.
 
 ## Field declarations
 
@@ -195,8 +205,10 @@ an alias. It removes each field-function import that has no use left and that
 `__all__` does not export. Standard types reuse the module's unconditional
 `datetime`, `decimal`, `typing` and `uuid` bindings that no module-level or
 class-body name rebinds, or the pass adds the needed import. A deleted
-declaration goes with the comment at the end of its line. Other comments and line
-endings outside a rewritten statement stay as they were.
+declaration goes with the comment at the end of its line. The comment at
+the end of a `value_object_from_entity()` assignment moves to the first line of the
+class that replaces the assignment. Other comments and line endings outside a
+rewritten statement stay as they were.
 
 `OLD_FIELD_FUNCTION` shows the exact new statement, or says to delete the line. A
 child's line that the command [deletes](#the-link-of-a-child) needs no new form. Of
@@ -207,10 +219,11 @@ add others.
 
 The pass leaves the call unchanged and explains the manual fix in these cases:
 
-- The call sits outside a class field statement. A `ValueObject`, `HasMany`,
-  `HasOne` or `Reference` there needs an annotation on each class that declares
-  the field. A `Custom` call there needs an annotation with `field(...)` on each of
-  those classes. Any other field call there needs a shared field type.
+- The call sits outside a class field statement. A `ValueObject`,
+  `ValueObjectFromEntity`, `HasMany`, `HasOne` or `Reference` there needs an
+  annotation on each class that declares the field. A `Custom` call there needs an
+  annotation with `field(...)` on each of those classes. Any other field call there
+  needs a shared field type.
 - The statement holds more than one field call.
 - A quoted annotation holds the only field call of the statement, such as
   `name: "String(max_length=50)"` or `name: "String(max_length=50)" = None`. Remove the
@@ -238,8 +251,10 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
   field type.
 - Another item type has options or has no supported annotation. An
   association, a custom field, or `List(content_type=list)` needs a shared
-  field type.
-- A `Dict` call declares a `value_type` other than a value object. Choose
+  field type. A `ValueObjectFromEntity(...)` item with no options
+  [becomes a class](#value-objects-made-from-an-entity).
+- A `Dict` call declares a `value_type` other than `ValueObject` or
+  `ValueObjectFromEntity`. Choose
   `dict[str, Any]` or a shared value-object type by hand.
 - The source cannot resolve an Enum or sort a default.
 - A required `String`, `Text` or `Identifier` has the default `""`, which the old
@@ -557,8 +572,10 @@ declare `type CustomerId = str`, and annotate both fields with it.
 A fact event copies the plain fields of its aggregate, and leaves out a
 `Reference` with its link. The fact event of a rewritten class therefore gains the
 new field. With `required=True` on the old `Reference`, a stored fact event with no
-such field raises when Protean builds it. A value object from
-`value_object_from_entity()` gains the field too.
+such field raises when Protean builds it. A value object from a
+`value_object_from_entity()` call that stays in the code gains the field too. A
+[value object class](#value-objects-made-from-an-entity) that the command writes in the
+same run leaves the field out.
 
 ### Associations and references left unchanged
 
@@ -644,6 +661,326 @@ such field raises when Protean builds it. A value object from
 - A `Reference` that becomes a `str` has `unique=True`, or its link is a key
   column of an `Index`. Write `field(max_length=...)` by hand and choose the length.
 - The source does not settle the type of the target's identifier.
+
+## Child methods and value objects made from an entity
+
+A child list takes plain list methods. A value object with the fields of an entity is a
+class that the module declares.
+
+### Child methods
+
+Protean 0.18 gave a class four methods for each `HasMany` field: `add_<field>`,
+`remove_<field>`, `get_one_from_<field>` and `filter_<field>`. The command rewrites a call
+to one of them when the source shows the class of the object:
+
+```python
+# fragment
+# Before
+class Order(Aggregate):
+    items = HasMany("OrderItem")
+
+    def replace(self, sku: str, quantity: int):
+        found = self.get_one_from_items(sku=sku)
+        self.remove_items(found)
+        self.add_items(OrderItem(sku=sku, quantity=quantity))
+
+    def drop(self, first, second):
+        self.remove_items([first, second])
+
+
+# After
+class Order(Aggregate):
+    items: list["OrderItem"] = field(default_factory=list)
+
+    def replace(self, sku: str, quantity: int):
+        found = next((c for c in self.items if c.sku == sku), None)
+        if found is None:
+            raise ObjectNotFoundError("No linked entities matching criteria found")
+        self.items.remove(found)
+        self.items.append(OrderItem(sku=sku, quantity=quantity))
+
+    def drop(self, first, second):
+        with atomic_change(self):
+            self.items.remove(first)
+            self.items.remove(second)
+```
+
+| Old call | New code |
+|----------|----------|
+| `order.add_items(OrderItem(sku="S1"))` | `order.items.append(OrderItem(sku="S1"))` |
+| `order.add_items([OrderItem(sku="S1"), OrderItem(sku="S2")])` | `order.items.extend([OrderItem(sku="S1"), OrderItem(sku="S2")])` |
+| `order.add_items([])` | `order.items.clear()` |
+| `order.remove_items(item)` or `order.remove_items([item])` | `order.items.remove(item)` |
+| `order.remove_items([first, second])` | One `order.items.remove(...)` for each child, inside `with atomic_change(order):` |
+| `found = order.get_one_from_items(sku="S1")` | `found = next((c for c in order.items if c.sku == "S1"), None)`, then an `if` that raises `ObjectNotFoundError` for `None` |
+| `order.filter_items(sku="S1", quantity=2)` | `[c for c in order.items if c.sku == "S1" and c.quantity == 2]` |
+| `order.filter_items()` | `list(order.items)` |
+
+The command adds the imports of `atomic_change` and `ObjectNotFoundError` that the new
+code needs.
+
+The command reads the class of the object from these places:
+
+- `self` in a method of the class
+- a parameter or a variable with the class as its annotation
+- a name bound to a call of the class, as in `order = Order()`
+- `repository_for(Order).get(...)`, bound to a name or used directly. When the source shows
+  that `repository_for` is called on an object that is not a domain, the command leaves
+  the call.
+
+Every binding of a name must give the same class. The child list can come from a base
+class in the project.
+
+`add_<field>` updated a child that the list already held, and `append` refuses such a
+child. The command therefore rewrites `add_<field>` only when the source shows that each
+child is new. The argument, or the name it reads, must be a call of the child class or of a
+class that extends it. The command does not check the identifier that the call gives the
+child. When the list already holds a child with that identifier, `append` raises
+`IncorrectUsageError`.
+
+Earlier code may do these things with the child:
+
+- read or set an attribute, or call a method
+- compare it, or test it in a condition
+- format it in an f-string
+- pass it to `bool`, `hasattr`, `hash`, `id`, `isinstance`, `len`, `print`, `repr`, `str` or
+  `type`
+- return it from the function that makes the `add_<field>` call
+
+The command leaves the `add_<field>` call unchanged after any other use, such as code that
+stores the child, gives it another name, yields it or matches it with `match`. The command
+also leaves the call unchanged when earlier code passes the object to a method of the
+child. It looks for the text before `.add_<field>` in the arguments, as in
+`item.join(order)`. After `mine = order`, the command does not see that `item.join(mine)`
+passes the same object. The command does not look inside the methods of the child.
+
+An aggregate can list the name of a removed field in
+[`reserved`](../domain-elements/element-bases.md#aggregate). The command rewrites `add_<name>`
+and `remove_<name>` on `self` for such a name too, on a state-stored aggregate as well as
+an event-sourced one. It leaves the call alone when the aggregate or a base class defines a
+method of that name. Replay of an event-sourced aggregate ignores the old call and the new
+one. Outside replay, both raise. The argument of `add_<name>` can therefore be any value,
+and several removals need no `atomic_change`.
+
+Two behaviour findings accompany the rewrite. `CHILD_LOOKUP_RETURNS_FIRST` marks each
+rewritten `get_one_from_<field>`, which raised `TooManyObjectsError` when several children
+matched. `CHILD_REMOVE_RAISES_IF_ABSENT` marks each rewritten `remove_<field>` on a
+declared child list. The list's `remove` raises `ValueError` for a child that the list
+does not hold, and the old method did nothing. A call for a `reserved` name gets neither
+finding.
+
+### Child method calls left unchanged
+
+`OLD_CHILD_METHOD` lists each of these calls with the reason and the change to make by
+hand:
+
+- The source does not show one class for the object. The command lists the call when a
+  class that the module declares or imports, or a class that the object can have, has a
+  child list with the name in the call. It does not list a method such as
+  `add_middleware` when none of these classes has a child list `middleware`.
+- The source shows one class for the object, and only a class that extends it has the
+  child list.
+- `add_<field>` gets a value that the source does not show to be a new child.
+- `add_<field>` gets a child, and earlier code uses that child in a way that
+  the list under [Child methods](#child-methods) does not name. Examples are code that
+  stores the child, gives it another name, yields it or passes it to a function such as
+  `register(item)`.
+- `add_<field>` gets a child, and earlier code calls a method on that child with an argument
+  that contains the object, such as `item.join(order)` or `item.join(order.items)`. The
+  method can put the child in the list.
+- `add_<field>` gets a child that a loop can add more than once, or a list that names one
+  child twice.
+- `add_<field>` or `remove_<field>` gets a keyword argument, an unpacked argument or a
+  number of arguments other than one.
+- `remove_<field>` gets an empty list, or a value that the source shows to be a list, such
+  as a slice, a `list(...)` call or a parameter annotated `list[OrderItem]`. A name counts
+  when one of the values that the source gives it is a list. The values include `[item]`
+  in `first, stale = other, [item]`. A value of an attribute, a method or a function
+  counts when its annotation is a list or another collection. The command rewrites the
+  call when the source does not show the type of the value, and the new `remove` raises
+  `ValueError` for a list.
+- `remove_<field>` gets several children, and one of these conditions holds:
+    - The call is part of a larger statement, shares its line or has parentheses around it.
+    - The object is not a plain name, or it is an entity inside an aggregate.
+    - A child in the list is something other than a name or a `self` attribute that is
+      no method or property. The command removes a repeated child of these two kinds once.
+      It leaves `order.remove_items([obj.next, obj.next])` unchanged, because each read
+      of `obj.next` can give another child.
+    - The call is inside a `with atomic_change(...)` block or a method with `@apply`, which
+      can hold back the invariant checks until it ends.
+- `get_one_from_<field>` is anything other than the value of `<name> = ...` on lines of
+  its own.
+- `get_one_from_<field>` gives its value to a name that is `global` or `nonlocal`. The old
+  call kept any earlier value of the name when no child matched.
+- A `get_one_from_<field>` call is inside a `try` statement, or a `with` block of `suppress`
+  or `raises`, and one of these is true:
+    - Another statement in the same scope binds the name too, before or after the call.
+    - The source does not show each value that the name takes.
+    - The call is inside a loop.
+- `get_one_from_<field>` or `filter_<field>` gets a positional argument or `**`, or a value
+  other than a literal, a name or a dotted name such as `command.sku`.
+- `get_one_from_<field>` or `filter_<field>` compares a collection field whose declared
+  type names `datetime`, or a type that the command does not know, such as a shared type.
+  In a collection declared to hold `datetime` values, the old methods read a value with no
+  time zone as UTC, and text as a `datetime`. Compare the field with `datetime` objects
+  that have a time zone.
+- `get_one_from_<field>` or `filter_<field>` gets a keyword argument, and the text before the
+  method name holds a `:=`.
+- `get_one_from_<field>` or `filter_<field>` is called in a class body, or in a block of
+  the class body such as `if`. A call inside a method does not count.
+- The rewrite would drop a comment inside the call.
+- The module binds `atomic_change`, `ObjectNotFoundError`, `list`, `next` or `iter` to
+  something else, and the new code needs that name.
+
+The command does not see an `atomic_change` block that a caller of the method opens. The
+`with atomic_change` block that it writes for several removals runs the invariant checks
+when it ends, also inside the block of the caller.
+
+The command does not find a method that the code passes without a call, as in
+`map(order.add_items, items)`. Search the code for these uses.
+
+### Value objects made from an entity
+
+The command writes the class that `ValueObjectFromEntity` or
+`value_object_from_entity()` built from an entity:
+
+```python
+# fragment
+# Before
+class OrderItem(Entity, part_of=Order):
+    sku: str = field(max_length=20)
+    quantity: int = field(min_value=1, default=1)
+
+
+class PlaceOrder(Command, part_of=Order):
+    items = List(content_type=ValueObjectFromEntity(OrderItem))
+
+
+# After
+class OrderItem(Entity, part_of=Order):
+    sku: str = field(max_length=20)
+    quantity: int = field(min_value=1, default=1)
+
+
+class OrderItemValueObject(ValueObject):
+    id: str | None = None
+    sku: str = field(max_length=20)
+    quantity: int = field(min_value=1, default=1)
+
+
+class PlaceOrder(Command, part_of=Order):
+    items: list[OrderItemValueObject] = field(default_factory=list)
+```
+
+| Old form | New form |
+|----------|----------|
+| `ValueObjectFromEntity(OrderItem)` | <code>OrderItemValueObject &#124; None = None</code> |
+| `ValueObjectFromEntity(OrderItem, required=True)` | `OrderItemValueObject` |
+| `List(content_type=ValueObjectFromEntity(OrderItem))` or `List(ValueObjectFromEntity(OrderItem))` | `list[OrderItemValueObject] = field(default_factory=list)` |
+| `Dict(value_type=ValueObjectFromEntity(OrderItem))` or `Dict(ValueObjectFromEntity(OrderItem))` | `dict[str, OrderItemValueObject] = field(default_factory=dict)` |
+| `ItemVO = value_object_from_entity(OrderItem)` at module level | `class ItemVO(ValueObject):` with the fields of `OrderItem` |
+
+A field gets a class called `<Entity>ValueObject`, above the class that holds the field.
+The fields of one module that name the same entity share one class. The written class
+joins the same domain as the class that holds the field. It repeats a `domain=` keyword.
+When the command adds a `register()` line for the class that holds the field, it adds one
+for the written class too. Beside a `register()` call that your code already makes, it adds
+no line, and Protean registers the written class with the class that holds the field.
+
+The written class holds the fields of the entity and of its base classes, in declaration
+order:
+
+- It leaves out each `Reference`, each private name and each name in `exclude=`. It also
+  leaves out a child's line that the command [deletes](#the-link-of-a-child).
+- A `HasMany` field becomes a list of the child's written value object. A `HasOne` field
+  becomes an optional one. The command writes those classes too.
+- An identifier or a field with `unique=True` becomes optional, with `None` as its default.
+- A field with `auto_now` or `auto_now_add`, or a `timestamp()` field, becomes optional
+  too, and its default becomes `None`.
+- A field that becomes optional gets `min_length=1` when the entity's field refused an
+  empty value with no `min_length` of its own. The class then refuses it too.
+- An entity with no declared identifier gives the class an optional `id`, with the
+  [identity type](#identity-settings) of the domain. The class gets no `id` when the
+  entity is abstract or sets `auto_add_id_field=False`, or when `exclude=` names `id`.
+- An `Auto` or `auto()` field that is not the identifier becomes optional, with `None` as
+  its default. The generated class generated a value for such a field unless the field was
+  unique. The fix of the finding names each field that no longer generates a value.
+- A `@computed` method becomes a field with the return type of the method.
+- Every other field keeps its type, its default, its `choices`, and its limits on length,
+  value and precision. A custom field keeps its converter and serializer. No other option
+  is copied.
+
+The class that Protean 0.18 generated checked types and `choices`. The written class also
+checks the entity's limits on length, value and precision, and refuses `""` in a required
+text field as the entity does. A command with a value outside these limits raises
+`ValidationError`. The fix of each finding states that the written class checks the limits.
+
+The written class can also refuse an empty value that both the entity and the generated
+class accepted, such as `""` for `String(default="USD")` or `[]` for a required `List`. The
+finding `FIELD_REFUSES_EMPTY` at the rewritten line names each such field of the class.
+
+A field with `choices` from an Enum holds the Enum member in the written class. It held the
+value of the member in the generated class. The finding `FIELD_HOLDS_ENUM_MEMBER` at the
+rewritten line names each such field.
+
+The command leaves each call of `OrderItem.from_value_object(...)`. After the rewrite, the
+call raises `ValidationError` when the written class holds `None` for an `auto()` field of
+the entity that is neither the identifier nor unique. Give the field a value when you build
+the value object. The generated class filled the field itself.
+
+After the rewrite, a change to the entity's fields needs the same change in the written
+class. The `protean check` rule
+[`VALUE_OBJECT_ENTITY_MISMATCH`](../../concepts/protean-check/rules/value-object-entity-mismatch.md)
+compares the two where a method of a registered element calls `from_value_object()`. For an
+entity with a `HasMany` or `HasOne` field, the rule reports that field right after the
+rewrite, because the entity holds child entities and the written class holds value objects.
+`from_value_object()` converts them.
+
+A field such as `ValueObject(ItemVO)` stays in the run that turns the assignment of
+`ItemVO` into a class. Run the command a second time to rewrite the field.
+
+### Value objects made from an entity left unchanged
+
+`OLD_VALUE_OBJECT_FROM_ENTITY` lists each of these uses with the reason:
+
+- The command cannot [resolve the class name](#value-objects-children-and-references), or
+  the class is no entity or aggregate in the source.
+- The source does not show every base class of the entity, its identifier or the identity
+  type of the domain. An entity that declares no identifier and annotates a field with a
+  `type` alias is one example.
+- The command cannot rewrite or read one field of the entity or of a child entity. The
+  reason names the field. Examples are a field inside an `if` block, a `@computed` method
+  with no return type, `Auto(increment=True)`, and an annotation whose shared type sets
+  `unique=True`.
+- A field of the entity has a name that the written class needs, such as `field`.
+- An entity holds itself through its child entities.
+- The module already binds the name of the class to write.
+- The class that holds the field, or a function around it, binds that name.
+- The command leaves the declaration of the class that holds the field, or a function
+  binds its domain.
+- The written class would join another domain than a class that the command writes for the
+  same entity in this module.
+- The module binds `ValueObject` to a class other than Protean's, imports it inside an
+  `if` or `try` block, or has a `*` import from `protean.fields`.
+- A copied field needs a name that the module binds to something else, binds further
+  down, or cannot import without a cycle.
+- A copied field needs a constant with the name of a Python builtin, such as `max`, from
+  another module.
+- The written class needs an import that would land below it, because the imports of the
+  module are further down.
+- Two written classes need different things of the same name, such as a `LIMIT` from each
+  of two modules. The command writes the first class and leaves the later site.
+- The written class needs a name that the rest of the rewrite imports for something else,
+  such as a constant called `datetime` beside a `Date()` field.
+- `value_object_from_entity()` is anything other than the value of `<name> = ...` on lines
+  of its own at module level, or another statement binds that name too.
+- `name=` differs from the assigned name, or `exclude=` is no literal collection of
+  strings.
+- The command cannot read the arguments of the `value_object_from_entity()` call, as in
+  `value_object_from_entity(*args)`.
+- The `value_object_from_entity()` call holds a comment inside its parentheses.
+- A `List` or `Dict` call holds a `ValueObjectFromEntity` item with options, as in
+  `List(ValueObjectFromEntity(OrderItem, required=True))`.
 
 ## Custom types
 
@@ -1006,7 +1343,8 @@ The element cannot take a model:
 - Another module sets the `schema_name` or `indexes` of the element. That option stays.
 - The rewrite leaves the class in its old form, or the class is in a file outside
   `<path>`.
-- The rewritten file of the class would not parse.
+- The rewritten file of the class fails the
+  [compile check](#forms-the-rewrite-leaves-unchanged).
 - A file or folder that the command cannot read or parse can hold a database model of
   the element.
 - The source does not settle which element an existing database model belongs to, as in
@@ -1020,7 +1358,8 @@ The field cannot lose its stored name:
 
 - The field pass leaves the field call.
 - The field is in a file that the command does not write, because the file is outside
-  `<path>` or its rewritten text would not parse.
+  `<path>` or its rewritten text fails the
+  [compile check](#forms-the-rewrite-leaves-unchanged).
 - A `Reference`, `HasMany` or `HasOne` that stays in its old form reads the stored
   name of the identifier.
 - No element that extends the class stores the field, or the value object field that
@@ -1045,7 +1384,8 @@ A database model of the element cannot take the text:
 
 - The `database_type` of an existing model is not a string literal.
 - An existing model is in a file outside `<path>`, stays in its old form, or is in a
-  file whose rewritten text would not parse.
+  file whose rewritten text fails the
+  [compile check](#forms-the-rewrite-leaves-unchanged).
 - The `schema_name` of the element stays, and a new model needs it.
 - The `indexes` of a model that needs a SQL index is not `None`, a list literal or a
   tuple literal.
@@ -1169,8 +1509,10 @@ it was:
   `protean.core.aggregate.BaseAggregate`.
 - A file that Python cannot parse.
 - A file or folder that the command cannot read.
-- The forms of a file whose rewritten text Python could not parse. The command
-  checks each rewritten file before it writes it.
+- The forms of a file whose rewritten text fails the compile check. The command compiles
+  each rewritten file before it writes it. The check fails when Python cannot parse the
+  new text. The check also fails when Python cannot compile the new text and could compile
+  the old text.
 
 When the command cannot write one of the changed files, it exits `2`. It puts back the
 old text of each file it had written, and the message names the file. The message also
@@ -1372,17 +1714,19 @@ form is an entry with `level` set to `warning`, `element` set to
 `SYNTAX_ERROR` entry holds the parser's message in `detail`, and an
 `UNREADABLE_PATH` entry holds the operating system's message. The readiness
 findings follow in the same list. A behaviour entry about a rewritten field
-comes after the `OLD_FIELD_FUNCTION` entry of its statement.
-`EVENT_SOURCED_FIELD_NOT_APPLIED` comes after every `OLD_FIELD_FUNCTION` entry of
-its file. The text count excludes
+comes after the `OLD_FIELD_FUNCTION` or `OLD_VALUE_OBJECT_FROM_ENTITY` entry of its
+statement. `EVENT_SOURCED_FIELD_NOT_APPLIED` comes after every entry with one of
+these two codes in its file. The text count excludes
 behaviour findings, and the JSON list includes them. `DEFAULTS_HOOK_REMOVED` has
 `level` set to `info`, and each other behaviour entry has `warning`.
 
 | Behaviour code | Title | Fix |
 |----------------|-------|-----|
+| `CHILD_LOOKUP_RETURNS_FIRST` | Lookup returns the first of several matches | Count the matches first when more than one is an error. |
+| `CHILD_REMOVE_RAISES_IF_ABSENT` | Remove raises for a child not in the list | Check that the list holds the child first when it can be absent. |
 | `FIELD_LENGTH_LIMIT_DROPPED` | String field loses the limit of 255 characters | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it. |
 | `FIELD_REFUSES_EMPTY` | Field now refuses an empty value | Add `field(min_length=0)` for a field, or use a shared field type with `min_length=0` for an item. The finding names every empty value that the rewritten field newly refuses. |
-| `FIELD_HOLDS_ENUM_MEMBER` | Field now holds the Enum member | Review the member default and each length or sanitize option that the rewrite drops. |
+| `FIELD_HOLDS_ENUM_MEMBER` | Field now holds the Enum member | Compare with the member, or read its `value`. For a rewritten field, also review the member default and each length or sanitize option that the rewrite drops. |
 | `FIELD_NO_LONGER_GENERATED` | Identifier no longer generates a value | Pass the identifier to each new command, event or query. |
 | `FIELD_HOLDS_UUID` | Field now holds a UUID object | Check each comparison of the field with text. |
 | `FIELD_HOLDS_INT` | Field now holds an int | Check each comparison of the field with text. |
@@ -1420,6 +1764,10 @@ none, the note says that Python must be able to read and parse each listed file.
 | `OLD_REGISTER_DATABASE_MODEL` | Database model registered with the removed `register_database_model()` |
 | `OLD_FIELD_FUNCTION` | Field declared with a legacy field function |
 | `OLD_COMPUTED_FIELD` | Computed value declared with Pydantic's `@computed_field` |
+| `OLD_CHILD_METHOD` | Call to a removed child list method. Protean 0.19 removes the four [child methods](#child-methods). |
+| `OLD_VALUE_OBJECT_FROM_ENTITY` | Value object derived from an entity |
+| `CHILD_LOOKUP_RETURNS_FIRST` | Lookup returns the first of several matches |
+| `CHILD_REMOVE_RAISES_IF_ABSENT` | Remove raises for a child not in the list |
 | `OLD_REFERENCED_AS` | Stored name declared on a field |
 | `OLD_ELEMENT_SCHEMA_NAME` | Table name declared on a domain element |
 | `OLD_ELEMENT_RAW_INDEX` | Raw SQL index declared on a domain element |

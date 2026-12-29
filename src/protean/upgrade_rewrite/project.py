@@ -88,7 +88,7 @@ class Project:
     moves: Moves | None = None
     # The statements that change the config of a domain. ``None`` until ``config_writes`` reads them.
     config_writes: list[ConfigWrite] | None = None
-    # The files whose rewritten text would not parse, so no model may move there.
+    # The files whose rewritten text failed the compile check, so no model may move there.
     blocked: set[Path] = field(default_factory=set)
     _parsed: dict[Path, ParseResult] = field(default_factory=dict)
     _unparsed: dict[Path, str | None] | None = None

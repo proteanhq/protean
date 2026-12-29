@@ -53,6 +53,14 @@ class ModuleContext:
     scope: Scope = field(init=False)
     # The start and end of each field statement that the field pass replaces.
     rewritten_fields: list[tuple[int, int]] = field(default_factory=list)
+    # The names that become class statements in the place of an assignment.
+    assigned_classes: set[str] = field(default_factory=set)
+    # The field pass writes a class that extends ``ValueObject``.
+    writes_value_object: bool = False
+    # The names that leave an import whose ``Base*`` names the class-form pass moves.
+    unused_beside_base: set[str] = field(default_factory=set)
+    # The import changes of the passes that already ran.
+    added: ImportChanges = field(default_factory=ImportChanges)
 
     def __post_init__(self) -> None:
         self.scope = Scope(self.source, self.project)
@@ -99,11 +107,67 @@ def class_plans(module: ModuleContext) -> dict[ast.ClassDef, _Plan | None]:
     return plans
 
 
+def class_form_imports(module: ModuleContext) -> ImportChanges:
+    """Return the import changes of the pass when ``module`` gets a written ``ValueObject`` class."""
+    context = ModuleContext(module.source, module.project, writes_value_object=True)
+    return _Rewriter(context).run()[2]
+
+
+def unused_domain_imports(
+    module: ModuleContext, edits: list[Edit]
+) -> dict[ast.ImportFrom, set[str]]:
+    """Return the domain objects that each import no longer needs to bind after ``edits``."""
+    source = module.source
+    try:
+        rewritten = ast.parse(source.apply(edits))
+    except SyntaxError:
+        # The scan parses the rewritten text again and leaves the file unwritten.
+        return {}
+    after = {n.id for n in ast.walk(rewritten) if isinstance(n, ast.Name)}
+    before = {n.id for n in ast.walk(source.tree) if isinstance(n, ast.Name)}
+    unused = before - after - _exported(source.tree)
+    found = {}
+    for statement in source.tree.body:
+        if not isinstance(statement, ast.ImportFrom):
+            continue
+        dropped = {
+            alias.asname or alias.name
+            for alias in statement.names
+            if (alias.asname or alias.name) in unused
+            and _is_domain(module, statement, alias.name)
+        }
+        if dropped:
+            found[statement] = dropped
+    return found
+
+
+def _is_domain(module: ModuleContext, statement: ast.ImportFrom, name: str) -> bool:
+    """Return whether ``statement`` imports ``name`` from a file that declares it as a domain."""
+    file = module.project.resolve_import(
+        module.source.path, statement.module, statement.level
+    )
+    return file is not None and module.project.domain(file, name) is not None
+
+
+def deleted_registrations(module: ModuleContext, name: str) -> list[ast.stmt]:
+    """Return each ``register(<name>)`` statement that the pass deletes for a class written as ``name``."""
+    placer = Placer(module.scope, module.project)
+    return [
+        form.node
+        for form in collect(module.scope).unmatched
+        if form.class_name == name
+        and isinstance(form.node, ast.stmt)
+        and not (form.options or form.unpacked or form.kind)
+        and placer.place(form) is Placement.FOLDER
+    ]
+
+
 class _Rewriter:
     def __init__(self, module: ModuleContext) -> None:
         self.source = module.source
         self.scope = module.scope
         self.project = module.project
+        self.module = module
         self.rewritten_fields = module.rewritten_fields
         self.placer = Placer(self.scope, self.project)
         self.edits: list[Edit] = []
@@ -128,6 +192,8 @@ class _Rewriter:
         self._base_imports()
         plans = self._plans(forms)
         self._need_moved_names()
+        if self.module.writes_value_object:
+            self._need("ValueObject")
         self._field_alias()
         self._protean_import()
         for cls, lines in self.moves.lines.items():
@@ -143,7 +209,6 @@ class _Rewriter:
         final = self._final_edits()
         self._rename_findings(final)
         self._attribute_findings(final)
-        final.extend(self._domain_imports(final))
         self.found.sort(key=lambda f: _line_of(f))
         return final, self.found, self.changes
 
@@ -329,6 +394,8 @@ class _Rewriter:
         """
         if form.unpacked:
             self._leave(form, left_unpacked(form.class_name))
+        elif form.class_name in self.module.assigned_classes:
+            self._assigned(form)
         elif form.options or form.kind is not None:
             self._leave(form, left_other_module(form))
         else:
@@ -344,6 +411,21 @@ class _Rewriter:
                 elif self.project.folder_domains(origin) == folder:
                     form.placement = Placement.FOLDER
                     self._delete_call(form)
+
+    def _assigned(self, form: Form) -> None:
+        """Rewrite a call on a class that the field pass writes in this run."""
+        if form.options or form.kind is not None:
+            self._leave(
+                form,
+                f"Left unchanged: `{form.class_name}` becomes a class statement in this run. Run the command again to move the options there.",
+            )
+            return
+        placement = self.placer.place(form)
+        if isinstance(placement, str):
+            self._leave_in_folder(form, placement)
+        elif placement is Placement.FOLDER:
+            form.placement = placement
+            self._delete_call(form)
 
     def _leave_in_folder(self, form: Form, reason: str) -> None:
         """List a ``register()`` call with no options that the command cannot place.
@@ -446,7 +528,8 @@ class _Rewriter:
         kept = [
             (alias.name, alias.asname)
             for alias in statement.names
-            if alias.name not in BASE_NAMES or alias in clashes
+            if (alias.name not in BASE_NAMES or alias in clashes)
+            and alias.name not in self.module.unused_beside_base
         ]
         moved = [
             self._move_base(statement, alias, within)
@@ -844,47 +927,6 @@ class _Rewriter:
                 f"`from protean import {short}`."
             )
             self._add(codes.OLD_BASE_NAME, start, end, reason, left=True)
-
-    def _domain_imports(self, final: list[Edit]) -> list[Edit]:
-        """Return the edits that drop each domain-object import the rewrite left unused."""
-        try:
-            rewritten = ast.parse(self.source.apply(final))
-        except SyntaxError:
-            # The scan parses the rewritten text again and leaves the file unwritten.
-            return []
-        after = {n.id for n in ast.walk(rewritten) if isinstance(n, ast.Name)}
-        before = {n.id for n in ast.walk(self.source.tree) if isinstance(n, ast.Name)}
-        unused = before - after - _exported(self.source.tree)
-        edits = []
-        for statement in self.source.tree.body:
-            if not isinstance(statement, ast.ImportFrom):
-                continue
-            dropped = [
-                a for a in statement.names if self._unused_domain(statement, a, unused)
-            ]
-            if dropped:
-                edits.append(self._drop_aliases(statement, dropped))
-        return edits
-
-    def _unused_domain(
-        self, statement: ast.ImportFrom, alias: ast.alias, unused: set[str]
-    ) -> bool:
-        if (alias.asname or alias.name) not in unused:
-            return False
-        file = self.project.resolve_import(
-            self.source.path, statement.module, statement.level
-        )
-        return file is not None and self.project.domain(file, alias.name) is not None
-
-    def _drop_aliases(
-        self, statement: ast.ImportFrom, dropped: list[ast.alias]
-    ) -> Edit:
-        kept = [(a.name, a.asname) for a in statement.names if a not in dropped]
-        if not kept:
-            return self._delete(statement)
-        module = "." * statement.level + (statement.module or "")
-        text = render_from(module, kept, "", self.source.newline)
-        return Edit(*self._span(statement), text)
 
 
 def _is_placeholder(statement: ast.stmt) -> bool:

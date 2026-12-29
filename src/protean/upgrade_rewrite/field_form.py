@@ -8,14 +8,20 @@ from __future__ import annotations
 import ast
 import builtins
 import tokenize
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import override
 
 from protean.upgrade_rewrite import findings as codes
 from protean.upgrade_rewrite.associations import Declaration, Links, read_of
-from protean.upgrade_rewrite.class_form import ModuleContext, _exported
+from protean.upgrade_rewrite.class_form import (
+    ModuleContext,
+    _exported,
+    class_form_imports,
+)
 from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses, is_false
+from protean.upgrade_rewrite.copied_fields import Copy, Translation
 from protean.upgrade_rewrite.custom_fields import (
     PLAIN_WRAPPERS,
     PYDANTIC_MODULES,
@@ -39,10 +45,12 @@ from protean.upgrade_rewrite.field_names import (
     POSITIONAL,
     SCALARS,
     SUPPORTED,
+    TEXT_FIELDS,
     FieldCall,
     bound_arguments,
     conditional_import,
     element_expression,
+    entity_projections,
     error_messages_text,
     field_value,
     quoted_annotations,
@@ -74,18 +82,24 @@ from protean.upgrade_rewrite.field_types import (
 from protean.upgrade_rewrite.findings import OldForm, guide, old_form
 from protean.upgrade_rewrite.identifier_length import length_fix, new_identifiers
 from protean.upgrade_rewrite.identity import identity_settings
-from protean.upgrade_rewrite.imports import ImportChanges
+from protean.upgrade_rewrite.imports import BASE_NAMES, ImportChanges
 from protean.upgrade_rewrite.indexes import indexed
 from protean.upgrade_rewrite.model_text import quoted
+from protean.upgrade_rewrite.moved_names import FIELD
 from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.scope import dotted
 from protean.upgrade_rewrite.source import Edit
+from protean.upgrade_rewrite.written_value_objects import (
+    FUNCTION,
+    FUNCTION_MODULES,
+    Projection,
+    WrittenClasses,
+    entity_calls,
+    written_classes,
+)
 
 # Scalars whose new type an identifier accepts.
 IDENTIFIER_SCALARS = {"String", "Text", "Integer"}
-# Field functions that hold text. An ``Identifier`` with ``identifier=True`` takes its
-# type from the domain's settings instead.
-TEXT_FIELDS = {"String", "Text", "Identifier"}
 # The module that defines each function the pass writes.
 WRITTEN_FUNCTIONS = {
     "auto": "protean.fields.simple",
@@ -137,6 +151,8 @@ CHECK_OPTIONS = {
     "transitions",
     "unique",
 }
+# The fields that hold a value object.
+_VALUE_OBJECTS = {"ValueObject", "ValueObjectFromEntity"}
 STRUCTURAL_OPTIONS = {"enum_cls", "content_type", "value_type"}
 IDENTITY_OPTIONS = {"identity_function", "identity_strategy", "identity_type"}
 # Options that choose a role when true and have no effect when false.
@@ -167,6 +183,8 @@ class _Result:
     # The function the new statement calls, if it calls one.
     uses: str | None = None
     behaviours: list[tuple[str, str]] = field(default_factory=list)
+    # The value object class of a field that names an entity.
+    projection: Projection | None = None
 
 
 class FieldFormPass:
@@ -214,17 +232,56 @@ class _Rewriter:
             for name, binding in self.bindings.items()
         }
 
+    @cached_property
+    def written(self) -> WrittenClasses:
+        """The value object classes that the pass adds to the module."""
+        binding = self.bindings["field"]
+        name = binding[0] if binding is not None else None
+        form = class_form_imports(self.module)
+        required = ImportChanges()
+        if self._needs_import("field"):
+            required.require("protean.fields", "field")
+        if ("ValueObject", None) in form.add.get("protean", []):
+            required.require("protean", "ValueObject")
+
+        def others() -> ImportChanges:
+            found = ImportChanges()
+            for changes in (form, self.module.added, self.changes):
+                found.extend(changes)
+            for function in self.needed:
+                found.require("protean.fields", function)
+            return found
+
+        return written_classes(
+            self.module, self.links, self._copied, name, required, others
+        )
+
     def run(self) -> tuple[list[Edit], list[OldForm], ImportChanges]:
         deleted = self.links.plain_deletions(self.module)
-        for site in self.links.calls(self.module):
+        sites: list[FieldCall | ast.Call] = [
+            *self.links.calls(self.module),
+            *entity_calls(self.module),
+        ]
+        # The other fields take their imports before a written class takes a name. The
+        # first site in the source that needs a written class sets its place.
+        for site in sorted(
+            sites,
+            key=lambda each: (self._projects(each), self.source.start(_call(each))),
+        ):
+            if isinstance(site, ast.Call):
+                self._rewrite_call(site)
+                continue
             declaration = self.links.deleted(site.statement)
             if declaration is not None:
                 deleted.append(declaration)
             else:
                 self._rewrite_site(site)
-        for site in quoted_calls(self.module):
-            result = self._quoted(site)
-            self._form(site.statement, result.code, result.reason or "", left=True)
+        for quoted_site in quoted_calls(self.module):
+            result = self._quoted(quoted_site)
+            code = self._code(quoted_site, result)
+            self._form(quoted_site.statement, code, result.reason or "", left=True)
+        if "written" in self.__dict__:
+            self._write_classes()
         for statement, fix in new_identifiers(self.links.classes, self.module):
             self._form(statement, codes.IDENTIFIER_NEEDS_MAX_LENGTH, fix, left=True)
         self._delete_declarations(deleted)
@@ -232,26 +289,30 @@ class _Rewriter:
             self.changes.require("protean.fields", name)
         if self.module.rewritten_fields:
             self._remove_imports()
+        if "written" in self.__dict__:
+            self.edits.extend(self.written.register_edits())
         self.forms.sort(
             key=lambda form: (_line(form), form.behaviour, form.finding.code)
         )
         return self.edits, self.forms, self.changes
 
+    def _projects(self, site: FieldCall | ast.Call) -> bool:
+        """Return whether ``site`` can need a written value object class."""
+        return isinstance(site, ast.Call) or bool(
+            entity_projections(self.module, site.call)
+        )
+
     def _rewrite_site(self, site: FieldCall) -> None:
         """Rewrite one call, or list it as left unchanged."""
         result = self.statement(site)
+        code = self._code(site, result)
         kept = self._kept_name(site)
         left = result.reason
         if result.code == codes.OLD_FIELD_FUNCTION:
             left = self.links.left(site.statement) or left or kept
         if left or result.text is None:
             reason = left or "Left unchanged: rewrite this field by hand."
-            # Several ``Custom`` calls outside a field can share one long statement.
-            outside = site.kind == "Custom" and site.target is None
-            place = site.call if outside else site.statement
-            self._form(place, result.code, reason, left=True)
-            if kept is not None:
-                self._form(place, codes.OLD_REFERENCED_AS, kept, left=True)
+            self._leave(site, code, reason, kept)
             return
         if result.uses is not None and self._needs_import(result.uses):
             self.needed.add(result.uses)
@@ -264,12 +325,86 @@ class _Rewriter:
             )
         )
         self.changes.extend(result.changes)
-        self._form(site.statement, codes.OLD_FIELD_FUNCTION, result.text)
+        fix = result.text
+        if result.projection is not None:
+            self.written.commit(result.projection, site.cls)
+            fix = f"{fix}{self.source.newline}{result.projection.note()}"
+        self._form(site.statement, code, fix)
+        if result.projection is not None:
+            self._changed_values(site.statement, result.projection)
         moved = self.moves.fix(site.statement) if self.moves is not None else None
         if moved is not None:
             self._form(site.statement, codes.OLD_REFERENCED_AS, moved)
         for code, fix in result.behaviours:
             self._form(site.statement, code, fix, behaviour=True)
+
+    def _leave(self, site: FieldCall, code: str, reason: str, kept: str | None) -> None:
+        """List ``site`` as left unchanged, with the reason ``kept`` for its stored name."""
+        # Several ``Custom`` calls outside a field can share one long statement.
+        outside = site.kind == "Custom" and site.target is None
+        place = site.call if outside else site.statement
+        self._form(place, code, reason, left=True)
+        if kept is not None:
+            self._form(place, codes.OLD_REFERENCED_AS, kept, left=True)
+
+    def _code(self, site: FieldCall, result: _Result) -> str:
+        """Return the code that lists ``site``."""
+        if result.code == codes.OLD_FIELD_FUNCTION and entity_projections(
+            self.module, site.call
+        ):
+            return codes.OLD_VALUE_OBJECT_FROM_ENTITY
+        return result.code
+
+    # --- value object classes made from an entity ---------------------------
+
+    def _rewrite_call(self, call: ast.Call) -> None:
+        """Rewrite one ``value_object_from_entity()`` call, or list it as left unchanged."""
+        found = self.written.for_call(call)
+        code = codes.OLD_VALUE_OBJECT_FROM_ENTITY
+        if isinstance(found, str):
+            self._form(call, code, found, left=True)
+            return
+        assert found.replaces is not None
+        self.written.commit(found, None)
+        self._replaces(found.replaces)
+        newline = self.source.newline
+        fix = f"{found.text(newline)}{newline}{found.note()}"
+        self._form(found.replaces, code, fix)
+        self._changed_values(found.replaces, found)
+
+    def _changed_values(self, statement: ast.stmt, projection: Projection) -> None:
+        """List the fields of the classes of ``projection`` whose values change."""
+        for code, fix in (
+            (codes.FIELD_REFUSES_EMPTY, projection.refused()),
+            (codes.FIELD_HOLDS_ENUM_MEMBER, projection.members()),
+        ):
+            if fix is not None:
+                self._form(statement, code, fix, behaviour=True)
+
+    def _write_classes(self) -> None:
+        """Add the edits and the imports of the written value object classes."""
+        self.edits.extend(self.written.class_edits())
+        self.changes.extend(self.written.changes)
+        if self.written.uses_field and self._needs_import("field"):
+            self.needed.add("field")
+
+    def _copied(
+        self, module: ModuleContext, site: FieldCall, copy: Copy
+    ) -> Translation:
+        """Return the statement that copies ``site``, a field of an entity in ``module``."""
+        if conditional_import(module, site.call.func):
+            return Translation(reason=_conditional_import_reason())
+        names = dict.fromkeys(WRITTEN_FUNCTIONS, FIELD)
+        form = _FORMS.get(site.kind, _Statement)
+        statement = form(module, site, self.links, names, copy=copy)
+        result = statement.run()
+        return Translation(
+            result.text,
+            result.reason,
+            result.changes,
+            statement.newly_refused(),
+            statement.enum is not None,
+        )
 
     def _kept_name(self, site: FieldCall) -> str | None:
         """Return why the call of ``site`` keeps its ``referenced_as``, or ``None``."""
@@ -308,14 +443,10 @@ class _Rewriter:
         return _Result(reason=reason, code=codes.INCREMENT_REMOVED)
 
     def _new_statement(self, site: FieldCall, cls: ast.ClassDef) -> _Result:
-        form = {
-            "Custom": _CustomStatement,
-            "HasMany": _AssociationStatement,
-            "HasOne": _AssociationStatement,
-            "Reference": _ReferenceStatement,
-            "ValueObject": _ValueObjectStatement,
-        }.get(site.kind, _Statement)
-        result = form(self.module, site, self.links, self.names).run()
+        form = _FORMS.get(site.kind, _Statement)
+        result = form(
+            self.module, site, self.links, self.names, written=lambda: self.written
+        ).run()
         if result.uses is not None and self._clashes(result.uses, cls):
             return _Result(reason=_function_clash_reason(result.uses, self.names))
         return result
@@ -441,7 +572,20 @@ class _Rewriter:
             if _replaced_import(
                 module, name, local_names, rewritten
             ) and local_names.isdisjoint(remaining):
-                self.changes.discard(module, name)
+                self._discard(module, name)
+
+    def _discard(self, module: str, name: str) -> None:
+        """Remove ``name`` from the imports of ``module``."""
+        if any(
+            isinstance(statement, ast.ImportFrom)
+            and statement.module == module
+            and any(alias.name in BASE_NAMES for alias in statement.names)
+            for statement in self.source.tree.body
+        ):
+            # The class-form pass writes that import.
+            self.module.unused_beside_base.add(name)
+        else:
+            self.changes.discard(module, name)
 
     def _names_read(self) -> tuple[set[str], set[str]]:
         """Return the names read inside the rewritten statements, and those read outside them."""
@@ -490,6 +634,8 @@ def _replaced_import(
     """Return whether the pass replaces the imported ``name``, given the names it rewrote."""
     if module in FIELD_MODULES:
         return name in SUPPORTED
+    if module in FUNCTION_MODULES and name == FUNCTION:
+        return local_names <= rewritten
     return (
         module in PYDANTIC_MODULES
         and name in PLAIN_WRAPPERS
@@ -504,6 +650,9 @@ class _Statement:
         site: FieldCall,
         links: Links,
         names: dict[str, str],
+        *,
+        copy: Copy | None = None,
+        written: Callable[[], WrittenClasses] | None = None,
     ) -> None:
         self.module = module
         self.site = site
@@ -515,6 +664,9 @@ class _Statement:
         self.name = site.target or ""
         # The local name of each function the pass writes.
         self.names = names
+        # Set when a value object class copies the field.
+        self.copy = copy
+        self.written = written
         self.source = module.source
         self.result = _Result()
         assert site.cls is not None
@@ -626,6 +778,8 @@ class _Statement:
 
     def _set_role(self) -> str | None:
         """Choose the new form of an identifier, a surrogate key or a time field."""
+        if self.copy is not None:
+            return None
         if self.kind in IDENTITY_FIELDS:
             return self._set_identity_role()
         if self.identifier and self.kind in SCALARS - IDENTIFIER_SCALARS:
@@ -698,6 +852,9 @@ class _Statement:
         return options, None
 
     def _early_guard(self) -> str | None:
+        if self.copy is not None:
+            # A value object has no stored key.
+            return None
         maximum = self.by_name.get("max_length")
         unbounded = maximum is None or (
             isinstance(maximum, ast.Constant) and maximum.value is None
@@ -773,6 +930,8 @@ class _Statement:
 
     def _set_annotation(self) -> str | None:
         identity_type = self.role.identity_type if self.role is not None else None
+        if self.copy is not None:
+            identity_type = self.copy.identity
         if self.enum is not None and (self.identifier or identity_type is not None):
             return "Left unchanged: an identifier or a generated value takes no Enum `choices`. Write `choices=` as a list of values or remove it, then run the command again."
         if identity_type is not None:
@@ -796,7 +955,7 @@ class _Statement:
             any_type = self.types.any()
             self.annotation = f"dict[str, {any_type}] | list[{any_type}]"
             return None
-        if self._field_kind(value) != "ValueObject":
+        if self._field_kind(value) not in _VALUE_OBJECTS:
             return "Left unchanged: the new form of a `Dict` takes a value object as its value type. Write `dict[str, Any]`, or a shared value-object type, by hand."
         item, reason = self._value_object_item(value)
         self.annotation, self.item_type = f"dict[str, {item}]", item
@@ -808,21 +967,24 @@ class _Statement:
         return resolve_field(self.module, expression.func if called else expression)  # type: ignore[attr-defined]
 
     def _value_object_item(self, item: ast.expr) -> tuple[str | None, str | None]:
-        """Return the value object that a ``ValueObject`` item names, or the reason to leave it."""
-        if not isinstance(item, ast.Call):
+        """Return the value object that an item names or gets from an entity, or the reason to leave it."""
+        kind = self._field_kind(item)
+        if not isinstance(item, ast.Call) or kind is None:
             return None, _unmapped_item_reason()
-        arguments = bound_arguments("ValueObject", item)
-        if arguments is None or set(arguments) != {"value_object_cls"}:
+        arguments = bound_arguments(kind, item)
+        if arguments is None or set(arguments) != set(POSITIONAL[kind]):
             return None, _item_options_reason()
         if "choices" in self.by_name:
             return (
                 None,
                 "Left unchanged: a value object takes no `choices`. Check the value in an invariant of the value object, then remove `choices=`.",
             )
-        return self._element_name("ValueObject", item)
+        return self._element_name(kind, item)
 
     def _element_name(self, kind: str, call: ast.Call) -> tuple[str | None, str | None]:
         """Return the class that ``call`` names as an annotation writes it, or the reason to leave it."""
+        if kind == "ValueObjectFromEntity":
+            return self._written_name(call)
         found = self.links.element(self.module, kind, call, self.site.statement)
         if isinstance(found, str):
             return None, found
@@ -831,6 +993,17 @@ class _Statement:
         if isinstance(expression, ast.Constant):
             return f'"{expression.value!s}"', None
         return self.source.segment(expression), None
+
+    def _written_name(self, call: ast.Call) -> tuple[str | None, str | None]:
+        """Return the value object class that the command writes for the entity of ``call``."""
+        expression = element_expression("ValueObjectFromEntity", call)
+        if expression is None or self.written is None or self.site.cls is None:
+            return None, _unmapped_item_reason()
+        found = self.written().for_field(expression, self.site.statement, self.site.cls)
+        if isinstance(found, str):
+            return None, found
+        self.result.projection = found
+        return found.name, None
 
     def _list_annotation(self) -> tuple[str | None, str | None, str | None]:
         content = self.by_name.get("content_type")
@@ -852,7 +1025,7 @@ class _Statement:
         self, content: ast.expr, kind: str
     ) -> tuple[str | None, str | None, str | None]:
         """Return the annotation of a Protean field used as a list item."""
-        if kind == "ValueObject":
+        if kind in _VALUE_OBJECTS:
             item, reason = self._value_object_item(content)
             return f"list[{item}]", item, reason
         if kind in OTHER_FIELDS | IDENTITY_FIELDS | ELEMENT_FIELDS | {"Custom", "List"}:
@@ -1071,6 +1244,7 @@ class _Statement:
             "value_type",
             "to_cls",
             "value_object_cls",
+            "entity_cls",
             # ``Moves`` writes the stored name in a database model.
             "referenced_as",
             *IDENTITY_OPTIONS,
@@ -1123,7 +1297,7 @@ class _Statement:
         ``str`` annotation keeps that floor, and ``str | None`` drops it.
         """
         return (
-            self.required
+            (self.required or (self.copy is not None and self.copy.refuses_empty))
             and self.enum is None
             and self.kind in TEXT_FIELDS
             and "min_length" not in self.by_name
@@ -1249,10 +1423,18 @@ class _Statement:
             values.append('`""`')
         return values
 
+    def newly_refused(self) -> list[str]:
+        """Return the empty values that a copy refuses, and the entity and the generated class accepted."""
+        # The generated class checked ``choices`` too.
+        if self.role is not None or self.identifier or "choices" in self.by_name:
+            return []
+        return self._empty_values()
+
     def _leave(self, reason: str) -> _Result:
         self.result.reason = reason
         self.result.text = None
         self.result.changes = ImportChanges()
+        self.result.projection = None
         return self.result
 
 
@@ -1423,7 +1605,7 @@ class _ReferenceStatement(_ElementStatement):
             if "validators" in self.by_name
             else ""
         )
-        return f"Use `{self.name}`. The `{old}` attribute and the `{old}` constructor keyword are removed: pass the identifier, and load the `{target.name}` from its repository.{checked} A fact event of this class, and a value object made from it, now holds `{self.name}` too. To state which aggregate the field names, declare `type {target.name}Id = {annotation}` and annotate both fields with it."
+        return f"Use `{self.name}`. The `{old}` attribute and the `{old}` constructor keyword are removed: pass the identifier, and load the `{target.name}` from its repository.{checked} A fact event of this class now holds `{self.name}` too, and so does a value object from a `value_object_from_entity()` call that stays. A value object class that this command writes in the same run leaves it out. To state which aggregate the field names, declare `type {target.name}Id = {annotation}` and annotate both fields with it."
 
 
 class _CustomStatement(_Statement):
@@ -1499,7 +1681,8 @@ class _CustomStatement(_Statement):
     @override
     def _early_guard(self) -> str | None:
         if (
-            self.type.needs_functions
+            self.copy is None
+            and self.type.needs_functions
             and self.functions.serializer is not None
             and self._unique_or_indexed()
             and not self._stores_other_than_text()
@@ -1699,6 +1882,21 @@ class _CustomStatement(_Statement):
         return self.links.classes.kind(holder) in {"Command", "Event", "Query"}
 
 
+# The statement class of each kind that has rules of its own.
+_FORMS: dict[str, type[_Statement]] = {
+    "Custom": _CustomStatement,
+    "HasMany": _AssociationStatement,
+    "HasOne": _AssociationStatement,
+    "Reference": _ReferenceStatement,
+    "ValueObject": _ValueObjectStatement,
+    "ValueObjectFromEntity": _ValueObjectStatement,
+}
+
+
+def _call(site: FieldCall | ast.Call) -> ast.Call:
+    return site if isinstance(site, ast.Call) else site.call
+
+
 def _lost_options(declaration: Declaration) -> str:
     """Return the part of the fix that names the options a deleted line set."""
     value = field_value(declaration.statement)
@@ -1779,6 +1977,8 @@ def _increment_fix(
 
 
 def _shared_type_reason(kind: str) -> str:
+    if kind == "ValueObjectFromEntity":
+        return "Left unchanged: this `ValueObjectFromEntity` call is neither the value of a class field nor the item of a `List` or `Dict` field. Write the annotation on each class that declares the field."
     if kind in ELEMENT_FIELDS:
         return f"Left unchanged: this `{kind}` call is outside a class field statement. Write the annotation on each class that declares the field."
     return "Left unchanged: a field call outside a class field statement becomes a shared field type. Declare that type, then reference it here."

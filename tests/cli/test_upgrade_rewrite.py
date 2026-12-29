@@ -18,7 +18,7 @@ from typer.testing import CliRunner
 
 from protean import Aggregate
 from protean.cli import app
-from protean.upgrade_rewrite import _check_parses, scan
+from protean.upgrade_rewrite import _check_compiles, scan
 from protean.upgrade_rewrite.class_form import _binds
 from protean.upgrade_rewrite.project import module_domains
 
@@ -741,17 +741,17 @@ class TestSyntaxError:
         ]
         assert result.exit_code == 1
 
-    def test_rewrite_that_would_not_parse_leaves_the_forms(self, tree):
+    def test_rewrite_that_would_not_compile_leaves_the_forms(self, tree):
         (result,) = [r for r in scan(tree) if r.path.name == "orders.py"]
         assert result.forms[0].finding.remediation == "class Order(Aggregate):"
         result.rewritten = "def ("
 
-        _check_parses(result)
+        _check_compiles(result)
 
         assert result.rewritten is None
         assert not result.changed
         assert result.forms[0].finding.remediation == (
-            "Left unchanged: the rewritten file would not parse "
+            "Left unchanged: the rewritten file would not compile "
             "(invalid syntax, line 1). Rewrite this form by hand."
         )
 

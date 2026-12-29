@@ -13,7 +13,7 @@ import pytest
 from typer.testing import CliRunner
 
 from protean.cli import app
-from protean.upgrade_rewrite import _check_parses, scan
+from protean.upgrade_rewrite import _check_compiles, scan
 from protean.upgrade_rewrite.field_types import class_binds
 
 runner = CliRunner()
@@ -1011,7 +1011,7 @@ def test_parse_fallback_drops_behaviour_and_marks_old_forms_left(tmp_path):
     assert any(form.behaviour for form in result.forms)
 
     result.rewritten = "def ("
-    _check_parses(result)
+    _check_compiles(result)
 
     assert not any(form.behaviour for form in result.forms)
     assert all(

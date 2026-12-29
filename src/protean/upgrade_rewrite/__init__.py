@@ -10,11 +10,17 @@ statements it replaces. The report lists the findings of each pass in the order 
 from __future__ import annotations
 
 import ast
+import warnings
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Protocol
 
-from protean.upgrade_rewrite.class_form import ClassFormPass, ModuleContext
+from protean.upgrade_rewrite.child_methods import ChildMethodPass
+from protean.upgrade_rewrite.class_form import (
+    ClassFormPass,
+    ModuleContext,
+    unused_domain_imports,
+)
 from protean.upgrade_rewrite.computed_fields import ComputedFieldPass
 from protean.upgrade_rewrite.field_form import FieldFormPass
 from protean.upgrade_rewrite.findings import (
@@ -55,6 +61,7 @@ PASSES: list[RewritePass] = [
     ClassFormPass(),
     ComputedFieldPass(),
     FieldFormPass(),
+    ChildMethodPass(),
     ReportPass(),
 ]
 
@@ -67,7 +74,7 @@ class FileResult:
     source: SourceFile | None
     forms: list[OldForm] = field(default_factory=list)
     rewritten: str | None = None
-    # The rewritten text did not parse.
+    # The rewritten text failed the compile check, so the file keeps its old text.
     broken: bool = False
 
     @property
@@ -89,9 +96,10 @@ def scan(target: Path) -> list[FileResult]:
 
     A file that Python cannot parse gives one ``SYNTAX_ERROR`` finding and no
     rewritten text. A file or folder that the command cannot read gives one
-    ``UNREADABLE_PATH`` finding. When the rewritten text would not parse, the
-    file keeps its text and each of its old forms is listed as left. A stored name
-    that would move into or out of such a file also stays where it is.
+    ``UNREADABLE_PATH`` finding. A file keeps its text, and each of its
+    old forms is listed as left, when the rewritten text does not parse. The same holds
+    when the rewritten text does not compile and the old text did. A stored name that
+    would move into or out of such a file also stays where it is.
     """
     blocked: set[Path] = set()
     while True:
@@ -124,27 +132,38 @@ def _scan(project: Project) -> list[FileResult]:
         changes = ImportChanges()
         module = ModuleContext(parsed.source, project)
         # The class form reads the spans that the field form writes over.
-        outcomes = [rewrite_pass.run(module) for rewrite_pass in reversed(PASSES)]
+        outcomes = []
+        for rewrite_pass in reversed(PASSES):
+            outcomes.append(rewrite_pass.run(module))
+            module.added.extend(outcomes[-1][2])
         for pass_edits, forms, pass_changes in reversed(outcomes):
             edits.extend(pass_edits)
             result.forms.extend(forms)
             changes.extend(pass_changes)
-        edits.extend(import_edits(parsed.source, changes))
+        # A name that one pass stops using can be read in the text of another.
+        changes.unused.update(unused_domain_imports(module, edits))
+        # An import comes before a class that a pass inserts at the same place.
+        edits = [*import_edits(parsed.source, changes), *edits]
         result.forms.extend(model_notes(module))
         if edits:
             result.rewritten = parsed.source.apply(edits)
-            _check_parses(result)
+            _check_compiles(result)
         results.append(result)
     return results
 
 
-def _check_parses(result: FileResult) -> None:
-    """Leave old forms when the rewrite does not parse, and drop each note on it."""
-    try:
-        ast.parse(result.rewritten or "")
-    except SyntaxError as exc:
+def _check_compiles(result: FileResult) -> None:
+    """Leave old forms when Python refuses the rewrite, and drop each note on it."""
+    exc = _refusal(result.rewritten or "")
+    # Python can refuse the old text for a reason that the rewrite keeps, such as a
+    # ``return`` outside a function.
+    if exc is not None and not (
+        _parses(result.rewritten or "")
+        and result.source is not None
+        and _refusal(result.source.text) is not None
+    ):
         reason = (
-            "Left unchanged: the rewritten file would not parse "
+            "Left unchanged: the rewritten file would not compile "
             f"({exc.msg}, line {exc.lineno}). Rewrite this form by hand."
         )
         result.rewritten = None
@@ -158,6 +177,25 @@ def _check_parses(result: FileResult) -> None:
             for form in result.forms
             if not form.behaviour or form.unwritten
         ]
+
+
+def _refusal(text: str) -> SyntaxError | None:
+    """Return the error that Python raises when it compiles ``text``, or ``None``."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            compile(text, "<rewritten>", "exec", dont_inherit=True)
+    except SyntaxError as exc:
+        return exc
+    return None
+
+
+def _parses(text: str) -> bool:
+    try:
+        ast.parse(text)
+    except SyntaxError:
+        return False
+    return True
 
 
 class WriteError(Exception):

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from protean.upgrade_rewrite import _check_parses, scan
+from protean.upgrade_rewrite import _check_compiles, scan
 from protean.upgrade_rewrite.findings import TITLES
 from tests.support.upgrade_roles import ROLES, upgrade
 
@@ -303,7 +303,7 @@ class TestCounts:
         [form] = result.forms
         assert form.finding.code == code
         result.rewritten = "class ("
-        _check_parses(result)
+        _check_compiles(result)
         assert result.rewritten is None
         assert result.forms == [form]
 

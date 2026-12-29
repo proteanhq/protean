@@ -16,6 +16,10 @@ OLD_REGISTER_IN_FOLDER = "OLD_REGISTER_IN_FOLDER"
 OLD_REGISTER_DATABASE_MODEL = "OLD_REGISTER_DATABASE_MODEL"
 OLD_FIELD_FUNCTION = "OLD_FIELD_FUNCTION"
 OLD_COMPUTED_FIELD = "OLD_COMPUTED_FIELD"
+OLD_CHILD_METHOD = "OLD_CHILD_METHOD"
+OLD_VALUE_OBJECT_FROM_ENTITY = "OLD_VALUE_OBJECT_FROM_ENTITY"
+CHILD_LOOKUP_RETURNS_FIRST = "CHILD_LOOKUP_RETURNS_FIRST"
+CHILD_REMOVE_RAISES_IF_ABSENT = "CHILD_REMOVE_RAISES_IF_ABSENT"
 FIELD_LENGTH_LIMIT_DROPPED = "FIELD_LENGTH_LIMIT_DROPPED"
 FIELD_REFUSES_EMPTY = "FIELD_REFUSES_EMPTY"
 FIELD_HOLDS_ENUM_MEMBER = "FIELD_HOLDS_ENUM_MEMBER"
@@ -63,6 +67,10 @@ TITLES = {
     ),
     OLD_FIELD_FUNCTION: "Field declared with a legacy field function",
     OLD_COMPUTED_FIELD: "Computed value declared with Pydantic's `@computed_field`",
+    OLD_CHILD_METHOD: "Call to a removed child list method",
+    OLD_VALUE_OBJECT_FROM_ENTITY: "Value object derived from an entity",
+    CHILD_LOOKUP_RETURNS_FIRST: "Lookup returns the first of several matches",
+    CHILD_REMOVE_RAISES_IF_ABSENT: "Remove raises for a child not in the list",
     FIELD_LENGTH_LIMIT_DROPPED: "String field loses the limit of 255 characters",
     FIELD_REFUSES_EMPTY: "Field now refuses an empty value",
     FIELD_HOLDS_ENUM_MEMBER: "Field now holds the Enum member",
@@ -122,7 +130,8 @@ class OldForm:
     finding: UpgradeFinding
     left: bool
     behaviour: bool = False
-    # The finding stays in the report when the rewritten text of the file does not parse.
+    # The finding stays in the report when the file keeps its old text because the
+    # rewritten text failed the compile check.
     unwritten: bool = False
 
     @property

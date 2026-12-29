@@ -81,6 +81,10 @@ _COMPUTED_FIELD_INPUT = (
     "parse-only: protean upgrade reads the source to find @computed_field "
     "methods, and never imports it"
 )
+_UPGRADE_INPUT = (
+    "parse-only: protean upgrade reads the source to report or rewrite it, and "
+    "nothing imports the result"
+)
 
 # A string stays a string only when a test parses it and never runs it, or when
 # it is broken on purpose. Each EXEMPT reason starts with one of these.
@@ -182,6 +186,26 @@ EXEMPT: dict[str, str] = {
         "parse-only: find_violations reads it with ast to find provider access, "
         "and never runs it"
     ),
+    "tests/upgrade/test_codemod_child_methods.py::"
+    "TestReceivers.test_a_list_that_only_an_extending_class_has_is_reported:end": _UPGRADE_INPUT,
+    "tests/upgrade/test_codemod_child_methods.py::"
+    "TestRemove.test_one_child_in_an_open_block_is_removed:code": _UPGRADE_INPUT,
+    "tests/upgrade/test_codemod_value_object_from_entity.py::"
+    "TestClassForms.test_a_class_of_another_domain_is_reported:end": _UPGRADE_INPUT,
+    "tests/upgrade/test_codemod_value_object_from_entity.py::"
+    "TestClassForms.test_a_domain_that_a_function_binds_is_reported:end": _UPGRADE_INPUT,
+    "tests/upgrade/test_codemod_value_object_from_entity.py::"
+    "TestClassForms.test_a_fixture_that_may_give_another_domain_is_reported:end": _UPGRADE_INPUT,
+    "tests/upgrade/test_codemod_value_object_from_entity.py::"
+    "TestClassForms.test_two_spellings_of_one_domain_share_the_class:end": _UPGRADE_INPUT,
+    "tests/upgrade/test_codemod_value_object_from_entity.py::"
+    "TestFields.test_a_second_site_reports_the_nested_class_too:end": _UPGRADE_INPUT,
+    "tests/upgrade/test_codemod_value_object_from_entity.py::"
+    "TestFields.test_entities_that_hold_each_other_are_reported:end": _UPGRADE_INPUT,
+    "tests/upgrade/test_codemod_value_object_from_entity.py::"
+    "TestFields.test_methods_and_plain_names_of_the_entity_are_left_out#1": _UPGRADE_INPUT,
+    "tests/upgrade/test_codemod_value_object_from_entity.py::"
+    "TestNames.test_an_existing_class_of_that_name_is_reported#1": _UPGRADE_INPUT,
     "tests/upgrade/test_computed_field_pass.py::ELEMENTS": _COMPUTED_FIELD_INPUT,
     "tests/upgrade/test_computed_field_pass.py::"
     "test_a_method_named_computed_field_from_another_module_is_silent#1": _COMPUTED_FIELD_INPUT,
