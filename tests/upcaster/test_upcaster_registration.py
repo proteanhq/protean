@@ -2,19 +2,19 @@ import pytest
 
 from protean import Aggregate, Event, Upcaster
 from protean.exceptions import IncorrectUsageError, NotSupportedError
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 
 
 class Order(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
-    status = String(default="draft")
+    order_id: str = auto(identifier=True)
+    status: str = "draft"
 
 
 class OrderPlaced(Event, part_of=Order):
     __version__ = 2
-    order_id = Identifier(required=True)
-    amount = Float(required=True)
-    currency = String(default="USD")
+    order_id: str
+    amount: float
+    currency: str = "USD"
 
 
 class UpcastOrderPlacedV1ToV2(

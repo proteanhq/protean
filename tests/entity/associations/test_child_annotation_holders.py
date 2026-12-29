@@ -6,7 +6,7 @@ import pytest
 
 from protean import Aggregate, Entity, Event, apply
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Auto, HasMany, Identifier, Reference, field
+from protean.fields import Auto, HasMany, Reference, auto, field
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from protean.utils.query import Q
@@ -15,15 +15,17 @@ from protean.utils.reflection import fields
 
 @pytest.fixture
 def person_cls(test_domain):
-    @test_domain.aggregate
     class Person(Aggregate):
         employees: list["Worker"] = field(default_factory=list, via="employer_id")
         lead: "Worker | None" = field(default=None, via="lead_id")
         backup: "Worker | None" = field(default=None, via="backup_id")
 
-    @test_domain.entity(part_of=Person)
-    class Worker(Entity):
+    test_domain.register(Person)
+
+    class Worker(Entity, part_of=Person):
         name: str
+
+    test_domain.register(Worker)
 
     test_domain.init(traverse=False)
     return Person
@@ -50,7 +52,7 @@ class TestMovesBetweenFields:
 
         worker = loaded.lead
         loaded.lead = None
-        loaded.add_employees(worker)
+        loaded.employees.append(worker)
         repo.add(loaded)
 
         assert names(repo.get(loaded.id)) == (["Ann"], None, None)
@@ -64,7 +66,7 @@ class TestMovesBetweenFields:
         loaded = repo.get(person.id)
 
         worker = loaded.employees[0]
-        loaded.remove_employees(worker)
+        loaded.employees.remove(worker)
         loaded.lead = worker
         repo.add(loaded)
 
@@ -94,14 +96,16 @@ class TestMovesBetweenFields:
         assert worker.lead_id is None
 
     def test_a_child_moved_from_a_descriptor_field_loads_once(self, test_domain):
-        @test_domain.aggregate
         class Team(Aggregate):
             members = HasMany("Player")
             captain: "Player | None" = field(default=None, via="captain_of")
 
-        @test_domain.entity(part_of=Team)
-        class Player(Entity):
+        test_domain.register(Team)
+
+        class Player(Entity, part_of=Team):
             name: str
+
+        test_domain.register(Player)
 
         test_domain.init(traverse=False)
         repo = test_domain.repository_for(Team)
@@ -110,7 +114,7 @@ class TestMovesBetweenFields:
         loaded = repo.get(team.id)
 
         player = loaded.members[0]
-        loaded.remove_members(player)
+        loaded.members.remove(player)
         loaded.captain = player
         repo.add(loaded)
 
@@ -119,19 +123,22 @@ class TestMovesBetweenFields:
         assert reloaded.captain.name == "Ed"
 
     def test_a_moved_child_keeps_its_own_children(self, test_domain):
-        @test_domain.aggregate
         class Crew(Aggregate):
             members: list["Diver"] = field(default_factory=list)
             leader: "Diver | None" = field(default=None, via="leader_of")
 
-        @test_domain.entity(part_of=Crew)
-        class Diver(Entity):
+        test_domain.register(Crew)
+
+        class Diver(Entity, part_of=Crew):
             name: str
             tanks: list["Tank"]
 
-        @test_domain.entity(part_of=Diver)
-        class Tank(Entity):
+        test_domain.register(Diver)
+
+        class Tank(Entity, part_of=Diver):
             code: str
+
+        test_domain.register(Tank)
 
         test_domain.init(traverse=False)
         repo = test_domain.repository_for(Crew)
@@ -140,7 +147,7 @@ class TestMovesBetweenFields:
         loaded = repo.get(crew.id)
 
         diver = loaded.members[0]
-        loaded.remove_members(diver)
+        loaded.members.remove(diver)
         loaded.leader = diver
         repo.add(loaded)
 
@@ -149,18 +156,21 @@ class TestMovesBetweenFields:
         assert [tank.code for tank in reloaded.leader.tanks] == ["T1"]
 
     def test_removing_a_child_with_a_required_list_saves(self, test_domain):
-        @test_domain.aggregate
         class Crew(Aggregate):
             members: list["Diver"] = field(default_factory=list)
 
-        @test_domain.entity(part_of=Crew)
-        class Diver(Entity):
+        test_domain.register(Crew)
+
+        class Diver(Entity, part_of=Crew):
             name: str
             tanks: list["Tank"]
 
-        @test_domain.entity(part_of=Diver)
-        class Tank(Entity):
+        test_domain.register(Diver)
+
+        class Tank(Entity, part_of=Diver):
             code: str
+
+        test_domain.register(Tank)
 
         test_domain.init(traverse=False)
         repo = test_domain.repository_for(Crew)
@@ -168,7 +178,7 @@ class TestMovesBetweenFields:
         repo.add(crew)
         loaded = repo.get(crew.id)
 
-        loaded.remove_members(loaded.members[0])
+        loaded.members.remove(loaded.members[0])
         repo.add(loaded)
 
         assert repo.get(crew.id).members == []
@@ -192,15 +202,17 @@ class TestOneFieldOnce:
     def test_an_unsaved_child_with_an_unset_identifier_held_twice_raises(
         self, test_domain
     ):
-        @test_domain.aggregate
         class Ledger(Aggregate):
             lines: list["Line"] = field(default_factory=list)
             first: "Line | None" = field(default=None, via="first_id")
 
-        @test_domain.entity(part_of=Ledger)
-        class Line(Entity):
+        test_domain.register(Ledger)
+
+        class Line(Entity, part_of=Ledger):
             number = Auto(identifier=True, default=None)
             memo: str
+
+        test_domain.register(Line)
 
         test_domain.init(traverse=False)
         line = Line(memo="Rent")
@@ -219,14 +231,16 @@ class TestOneFieldOnce:
     def test_a_child_in_a_descriptor_field_and_an_annotated_field_raises(
         self, test_domain
     ):
-        @test_domain.aggregate
         class Firm(Aggregate):
             employees = HasMany("Clerk")
             contractors: list["Clerk"] = field(default_factory=list, via="client_id")
 
-        @test_domain.entity(part_of=Firm)
-        class Clerk(Entity):
+        test_domain.register(Firm)
+
+        class Clerk(Entity, part_of=Firm):
             name: str
+
+        test_domain.register(Clerk)
 
         test_domain.init(traverse=False)
         clerk = Clerk(name="Al")
@@ -237,15 +251,17 @@ class TestOneFieldOnce:
         assert list(exc.value.messages) == ["contractors"]
 
     def test_a_child_in_two_descriptor_fields_raises_nothing(self, test_domain):
-        @test_domain.aggregate
         class Firm(Aggregate):
             employees = HasMany("Clerk")
             contractors: list["Clerk"] = field(default_factory=list, via="client_id")
             temps = HasMany("Clerk")
 
-        @test_domain.entity(part_of=Firm)
-        class Clerk(Entity):
+        test_domain.register(Firm)
+
+        class Clerk(Entity, part_of=Firm):
             name: str
+
+        test_domain.register(Clerk)
 
         test_domain.init(traverse=False)
         clerk = Clerk(name="Al")
@@ -270,7 +286,7 @@ class TestOneFieldOnce:
         person = person_cls(lead=worker)
 
         with pytest.raises(ValidationError):
-            person.add_employees(worker)
+            person.employees.append(worker)
 
         assert person.employees == []
         assert worker.employer_id is None
@@ -301,9 +317,10 @@ class TestQuotedOptionalChild:
         sender_cls = type("Sender", (Aggregate,), namespace)
         test_domain.register(sender_cls)
 
-        @test_domain.entity(part_of=sender_cls)
-        class Parcel(Entity):
+        class Parcel(Entity, part_of=sender_cls):
             carrier: str
+
+        test_domain.register(Parcel)
 
         test_domain.init(traverse=False)
 
@@ -322,18 +339,21 @@ class TestQuotedOptionalChild:
 class TestViaNames:
     @pytest.mark.parametrize("via", ["id", "sku", "state_", "meta_", "add_notes"])
     def test_via_naming_an_attribute_of_the_child_raises(self, test_domain, via):
-        @test_domain.aggregate
         class Basket(Aggregate):
             lines: list["Line"] = field(default_factory=list, via=via)
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             sku: str
             notes: list["Note"] = field(default_factory=list)
 
-        @test_domain.entity(part_of=Basket)
-        class Note(Entity):
+        test_domain.register(Line)
+
+        class Note(Entity, part_of=Basket):
             text: str
+
+        test_domain.register(Note)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -344,17 +364,20 @@ class TestViaNames:
         )
 
     def test_via_naming_a_stored_link_of_the_child_raises(self, test_domain):
-        @test_domain.aggregate
         class Warehouse(Aggregate):
             name: str
 
-        @test_domain.aggregate
+        test_domain.register(Warehouse)
+
         class Basket(Aggregate):
             lines: list["Line"] = field(default_factory=list, via="warehouse_id")
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             warehouse = Reference(Warehouse)
+
+        test_domain.register(Line)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -362,13 +385,15 @@ class TestViaNames:
         assert "`Line.warehouse_id` already exists" in str(exc.value)
 
     def test_via_with_a_double_underscore_raises(self, test_domain):
-        @test_domain.aggregate
         class Basket(Aggregate):
             lines: list["Line"] = field(default_factory=list, via="basket__ref")
 
-        @test_domain.entity(part_of=Basket)
-        class Line(Entity):
+        test_domain.register(Basket)
+
+        class Line(Entity, part_of=Basket):
             sku: str
+
+        test_domain.register(Line)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -381,8 +406,7 @@ class TestViaNames:
 
 class TestClassCreationRefusals:
     def test_an_abstract_child_raises(self, test_domain):
-        @test_domain.entity(abstract=True)
-        class BaseItem(Entity):
+        class BaseItem(Entity, abstract=True):
             sku: str
 
         with pytest.raises(IncorrectUsageError) as exc:
@@ -429,19 +453,22 @@ class TestClassCreationRefusals:
 
 
 def test_an_entity_in_two_lists_saves_and_loads(test_domain):
-    @test_domain.aggregate
     class Post(Aggregate):
         notes: list["Note"] = field(default_factory=list)
         comments: list["Comment"] = field(default_factory=list)
 
-    @test_domain.entity(part_of=Post)
-    class Comment(Entity):
+    test_domain.register(Post)
+
+    class Comment(Entity, part_of=Post):
         text: str
         notes: list["Note"] = field(default_factory=list)
 
-    @test_domain.entity(part_of=Post)
-    class Note(Entity):
+    test_domain.register(Comment)
+
+    class Note(Entity, part_of=Post):
         body: str
+
+    test_domain.register(Note)
 
     test_domain.init(traverse=False)
     repo = test_domain.repository_for(Post)
@@ -459,19 +486,21 @@ def test_an_entity_in_two_lists_saves_and_loads(test_domain):
 
 class TestCountsOnLoad:
     def test_a_repository_load_checks_the_count(self, test_domain):
-        @test_domain.aggregate
         class Order(Aggregate):
             items: list["Item"] = field(default_factory=list, max_length=1)
 
-        @test_domain.entity(part_of=Order)
-        class Item(Entity):
+        test_domain.register(Order)
+
+        class Item(Entity, part_of=Order):
             sku: str
+
+        test_domain.register(Item)
 
         test_domain.init(traverse=False)
         order = Order(items=[Item(sku="A-1")])
         # The stored rows break the count, as after a lower ``max_length``.
         order._disable_invariant_checks = True
-        order.add_items(Item(sku="A-2"))
+        order.items.append(Item(sku="A-2"))
         repo = test_domain.repository_for(Order)
         repo.add(order)
 
@@ -482,17 +511,17 @@ class TestCountsOnLoad:
 
     def test_a_rebuild_from_events_checks_the_count(self, test_domain):
         class Opened(Event, part_of="Tab"):
-            tab_id: Identifier(required=True)
+            tab_id: str
 
         class Ordered(Event, part_of="Tab"):
-            tab_id: Identifier(required=True)
+            tab_id: str
             dish: str
 
         class Dish(Entity, part_of="Tab"):
             name: str
 
         class Tab(Aggregate, event_sourced=True):
-            tab_id: Identifier(identifier=True)
+            tab_id: str = auto(identifier=True)
             dishes: list[Dish] = field(default_factory=list, max_length=1)
 
             @apply
@@ -501,7 +530,7 @@ class TestCountsOnLoad:
 
             @apply
             def ordered(self, event: Ordered):
-                self.add_dishes(Dish(name=event.dish))
+                self.dishes.append(Dish(name=event.dish))
 
         for element in (Tab, Dish, Opened, Ordered):
             test_domain.register(element)
@@ -520,13 +549,15 @@ class TestCountsOnLoad:
 
 
 def test_a_required_single_child_records_no_min_length(test_domain):
-    @test_domain.aggregate
     class Cart(Aggregate):
         parcel: "Parcel"
 
-    @test_domain.entity(part_of=Cart)
-    class Parcel(Entity):
+    test_domain.register(Cart)
+
+    class Parcel(Entity, part_of=Cart):
         code: str
+
+    test_domain.register(Parcel)
 
     test_domain.init(traverse=False)
     ir = IRBuilder(test_domain).build()
@@ -539,13 +570,15 @@ class TestDescriptorParentLink:
     def test_a_reference_named_as_the_parent_with_another_link_raises(
         self, test_domain
     ):
-        @test_domain.aggregate
         class Post(Aggregate):
             comments = HasMany("Comment")
 
-        @test_domain.entity(part_of=Post)
-        class Comment(Entity):
+        test_domain.register(Post)
+
+        class Comment(Entity, part_of=Post):
             post = Reference(Post, referenced_as="article_id")
+
+        test_domain.register(Comment)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -559,14 +592,16 @@ class TestDescriptorParentLink:
         )
 
     def test_an_annotation_before_a_descriptor_on_one_link_raises(self, test_domain):
-        @test_domain.entity(part_of="Person")
-        class Worker(Entity):
+        class Worker(Entity, part_of="Person"):
             name: str
 
-        @test_domain.aggregate
+        test_domain.register(Worker)
+
         class Person(Aggregate):
             contractors: list[Worker] = field(default_factory=list)
             employees = HasMany(Worker)
+
+        test_domain.register(Person)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -575,14 +610,16 @@ class TestDescriptorParentLink:
         assert "Person.employees" in str(exc.value)
 
     def test_an_annotation_on_a_descriptors_custom_link_raises(self, test_domain):
-        @test_domain.aggregate
         class Team(Aggregate):
             members = HasMany("Player", via="team_ref")
             leads: list["Player"] = field(default_factory=list, via="team_ref")
 
-        @test_domain.entity(part_of=Team)
-        class Player(Entity):
+        test_domain.register(Team)
+
+        class Player(Entity, part_of=Team):
             name: str
+
+        test_domain.register(Player)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -634,13 +671,13 @@ class TestExtraLinks:
         parents = []
         stored = []
 
-        @test_domain.aggregate
         class Person(Aggregate):
             lead: "Worker | None" = field(default=None, via="lead_id")
             backup: "Worker | None" = field(default=None, via="backup_id")
 
-        @test_domain.entity(part_of=Person)
-        class Worker(Entity):
+        test_domain.register(Person)
+
+        class Worker(Entity, part_of=Person):
             name: str
 
             def model_post_init(self, context, /):
@@ -648,6 +685,8 @@ class TestExtraLinks:
                 # The parent is stored after its child is built.
                 if stored:
                     parents.append(self.person.id)
+
+        test_domain.register(Worker)
 
         test_domain.init(traverse=False)
         repo = test_domain.repository_for(Person)

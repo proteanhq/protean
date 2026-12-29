@@ -1,18 +1,18 @@
 from protean import Event
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils.reflection import has_id_field, id_field
 
 
 class Registered(Event):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class EmailSent(Event):
-    to: String()
-    subject: String()
-    content: String()
+    to: str | None = None
+    subject: str | None = None
+    content: str | None = None
 
 
 def test_id_field_for_command_with_identifier():

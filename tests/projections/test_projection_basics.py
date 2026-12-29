@@ -7,8 +7,8 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import String, field
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils import _fully_qualified_name
 from protean.utils.from_dict import UNDERSCORE_KEY_MESSAGE
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME
@@ -382,7 +382,7 @@ class Location(ValueObject):
 
 class Profile(Projection):
     profile_id: str = field(identifier=True, max_length=50)
-    name: String(required=True)
+    name: str
     location = ValueObjectField(Location)
 
 
@@ -395,7 +395,7 @@ def refuse_nowhere(value):
 
 class Card(Projection):
     card_id: str = field(identifier=True, max_length=50)
-    name: String(required=True)
+    name: str
     home = ValueObjectField(Location, required=True, validators=[refuse_nowhere])
     work = ValueObjectField(Location)
 

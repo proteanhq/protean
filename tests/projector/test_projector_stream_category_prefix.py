@@ -1,23 +1,23 @@
 from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.server import Engine
 
 
 class Return(Aggregate):
-    reason = String()
+    reason: str | None = None
 
 
 class ReturnInAllOrders(Aggregate, stream_category="all_orders"):
-    reason = String()
+    reason: str | None = None
 
 
 class ReturnRequested(Event, part_of=ReturnInAllOrders):
-    return_id = Identifier(required=True)
+    return_id: str
 
 
 class ReturnReport(Projection):
-    return_id = Identifier(identifier=True)
+    return_id: str = auto(identifier=True)
 
 
 received: list[str] = []

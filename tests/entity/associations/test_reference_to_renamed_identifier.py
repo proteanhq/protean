@@ -3,7 +3,7 @@
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields import HasMany, Reference, String
+from protean.fields import HasMany, Reference, String, field
 
 
 class Basket(Aggregate):
@@ -12,12 +12,12 @@ class Basket(Aggregate):
 
 
 class Line(Entity, part_of=Basket):
-    sku: String(max_length=20)
+    sku: str | None = field(max_length=20, default=None)
     basket = Reference(Basket)
 
 
 class Note(Aggregate):
-    text: String(max_length=50)
+    text: str | None = field(max_length=50, default=None)
     basket = Reference(Basket)
 
 

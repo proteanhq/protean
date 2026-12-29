@@ -2,103 +2,102 @@ import pytest
 
 from protean import Aggregate, Command, Entity, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Float, HasMany, HasOne, Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from protean.utils.reflection import declared_fields
 
 
 class Money(ValueObject):
-    amount: Float(required=True)
-    currency: String(max_length=3, default="USD")
+    amount: float
+    currency: str = field(max_length=3, default="USD")
 
 
 class Address(ValueObject):
-    street: String(required=True, max_length=200)
-    city: String(required=True, max_length=100)
-    postal_code: String(required=True, max_length=20)
+    street: str = field(max_length=200)
+    city: str = field(max_length=100)
+    postal_code: str = field(max_length=20)
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
-    account = HasOne("Account")
-    addresses = HasMany("UserAddress")
+    email: str | None = None
+    name: str | None = None
+    account: "Account | None" = None
+    addresses: list["UserAddress"] = field(default_factory=list)
 
 
 class Account(Entity):
-    password_hash: String()
+    password_hash: str | None = None
 
 
 class UserAddress(Entity):
-    street: String()
-    city: String()
-    state: String()
-    postal_code: String()
+    street: str | None = None
+    city: str | None = None
+    state: str | None = None
+    postal_code: str | None = None
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class PlaceOrderWithOptionalTotal(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    total = ValueObjectField(Money)
+    order_id: str = field(identifier=True)
+    total: Money | None = None
 
 
 class PlaceOrderWithRequiredTotal(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    total = ValueObjectField(Money, required=True)
+    order_id: str = field(identifier=True)
+    total: Money
 
 
 class PlaceOrderWithAddresses(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    total = ValueObjectField(Money, required=True)
-    shipping_address = ValueObjectField(Address, required=True)
-    billing_address = ValueObjectField(Address)
+    order_id: str = field(identifier=True)
+    total: Money
+    shipping_address: Address
+    billing_address: Address | None = None
 
 
 class PlaceOrderWithOptionalShippingAddress(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    total = ValueObjectField(Money, required=True)
-    shipping_address = ValueObjectField(Address)
+    order_id: str = field(identifier=True)
+    total: Money
+    shipping_address: Address | None = None
 
 
 class Email(ValueObject):
-    address: String(max_length=254, required=True)
+    address: str = field(max_length=254)
 
 
 class Customer(Aggregate, event_sourced=True):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class RegisterCustomer(Command, part_of=Customer):
-    name: String(max_length=50)
-    email: ValueObjectField(Email, required=True)
+    name: str | None = field(max_length=50, default=None)
+    email: Email
 
 
 class Profile(ValueObject):
-    bio: String(max_length=200)
+    bio: str | None = field(max_length=200, default=None)
 
 
 class Profiled(Aggregate, event_sourced=True):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class CreateAccount(Command, part_of=Profiled):
-    name: String(max_length=50)
-    profile: ValueObjectField(Profile)
+    name: str | None = field(max_length=50, default=None)
+    profile: Profile | None = None
 
 
 def test_commands_cannot_hold_associations():
     with pytest.raises(
         IncorrectUsageError,
-        match="Field `account` of `Register` is a `HasOne` field of `Account`. A command holds no entity or aggregate.",
+        match="Field `account` of `Register` names the entity `Account`. A command holds no entity or aggregate.",
     ):
 
         class Register(Command):
-            email: String()
-            name: String()
-            account = HasOne(Account)
+            email: str | None = None
+            name: str | None = None
+            account: Account | None = None
 
 
 class TestCommandsWithValueObjects:

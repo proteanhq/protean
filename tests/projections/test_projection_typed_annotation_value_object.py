@@ -7,23 +7,23 @@
 import pytest
 
 from protean import Projection, ValueObject
-from protean.fields import Identifier, String
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto
 from protean.utils.reflection import attributes, declared_fields
 
 
 class Address(ValueObject):
-    street: str | None = String()
-    city: str | None = String()
+    street: str | None = None
+    city: str | None = None
 
 
 class AddressView(Projection):
-    customer_id: str = Identifier(identifier=True)
+    customer_id: str = auto(identifier=True)
     address: Address | None = ValueObjectField(Address)
 
 
 class QuotedAddressView(Projection):
-    customer_id: str = Identifier(identifier=True)
+    customer_id: str = auto(identifier=True)
     address: "Address | None" = ValueObjectField("Address")
 
 

@@ -3,26 +3,24 @@ from datetime import UTC, datetime
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.fields.basic import DateTime, String
-from protean.fields.embedded import ValueObject as ValueObjectField
 
 
 class SimpleVO(ValueObject):
-    foo: String()
-    bar: String()
+    foo: str | None = None
+    bar: str | None = None
 
 
 class VOWithDateTime(ValueObject):
-    foo: String()
-    now: DateTime()
+    foo: str | None = None
+    now: datetime | None = None
 
 
 class SimpleVOEntity(Aggregate):
-    vo = ValueObjectField(SimpleVO)
+    vo: SimpleVO | None = None
 
 
 class EntityWithDateTimeVO(Aggregate):
-    vo = ValueObjectField(VOWithDateTime)
+    vo: VOWithDateTime | None = None
 
 
 class TestAsDict:
@@ -33,7 +31,7 @@ class TestAsDict:
 
     def test_empty_simple_vo(self):
         simple = SimpleVOEntity(id=12)
-        assert simple.to_dict() == {"_version": -1, "id": 12}
+        assert simple.to_dict() == {"_version": -1, "id": 12, "vo": None}
 
     def test_simple_vo_dict(self):
         vo = SimpleVO(foo="foo", bar="bar")

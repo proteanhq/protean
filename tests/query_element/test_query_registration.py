@@ -1,20 +1,19 @@
 from protean import Query
-from protean.fields import Identifier, String
 from protean.utils import DomainObjects
 
 from .elements import GetOrderById, GetOrdersByCustomer, OrderSummary
 
 
 class FindActiveOrders(Query, part_of=OrderSummary):
-    status = String(default="active")
+    status: str = "active"
 
 
 class AbstractSearchQuery(Query, abstract=True):
-    keyword = String()
+    keyword: str | None = None
 
 
 class GetOrdersByCustomerWithStringPartOf(Query, part_of="OrderSummary"):
-    customer_id = Identifier(required=True)
+    customer_id: str
 
 
 class TestQueryRegistration:

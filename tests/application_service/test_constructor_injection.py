@@ -5,11 +5,10 @@ import pytest
 from protean import Aggregate, ApplicationService
 from protean.core.application_service import use_case
 from protean.exceptions import ConfigurationError, NotSupportedError
-from protean.fields import String
 
 
 class Order(Aggregate):
-    reference = String()
+    reference: str | None = None
 
 
 class PlaceOrder(ApplicationService, part_of=Order):
@@ -66,7 +65,7 @@ class TestUseCaseSaysWhatIsMissing:
         domain = Domain(name="NoContext")
 
         class Order(Aggregate, domain=domain):
-            reference = String()
+            reference: str | None = None
 
         class PlaceOrder(ApplicationService, part_of=Order):
             def __init__(self, gateway):

@@ -1,22 +1,21 @@
 import pytest
 
 from protean import ValueObject
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.reflection import fields
 
 
 class Address(ValueObject):
-    street: String(max_length=50)
-    city: String(max_length=25)
-    state: String(max_length=25)
-    zip_code: String(max_length=10)
+    street: str | None = field(max_length=50, default=None)
+    city: str | None = field(max_length=25, default=None)
+    state: str | None = field(max_length=25, default=None)
+    zip_code: str | None = field(max_length=10, default=None)
 
 
 class Contact(ValueObject):
-    email: String(max_length=255)
-    phone_number: String(max_length=255)
-    address = ValueObjectField(Address)
+    email: str | None = field(max_length=255, default=None)
+    phone_number: str | None = field(max_length=255, default=None)
+    address: Address | None = None
 
 
 @pytest.fixture(autouse=True)

@@ -3,7 +3,7 @@ import pytest
 from protean import Query
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.fields.validators import MinLengthValidator
 
 from .elements import OrderSummary
@@ -24,7 +24,7 @@ def test_a_post_invariant_on_a_query_with_part_of_raises(test_domain):
     ) as exc:
 
         class GetOrders(Query, part_of=OrderSummary):
-            customer_id = Identifier()
+            customer_id: str | None = None
 
             @invariant.post
             def customer_is_set(self):
@@ -40,7 +40,7 @@ def test_a_pre_invariant_on_a_query_with_part_of_raises(test_domain):
     with pytest.raises(IncorrectUsageError, match="`GetOrders`.*`customer_is_set`"):
 
         class GetOrders(Query, part_of=OrderSummary):
-            customer_id = Identifier()
+            customer_id: str | None = None
 
             @invariant.pre
             def customer_is_set(self):
@@ -53,7 +53,7 @@ def test_an_invariant_inherited_from_a_mixin_raises_and_names_the_subclass():
     ):
 
         class GetOrders(CustomerMustBeSet, Query):
-            customer_id = Identifier()
+            customer_id: str | None = None
 
 
 def test_an_invariant_inherited_from_a_mixin_raises_on_a_query_with_part_of(
@@ -66,7 +66,7 @@ def test_an_invariant_inherited_from_a_mixin_raises_on_a_query_with_part_of(
     ) as exc:
 
         class GetOrders(CustomerMustBeSet, Query, part_of=OrderSummary):
-            customer_id = Identifier()
+            customer_id: str | None = None
 
     assert "validators=" not in str(exc.value)
     assert test_domain.registry.queries == {}
@@ -76,7 +76,7 @@ def test_a_subclassed_query_raises_at_class_definition():
     with pytest.raises(IncorrectUsageError, match="`GetOrders`.*`customer_is_set`"):
 
         class GetOrders(Query):
-            customer_id = Identifier()
+            customer_id: str | None = None
 
             @invariant.post
             def customer_is_set(self):
@@ -87,7 +87,7 @@ def test_the_message_leaves_out_the_command_and_event_hint():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class GetOrders(Query):
-            customer_id = Identifier()
+            customer_id: str | None = None
 
             @invariant.post
             def customer_is_set(self):
@@ -100,7 +100,7 @@ def test_the_message_leaves_out_the_command_and_event_hint():
 
 
 class GetOrders(Query, part_of=OrderSummary):
-    status = String(validators=[MinLengthValidator(3)])
+    status: str | None = field(validators=[MinLengthValidator(3)], default=None)
 
 
 def test_a_query_with_a_field_validator_registers_and_validates(test_domain):

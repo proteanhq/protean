@@ -1,26 +1,26 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields import Date, Float, HasMany, Identifier, String
+from protean.fields import field
 from protean.utils.reflection import declared_fields
 
 
 class Customer(Aggregate):
-    name: String(max_length=50)
-    orders = HasMany("Order")
+    name: str | None = field(max_length=50, default=None)
+    orders: list["Order"] = field(default_factory=list)
 
 
 class Order(Entity, part_of=Customer):
-    ordered_on: Date()
-    items = HasMany("OrderItem")
+    ordered_on: date | None = None
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    quantity: Float()
-    price: Float()
+    product_id: str
+    quantity: float | None = None
+    price: float | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -95,7 +95,7 @@ class TestEntityAssociationsAdd:
     def test_all_associations_are_persisted_on_1st_level_nested_entity_addition(
         self, test_domain, customer
     ):
-        customer.add_orders(
+        customer.orders.append(
             Order(
                 id="order-2",
                 ordered_on=datetime.today().date(),
@@ -124,7 +124,7 @@ class TestEntityAssociationsAdd:
     def test_all_associations_are_persisted_on_2nd_level_nested_entity_addition(
         self, test_domain, customer
     ):
-        customer.orders[0].add_items(
+        customer.orders[0].items.append(
             OrderItem(id="item-4", product_id="product-4", quantity=4, price=20.0)
         )
 
@@ -167,7 +167,6 @@ class TestEntityAssociationsUpdate:
     ):
         order = customer.orders[0]
         order.ordered_on = datetime.today().date() - timedelta(days=1)
-        customer.add_orders(order)
 
         test_domain.repository_for(Customer).add(customer)
 
@@ -182,7 +181,6 @@ class TestEntityAssociationsUpdate:
     ):
         order_item = customer.orders[0].items[0]
         order_item.quantity = 15
-        customer.orders[0].add_items(order_item)
 
         test_domain.repository_for(Customer).add(customer)
 
@@ -197,7 +195,7 @@ class TestEntityAssociationsRemoval:
     def test_associations_removal_is_persisted_on_1st_level_nested_entity_removal(
         self, test_domain, customer
     ):
-        customer.remove_orders(customer.orders[0])
+        customer.orders.remove(customer.orders[0])
 
         test_domain.repository_for(Customer).add(customer)
 
@@ -208,7 +206,7 @@ class TestEntityAssociationsRemoval:
     def test_associations_removal_is_persisted_on_2nd_level_nested_entity_removal(
         self, test_domain, customer
     ):
-        customer.orders[0].remove_items(customer.orders[0].items[0])
+        customer.orders[0].items.remove(customer.orders[0].items[0])
 
         test_domain.repository_for(Customer).add(customer)
 

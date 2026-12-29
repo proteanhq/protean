@@ -10,7 +10,7 @@ from protean.domain.command_processor import (
     resolve_deadline,
 )
 from protean.exceptions import CommandExpiredError, IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.eventing import Message, MessageHeaders
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle
@@ -20,21 +20,21 @@ handled = []
 
 
 class User(Aggregate):
-    user_id: Identifier(identifier=True)
-    email: String()
+    user_id: str = auto(identifier=True)
+    email: str | None = None
 
 
 class Register(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
 
 
 class Activate(Command, part_of=User):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class Ping(Command, part_of=User):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class UserCommandHandlers(CommandHandler, part_of=User):

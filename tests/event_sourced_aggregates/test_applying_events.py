@@ -5,7 +5,7 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 
 class UserStatus(Enum):
@@ -15,25 +15,25 @@ class UserStatus(Enum):
 
 
 class UserRegistered(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
+    user_id: str
+    name: str = field(max_length=50)
+    email: str
 
 
 class UserActivated(Event, part_of="User"):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class UserRenamed(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=UserStatus)
+    user_id: str = auto(identifier=True)
+    name: str = field(max_length=50)
+    email: str
+    status: UserStatus | None = None
 
     @classmethod
     def register(cls, user_id, name, email):
@@ -85,10 +85,10 @@ def test_applying_events():
     user = User.register(**registered.payload)
 
     user._apply(registered)
-    assert user.status == UserStatus.INACTIVE.value
+    assert user.status == UserStatus.INACTIVE
 
     user._apply(activated)
-    assert user.status == UserStatus.ACTIVE.value
+    assert user.status == UserStatus.ACTIVE
 
     user._apply(renamed)
     assert user.name == "Jane Doe"

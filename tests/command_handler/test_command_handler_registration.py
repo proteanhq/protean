@@ -1,18 +1,17 @@
 import pytest
 
 from protean import Aggregate, Command, CommandHandler
-from protean.fields import Identifier, String
 from protean.utils import _fully_qualified_name
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class Register(Command):
-    user_id: Identifier()
-    email: String()
+    user_id: str | None = None
+    email: str | None = None
 
 
 class UserCommandHandler(CommandHandler, part_of=User):

@@ -7,45 +7,44 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import HasMany, Integer, Reference, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Reference, field
 
 
 class Order(Aggregate):
-    name: String(required=True, max_length=50)
-    items = HasMany("OrderItem")
+    name: str = field(max_length=50)
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_name: String(required=True, max_length=100)
-    quantity: Integer(min_value=1)
+    product_name: str = field(max_length=100)
+    quantity: int | None = field(min_value=1, default=None)
 
 
 class Address(ValueObject):
-    street: String(max_length=100)
-    city: String(max_length=50)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Customer(Aggregate):
-    name: String(required=True, max_length=100)
-    address = ValueObjectField(Address)
+    name: str = field(max_length=100)
+    address: Address | None = None
 
 
 class CustomerEvent(Event, part_of=Customer):
-    name: String(required=True)
+    name: str
 
 
 class Post(Aggregate):
-    title: String(required=True, max_length=100)
+    title: str = field(max_length=100)
     author = Reference("Author")
 
 
 class Author(Entity, part_of=Post):
-    name: String(required=True, max_length=50)
+    name: str = field(max_length=50)
 
 
 class StandaloneEntity(Entity):
-    name: String()
+    name: str | None = None
 
 
 class TestEntityInitKeywords:
@@ -216,7 +215,7 @@ class TestEntityRaiseMismatchedEvent:
 
         order = Order(name="Test")
         item = OrderItem(product_name="Widget", quantity=1)
-        order.add_items(item)
+        order.items.append(item)
 
         # CustomerEvent belongs to Customer, so OrderItem cannot raise it.
         with pytest.raises(ConfigurationError, match="not associated"):
@@ -231,46 +230,46 @@ class TestEntityPartOfRequired:
 
 
 class Region(Aggregate):
-    name: String(required=True, max_length=100)
+    name: str = field(max_length=100)
 
 
 class Store(Aggregate):
-    name: String(required=True, max_length=100)
+    name: str = field(max_length=100)
     region = Reference(Region, required=True)
 
 
 class Warehouse(Aggregate):
-    name: String(required=True, max_length=100)
+    name: str = field(max_length=100)
     region = Reference(Region, required=False)
 
 
 class Country(Aggregate):
-    name: String(required=True, max_length=50)
+    name: str = field(max_length=50)
 
 
 class City(Entity, part_of=Country):
-    name: String(required=True, max_length=100)
+    name: str = field(max_length=100)
     country = Reference(Country, required=True)
 
 
 class Province(Entity, part_of=Country):
-    name: String(required=True, max_length=100)
+    name: str = field(max_length=100)
     country = Reference(Country, required=False)
 
 
 class BillingAddress(ValueObject):
-    street: String(max_length=200)
-    city: String(max_length=100)
+    street: str | None = field(max_length=200, default=None)
+    city: str | None = field(max_length=100, default=None)
 
 
 class BillingCustomer(Aggregate):
-    name: String(required=True, max_length=100)
-    billing = ValueObjectField(BillingAddress, required=True)
+    name: str = field(max_length=100)
+    billing: BillingAddress
 
 
 class Employee(Aggregate):
-    name: String(required=True, max_length=100)
-    home = ValueObjectField(BillingAddress, required=False)
+    name: str = field(max_length=100)
+    home: BillingAddress | None = None
 
 
 class TestShadowFieldPriorityOnAggregates:
@@ -416,18 +415,18 @@ class TestFlattenedValueObjectKeywordsOnRequiredField:
 
 
 class ShippingAddress(ValueObject):
-    line1: String(max_length=200)
-    zip_code: String(max_length=10)
+    line1: str | None = field(max_length=200, default=None)
+    zip_code: str | None = field(max_length=10, default=None)
 
 
 class Vendor(Aggregate):
-    name: String(required=True, max_length=100)
+    name: str = field(max_length=100)
 
 
 class PurchaseOrder(Aggregate):
-    description: String(max_length=200)
+    description: str | None = field(max_length=200, default=None)
     vendor = Reference(Vendor, required=True)
-    shipping = ValueObjectField(ShippingAddress, required=True)
+    shipping: ShippingAddress
 
 
 class TestMixedRequiredVoAndReference:

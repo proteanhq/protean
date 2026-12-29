@@ -9,7 +9,7 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import Auto, Identifier, Integer, String
+from protean.fields import auto, field
 from protean.fields.resolved import ResolvedField
 from protean.utils import _fully_qualified_name
 from protean.utils.container import Options
@@ -22,40 +22,40 @@ from protean.utils.reflection import (
 
 
 class AbstractPerson(Projection, abstract=True):
-    age: Integer(default=5)
+    age: int = 5
 
 
 class ConcretePerson(Projection):
-    person_id: Identifier(identifier=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
+    person_id: str = auto(identifier=True)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
 
 
 class Person(Projection):
-    person_id: Identifier(identifier=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    age: Integer(default=21)
+    person_id: str = auto(identifier=True)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int = 21
 
 
 class PersonAutoSSN(Projection):
-    ssn: Auto(identifier=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    age: Integer(default=21)
+    ssn: str = auto(identifier=True)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int = 21
 
 
 class PersonExplicitID(Projection):
-    ssn: String(max_length=36, identifier=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    age: Integer(default=21)
+    ssn: str = field(identifier=True, max_length=36)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int = 21
 
 
 class PersonWithoutIdField(Projection):
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    age: Integer(default=21)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int = 21
 
 
 class Adult(Person):
@@ -63,17 +63,17 @@ class Adult(Person):
 
 
 class NotAPerson(Projection):
-    identifier: Identifier(identifier=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    age: Integer(default=21)
+    identifier: str = auto(identifier=True)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int = 21
 
 
 class DbPerson(Projection):
-    person_id: Identifier(identifier=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    age: Integer(default=21)
+    person_id: str = auto(identifier=True)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int = 21
 
 
 class SqlPerson(Person):
@@ -97,10 +97,10 @@ class SqlDifferentDbPerson(Person, database="non-default-sql"):
 
 
 class OrderedPerson(Projection, order_by=("first_name",)):
-    person_id: Identifier(identifier=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    age: Integer(default=21)
+    person_id: str = auto(identifier=True)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int = 21
 
 
 class OrderedPersonSubclass(Person, order_by=("last_name",)):
@@ -108,22 +108,22 @@ class OrderedPersonSubclass(Person, order_by=("last_name",)):
 
 
 class Comment(Projection):
-    comment_id: Identifier(identifier=True)
-    content: String(max_length=500)
+    comment_id: str = auto(identifier=True)
+    content: str | None = field(max_length=500, default=None)
 
 
 class PersonWithNoDatabaseAndCache(Projection, database=None, cache=None):
-    person_id: Identifier(identifier=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    age: Integer(default=21)
+    person_id: str = auto(identifier=True)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int = 21
 
 
 class PersonWithCache(Projection, cache="default"):
-    person_id: Identifier(identifier=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    age: Integer(default=21)
+    person_id: str = auto(identifier=True)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int = 21
 
 
 class BuildingStatus(Enum):
@@ -132,10 +132,10 @@ class BuildingStatus(Enum):
 
 
 class Building(Projection):
-    building_id: Identifier(identifier=True)
-    name: String(max_length=50)
-    floors: Integer()
-    status: String(choices=BuildingStatus)
+    building_id: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    floors: int | None = None
+    status: BuildingStatus | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -186,7 +186,7 @@ class TestProjectionRegistration:
 
 class TestProperties:
     def test_conversion_of_projection_values_to_dict(self):
-        person = Person(person_id=12, first_name="John", last_name="Doe")
+        person = Person(person_id="12", first_name="John", last_name="Doe")
         assert person.to_dict() == {
             "person_id": "12",
             "first_name": "John",
@@ -195,7 +195,7 @@ class TestProperties:
         }
 
     def test_repr_output_of_projection(self):
-        person = Person(person_id=12, first_name="John")
+        person = Person(person_id="12", first_name="John")
 
         assert (
             str(person)
@@ -236,7 +236,7 @@ class TestProjectionMeta:
         assert isinstance(declared_fields(Person)["last_name"], ResolvedField)
         assert isinstance(declared_fields(Person)["age"], ResolvedField)
         assert isinstance(declared_fields(Person)["person_id"], ResolvedField)
-        assert declared_fields(Person)["person_id"].field_kind == "identifier"
+        assert declared_fields(Person)["person_id"].field_kind == "auto"
 
     def test_default_and_overridden_abstract_flag_in_meta(self):
         assert Person.meta_.abstract is False
@@ -290,7 +290,7 @@ class TestIdentity:
         assert id_field(Person) == declared_fields(Person)["person_id"]
 
         assert isinstance(id_field(Person), ResolvedField)
-        assert id_field(Person).field_kind == "identifier"
+        assert id_field(Person).field_kind == "auto"
         assert declared_fields(Person)["person_id"].identifier is True
 
     def test_id_field_recognition(self):
@@ -298,7 +298,7 @@ class TestIdentity:
         assert "person_id" in attributes(Person)
 
         assert isinstance(declared_fields(Person)["person_id"], ResolvedField)
-        assert declared_fields(Person)["person_id"].field_kind == "identifier"
+        assert declared_fields(Person)["person_id"].field_kind == "auto"
         assert id_field(Person) == declared_fields(Person)["person_id"]
         assert declared_fields(Person)["person_id"].identifier is True
 
@@ -324,7 +324,7 @@ class TestIdentity:
     def test_id_field_not_required_for_abstract_projections(self, test_domain):
         @test_domain.projection(abstract=True)
         class AbstractCustomer:
-            age: Integer(default=5)
+            age: int = 5
 
         assert id_field(AbstractCustomer) is None
 
@@ -335,14 +335,14 @@ class TestIdentityValues:
         assert UUID(str(person.person_id)).version == 4
 
     def test_assigning_explicit_id_during_initialization(self):
-        person = Person(person_id=uuid4(), first_name="John", last_name="Doe")
+        person = Person(person_id=str(uuid4()), first_name="John", last_name="Doe")
         assert person.person_id is not None
 
     def test_that_ids_are_immutable(self):
-        person = Person(person_id=uuid4(), first_name="John", last_name="Doe")
+        person = Person(person_id=str(uuid4()), first_name="John", last_name="Doe")
 
         with pytest.raises(InvalidOperationError):
-            person.person_id = 13
+            person.person_id = "13"
 
     def test_non_default_explicit_id_field_value(self):
         with pytest.raises(ValidationError):
@@ -371,27 +371,29 @@ class TestIdentityValues:
 
 class TestEquivalence:
     def test_that_two_entities_with_same_id_are_treated_as_equal(self):
-        person1 = Person(person_id=12345, first_name="John", last_name="Doe")
-        person2 = Person(person_id=12346, first_name="John", last_name="Doe")
+        person1 = Person(person_id="12345", first_name="John", last_name="Doe")
+        person2 = Person(person_id="12346", first_name="John", last_name="Doe")
 
         assert person1 != person2
         assert person2 != person1
 
         # Same record even though attributes differ
-        person3 = Person(person_id=12345, first_name="Jane", last_name="Smith")
+        person3 = Person(person_id="12345", first_name="Jane", last_name="Smith")
         assert person1 == person3
         assert person3 == person1
 
     def test_that_two_entities_of_different_types_are_different_even_with_same_id(self):
-        not_a_person = NotAPerson(identifier=12345, first_name="John", last_name="Doe")
-        person = Person(person_id=12345, first_name="John", last_name="Doe")
+        not_a_person = NotAPerson(
+            identifier="12345", first_name="John", last_name="Doe"
+        )
+        person = Person(person_id="12345", first_name="John", last_name="Doe")
 
         assert not_a_person != person
         assert person != not_a_person
 
     def test_that_two_entities_of_inherited_types_are_different_even_with_same_id(self):
-        adult = Adult(person_id=12345, first_name="John", last_name="Doe")
-        person = Person(person_id=12345, first_name="John", last_name="Doe")
+        adult = Adult(person_id="12345", first_name="John", last_name="Doe")
+        person = Person(person_id="12345", first_name="John", last_name="Doe")
 
         assert adult != person
         assert person != adult
@@ -399,18 +401,18 @@ class TestEquivalence:
     def test_generated_aggregate_hash(self):
         hashed_id = hash("12345")
 
-        person = Person(person_id=12345, first_name="John", last_name="Doe")
+        person = Person(person_id="12345", first_name="John", last_name="Doe")
         assert hashed_id == hash(person)
 
     def test_that_two_aggregates_that_are_equal_have_equal_hash(self):
-        person1 = Person(person_id=12345, first_name="John", last_name="Doe")
-        person2 = Person(person_id=12345, first_name="John", last_name="Doe")
+        person1 = Person(person_id="12345", first_name="John", last_name="Doe")
+        person2 = Person(person_id="12345", first_name="John", last_name="Doe")
 
         assert hash(person1) == hash(person2)
 
 
 class TestProjectionState:
     def test_that_projections_have_state(self):
-        person = Person(person_id=12, first_name="John", last_name="Doe")
+        person = Person(person_id="12", first_name="John", last_name="Doe")
         assert person.state_ is not None
         assert person.state_.is_new is True

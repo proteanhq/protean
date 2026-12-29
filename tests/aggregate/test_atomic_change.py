@@ -4,7 +4,6 @@ from protean import Aggregate
 from protean.core.aggregate import atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Integer
 
 
 class EmptyAggregate(Aggregate):
@@ -12,8 +11,8 @@ class EmptyAggregate(Aggregate):
 
 
 class AggregateWithInvariant(Aggregate):
-    value1: Integer()
-    value2: Integer()
+    value1: int | None = None
+    value2: int | None = None
 
     @invariant.post
     def raise_error(self):

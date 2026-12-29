@@ -13,56 +13,50 @@ from functools import wraps
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields import DateTime, Float, HasMany, HasOne, Integer, Reference, String
+from protean.fields import field
 
 
 class Order(Aggregate):
-    placed_on: DateTime(default=datetime.now)
-    line_items = HasMany("tests.repository.test_persistence_order.OrderItem")
-    summary = HasOne("tests.repository.test_persistence_order.OrderSummary")
+    placed_on: datetime = field(default_factory=datetime.now)
+    line_items: list["OrderItem"] = field(default_factory=list)
+    summary: "OrderSummary | None" = None
 
 
 class OrderItem(Entity, part_of=Order):
-    product: String(max_length=100)
-    qty: Integer(default=1)
-    order = Reference(Order)
+    product: str | None = field(max_length=100, default=None)
+    qty: int = 1
 
 
 class OrderSummary(Entity, part_of=Order):
-    total: Float(default=0.0)
-    order = Reference(Order)
+    total: float = 0.0
 
 
 class Company(Aggregate):
-    name: String(max_length=100)
-    departments = HasMany("tests.repository.test_persistence_order.Department")
+    name: str | None = field(max_length=100, default=None)
+    departments: list["Department"] = field(default_factory=list)
 
 
 class Department(Entity, part_of=Company):
-    name: String(max_length=100)
-    employees = HasMany("tests.repository.test_persistence_order.Employee")
-    company = Reference(Company)
+    name: str | None = field(max_length=100, default=None)
+    employees: list["Employee"] = field(default_factory=list)
 
 
 class Employee(Entity, part_of=Department):
-    name: String(max_length=100)
-    department = Reference(Department)
+    name: str | None = field(max_length=100, default=None)
 
 
 class Shipment(Aggregate):
-    tracking_id: String(max_length=50)
-    manifest = HasOne("tests.repository.test_persistence_order.Manifest")
+    tracking_id: str | None = field(max_length=50, default=None)
+    manifest: "Manifest | None" = None
 
 
 class Manifest(Entity, part_of=Shipment):
-    description: String(max_length=200, default="")
-    parcels = HasMany("tests.repository.test_persistence_order.Parcel")
-    shipment = Reference(Shipment)
+    description: str = field(max_length=200, min_length=0, default="")
+    parcels: list["Parcel"] = field(default_factory=list)
 
 
 class Parcel(Entity, part_of=Manifest):
-    weight: Float(default=1.0)
-    manifest = Reference(Manifest)
+    weight: float = 1.0
 
 
 @pytest.fixture(autouse=True)
@@ -286,7 +280,7 @@ class TestAddChildrenToExistingAggregate:
         dept = Department(
             name="R&D", employees=[Employee(name="Dave"), Employee(name="Eve")]
         )
-        retrieved.add_departments(dept)
+        retrieved.departments.append(dept)
         test_domain.repository_for(Company).add(retrieved)
 
         final = test_domain.repository_for(Company).get(company.id)
@@ -299,8 +293,8 @@ class TestAddChildrenToExistingAggregate:
         test_domain.repository_for(Company).add(company)
 
         retrieved = test_domain.repository_for(Company).get(company.id)
-        retrieved.departments[0].add_employees(Employee(name="Frank"))
-        retrieved.departments[0].add_employees(Employee(name="Grace"))
+        retrieved.departments[0].employees.append(Employee(name="Frank"))
+        retrieved.departments[0].employees.append(Employee(name="Grace"))
         test_domain.repository_for(Company).add(retrieved)
 
         final = test_domain.repository_for(Company).get(company.id)

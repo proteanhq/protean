@@ -8,12 +8,12 @@ import pytest
 
 from protean import Projection
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 
 class ProductInventory(Projection):
-    product_id = Identifier(identifier=True)
-    name = String()
+    product_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 def test_registering_a_projection_with_database_model_raises(test_domain):
@@ -29,8 +29,8 @@ def test_declaring_a_projection_with_database_model_raises():
     with pytest.raises(ConfigurationError) as exc:
 
         class InventoryWithDatabaseModel(Projection, database_model="InventoryModel"):
-            product_id = Identifier(identifier=True)
-            name = String()
+            product_id: str = auto(identifier=True)
+            name: str | None = None
 
     assert "Unknown class keyword" in str(exc.value)
     assert "database_model" in str(exc.value)

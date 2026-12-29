@@ -21,10 +21,8 @@ from protean import (
     ValueObject,
 )
 from protean.core.aggregate import apply
-from protean.core.value_object import value_object_from_entity
 from protean.exceptions import DeserializationError
-from protean.fields import HasMany, Identifier, List, String, auto, field, timestamp
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field, timestamp
 from protean.testing import given
 from protean.utils.eventing import Message
 from protean.utils.from_dict import build_stored_value
@@ -37,13 +35,13 @@ class Speed(Enum):
 
 
 class Address(ValueObject):
-    city: String(required=True)
+    city: str
     ref: str | None = field(default=None, init=False)
 
 
 class ParcelSent(Event, part_of="Parcel"):
-    parcel_id: Identifier()
-    home = ValueObjectField(Address)
+    parcel_id: str | None = None
+    home: Address | None = None
     stops: list[Address] | None = None
     by_name: dict[str, Address] | None = None
     price: Decimal | None = None
@@ -54,8 +52,8 @@ class ParcelSent(Event, part_of="Parcel"):
 
 
 class Parcel(Aggregate, event_sourced=True):
-    parcel_id: Identifier(identifier=True)
-    home = ValueObjectField(Address)
+    parcel_id: str = auto(identifier=True)
+    home: Address | None = None
     stops: list[Address] | None = None
     by_name: dict[str, Address] | None = None
 
@@ -74,8 +72,8 @@ class Parcel(Aggregate, event_sourced=True):
 
 
 class SendParcel(Command, part_of=Parcel):
-    parcel_id: Identifier(identifier=True)
-    home = ValueObjectField(Address)
+    parcel_id: str = field(identifier=True)
+    home: Address | None = None
     stops: list[Address] | None = None
     price: Decimal | None = None
     speed: Speed | None = None
@@ -91,22 +89,22 @@ class SendParcelHandler(CommandHandler, part_of=Parcel):
 
 
 class ParcelWeighed(Event, part_of=Parcel):
-    parcel_id: Identifier()
+    parcel_id: str | None = None
     weighed_at: datetime = timestamp(on="create")
 
 
 class ParcelLabelled(Event, part_of=Parcel):
-    parcel_id: Identifier()
+    parcel_id: str | None = None
     label_id: str = auto()
 
 
 class LenientParcelSent(Event, part_of=Parcel, lenient=True):
-    parcel_id: Identifier()
+    parcel_id: str | None = None
     destination: Address | None = field(default=None, renamed_from="home")
 
 
 class ParcelTracker(ProcessManager, stream_categories=["test::parcel"]):
-    parcel_id: Identifier()
+    parcel_id: str | None = None
     home: Address | None = None
     stops: list[Address] | None = None
     by_name: dict[str, Address] | None = None
@@ -120,21 +118,27 @@ class ParcelTracker(ProcessManager, stream_categories=["test::parcel"]):
 
 
 class ParcelCard(Projection, cache="default"):
-    parcel_id: Identifier(identifier=True)
-    home = ValueObjectField(Address)
+    parcel_id: str = auto(identifier=True)
+    home: Address | None = None
     stops: list[Address] | None = None
 
 
-class BoxLine(Entity):
-    sku: String()
-    ship_to = ValueObjectField(Address)
+class BoxLine(Entity, part_of="Box"):
+    sku: str | None = None
+    ship_to: Address | None = None
+
+
+class BoxLinePayload(ValueObject):
+    id: str
+    sku: str | None = None
+    ship_to: Address | None = None
 
 
 class Box(Aggregate, fact_events=True):
-    name: String()
-    ship_to = ValueObjectField(Address)
-    lines = HasMany(BoxLine)
-    history: List(content_type=ValueObjectField(Address))
+    name: str | None = None
+    ship_to: Address | None = None
+    lines: list[BoxLine] = field(default_factory=list)
+    history: list[Address] = field(default_factory=list)
 
 
 @pytest.fixture(autouse=True)
@@ -151,7 +155,7 @@ def register_elements(test_domain):
     test_domain.register(ParcelTracker)
     test_domain.register(ParcelCard)
     test_domain.register(Box)
-    test_domain.register(BoxLine, part_of=Box)
+    test_domain.register(BoxLine)
     test_domain.init(traverse=False)
 
 
@@ -435,8 +439,7 @@ class TestFactEvent:
         assert list(fact.history) == [Address(city="Bern")]
 
     def test_an_entity_is_built_from_the_payload_value_object(self):
-        payload_cls = value_object_from_entity(BoxLine)
-        payload = payload_cls(id="l1", sku="x", ship_to=an_address("Oslo", ref="r1"))
+        payload = BoxLinePayload(id="l1", sku="x", ship_to=an_address("Oslo", ref="r1"))
 
         line = BoxLine.from_value_object(payload)
 

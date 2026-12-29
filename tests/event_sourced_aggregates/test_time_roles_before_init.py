@@ -12,7 +12,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import String, field, timestamp
+from protean.fields import field, timestamp
 from protean.ir.diagnostics import DiagnosticCode
 from tests.shared import FrozenClock
 
@@ -29,30 +29,31 @@ NO_VALUE = "`Entry.created_at` holds no value yet"
 def declare(domain, *, event_sourced=True, by_name=True) -> SimpleNamespace:
     """Register new classes, so no earlier ``init()`` has resolved their ``part_of``."""
 
-    class Journal(Aggregate):
-        name: String()
-
-    class Entry(Entity):
-        text: String()
-        created_at: datetime.datetime = timestamp(on="create")
-
-    class Revision(Entity):
-        text: String()
-        saved_at: datetime.datetime = timestamp(on="save")
-
-    class Tag(Entity):
-        text: String()
-
-    class Line(Entity):
-        text: String()
-        added_at: datetime.datetime = timestamp(on="create")
+    class Journal(Aggregate, event_sourced=event_sourced):
+        name: str | None = None
 
     part_of = "Journal" if by_name else Journal
-    domain.register(Journal, event_sourced=event_sourced)
-    domain.register(Entry, part_of=part_of)
-    domain.register(Revision, part_of=part_of)
-    domain.register(Tag, part_of=part_of)
-    domain.register(Line, part_of=Entry)
+
+    class Entry(Entity, part_of=part_of):
+        text: str | None = None
+        created_at: datetime.datetime = timestamp(on="create")
+
+    class Revision(Entity, part_of=part_of):
+        text: str | None = None
+        saved_at: datetime.datetime = timestamp(on="save")
+
+    class Tag(Entity, part_of=part_of):
+        text: str | None = None
+
+    class Line(Entity, part_of=Entry):
+        text: str | None = None
+        added_at: datetime.datetime = timestamp(on="create")
+
+    domain.register(Journal)
+    domain.register(Entry)
+    domain.register(Revision)
+    domain.register(Tag)
+    domain.register(Line)
     return SimpleNamespace(
         Journal=Journal, Entry=Entry, Revision=Revision, Tag=Tag, Line=Line
     )
@@ -114,10 +115,10 @@ class TestBeforeInit:
         assert NO_VALUE in refusal(lambda: entry.created_at)
 
     def test_a_great_grandchild_raises(self, test_domain):
-        class Note(Entity):
+        class Note(Entity, part_of=declare(test_domain).Line):
             noted_at: datetime.datetime = timestamp(on="create")
 
-        test_domain.register(Note, part_of=declare(test_domain).Line)
+        test_domain.register(Note)
 
         assert refusal(Note) == (
             "`Note` belongs to `Journal`, which is not resolved to a class yet. "
@@ -128,37 +129,37 @@ class TestBeforeInit:
         class Timed(Entity):
             created_at: datetime.datetime = timestamp(on="create")
 
-        class Entry(Timed):
-            text: String()
+        class Entry(Timed, part_of="Journal"):
+            text: str | None = None
 
-        test_domain.register(Entry, part_of="Journal")
+        test_domain.register(Entry)
 
         assert refusal(lambda: Entry(text="a")) == UNRESOLVED
 
     def test_the_refusal_comes_before_the_init_false_refusal(self, test_domain):
-        class Entry(Entity):
+        class Entry(Entity, part_of="Journal"):
             code: str = field(init=False, default="x")
             created_at: datetime.datetime = timestamp(on="create")
 
-        test_domain.register(Entry, part_of="Journal")
+        test_domain.register(Entry)
 
         assert refusal(lambda: Entry(code="y")) == UNRESOLVED
 
     def test_from_value_object_raises_when_init_runs_during_the_call(self, test_domain):
         """``init()`` on another thread can finish while ``from_value_object()`` runs."""
 
-        class Journal(Aggregate):
-            name: String()
+        class Journal(Aggregate, event_sourced=True):
+            name: str | None = None
 
-        class Entry(Entity):
+        class Entry(Entity, part_of="Journal"):
             created_at: datetime.datetime = timestamp(on="create")
 
             def __init__(self, **values):
                 test_domain.init(traverse=False)
                 super().__init__(**values)
 
-        test_domain.register(Journal, event_sourced=True)
-        test_domain.register(Entry, part_of="Journal")
+        test_domain.register(Journal)
+        test_domain.register(Entry)
         vo = value_object_from_entity(Entry)(created_at=CHOSEN)
 
         assert refusal(lambda: Entry.from_value_object(vo)) == UNRESOLVED
@@ -200,42 +201,42 @@ class TestUnregisteredClasses:
         assert exc.value.code == DiagnosticCode.USAGE_ELEMENT_NOT_REGISTERED
 
     def test_an_unregistered_aggregate_class_raises_until_registered(self, test_domain):
-        class Journal(Aggregate):
-            name: String()
+        class Journal(Aggregate, event_sourced=True):
+            name: str | None = None
 
-        class Entry(Entity):
-            text: String()
+        class Entry(Entity, part_of=Journal):
+            text: str | None = None
             created_at: datetime.datetime = timestamp(on="create")
 
-        test_domain.register(Entry, part_of=Journal)
+        test_domain.register(Entry)
         assert "`Journal` is not registered in a domain" in refusal(
             lambda: Entry(text="a")
         )
 
-        test_domain.register(Journal, event_sourced=True)
+        test_domain.register(Journal)
         entry = Entry(text="a")
 
         assert entry.text == "a"
         assert NO_VALUE in refusal(lambda: entry.created_at)
 
     def test_an_unregistered_parent_entity_raises_until_registered(self, test_domain):
-        class Journal(Aggregate):
-            name: String()
+        class Journal(Aggregate, event_sourced=True):
+            name: str | None = None
 
-        class Entry(Entity):
-            text: String()
+        class Entry(Entity, part_of=Journal):
+            text: str | None = None
 
-        class Line(Entity):
-            text: String()
+        class Line(Entity, part_of=Entry):
+            text: str | None = None
             added_at: datetime.datetime = timestamp(on="create")
 
-        test_domain.register(Journal, event_sourced=True)
-        test_domain.register(Line, part_of=Entry)
+        test_domain.register(Journal)
+        test_domain.register(Line)
         assert "`Entry` is not registered in a domain" in refusal(
             lambda: Line(text="a")
         )
 
-        test_domain.register(Entry, part_of=Journal)
+        test_domain.register(Entry)
         line = Line(text="a")
 
         assert line.text == "a"
@@ -244,14 +245,14 @@ class TestUnregisteredClasses:
 
 class TestAfterInit:
     def test_a_part_of_cycle_does_not_hang_the_constructor(self, test_domain):
-        class Entry(Entity):
+        class Entry(Entity, part_of="Line"):
             created_at: datetime.datetime = timestamp(on="create")
 
-        class Line(Entity):
-            text: String()
+        class Line(Entity, part_of="Entry"):
+            text: str | None = None
 
-        test_domain.register(Entry, part_of="Line")
-        test_domain.register(Line, part_of="Entry")
+        test_domain.register(Entry)
+        test_domain.register(Line)
         with pytest.raises(ConfigurationError):
             test_domain.init(traverse=False)
         test_domain.clock = FrozenClock(NOW)

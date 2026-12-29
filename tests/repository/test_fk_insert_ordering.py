@@ -34,7 +34,7 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import HasMany, HasOne, Integer, Reference, String
+from protean.fields import field
 from protean.infra.dao import DAO
 from protean.integrations.pytest import capture_queries
 from protean.utils.globals import current_domain
@@ -42,46 +42,42 @@ from tests.shared import provider_adapter
 
 
 class Vault(Aggregate):
-    name: String(required=True)
-    coins = HasMany("tests.repository.test_fk_insert_ordering.Coin")
+    name: str
+    coins: list["Coin"] = field(default_factory=list)
 
 
 class Coin(Entity, part_of=Vault):
-    denomination: Integer(default=1)
-    vault = Reference("tests.repository.test_fk_insert_ordering.Vault")
+    denomination: int = 1
 
 
 class Locker(Aggregate):
-    name: String(required=True)
-    badge = HasOne("tests.repository.test_fk_insert_ordering.Badge")
+    name: str
+    badge: "Badge | None" = None
 
 
 class Badge(Entity, part_of=Locker):
-    code: String(required=True)
-    locker = Reference("tests.repository.test_fk_insert_ordering.Locker")
+    code: str
 
 
 class Zone(Aggregate):
-    name: String(required=True)
-    areas = HasMany("tests.repository.test_fk_insert_ordering.Area")
+    name: str
+    areas: list["Area"] = field(default_factory=list)
 
 
 class Area(Entity, part_of=Zone):
-    name: String(required=True)
-    spots = HasMany("tests.repository.test_fk_insert_ordering.Spot")
-    zone = Reference("tests.repository.test_fk_insert_ordering.Zone")
+    name: str
+    spots: list["Spot"] = field(default_factory=list)
 
 
 class Spot(Entity, part_of=Area):
-    label: String(required=True)
-    area = Reference("tests.repository.test_fk_insert_ordering.Area")
+    label: str
 
 
 class Plain(Aggregate):
     """Aggregate with no child associations."""
 
-    name: String(required=True)
-    count: Integer(default=0)
+    name: str
+    count: int = 0
 
 
 @pytest.fixture(autouse=True)
@@ -161,8 +157,8 @@ def flush_spy(monkeypatch):
 class TestFlushCascadeOrdering:
     def test_single_level_children_trigger_one_flush(self, flush_spy):
         vault = Vault(name="v")
-        vault.add_coins(Coin(denomination=1))
-        vault.add_coins(Coin(denomination=2))
+        vault.coins.append(Coin(denomination=1))
+        vault.coins.append(Coin(denomination=2))
 
         current_domain.repository_for(Vault).add(vault)
 
@@ -180,8 +176,8 @@ class TestFlushCascadeOrdering:
     def test_two_level_children_trigger_flush_per_level(self, flush_spy):
         zone = Zone(name="z")
         area = Area(name="a")
-        area.add_spots(Spot(label="s"))
-        zone.add_areas(area)
+        area.spots.append(Spot(label="s"))
+        zone.areas.append(area)
 
         current_domain.repository_for(Zone).add(zone)
 
@@ -209,8 +205,8 @@ class TestForeignKeyInsertOrdering:
 
     def test_parent_inserted_before_has_many_children(self):
         vault = Vault(name="v")
-        vault.add_coins(Coin(denomination=1))
-        vault.add_coins(Coin(denomination=2))
+        vault.coins.append(Coin(denomination=1))
+        vault.coins.append(Coin(denomination=2))
 
         with capture_queries() as captured, UnitOfWork():
             current_domain.repository_for(Vault).add(vault)
@@ -235,8 +231,8 @@ class TestForeignKeyInsertOrdering:
     def test_grandchild_inserted_top_down(self):
         zone = Zone(name="z")
         area = Area(name="a")
-        area.add_spots(Spot(label="s"))
-        zone.add_areas(area)
+        area.spots.append(Spot(label="s"))
+        zone.areas.append(area)
 
         with capture_queries() as captured, UnitOfWork():
             current_domain.repository_for(Zone).add(zone)

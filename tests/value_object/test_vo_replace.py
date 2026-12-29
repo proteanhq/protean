@@ -2,27 +2,26 @@ import pytest
 
 from protean import ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 from .elements import Balance, Currency
 
 
 class Address(ValueObject):
-    street: String(max_length=50)
-    city: String(max_length=25)
-    state: String(max_length=25)
+    street: str | None = field(max_length=50, default=None)
+    city: str | None = field(max_length=25, default=None)
+    state: str | None = field(max_length=25, default=None)
 
 
 class Contact(ValueObject):
-    email: String(max_length=255)
-    phone_number: String(max_length=255)
-    address = ValueObjectField(Address)
+    email: str | None = field(max_length=255, default=None)
+    phone_number: str | None = field(max_length=255, default=None)
+    address: Address | None = None
 
 
 class OptionalFields(ValueObject):
-    name: String(max_length=50, required=True)
-    nickname: String(max_length=50)
+    name: str = field(max_length=50)
+    nickname: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture(autouse=True)
@@ -47,13 +46,13 @@ class TestReplaceBasic:
         updated = balance.replace(amount=200.0)
 
         assert updated.amount == 200.0
-        assert updated.currency == "USD"
+        assert updated.currency == Currency.USD
 
     def test_replace_multiple_fields(self):
         balance = Balance(currency="USD", amount=100.0)
         updated = balance.replace(currency="INR", amount=500.0)
 
-        assert updated.currency == "INR"
+        assert updated.currency == Currency.INR
         assert updated.amount == 500.0
 
     def test_original_is_not_modified(self):
@@ -61,13 +60,13 @@ class TestReplaceBasic:
         balance.replace(amount=999.0)
 
         assert balance.amount == 100.0
-        assert balance.currency == "USD"
+        assert balance.currency == Currency.USD
 
     def test_replace_with_enum_value(self):
-        balance = Balance(currency=Currency.CAD.value, amount=0.0)
-        updated = balance.replace(currency=Currency.INR.value)
+        balance = Balance(currency=Currency.CAD, amount=0.0)
+        updated = balance.replace(currency=Currency.INR)
 
-        assert updated.currency == Currency.INR.value
+        assert updated.currency == Currency.INR
         assert updated.amount == 0.0
 
 

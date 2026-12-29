@@ -2,7 +2,6 @@ import pytest
 
 from protean import Query
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import String
 
 from .elements import GetOrdersByCustomer, GetOrdersPage, OrderSummary
 
@@ -236,7 +235,7 @@ class TestQueryHasNoMessageInfrastructure:
 
 
 class FindByName(Query, part_of=OrderSummary):
-    name: String(required=True)
+    name: str
 
 
 class TestQueryFromDict:

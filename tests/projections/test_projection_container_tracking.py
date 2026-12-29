@@ -13,24 +13,24 @@ from pydantic_core import core_schema
 from protean import Domain, Projection
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, field
+from protean.fields import auto, field
 from tests.shared import provider_adapter
 
 
 class PersonView(Projection):
-    person_id = Identifier(identifier=True)
+    person_id: str = auto(identifier=True)
     tags: list[str] = field(default_factory=list)
     prefs: dict[str, Any] = field(default_factory=dict)
     marks: set[str] = field(default_factory=set)
 
 
 class CappedView(Projection):
-    person_id = Identifier(identifier=True)
+    person_id: str = auto(identifier=True)
     tags: list[str] = field(default_factory=list, max_length=2)
 
 
 class FrozenView(Projection):
-    person_id = Identifier(identifier=True)
+    person_id: str = auto(identifier=True)
     tags: list[str] = field(default_factory=list, frozen=True)
     prefs: dict[str, Any] = field(default_factory=dict, frozen=True)
     marks: set[str] = field(default_factory=set, frozen=True)
@@ -50,7 +50,7 @@ def _refuse_x(tags: list[str]) -> None:
 
 
 class ValidatedView(Projection):
-    person_id = Identifier(identifier=True)
+    person_id: str = auto(identifier=True)
     tags: list[str] = field(default_factory=list, validators=[_refuse_x])
     colours: list[Colour] = field(default_factory=list)
 
@@ -60,7 +60,7 @@ with pytest.warns(RemovedInProtean021Warning):
     class MeddledView(Projection):
         """Its validator changes another field before it refuses a value."""
 
-        person_id = Identifier(identifier=True)
+        person_id: str = auto(identifier=True)
         tags: list[str] = field(default_factory=list)
         name: str = field(default="old")
 
@@ -76,7 +76,7 @@ with pytest.warns(RemovedInProtean021Warning):
 class LateRefusalView(Projection):
     """Its schema refuses a value after Pydantic wrote it."""
 
-    person_id = Identifier(identifier=True)
+    person_id: str = auto(identifier=True)
     name: str = field(default="old")
 
     @classmethod

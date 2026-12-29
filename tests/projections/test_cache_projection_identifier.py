@@ -8,22 +8,22 @@ import pytest
 
 from protean import Projection
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Auto, Identifier, Integer, String
+from protean.fields import auto, field
 
 
 class CachedLogWithGeneratedIdentifier(Projection, cache="default"):
-    entry = Auto(identifier=True)
-    message = String()
+    entry: str = auto(identifier=True)
+    message: str | None = None
 
 
 class Contact(Projection, cache="default"):
-    cid = Identifier(identifier=True)
-    name = String()
+    cid: str = auto(identifier=True)
+    name: str | None = None
 
 
 class Counter(Projection, cache="default"):
-    cid = Integer(identifier=True)
-    name = String()
+    cid: int = field(identifier=True)
+    name: str | None = None
 
 
 class TestRegistration:

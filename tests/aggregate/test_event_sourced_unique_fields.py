@@ -2,34 +2,34 @@ import pytest
 
 from protean import Aggregate
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 
 class Account(Aggregate, event_sourced=True):
-    email = String(unique=True, max_length=50)
+    email: str | None = field(unique=True, max_length=50, default=None)
 
 
 class WithAnnotatedField:
     class Account(Aggregate, event_sourced=True):
-        email: String(unique=True, max_length=50)
+        email: str | None = field(unique=True, max_length=50, default=None)
 
 
 class NotEventSourced:
     class Account(Aggregate):
-        email = String(unique=True, max_length=50)
+        email: str | None = field(unique=True, max_length=50, default=None)
 
 
 class AccountWithExplicitIdentifier(Aggregate, event_sourced=True):
-    code = String(identifier=True, max_length=20)
-    name = String(max_length=50)
+    code: str = field(identifier=True, max_length=20)
+    name: str | None = field(max_length=50, default=None)
 
 
 class AccountWithAutoIdentifier(Aggregate, event_sourced=True):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class AccountWithIdentifierField(Aggregate, event_sourced=True):
-    account_id = Identifier(identifier=True)
+    account_id: str = auto(identifier=True)
 
 
 class TestEventSourcedAggregateRefusesUniqueField:

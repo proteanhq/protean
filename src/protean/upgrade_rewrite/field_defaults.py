@@ -159,6 +159,21 @@ class DefaultSorter:
         )
         return f"{enum.annotation}.{member}" if member is not None else None
 
+    def transition_map(self, expression: ast.Dict, enum: EnumInfo) -> str:
+        """Return the source of a ``transitions`` map with its states as members.
+
+        A state that names no member keeps its source.
+        """
+        source = self.module.source
+        start = source.start(expression)
+        text = source.segment(expression)
+        for state in reversed(_states(expression)):
+            member = self._enum_member(state, enum)
+            if member is not None:
+                left, right = source.start(state) - start, source.end(state) - start
+                text = text[:left] + member + text[right:]
+        return text
+
     def is_none(self, expression: ast.expr) -> bool:
         """Return whether an expression is a literal ``None`` or names one."""
         return self._literal(expression) is None
@@ -222,6 +237,17 @@ def _shared_mutable_names(
         if not (isinstance(parent, ast.keyword) and parent.arg == "default"):
             shared.add(node.id)
     return shared
+
+
+def _states(expression: ast.Dict) -> list[ast.expr]:
+    """Return the states a ``transitions`` display writes out, in source order."""
+    states: list[ast.expr] = []
+    for key, targets in zip(expression.keys, expression.values, strict=True):
+        if key is not None:
+            states.append(key)
+        if isinstance(targets, (ast.List, ast.Tuple, ast.Set)):
+            states.extend(targets.elts)
+    return states
 
 
 def _empty_set_call(expression: ast.expr) -> bool:

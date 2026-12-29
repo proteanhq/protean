@@ -1,5 +1,5 @@
 from protean import Aggregate, CommandHandler
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.server.subscription.profiles import (
     SubscriptionProfile,
     SubscriptionType,
@@ -7,8 +7,8 @@ from protean.server.subscription.profiles import (
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer_name: String()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

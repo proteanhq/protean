@@ -5,10 +5,10 @@ from typing import Any
 import pytest
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
-from protean.fields import HasMany, List, field
+from protean.fields import List, field
 
 
-class Contact(Entity):
+class Contact(Entity, part_of="Person"):
     prefs: dict[str, Any] = field(default_factory=dict)
 
 
@@ -17,7 +17,7 @@ class Person(Aggregate):
     tags: list[str] = field(default_factory=list)
     labels: set[str] = field(default_factory=set)
     extra: dict[str, Any] | list[Any] | None = None
-    contacts = HasMany(Contact)
+    contacts: list[Contact] = field(default_factory=list)
 
 
 class Prefs(ValueObject):
@@ -41,10 +41,10 @@ class ChangePrefs(Command, part_of=Person):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Person)
-    test_domain.register(Contact, part_of=Person)
+    test_domain.register(Contact)
     test_domain.register(Prefs)
-    test_domain.register(PrefsChanged, part_of=Person)
-    test_domain.register(ChangePrefs, part_of=Person)
+    test_domain.register(PrefsChanged)
+    test_domain.register(ChangePrefs)
     test_domain.init(traverse=False)
 
 
@@ -110,7 +110,7 @@ def test_an_entity_field_assigned_from_the_value_changes_on_the_entity_only(
     source = _source(source_cls)
     person = Person()
     contact = Contact()
-    person.add_contacts(contact)
+    person.contacts.append(contact)
 
     contact.prefs = source.prefs
     contact.prefs["email"]["daily"] = True

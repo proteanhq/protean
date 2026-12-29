@@ -6,7 +6,7 @@ import pytest
 
 from protean import Aggregate, Command, Event
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils import Processing, fqn
 from protean.utils.eventing import (
     Message,
@@ -19,22 +19,22 @@ from protean.utils.globals import g
 
 
 class User(Aggregate):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Login(Command, part_of=User):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class Logout(Command, part_of=User):
     __version__ = 2
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class LoggedIn(Event, part_of=User):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 @pytest.fixture(autouse=True)
@@ -65,7 +65,7 @@ class TestMetadataVersion:
     # The type string reads the class name, so this command keeps the name
     # `Logout` beside the module-level `Logout` that sets `__version__`.
     class Logout(Command, part_of=User, version=3):
-        user_id: Identifier(identifier=True)
+        user_id: str = field(identifier=True)
 
     def test_metadata_has_command_version(self):
         # `_metadata` is a pydantic private attribute, so the test reads the class fields.
@@ -98,7 +98,7 @@ class TestMetadataVersion:
 
             class Login(Command, part_of=User, version=2):
                 __version__ = 2
-                user_id: Identifier(identifier=True)
+                user_id: str = field(identifier=True)
 
 
 class TestMetadataAsynchronous:

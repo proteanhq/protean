@@ -1,11 +1,12 @@
 import operator
+from typing import Any
 from uuid import uuid4
 
 import pytest
 
 from protean import Aggregate, Event, ProcessManager
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Dict, Identifier, List, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
@@ -22,7 +23,7 @@ from .elements import (
 
 
 class Ticket(Aggregate):
-    title: String()
+    title: str | None = None
 
     @classmethod
     def open(cls, title: str) -> "Ticket":
@@ -32,17 +33,17 @@ class Ticket(Aggregate):
 
 
 class TicketOpened(Event, part_of=Ticket):
-    ticket_id: Identifier()
+    ticket_id: str | None = None
 
 
 class TicketPM(ProcessManager, stream_categories=["test::ticket"]):
     """The workflow of a support ticket. Its handler leaves the explicit identifier field unset."""
 
-    ticket_id: Identifier(identifier=True)
-    tags: List(content_type=String, default=list)
-    notes: Dict(default=dict)
-    status: String(default="new")
-    priority: String(default="normal")
+    ticket_id: str = auto(identifier=True)
+    tags: list[str] = field(default_factory=list)
+    notes: dict[str, Any] | list[Any] = field(default_factory=dict)
+    status: str = "new"
+    priority: str = "normal"
 
     @handle(TicketOpened, start=True, correlate="ticket_id")
     def on_ticket_opened(self, event: TicketOpened) -> None:

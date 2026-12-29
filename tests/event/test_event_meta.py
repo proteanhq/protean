@@ -6,43 +6,42 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import String
-from protean.fields.basic import Identifier
+from protean.fields import auto, field
 from protean.utils.reflection import fields
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class UserLoggedInOfUser(Event, part_of=User):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class UserLoggedIn(Event):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class AbstractEvent(Event, abstract=True):
-    foo: String()
+    foo: str | None = None
 
 
 class ConcreteEvent(AbstractEvent, part_of=User):
-    bar: String()
+    bar: str | None = None
 
 
 class OrderPlaced(Event, part_of=User, published=True):
-    order_id: Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class InternalEvent(Event, part_of=User, published=False):
-    data: String()
+    data: str | None = None
 
 
 class BadEvent(Event, part_of=User, published="yes"):
-    data: String()
+    data: str | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -92,7 +91,7 @@ def test_that_abstract_events_cannot_be_built_with_model_construct():
 
 def test_that_truthy_abstract_flag_also_refuses_instantiation(test_domain):
     class AbstractEvent(Event):
-        foo: String()
+        foo: str | None = None
 
     test_domain.register(AbstractEvent, abstract=1)
     test_domain.init(traverse=False)
@@ -110,7 +109,7 @@ def test_that_a_non_bool_abstract_flag_is_rejected_at_class_creation():
     with pytest.raises(ConfigurationError) as exc:
 
         class AbstractEvent(Event, abstract=1):
-            foo: String()
+            foo: str | None = None
 
     assert exc.value.args[0] == (
         "`abstract` on `AbstractEvent` takes `True` or `False`, got 1."

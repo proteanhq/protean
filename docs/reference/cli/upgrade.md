@@ -194,7 +194,9 @@ A default that the source cannot sort stays unchanged, and the fix names both
 
 Positional arguments become their parameter names. Other options keep their
 source order. A `via=` comes after them, and the default or factory comes last.
-A tuple of `choices` becomes a list. `pickled` on `List` goes away. `error_messages` renames `invalid`
+A tuple of `choices` becomes a list. A `transitions` map written as a dict names
+each state as the Enum member, so `"DRAFT"` becomes `OrderStatus.DRAFT`.
+`pickled` on `List` goes away. `error_messages` renames `invalid`
 to `type` and `invalid_choice` to `choices`. An optional text field with no
 `min_length` gets `min_length=0` when its default is `""`, a module constant that holds `""`,
 or the `str` factory.

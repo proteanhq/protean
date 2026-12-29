@@ -2,14 +2,13 @@ from enum import Enum
 
 from protean import Aggregate, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Identifier, String, field
 
 
 class Email(ValueObject):
     """An email address, made of a local part and a domain part."""
 
-    address: String(max_length=254, required=True)
+    address: str = field(max_length=254)
 
     @classmethod
     def from_address(cls, address):
@@ -29,8 +28,8 @@ class Email(ValueObject):
 
 
 class User(Aggregate):
-    email = ValueObjectField(Email, required=True)
-    name: String(max_length=255)
+    email: Email
+    name: str | None = field(max_length=255, default=None)
 
 
 class MyOrgEmail(Email):
@@ -48,8 +47,8 @@ class Currency(Enum):
 class Balance(ValueObject):
     """An amount of money in a currency named by its three-letter code."""
 
-    currency: String(max_length=3, choices=Currency)
-    amount: Float()
+    currency: Currency | None = None
+    amount: float | None = None
 
     @invariant.post
     def validate_balance_cannot_be_less_than_1_trillion(self):
@@ -58,8 +57,8 @@ class Balance(ValueObject):
 
 
 class Account(Aggregate):
-    balance = ValueObjectField(Balance, required=True)
-    kind: String(max_length=15, required=True)
+    balance: Balance
+    kind: str = field(max_length=15)
 
 
 class BuildingStatus(Enum):
@@ -68,22 +67,22 @@ class BuildingStatus(Enum):
 
 
 class Building(ValueObject):
-    name: String(max_length=50)
-    floors: Integer()
-    status: String(choices=BuildingStatus)
+    name: str | None = field(max_length=50, default=None)
+    floors: int | None = None
+    status: BuildingStatus | None = None
 
     @classmethod
     def build(cls, name: str, floors: int, status: str | None = None) -> "Building":
         if status is None:
             if floors == 4:
-                status = BuildingStatus.DONE.value
+                status = BuildingStatus.DONE
             else:
-                status = BuildingStatus.WIP.value
+                status = BuildingStatus.WIP
         return cls(name=name, floors=floors, status=status)
 
     @invariant.post
     def check_building_status_based_on_floors(self):
-        if self.floors >= 4 and self.status != BuildingStatus.DONE.value:
+        if self.floors >= 4 and self.status != BuildingStatus.DONE:
             raise ValidationError({"status": ["should be DONE"]})
 
 
@@ -93,4 +92,4 @@ class PolymorphicConnection(ValueObject):
 
 
 class PolymorphicOwner(Aggregate):
-    connector = ValueObjectField(PolymorphicConnection)
+    connector: PolymorphicConnection | None = None

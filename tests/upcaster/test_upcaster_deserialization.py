@@ -3,22 +3,22 @@ import pytest
 from protean import Aggregate, Event, Upcaster
 from protean.core.aggregate import apply
 from protean.exceptions import DeserializationError
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 from protean.utils.eventing import Message
 
 
 class OrderPlaced(Event, part_of="Order"):
     __version__ = 3
-    order_id = Identifier(required=True)
-    total_amount = Float(required=True)
-    currency = String(required=True)
+    order_id: str
+    total_amount: float
+    currency: str
 
 
 class Order(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
-    total_amount = Float()
-    currency = String()
-    status = String(default="draft")
+    order_id: str = auto(identifier=True)
+    total_amount: float | None = None
+    currency: str | None = None
+    status: str = "draft"
 
     @apply
     def on_placed(self, event: OrderPlaced) -> None:

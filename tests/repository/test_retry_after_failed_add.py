@@ -4,7 +4,7 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.core import repository
-from protean.fields import HasMany, HasOne, String
+from protean.fields import field
 from protean.infra.dao import DAO
 from protean.utils.globals import current_domain
 
@@ -12,22 +12,22 @@ _MODULE = "tests.repository.test_retry_after_failed_add"
 
 
 class Order(Aggregate):
-    name: String(default="o")
-    lines = HasMany(f"{_MODULE}.Line")
-    note = HasOne(f"{_MODULE}.Note")
+    name: str = "o"
+    lines: list["Line"] = field(default_factory=list)
+    note: "Note | None" = None
 
 
 class Line(Entity, part_of=Order):
-    name: String(default="l")
-    parts = HasMany(f"{_MODULE}.Part")
+    name: str = "l"
+    parts: list["Part"] = field(default_factory=list)
 
 
 class Part(Entity, part_of=Line):
-    name: String(default="p")
+    name: str = "p"
 
 
 class Note(Entity, part_of=Order):
-    text: String(default="n")
+    text: str = "n"
 
 
 @pytest.fixture(autouse=True)
@@ -113,8 +113,8 @@ def fail_after_root_caches_clear(monkeypatch):
 
 def _retry_after_failed_new_line():
     order = _stored_order()
-    order.remove_lines(_line(order, "a"))
-    order.add_lines(Line(name="new"))
+    order.lines.remove(_line(order, "a"))
+    order.lines.append(Line(name="new"))
     return order
 
 
@@ -133,7 +133,7 @@ def test_retry_after_a_failed_child_save_deletes_and_adds(fail_on_new_line):
 
 
 def _remove_line_a(order):
-    order.remove_lines(_line(order, "a"))
+    order.lines.remove(_line(order, "a"))
 
 
 def _unset_note(order):
@@ -146,7 +146,7 @@ def _replace_note(order):
 
 def _remove_part_x(order):
     line_a = _line(order, "a")
-    line_a.remove_parts(line_a.parts[0])
+    line_a.parts.remove(line_a.parts[0])
 
 
 def _assert_line_a_removed():

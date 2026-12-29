@@ -15,44 +15,44 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import Identifier, Integer, String, field
+from protean.fields import Identifier, auto, field
 from protean.utils.reflection import id_field
 
 
 class CustomerKeyed(Projection):
-    customer_id = Identifier(identifier=True)
+    customer_id: str = auto(identifier=True)
 
 
 class AbstractCustomerKeyed(Projection, abstract=True):
-    customer_id = Identifier(identifier=True)
+    customer_id: str = auto(identifier=True)
 
 
 class ExplicitAbstractCustomerKeyed(Projection):
-    customer_id = Identifier(identifier=True)
+    customer_id: str = auto(identifier=True)
 
 
 class AbstractPairKeyed(Projection, abstract=True):
-    customer_id = Identifier(identifier=True)
-    product_id = Identifier(identifier=True)
+    customer_id: str = auto(identifier=True)
+    product_id: str = auto(identifier=True)
 
 
 class PairWithOwnIdentifier(Projection):
-    pair_id = Identifier(identifier=True)
-    customer_id = Identifier()
-    product_id = Identifier()
+    pair_id: str = auto(identifier=True)
+    customer_id: str | None = None
+    product_id: str | None = None
 
 
 class PairOnAbstractBase(AbstractCustomerKeyed):
-    quantity = Integer(default=0)
+    quantity: int = 0
 
 
 def test_two_identifier_fields_raise_at_class_creation(test_domain):
     with pytest.raises(NotSupportedError) as exc:
 
         class Pair(Projection):
-            customer_id = Identifier(identifier=True)
-            product_id = Identifier(identifier=True)
-            quantity = Integer(default=0)
+            customer_id: str = auto(identifier=True)
+            product_id: str = auto(identifier=True)
+            quantity: int = 0
 
     message = (
         "Multiple identifier fields found in projection Pair: customer_id, "
@@ -66,7 +66,7 @@ def test_subclass_adding_second_identifier_raises(test_domain):
     with pytest.raises(NotSupportedError) as exc:
 
         class Pair(CustomerKeyed):
-            product_id = Identifier(identifier=True)
+            product_id: str = auto(identifier=True)
 
     message = exc.value.args[0]["_projection"][0]
     assert "projection Pair" in message
@@ -84,9 +84,9 @@ def test_abstract_projection_with_two_identifier_fields_is_not_checked(
     test_domain,
 ):
     class Pair(Projection, abstract=True):
-        customer_id = Identifier(identifier=True)
-        product_id = Identifier(identifier=True)
-        name = String()
+        customer_id: str = auto(identifier=True)
+        product_id: str = auto(identifier=True)
+        name: str | None = None
 
     assert Pair.meta_.abstract is True
 
@@ -99,7 +99,7 @@ def test_subclass_of_a_registered_projection_adding_second_identifier_raises(
     with pytest.raises(NotSupportedError) as exc:
 
         class Pair(CustomerKeyed, Projection):
-            product_id = Identifier(identifier=True)
+            product_id: str = auto(identifier=True)
 
     message = exc.value.args[0]["_projection"][0]
     assert "projection Pair: customer_id, product_id." in message
@@ -109,7 +109,7 @@ def test_subclass_of_abstract_base_adding_second_identifier_raises(test_domain):
     with pytest.raises(NotSupportedError) as exc:
 
         class Pair(AbstractCustomerKeyed, Projection):
-            product_id = Identifier(identifier=True)
+            product_id: str = auto(identifier=True)
 
     message = exc.value.args[0]["_projection"][0]
     assert "projection Pair: customer_id, product_id." in message
@@ -119,7 +119,7 @@ def test_subclass_of_abstract_base_with_two_identifiers_raises(test_domain):
     with pytest.raises(NotSupportedError) as exc:
 
         class Pair(AbstractPairKeyed, Projection):
-            quantity = Integer(default=0)
+            quantity: int = 0
 
     message = exc.value.args[0]["_projection"][0]
     assert "projection Pair: customer_id, product_id." in message
@@ -140,7 +140,7 @@ def test_subclass_of_explicit_abstract_base_adding_second_identifier_raises(
     with pytest.raises(NotSupportedError) as exc:
 
         class Pair(ExplicitAbstractCustomerKeyed, Projection):
-            product_id = Identifier(identifier=True)
+            product_id: str = auto(identifier=True)
 
     message = exc.value.args[0]["_projection"][0]
     assert "projection Pair: customer_id, product_id." in message
@@ -212,7 +212,7 @@ class TestAddedId:
         with pytest.raises(NotSupportedError) as exc:
 
             class Pair(Base):
-                pair_id = Identifier(identifier=True)
+                pair_id: str = auto(identifier=True)
 
         assert "found in projection Pair: id, pair_id." in str(exc.value)
 

@@ -3,12 +3,12 @@ import pytest
 from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import HasOne, Identifier, String
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto
 
 
 class Email(ValueObject):
-    address: String(required=True)
+    address: str
 
     @invariant.post(code="EMAIL_MALFORMED")
     def has_at_sign(self):
@@ -17,64 +17,64 @@ class Email(ValueObject):
 
 
 class Street(ValueObject):
-    line: String(required=True)
+    line: str
 
 
 class Address(ValueObject):
-    city: String(required=True)
+    city: str
     street = ValueObjectField(Street)
 
 
 class Profile(Entity, part_of="User"):
-    address: String()
+    address: str | None = None
     email = ValueObjectField(Email)
 
 
 class User(Aggregate):
-    address: String()
+    address: str | None = None
     email = ValueObjectField(Email)
     home = ValueObjectField(Address)
-    profile = HasOne(Profile)
+    profile: Profile | None = None
 
 
 class Register(Command, part_of=User):
-    address: String()
+    address: str | None = None
     email = ValueObjectField(Email)
 
 
 class Registered(Event, part_of=User):
-    address: String()
+    address: str | None = None
     email = ValueObjectField(Email)
 
 
 class UserCard(Projection):
-    user_id = Identifier(identifier=True)
+    user_id: str = auto(identifier=True)
 
 
 class FindUser(Query, part_of=UserCard):
-    address: String()
+    address: str | None = None
     email = ValueObjectField(Email)
 
 
 class Contact(ValueObject):
-    address: String()
+    address: str | None = None
     email = ValueObjectField(Email, required=True)
 
 
 class ChangeEmail(Command, part_of=User):
-    address: String()
+    address: str | None = None
     email = ValueObjectField(Email, required=True)
     home = ValueObjectField(Address)
 
 
 class EmailChanged(Event, part_of=User):
-    address: String()
+    address: str | None = None
     email = ValueObjectField(Email, required=True)
     home = ValueObjectField(Address)
 
 
 class FindByEmail(Query, part_of=UserCard):
-    address: String()
+    address: str | None = None
     email = ValueObjectField(Email, required=True)
 
 

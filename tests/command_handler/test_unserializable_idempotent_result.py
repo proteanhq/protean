@@ -10,7 +10,7 @@ import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils import Processing
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
@@ -25,15 +25,15 @@ handled_events: list[str] = []
 
 
 class Item(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Tagged(Event, part_of=Item):
-    item_id: Identifier(required=True)
+    item_id: str
 
 
 class TagItem(Command, part_of=Item):
-    item_id: Identifier(identifier=True)
+    item_id: str = field(identifier=True)
 
 
 class ItemHandlers(CommandHandler, part_of=Item):

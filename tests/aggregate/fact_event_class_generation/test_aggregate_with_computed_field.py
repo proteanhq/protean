@@ -5,7 +5,6 @@ from decimal import Decimal
 import pytest
 
 from protean import Aggregate, Entity, ValueObject
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import computed, field
 from protean.utils.reflection import fields
 
@@ -35,7 +34,7 @@ class OrderItem(Entity, part_of="Order"):
 class Order(Aggregate, fact_events=True):
     items: list[OrderItem] = field(default_factory=list)
     price: Money
-    refund = ValueObjectField(Money)
+    refund: Money | None = None
     address: Address | None = None
     history: list[Money] = field(default_factory=list)
 

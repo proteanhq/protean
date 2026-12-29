@@ -1,11 +1,11 @@
 import pytest
 
 from protean import Aggregate, Entity, Event
-from protean.fields import HasOne, Identifier, String
+from protean.fields import field
 
 
 class Account(Entity, part_of="User"):
-    password_hash: String(max_length=512)
+    password_hash: str | None = field(max_length=512, default=None)
 
     def change_password(self, password):
         self.password_hash = password
@@ -13,16 +13,16 @@ class Account(Entity, part_of="User"):
 
 
 class PasswordChanged(Event, part_of="User"):
-    account_id: Identifier(required=True)
-    user_id: Identifier(required=True)
+    account_id: str
+    user_id: str
 
 
 class User(Aggregate):
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=["ACTIVE", "ARCHIVED"])
+    name: str = field(max_length=50)
+    email: str
+    status: str | None = field(choices=["ACTIVE", "ARCHIVED"], default=None)
 
-    account = HasOne(Account)
+    account: Account | None = None
 
     def activate(self):
         self.status = "ACTIVE"
@@ -34,12 +34,12 @@ class User(Aggregate):
 
 
 class UserActivated(Event, part_of=User):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class UserRenamed(Event, part_of=User):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 @pytest.fixture(autouse=True)

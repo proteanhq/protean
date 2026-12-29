@@ -7,8 +7,7 @@ from protean import Aggregate, Command, CommandHandler, Event
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ObjectNotFoundError
-from protean.fields import Identifier, String
-from protean.fields.basic import Boolean
+from protean.fields import auto
 from protean.infra.event_store import _parse_event_time
 from protean.port.event_store import SNAPSHOT_TYPE
 from protean.utils.globals import current_domain
@@ -16,47 +15,47 @@ from protean.utils.mixins import handle
 
 
 class Register(Command, part_of="User"):
-    user_id = Identifier()
-    email = String()
-    name = String()
-    password_hash = String()
+    user_id: str | None = None
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class ChangeAddress(Command, part_of="User"):
-    user_id = Identifier()
-    address = String()
+    user_id: str | None = None
+    address: str | None = None
 
 
 class ChangeName(Command, part_of="User"):
-    user_id = Identifier()
-    name = String()
+    user_id: str | None = None
+    name: str | None = None
 
 
 class Registered(Event, part_of="User"):
-    user_id = Identifier()
-    email = String()
-    name = String()
-    password_hash = String()
+    user_id: str | None = None
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class AddressChanged(Event, part_of="User"):
-    user_id = Identifier()
-    address = String()
+    user_id: str | None = None
+    address: str | None = None
 
 
 class NameChanged(Event, part_of="User"):
-    user_id = Identifier()
-    name = String()
+    user_id: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    user_id = Identifier(identifier=True)
-    email = String()
-    name = String()
-    password_hash = String()
-    address = String()
+    user_id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
+    address: str | None = None
 
-    is_registered = Boolean()
+    is_registered: bool | None = None
 
     @classmethod
     def register(cls, command: Register) -> "User":

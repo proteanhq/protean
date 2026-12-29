@@ -10,32 +10,31 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Event, ProcessManager
-from protean.fields import Date, DateTime, Identifier, String
 from protean.utils.mixins import handle
 
 
 class Subscription(Aggregate):
-    user_id: Identifier()
-    plan: String()
+    user_id: str | None = None
+    plan: str | None = None
 
 
 class SubscriptionCreated(Event, part_of=Subscription):
-    subscription_id: Identifier()
-    user_id: Identifier()
-    plan: String()
+    subscription_id: str | None = None
+    user_id: str | None = None
+    plan: str | None = None
 
 
 class SubscriptionActivated(Event, part_of=Subscription):
-    subscription_id: Identifier()
+    subscription_id: str | None = None
 
 
 class SubscriptionPM(ProcessManager, stream_categories=["test::subscription"]):
-    subscription_id: Identifier()
-    user_id: Identifier()
-    plan: String(default="free")
-    started_at: DateTime()
-    trial_end_date: Date()
-    cancelled_at: DateTime()
+    subscription_id: str | None = None
+    user_id: str | None = None
+    plan: str = "free"
+    started_at: datetime | None = None
+    trial_end_date: date | None = None
+    cancelled_at: datetime | None = None
 
     @handle(SubscriptionCreated, start=True, correlate="subscription_id")
     def on_created(self, event: SubscriptionCreated) -> None:

@@ -6,7 +6,7 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import HasMany, HasOne, String
+from protean.fields import field
 from protean.infra.dao import DAO
 from protean.integrations.pytest import capture_queries
 from protean.utils.globals import current_domain
@@ -16,61 +16,61 @@ _MODULE = "tests.repository.test_remove_child_descendants"
 
 
 class Order(Aggregate):
-    name: String(default="o")
-    lines = HasMany(f"{_MODULE}.Line")
-    note = HasOne(f"{_MODULE}.Note")
+    name: str = "o"
+    lines: list["Line"] = field(default_factory=list)
+    note: "Note | None" = None
 
 
 class Line(Entity, part_of=Order):
-    name: String(default="l")
-    parts = HasMany(f"{_MODULE}.Part")
-    label = HasOne(f"{_MODULE}.Label")
+    name: str = "l"
+    parts: list["Part"] = field(default_factory=list)
+    label: "Label | None" = None
 
 
 class Part(Entity, part_of=Line):
-    name: String(default="p")
-    marks = HasMany(f"{_MODULE}.Mark")
+    name: str = "p"
+    marks: list["Mark"] = field(default_factory=list)
 
 
 class Mark(Entity, part_of=Part):
-    name: String(default="m")
+    name: str = "m"
 
 
 class Label(Entity, part_of=Line):
-    text: String(default="lbl")
+    text: str = "lbl"
 
 
 class Note(Entity, part_of=Order):
-    text: String(default="n")
-    tags = HasMany(f"{_MODULE}.Tag")
-    stamp = HasOne(f"{_MODULE}.Stamp")
+    text: str = "n"
+    tags: list["Tag"] = field(default_factory=list)
+    stamp: "Stamp | None" = None
 
 
 class Stamp(Entity, part_of=Note):
-    code: String(default="s")
+    code: str = "s"
 
 
 class Tag(Entity, part_of=Note):
-    name: String(default="t")
+    name: str = "t"
 
 
 class Shelf(Aggregate):
-    name: String(default="s")
-    racks = HasMany(f"{_MODULE}.Rack")
+    name: str = "s"
+    racks: list["Rack"] = field(default_factory=list)
 
 
 class Rack(Entity, part_of=Shelf):
-    name: String(default="r")
-    bins = HasMany(f"{_MODULE}.Bin")
+    name: str = "r"
+    bins: list["Bin"] = field(default_factory=list)
 
 
 class Bin(Entity, part_of=Rack):
-    name: String(default="b")
-    bags = HasMany(f"{_MODULE}.Bag")
+    name: str = "b"
+    bags: list["Bag"] = field(default_factory=list)
 
 
 class Bag(Entity, part_of=Bin):
-    name: String(default="c")
+    name: str = "c"
 
 
 @pytest.fixture(autouse=True)
@@ -122,7 +122,7 @@ class TestRemoveHasManyChild:
     def test_remove_deletes_descendants_at_every_depth(self):
         order = _reload(_order_with_deep_line())
 
-        order.remove_lines(order.lines[0])
+        order.lines.remove(order.lines[0])
         _save(order)
 
         assert _stored(Line) == []
@@ -132,7 +132,7 @@ class TestRemoveHasManyChild:
     def test_remove_deletes_has_one_grandchild(self):
         order = _reload(_order_with_deep_line())
 
-        order.remove_lines(order.lines[0])
+        order.lines.remove(order.lines[0])
         _save(order)
 
         assert _stored(Label) == []
@@ -145,7 +145,7 @@ class TestRemoveHasManyChild:
         _save(order)
         order = _reload(order)
 
-        order.remove_lines(next(ln for ln in order.lines if ln.id == dropped.id))
+        order.lines.remove(next(ln for ln in order.lines if ln.id == dropped.id))
         _save(order)
 
         assert _stored_ids(Line) == {kept.id}
@@ -169,7 +169,7 @@ class TestRemoveHasManyChild:
         order = _reload(order)
 
         part = order.lines[0].parts[0]
-        part.remove_marks(next(m for m in part.marks if m.id == dropped.id))
+        part.marks.remove(next(m for m in part.marks if m.id == dropped.id))
         _save(order)
 
         assert _stored_ids(Mark) == {kept.id}
@@ -181,8 +181,8 @@ class TestRemoveHasManyChild:
         order = _reload(order)
 
         line = Line(parts=[Part()])
-        order.add_lines(line)
-        order.remove_lines(line)
+        order.lines.append(line)
+        order.lines.remove(line)
         _save(order)
 
         assert _stored(Line) == []
@@ -200,9 +200,9 @@ class TestRemoveHasManyChild:
         dropped = next(ln for ln in order.lines if ln.id == dropped.id)
         kept = next(ln for ln in order.lines if ln.id == kept.id)
         moved = dropped.parts[0]
-        dropped.remove_parts(moved)
-        kept.add_parts(moved)
-        order.remove_lines(dropped)
+        dropped.parts.remove(moved)
+        kept.parts.append(moved)
+        order.lines.remove(dropped)
         _save(order)
 
         assert _stored_ids(Line) == {kept.id}
@@ -220,16 +220,16 @@ class TestRemoveHasManyChild:
         dropped = next(ln for ln in order.lines if ln.id == dropped.id)
         kept = next(ln for ln in order.lines if ln.id == kept.id)
         moved = dropped.parts[0]
-        dropped.remove_parts(moved)
-        kept.add_parts(moved)
-        order.remove_lines(dropped)
+        dropped.parts.remove(moved)
+        kept.parts.append(moved)
+        order.lines.remove(dropped)
         _save(order)
 
         moved.name = "edited"
         _save(order)
         assert [p.name for p in _stored(Part)] == ["edited"]
 
-        kept.remove_parts(moved)
+        kept.parts.remove(moved)
         _save(order)
         assert _stored(Part) == []
 
@@ -245,10 +245,10 @@ class TestRemoveHasManyChild:
 
         first = next(ln for ln in order.lines if ln.id == first.id)
         second = next(ln for ln in order.lines if ln.id == second.id)
-        first.remove_parts(first.parts[0])
-        second.add_parts(copy)
-        order.remove_lines(first)
-        order.remove_lines(second)
+        first.parts.remove(first.parts[0])
+        second.parts.append(copy)
+        order.lines.remove(first)
+        order.lines.remove(second)
         _save(order)
 
         assert _stored(Line) == []
@@ -256,7 +256,7 @@ class TestRemoveHasManyChild:
 
     def test_second_save_after_removal_deletes_nothing_more(self):
         order = _reload(_order_with_deep_line())
-        order.remove_lines(order.lines[0])
+        order.lines.remove(order.lines[0])
         _save(order)
 
         _save(order)
@@ -291,7 +291,7 @@ class TestReplaceOrUnsetHasOneChild:
     def test_unsaved_grandchild_of_a_replaced_child_raises_nothing(self):
         order = _reload(_order_with_deep_line())
 
-        order.note.add_tags(Tag(name="unsaved"))
+        order.note.tags.append(Tag(name="unsaved"))
         order.note = Note(text="other")
         _save(order)
 
@@ -335,7 +335,7 @@ def test_a_flush_separates_each_descendant_delete_from_its_parents(dao_calls):
     shelf = Shelf(racks=[Rack(bins=[Bin(bags=[Bag()])])])
     current_domain.repository_for(Shelf).add(shelf)
     shelf = current_domain.repository_for(Shelf).get(shelf.id)
-    shelf.remove_racks(shelf.racks[0])
+    shelf.racks.remove(shelf.racks[0])
     dao_calls.clear()
 
     current_domain.repository_for(Shelf).add(shelf)
@@ -364,7 +364,7 @@ class TestRemoveOnDatabase:
     def test_remove_deletes_descendants(self):
         order = _reload(_order_with_deep_line())
 
-        order.remove_lines(order.lines[0])
+        order.lines.remove(order.lines[0])
         _save(order)
 
         assert _stored(Line) == []
@@ -395,7 +395,7 @@ class TestRemoveOnDatabase:
     def test_unsaved_grandchild_of_a_replaced_child_raises_nothing(self):
         order = _reload(_order_with_deep_line())
 
-        order.note.add_tags(Tag(name="unsaved"))
+        order.note.tags.append(Tag(name="unsaved"))
         order.note = Note(text="other")
         _save(order)
 
@@ -407,7 +407,7 @@ class TestRemoveOnDatabase:
         current_domain.repository_for(Shelf).add(shelf)
         shelf = current_domain.repository_for(Shelf).get(shelf.id)
 
-        shelf.remove_racks(shelf.racks[0])
+        shelf.racks.remove(shelf.racks[0])
         with capture_queries() as captured, UnitOfWork():
             current_domain.repository_for(Shelf).add(shelf)
 

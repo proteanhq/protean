@@ -3,11 +3,10 @@
 import threading
 
 from protean import Aggregate
-from protean.fields import String
 
 
 class Parcel(Aggregate):
-    label: String()
+    label: str | None = None
 
 
 def test_a_lookup_while_another_thread_builds_the_repository(test_domain, monkeypatch):

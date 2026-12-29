@@ -12,13 +12,12 @@ from pydantic import ValidationError as PydanticValidationError
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Float, HasMany, Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    amount: Float(required=True)
+    order_id: str
+    amount: float
 
 
 class OrderNoted(Event, part_of="Order"):
@@ -27,27 +26,27 @@ class OrderNoted(Event, part_of="Order"):
     Its payload still carries ``note``, a field since removed from the aggregate.
     """
 
-    order_id: Identifier(required=True)
-    note: String(required=True)
+    order_id: str
+    note: str
 
 
 class OrderTypoed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    value: String(required=True)
+    order_id: str
+    value: str
 
 
 class Address(ValueObject):
-    street: String(max_length=100)
-    zip_code: String(max_length=10)
+    street: str | None = field(max_length=100, default=None)
+    zip_code: str | None = field(max_length=10, default=None)
 
 
 class LineItem(Entity):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Order(Aggregate, event_sourced=True, reserved=["note"]):
-    order_id: Identifier(identifier=True)
-    amount: Float()
+    order_id: str = auto(identifier=True)
+    amount: float | None = None
 
     @apply
     def placed(self, event: OrderPlaced):
@@ -67,38 +66,40 @@ class Order(Aggregate, event_sourced=True, reserved=["note"]):
 
 
 class FieldOverReservedName(Aggregate, event_sourced=True, reserved=["note"]):
-    bad_id: Identifier(identifier=True)
-    note: String()
+    bad_id: str = auto(identifier=True)
+    note: str | None = None
 
 
 class ValueObjectOverReservedName(Aggregate, event_sourced=True, reserved=["address"]):
-    bad_id: Identifier(identifier=True)
-    address = ValueObjectField(Address)
+    bad_id: str = auto(identifier=True)
+    address: Address | None = None
 
 
 class AssociationOverReservedName(Aggregate, event_sourced=True, reserved=["items"]):
-    bad_id: Identifier(identifier=True)
-    items = HasMany(LineItem)
+    bad_id: str = auto(identifier=True)
+    items: list[LineItem] = field(
+        via="association_over_reserved_name_bad_id", default_factory=list
+    )
 
 
 class ReservingANonString(Aggregate, event_sourced=True, reserved=["note", 123]):
-    bad_id: Identifier(identifier=True)
+    bad_id: str = auto(identifier=True)
 
 
 class ReservingAScalar(Aggregate, event_sourced=True, reserved=123):
-    bad_id: Identifier(identifier=True)
+    bad_id: str = auto(identifier=True)
 
 
 class ReservingAPrivateName(Aggregate, event_sourced=True, reserved=["_replaying"]):
-    bad_id: Identifier(identifier=True)
+    bad_id: str = auto(identifier=True)
 
 
 class ReservingANonIdentifier(Aggregate, event_sourced=True, reserved=["", "note"]):
-    bad_id: Identifier(identifier=True)
+    bad_id: str = auto(identifier=True)
 
 
 class Wrapped(Aggregate, event_sourced=True, reserved="note"):
-    wrapped_id: Identifier(identifier=True)
+    wrapped_id: str = auto(identifier=True)
 
 
 @pytest.fixture(autouse=True)

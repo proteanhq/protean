@@ -2,21 +2,21 @@ import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import NotSupportedError, ValidationError
-from protean.fields import String
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Email(ValueObject):
-    address: String(required=True, max_length=254)
+    address: str = field(max_length=254)
 
 
 class PhoneNumber(ValueObject):
-    number: String(required=True, max_length=20)
-    country_code: String(max_length=5)
+    number: str = field(max_length=20)
+    country_code: str | None = field(max_length=5, default=None)
 
 
 class Contact(Aggregate):
-    name: String(required=True, max_length=100)
+    name: str = field(max_length=100)
     email = ValueObjectField(Email, required=True)
 
 
@@ -78,7 +78,7 @@ class TestValueObjectKeywordOnlyConstruction:
 
 
 class Label(ValueObject):
-    name: String(required=True)
+    name: str
 
 
 class TestValueObjectFromDict:

@@ -2,20 +2,19 @@ import pytest
 
 from protean import Aggregate, Domain, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Float, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 domain = Domain(__name__)
 
 
 class Balance(ValueObject, domain=domain):
-    currency: String(max_length=3, required=True)
-    amount: Float(required=True)
+    currency: str = field(max_length=3)
+    amount: float
 
 
 class Account(Aggregate, domain=domain):
-    balance = ValueObjectField(Balance)
-    name: String(max_length=30)
+    balance: Balance | None = None
+    name: str | None = field(max_length=30, default=None)
 
 
 def test_value_objects_are_immutable():

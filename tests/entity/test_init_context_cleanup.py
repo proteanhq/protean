@@ -14,17 +14,17 @@ import pytest
 from protean import Aggregate
 from protean.core.entity import _init_context
 from protean.exceptions import NotSupportedError, ValidationError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 
 class Widget(Aggregate):
-    widget_id: Identifier(identifier=True)
-    name: String(required=True, max_length=15)
+    widget_id: str = auto(identifier=True)
+    name: str = field(max_length=15)
 
 
 class AbstractWidget(Aggregate, abstract=True):
-    widget_id: Identifier(identifier=True)
-    name: String()
+    widget_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 @pytest.fixture(autouse=True)

@@ -84,7 +84,7 @@ class TestHasMany:
         self, test_domain
     ):
         post = Post(content="Lorem Ipsum")
-        post.add_comments(
+        post.comments.extend(
             [
                 Comment(id=101, content="First Comment"),
                 Comment(id=102, content="Second Comment"),
@@ -109,7 +109,7 @@ class TestHasMany:
         comment1 = Comment(id=101, content="First Comment")
         comment2 = Comment(id=102, content="Second Comment")
 
-        post.add_comments([comment1, comment2])
+        post.comments.extend([comment1, comment2])
         test_domain.repository_for(Post).add(post)
 
         refreshed_post = test_domain.repository_for(Post).get(post.id)

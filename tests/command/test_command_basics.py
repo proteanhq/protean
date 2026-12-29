@@ -2,20 +2,20 @@ import pytest
 
 from protean import Aggregate, Command, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String, field
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Register(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 def test_domain_stores_command_type_for_easy_retrieval(test_domain):
@@ -62,12 +62,12 @@ def test_non_dict_positional_arg_raises_type_error(test_domain):
     )
 
 
-class Addr(ValueObject):
-    city: String(required=True)
+class Addr(ValueObject, part_of=User):
+    city: str
 
 
 class Relocate(Command, part_of=User):
-    name: String(required=True)
+    name: str
     addrs: list[Addr] = field(default_factory=list)
     home = ValueObjectField(Addr)
 
@@ -78,7 +78,7 @@ class TestCommandFromDict:
         test_domain.register(User)
         test_domain.register(Register)
         test_domain.register(Relocate)
-        test_domain.register(Addr, part_of=User)
+        test_domain.register(Addr)
         test_domain.init(traverse=False)
 
     def test_builds_command(self):

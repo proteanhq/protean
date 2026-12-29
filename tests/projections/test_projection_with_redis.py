@@ -1,9 +1,9 @@
 from protean import Projection
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 
 
 class Person(Projection):
-    person_id: Identifier(identifier=True)
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50)
-    age: Integer(default=21)
+    person_id: str = auto(identifier=True)
+    first_name: str = field(max_length=50)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int = 21

@@ -21,22 +21,20 @@ class TestFactory:
     def test_that_building_is_marked_as_done_if_4_floors(self):
         building = Building.build(name="Foo", floors=4)
 
-        assert building.status == BuildingStatus.DONE.value
+        assert building.status == BuildingStatus.DONE
 
     def test_that_building_is_marked_as_wip_if_below_4_floors(self):
         building = Building.build(name="Foo", floors=1)
 
-        assert building.status == BuildingStatus.WIP.value
+        assert building.status == BuildingStatus.WIP
 
     def test_that_build_keeps_a_given_status(self):
-        building = Building.build(
-            name="Foo", floors=1, status=BuildingStatus.DONE.value
-        )
+        building = Building.build(name="Foo", floors=1, status=BuildingStatus.DONE)
 
-        assert building.status == BuildingStatus.DONE.value
+        assert building.status == BuildingStatus.DONE
 
     def test_that_build_runs_the_post_invariant_on_a_given_status(self):
-        building = Building.build(name="Foo", floors=4, status=BuildingStatus.WIP.value)
+        building = Building.build(name="Foo", floors=4, status=BuildingStatus.WIP)
 
         with pytest.raises(ValidationError) as exc:
             Area(name="Downtown", buildings=[building])
@@ -52,7 +50,7 @@ class TestInvariantValidation:
         test_domain.register(Building)
         test_domain.init(traverse=False)
 
-        building = Building(name="Foo", floors=4, status=BuildingStatus.WIP.value)
+        building = Building(name="Foo", floors=4, status=BuildingStatus.WIP)
 
         with pytest.raises(ValidationError) as exc:
             Area(name="Downtown", buildings=[building])

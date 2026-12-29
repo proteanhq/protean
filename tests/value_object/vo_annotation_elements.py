@@ -9,7 +9,7 @@ names the entity ``Crate``, defined below it.
 from __future__ import annotations
 
 from protean import Aggregate, Entity, ValueObject
-from protean.fields import String, field
+from protean.fields import field
 
 
 class Order(Aggregate):
@@ -17,7 +17,7 @@ class Order(Aggregate):
 
 
 class Address(ValueObject):
-    city: String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Site(Aggregate):
@@ -48,7 +48,7 @@ class Depot(Aggregate):
     crate: Crate | None = None
 
 
-class Crate(Entity):
+class Crate(Entity, part_of=Depot):
     code: str | None = None
 
 

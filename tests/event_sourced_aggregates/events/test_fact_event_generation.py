@@ -2,23 +2,22 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
-from protean.fields import Identifier, String
 
 
 class Registered(Event, part_of="User"):
-    id: Identifier()
-    email: String()
-    name: String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class Renamed(Event, part_of="User"):
-    id: Identifier()
-    name: String()
+    id: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True, fact_events=True):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
     @apply
     def registered(self, event: Registered) -> None:

@@ -1265,6 +1265,13 @@ class _Statement:
                 + "]"
             )
             return _Option(name, rendered=rendered), [], None
+        if (
+            name == "transitions"
+            and self.enum is not None
+            and isinstance(value, ast.Dict)
+        ):
+            rendered = self.defaults.transition_map(value, self.enum)
+            return _Option(name, rendered=rendered), [], None
         if name == "error_messages":
             assert value is not None
             messages, keys, reason = error_messages_text(self.module, value)

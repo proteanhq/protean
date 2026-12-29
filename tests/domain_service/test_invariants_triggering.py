@@ -7,8 +7,7 @@ import pytest
 from protean import Aggregate, DomainService, Entity, Event, ValueObject
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import DateTime, Float, HasMany, Identifier, Integer, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class OrderStatus(Enum):
@@ -19,29 +18,29 @@ class OrderStatus(Enum):
 
 
 class OrderItem(Entity, part_of="Order"):
-    product_id: Identifier(required=True)
-    quantity: Integer()
-    price: Float()
+    product_id: str
+    quantity: int | None = None
+    price: float | None = None
 
 
 class OrderItemVO(ValueObject):
-    product_id: Identifier(required=True)
-    quantity: Integer()
-    price: Float()
+    product_id: str
+    quantity: int | None = None
+    price: float | None = None
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(content_type=ValueObjectField(OrderItemVO), required=True)
-    confirmed_at: DateTime(required=True)
+    order_id: str
+    customer_id: str
+    items: list[OrderItemVO]
+    confirmed_at: datetime
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    status: String(choices=OrderStatus, default=OrderStatus.PENDING.value)
-    payment_id: Identifier()
+    customer_id: str
+    items: list["OrderItem"] = field(default_factory=list)
+    status: OrderStatus = OrderStatus.PENDING
+    payment_id: str | None = None
 
     @invariant.post
     def order_should_contain_items(self):
@@ -49,7 +48,7 @@ class Order(Aggregate):
             raise ValidationError({"_entity": ["Order must contain at least one item"]})
 
     def confirm(self):
-        self.status = OrderStatus.CONFIRMED.value
+        self.status = OrderStatus.CONFIRMED
         self.raise_(
             OrderConfirmed(
                 customer_id=self.customer_id,
@@ -68,20 +67,20 @@ class Order(Aggregate):
 
 
 class Warehouse(ValueObject, part_of="Inventory"):
-    location: String()
-    contact: String()
+    location: str | None = None
+    contact: str | None = None
 
 
 class StockReserved(Event, part_of="Inventory"):
-    product_id: Identifier(required=True)
-    quantity: Integer(required=True)
-    reserved_at: DateTime(required=True)
+    product_id: str
+    quantity: int
+    reserved_at: datetime
 
 
 class Inventory(Aggregate):
-    product_id: Identifier(required=True)
-    quantity: Integer()
-    warehouse = ValueObjectField(Warehouse)
+    product_id: str
+    quantity: int | None = None
+    warehouse: Warehouse | None = None
 
     def reserve_stock(self, quantity: int):
         self.quantity -= quantity
@@ -184,7 +183,7 @@ def test_order_placement_with_sufficient_inventory():
 
     OrderPlacementService(order, [inventory])()
 
-    assert order.status == OrderStatus.CONFIRMED.value
+    assert order.status == OrderStatus.CONFIRMED
     assert inventory.quantity == 90
     assert len(order._events) == 1
     assert isinstance(order._events[0], OrderConfirmed)
@@ -229,7 +228,7 @@ def test_order_placement_with_exact_inventory_match():
 
     OrderPlacementService(order, [inventory])()
 
-    assert order.status == OrderStatus.CONFIRMED.value
+    assert order.status == OrderStatus.CONFIRMED
     assert inventory.quantity == 0
     assert len(order._events) == 1
     assert isinstance(order._events[0], OrderConfirmed)
@@ -263,7 +262,7 @@ def test_order_placement_with_multiple_items():
 
     OrderPlacementService(order, [inventory1, inventory2])()
 
-    assert order.status == OrderStatus.CONFIRMED.value
+    assert order.status == OrderStatus.CONFIRMED
     assert inventory1.quantity == 5
     assert inventory2.quantity == 2
     assert len(order._events) == 1
@@ -301,7 +300,7 @@ def test_total_reserved_value_matches_order_value():
 
     OrderPlacementService(order, [inventory1, inventory2])()
 
-    assert order.status == OrderStatus.CONFIRMED.value
+    assert order.status == OrderStatus.CONFIRMED
     assert inventory1.quantity == 5
     assert inventory2.quantity == 2
     assert sum(item.quantity * item.price for item in order.items) == sum(

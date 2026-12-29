@@ -2,32 +2,32 @@ import pytest
 
 from protean import Aggregate, Event, Upcaster
 from protean.core.aggregate import apply
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 
 
 class AccountOpened(Event, part_of="Account"):
     """An owner opened an account with an initial balance in a currency."""
 
     __version__ = 2
-    account_id = Identifier(required=True)
-    owner = String(required=True)
-    initial_balance = Float(required=True)
-    currency = String(required=True)
+    account_id: str
+    owner: str
+    initial_balance: float
+    currency: str
 
 
 class AccountCredited(Event, part_of="Account"):
     """Money was credited to an account, in the unchanged version 1 schema."""
 
     __version__ = 1
-    account_id = Identifier(required=True)
-    amount = Float(required=True)
+    account_id: str
+    amount: float
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id = Identifier(identifier=True)
-    owner = String()
-    balance = Float(default=0.0)
-    currency = String(default="USD")
+    account_id: str = auto(identifier=True)
+    owner: str | None = None
+    balance: float = 0.0
+    currency: str = "USD"
 
     @apply
     def on_opened(self, event: AccountOpened) -> None:

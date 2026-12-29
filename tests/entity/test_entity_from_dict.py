@@ -2,22 +2,22 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, String
+from protean.fields import field
 
 
-class Tag(Entity):
-    name: String(required=True)
+class Tag(Entity, part_of="Post"):
+    name: str
 
 
 class Post(Aggregate):
-    title: String()
-    tags = HasMany(Tag)
+    title: str | None = None
+    tags: list[Tag] = field(default_factory=list)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Post)
-    test_domain.register(Tag, part_of=Post)
+    test_domain.register(Tag)
     test_domain.init(traverse=False)
 
 

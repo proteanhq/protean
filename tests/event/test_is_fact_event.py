@@ -1,34 +1,24 @@
 from datetime import UTC, date, datetime, timedelta, timezone
 from enum import Enum
-from typing import Literal
+from typing import Annotated, Literal
 
 import pytest
 
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import element_to_fact_event
 from protean.exceptions import ValidationError
-from protean.fields import (
-    DateTime,
-    HasMany,
-    HasOne,
-    List,
-    Status,
-    String,
-    computed,
-    field,
-    timestamp,
-)
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import List, Status, computed, field, timestamp
+from protean.fields.embedded import embedded_value_object_cls
 from protean.utils.eventing import MessageEnvelope
 from protean.utils.reflection import fields
 
 
 class University(Aggregate, fact_events=True):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class UniversityRegistered(Event, part_of=University):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture(autouse=True)
@@ -108,6 +98,9 @@ AT_OFFSET = datetime(2024, 1, 2, 8, 34, 5, tzinfo=timezone(timedelta(hours=5.5))
 TEXT = "2024-01-02T03:04:05"
 
 
+type OffsetChoice = Annotated[datetime, field(choices=[AT_OFFSET])]
+
+
 class Phase(Enum):
     OPENED = AT_OFFSET
 
@@ -120,11 +113,11 @@ class Span(ValueObject):
         return self.starts + timedelta(hours=1)
 
 
-class Badge(Entity):
+class Badge(Entity, part_of="Visit"):
     issued: datetime
 
 
-class Stop(Entity):
+class Stop(Entity, part_of="Visit"):
     reached: datetime
 
 
@@ -142,15 +135,15 @@ class Visit(PlainTimes, Aggregate, fact_events=True):
     maybe_named: dict[str, datetime | None] = field(default_factory=dict)
     pair: set[datetime] | None = field(default=None, min_length=2)
     rounds = List(content_type=set[datetime])
-    checked_at = DateTime(unique=True)
+    checked_at: datetime | None = field(unique=True, default=None)
     opened_at: datetime = timestamp(on="create")
     phases = List(content_type=Status(Phase))
-    choices = List(content_type=Literal[AT_OFFSET])
+    choices: list[OffsetChoice] = field(default_factory=list)
     naive_choices = List(content_type=Literal[NAIVE] | None)
     offset_choices = List(content_type=Literal[AT_OFFSET] | None)
-    span = ValueObjectField(Span)
-    badge = HasOne(Badge)
-    stops = HasMany(Stop)
+    span: Span | None = None
+    badge: Badge | None = None
+    stops: list[Stop] = field(default_factory=list)
 
 
 class Loan(Aggregate, fact_events=True):
@@ -181,8 +174,8 @@ class Pass(Aggregate, fact_events=True):
 def visit_fact(test_domain):
     test_domain.register(Span)
     test_domain.register(Visit)
-    test_domain.register(Badge, part_of=Visit)
-    test_domain.register(Stop, part_of=Visit)
+    test_domain.register(Badge)
+    test_domain.register(Stop)
     test_domain.init(traverse=False)
     return Visit._fact_event_cls
 
@@ -196,8 +189,8 @@ def _assert_in_utc(value):
 def _held_class(fact_cls, name):
     """Return the value object class that the fact event class holds for a field."""
     descriptor = fields(fact_cls)[name]
-    held = getattr(descriptor, "content_type", descriptor)
-    return held.value_object_cls
+    held = getattr(descriptor, "content_type", None) or descriptor
+    return embedded_value_object_cls(held)
 
 
 class TestDatetimesInUTC:

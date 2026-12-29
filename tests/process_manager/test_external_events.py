@@ -3,35 +3,34 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Event, ProcessManager
-from protean.fields import Float, Identifier, String
 from protean.utils.mixins import handle
 
 
 class Enrollment(Aggregate):
-    student_id: Identifier()
-    course_id: Identifier()
-    status: String(default="pending")
+    student_id: str | None = None
+    course_id: str | None = None
+    status: str = "pending"
 
 
 class EnrollmentRequested(Event, part_of=Enrollment):
-    enrollment_id: Identifier()
-    student_id: Identifier()
-    course_id: Identifier()
+    enrollment_id: str | None = None
+    student_id: str | None = None
+    course_id: str | None = None
 
 
 class PaymentReceived(Event):
     """A payment for an enrollment that the external billing domain received."""
 
-    enrollment_id: Identifier()
-    amount: Float()
+    enrollment_id: str | None = None
+    amount: float | None = None
 
 
 class EnrollmentPM(
     ProcessManager,
     stream_categories=["test::enrollment", "test::billing"],
 ):
-    enrollment_id: Identifier()
-    status: String(default="new")
+    enrollment_id: str | None = None
+    status: str = "new"
 
     @handle(EnrollmentRequested, start=True, correlate="enrollment_id")
     def on_enrollment_requested(self, event: EnrollmentRequested) -> None:

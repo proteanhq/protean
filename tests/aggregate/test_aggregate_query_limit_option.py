@@ -1,23 +1,24 @@
+import datetime
+
 import pytest
 
 from protean import Aggregate
-from protean.fields import Date
 
 
 class Order(Aggregate):
-    ordered_on: Date()
+    ordered_on: datetime.date | None = None
 
 
 class OrderWithLimit500(Aggregate, limit=500):
-    ordered_on: Date()
+    ordered_on: datetime.date | None = None
 
 
 class OrderWithLimitNone(Aggregate, limit=None):
-    ordered_on: Date()
+    ordered_on: datetime.date | None = None
 
 
 class OrderWithNegativeLimit(Aggregate, limit=-1):
-    ordered_on: Date()
+    ordered_on: datetime.date | None = None
 
 
 @pytest.fixture(autouse=True)

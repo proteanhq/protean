@@ -8,7 +8,7 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, field
+from protean.fields import field
 from protean.utils.eventing import Message
 from tests.support.read_only_containers import (
     DICT_VALUE,
@@ -28,7 +28,7 @@ class Person(Aggregate):
 
 
 class Tagged(Event, part_of=Person):
-    person_id: Identifier()
+    person_id: str | None = None
     tags: list[str] = field(default_factory=list)
     attrs: dict[str, Any] = field(default_factory=dict)
     labels: set[str] = field(default_factory=set)
@@ -41,8 +41,8 @@ class PrefsChanged(Event, part_of=Person):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Person)
-    test_domain.register(Tagged, part_of=Person)
-    test_domain.register(PrefsChanged, part_of=Person)
+    test_domain.register(Tagged)
+    test_domain.register(PrefsChanged)
     test_domain.init(traverse=False)
 
 

@@ -5,7 +5,7 @@ import pytest
 from protean import Aggregate, Command, Event
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils import fqn
 
 
@@ -16,25 +16,25 @@ class UserStatus(Enum):
 
 
 class UserRegistered(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
+    user_id: str
+    name: str = field(max_length=50)
+    email: str
 
 
 class UserActivated(Event, part_of="User"):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class UserRenamed(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=UserStatus)
+    user_id: str = auto(identifier=True)
+    name: str = field(max_length=50)
+    email: str
+    status: UserStatus | None = None
 
     @classmethod
     def register(cls, user_id, name, email):
@@ -62,15 +62,15 @@ class User(Aggregate, event_sourced=True):
 
 
 class UserArchived(Event, part_of=User):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class Sent(Event):
-    email_id: Identifier()
+    email_id: str | None = None
 
 
 class Send(Command):
-    email_id: Identifier()
+    email_id: str | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -99,7 +99,7 @@ def test_apply_decorator_method_should_have_exactly_one_argument():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class _(Aggregate):
-            email_id: Identifier(identifier=True)
+            email_id: str = auto(identifier=True)
 
             @apply
             def sent(self, event: Sent, _: str) -> None:
@@ -114,7 +114,7 @@ def test_that_apply_decorator_without_event_cls_raises_error():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class _(Aggregate):
-            email_id: Identifier(identifier=True)
+            email_id: str = auto(identifier=True)
 
             @apply
             def sent(self, _: Send) -> None:
@@ -128,7 +128,7 @@ def test_that_apply_decorator_without_event_cls_raises_error():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class _(Aggregate):
-            email_id: Identifier(identifier=True)
+            email_id: str = auto(identifier=True)
 
             @apply
             def sent(self, _) -> None:
@@ -142,7 +142,7 @@ def test_that_apply_decorator_without_event_cls_raises_error():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class _(Aggregate):
-            email_id: Identifier(identifier=True)
+            email_id: str = auto(identifier=True)
 
             @apply
             def sent(self) -> None:

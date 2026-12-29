@@ -5,7 +5,7 @@ import pytest
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.ir.diagnostics import DiagnosticCode
 
 
@@ -16,29 +16,29 @@ class UserStatus(Enum):
 
 
 class UserRegistered(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
+    user_id: str
+    name: str = field(max_length=50)
+    email: str
 
 
 class UserActivated(Event, part_of="User"):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class UserRenamed(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 class UserArchived(Event):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=UserStatus)
+    user_id: str = auto(identifier=True)
+    name: str = field(max_length=50)
+    email: str
+    status: UserStatus | None = None
 
     @classmethod
     def register(cls, user_id, name, email):
@@ -66,7 +66,7 @@ class User(Aggregate, event_sourced=True):
 
 
 class Email(Aggregate, event_sourced=True):
-    email_id: Identifier(identifier=True)
+    email_id: str = auto(identifier=True)
 
     @apply
     def registered(self, _: UserRegistered):

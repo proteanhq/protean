@@ -1,12 +1,11 @@
 from protean import Aggregate, Command, Event, ProcessManager
-from protean.fields import Float, Identifier, String
 from protean.utils.mixins import handle
 
 
 class Order(Aggregate):
-    customer_id: Identifier()
-    total: Float()
-    status: String(default="new")
+    customer_id: str | None = None
+    total: float | None = None
+    status: str = "new"
 
     @classmethod
     def place(cls, customer_id: str, total: float):
@@ -18,9 +17,9 @@ class Order(Aggregate):
 
 
 class Payment(Aggregate):
-    order_id: Identifier()
-    amount: Float()
-    status: String(default="pending")
+    order_id: str | None = None
+    amount: float | None = None
+    status: str = "pending"
 
     @classmethod
     def confirm(cls, order_id: str, amount: float):
@@ -40,8 +39,8 @@ class Payment(Aggregate):
 
 
 class Shipping(Aggregate):
-    order_id: Identifier()
-    status: String(default="pending")
+    order_id: str | None = None
+    status: str = "pending"
 
     @classmethod
     def deliver(cls, order_id: str):
@@ -51,43 +50,43 @@ class Shipping(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier()
-    customer_id: Identifier()
-    total: Float()
+    order_id: str | None = None
+    customer_id: str | None = None
+    total: float | None = None
 
 
 class PaymentConfirmed(Event, part_of=Payment):
-    payment_id: Identifier()
-    order_id: Identifier()
-    amount: Float()
+    payment_id: str | None = None
+    order_id: str | None = None
+    amount: float | None = None
 
 
 class PaymentFailed(Event, part_of=Payment):
-    payment_id: Identifier()
-    order_id: Identifier()
-    reason: String()
+    payment_id: str | None = None
+    order_id: str | None = None
+    reason: str | None = None
 
 
 class ShipmentDelivered(Event, part_of=Shipping):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class RequestPayment(Command):
-    order_id: Identifier()
-    amount: Float()
+    order_id: str | None = None
+    amount: float | None = None
 
 
 class CancelOrder(Command):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class OrderFulfillmentPM(
     ProcessManager,
     stream_categories=["test::order", "test::payment", "test::shipping"],
 ):
-    order_id: Identifier()
-    payment_id: Identifier()
-    status: String(default="new")
+    order_id: str | None = None
+    payment_id: str | None = None
+    status: str = "new"
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:

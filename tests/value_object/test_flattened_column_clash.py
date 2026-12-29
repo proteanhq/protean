@@ -4,26 +4,25 @@ import pytest
 
 from protean import Aggregate, Entity, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasMany, Identifier, Reference, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Reference, String, auto, field
 
 
 class Address(ValueObject):
-    city: String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Region(ValueObject):
-    address_city: String(max_length=50)
+    address_city: str | None = field(max_length=50, default=None)
 
 
 class Country(ValueObject):
-    city: String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
 
 
 def test_declared_field_that_matches_a_column_raises(test_domain):
     class Order(Aggregate):
         shipping_address: Address | None = None
-        shipping_address_city: String(max_length=50)
+        shipping_address_city: str | None = field(max_length=50, default=None)
 
     test_domain.register(Address)
     test_domain.register(Order)
@@ -54,8 +53,8 @@ def test_declared_field_whose_referenced_as_matches_a_column_raises(test_domain)
 
 def test_value_object_field_named_by_a_string_clash_raises(test_domain):
     class Order(Aggregate):
-        shipping_address = ValueObjectField("Address")
-        shipping_address_city = String(max_length=50)
+        shipping_address: "Address | None" = None
+        shipping_address_city: str | None = field(max_length=50, default=None)
 
     test_domain.register(Address)
     test_domain.register(Order)
@@ -68,8 +67,8 @@ def test_value_object_field_named_by_a_string_clash_raises(test_domain):
 
 def test_two_value_object_fields_that_store_one_column_raise(test_domain):
     class Store(Aggregate):
-        home = ValueObjectField(Region)
-        home_address = ValueObjectField(Country)
+        home: Region | None = None
+        home_address: Country | None = None
 
     test_domain.register(Region)
     test_domain.register(Country)
@@ -87,11 +86,11 @@ def test_two_value_object_fields_that_store_one_column_raise(test_domain):
 
 def test_clash_on_a_child_entity_raises(test_domain):
     class Basket(Aggregate):
-        lines = HasMany("BasketLine")
+        lines: list["BasketLine"] = field(default_factory=list)
 
     class BasketLine(Entity, part_of=Basket):
-        return_address = ValueObjectField(Address)
-        return_address_city = String(max_length=50)
+        return_address: Address | None = None
+        return_address_city: str | None = field(max_length=50, default=None)
 
     test_domain.register(Address)
     test_domain.register(Basket)
@@ -107,9 +106,9 @@ def test_clash_on_a_child_entity_raises(test_domain):
 
 def test_clash_on_a_projection_raises(test_domain):
     class OrderView(Projection):
-        order_id = Identifier(identifier=True)
-        shipping_address = ValueObjectField(Address)
-        shipping_address_city = String(max_length=50)
+        order_id: str = auto(identifier=True)
+        shipping_address: Address | None = None
+        shipping_address_city: str | None = field(max_length=50, default=None)
 
     test_domain.register(Address)
     test_domain.register(OrderView)
@@ -124,11 +123,11 @@ def test_clash_on_a_projection_raises(test_domain):
 
 def test_two_inner_fields_that_store_one_column_raise(test_domain):
     class Pair(ValueObject):
-        a = String(max_length=50)
+        a: str | None = field(max_length=50, default=None)
         b = String(max_length=50, referenced_as="v_a")
 
     class Holder(Aggregate):
-        v = ValueObjectField(Pair)
+        v: Pair | None = None
 
     test_domain.register(Pair)
     test_domain.register(Holder)
@@ -147,7 +146,7 @@ def test_inner_referenced_as_that_names_an_internal_field_raises(test_domain):
         number = String(max_length=50, referenced_as="_version")
 
     class Letter(Aggregate):
-        stamp = ValueObjectField(Stamp)
+        stamp: Stamp | None = None
 
     test_domain.register(Stamp)
     test_domain.register(Letter)
@@ -163,8 +162,8 @@ def test_inner_referenced_as_that_names_an_internal_field_raises(test_domain):
 def test_fields_that_store_distinct_columns_initialize(test_domain):
     class Order(Aggregate):
         shipping_address: Address | None = None
-        shipping_address_note: String(max_length=50)
-        home = ValueObjectField(Country)
+        shipping_address_note: str | None = field(max_length=50, default=None)
+        home: Country | None = None
 
     test_domain.register(Address)
     test_domain.register(Country)
@@ -177,10 +176,10 @@ def test_fields_that_store_distinct_columns_initialize(test_domain):
 
 def test_reference_that_shares_a_declared_link_column_initializes(test_domain):
     class Author(Aggregate):
-        name = String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class Book(Aggregate):
-        author_id = Identifier()
+        author_id: str | None = None
         author = Reference(Author, referenced_as="author_id")
 
     test_domain.register(Author)

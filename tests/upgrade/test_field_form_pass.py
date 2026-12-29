@@ -805,6 +805,54 @@ def test_status_keeps_transitions_and_converts_its_default(tmp_path):
     ) in path.read_text()
 
 
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (
+            '{"DRAFT": ["PLACED"], "PLACED": ("DRAFT",)}',
+            (
+                "{OrderStatus.DRAFT: [OrderStatus.PLACED], "
+                "OrderStatus.PLACED: (OrderStatus.DRAFT,)}"
+            ),
+        ),
+        (
+            "{OrderStatus.DRAFT.value: [OrderStatus.PLACED]}",
+            "{OrderStatus.DRAFT: [OrderStatus.PLACED]}",
+        ),
+        ("MOVES", "MOVES"),
+        (
+            "{OrderStatus.DRAFT: [OrderStatus.PLACED]}",
+            "{OrderStatus.DRAFT: [OrderStatus.PLACED]}",
+        ),
+        ("{**MOVES, OrderStatus.PLACED: DONE}", "{**MOVES, OrderStatus.PLACED: DONE}"),
+        ("(moves := MOVES)", "(moves := MOVES)"),
+    ],
+)
+def test_transitions_name_each_state_as_a_member(tmp_path, old, new):
+    path = _case(tmp_path, "status_map_values.py")
+    path.write_text(path.read_text().replace('{"DRAFT": ["PLACED"]}', old))
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    assert (
+        f"status: OrderStatus = field(transitions={new}, default=OrderStatus.DRAFT)"
+    ) in path.read_text()
+    runpy.run_path(str(path))
+
+
+def test_a_transition_state_outside_the_enum_keeps_its_source(tmp_path):
+    path = _case(tmp_path, "status_map_values.py")
+    path.write_text(path.read_text().replace('["PLACED"]', '["PLACED", "LOST"]'))
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    assert (
+        'transitions={OrderStatus.DRAFT: [OrderStatus.PLACED, "LOST"]}'
+    ) in path.read_text()
+
+
 def test_error_message_keys_move_to_their_checks(tmp_path):
     path = _case(tmp_path, "error_keys.py")
 

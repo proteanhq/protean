@@ -7,16 +7,7 @@ import pytest
 from protean import Aggregate, Entity, Event, ValueObject, invariant
 from protean.core.aggregate import apply, atomic_change
 from protean.exceptions import InvalidOperationError, ValidationError
-from protean.fields import (
-    HasMany,
-    HasOne,
-    Identifier,
-    Integer,
-    Reference,
-    Status,
-    String,
-    ValueObjectList,
-)
+from protean.fields import Identifier, Reference, ValueObjectList, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.reflection import declared_fields
 
@@ -34,26 +25,26 @@ def clear_handled():
 
 
 class Opened(Event, part_of="Account"):
-    account_id = Identifier(required=True)
-    owner = String()
+    account_id: str
+    owner: str | None = None
     sets_id: bool = True
 
 
 class Closed(Event, part_of="Account"):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class Welcomed(Event, part_of="Account"):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class OpenedWithWelcome(Event, part_of="Account"):
-    account_id = Identifier(required=True)
-    owner = String()
+    account_id: str
+    owner: str | None = None
 
 
 class OpenedAndFailed(Event, part_of="Account"):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class Contact(Entity, part_of="Account"):
@@ -61,9 +52,9 @@ class Contact(Entity, part_of="Account"):
 
 
 class Account(Aggregate, event_sourced=True, fact_events=True):
-    owner = String(required=True)
+    owner: str
     status: str = "NEW"
-    contacts = HasMany(Contact)
+    contacts: list[Contact] = field(default_factory=list)
 
     @invariant.post
     def owner_is_not_blocked(self):
@@ -192,21 +183,21 @@ class TestAggregateFromCreateNew:
 
 
 class SlugMade(Event, part_of="Ticket"):
-    ticket_id = Identifier(required=True)
+    ticket_id: str
     fails: bool = False
 
 
 class SlugNoted(Event, part_of="Ticket"):
-    slug = String()
+    slug: str | None = None
 
 
 class IdAssignedAndFailed(Event, part_of="Ticket"):
-    ticket_id = Identifier(required=True)
+    ticket_id: str
 
 
 class Ticket(Aggregate, event_sourced=True):
-    slug = String()
-    seen = String()
+    slug: str | None = None
+    seen: str | None = None
 
     @apply
     def renamed(self, event: IdAssignedAndFailed) -> None:
@@ -305,13 +296,13 @@ class TestIdentifierInTheCreationHandler:
 
 
 class SettingsMade(Event, part_of="Settings"):
-    settings_id = Identifier(required=True)
+    settings_id: str
     sets_id: bool = True
 
 
 class Settings(Aggregate, event_sourced=True):
     settings_id = Identifier(identifier=True, default="global")
-    seen_id = String()
+    seen_id: str | None = None
 
     @apply
     def made(self, event: SettingsMade) -> None:
@@ -359,7 +350,7 @@ class Address(ValueObject):
 
 
 class Carrier(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Label(Entity, part_of="Parcel"):
@@ -367,19 +358,19 @@ class Label(Entity, part_of="Parcel"):
 
 
 class ParcelBooked(Event, part_of="Parcel"):
-    parcel_id = Identifier(required=True)
-    leaves_out = String()
+    parcel_id: str
+    leaves_out: str | None = None
 
 
 class Parcel(Aggregate, event_sourced=True):
-    carrier = Reference(Carrier, required=True)
+    carrier_id: str
     label: Label
     stops = ValueObjectList(content_type=ValueObjectField(Address), required=True)
 
     @apply
     def booked(self, event: ParcelBooked) -> None:
         self.id = event.parcel_id
-        if event.leaves_out != "carrier":
+        if event.leaves_out != "carrier_id":
             self.carrier_id = "c-1"
         if event.leaves_out != "label":
             self.label = Label(text="L")
@@ -395,7 +386,7 @@ class TestValuesThatOnlyTheConstructorSet:
         test_domain.init(traverse=False)
 
     @pytest.mark.parametrize("built_by", ["create_new", "constructor"])
-    @pytest.mark.parametrize("name", ["carrier", "label", "stops"])
+    @pytest.mark.parametrize("name", ["carrier_id", "label", "stops"])
     def test_a_field_the_event_leaves_out_is_refused(self, built_by, name):
         parcel = (
             Parcel._create_new(id="p-1")
@@ -418,9 +409,9 @@ class TestValuesThatOnlyTheConstructorSet:
         parcel.__dict__["carrier_id"] = "c-1"
 
         with pytest.raises(ValidationError) as exc:
-            parcel.raise_(ParcelBooked(parcel_id="p-1", leaves_out="carrier"))
+            parcel.raise_(ParcelBooked(parcel_id="p-1", leaves_out="carrier_id"))
 
-        assert exc.value.messages == {"carrier": [AFTER_FIRST]}
+        assert exc.value.messages == {"carrier_id": [AFTER_FIRST]}
 
     def test_a_child_set_outside_the_event_does_not_hide_the_unset_child(self):
         parcel = Parcel._create_new(id="p-1")
@@ -435,10 +426,10 @@ class TestValuesThatOnlyTheConstructorSet:
         self, test_domain
     ):
         class NoteAdded(Event, part_of="Note"):
-            text = String()
+            text: str | None = None
 
         class Note(Aggregate, event_sourced=True):
-            text = String()
+            text: str | None = None
 
             @apply
             def added(self, event: NoteAdded) -> None:
@@ -461,7 +452,7 @@ class TestValuesThatOnlyTheConstructorSet:
         self, test_domain
     ):
         class NoteAdded(Event, part_of="Note"):
-            note_id = Identifier(required=True)
+            note_id: str
 
         class Note(Aggregate, event_sourced=True):
             @apply
@@ -484,7 +475,7 @@ class TestValuesThatOnlyTheConstructorSet:
         self, test_domain
     ):
         class ProbeAdded(Event, part_of="Probe"):
-            probe_id = Identifier(required=True)
+            probe_id: str
 
         class Probe(Aggregate, event_sourced=True):
             reading: float = float("nan")
@@ -548,7 +539,7 @@ class TestAggregateFromTheConstructor:
 
 
 class GiftOrdered(Event, part_of="Gift"):
-    gift_id = Identifier(required=True)
+    gift_id: str
     note: str | None = None
     size: int | None = None
 
@@ -559,7 +550,7 @@ class NoteWritten(Event, part_of="Gift"):
 
 class Gift(Aggregate, event_sourced=True):
     note: str | None = None
-    size = Integer(default=0, min_value=1)
+    size: int = field(min_value=1, default_factory=lambda: 0)
 
     @invariant.post
     def note_is_needed(self):
@@ -743,10 +734,10 @@ class TestEventsThatAreNotChecked:
 
     def test_a_state_based_aggregate_is_not_checked(self, test_domain):
         class Posted(Event, part_of="Post"):
-            post_id = Identifier(required=True)
+            post_id: str
 
         class Post(Aggregate):
-            title = String(required=True)
+            title: str
 
         test_domain.register(Post)
         test_domain.register(Posted)
@@ -762,13 +753,13 @@ class TestEventsThatAreNotChecked:
         trips = []
 
         class TripStarted(Event, part_of="Trip"):
-            trip_id = Identifier(required=True)
+            trip_id: str
 
         class TripLogged(Event, part_of="Trip"):
-            trip_id = Identifier(required=True)
+            trip_id: str
 
         class LogOpened(Event, part_of="Log"):
-            log_id = Identifier(required=True)
+            log_id: str
 
         class Log(Aggregate, event_sourced=True):
             @apply
@@ -777,7 +768,7 @@ class TestEventsThatAreNotChecked:
                 trips[-1].raise_(TripLogged(trip_id="t-1"))
 
         class Trip(Aggregate, event_sourced=True):
-            owner = String(required=True)
+            owner: str
             logged: bool = False
 
             @apply
@@ -827,16 +818,16 @@ def test_an_aggregate_without_an_identifier_takes_its_first_event(test_domain):
 
 def test_a_falsy_child_does_not_hide_a_child_that_the_event_leaves_out(test_domain):
     class BoxOpened(Event, part_of="Box"):
-        box_id = Identifier(required=True)
+        box_id: str
 
     class Tray(Entity, part_of="Box"):
-        name = String()
+        name: str | None = None
 
         def __len__(self):
             return 0
 
     class Box(Aggregate, event_sourced=True):
-        tray = HasOne(Tray)
+        tray: Tray | None = None
 
         @invariant.post
         def tray_is_needed(self):
@@ -869,13 +860,12 @@ def test_a_creation_event_follows_the_transitions_from_the_default(
         SENT = "SENT"
 
     class BillMade(Event, part_of="Bill"):
-        bill_id = Identifier(required=True)
-        status = String(required=True)
+        bill_id: str
+        status: str
 
     class Bill(Aggregate, event_sourced=True):
-        status = Status(
-            State,
-            default="DRAFT",
+        status: State = field(
+            default=State.DRAFT,
             transitions={State.DRAFT: [State.PAID], State.PAID: [State.SENT]},
         )
 
@@ -892,20 +882,20 @@ def test_a_creation_event_follows_the_transitions_from_the_default(
 
     if accepted:
         bill.raise_(event)
-        assert bill.status == "PAID"
+        assert bill.status == State.PAID
     else:
         with pytest.raises(ValidationError) as exc:
             bill.raise_(event)
         assert set(exc.value.messages) == {"status"}
-        assert (bill.status, bill._events) == ("DRAFT", [])
+        assert (bill.status, bill._events) == (State.DRAFT, [])
 
 
 class LoanMade(Event, part_of="Loan"):
-    loan_id = Identifier(required=True)
+    loan_id: str
 
 
 class LinkCleared(Event, part_of="Loan"):
-    how = String(required=True)
+    how: str
 
 
 class Guarantor(Entity, part_of="Loan"):
@@ -915,14 +905,14 @@ class Guarantor(Entity, part_of="Loan"):
 class Loan(Aggregate, event_sourced=True):
     bank = Reference(Carrier, required=True)
     broker = Reference(Carrier)
-    guarantors = HasMany(Guarantor)
+    guarantors: list[Guarantor] = field(default_factory=list)
 
     @apply
     def made(self, event: LoanMade) -> None:
         self.id = event.loan_id
         self.bank_id = "b-1"
         self.broker_id = "b-2"
-        self.add_guarantors(Guarantor(bank_id="b-1"))
+        self.guarantors.append(Guarantor(bank_id="b-1"))
 
     @apply
     def cleared(self, event: LinkCleared) -> None:
@@ -937,7 +927,7 @@ class Loan(Aggregate, event_sourced=True):
         elif event.how == "move":
             self.bank_id = "b-3"
             self.broker_id = None
-            self.remove_guarantors(self.guarantors[0])
+            self.guarantors.remove(self.guarantors[0])
 
 
 class TestClearingALink:

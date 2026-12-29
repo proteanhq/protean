@@ -2,19 +2,18 @@ import pytest
 
 from protean import Aggregate, Event, ValueObject
 from protean.core.aggregate import element_to_fact_event
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.reflection import declared_fields
 
 
 class File(ValueObject):
-    url: String(max_length=1024)
-    type: String(max_length=15)
+    url: str | None = field(max_length=1024, default=None)
+    type: str | None = field(max_length=15, default=None)
 
 
 class Resource(Aggregate, fact_events=True):
-    title: String(required=True, max_length=50)
-    associated_file = ValueObjectField(File)
+    title: str = field(max_length=50)
+    associated_file: File | None = None
 
 
 @pytest.fixture(autouse=True)

@@ -1,4 +1,4 @@
-"""An event's ``DateTime`` field holds a UTC-aware value, whether assigned or loaded from a payload."""
+"""An event's ``datetime`` field holds a UTC-aware value, whether assigned or loaded from a payload."""
 
 from datetime import UTC, datetime
 
@@ -6,20 +6,20 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.exceptions import DeserializationError
-from protean.fields import DateTime, Identifier
+from protean.fields import auto, field
 from protean.utils.eventing import Message
 
 NINE_UTC = datetime(2026, 1, 1, 9, tzinfo=UTC)
 
 
 class Meeting(Aggregate):
-    meeting_id = Identifier(identifier=True)
+    meeting_id: str = auto(identifier=True)
 
 
 class MeetingScheduled(Event, part_of=Meeting):
-    meeting_id = Identifier(identifier=True)
-    at = DateTime()
-    moment = DateTime(choices=[datetime(2026, 1, 1, 9)])
+    meeting_id: str = field(identifier=True)
+    at: datetime | None = None
+    moment: datetime | None = field(choices=[datetime(2026, 1, 1, 9)], default=None)
 
 
 @pytest.fixture(autouse=True)

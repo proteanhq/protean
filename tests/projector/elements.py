@@ -2,12 +2,12 @@ from datetime import datetime
 
 from protean import Aggregate, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import DateTime, Float, Identifier, String
+from protean.fields import auto, field
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
     @classmethod
     def register(cls, email: str, name: str):
@@ -17,34 +17,34 @@ class User(Aggregate):
 
 
 class Registered(Event, part_of=User):
-    user_id: Identifier()
-    email: String()
-    name: String()
+    user_id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class LoggedIn(Event, part_of=User):
-    user_id: Identifier()
+    user_id: str | None = None
 
 
 class LoggedOut(Event, part_of=User):
-    user_id: Identifier()
+    user_id: str | None = None
 
 
 class Token(Projection):
-    key: Identifier(identifier=True)
-    user_id: Identifier(required=True)
-    email: String(required=True)
+    key: str = auto(identifier=True)
+    user_id: str
+    email: str
 
 
 class FullUser(Projection):
-    email: String(identifier=True)
-    name: String()
+    email: str = field(identifier=True, max_length=255)
+    name: str | None = None
 
 
 class NewUserReport(Projection):
-    email: String(identifier=True)
-    name: String()
-    registered_at: DateTime(default=datetime.now)
+    email: str = field(identifier=True, max_length=255)
+    name: str | None = None
+    registered_at: datetime = field(default_factory=datetime.now)
 
 
 class TokenProjector(Projector, projector_for=Token, aggregates=[User]):
@@ -83,27 +83,27 @@ class NewUserProjector(Projector, projector_for=NewUserReport, aggregates=[User]
 
 
 class Transaction(Aggregate):
-    user_id: Identifier()
-    amount: Float()
-    at: DateTime(default=datetime.now)
+    user_id: str | None = None
+    amount: float | None = None
+    at: datetime = field(default_factory=datetime.now)
 
     @classmethod
-    def transact(cls, user_id: Identifier, amount: float):
+    def transact(cls, user_id: str, amount: float):
         transaction = cls(user_id=user_id, amount=amount)
         transaction.raise_(Transacted(user_id=user_id, amount=amount))
         return transaction
 
 
 class Transacted(Event, part_of=Transaction):
-    user_id: Identifier()
-    amount: Float()
-    at: DateTime(default=datetime.now)
+    user_id: str | None = None
+    amount: float | None = None
+    at: datetime = field(default_factory=datetime.now)
 
 
 class Balances(Projection):
-    user_id: Identifier(identifier=True)
-    name: String()
-    balance: Float()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
+    balance: float | None = None
 
 
 class TransactionProjector(

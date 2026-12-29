@@ -1,21 +1,20 @@
 from protean import Aggregate, Event, EventHandler
-from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class Registered(Event, part_of=User):
-    user_id: Identifier()
-    email: String()
+    user_id: str | None = None
+    email: str | None = None
 
 
 class AddressChanged(Event, part_of=User):
-    user_id: Identifier()
-    full_address: String()
+    user_id: str | None = None
+    full_address: str | None = None
 
 
 class UserEventHandlers(EventHandler, part_of=User):

@@ -2,18 +2,18 @@ import pytest
 
 from protean import Aggregate
 from protean.exceptions import NotSupportedError
-from protean.fields import String
+from protean.fields import field
 from protean.utils.reflection import declared_fields
 
 from .elements import AbstractRole, ConcreteRole
 
 
 class CustomBaseClass(Aggregate, abstract=True):
-    foo: String(max_length=25)
+    foo: str | None = field(max_length=25, default=None)
 
 
 class ConcreateSubclass(CustomBaseClass, Aggregate):
-    bar: String(max_length=25)
+    bar: str | None = field(max_length=25, default=None)
 
 
 class TestAggregateAbstraction:

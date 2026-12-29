@@ -1,56 +1,57 @@
 """A ``HasOne`` child loaded with its aggregate is unchanged (#2588)."""
 
+from typing import Any
+
 import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Dict, HasMany, HasOne, List, String
+from protean.fields import field
 from protean.infra.dao import DAO
 
 
 class Post(Aggregate):
-    title = String(required=True)
-    summary = HasOne("Summary")
-    comments = HasMany("Comment")
+    title: str
+    summary: "Summary | None" = None
+    comments: list["Comment"] = field(default_factory=list)
 
 
 class Summary(Entity, part_of=Post):
-    text = String(required=True)
-    tags = List(content_type=String)
-    prefs = Dict()
-    note = HasOne("Note")
+    text: str
+    tags: list[str] = field(default_factory=list)
+    prefs: dict[str, Any] | list[Any] = field(default_factory=dict)
+    note: "Note | None" = None
 
 
 class Note(Entity, part_of=Summary):
-    body = String(required=True)
+    body: str
 
 
 class Comment(Entity, part_of=Post):
-    body = String(required=True)
+    body: str
 
 
 class Shelf(Aggregate):
-    name = String(required=True)
-    slots = HasMany("Slot")
+    name: str
+    slots: list["Slot"] = field(default_factory=list)
 
 
 class Slot(Entity, part_of=Shelf):
-    position = String(required=True)
-    label = HasOne("Label")
+    position: str
+    label: "Label | None" = None
 
 
 class Label(Entity, part_of=Slot):
-    text = String(required=True)
+    text: str
 
 
 class Book(Aggregate):
-    title = String(required=True)
-    cover = HasOne("Cover", via="book_ref")
+    title: str
+    cover: "Cover | None" = field(via="book_ref", default=None)
 
 
 class Cover(Entity, part_of=Book):
-    colour = String(required=True)
-    book_ref = String()
+    colour: str
 
 
 @pytest.fixture(autouse=True)
@@ -249,8 +250,8 @@ def test_two_copies_that_each_add_a_comment_conflict(test_domain, stored_post):
     repo = test_domain.repository_for(Post)
     first = repo.get(stored_post.id)
     second = repo.get(stored_post.id)
-    first.add_comments(Comment(body="a"))
-    second.add_comments(Comment(body="b"))
+    first.comments.append(Comment(body="a"))
+    second.comments.append(Comment(body="b"))
 
     repo.add(first)
     with pytest.raises(ExpectedVersionError):
@@ -267,9 +268,9 @@ def test_two_copies_that_add_a_comment_and_change_the_title_conflict(
     repo = test_domain.repository_for(Post)
     first = repo.get(stored_post.id)
     second = repo.get(stored_post.id)
-    first.add_comments(Comment(body="a"))
+    first.comments.append(Comment(body="a"))
     first.title = "first"
-    second.add_comments(Comment(body="b"))
+    second.comments.append(Comment(body="b"))
     second.title = "second"
 
     repo.add(first)

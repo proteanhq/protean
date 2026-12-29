@@ -22,17 +22,7 @@ from protean import (
 from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Auto,
-    HasMany,
-    HasOne,
-    Identifier,
-    Reference,
-    String,
-    auto,
-    field,
-    timestamp,
-)
+from protean.fields import Auto, Identifier, Reference, auto, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.mixins import handle
 from tests.shared import FrozenClock
@@ -55,14 +45,14 @@ class Badge(Aggregate):
     batch: str = auto()
 
 
-class Entry(Entity):
+class Entry(Entity, part_of="Ledger"):
     amount: int
     entered_at: datetime.datetime = timestamp(on="create")
 
 
 class Ledger(Aggregate, event_sourced=True, fact_events=True):
     name: str
-    entries = HasMany(Entry)
+    entries: list[Entry] = field(default_factory=list)
     opened_at: datetime.datetime = timestamp(on="create")
 
 
@@ -85,12 +75,12 @@ class LooseKey(Aggregate):
     key = Identifier(identifier=True, default=None)
 
 
-class LooseChild(Entity):
+class LooseChild(Entity, part_of="LooseParent"):
     key = Identifier(identifier=True, default=None)
 
 
 class LooseParent(Aggregate):
-    child = HasOne(LooseChild)
+    child: LooseChild | None = None
 
 
 class LooseSummary(Projection):
@@ -106,7 +96,7 @@ class CopyHolder(Aggregate):
 
 
 class LabelSummary(Projection, cache="default"):
-    summary_id: Identifier(identifier=True)
+    summary_id: str = auto(identifier=True)
     label = ValueObjectField(MachineLabel)
 
 
@@ -148,21 +138,21 @@ class Letter(ValueObject):
     unordered: set[Stamp] = field(default_factory=set)
 
 
-class Engine(Entity):
+class Engine(Entity, part_of="Car"):
     power: int = 1
 
 
-class Wheel(Entity):
+class Wheel(Entity, part_of="Car"):
     size: int = 1
     fitted_at: datetime.datetime = timestamp(on="create")
 
 
 class Car(Aggregate):
-    engine = HasOne(Engine)
-    wheels = HasMany(Wheel)
+    engine: Engine | None = None
+    wheels: list[Wheel] = field(default_factory=list)
 
 
-class Truck(Entity):
+class Truck(Entity, part_of="Fleet"):
     size: int = 1
 
 
@@ -171,7 +161,7 @@ class Fleet(Aggregate, event_sourced=True):
     trucks: list[Truck] = field(default_factory=list)
 
 
-class Member(Entity):
+class Member(Entity, part_of="Crew"):
     name: str
 
 
@@ -179,13 +169,13 @@ class Crew(Aggregate, event_sourced=True):
     members: list[Member]
 
 
-class Box(Entity):
-    code = String(identifier=True)
+class Box(Entity, part_of="Shelf"):
+    code: str = field(identifier=True, max_length=255)
     size: int = 1
 
 
 class Shelf(Aggregate):
-    boxes = HasMany(Box)
+    boxes: list[Box] = field(default_factory=list)
 
 
 class Customer(Aggregate):
@@ -234,11 +224,11 @@ class OwnTag(ValueObject):
 
 
 class Tagged(Aggregate):
-    tag = ValueObjectField(OwnTag)
+    tag: OwnTag | None = None
     tags: list[OwnTag] = field(default_factory=list)
 
 
-class OwnItem(Entity):
+class OwnItem(Entity, part_of=Tagged):
     sku: str
 
     @classmethod
@@ -247,7 +237,7 @@ class OwnItem(Entity):
 
 
 class PlainProjection(Projection):
-    key: Identifier(identifier=True)
+    key: str = auto(identifier=True)
 
 
 class PlainQuery(Query, part_of=PlainProjection):
@@ -263,7 +253,7 @@ class MachineStarted(Event, part_of=Machine):
 
 
 class PlainManager(ProcessManager, stream_categories=["test::machine"]):
-    key: Identifier(identifier=True)
+    key: str = auto(identifier=True)
 
     @handle(MachineStarted, start=True, correlate={"key": "machine_id"})
     def on_started(self, event: MachineStarted) -> None:
@@ -294,6 +284,7 @@ def register_elements(test_domain):
         Car,
         Customer,
         Booking,
+        Shelf,
         Collected,
         Dated,
         OwnTag,
@@ -305,14 +296,14 @@ def register_elements(test_domain):
         PlainManager,
     ):
         test_domain.register(element)
-    test_domain.register(Entry, part_of=Ledger)
-    test_domain.register(LooseChild, part_of=LooseParent)
-    test_domain.register(Engine, part_of=Car)
-    test_domain.register(Wheel, part_of=Car)
-    test_domain.register(Box, part_of=Shelf)
-    test_domain.register(Truck, part_of=Fleet)
-    test_domain.register(Member, part_of=Crew)
-    test_domain.register(OwnItem, part_of=Tagged)
+    test_domain.register(Entry)
+    test_domain.register(LooseChild)
+    test_domain.register(Engine)
+    test_domain.register(Wheel)
+    test_domain.register(Box)
+    test_domain.register(Truck)
+    test_domain.register(Member)
+    test_domain.register(OwnItem)
     test_domain.init(traverse=False)
     test_domain.clock = FrozenClock(T1)
 
@@ -374,10 +365,10 @@ class TestSubclassOfACopiedClass:
         assert (built.serial, built.made_at) == ("none", None)
 
     def test_absent_generated_values_of_a_fact_event_are_required(self, test_domain):
-        class ExtendedFact(Machine._fact_event_cls):
+        class ExtendedFact(Machine._fact_event_cls, part_of=Machine):
             note: str = "n"
 
-        test_domain.register(ExtendedFact, part_of=Machine)
+        test_domain.register(ExtendedFact)
         test_domain.init(traverse=False)
 
         assert _messages(ExtendedFact, {"name": "M"}) == {
@@ -389,10 +380,10 @@ class TestSubclassOfACopiedClass:
     def test_only_the_copied_time_field_of_an_event_sourced_aggregate_stays_unset(
         self, test_domain
     ):
-        class ExtendedFact(Ledger._fact_event_cls):
+        class ExtendedFact(Ledger._fact_event_cls, part_of=Ledger):
             noted_at: datetime.datetime = timestamp(on="create")
 
-        test_domain.register(ExtendedFact, part_of=Ledger)
+        test_domain.register(ExtendedFact)
         test_domain.init(traverse=False)
         data = {"id": "l-1", "name": "L", "opened_at": None}
 

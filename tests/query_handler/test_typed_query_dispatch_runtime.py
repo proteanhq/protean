@@ -4,21 +4,21 @@ The result type exists only for type checkers.
 """
 
 from protean import Projection, Query, QueryHandler
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.mixins import read
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    status = String(max_length=20)
+    order_id: str = auto(identifier=True)
+    status: str | None = field(max_length=20, default=None)
 
 
 class GetTypedOrder(Query[OrderSummary], part_of=OrderSummary):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class GetUntypedOrder(Query, part_of=OrderSummary):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):

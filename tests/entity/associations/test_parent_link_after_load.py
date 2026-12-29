@@ -2,7 +2,7 @@ import pytest
 
 from protean import Aggregate, Entity, invariant
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, HasOne, Integer, Reference, String
+from protean.fields import HasMany, Reference, field
 from protean.fields.association import _loading_children_of
 from protean.utils.query import Q
 
@@ -12,14 +12,14 @@ REFUSED_WRITER_ID = "refused-writer"
 
 
 class Post(Aggregate):
-    title = String(required=True)
-    max_comment_length = Integer(default=10)
-    comments = HasMany("Comment")
-    summary = HasOne("Summary")
+    title: str
+    max_comment_length: int = 10
+    comments: list["Comment"] = field(default_factory=list)
+    summary: "Summary | None" = None
 
 
 class Comment(Entity, part_of=Post):
-    text = String(required=True)
+    text: str
 
     @invariant.post
     def text_fits_the_post_limit(self):
@@ -28,7 +28,7 @@ class Comment(Entity, part_of=Post):
 
 
 class Summary(Entity, part_of=Post):
-    text = String(required=True)
+    text: str
 
     @invariant.post
     def text_fits_the_post_limit(self):
@@ -37,43 +37,40 @@ class Summary(Entity, part_of=Post):
 
 
 class Board(Aggregate):
-    name = String(required=True)
-    pins = HasMany("Pin", via="parent_id")
+    name: str
+    pins: list["Pin"] = field(via="parent_id", default_factory=list)
 
 
 class Pin(Entity, part_of=Board):
-    label = String(required=True)
-    board = Reference("Board", referenced_as="parent_id")
+    label: str
 
 
 class Product(Aggregate):
-    sku = String(identifier=True, max_length=20)
-    reviews = HasMany("Review", via="reviewed_sku")
-    manual = HasOne("Manual", via="manual_sku")
+    sku: str = field(identifier=True, max_length=20)
+    reviews: list["Review"] = field(via="reviewed_sku", default_factory=list)
+    manual: "Manual | None" = field(via="manual_sku", default=None)
 
 
 class Review(Entity, part_of=Product):
-    content = String(required=True)
-    reviewed_sku = String()
+    content: str
 
 
 class Manual(Entity, part_of=Product):
-    content = String(required=True)
-    manual_sku = String()
+    content: str
 
 
 class Order(Aggregate):
-    number = String(required=True)
-    lines = HasMany("Line")
+    number: str
+    lines: list["Line"] = field(default_factory=list)
 
 
 class Line(Entity, part_of=Order):
-    sku = String(required=True)
-    parts = HasMany("Part")
+    sku: str
+    parts: list["Part"] = field(default_factory=list)
 
 
 class Part(Entity, part_of=Line):
-    name = String(required=True)
+    name: str
 
     @invariant.post
     def record_the_parent_line(self):
@@ -81,14 +78,14 @@ class Part(Entity, part_of=Line):
 
 
 class Writer(Aggregate):
-    id = String(identifier=True)
-    name = String(required=True)
+    id: str = field(identifier=True, max_length=255)
+    name: str
     articles = HasMany("Article")
 
 
 class Article(Entity, part_of=Writer):
-    title = String(required=True)
-    writer_id = String(max_length=20)
+    title: str
+    writer_id: str | None = field(max_length=20, default=None)
 
     @invariant.post
     def writer_is_not_refused(self):
@@ -97,15 +94,13 @@ class Article(Entity, part_of=Writer):
 
 
 class Shelf(Aggregate):
-    code = String(identifier=True, max_length=20)
-    name = String(required=True)
-    items = HasMany("Item", via="shelf_code")
+    code: str = field(identifier=True, max_length=20)
+    name: str
+    items: list["Item"] = field(via="shelf_code", default_factory=list)
 
 
 class Item(Entity, part_of=Shelf):
-    label = String(required=True)
-    shelf_code = String(max_length=20)
-    shelf = Reference("Shelf", referenced_as="shelf_code")
+    label: str
 
 
 @pytest.fixture(autouse=True)

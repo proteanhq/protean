@@ -1,43 +1,26 @@
 import enum
 from datetime import date, datetime
 from decimal import Decimal as D
+from typing import Any
 
 import pytest
-from pydantic import (
-    PlainSerializer,
-    PlainValidator,
-)
+from pydantic import PlainValidator
 
 from protean import ValueObject
 from protean.core.value_object import _value_hashed_field_names
-from protean.fields import (
-    Boolean,
-    Custom,
-    Date,
-    DateTime,
-    Decimal,
-    Dict,
-    Float,
-    Identifier,
-    Integer,
-    List,
-    Status,
-    String,
-    Text,
-)
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Custom, field
 
 
 class Price(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
+    amount: D = field(precision=19, scale=4)
 
 
 class Quantity(ValueObject):
-    amount: Decimal()
+    amount: D | None = None
 
 
 class OtherPrice(ValueObject):
-    amount: Decimal(precision=19, scale=4, required=True)
+    amount: D = field(precision=19, scale=4)
 
 
 class DiscountedPrice(Price):
@@ -45,12 +28,12 @@ class DiscountedPrice(Price):
 
 
 class Inner(ValueObject):
-    amount: Decimal()
+    amount: D | None = None
 
 
 class Outer(ValueObject):
-    label: String(max_length=20)
-    inner = ValueObjectField(Inner)
+    label: str | None = field(max_length=20, default=None)
+    inner: Inner | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -151,16 +134,19 @@ def _as(cls):
     return parse
 
 
+def _text(value) -> str:
+    return str(value)
+
+
 def _custom(cls):
-    return Custom(
-        cls,
-        validators=[PlainValidator(_as(cls))],
-        serializers=[PlainSerializer(str, return_type=str)],
-    )
+    return cls, field(converter=_as(cls), serializer=_text)
 
 
-def _single_field_vo(name, field):
-    return type(name, (ValueObject,), {"value": field})
+def _single_field_vo(name, annotation, *default):
+    namespace = {"__annotations__": {"value": annotation}}
+    if default:
+        namespace["value"] = default[0]
+    return type(name, (ValueObject,), namespace)
 
 
 class Level(enum.Enum):
@@ -189,7 +175,7 @@ OMITTED = object()
 # by value. Pydantic's core schema for each field sets its types. For any other
 # field, ``__hash__`` adds a constant. The cases vary these inputs:
 #
-# - the schema's output type: a built-in scalar, ``None``, a ``Status``, a
+# - the schema's output type: a built-in scalar, ``None``, an enum, a
 #   nested value object, a container or a custom type.
 # - the validators around the cast: none, Protean's own after-validators, or a
 #   ``PlainValidator`` that replaces the cast on a ``Custom`` field.
@@ -199,45 +185,53 @@ OMITTED = object()
 #   factory (``OMITTED`` as the first value builds the value object without
 #   it, so the default fills it in).
 #
-# Columns: case, field factory, first value, second value, whether the two
-# value objects are equal, whether the field is hashed by value.
+# Columns: case, factory of the annotation and its class-body value, first
+# value, second value, whether the two value objects are equal, whether the
+# field is hashed by value.
 HASH_SPACE = [
-    ("string", lambda: String(), "a", "a", True, True),
-    ("string-differs", lambda: String(), "a", "b", False, True),
-    ("text", lambda: Text(), "a", "a", True, True),
-    ("identifier", lambda: Identifier(), "id-1", "id-1", True, True),
-    ("integer", lambda: Integer(), 1, 1, True, True),
-    ("integer-differs", lambda: Integer(), 1, 2, False, True),
-    ("float", lambda: Float(), 1.5, 1.5, True, True),
+    ("string", lambda: (str | None, None), "a", "a", True, True),
+    ("string-differs", lambda: (str | None, None), "a", "b", False, True),
+    ("text", lambda: (str | None, None), "a", "a", True, True),
+    ("identifier", lambda: (str | None, None), "id-1", "id-1", True, True),
+    ("integer", lambda: (int | None, None), 1, 1, True, True),
+    ("integer-differs", lambda: (int | None, None), 1, 2, False, True),
+    ("float", lambda: (float | None, None), 1.5, 1.5, True, True),
     (
         "decimal-scaled",
-        lambda: Decimal(precision=19, scale=4),
+        lambda: (D, field(precision=19, scale=4)),
         D("9.99"),
         D("9.9900"),
         True,
         True,
     ),
-    ("decimal-unscaled", lambda: Decimal(), D("1.0"), D(1), True, True),
-    ("decimal-differs", lambda: Decimal(), D("9.99"), D("9.98"), False, True),
-    ("boolean", lambda: Boolean(), True, True, True, True),
-    ("date", lambda: Date(), date(2026, 1, 1), date(2026, 1, 1), True, True),
+    ("decimal-unscaled", lambda: (D | None, None), D("1.0"), D(1), True, True),
+    ("decimal-differs", lambda: (D | None, None), D("9.99"), D("9.98"), False, True),
+    ("boolean", lambda: (bool | None, None), True, True, True, True),
+    (
+        "date",
+        lambda: (date | None, None),
+        date(2026, 1, 1),
+        date(2026, 1, 1),
+        True,
+        True,
+    ),
     (
         "datetime",
-        lambda: DateTime(),
+        lambda: (datetime | None, None),
         datetime(2026, 1, 1),
         datetime(2026, 1, 1),
         True,
         True,
     ),
-    ("status", lambda: Status(Level), "low", "low", True, True),
-    ("none-both", lambda: String(), None, None, True, True),
-    ("none-one", lambda: String(), None, "a", False, True),
-    ("list", lambda: List(content_type=Decimal()), [D("1.0")], [D(1)], True, False),
-    ("list-differs", lambda: List(content_type=Integer()), [1], [2], False, False),
-    ("dict", lambda: Dict(), {"a": 1.0}, {"a": 1}, True, False),
+    ("status", lambda: (Level | None, None), "low", "low", True, False),
+    ("none-both", lambda: (str | None, None), None, None, True, True),
+    ("none-one", lambda: (str | None, None), None, "a", False, True),
+    ("list", lambda: (list[D],), [D("1.0")], [D(1)], True, False),
+    ("list-differs", lambda: (list[int],), [1], [2], False, False),
+    ("dict", lambda: (dict[str, Any],), {"a": 1.0}, {"a": 1}, True, False),
     (
         "nested-vo",
-        lambda: ValueObjectField(Inner),
+        lambda: (Inner | None, None),
         Inner(amount=D("1.0")),
         Inner(amount=D(1)),
         True,
@@ -245,7 +239,7 @@ HASH_SPACE = [
     ),
     (
         "nested-vo-none",
-        lambda: ValueObjectField(Inner),
+        lambda: (Inner | None, None),
         None,
         Inner(amount=D(1)),
         False,
@@ -273,7 +267,7 @@ HASH_SPACE = [
     ("custom-hashable-differs", lambda: _custom(Code), "x", "y", False, False),
     (
         "custom-decimal-parser-keeps-unhashable-subclass",
-        lambda: Custom(D, validators=[PlainValidator(_keep_unhashable_decimal)]),
+        lambda: (Custom(D, validators=[PlainValidator(_keep_unhashable_decimal)]),),
         UnhashableDecimal("9.99"),
         D("9.9900"),
         True,
@@ -281,10 +275,10 @@ HASH_SPACE = [
     ),
     # Without a replacing validator, Pydantic casts a ``Decimal`` subclass to a
     # plain ``Decimal``, so the declared type still bounds the stored value.
-    ("custom-decimal-no-validator", lambda: Custom(D), D("1.0"), D(1), True, True),
+    ("custom-decimal-no-validator", lambda: (Custom(D),), D("1.0"), D(1), True, True),
     (
         "custom-decimal-no-validator-differs",
-        lambda: Custom(D),
+        lambda: (Custom(D),),
         D("1.0"),
         D(2),
         False,
@@ -292,7 +286,7 @@ HASH_SPACE = [
     ),
     (
         "decimal-given-unhashable-subclass",
-        lambda: Decimal(),
+        lambda: (D | None, None),
         UnhashableDecimal("1.0"),
         D(1),
         True,
@@ -300,7 +294,7 @@ HASH_SPACE = [
     ),
     (
         "decimal-static-default",
-        lambda: Decimal(default=D("1.0")),
+        lambda: (D, D("1.0")),
         OMITTED,
         D(1),
         True,
@@ -308,7 +302,7 @@ HASH_SPACE = [
     ),
     (
         "decimal-static-default-unhashable-subclass",
-        lambda: Decimal(default=UnhashableDecimal("1.0")),
+        lambda: (D, UnhashableDecimal("1.0")),
         OMITTED,
         D("1.0"),
         True,
@@ -316,7 +310,7 @@ HASH_SPACE = [
     ),
     (
         "decimal-factory-default-unhashable-subclass",
-        lambda: Decimal(default=lambda: UnhashableDecimal("1.0")),
+        lambda: (D, field(default_factory=lambda: UnhashableDecimal("1.0"))),
         OMITTED,
         D(1),
         True,
@@ -324,16 +318,16 @@ HASH_SPACE = [
     ),
     (
         "decimal-factory-default-differs",
-        lambda: Decimal(default=lambda: D("1.0")),
+        lambda: (D, field(default_factory=lambda: D("1.0"))),
         OMITTED,
         D(2),
         False,
         True,
     ),
-    ("integer-default-coerced", lambda: Integer(default="5"), OMITTED, 5, True, True),
+    ("integer-default-coerced", lambda: (int, "5"), OMITTED, 5, True, True),
     (
         "list-factory-default",
-        lambda: List(content_type=Integer, default=list),
+        lambda: (list[int], field(default_factory=list)),
         OMITTED,
         [],
         True,
@@ -350,7 +344,7 @@ HASH_SPACE = [
 def test_equal_value_objects_hash_equal_across_field_types(
     case, make_field, first, second, equal, value_hashed
 ):
-    vo_cls = _single_field_vo(f"VO_{case.replace('-', '_')}", make_field())
+    vo_cls = _single_field_vo(f"VO_{case.replace('-', '_')}", *make_field())
     a = vo_cls() if first is OMITTED else vo_cls(value=first)
     b = vo_cls(value=second)
 
@@ -389,12 +383,12 @@ def test_to_dict_keeps_the_given_scale():
 
 
 class _SharedInner(ValueObject):
-    first = ValueObjectField(Inner)
-    second = ValueObjectField(Inner)
+    first: Inner | None = None
+    second: Inner | None = None
 
 
 class _Linked(ValueObject):
-    amount: Decimal()
+    amount: D | None = None
     next: "_Linked | None" = None
 
 

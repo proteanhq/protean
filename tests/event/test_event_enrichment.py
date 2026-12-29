@@ -5,25 +5,24 @@ import pytest
 
 from protean import Aggregate, Event, apply
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import String
-from protean.fields.basic import Identifier
+from protean.fields import auto, field
 from protean.utils.eventing import Message
 
 
 class UserRegistered(Event, part_of="User"):
-    user_id: Identifier(identifier=True)
-    email: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
 
 
 class UserActivated(Event, part_of="User"):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
-    tenant_id: String(default="default")
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
+    tenant_id: str = "default"
 
     def register(self):
         self.raise_(UserRegistered(user_id=self.id, email=self.email))
@@ -41,12 +40,12 @@ class User(Aggregate, event_sourced=True):
 
 
 class Order(Aggregate, fact_events=True):
-    id: Identifier(identifier=True)
-    amount: String()
+    id: str = auto(identifier=True)
+    amount: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 @pytest.fixture(autouse=True)

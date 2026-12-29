@@ -8,23 +8,23 @@ from protean import Aggregate, Event
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils.globals import current_domain
 
 
 class Registered(Event, part_of="User"):
-    user_id = Identifier()
-    name = String()
+    user_id: str | None = None
+    name: str | None = None
 
 
 class Renamed(Event, part_of="User"):
-    user_id = Identifier()
-    name = String()
+    user_id: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    user_id = Identifier(identifier=True)
-    name = String()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
 
     @classmethod
     def register(cls, user_id: str, name: str) -> "User":

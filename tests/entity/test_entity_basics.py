@@ -5,7 +5,7 @@ import pytest
 from protean import Aggregate, Entity
 from protean.core.entity import invariant
 from protean.exceptions import NotSupportedError, ValidationError
-from protean.fields import HasMany, field
+from protean.fields import field
 
 
 class Warehouse(Aggregate):
@@ -13,8 +13,8 @@ class Warehouse(Aggregate):
         identifier=True, default_factory=lambda: str(uuid4()), max_length=50
     )
     name: str = field(max_length=50)
-    products = HasMany("Product")
-    strict_products = HasMany("StrictProduct")
+    products: list["Product"] = field(default_factory=list)
+    strict_products: list["StrictProduct"] = field(default_factory=list)
 
 
 class Product(Entity, part_of=Warehouse):

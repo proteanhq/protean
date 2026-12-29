@@ -9,14 +9,14 @@ import pytest
 from protean import Projection, Projector, current_domain
 from protean.core.projector import on
 from protean.exceptions import TransactionError
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 from .elements import Registered, User
 
 
 class UserReport(Projection):
-    user_id: Identifier(identifier=True)
-    name: String()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 attempts: list[str] = []

@@ -4,20 +4,20 @@ import pytest
 
 from protean import Aggregate, Event, apply
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.reflection import id_field
 
 
 class Registered(Event, part_of="User"):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:
@@ -27,7 +27,7 @@ class User(Aggregate, event_sourced=True):
 
 
 class AbstractEvent(Event, abstract=True):
-    foo: String(identifier=True)
+    foo: str = field(identifier=True)
 
 
 @pytest.fixture(autouse=True)

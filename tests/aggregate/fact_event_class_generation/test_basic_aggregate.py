@@ -2,12 +2,12 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.core.aggregate import element_to_fact_event
-from protean.fields import String
+from protean.fields import field
 from protean.utils.reflection import declared_fields
 
 
 class University(Aggregate, fact_events=True):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture(autouse=True)

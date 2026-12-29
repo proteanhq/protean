@@ -1,26 +1,26 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields import Date, Float, HasMany, HasOne, Integer, String
+from protean.fields import field
 from protean.utils.reflection import declared_fields
 
 
 class Shipment(Aggregate):
-    tracking_id: String(max_length=50)
-    order = HasOne("Order")
+    tracking_id: str | None = field(max_length=50, default=None)
+    order: "Order | None" = None
 
 
 class Order(Entity, part_of=Shipment):
-    ordered_on: Date()
-    items = HasMany("OrderItem")
+    ordered_on: date | None = None
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: String(max_length=50)
-    quantity: Integer()
-    price: Float()
+    product_id: str | None = field(max_length=50, default=None)
+    quantity: int | None = None
+    price: float | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -118,7 +118,7 @@ def test_replace_2nd_level_has_many_entities(test_domain, shipment):
 
 
 def test_remove_a_2nd_level_has_many_entity(test_domain, shipment):
-    shipment.order.remove_items(shipment.order.items[0])
+    shipment.order.items.remove(shipment.order.items[0])
 
     test_domain.repository_for(Shipment).add(shipment)
 

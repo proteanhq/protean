@@ -15,13 +15,8 @@ from protean.core.aggregate import apply
 from protean.exceptions import ValidationError
 from protean.fields import (
     Dict,
-    HasMany,
-    HasOne,
-    Identifier,
     List,
     Reference,
-    String,
-    ValueObjectList,
     auto,
     field,
     timestamp,
@@ -57,12 +52,12 @@ class Tier(Enum):
 
 
 class Opened(Event, part_of="Account"):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class Tagged(Event, part_of="Account"):
-    account_id = Identifier(required=True)
-    tag = String(required=True)
+    account_id: str
+    tag: str
 
 
 class Account(Aggregate, event_sourced=True):
@@ -162,7 +157,7 @@ def _next_number() -> int:
 
 
 class InvoiceIssued(Event, part_of="Invoice"):
-    invoice_id = Identifier(required=True)
+    invoice_id: str
     number: int | None = None
 
 
@@ -206,7 +201,7 @@ def test_the_identity_function_never_runs(test_domain):
         return str(uuid4())
 
     class TicketOpened(Event, part_of="Ticket"):
-        code = String(required=True)
+        code: str
 
     class Ticket(Aggregate, event_sourced=True):
         code: str = auto(identifier=True, max_length=50)
@@ -230,7 +225,7 @@ def test_the_identity_function_never_runs(test_domain):
 
 def test_an_auto_field_that_no_event_sets_is_refused(test_domain):
     class TicketOpened(Event, part_of="Ticket"):
-        ticket_id = Identifier(required=True)
+        ticket_id: str
 
     class Ticket(Aggregate, event_sourced=True):
         serial: str = auto()
@@ -247,16 +242,16 @@ def test_an_auto_field_that_no_event_sets_is_refused(test_domain):
 
 
 class CartOpened(Event, part_of="Cart"):
-    cart_id = Identifier(required=True)
+    cart_id: str
 
 
 class LimitSet(Event, part_of="Cart"):
-    cart_id = Identifier(required=True)
+    cart_id: str
     limit: int
 
 
 class LineAdded(Event, part_of="Cart"):
-    cart_id = Identifier(required=True)
+    cart_id: str
     quantity: int
 
 
@@ -272,7 +267,7 @@ class Line(Entity, part_of="Cart"):
 
 class Cart(Aggregate, event_sourced=True):
     limit: int = 10
-    lines = HasMany(Line)
+    lines: list[Line] = field(default_factory=list)
 
     @invariant.pre
     def count_pre(self):
@@ -294,7 +289,7 @@ class Cart(Aggregate, event_sourced=True):
 
     @apply
     def line_added(self, event: LineAdded) -> None:
-        self.add_lines(Line(quantity=event.quantity))
+        self.lines.append(Line(quantity=event.quantity))
 
 
 def _cart_events(*limits):
@@ -332,7 +327,7 @@ class TestInvariants:
         # The rule gets stricter after the events were stored, and the handler
         # changes the child without a check of its own.
         def add_large_line(self, event):
-            self.add_lines(Line(quantity=1))
+            self.lines.append(Line(quantity=1))
             self.lines[0].quantity = 500
 
         key = next(k for k in Cart._projections if k.endswith("LineAdded"))
@@ -354,7 +349,7 @@ class TestInvariants:
 
     def test_a_child_field_that_fails_its_check_raises(self, monkeypatch):
         def add_untyped_line(self, event):
-            self.add_lines(Line(quantity=1))
+            self.lines.append(Line(quantity=1))
             self.lines[0].__dict__["quantity"] = "many"
 
         key = next(k for k in Cart._projections if k.endswith("LineAdded"))
@@ -379,23 +374,23 @@ class TestInvariants:
 
 
 class ShipmentBooked(Event, part_of="Shipment"):
-    shipment_id = Identifier(required=True)
-    carrier_id = Identifier()
-    depot_id = Identifier()
-    city = String()
-    label = String()
+    shipment_id: str
+    carrier_id: str | None = None
+    depot_id: str | None = None
+    city: str | None = None
+    label: str | None = None
 
 
 class Carrier(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Depot(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Parcel(Entity, part_of="Shipment"):
-    carrier = Reference(Carrier, required=True)
+    carrier_id: str
 
 
 class Label(Entity, part_of="Shipment"):
@@ -403,11 +398,11 @@ class Label(Entity, part_of="Shipment"):
 
 
 class Shipment(Aggregate, event_sourced=True):
-    carrier = Reference(Carrier, required=True)
-    depot = Reference(Depot)
-    origin = ValueObjectField(Address, required=True)
+    carrier_id: str
+    depot_id: str | None = None
+    origin: Address
     label: Label
-    parcels = HasMany(Parcel)
+    parcels: list[Parcel] = field(default_factory=list)
     placed_at: datetime.datetime = timestamp(on="create")
 
     @apply
@@ -416,7 +411,7 @@ class Shipment(Aggregate, event_sourced=True):
         self.depot_id = event.depot_id
         if event.carrier_id:
             self.carrier_id = event.carrier_id
-            self.add_parcels(Parcel(carrier_id=event.carrier_id))
+            self.parcels.append(Parcel(carrier_id=event.carrier_id))
         if event.city:
             self.origin = Address(city=event.city)
         if event.label:
@@ -424,16 +419,16 @@ class Shipment(Aggregate, event_sourced=True):
 
 
 class VisitLogged(Event, part_of="Visit"):
-    visit_id = Identifier(required=True)
-    customer_id = Identifier()
+    visit_id: str
+    customer_id: str | None = None
 
 
 class Customer(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Visit(Aggregate, event_sourced=True):
-    customer_id = Identifier(default="walk-in")
+    customer_id: str = "walk-in"
     customer = Reference(Customer)
 
     @apply
@@ -460,10 +455,10 @@ class TestDeclaredLinkWithADefault:
 
     def test_the_default_fills_a_required_reference(self, test_domain):
         class OrderPlaced(Event, part_of="Order"):
-            order_id = Identifier(required=True)
+            order_id: str
 
         class Order(Aggregate, event_sourced=True):
-            customer_id = Identifier(default="walk-in")
+            customer_id: str = "walk-in"
             customer = Reference(Customer, required=True)
 
             @apply
@@ -511,7 +506,7 @@ class TestLinksValueObjectsAndChildren:
             Shipment.from_events([ShipmentBooked(shipment_id="s-1")])
 
         assert exc.value.messages == {
-            "carrier": [AFTER_REPLAY],
+            "carrier_id": [AFTER_REPLAY],
             "origin": [AFTER_REPLAY],
             "label": [AFTER_REPLAY],
         }
@@ -529,7 +524,7 @@ class TestLinksValueObjectsAndChildren:
 
 def test_a_class_with_its_own_from_dict_is_rebuilt(test_domain):
     class BoxPacked(Event, part_of="Box"):
-        box_id = Identifier(required=True)
+        box_id: str
 
     class Box(Aggregate, event_sourced=True):
         size: int = 2
@@ -553,7 +548,7 @@ def test_fields_that_accept_none_may_stay_unset(test_domain):
     type Nickname = str | None
 
     class PersonAdded(Event, part_of="Person"):
-        person_id = Identifier(required=True)
+        person_id: str
 
     class Profile(Entity, part_of="Person"):
         bio: str
@@ -561,10 +556,10 @@ def test_fields_that_accept_none_may_stay_unset(test_domain):
     class Person(Aggregate, event_sourced=True):
         name: str | None
         nickname: Nickname
-        email = String()
-        address = ValueObjectField(Address)
-        addresses = ValueObjectList(content_type=ValueObjectField(Address))
-        profile = HasOne(Profile)
+        email: str | None = None
+        address: Address | None = None
+        addresses: list[Address] | None = None
+        profile: Profile | None = None
 
         @apply
         def added(self, event: PersonAdded) -> None:
@@ -596,7 +591,7 @@ def test_values_that_cannot_be_compared_count_as_different():
 
 def test_a_default_passes_through_the_field_validators(test_domain):
     class PageAdded(Event, part_of="Page"):
-        page_id = Identifier(required=True)
+        page_id: str
 
     class Page(Aggregate, event_sourced=True):
         slug: str = "Home"
@@ -619,7 +614,7 @@ def test_a_default_passes_through_the_field_validators(test_domain):
 
 def test_a_default_passes_through_the_v1_style_validators(test_domain):
     class PageAdded(Event, part_of="Page"):
-        page_id = Identifier(required=True)
+        page_id: str
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -652,7 +647,7 @@ def test_a_default_converts_beside_a_root_validator_and_a_shared_value_object(
     test_domain,
 ):
     class PageAdded(Event, part_of="Page"):
-        page_id = Identifier(required=True)
+        page_id: str
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -680,7 +675,7 @@ def test_a_default_converts_beside_a_root_validator_and_a_shared_value_object(
 
 def test_a_field_named_like_a_pydantic_method_converts_without_a_warning(test_domain):
     class FormAdded(Event, part_of="Form"):
-        form_id = Identifier(required=True)
+        form_id: str
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -705,8 +700,8 @@ class TestDefaultThatFailsItsOwnCheck:
     @pytest.fixture
     def coupon(self, test_domain):
         class CouponIssued(Event, part_of="Coupon"):
-            coupon_id = Identifier(required=True)
-            code = String()
+            coupon_id: str
+            code: str | None = None
 
         class Coupon(Aggregate, event_sourced=True):
             code: str = "none"
@@ -746,10 +741,10 @@ class TestDefaultThatFailsItsOwnCheck:
 @pytest.mark.parametrize("given", ["Home Page ", "Home & Page"])
 def test_a_default_of_a_string_is_sanitized_as_the_constructor_does(test_domain, given):
     class PageAdded(Event, part_of="Page"):
-        page_id = Identifier(required=True)
+        page_id: str
 
     class Page(Aggregate, event_sourced=True):
-        title = String(default=given, sanitize=True)
+        title: str = field(default=given, sanitize=True)
         slug: str = "Home"
 
         @field_validator("*")
@@ -777,7 +772,7 @@ def test_a_default_of_a_string_is_sanitized_as_the_constructor_does(test_domain,
 
 def test_a_validator_that_raises_another_error_on_a_default_is_not_fatal(test_domain):
     class CouponIssued(Event, part_of="Coupon"):
-        coupon_id = Identifier(required=True)
+        coupon_id: str
 
     class Coupon(Aggregate, event_sourced=True):
         code: str = "none"
@@ -828,19 +823,19 @@ def _mixed_places() -> set[Place]:
 
 
 class RoutePlanned(Event, part_of="Route"):
-    route_id = Identifier(required=True)
+    route_id: str
 
 
 class Route(Aggregate, event_sourced=True):
     origin: Place | None = None
-    target = ValueObjectField(Place)
+    target: Place | None = None
     trip: Trip | None = None
     stops: list[Place] = field(default_factory=list)
     named: dict[str, Place] = field(default_factory=dict)
     visited: set[Place] = field(default_factory=set)
     legs = List(content_type=List(content_type=ValueObjectField(Place)))
-    steps = HasMany(Step)
-    last = HasOne(Step)
+    steps: list[Step] = field(default_factory=list)
+    last: Step | None = field(default=None, via="last_route_id")
 
     @apply
     def planned(self, event: RoutePlanned) -> None:
@@ -853,8 +848,8 @@ class Route(Aggregate, event_sourced=True):
         self.named = {"home": abroad}
         self.visited = _mixed_places()
         self.legs = [[Place(city="Goa"), abroad], []]
-        self.add_steps(Step(id="s-1", name="walk"))
-        self.add_steps(TimedStep(id="s-2", name="ride"))
+        self.steps.append(Step(id="s-1", name="walk"))
+        self.steps.append(TimedStep(id="s-2", name="ride"))
         self.last = TimedStep(id="s-3", name="rest")
 
 
@@ -900,7 +895,7 @@ class TestObjectsOfASubclass:
         [
             (lambda route: (route.steps[1], "minutes"), "minutes"),
             (lambda route: (route.last, "minutes"), "last.minutes"),
-            (lambda route: (route.target, "country"), "target.country"),
+            (lambda route: (route.target, "country"), "country"),
             (lambda route: (route.legs[0][1], "country"), "country"),
         ],
         ids=["child in a list", "single child", "value object", "nested list"],

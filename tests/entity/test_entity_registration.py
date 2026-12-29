@@ -1,18 +1,18 @@
 from protean import Aggregate, Entity
-from protean.fields import String
+from protean.fields import field
 from protean.utils import _fully_qualified_name
 
 
 class Post(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class Comment(Entity, part_of=Post):
-    content: String(max_length=500)
+    content: str | None = field(max_length=500, default=None)
 
 
 class FooBar(Entity, part_of="foo"):
-    foo: String(max_length=50)
+    foo: str | None = field(max_length=50, default=None)
 
 
 class TestEntityRegistration:

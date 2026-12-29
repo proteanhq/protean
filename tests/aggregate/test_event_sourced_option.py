@@ -5,24 +5,23 @@ import pytest
 from protean import Aggregate
 from protean._deprecation import ProteanDeprecationWarning
 from protean.exceptions import ConfigurationError
-from protean.fields import Integer, String
 
 
 class Person(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class EventSourcedPerson(Aggregate, event_sourced=True):
-    name: String()
-    age: Integer()
+    name: str | None = None
+    age: int | None = None
 
 
 class PersonWithEventSourcedFalse(Aggregate, event_sourced=False):
-    name: String()
+    name: str | None = None
 
 
 class PersonWithEventSourcedNone(Aggregate, event_sourced=None):
-    name: String()
+    name: str | None = None
 
 
 class TestEventSourcedCanonicalOption:
@@ -47,7 +46,7 @@ class TestEventSourcedCanonicalOption:
             warnings.simplefilter("always")
 
             class Person(Aggregate, event_sourced=True):
-                name: String()
+                name: str | None = None
 
             test_domain.register(Person)
 
@@ -60,7 +59,7 @@ class TestEventSourcedCanonicalOption:
             warnings.simplefilter("always")
 
             class Person(Aggregate):
-                name: String()
+                name: str | None = None
 
             test_domain.register(Person)
 
@@ -89,7 +88,7 @@ class TestIsEventSourcedOptionRaises:
         with pytest.raises(ConfigurationError, match=UNKNOWN_KEYWORD):
 
             class Person(Aggregate, is_event_sourced=True):
-                name: String()
+                name: str | None = None
 
     def test_register_raises(self, test_domain):
         with pytest.raises(ConfigurationError, match=RENAMED):
@@ -104,11 +103,11 @@ class TestIsEventSourcedOptionRaises:
         with pytest.raises(ConfigurationError, match=UNKNOWN_KEYWORD):
 
             class Person(Aggregate, is_event_sourced=False):
-                name: String()
+                name: str | None = None
 
     def test_raises_when_given_with_event_sourced(self):
         """The ``is_event_sourced`` class keyword raises beside ``event_sourced``."""
         with pytest.raises(ConfigurationError, match=UNKNOWN_KEYWORD):
 
             class Person(Aggregate, event_sourced=True, is_event_sourced=True):
-                name: String()
+                name: str | None = None

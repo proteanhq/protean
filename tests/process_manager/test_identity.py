@@ -5,38 +5,38 @@ import pytest
 
 from protean import Aggregate, Event, ProcessManager
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils.mixins import handle
 from protean.utils.reflection import declared_fields
 
 
 class Order(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Placed(Event, part_of=Order):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class WithBase(ProcessManager, aggregates=[Order]):
-    order_id = Identifier()
-    state = String(default="new")
+    order_id: str | None = None
+    state: str = "new"
 
     @handle(Placed, start=True, correlate="order_id")
     def on_placed(self, event: Placed) -> None: ...
 
 
 class DecoratorOnly:
-    order_id = Identifier()
-    state = String(default="new")
+    order_id: str | None = None
+    state: str = "new"
 
     @handle(Placed, start=True, correlate="order_id")
     def on_placed(self, event: Placed) -> None: ...
 
 
 class Recorder:
-    order_id = Identifier()
-    state = String(default="new")
+    order_id: str | None = None
+    state: str = "new"
 
     @handle(Placed, start=True, correlate="order_id")
     def on_placed(self, event: Placed) -> None:
@@ -54,9 +54,9 @@ class OldShape(ProcessManager, aggregates=[Order]):
     Its transitions match those that an earlier decorator-form process manager wrote.
     """
 
-    id = Identifier(identifier=True)
-    order_id = Identifier()
-    state = String(default="placed")
+    id: str = auto(identifier=True)
+    order_id: str | None = None
+    state: str = "placed"
 
     @handle(Placed, start=True, correlate="order_id")
     def on_placed(self, event: Placed) -> None: ...
@@ -67,16 +67,16 @@ class OldShapeInDecoratorOnlyStream(
 ):
     """``OldShape`` writing to the stream category of ``DecoratorOnly``."""
 
-    id = Identifier(identifier=True)
-    order_id = Identifier()
-    state = String(default="placed")
+    id: str = auto(identifier=True)
+    order_id: str | None = None
+    state: str = "placed"
 
     @handle(Placed, start=True, correlate="order_id")
     def on_placed(self, event: Placed) -> None: ...
 
 
 class Registered(ProcessManager):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 @pytest.fixture
@@ -110,7 +110,7 @@ class TestDeclaredFields:
                 aggregates=[Order],
                 auto_add_id_field=value,
             ):
-                order_id = Identifier()
+                order_id: str | None = None
 
         assert "auto_add_id_field" in str(exc.value)
 
@@ -230,7 +230,7 @@ class TestStreamWrittenWithAnIdField:
         with pytest.raises(ConfigurationError) as exc:
 
             class Keyworded(ProcessManager, auto_add_id_field=False):
-                order_id = Identifier()
+                order_id: str | None = None
 
         assert "auto_add_id_field" in str(exc.value)
 

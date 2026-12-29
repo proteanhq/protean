@@ -10,7 +10,7 @@ import pytest
 from protean import Aggregate, DomainService
 from protean.core.entity import invariant
 from protean.exceptions import ValidationError
-from protean.fields import Float, Identifier
+from protean.fields import auto
 from protean.ir.diagnostics import DiagnosticCode, resolve
 
 PRE = DiagnosticCode.INVARIANT_PRE_FAILED.value
@@ -18,13 +18,13 @@ POST = DiagnosticCode.INVARIANT_POST_FAILED.value
 
 
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    balance: Float(default=0.0)
+    account_id: str = auto(identifier=True)
+    balance: float = 0.0
 
 
 class Ledger(Aggregate):
-    ledger_id: Identifier(identifier=True)
-    total: Float(default=0.0)
+    ledger_id: str = auto(identifier=True)
+    total: float = 0.0
 
 
 class RecordTransfer(DomainService, part_of=[Account, Ledger]):

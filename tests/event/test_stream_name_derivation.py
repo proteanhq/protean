@@ -1,24 +1,23 @@
 from protean import Aggregate, Event
-from protean.fields import String
-from protean.fields.basic import Identifier
+from protean.fields import field
 
 
 class User(Aggregate):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class UserWithStreamCategory(Aggregate, stream_category="authentication"):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class UserLoggedIn(Event, part_of=User):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class UserWithStreamCategoryLoggedIn(Event, part_of=UserWithStreamCategory):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 def test_stream_category_from_part_of(test_domain):

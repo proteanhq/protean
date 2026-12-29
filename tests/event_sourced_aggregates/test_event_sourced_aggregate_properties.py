@@ -3,12 +3,11 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate
-from protean.fields import Integer, String
 
 
 class User(Aggregate, event_sourced=True):
-    name: String()
-    age: Integer()
+    name: str | None = None
+    age: int | None = None
 
 
 class Person(User, event_sourced=True):

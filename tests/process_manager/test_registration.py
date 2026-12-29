@@ -2,7 +2,6 @@ import pytest
 
 from protean import ProcessManager
 from protean.exceptions import IncorrectUsageError, NotSupportedError
-from protean.fields import Identifier, String
 from protean.utils import _fully_qualified_name
 from protean.utils.mixins import handle
 
@@ -25,8 +24,8 @@ class SimplePM(
         "test::payment",
     ],
 ):
-    order_id: Identifier()
-    status: String(default="new")
+    order_id: str | None = None
+    status: str = "new"
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:
@@ -35,7 +34,7 @@ class SimplePM(
 
 
 class BadPMWithoutStartHandler(ProcessManager, stream_categories=["test::order"]):
-    order_id: Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:
@@ -43,7 +42,7 @@ class BadPMWithoutStartHandler(ProcessManager, stream_categories=["test::order"]
 
 
 class BadPMWithoutCorrelate(ProcessManager, stream_categories=["test::order"]):
-    order_id: Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True)
     def on_order_placed(self, event: OrderPlaced) -> None:
@@ -51,7 +50,7 @@ class BadPMWithoutCorrelate(ProcessManager, stream_categories=["test::order"]):
 
 
 class BadPMWithNonEventHandler(ProcessManager, stream_categories=["test::order"]):
-    order_id: Identifier()
+    order_id: str | None = None
 
     @handle("not_a_class", start=True, correlate="order_id")
     def on_something(self, event) -> None:
@@ -59,7 +58,7 @@ class BadPMWithNonEventHandler(ProcessManager, stream_categories=["test::order"]
 
 
 class InferredPM(ProcessManager):
-    order_id: Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:
@@ -71,7 +70,7 @@ class InferredPM(ProcessManager):
 
 
 class AbstractPM(ProcessManager, abstract=True):
-    some_field: String()
+    some_field: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order(self, event: OrderPlaced) -> None:
@@ -79,7 +78,7 @@ class AbstractPM(ProcessManager, abstract=True):
 
 
 class UnprefixedPM(ProcessManager, stream_categories=["order", "custom::stream"]):
-    order_id: Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:
@@ -87,7 +86,7 @@ class UnprefixedPM(ProcessManager, stream_categories=["order", "custom::stream"]
 
 
 class AggregatesPM(ProcessManager, aggregates=[Order, Payment]):
-    order_id: Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:

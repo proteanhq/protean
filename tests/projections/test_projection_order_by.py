@@ -1,17 +1,18 @@
 """The ``order_by`` option of a projection: the default sort of its queries, checked at ``Domain.init()``."""
 
+from typing import Any
+
 import pytest
 
 from protean import Aggregate, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Dict, Identifier, Integer, List, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Integer, auto, field
 
 
 class ScoreWithoutOrderBy(Projection):
-    key = Identifier(identifier=True)
-    n = Integer()
-    group = Integer()
+    key: str = auto(identifier=True)
+    n: int | None = None
+    group: int | None = None
 
 
 class ScoreOrderedByDescendingNWithLimitTwo(
@@ -51,12 +52,12 @@ class ScoreOrderedByList(ScoreWithoutOrderBy, order_by=["-n", "group"]):
 
 
 class Unordered(Projection):
-    key = Identifier(identifier=True)
-    n = Integer()
+    key: str = auto(identifier=True)
+    n: int | None = None
 
 
 class Numbered(Projection):
-    key = Identifier(identifier=True)
+    key: str = auto(identifier=True)
     n = Integer(referenced_as="num")
 
 
@@ -69,9 +70,9 @@ class NumberedOrderedByStoredName(Numbered, order_by=("-num",)):
 
 
 class Tagged(Projection):
-    key = Identifier(identifier=True)
-    tags = List(String())
-    data = Dict()
+    key: str = auto(identifier=True)
+    tags: list[str] = field(default_factory=list)
+    data: dict[str, Any] | list[Any] = field(default_factory=dict)
     counts: dict[str, int] | None = None
 
 
@@ -88,22 +89,22 @@ class TaggedOrderedByTypedDict(Tagged, order_by=("counts",)):
 
 
 class Counter(Aggregate):
-    n = Integer()
+    n: int | None = None
 
 
 class Address(ValueObject):
-    street = String()
-    city = String()
+    street: str | None = None
+    city: str | None = None
 
 
 class CustomerView(Projection):
-    customer_id = Identifier(identifier=True)
-    address = ValueObjectField("Address")
+    customer_id: str = auto(identifier=True)
+    address: "Address | None" = None
 
 
 class Profile(ValueObject):
-    tags = List(String())
-    data = Dict()
+    tags: list[str] = field(default_factory=list)
+    data: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class CustomerViewOrderedByStreet(CustomerView, order_by=("address__street",)):
@@ -115,9 +116,9 @@ class CustomerViewOrderedByAddress(CustomerView, order_by=("address",)):
 
 
 class ProfileView(Projection):
-    key = Identifier(identifier=True)
-    profile = ValueObjectField(Profile)
-    addresses = List(content_type=ValueObjectField(Address))
+    key: str = auto(identifier=True)
+    profile: Profile | None = None
+    addresses: list[Address] = field(default_factory=list)
 
 
 class ProfileViewOrderedByProfileTags(ProfileView, order_by=("profile__tags",)):

@@ -1,22 +1,22 @@
 import pytest
 
 from protean import Aggregate, EventHandler, Projection
-from protean.fields import String
+from protean.fields import field
 from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 
 
 class User(Aggregate, fact_events=True):
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=["ACTIVE", "ARCHIVED"])
+    name: str = field(max_length=50)
+    email: str
+    status: str | None = field(choices=["ACTIVE", "ARCHIVED"], default=None)
 
 
 class UserProjection(Projection):
-    id: String(identifier=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(required=True)
+    id: str = field(identifier=True, max_length=255)
+    name: str = field(max_length=50)
+    email: str
+    status: str
 
 
 class ManageUserProjection(EventHandler):

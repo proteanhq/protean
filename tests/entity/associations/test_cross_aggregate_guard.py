@@ -2,57 +2,54 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasMany, HasOne, Integer, Reference, String
+from protean.fields import field
 
 
 class Order(Aggregate):
-    name: String(max_length=100)
-    items = HasMany("OrderItem")
+    name: str | None = field(max_length=100, default=None)
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    sku: String(max_length=50)
-    order = Reference(Order)
+    sku: str | None = field(max_length=50, default=None)
 
 
 class Customer(Aggregate):
-    name: String(max_length=100)
-    addresses = HasMany("Address")
+    name: str | None = field(max_length=100, default=None)
+    addresses: list["Address"] = field(default_factory=list)
 
 
 class Address(Entity, part_of=Customer):
-    city: String(max_length=100)
-    customer = Reference(Customer)
+    city: str | None = field(max_length=100, default=None)
 
 
 class Invoice(Aggregate):
-    total: Integer()
+    total: int | None = None
     # OrderItem belongs to Order, so Invoice cannot hold it.
-    line_items = HasMany("OrderItem")
+    line_items: list["OrderItem"] = field(default_factory=list)
 
 
 class Warehouse(Aggregate):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
     # Address belongs to Customer, so Warehouse cannot hold it.
-    primary_address = HasOne("Address")
+    primary_address: "Address | None" = None
 
 
 class Team(Aggregate):
-    name: String(max_length=100)
-    players = HasMany("Player")
+    name: str | None = field(max_length=100, default=None)
+    players: list["Player"] = field(default_factory=list)
 
 
 class Player(Entity, part_of=Team):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
     # Address belongs to Customer, so Player in the Team cluster cannot hold it.
-    home_address = HasOne("Address")
-    team = Reference(Team)
+    home_address: "Address | None" = None
 
 
 class Shipment(Aggregate):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
     # OrderItem belongs to Order, so Shipment cannot hold it.
-    contents = HasMany("OrderItem")
+    contents: list["OrderItem"] = field(default_factory=list)
 
 
 class TestCrossAggregateHasManyGuard:

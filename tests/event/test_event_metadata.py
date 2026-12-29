@@ -5,8 +5,7 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, Event, apply
-from protean.fields import String
-from protean.fields.basic import Identifier
+from protean.fields import auto, field
 from protean.testing import given
 from protean.utils import Processing, fqn
 from protean.utils.eventing import (
@@ -20,17 +19,17 @@ from protean.utils.globals import g
 
 
 class UserLoggedIn(Event, part_of="User"):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class Login(Command, part_of="User"):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
     def login(self):
         self.raise_(UserLoggedIn(user_id=self.id))
@@ -42,11 +41,11 @@ class User(Aggregate, event_sourced=True):
 
 class UserLoggedOut(Event, part_of=User):
     __version__ = 2
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class DummyEvent(Event, part_of=User):
-    user_id: Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 # The type string reads the class name, so the second version keeps the name
@@ -54,7 +53,11 @@ class DummyEvent(Event, part_of=User):
 DummyEventVersion2 = type(
     "DummyEvent",
     (Event,),
-    {"__version__": 2, "user_id": Identifier(identifier=True)},
+    {
+        "__version__": 2,
+        "__annotations__": {"user_id": str},
+        "user_id": field(identifier=True),
+    },
     part_of=User,
 )
 

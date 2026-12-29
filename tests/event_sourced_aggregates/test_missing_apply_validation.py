@@ -2,22 +2,22 @@ import logging
 
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto
 
 
 class Deposited(Event, part_of="Account"):
-    account_id: Identifier()
-    amount: Integer()
+    account_id: str | None = None
+    amount: int | None = None
 
 
 class Withdrawn(Event, part_of="Account"):
-    account_id: Identifier()
-    amount: Integer()
+    account_id: str | None = None
+    amount: int | None = None
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
-    balance: Integer(default=0)
+    account_id: str = auto(identifier=True)
+    balance: int = 0
 
     @apply
     def deposited(self, event: Deposited) -> None:
@@ -25,18 +25,18 @@ class Account(Aggregate, event_sourced=True):
 
 
 class FullAccountDeposited(Event, part_of="FullAccount"):
-    account_id: Identifier()
-    amount: Integer()
+    account_id: str | None = None
+    amount: int | None = None
 
 
 class FullAccountWithdrawn(Event, part_of="FullAccount"):
-    account_id: Identifier()
-    amount: Integer()
+    account_id: str | None = None
+    amount: int | None = None
 
 
 class FullAccount(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
-    balance: Integer(default=0)
+    account_id: str = auto(identifier=True)
+    balance: int = 0
 
     @apply
     def deposited(self, event: FullAccountDeposited) -> None:
@@ -48,36 +48,36 @@ class FullAccount(Aggregate, event_sourced=True):
 
 
 class RegularAggregate(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class SomethingHappened(Event, part_of=RegularAggregate):
-    name: String()
+    name: str | None = None
 
 
 class OtherAggregate(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class OtherEvent(Event, part_of=OtherAggregate):
-    name: String()
+    name: str | None = None
 
 
 class Ledger(Aggregate, event_sourced=True):
-    ledger_id: Identifier(identifier=True)
+    ledger_id: str = auto(identifier=True)
 
 
 class EntryRecorded(Event, part_of=Ledger):
-    ledger_id: Identifier()
+    ledger_id: str | None = None
 
 
 class Wallet(Aggregate, event_sourced=True, fact_events=True):
-    wallet_id: Identifier(identifier=True)
-    balance: Integer(default=0)
+    wallet_id: str = auto(identifier=True)
+    balance: int = 0
 
 
 class WalletCreated(Event, part_of=Wallet):
-    wallet_id: Identifier()
+    wallet_id: str | None = None
 
 
 class TestMissingApplyValidation:

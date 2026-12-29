@@ -2,32 +2,32 @@ import pytest
 
 from protean import Aggregate, Projection, Query, QueryHandler
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Float, Identifier, String
+from protean.fields import auto, field
 from protean.utils.mixins import read
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_name = String(max_length=100)
-    total_amount = Float()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    total_amount: float | None = None
 
 
 class ProductCatalog(Projection):
-    product_id = Identifier(identifier=True)
-    name = String(max_length=200)
+    product_id: str = auto(identifier=True)
+    name: str | None = field(max_length=200, default=None)
 
 
 class GetOrdersByCustomer(Query, part_of=OrderSummary):
-    customer_id = Identifier(required=True)
+    customer_id: str
 
 
 class SearchProducts(Query, part_of=ProductCatalog):
-    keyword = String(required=True)
+    keyword: str
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
-    customer_name = String(max_length=100)
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
 
 
 class NoPartOfHandler(QueryHandler):
@@ -103,8 +103,8 @@ class TestQueryProjectionMismatch:
 
 
 class GhostProjection(Projection):
-    item_id = Identifier(identifier=True)
-    name = String(max_length=100)
+    item_id: str = auto(identifier=True)
+    name: str | None = field(max_length=100, default=None)
 
 
 # With no ``@read`` methods, the handler passes ``_setup_query_handlers``.
@@ -143,7 +143,7 @@ class BadTargetHandler(QueryHandler, part_of=OrderSummary):
 class OrphanQuery(Query, abstract=True):
     """Abstract query with no part_of."""
 
-    value = String()
+    value: str | None = None
 
 
 class BadHandler(QueryHandler, part_of=OrderSummary):

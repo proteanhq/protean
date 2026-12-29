@@ -5,22 +5,21 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Event, ProcessManager
-from protean.fields import Identifier
 from protean.utils.eventing import Message
 from protean.utils.globals import g
 from protean.utils.mixins import handle
 
 
 class Shipment(Aggregate):
-    shipment_id: Identifier()
+    shipment_id: str | None = None
 
 
 class ShipmentBooked(Event, part_of=Shipment):
-    shipment_id: Identifier()
+    shipment_id: str | None = None
 
 
 class ShipmentPM(ProcessManager, stream_categories=["test::shipment"]):
-    shipment_id: Identifier()
+    shipment_id: str | None = None
 
     @handle(ShipmentBooked, start=True, correlate="shipment_id")
     def on_booked(self, event: ShipmentBooked) -> None:

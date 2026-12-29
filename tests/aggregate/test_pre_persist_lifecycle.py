@@ -8,7 +8,7 @@ from protean.core.aggregate import atomic_change
 from protean.core.entity import invariant
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError, ObjectNotFoundError, ValidationError
-from protean.fields import Date, DateTime, HasMany, Identifier, Status, String
+from protean.fields import Date, DateTime, auto, field, timestamp
 from protean.utils.globals import g
 from tests.shared import FrozenClock
 
@@ -16,29 +16,29 @@ _SENTINEL = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 class Comment(Entity, part_of="Post"):
-    body: String(max_length=100)
+    body: str | None = field(max_length=100, default=None)
 
 
 class Post(Aggregate):
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
     created_at: DateTime(auto_now_add=True)
     updated_at: DateTime(auto_now=True)
     on_date: Date(auto_now=True)
-    plain_ts: DateTime()
-    created_by: String(max_length=50)
-    updated_by: String(max_length=50)
-    comments = HasMany(Comment)
+    plain_ts: datetime | None = None
+    created_by: str | None = field(max_length=50, default=None)
+    updated_by: str | None = field(max_length=50, default=None)
+    comments: list[Comment] = field(default_factory=list)
 
 
 class Entry(Entity, part_of="Account"):
-    memo: String(max_length=50)
-    updated_at: DateTime(auto_now=True)
+    memo: str | None = field(max_length=50, default=None)
+    updated_at: datetime = timestamp(on="save")
 
 
 class Account(Aggregate):
-    status: String(default="OPEN")
-    updated_at: DateTime(auto_now=True)
-    entries = HasMany(Entry)
+    status: str = "OPEN"
+    updated_at: datetime = timestamp(on="save")
+    entries: list[Entry] = field(default_factory=list)
 
     @invariant.pre
     def closed_accounts_are_immutable(self):
@@ -52,9 +52,9 @@ class Account(Aggregate):
 class Ledger(Aggregate):
     """``Account`` without an ``auto_now`` field, for the enricher cases."""
 
-    status: String(default="OPEN")
-    updated_by: String(max_length=50)
-    reviewer: String(max_length=50)
+    status: str = "OPEN"
+    updated_by: str | None = field(max_length=50, default=None)
+    reviewer: str | None = field(max_length=50, default=None)
 
     @invariant.pre
     def closed_ledgers_are_immutable(self):
@@ -79,20 +79,22 @@ class BatchStage(Enum):
 
 
 class LedgerAudited(Event, part_of=Ledger):
-    ledger_id: Identifier()
+    ledger_id: str | None = None
 
 
 class Batch(Aggregate):
-    stage: Status(
-        BatchStage,
-        default="DRAFT",
-        transitions={"DRAFT": ["SENT"], "SENT": ["ARCHIVED"]},
+    stage: BatchStage = field(
+        transitions={
+            BatchStage.DRAFT: [BatchStage.SENT],
+            BatchStage.SENT: [BatchStage.ARCHIVED],
+        },
+        default=BatchStage.DRAFT,
     )
-    note: String(max_length=50)
+    note: str | None = field(max_length=50, default=None)
 
 
 class Reading(Aggregate):
-    value: String(max_length=50)
+    value: str | None = field(max_length=50, default=None)
     updated_at: DateTime(auto_now=True)
     created_at: DateTime(auto_now_add=True)
 
@@ -103,11 +105,11 @@ class Reading(Aggregate):
 
 
 class WalletOpened(Event, part_of="Wallet"):
-    wallet_id: Identifier()
+    wallet_id: str | None = None
 
 
 class Wallet(Aggregate, event_sourced=True):
-    updated_by: String(max_length=50)
+    updated_by: str | None = field(max_length=50, default=None)
 
     @classmethod
     def open(cls) -> "Wallet":
@@ -121,8 +123,8 @@ class Wallet(Aggregate, event_sourced=True):
 
 
 class AccountSummary(Projection):
-    account_id: Identifier(identifier=True)
-    updated_at: DateTime(auto_now=True)
+    account_id: str = auto(identifier=True)
+    updated_at: datetime = timestamp(on="save")
 
 
 @pytest.fixture(autouse=True)
@@ -449,8 +451,8 @@ class TestAggregateEnricherAuditStamping:
         )
 
         post = Post(title="x")
-        post.add_comments(Comment(body="c1"))
-        post.add_comments(Comment(body="c2"))
+        post.comments.append(Comment(body="c1"))
+        post.comments.append(Comment(body="c2"))
         test_domain.repository_for(Post).add(post)
 
         assert len(received) > 0
@@ -729,7 +731,7 @@ class TestPostInvariantFailuresNameTheHook:
         }
         assert exc.value.location is not None
         assert "archive" in exc.value.location
-        assert repo.get(batch.id).stage == "DRAFT"
+        assert repo.get(batch.id).stage == BatchStage.DRAFT
 
     def test_a_raising_enricher_keeps_its_messages_and_names_itself(self, test_domain):
         @test_domain.aggregate_enricher

@@ -7,7 +7,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import String
+from protean.fields import field
 from protean.utils import _fully_qualified_name
 from tests.shared import ELASTICSEARCH_URI
 
@@ -26,7 +26,7 @@ class AnnotatedRepositoryWithoutPartOf(Repository):
 
 
 class Comment(Entity, part_of=Person):
-    body: String(max_length=500)
+    body: str | None = field(max_length=500, default=None)
 
 
 class CommentRepository(Repository, part_of=Comment):
@@ -35,7 +35,7 @@ class CommentRepository(Repository, part_of=Comment):
 
 
 class GenericUser(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class GenericUserRepository(Repository, part_of=GenericUser):
@@ -44,7 +44,7 @@ class GenericUserRepository(Repository, part_of=GenericUser):
 
 
 class User(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class CustomUserRepository(Repository, part_of=User, database_type="UNKNOWN"):
@@ -67,13 +67,13 @@ class UserElasticRepository(Repository, part_of=User, database_type="elasticsear
 UserOnSecondaryDatabase = type(
     "User",
     (Aggregate,),
-    {"__module__": __name__, "name": String()},
+    {"__module__": __name__, "__annotations__": {"name": str}},
     database="secondary",
 )
 
 
 class Account(Aggregate, event_sourced=True):
-    name: String()
+    name: str | None = None
 
 
 class AccountRepository(Repository, part_of=Account):
@@ -86,7 +86,7 @@ class AccountRepositoryWithoutPartOf(Repository):
 
 
 class StateBasedAccount(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class StateBasedAccountRepository(Repository, part_of=StateBasedAccount):
@@ -259,7 +259,7 @@ class TestRepositoryOnEventSourcedAggregate:
         """A repository registered before its aggregate becomes event-sourced raises at `init()`."""
 
         class Account(Aggregate):
-            name: String()
+            name: str | None = None
 
         class AccountRepository(Repository):
             def find_active(self):

@@ -8,28 +8,28 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import ConfigurationError
-from protean.fields import HasMany, String
+from protean.fields import field
 
 
 class LedgerWithOptions(
     Aggregate, stream_category="custom_ledgers", database="secondary"
 ):
-    name = String()
+    name: str | None = None
 
 
 class Ledger(Aggregate):
-    entries = HasMany("Entry")
+    entries: list["Entry"] = field(default_factory=list)
 
 
 class Entry(Entity, part_of=Ledger, limit=10):
-    memo = String()
+    memo: str | None = None
 
 
 def test_inner_meta_on_an_aggregate_raises(test_domain):
     with pytest.raises(ConfigurationError, match="class keywords"):
 
         class Ledger(Aggregate):
-            name = String()
+            name: str | None = None
 
             class Meta:
                 stream_category = "custom_ledgers"
@@ -48,7 +48,7 @@ def test_inner_meta_on_an_entity_raises(test_domain):
     with pytest.raises(ConfigurationError, match="class keywords"):
 
         class Entry(Entity, part_of=Ledger):
-            memo = String()
+            memo: str | None = None
 
             class Meta:
                 limit = 50

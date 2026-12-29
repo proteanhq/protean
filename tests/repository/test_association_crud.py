@@ -3,8 +3,7 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Entity, ValueObject
-from protean.fields import HasMany, HasOne, Reference, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Address(ValueObject):
@@ -17,9 +16,9 @@ class Invoice(Aggregate):
         identifier=True, default_factory=lambda: str(uuid4()), max_length=50
     )
     number: str = field(default="", min_length=0)
-    line_items = HasMany("tests.repository.test_association_crud.LineItem")
-    billing = HasOne("tests.repository.test_association_crud.BillingInfo")
-    shipping_address = ValueObjectField(Address)
+    line_items: list["LineItem"] = field(default_factory=list)
+    billing: "BillingInfo | None" = None
+    shipping_address: Address | None = None
 
 
 class LineItem(Entity, part_of=Invoice):
@@ -28,7 +27,6 @@ class LineItem(Entity, part_of=Invoice):
     )
     description: str = field(default="", min_length=0)
     amount: float = 0.0
-    invoice = Reference("tests.repository.test_association_crud.Invoice")
 
 
 class BillingInfo(Entity, part_of=Invoice):
@@ -36,7 +34,6 @@ class BillingInfo(Entity, part_of=Invoice):
         identifier=True, default_factory=lambda: str(uuid4()), max_length=50
     )
     method: str = "credit_card"
-    invoice = Reference("tests.repository.test_association_crud.Invoice")
 
 
 @pytest.fixture(autouse=True)
@@ -109,7 +106,7 @@ class TestUpdateAssociations:
 
         retrieved = test_domain.repository_for(Invoice).get(invoice.id)
         item = LineItem(description="New Item", amount=15.0)
-        retrieved.add_line_items(item)
+        retrieved.line_items.append(item)
         test_domain.repository_for(Invoice).add(retrieved)
 
         updated = test_domain.repository_for(Invoice).get(invoice.id)
@@ -124,7 +121,7 @@ class TestUpdateAssociations:
 
         retrieved = test_domain.repository_for(Invoice).get(invoice.id)
         first_item = retrieved.line_items[0]
-        retrieved.remove_line_items(first_item)
+        retrieved.line_items.remove(first_item)
         test_domain.repository_for(Invoice).add(retrieved)
 
         updated = test_domain.repository_for(Invoice).get(invoice.id)

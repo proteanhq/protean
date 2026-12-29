@@ -14,20 +14,12 @@ import pytest
 from pydantic import field_validator
 
 import protean.fields
-from protean import Aggregate, Entity, Event
+from protean import Aggregate, Entity, Event, ValueObject
 from protean._deprecation import RemovedInProtean021Warning
 from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import (
-    HasMany,
-    HasOne,
-    Identifier,
-    List,
-    String,
-    field,
-)
+from protean.fields import List, auto, field
 
 
 class Person(Aggregate):
@@ -39,7 +31,7 @@ class PersonMarked(Event, part_of=Person):
     marks: set[str] = field(default_factory=set)
 
 
-class Tray(BaseValueObject):
+class Tray(ValueObject):
     rows = List()
 
 
@@ -139,7 +131,7 @@ class Counted(Aggregate):
 
 
 class Shelf(Aggregate):
-    books = HasMany("Book")
+    books: list["Book"] = field(default_factory=list)
 
     @invariant.post
     def refuses_x(self):
@@ -147,34 +139,34 @@ class Shelf(Aggregate):
             raise ValidationError({"marks": ["x is not allowed"]})
 
 
-class Book(Entity):
+class Book(Entity, part_of=Shelf):
     marks: set[str] = field(default_factory=set)
 
 
 class Desk(Aggregate):
-    drawers = HasMany("Drawer")
-    lamp = HasOne("Lamp")
+    drawers: list["Drawer"] = field(default_factory=list)
+    lamp: "Lamp | None" = None
 
 
-class Drawer(Entity):
+class Drawer(Entity, part_of=Desk):
     marks: set[str] = field(default_factory=set)
 
 
-class Lamp(Entity):
+class Lamp(Entity, part_of=Desk):
     marks: set[str] = field(default_factory=set)
 
 
 class BoardOpened(Event, part_of="Board"):
-    board_id: Identifier(required=True)
+    board_id: str
 
 
 class CardPinned(Event, part_of="Board"):
-    board_id: Identifier(required=True)
-    card: String(required=True)
+    board_id: str
+    card: str
 
 
 class Board(Aggregate, event_sourced=True):
-    board_id: Identifier(identifier=True)
+    board_id: str = auto(identifier=True)
     cards: set[str] = field(default_factory=set)
 
     def pin(self, card: str) -> None:
@@ -215,9 +207,9 @@ def register(test_domain):
         CardPinned,
     ):
         test_domain.register(element)
-    test_domain.register(Book, part_of=Shelf)
-    test_domain.register(Drawer, part_of=Desk)
-    test_domain.register(Lamp, part_of=Desk)
+    test_domain.register(Book)
+    test_domain.register(Drawer)
+    test_domain.register(Lamp)
     test_domain.init(traverse=False)
 
 

@@ -5,8 +5,7 @@ import pytest
 
 from protean import Aggregate, Entity, Event, ValueObject, apply, invariant
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasMany, HasOne, Identifier, String, field, timestamp
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field, timestamp
 from protean.fields.association import _linking
 
 OUTSIDE_APPLY = "only an `@apply` method may change it"
@@ -16,64 +15,64 @@ TAKEN: dict = {}
 
 
 class Address(ValueObject):
-    city: String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
 
 
 class AccountOpened(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    owner: String(required=True)
+    account_id: str
+    owner: str
 
 
 class CardAdded(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    card: String(required=True)
+    account_id: str
+    card: str
 
 
 class AddressSet(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    city: String(required=True)
+    account_id: str
+    city: str
 
 
 class ProfileSet(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    bio: String(required=True)
+    account_id: str
+    bio: str
 
 
 class HoldersChanged(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    renamed_to: String(required=True)
-    added: String(required=True)
+    account_id: str
+    renamed_to: str
+    added: str
 
 
 class HolderTaken(Event, part_of="Account"):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class FirstHolderRemoved(Event, part_of="Account"):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class HolderShared(Event, part_of="Account"):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class BadgeLent(Event, part_of="Account"):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class BadgeMoved(Event, part_of="Account"):
-    account_id: Identifier(required=True)
-    holder: String(required=True)
+    account_id: str
+    holder: str
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id: Identifier(identifier=True)
-    owner: String(max_length=50)
+    account_id: str = auto(identifier=True)
+    owner: str | None = field(max_length=50, default=None)
     cards: list[str] = field(default_factory=list)
     opened_at: datetime.datetime = timestamp(on="create")
-    address = ValueObjectField(Address)
-    holders = HasMany("Holder")
-    profile = HasOne("Profile")
+    address: Address | None = None
+    holders: list["Holder"] = field(via="account_account_id", default_factory=list)
+    profile: "Profile | None" = field(via="account_account_id", default=None)
 
     @classmethod
     def open(cls, account_id: str, owner: str) -> "Account":
@@ -86,7 +85,7 @@ class Account(Aggregate, event_sourced=True):
         self.account_id = event.account_id
         self.owner = event.owner
         self.cards = []
-        self.add_holders(Holder(name=event.owner, badges=[Badge(label="new")]))
+        self.holders.append(Holder(name=event.owner, badges=[Badge(label="new")]))
 
     @apply
     def card_added(self, event: CardAdded) -> None:
@@ -114,7 +113,7 @@ class Account(Aggregate, event_sourced=True):
 
     @apply
     def first_holder_removed(self, event: FirstHolderRemoved) -> None:
-        self.remove_holders(self.holders[0])
+        self.holders.remove(self.holders[0])
 
     @apply
     def holder_shared(self, event: HolderShared) -> None:
@@ -129,30 +128,30 @@ class Account(Aggregate, event_sourced=True):
     def badge_moved(self, event: BadgeMoved) -> None:
         badge = self.holders[0].badges[0]
         holder = Holder(name=event.holder)
-        self.add_holders(holder)
+        self.holders.append(holder)
         holder.badges = [badge]
 
 
 class Holder(Entity, part_of=Account):
-    name: String(max_length=50)
-    badges = HasMany("Badge")
+    name: str | None = field(max_length=50, default=None)
+    badges: list["Badge"] = field(default_factory=list)
 
 
 class Badge(Entity, part_of=Holder):
-    label: String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
 
 class Profile(Entity, part_of=Account):
-    bio: String(max_length=100)
+    bio: str | None = field(max_length=100, default=None)
 
 
 class Vault(Aggregate, event_sourced=True):
-    vault_id: Identifier(identifier=True)
-    slots = HasMany("Slot")
+    vault_id: str = auto(identifier=True)
+    slots: list["Slot"] = field(via="vault_vault_id", default_factory=list)
 
 
 class Slot(Entity, part_of=Vault):
-    label: String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
     @invariant.post
     def label_is_tidy(self) -> None:
@@ -163,12 +162,12 @@ class Slot(Entity, part_of=Vault):
 
 
 class Ledger(Aggregate):
-    owner: String(max_length=50)
-    entries = HasMany("Entry")
+    owner: str | None = field(max_length=50, default=None)
+    entries: list["Entry"] = field(default_factory=list)
 
 
 class Entry(Entity, part_of=Ledger):
-    note: String(max_length=50)
+    note: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture(autouse=True)
@@ -263,8 +262,8 @@ class TestAWriteOutsideApplyRaises:
         "change",
         [
             lambda account: setattr(account, "holders", [Holder(name="Bob")]),
-            lambda account: account.add_holders(Holder(name="Bob")),
-            lambda account: account.remove_holders(account.holders[0]),
+            lambda account: account.holders.append(Holder(name="Bob")),
+            lambda account: account.holders.remove(account.holders[0]),
         ],
         ids=["assign", "add", "remove"],
     )
@@ -524,7 +523,7 @@ class TestTheseWritesPass:
         ledger = Ledger(owner="Ann")
 
         ledger.owner = "Bob"
-        ledger.add_entries(Entry(note="opening"))
+        ledger.entries.append(Entry(note="opening"))
         ledger.entries[0].note = "first"
 
         assert ledger.owner == "Bob"

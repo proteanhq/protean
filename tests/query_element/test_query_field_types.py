@@ -1,43 +1,35 @@
 import pytest
 
 from protean import Query
-from protean.fields import (
-    Boolean,
-    Float,
-    Identifier,
-    Integer,
-    List,
-    String,
-    ValueObject,
-)
+from protean.fields import field
 
 from .elements import Money, OrderSummary, ProductSearch
 
 
 class SearchByName(Query, part_of=ProductSearch):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class GetPaged(Query, part_of=OrderSummary):
-    page = Integer(default=1)
-    size = Integer(default=10)
+    page: int = 1
+    size: int = 10
 
 
 class FilterByPrice(Query, part_of=ProductSearch):
-    min_price = Float(default=0.0)
-    max_price = Float()
+    min_price: float = 0.0
+    max_price: float | None = None
 
 
 class GetById(Query, part_of=ProductSearch):
-    item_id = Identifier(required=True)
+    item_id: str
 
 
 class FilterActive(Query, part_of=OrderSummary):
-    active_only = Boolean(default=True)
+    active_only: bool = True
 
 
 class FilterByStatuses(Query, part_of=OrderSummary):
-    statuses = List(content_type=String, default=list)
+    statuses: list[str] = field(default_factory=list)
 
 
 class TestBasicFieldTypes:
@@ -96,26 +88,26 @@ class TestBasicFieldTypes:
 
 
 class SearchWithBudget(Query, part_of=ProductSearch):
-    keyword = String()
-    budget = ValueObject(Money)
+    keyword: str | None = None
+    budget: Money | None = None
 
 
 class SearchWithPrice(Query, part_of=ProductSearch):
-    min_price = ValueObject(Money, required=True)
+    min_price: Money
 
 
 class SearchAnnotated(Query, part_of=ProductSearch):
-    keyword: String(required=True)
-    budget: ValueObject(Money)
+    keyword: str
+    budget: Money | None = None
 
 
 class SearchAnnotatedRequired(Query, part_of=ProductSearch):
-    budget: ValueObject(Money, required=True)
+    budget: Money
 
 
 class SearchWithRequiredBudget(Query, part_of=ProductSearch):
-    keyword = String(required=True)
-    budget = ValueObject(Money, required=True)
+    keyword: str
+    budget: Money
 
 
 class TestValueObjectFields:

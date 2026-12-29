@@ -1,14 +1,14 @@
 """The ``field()`` options and the required rule of a child entity field."""
 
+from typing import Any
 from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Entity, Event
+from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import apply, atomic_change
-from protean.core.value_object import BaseValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Dict, Identifier, List, field
+from protean.fields import auto, field
 
 
 class OrderItem(Entity, part_of="Order"):
@@ -68,7 +68,7 @@ class TestRequiredChildList:
         order = order_cls(items=[OrderItem(sku="A-1")])
 
         with pytest.raises(ValidationError) as exc:
-            order.remove_items(order.items[0])
+            order.items.remove(order.items[0])
 
         assert "items" in exc.value.messages
         assert [item.sku for item in order.items] == ["A-1"]
@@ -77,8 +77,8 @@ class TestRequiredChildList:
         order = order_cls(items=[OrderItem(sku="A-1")])
 
         with atomic_change(order):
-            order.remove_items(order.items[0])
-            order.add_items(OrderItem(sku="B-2"))
+            order.items.remove(order.items[0])
+            order.items.append(OrderItem(sku="B-2"))
 
         assert [item.sku for item in order.items] == ["B-2"]
 
@@ -150,7 +150,7 @@ class TestCountsAndValidators:
         order = order_cls(items=[OrderItem(sku="A-1"), OrderItem(sku="A-2")])
 
         with pytest.raises(ValidationError) as exc:
-            order.add_items(OrderItem(sku="A-3"))
+            order.items.append(OrderItem(sku="A-3"))
 
         assert "items" in exc.value.messages
         assert len(order.items) == 2
@@ -162,7 +162,7 @@ class TestCountsAndValidators:
         order = order_cls(items=[OrderItem(sku="A-1"), OrderItem(sku="A-2")])
 
         with pytest.raises(ValidationError) as exc:
-            order.remove_items(order.items[0])
+            order.items.remove(order.items[0])
 
         assert "items" in exc.value.messages
         assert len(order.items) == 2
@@ -178,7 +178,7 @@ class TestCountsAndValidators:
         order = order_cls(items=[OrderItem(sku="A-1", gift=True)])
 
         with pytest.raises(ValidationError) as exc:
-            order.add_items(OrderItem(sku="B-1", gift=True))
+            order.items.append(OrderItem(sku="B-1", gift=True))
 
         assert exc.value.messages["items"] == ["An order holds one gift at most"]
         assert len(order.items) == 1
@@ -193,7 +193,7 @@ class TestFrozen:
         order = order_cls(items=[OrderItem(sku="A-1")])
 
         with pytest.raises(ValidationError) as exc:
-            order.add_items(OrderItem(sku="B-2"))
+            order.items.append(OrderItem(sku="B-2"))
 
         assert "items" in exc.value.messages
         assert [item.sku for item in order.items] == ["A-1"]
@@ -217,11 +217,11 @@ class TestFrozen:
 
 
 class InvoiceOpened(Event, part_of="Invoice"):
-    invoice_id: Identifier(required=True)
+    invoice_id: str
 
 
 class LineAdded(Event, part_of="Invoice"):
-    invoice_id: Identifier(required=True)
+    invoice_id: str
     sku: str
 
 
@@ -230,7 +230,7 @@ class InvoiceLine(Entity, part_of="Invoice"):
 
 
 class Invoice(Aggregate, event_sourced=True):
-    invoice_id: Identifier(identifier=True)
+    invoice_id: str = auto(identifier=True)
     lines: list[InvoiceLine] = field(default_factory=list, frozen=True)
 
     @classmethod
@@ -245,7 +245,7 @@ class Invoice(Aggregate, event_sourced=True):
 
     @apply
     def line_added(self, event: LineAdded):
-        self.add_lines(InvoiceLine(sku=event.sku))
+        self.lines.append(InvoiceLine(sku=event.sku))
 
 
 def test_an_apply_method_and_a_rebuild_set_a_frozen_list(test_domain):
@@ -445,8 +445,8 @@ class TestCountsOnEveryEntryPoint:
         assert [item.sku for item in order.items] == ["A-1"]
 
     def test_from_value_object_checks_the_count(self, test_domain, order_cls):
-        class OrderData(BaseValueObject):
-            items: List(content_type=Dict)
+        class OrderData(ValueObject):
+            items: list[dict[str, Any]] = field(default_factory=list)
 
         test_domain.register(OrderData)
         data = OrderData(items=[{"sku": f"A-{n}"} for n in range(3)])
@@ -497,7 +497,7 @@ class TestAtomicChangeExit:
 
         with pytest.raises(ValidationError) as exc:
             with atomic_change(order):
-                order.remove_items(order.items[0])
+                order.items.remove(order.items[0])
 
         assert "items" in exc.value.messages
 
@@ -510,7 +510,7 @@ class TestFrozenRefusals:
         order = order_cls(items=[OrderItem(sku="A-1"), OrderItem(sku="A-2")])
 
         with pytest.raises(ValidationError) as exc:
-            order.remove_items(order.items[0])
+            order.items.remove(order.items[0])
 
         assert "items" in exc.value.messages
         assert [item.sku for item in order.items] == ["A-1", "A-2"]
@@ -535,7 +535,7 @@ class TestFrozenRefusals:
 
         with atomic_change(order):
             with pytest.raises(ValidationError) as exc:
-                order.add_items(OrderItem(sku="B-2"))
+                order.items.append(OrderItem(sku="B-2"))
 
         assert "items" in exc.value.messages
         assert [item.sku for item in order.items] == ["A-1"]
@@ -561,9 +561,9 @@ class TestCustomTexts:
 
         with pytest.raises(ValidationError) as exc:
             if change == "add":
-                order.add_items(OrderItem(sku="B-1"))
+                order.items.append(OrderItem(sku="B-1"))
             else:
-                order.remove_items(order.items[0])
+                order.items.remove(order.items[0])
 
         assert exc.value.messages["items"] == ["Not allowed here"]
 
@@ -603,7 +603,7 @@ class TestValidatorsOnEveryChange:
         order = order_cls(items=[OrderItem(sku="A-1", gift=True)])
 
         with pytest.raises(ValidationError) as exc:
-            order.remove_items(order.items[0])
+            order.items.remove(order.items[0])
 
         assert exc.value.messages["items"] == ["An order keeps its gift"]
         assert [item.sku for item in order.items] == ["A-1"]

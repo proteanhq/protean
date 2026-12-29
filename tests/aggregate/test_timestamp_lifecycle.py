@@ -17,7 +17,7 @@ from protean import (
 )
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import DateTime, HasMany, Identifier, String, timestamp
+from protean.fields import DateTime, auto, field, timestamp
 from protean.infra.event_store import _aggregate_from_snapshot
 from protean.utils.mixins import handle
 from tests.shared import FrozenClock
@@ -42,19 +42,19 @@ class SteppingClock:
 
 
 class Order(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     placed_at: datetime.datetime = timestamp(on="create")
     updated_at: datetime.datetime = timestamp(on="save")
 
 
 class Ticket(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     opened_at: datetime.datetime = timestamp(on="create", init=False)
     touched_at: datetime.datetime = timestamp(on="save", init=False)
 
 
 class Shipment(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     placed_at: datetime.datetime = timestamp(on="create")
 
     @invariant.post
@@ -64,7 +64,7 @@ class Shipment(Aggregate):
 
 
 class Reading(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     stamped_at = DateTime(auto_now=True)
     refreshed_at: datetime.datetime = timestamp(on="save")
 
@@ -75,7 +75,7 @@ class Reading(Aggregate):
 
 
 class Gauge(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     refreshed_at: datetime.datetime = timestamp(on="save")
 
     @invariant.post
@@ -85,38 +85,38 @@ class Gauge(Aggregate):
 
 
 class Line(Entity, part_of="Basket"):
-    sku: String(max_length=20)
+    sku: str | None = field(max_length=20, default=None)
     changed_at: datetime.datetime = timestamp(on="save")
 
 
 class Basket(Aggregate):
-    name: String(max_length=50)
-    lines = HasMany(Line)
+    name: str | None = field(max_length=50, default=None)
+    lines: list[Line] = field(default_factory=list)
     updated_at: datetime.datetime = timestamp(on="save")
 
 
 class OrderBoard(Projection):
-    order_id: Identifier(identifier=True)
-    name: String(max_length=50)
+    order_id: str = auto(identifier=True)
+    name: str | None = field(max_length=50, default=None)
     built_at: datetime.datetime = timestamp(on="create")
     refreshed_at: datetime.datetime = timestamp(on="save")
 
 
 class Step(Entity, part_of="Journal"):
-    note: String(max_length=20)
+    note: str | None = field(max_length=20, default=None)
     changed_at: datetime.datetime = timestamp(on="save")
 
 
 class JournalOpened(Event, part_of="Journal"):
-    journal_id: Identifier()
-    name: String(max_length=50)
+    journal_id: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
 
 class Journal(Aggregate, event_sourced=True):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     opened_at: datetime.datetime = timestamp(on="create")
     changed_at: datetime.datetime = timestamp(on="save")
-    steps = HasMany(Step)
+    steps: list[Step] = field(default_factory=list)
 
     @apply
     def opened(self, event: JournalOpened) -> None:
@@ -125,19 +125,19 @@ class Journal(Aggregate, event_sourced=True):
 
 
 class Entry(Entity, part_of="Ledger"):
-    note: String(max_length=20)
+    note: str | None = field(max_length=20, default=None)
     changed_at: datetime.datetime = timestamp(on="save")
 
 
 class LedgerOpened(Event, part_of="Ledger"):
-    ledger_id: Identifier()
-    name: String(max_length=50)
+    ledger_id: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
 
 class Ledger(Aggregate, event_sourced=True, fact_events=True):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     opened_at: datetime.datetime = timestamp(on="create")
-    entries = HasMany(Entry)
+    entries: list[Entry] = field(default_factory=list)
 
     @apply
     def opened(self, event: LedgerOpened) -> None:
@@ -146,29 +146,29 @@ class Ledger(Aggregate, event_sourced=True, fact_events=True):
 
 
 class Placed(Event, part_of=Order):
-    order_id: Identifier()
+    order_id: str | None = None
     placed_at: datetime.datetime = timestamp(on="create")
 
 
 class Place(Command, part_of=Order):
-    order_id: Identifier()
+    order_id: str | None = None
     requested_at: datetime.datetime = timestamp(on="create")
 
 
 class Delivery(Aggregate):
-    delivery_id: Identifier()
+    delivery_id: str | None = None
 
 
 class DeliveryBooked(Event, part_of=Delivery):
-    delivery_id: Identifier()
+    delivery_id: str | None = None
 
 
 class DeliveryMoved(Event, part_of=Delivery):
-    delivery_id: Identifier()
+    delivery_id: str | None = None
 
 
 class DeliveryFlow(ProcessManager, stream_categories=["test::delivery"]):
-    delivery_id: Identifier()
+    delivery_id: str | None = None
     started_at: datetime.datetime = timestamp(on="create")
     moved_at: datetime.datetime = timestamp(on="save")
 
@@ -381,7 +381,7 @@ class TestSave:
 
         clock.advance(T2 - T1)
         loaded = repo.get(basket.id)
-        loaded.add_lines(Line())
+        loaded.lines.append(Line())
         repo.add(loaded)
 
         assert repo.get(basket.id).updated_at == T2

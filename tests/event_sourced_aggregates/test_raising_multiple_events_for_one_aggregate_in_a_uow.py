@@ -4,38 +4,37 @@ from uuid import uuid4
 
 from protean import Aggregate, Command, CommandHandler, Event
 from protean.core.aggregate import apply
-from protean.fields import Boolean, Identifier, String
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
 class Register(Command, part_of="User"):
-    user_id = Identifier()
-    email = String()
+    user_id: str | None = None
+    email: str | None = None
 
 
 class RenameAndActivate(Command, part_of="User"):
-    user_id = Identifier()
+    user_id: str | None = None
 
 
 class Registered(Event, part_of="User"):
-    id = Identifier()
-    email = String()
+    id: str | None = None
+    email: str | None = None
 
 
 class Renamed(Event, part_of="User"):
-    id = Identifier()
-    name = String()
+    id: str | None = None
+    name: str | None = None
 
 
 class Activated(Event, part_of="User"):
-    id = Identifier()
+    id: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    name = String()
-    email = String()
-    active = Boolean(default=False)
+    name: str | None = None
+    email: str | None = None
+    active: bool = False
 
     @apply
     def registered(self, event: Registered) -> None:

@@ -4,24 +4,23 @@ import pytest
 
 from protean import Aggregate, Entity, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Dict, HasOne, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Dict, String, field
 
 
 class Address(ValueObject):
-    street: String(max_length=100)
-    city: String(max_length=25)
+    street: str | None = field(max_length=100, default=None)
+    city: str | None = field(max_length=25, default=None)
 
 
 class Customer(Entity, part_of="Order"):
-    name: String(max_length=50, required=True)
-    email: String(max_length=254, required=True)
-    addresses: Dict(value_type=ValueObjectField(Address))
+    name: str = field(max_length=50)
+    email: str = field(max_length=254)
+    addresses: dict[str, Address] = field(default_factory=dict)
 
 
 # Customer is an entity, so a persistence round-trip needs an enclosing aggregate.
 class Order(Aggregate):
-    customer = HasOne(Customer)
+    customer: Customer | None = None
 
 
 @pytest.fixture(autouse=True)

@@ -10,7 +10,7 @@ from protean.core.aggregate import BaseAggregate, apply
 from protean.core.value_object import value_object_from_entity
 from protean.domain.context import has_domain_context
 from protean.exceptions import ConfigurationError, IncorrectUsageError, ValidationError
-from protean.fields import Auto, HasMany, Identifier, String, Text, auto, field
+from protean.fields import Auto, Identifier, String, Text, auto, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.integrations.logging import SNAPSHOT_EVENT_DISCARDED
 from protean.utils import fqn
@@ -25,7 +25,7 @@ class ItemAdded(Event, part_of="Basket"):
 
 
 class Basket(Aggregate, event_sourced=True):
-    items = HasMany("Item")
+    items: list["Item"] = field(default_factory=list)
 
     @apply
     def opened(self, event: BasketOpened) -> None:
@@ -33,7 +33,7 @@ class Basket(Aggregate, event_sourced=True):
 
     @apply
     def item_added(self, event: ItemAdded) -> None:
-        self.add_items(Item(id=event.item_id))
+        self.items.append(Item(id=event.item_id))
 
 
 class Item(Entity, part_of=Basket):
@@ -108,7 +108,7 @@ class TestUniqueStr:
 
     def test_an_entity_str_behind_a_later_alias_raises_at_init(self, test_domain):
         class Warehouse(Aggregate):
-            bins: HasMany("Bin")
+            bins: list["Bin"] = field(default_factory=list)
 
         class Bin(Entity, part_of=Warehouse):
             # ``BinLabel`` is bound only during ``init()``, so the field is deferred.
@@ -188,7 +188,7 @@ class TestIdentifierStr:
 
     def test_an_entity_identifier_str_raises(self, test_domain):
         class Warehouse(Aggregate):
-            bins: HasMany("Bin")
+            bins: list["Bin"] = field(default_factory=list)
 
         class Bin(Entity, part_of=Warehouse):
             label: str = field(identifier=True)
@@ -271,7 +271,7 @@ class TestAbstractAggregates:
 
     def test_an_abstract_entity_passes_and_its_subclass_raises(self, test_domain):
         class Warehouse(Aggregate):
-            bins: HasMany("Shelf")
+            bins: list["Shelf"] = field(default_factory=list)
 
         @test_domain.entity(abstract=True, part_of=Warehouse)
         class Storage:
@@ -365,7 +365,7 @@ class TestAddedIdOnTheFunctionStrategy:
     def test_an_entity_raises_at_init(self, test_domain):
         class Warehouse(Aggregate):
             code: str = field(identifier=True, max_length=10)
-            bins: HasMany("Bin")
+            bins: list["Bin"] = field(via="warehouse_code", default_factory=list)
 
         class Bin(Entity, part_of=Warehouse):
             name: str | None = None
@@ -526,7 +526,7 @@ class TestGeneratedUuidTextLength:
             city: str = field(max_length=5)
 
         class Customer(Aggregate):
-            address = ValueObjectField(Address)
+            address: Address | None = None
 
         test_domain.register(Address)
         test_domain.register(Customer)
@@ -537,7 +537,7 @@ class TestGeneratedUuidTextLength:
 
         assert exc.value.messages == {
             "id": ["String should have at most 36 characters"],
-            "address": ["Value is not a valid type for this field."],
+            "address": ["Input should be an instance of Address"],
         }
 
     def test_a_long_id_and_an_invalid_field_raise_together(self, test_domain):
@@ -559,7 +559,7 @@ class TestGeneratedUuidTextLength:
             raise ValueError("is refused")
 
         class Customer(Aggregate):
-            ref = Identifier(identifier=True, validators=[refuse])
+            ref: str = auto(identifier=True, validators=[refuse])
             age: int
 
         test_domain.register(Customer)
@@ -590,12 +590,12 @@ class TestGeneratedUuidTextLength:
             parcel_id: str
 
         class Route(Aggregate, event_sourced=True):
-            parcels = HasMany("Parcel")
+            parcels: list["Parcel"] = field(default_factory=list)
 
             @apply
             def added(self, event: ParcelAdded) -> None:
                 root = {"_root": self} if give_root else {}
-                self.add_parcels(Parcel(id=event.parcel_id, weight="heavy", **root))
+                self.parcels.append(Parcel(id=event.parcel_id, weight="heavy", **root))
 
         class Parcel(Entity, part_of=Route):
             weight: int
@@ -852,7 +852,7 @@ class TestIndexKeyStrings:
             pass
 
         class Customer(Aggregate, indexes=[Index("address__city")]):
-            address = ValueObjectField(Address)
+            address: Address | None = None
 
         test_domain.register(Address)
         test_domain.register(Customer)
@@ -916,7 +916,7 @@ class TestIndexKeyStrings:
 
     def test_a_projected_text_field_stays_outside_the_rule(self, test_domain):
         class Article(Aggregate):
-            body = Text()
+            body: str | None = None
 
         ArticleCopy = value_object_from_entity(Article)
 
@@ -975,7 +975,7 @@ class TestIndexKeyStrings:
             city: str | None = None
 
         class Customer(Aggregate, indexes=[Index("address__city", name="ix_city")]):
-            address = ValueObjectField(Address)
+            address: Address | None = None
 
         test_domain.register(Address)
         test_domain.register(Customer)
@@ -989,10 +989,10 @@ class TestIndexKeyStrings:
     def test_an_index_over_a_link_to_a_bounded_identifier_passes(self, test_domain):
         class Product(Aggregate):
             sku: str = field(identifier=True, max_length=13)
-            variants: HasMany("Variant")
+            variants: list["Variant"] = field(via="product_sku", default_factory=list)
 
         class Variant(Entity, part_of=Product, indexes=[Index("product_sku")]):
-            colour: String(max_length=20)
+            colour: str | None = field(max_length=20, default=None)
 
         test_domain.register(Product)
         test_domain.register(Variant)

@@ -5,41 +5,40 @@ import copy
 import pytest
 from pydantic import ValidationError as PydanticValidationError
 
-from protean import Aggregate, Entity
+from protean import Aggregate, Entity, Event
 from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
-from protean.core.event import BaseEvent
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, HasOne, Identifier, List, String, field
+from protean.fields import auto, field
 
 
-class BoxPacked(BaseEvent):
-    name = String()
+class BoxPacked(Event, part_of="Box"):
+    name: str | None = None
 
 
-class Item(Entity):
-    sku = String(max_length=20)
+class Item(Entity, part_of="Box"):
+    sku: str | None = field(max_length=20, default=None)
 
 
-class Label(Entity):
-    text = String(max_length=20)
-    slips = HasMany("Slip")
+class Label(Entity, part_of="Box"):
+    text: str | None = field(max_length=20, default=None)
+    slips: list["Slip"] = field(default_factory=list)
 
 
-class Slip(Entity):
-    code = String(max_length=20)
+class Slip(Entity, part_of=Label):
+    code: str | None = field(max_length=20, default=None)
 
 
-class Stamp(Entity):
-    code = String(max_length=20)
+class Stamp(Entity, part_of="Box"):
+    code: str | None = field(max_length=20, default=None)
 
 
 class Box(Aggregate):
-    name = String(max_length=20)
-    tags = List(content_type=String())
-    items = HasMany(Item)
-    stamps = HasMany(Stamp)
-    label = HasOne(Label)
+    name: str | None = field(max_length=20, default=None)
+    tags: list[str] = field(default_factory=list)
+    items: list[Item] = field(default_factory=list)
+    stamps: list[Stamp] = field(default_factory=list)
+    label: Label | None = None
 
     @invariant.post
     def no_x(self):
@@ -47,19 +46,19 @@ class Box(Aggregate):
             raise ValidationError({"name": ["x"]})
 
 
-class AccountOpened(BaseEvent):
-    account_id = Identifier(identifier=True)
-    owner = String()
+class AccountOpened(Event, part_of="Account"):
+    account_id: str = field(identifier=True)
+    owner: str | None = None
 
 
-class OwnerRenamed(BaseEvent):
-    account_id = Identifier(identifier=True)
-    owner = String()
+class OwnerRenamed(Event, part_of="Account"):
+    account_id: str = field(identifier=True)
+    owner: str | None = None
 
 
-class Account(Aggregate):
-    account_id = Identifier(identifier=True)
-    owner = String()
+class Account(Aggregate, event_sourced=True):
+    account_id: str = auto(identifier=True)
+    owner: str | None = None
 
     @apply
     def opened(self, event: AccountOpened) -> None:
@@ -74,14 +73,14 @@ class Account(Aggregate):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Box)
-    test_domain.register(Item, part_of=Box)
-    test_domain.register(Label, part_of=Box)
-    test_domain.register(Slip, part_of=Label)
-    test_domain.register(Stamp, part_of=Box)
-    test_domain.register(BoxPacked, part_of=Box)
-    test_domain.register(Account, event_sourced=True)
-    test_domain.register(AccountOpened, part_of=Account)
-    test_domain.register(OwnerRenamed, part_of=Account)
+    test_domain.register(Item)
+    test_domain.register(Label)
+    test_domain.register(Slip)
+    test_domain.register(Stamp)
+    test_domain.register(BoxPacked)
+    test_domain.register(Account)
+    test_domain.register(AccountOpened)
+    test_domain.register(OwnerRenamed)
     test_domain.init(traverse=False)
 
 
@@ -214,11 +213,11 @@ class TestLifecycleAttributes:
         copy_ = source.model_copy(update={"name": "b"}, deep=True)
         second = Item(sku="second")
 
-        copy_.add_items(second)
+        copy_.items.append(second)
 
         assert second._root is copy_
         assert _skus(copy_) == ["first", "second"]
-        assert copy_.get_one_from_items(sku="second") is second
+        assert next(item for item in copy_.items if item.sku == "second") is second
         assert _skus(source) == ["first"]
 
     def test_a_copied_child_entity_has_no_root(self, source, shallow_copy):
@@ -274,8 +273,8 @@ class TestChildren:
         copy_ = shallow_copy(source)
         second = Item(sku="second")
 
-        copy_.add_items(second)
-        copy_.remove_items(first)
+        copy_.items.append(second)
+        copy_.items.remove(first)
 
         assert _skus(copy_) == ["second"]
         assert second._root is copy_
@@ -292,7 +291,7 @@ class TestChildren:
         copied = shallow_copy(child)
         slip = Slip(code="s")
 
-        copied.add_slips(slip)
+        copied.slips.append(slip)
 
         assert copied.slips == [slip]
         assert list(copied._temp_cache["slips"].added.values()) == [slip]
@@ -305,8 +304,8 @@ class TestChildren:
         first = source.items[0]
         copy_ = shallow_copy(source)
 
-        source.add_items(Item(sku="second"))
-        source.remove_items(first)
+        source.items.append(Item(sku="second"))
+        source.items.remove(first)
 
         assert _skus(source) == ["second"]
         assert _skus(copy_) == ["first"]
@@ -357,19 +356,21 @@ class TestChildren:
     def test_a_write_to_a_shared_child_runs_the_invariants_of_the_source(
         self, test_domain, shallow_copy
     ):
-        @test_domain.aggregate
         class Crate(Aggregate):
             limit: int
-            parts = HasMany("Part")
+            parts: list["Part"] = field(default_factory=list)
 
             @invariant.post
             def within_limit(self):
                 if any(part.weight > self.limit for part in self.parts):
                     raise ValidationError({"parts": ["too heavy"]})
 
-        @test_domain.entity(part_of=Crate)
-        class Part(Entity):
+        test_domain.register(Crate)
+
+        class Part(Entity, part_of=Crate):
             weight: int
+
+        test_domain.register(Part)
 
         test_domain.init(traverse=False)
         source = Crate(limit=9, parts=[Part(weight=1)])
@@ -389,21 +390,21 @@ class TestChildren:
     def test_an_event_sourced_copy_refuses_to_change_a_shared_child(
         self, test_domain, shallow_copy, action
     ):
-        class LineChanged(BaseEvent):
-            cart_id = Identifier()
-            action = String()
+        class LineChanged(Event, part_of="Cart"):
+            cart_id: str | None = None
+            action: str | None = None
 
-        class Line(Entity):
-            sku = String()
+        class Line(Entity, part_of="Cart"):
+            sku: str | None = None
 
-        class Cart(Aggregate):
-            lines = HasMany(Line)
+        class Cart(Aggregate, event_sourced=True):
+            lines: list[Line] = field(default_factory=list)
 
             @apply
             def changed(self, event: LineChanged) -> None:
                 if event.action == "create":
                     self.id = event.cart_id
-                    self.add_lines(Line(sku="first"))
+                    self.lines.append(Line(sku="first"))
                 elif event.action == "add":
                     self.add_lines(self.lines[0])
                 elif event.action == "assign":
@@ -411,9 +412,9 @@ class TestChildren:
                 else:
                     self.lines[0].sku = "renamed"
 
-        test_domain.register(Cart, event_sourced=True)
-        test_domain.register(Line, part_of=Cart)
-        test_domain.register(LineChanged, part_of=Cart)
+        test_domain.register(Cart)
+        test_domain.register(Line)
+        test_domain.register(LineChanged)
         test_domain.init(traverse=False)
         source = Cart(id="1")
         source.raise_(LineChanged(cart_id="1", action="create"))
@@ -429,14 +430,16 @@ class TestChildren:
     def test_removing_a_child_clears_its_link_when_one_field_is_annotated(
         self, test_domain, shallow_copy, remove_from
     ):
-        @test_domain.aggregate
         class Firm(Aggregate):
-            employees = HasMany("Clerk")
+            employees: list["Clerk"] = field(default_factory=list)
             contractors: list["Clerk"] = field(default_factory=list, via="client_id")
 
-        @test_domain.entity(part_of=Firm)
-        class Clerk(Entity):
+        test_domain.register(Firm)
+
+        class Clerk(Entity, part_of=Firm):
             name: str
+
+        test_domain.register(Clerk)
 
         test_domain.init(traverse=False)
         repo = test_domain.repository_for(Firm)
@@ -458,14 +461,16 @@ class TestChildren:
     def test_removing_a_child_that_two_fields_can_hold_clears_its_link(
         self, test_domain, shallow_copy
     ):
-        @test_domain.aggregate
         class Firm(Aggregate):
             employees: list["Clerk"] = field(default_factory=list)
             contractors: list["Clerk"] = field(default_factory=list, via="client_id")
 
-        @test_domain.entity(part_of=Firm)
-        class Clerk(Entity):
+        test_domain.register(Firm)
+
+        class Clerk(Entity, part_of=Firm):
             name: str
+
+        test_domain.register(Clerk)
 
         test_domain.init(traverse=False)
         repo = test_domain.repository_for(Firm)
@@ -475,7 +480,7 @@ class TestChildren:
         assert clerk.firm_id == "1"
 
         copy_ = shallow_copy(source)
-        copy_.remove_employees(clerk)
+        copy_.employees.remove(clerk)
 
         assert copy_.employees == []
         assert source.employees == [clerk]
@@ -493,7 +498,7 @@ class TestChildren:
         assert _skus(source) == ["first"]
 
         copy_ = copy.deepcopy(source)
-        copy_.remove_items(copy_.items[0])
+        copy_.items.remove(copy_.items[0])
 
         assert copy_.items == []
         assert _skus(source) == ["first"]
@@ -517,11 +522,11 @@ class TestChildren:
     ):
         copy_ = shallow_copy(source)
         second = Item(sku="second")
-        copy_.add_items(second)
+        copy_.items.append(second)
 
-        assert copy_.get_one_from_items(sku="second") is second
-        assert copy_.filter_items(sku="second") == [second]
-        assert source.filter_items(sku="second") == []
+        assert next(item for item in copy_.items if item.sku == "second") is second
+        assert [item for item in copy_.items if item.sku == "second"] == [second]
+        assert [item for item in source.items if item.sku == "second"] == []
 
     def test_every_has_many_field_of_the_copy_has_its_own_helpers(
         self, source, shallow_copy
@@ -529,7 +534,7 @@ class TestChildren:
         copy_ = shallow_copy(source)
         stamp = Stamp(code="air")
 
-        copy_.add_stamps(stamp)
+        copy_.stamps.append(stamp)
 
         assert copy_.stamps == [stamp]
         assert stamp._root is copy_
@@ -558,8 +563,10 @@ class TestChildren:
             )
         )
         source = repo.get("1")
-        source.add_items(Item(sku="added"))
-        source.remove_items(source.get_one_from_items(sku="removed"))
+        source.items.append(Item(sku="added"))
+        source.items.remove(
+            next(item for item in source.items if item.sku == "removed")
+        )
         source.label = Label(text="heavy")
 
         repo.add(shallow_copy(source))
@@ -572,11 +579,11 @@ class TestChildren:
 
     def test_a_pending_child_is_pending_on_both(self, source, shallow_copy):
         pending = Item(sku="pending")
-        source.add_items(pending)
+        source.items.append(pending)
         copy_ = shallow_copy(source)
         assert list(copy_._temp_cache["items"].added.values()) == [pending]
 
-        copy_.remove_items(pending)
+        copy_.items.remove(pending)
 
         assert copy_._temp_cache["items"].added == {}
         assert list(source._temp_cache["items"].added.values()) == [pending]
@@ -617,7 +624,7 @@ class TestAtomicChange:
         with pytest.raises(ValidationError):
             with atomic_change(source):
                 copy_ = shallow_copy(source)
-                copy_.add_items(Item(sku="second"))
+                copy_.items.append(Item(sku="second"))
                 source.name = "x"
 
         assert _skus(copy_) == ["first", "second"]
@@ -643,7 +650,7 @@ class TestAtomicChange:
 
         with pytest.raises(ValidationError):
             with atomic_change(source):
-                copy_.add_items(Item(sku="second"))
+                copy_.items.append(Item(sku="second"))
                 source.name = "x"
 
         assert _skus(copy_) == ["first", "second"]
@@ -692,16 +699,16 @@ class TestReplay:
         """Return a copy that an ``@apply`` handler made while events replayed."""
         copies = []
 
-        class WalletOpened(BaseEvent):
-            wallet_id = Identifier(identifier=True)
+        class WalletOpened(Event, part_of="Wallet"):
+            wallet_id: str = field(identifier=True)
 
-        class WalletRenamed(BaseEvent):
-            wallet_id = Identifier(identifier=True)
-            name = String()
+        class WalletRenamed(Event, part_of="Wallet"):
+            wallet_id: str = field(identifier=True)
+            name: str | None = None
 
-        class Wallet(Aggregate):
-            wallet_id = Identifier(identifier=True)
-            name = String()
+        class Wallet(Aggregate, event_sourced=True, reserved=("nickname", "cards")):
+            wallet_id: str = auto(identifier=True)
+            name: str | None = None
 
             @invariant.pre
             def not_locked(self):
@@ -719,9 +726,9 @@ class TestReplay:
                 self.wallet_id = event.wallet_id
                 self.name = event.name
 
-        test_domain.register(Wallet, event_sourced=True, reserved=("nickname", "cards"))
-        test_domain.register(WalletOpened, part_of=Wallet)
-        test_domain.register(WalletRenamed, part_of=Wallet)
+        test_domain.register(Wallet)
+        test_domain.register(WalletOpened)
+        test_domain.register(WalletRenamed)
         test_domain.init(traverse=False)
 
         Wallet.from_events([WalletOpened(wallet_id="1")])

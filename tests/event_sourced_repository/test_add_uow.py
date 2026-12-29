@@ -5,20 +5,20 @@ import pytest
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils.globals import current_uow
 
 
 class Registered(Event, part_of="User"):
-    id: Identifier()
-    email: String()
-    name: String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
     @apply
     def on_registered(self, event: Registered):
@@ -43,8 +43,8 @@ def test_that_method_is_enclosed_in_uow(mock_commit, mock_start, test_domain):
     mock_parent.attach_mock(mock_commit, "m2")
 
     with test_domain.domain_context():
-        user = User(id=1, email="john.doe@example.com", name="John Doe")
-        user.raise_(Registered(id=1, email="john.doe@example.com", name="John Doe"))
+        user = User(id="1", email="john.doe@example.com", name="John Doe")
+        user.raise_(Registered(id="1", email="john.doe@example.com", name="John Doe"))
         test_domain.repository_for(User).add(user)
 
     mock_parent.assert_has_calls(

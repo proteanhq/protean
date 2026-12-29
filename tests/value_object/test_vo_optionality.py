@@ -2,42 +2,40 @@ import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import String
-from protean.fields import ValueObject as ValueObjectField
 
 
 class Foo(ValueObject):
-    bar: String()
-    qux: String()
+    bar: str | None = None
+    qux: str | None = None
 
 
 class Address(ValueObject):
-    unit_no: String()
-    street_no: String(required=True)
-    street_name: String(required=True)
-    province: String()
-    country: String(required=True)
-    zipcode: String(required=True)
+    unit_no: str | None = None
+    street_no: str
+    street_name: str
+    province: str | None = None
+    country: str
+    zipcode: str
 
 
 class Foobar(Aggregate):
-    baz: String(required=True)
-    foo = ValueObjectField(Foo)
+    baz: str
+    foo: Foo | None = None
 
 
 class FoobarWithRequiredFoo(Aggregate):
-    baz: String(required=True)
-    foo = ValueObjectField(Foo, required=True)
+    baz: str
+    foo: Foo
 
 
 class User(Aggregate):
-    name: String(required=True)
-    address = ValueObjectField(Address)
+    name: str
+    address: Address | None = None
 
 
 class UserWithRequiredAddress(Aggregate):
-    name: String(required=True)
-    address = ValueObjectField(Address, required=True)
+    name: str
+    address: Address
 
 
 def test_that_a_vo_can_be_declared_optional(test_domain):

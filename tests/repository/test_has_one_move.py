@@ -7,7 +7,7 @@ from sqlalchemy import ForeignKeyConstraint, event
 
 from protean import Aggregate, Entity, UnitOfWork
 from protean.core import repository
-from protean.fields import HasMany, HasOne, Identifier, Reference, String, field
+from protean.fields import HasMany, HasOne, Identifier, String, field
 from protean.infra.dao import DAO
 from protean.utils.globals import current_domain
 from tests.shared import provider_adapter
@@ -16,17 +16,17 @@ _MODULE = "tests.repository.test_has_one_move"
 
 
 class Address(Entity, part_of="Customer"):
-    city: String()
-    stamp = HasOne(f"{_MODULE}.AddressStamp")
-    tags = HasMany(f"{_MODULE}.AddressTag")
+    city: str | None = None
+    stamp: "AddressStamp | None" = None
+    tags: list["AddressTag"] = field(default_factory=list)
 
 
 class AddressStamp(Entity, part_of=Address):
-    name: String()
+    name: str | None = None
 
 
 class AddressTag(Entity, part_of=Address):
-    name: String()
+    name: str | None = None
 
 
 class Customer(Aggregate, fact_events=True):
@@ -58,51 +58,44 @@ class PageTag(Entity, part_of=Page):
 
 
 class Shelf(Aggregate):
-    box = HasOne(f"{_MODULE}.Box")
+    box: "Box | None" = None
 
 
 class Box(Entity, part_of=Shelf):
-    front = HasOne(f"{_MODULE}.Card", via="front_id")
-    back = HasOne(f"{_MODULE}.Card", via="back_id")
+    front: "Card | None" = field(default=None, via="front_id")
+    back: "Card | None" = field(default=None, via="back_id")
 
 
 class Card(Entity, part_of=Box):
-    city: String()
-    front_id: Identifier()
-    back_id: Identifier()
+    city: str | None = None
 
 
 class Order(Aggregate):
-    lines = HasMany(f"{_MODULE}.Line")
+    lines: list["Line"] = field(default_factory=list)
 
 
 class Line(Entity, part_of=Order):
-    number: String()
-    gift = HasOne(f"{_MODULE}.Gift", via="gift_line_id")
-    extras = HasMany(f"{_MODULE}.Gift", via="extra_line_id")
+    number: str | None = None
+    gift: "Gift | None" = field(default=None, via="gift_line_id")
+    extras: list["Gift"] = field(default_factory=list, via="extra_line_id")
 
 
 class Gift(Entity, part_of=Line):
-    name: String()
-    gift_line_id: Identifier()
-    extra_line_id: Identifier()
-    label = HasOne(f"{_MODULE}.Label")
+    name: str | None = None
+    label: "Label | None" = None
 
 
 class Label(Entity, part_of=Gift):
-    name: String()
+    name: str | None = None
 
 
 class Tree(Aggregate):
-    top = HasOne(f"{_MODULE}.Node", via="tree_id")
+    top: "Node | None" = field(default=None, via="tree_id")
 
 
 class Node(Entity, part_of=Tree):
-    name: String()
-    tree_id: Identifier()
-    up_id: Identifier()
-    node = Reference(f"{_MODULE}.Node", referenced_as="up_id")
-    inner = HasOne(f"{_MODULE}.Node", via="up_id")
+    name: str | None = None
+    inner: "Node | None" = field(default=None, via="up_id")
 
 
 ANNOTATED = SimpleNamespace(
@@ -380,7 +373,7 @@ class TestNeighbouringMoves:
         binder = self._binder(loose=[_child(DESCRIPTOR, "loose")])
 
         [page] = binder.loose
-        binder.remove_loose(page)
+        binder.loose.remove(page)
         binder.front = page
         _save(binder)
 
@@ -395,7 +388,7 @@ class TestNeighbouringMoves:
 
         replaced = binder.front
         _move(binder, "back", "front")
-        binder.add_loose(replaced)
+        binder.loose.append(replaced)
         _save(binder)
 
         assert _stored(Page) == ["back", "front"]
@@ -528,9 +521,9 @@ class TestMoveBetweenSiblingEntities:
         _save(order)
         first, [second] = one.gift, other.extras
 
-        other.remove_extras(second)
+        other.extras.remove(second)
         one.gift = second
-        other.add_extras(first)
+        other.extras.append(first)
         _save(order)
 
         assert _stored(Gift, "name") == ["g1", "g2"]

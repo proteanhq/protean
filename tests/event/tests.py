@@ -4,8 +4,7 @@ import pytest
 
 from protean import Aggregate, Event, ValueObject
 from protean.exceptions import IncorrectUsageError, NotSupportedError, ValidationError
-from protean.fields import Identifier, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils import _fully_qualified_name
 from protean.utils.eventing import MessageEnvelope
 from protean.utils.reflection import data_fields, declared_fields, fields
@@ -14,27 +13,27 @@ from .elements import Person, PersonAdded
 
 
 class Email(ValueObject):
-    address: String(max_length=255)
+    address: str | None = field(max_length=255, default=None)
 
 
 class EmailWithRequiredAddress(ValueObject):
-    address: String(max_length=254, required=True)
+    address: str = field(max_length=254)
 
 
 class User(Aggregate):
-    email = ValueObjectField(Email, required=True)
-    name: String(max_length=50)
+    email: Email
+    name: str | None = field(max_length=50, default=None)
 
 
 class UserAdded(Event, part_of=User):
-    id: Identifier(identifier=True)
+    id: str = field(identifier=True)
     email: Email | None = None
     name: str | None = None
 
 
 class UserAddedWithValueObjectField(Event, part_of=User):
-    id: Identifier(identifier=True)
-    email = ValueObjectField(Email)
+    id: str = field(identifier=True)
+    email: Email | None = None
     name: str | None = None
 
 
@@ -44,32 +43,32 @@ class UserAddedWithoutId(Event, part_of=User):
 
 
 class UserRegistered(Event, part_of=User):
-    id: Identifier(identifier=True)
-    email = ValueObjectField(Email, required=True)
+    id: str = field(identifier=True)
+    email: Email
 
 
 class Customer(Aggregate, event_sourced=True):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class CustomerCreated(Event, part_of=Customer):
-    id: Identifier(identifier=True)
-    name: String(max_length=50)
-    contact: ValueObjectField(EmailWithRequiredAddress, required=True)
+    id: str = field(identifier=True)
+    name: str | None = field(max_length=50, default=None)
+    contact: EmailWithRequiredAddress
 
 
 class Address(ValueObject):
-    street: String(max_length=50, required=True)
-    city: String(max_length=25, required=True)
+    street: str = field(max_length=50)
+    city: str = field(max_length=25)
 
 
 class PersonWithAddress(Aggregate):
-    name: String(max_length=50)
-    address = ValueObjectField(Address, required=True)
+    name: str | None = field(max_length=50, default=None)
+    address: Address
 
 
 class PersonWithAddressAdded(Event, part_of=PersonWithAddress):
-    id: Identifier(identifier=True)
+    id: str = field(identifier=True)
     name: str | None = None
     address: Address | None = None
 
@@ -80,7 +79,7 @@ class AnnotatedDomainEvent(Event, part_of=Person):
 
 
 class ExternalEvent(Event):
-    foo: String()
+    foo: str | None = None
 
 
 class UserExtendingPerson(Person):

@@ -2,15 +2,14 @@ import pytest
 
 from protean import ProcessManager
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
 from .elements import Order, OrderPlaced
 
 
 class NamedPM(ProcessManager, stream_categories=["test::order"]):
-    order_id: Identifier()
-    name: String(required=True)
+    order_id: str | None = None
+    name: str
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:
@@ -20,7 +19,7 @@ class NamedPM(ProcessManager, stream_categories=["test::order"]):
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Order)
-    test_domain.register(OrderPlaced, part_of=Order)
+    test_domain.register(OrderPlaced)
     test_domain.register(NamedPM)
     test_domain.init(traverse=False)
 

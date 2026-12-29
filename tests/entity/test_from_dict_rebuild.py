@@ -4,9 +4,10 @@ import copy
 import datetime
 import inspect
 from datetime import UTC, timedelta
+from typing import Any
 
 import pytest
-from pydantic import PlainValidator, field_validator
+from pydantic import field_validator
 
 from protean import (
     Aggregate,
@@ -26,16 +27,7 @@ from protean import (
 from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Auto,
-    Custom,
-    HasMany,
-    Identifier,
-    String,
-    auto,
-    field,
-    timestamp,
-)
+from protean.fields import Auto, auto, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import rebuilding
 from protean.testing import given
@@ -74,7 +66,7 @@ class Visit(ValueObject):
 
 class Branch(ValueObject):
     name: str = field(max_length=5)
-    visit = ValueObjectField(Visit)
+    visit: Visit | None = None
 
 
 class Attributes(dict):
@@ -87,14 +79,18 @@ def _parse_attributes(value: object) -> Attributes:
     raise ValueError("is not Attributes")
 
 
+def _dump_attributes(value: Attributes) -> dict[str, Any]:
+    return dict(value)
+
+
 class Product(ValueObject):
     name: str
-    attributes: Attributes = Custom(
-        Attributes, validators=[PlainValidator(_parse_attributes)]
+    attributes: Attributes | None = field(
+        converter=_parse_attributes, serializer=_dump_attributes, default=None
     )
 
 
-class LineItem(Entity):
+class LineItem(Entity, part_of="Order"):
     sku: str = field(max_length=5)
     checked: bool = field(default=False, init=False)
 
@@ -108,8 +104,8 @@ class Order(Aggregate):
     retries: int = 3
     tags: list[str] = field(default_factory=list)
     status: str = field(default="DRAFT", init=False)
-    address = ValueObjectField(Address)
-    items = HasMany(LineItem)
+    address: Address | None = None
+    items: list[LineItem] = field(default_factory=list)
     placed_at: datetime.datetime = timestamp(on="create")
     updated_at: datetime.datetime = timestamp(on="save")
 
@@ -143,7 +139,7 @@ class Delivery(Aggregate):
     address = ValueObjectField(Address, required=True)
 
 
-class Label(Entity):
+class Label(Entity, part_of="Crate"):
     text: str
 
 
@@ -153,13 +149,13 @@ class Crate(Aggregate):
 
 
 class AccountOpened(Event):
-    account_id: Identifier(required=True)
+    account_id: str
     holder: str
     geo: Geo | None = None
 
 
 class AccountRenamed(Event):
-    account_id: Identifier(required=True)
+    account_id: str
     holder: str
 
 
@@ -200,24 +196,24 @@ class Account(Aggregate, event_sourced=True):
 
 
 class OpenAccount(Command):
-    account_id: Identifier(identifier=True)
+    account_id: str = field(identifier=True)
     holder: str
 
 
 received: list[OpenAccount] = []
 
 
-class AccountCommandHandler(CommandHandler):
+class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(OpenAccount)
     def open(self, command: OpenAccount) -> None:
         received.append(command)
 
 
 class OrderSummary(Projection, cache="default"):
-    order_id: Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
     total: int = 0
     rank: int = field(default=1, init=False)
-    address = ValueObjectField(Address)
+    address: Address | None = None
 
 
 class OrderById(Query, part_of="OrderSummary"):
@@ -225,7 +221,7 @@ class OrderById(Query, part_of="OrderSummary"):
 
 
 class Shipping(ProcessManager, stream_categories=["test::order"]):
-    order_id: Identifier()
+    order_id: str | None = None
 
     @handle(AccountOpened, start=True, correlate={"order_id": "account_id"})
     def on_opened(self, event: AccountOpened) -> None:
@@ -251,7 +247,7 @@ class ParcelHandler(EventHandler, part_of=Account):
         )
 
 
-class Stamp(Entity):
+class Stamp(Entity, part_of="Machine"):
     mark: str
     serial: str = auto()
     made_at: datetime.datetime = timestamp(on="create")
@@ -290,7 +286,7 @@ with pytest.warns(RemovedInProtean021Warning):
 class Named(Aggregate):
     """A class whose ``__init__`` takes no other keyword."""
 
-    tag = ValueObjectField(Tag)
+    tag: Tag | None = None
 
     def __init__(self, id: str, tag: Tag | None = None, _version: int = -1) -> None:
         super().__init__(id=id, tag=tag, _version=_version)
@@ -309,7 +305,7 @@ class OwnBuilder(Aggregate):
     """A class with a ``from_dict`` of its own, as 0.18 allowed."""
 
     name: str
-    tag = ValueObjectField(OwnTag)
+    tag: OwnTag | None = None
 
     @classmethod
     def from_dict(cls, data: dict) -> "OwnBuilder":
@@ -317,7 +313,7 @@ class OwnBuilder(Aggregate):
 
 
 class OwnSummary(Projection, cache="default"):
-    summary_id: Identifier(identifier=True)
+    summary_id: str = auto(identifier=True)
     total: int = 0
 
     @classmethod
@@ -365,16 +361,16 @@ def register_elements(test_domain):
     for value_object in (Geo, Address, Route, Visit, Branch, Product):
         test_domain.register(value_object)
     test_domain.register(Order)
-    test_domain.register(LineItem, part_of=Order)
+    test_domain.register(LineItem)
     test_domain.register(Invoice)
     test_domain.register(Delivery)
     test_domain.register(Crate)
-    test_domain.register(Label, part_of=Crate)
+    test_domain.register(Label)
     test_domain.register(Ticket)
     test_domain.register(Account)
     for message in (AccountOpened, AccountRenamed, OpenAccount):
         test_domain.register(message, part_of=Account)
-    test_domain.register(AccountCommandHandler, part_of=Account)
+    test_domain.register(AccountCommandHandler)
     test_domain.register(OrderSummary)
     test_domain.register(OrderById)
     test_domain.register(Shipping)
@@ -385,7 +381,7 @@ def register_elements(test_domain):
         test_domain.register(value_object)
     for aggregate in (Machine, Ledger, Tagged, Named, OwnBuilder, Receipt):
         test_domain.register(aggregate)
-    test_domain.register(Stamp, part_of=Machine)
+    test_domain.register(Stamp)
     test_domain.register(OwnSummary)
     test_domain.register(PocketEmptied)
     test_domain.register(VisitLogged)
@@ -447,7 +443,7 @@ class TestRoundTrip:
 
     def test_a_sanitizing_field_sanitizes_stored_text(self, test_domain):
         class Note(Aggregate):
-            text = String(sanitize=True)
+            text: str | None = field(sanitize=True, default=None)
 
         test_domain.register(Note)
         test_domain.init(traverse=False)
@@ -1013,7 +1009,7 @@ class TestFailuresInTheClassesOwnCode:
             Named.from_dict({"id": "n-1", "tag": {"text": "LONG"}}, rebuild=rebuild)
 
         assert exc.value.messages == {
-            "tag.text": ["String should have at most 3 characters"]
+            "text": ["String should have at most 3 characters"]
         }
 
     def test_an_initializer_with_named_parameters_loads_valid_data(self):

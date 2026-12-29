@@ -8,11 +8,10 @@ import pytest
 from protean import Aggregate
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Integer
 
 
 class Base(Aggregate):
-    n: Integer()
+    n: int | None = None
 
     @invariant.post
     def n_rule(self):
@@ -86,7 +85,7 @@ class Exporting:
 
 
 class ChildWithExportingMixin(Aggregate, Exporting):
-    n: Integer()
+    n: int | None = None
 
 
 def check(*args):

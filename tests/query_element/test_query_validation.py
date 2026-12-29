@@ -8,36 +8,36 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import HasOne, Identifier, String
+from protean.fields import auto
 
 
 class BadQuery(Query):
-    name = String()
+    name: str | None = None
 
 
 class AbstractQuery(Query, abstract=True):
-    keyword = String()
+    keyword: str | None = None
 
 
 class User(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class GetUser(Query, part_of="User"):
-    user_id = Identifier(required=True)
+    user_id: str
 
 
 class FindItems(Query, part_of="NonExistentProjection"):
-    keyword = String()
+    keyword: str | None = None
 
 
 class UnregisteredProjection(Projection):
-    item_id = Identifier(identifier=True)
-    name = String()
+    item_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class FindItemsOfUnregisteredProjection(Query, part_of=UnregisteredProjection):
-    keyword = String()
+    keyword: str | None = None
 
 
 class TestQueryPartOfValidation:
@@ -89,13 +89,13 @@ class TestQueryFieldTypeRestrictions:
     def test_association_fields_rejected(self):
         with pytest.raises(
             IncorrectUsageError,
-            match="Field `account` of `BadQuery` is a `HasOne` field of `Account`. A query holds no entity or aggregate.",
+            match="Field `account` of `BadQuery` names the entity `Account`. A query holds no entity or aggregate.",
         ):
             from protean import Entity
 
             class Account(Entity):
-                password_hash = String()
+                password_hash: str | None = None
 
             class BadQuery(Query):
-                name = String()
-                account = HasOne(Account)
+                name: str | None = None
+                account: Account | None = None

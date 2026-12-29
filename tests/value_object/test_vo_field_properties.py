@@ -2,15 +2,15 @@ import pytest
 
 from protean import Entity, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Float, HasMany, String
+from protean.fields import HasMany, field
 
 
 def test_vo_cannot_contain_fields_marked_unique():
     with pytest.raises(IncorrectUsageError) as exception:
 
         class Balance(ValueObject):
-            currency: String(max_length=3, required=True, unique=True)
-            amount: Float(required=True)
+            currency: str = field(max_length=3, unique=True)
+            amount: float
 
     assert (
         str(exception.value)
@@ -22,8 +22,8 @@ def test_vo_cannot_contain_fields_marked_as_identifiers():
     with pytest.raises(IncorrectUsageError) as exception:
 
         class Balance(ValueObject):
-            currency: String(max_length=3, required=True, identifier=True)
-            amount: Float(required=True)
+            currency: str = field(identifier=True, max_length=3)
+            amount: float
 
     assert (
         str(exception.value)
@@ -32,7 +32,7 @@ def test_vo_cannot_contain_fields_marked_as_identifiers():
 
 
 class Address(Entity):
-    street_address: String()
+    street_address: str | None = None
 
 
 def test_vo_cannot_have_association_fields():

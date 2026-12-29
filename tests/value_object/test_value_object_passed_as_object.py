@@ -4,11 +4,13 @@ A flattened keyword or attribute such as ``shipping_address_city`` raises. The
 database model still stores the value object as one column per inner field.
 """
 
+import datetime
+
 import pytest
 
 from protean import Aggregate, Entity, Index, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Date, DateTime, HasMany, Reference, String, field
+from protean.fields import String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.embedded import embedded_value_object_cls, stored_columns
 from protean.utils.outbox import Outbox
@@ -16,42 +18,42 @@ from protean.utils.reflection import attributes
 
 
 class Address(ValueObject):
-    city: String(max_length=50)
+    city: str | None = field(max_length=50, default=None)
     country: str | None = "IN"
 
 
 class Email(ValueObject):
-    address: String(max_length=254)
+    address: str | None = field(max_length=254, default=None)
 
 
 class Phone(ValueObject):
-    country_code: String(max_length=4)
-    number: String(max_length=15)
+    country_code: str | None = field(max_length=4, default=None)
+    number: str | None = field(max_length=15, default=None)
 
 
 class Order(Aggregate):
     shipping_address: Address | None = None
-    shipping_address_note: String(max_length=50)
-    lines = HasMany("OrderLine")
+    shipping_address_note: str | None = field(max_length=50, default=None)
+    lines: list["OrderLine"] = field(default_factory=list)
 
 
 class OrderLine(Entity, part_of=Order):
-    sku: String(max_length=20)
+    sku: str | None = field(max_length=20, default=None)
     return_address: Address | None = None
 
 
 class Customer(Aggregate):
-    name: String(max_length=50)
-    billing_address = ValueObjectField(Address)
+    name: str | None = field(max_length=50, default=None)
+    billing_address: Address | None = None
 
 
 class Post(Aggregate):
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
 
 
 class Comment(Aggregate):
-    text: String(max_length=50)
-    post = Reference(Post)
+    text: str | None = field(max_length=50, default=None)
+    post_id: str | None = None
 
 
 class Account(Aggregate):
@@ -59,7 +61,7 @@ class Account(Aggregate):
 
 
 class Member(Aggregate):
-    email = ValueObjectField(Email, unique=True)
+    email: Email | None = field(unique=True, default=None)
 
 
 class Contact(Aggregate):
@@ -410,7 +412,7 @@ class TestDeclarationErrors:
 
     def test_subclass_with_extra_fields_raises_on_save(self, test_domain):
         class FrenchAddress(Address):
-            zip: String(max_length=10)
+            zip: str | None = field(max_length=10, default=None)
 
         test_domain.register(FrenchAddress)
         repo = test_domain.repository_for(Order)
@@ -439,7 +441,7 @@ class TestDeclarationErrors:
 
     def test_index_that_includes_a_value_object_field_raises(self, test_domain):
         class Parcel(Aggregate, indexes=[Index("code", include=("destination",))]):
-            code: String(max_length=10)
+            code: str | None = field(max_length=10, default=None)
             destination: Address | None = None
 
         test_domain.register(Parcel)
@@ -460,12 +462,12 @@ class TestDeclarationErrors:
 
     def test_index_on_a_two_column_value_object_names_both_columns(self, test_domain):
         class Window(ValueObject):
-            opens_at: DateTime()
-            opens_on: Date()
+            opens_at: datetime.datetime | None = None
+            opens_on: datetime.date | None = None
 
         class Venue(Aggregate, indexes=[Index("window", "city")]):
-            city: String(max_length=50)
-            window = ValueObjectField(Window)
+            city: str | None = field(max_length=50, default=None)
+            window: Window | None = None
 
         test_domain.register(Venue)
 
@@ -479,12 +481,12 @@ class TestDeclarationErrors:
         self, test_domain
     ):
         class Window(ValueObject):
-            opens_at: DateTime()
-            opens_on: Date()
+            opens_at: datetime.datetime | None = None
+            opens_on: datetime.date | None = None
 
         class Venue(Aggregate, indexes=[Index("window__opens_at", "city")]):
-            city: String(max_length=50)
-            window = ValueObjectField(Window)
+            city: str | None = field(max_length=50, default=None)
+            window: Window | None = None
 
         test_domain.register(Venue)
         test_domain.init(traverse=False)

@@ -16,7 +16,7 @@ import pytest
 from protean import Aggregate, Subscriber
 from protean.domain import Processing
 from protean.exceptions import ConfigurationError, InsufficientDataError
-from protean.fields import String
+from protean.fields import field
 from protean.server import Engine
 from protean.utils import fqn
 from protean.utils.consume_idempotency import (
@@ -31,7 +31,7 @@ MESSAGE_ID = "billing::payment-42-0"
 
 
 class Receipt(Aggregate):
-    reference = String(max_length=50)
+    reference: str | None = field(max_length=50, default=None)
 
 
 class RecordReceipt(Subscriber, stream=STREAM, idempotent=True):
