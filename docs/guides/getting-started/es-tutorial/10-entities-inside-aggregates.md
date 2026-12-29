@@ -42,8 +42,7 @@ Its `@apply` handlers add entities to that collection and remove them:
 
 Key points:
 
-- **`self.add_signatories()`** is a dynamic method injected by
-  the `HasMany` field. It adds a child entity to the collection.
+- **`self.signatories.append()`** adds a child entity to the collection.
 - During **event replay** (`from_events()`), the same `@apply` handler
   runs, rebuilding the entity collection from events.
 - Protean generates an identifier for each signatory, because the handler passes none.
@@ -63,10 +62,10 @@ signatories, with the same names, roles and emails.
 ## What We Built
 
 - An **AuthorizedSignatory** entity inside the Account aggregate.
-- **`HasMany`** to declare entity collections.
+- A **`list[AuthorizedSignatory]`** annotation to declare the entity collection.
 - Events for entity lifecycle (**SignatoryAdded**, **SignatoryRemoved**).
-- `@apply` handlers that use **`self.add_signatories()`** and
-  **`self.remove_signatories()`**.
+- `@apply` handlers that use **`self.signatories.append()`** and
+  **`self.signatories.remove()`**.
 - The principle that entity changes flow through events, just like
   all other state.
 

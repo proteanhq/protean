@@ -57,8 +57,8 @@ along with `identifier` and `choices`.
     element is persisted.
 
 
-Since `Account.account_number` was declared `required` earlier, skipping it
-will throw an exception:
+`Account.account_number` is annotated `int` and has no default, so leaving it
+out raises an exception:
 
 ```shell hl_lines="5"
 In [5]: account = Account(

@@ -416,14 +416,16 @@ When building commands and events, you often need a value object that
 mirrors an entity's fields, for example, to carry `OrderItem` data in a `PlaceOrder` command.
 Manually duplicating the fields is tedious and error-prone. Protean provides
 `value_object_from_entity()` to auto-generate the VO class. The example writes
-out `OrderItemVO`, the class that `value_object_from_entity(OrderItem)` generates:
+`OrderItemVO` by hand. The class has the fields that
+`value_object_from_entity(OrderItem)` copies, and it also declares the
+`max_length`, `precision` and `scale` limits of `OrderItem`:
 
 ```python
 --8<-- "guides/domain-definition/value-objects/009/domain.py:derive"
 ```
 
-The generated `OrderItemVO` has the same fields as `OrderItem`, with these
-adjustments:
+The call returns a class named `OrderItemValueObject`. The generated class has
+the same fields as `OrderItem`, with these adjustments:
 
 - **Identity fields become optional**: Identifier and unique fields are
   made optional with `None` defaults, since identity is not a value concern.
@@ -443,9 +445,9 @@ adjustments:
   [shared type](../../reference/fields/defining-fields.md#shared-field-types)
   sets on its items.
 
-You can customize the generated class name and exclude specific fields. The
-example writes out the class with the name `OrderItemPayload` and without
-`internal_notes`:
+The `name` argument sets the generated class name, and `exclude` takes the names
+of the fields to leave out. The example writes `OrderItemPayload` by hand. The
+class leaves out `internal_notes` and declares the limits of the other fields:
 
 ```python
 --8<-- "guides/domain-definition/value-objects/009/domain.py:custom"

@@ -166,9 +166,11 @@ def first_uses(
 def require_late_imports(
     source: SourceFile, scope: Scope, edits: list[Edit], changes: ImportChanges
 ) -> None:
-    """Add each import that ``edits`` rely on and that the module runs only after the first use.
+    """Add the top-level imports that ``edits`` rely on and that the module runs only after the first use.
 
-    A project module is left out, because an earlier import of it can form a cycle.
+    The import of a name is added only when every binding of the name is a top-level
+    import of one path in ``protean`` or the standard library. An earlier import of a
+    project module can form a cycle.
     """
     for name, place in first_uses(source, edits, new=True).items():
         statements = scope.bindings(name, source.tree)

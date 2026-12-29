@@ -84,8 +84,8 @@ A query names an inner field by its path, `<field>__<inner field>`:
 
 The constructor takes the value object, and `from_dict` takes a dict of its
 fields. A keyword with a column name, such as `shipping_address_city="Pune"`, raises a `ValidationError`
-that says to pass `shipping_address=Address(...)` instead. A value object
-field with no default must be given when the projection is built.
+that says to pass `shipping_address=Address(...)` instead. An annotated
+value object field with no default must be given when the projection is built.
 Leaving it out raises `ValidationError` with `{'<field>': ['is required']}`.
 
 ## Querying Projections

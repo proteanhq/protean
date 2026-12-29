@@ -44,9 +44,9 @@ Here, `Post` aggregate has two fields:
 - `created_on`, a `datetime.date` field
 
 You can configure each field with options, such as `max_length` on a `str`
-field. A field with no default is mandatory. You can also set how Protean
-persists the field, such as a column name in a
-[database model](../change-state/database-models.md).
+field. An annotated field with no default is mandatory, except an `auto()` field,
+whose value Protean generates. You can also set how Protean persists the field,
+such as a column name in a [database model](../change-state/database-models.md).
 
 The [Data Fields](../../reference/fields/index.md) section lists every field
 Protean offers, with its options.

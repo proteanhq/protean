@@ -125,8 +125,10 @@ entity's fields, this descriptor derives it at class-body evaluation time.
   A `HasOne`, `HasMany` or `ValueObject` field whose target is still a string
   raises `IncorrectUsageError`, so pass the target class itself.
 
-The example writes out `OrderItemValueObject`, the class that the descriptor
-derives from `OrderItem`, and annotates `items` with it:
+The example writes `OrderItemValueObject` by hand and annotates `items` with it.
+The class has the fields that the descriptor derives from `OrderItem`. It also
+declares the `max_length` and `min_value` limits, which the descriptor does not
+copy:
 
 ```python
 --8<-- "guides/domain-definition/fields/container-fields/005/domain.py:place_order"
