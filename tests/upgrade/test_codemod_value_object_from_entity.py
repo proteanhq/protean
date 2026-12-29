@@ -886,6 +886,59 @@ class TestMovedNames:
         assert lines[start : start + 2] == written
 
     @pytest.mark.parametrize(
+        "factory",
+        [
+            "lambda FIRST=FIRST: FIRST",
+            "lambda *, FIRST=FIRST: (lambda: FIRST)()",
+            'lambda: "".join(FIRST for FIRST in FIRST)',
+            'lambda: "".join(each for each in FIRST for FIRST in each)',
+            "lambda: (lambda FIRST: FIRST)(FIRST)",
+        ],
+    )
+    def test_a_constant_is_imported_when_a_lambda_binds_its_name_too(
+        self, tmp_path, factory
+    ):
+        result = self._run(
+            tmp_path,
+            (
+                "names",
+                "    order_name: str = field(default=FIRST, max_length=20)\n",
+                "",
+            ),
+            ("names", "lambda: str(len(FIRST))", factory),
+        )
+
+        written = f"made: str = field(default_factory={factory})"
+        assert written in _class(result, "LineValueObject", "use.py")
+        assert (
+            "from names import FIRST, Label, Line, Order, d\n" in result.after["use.py"]
+        )
+
+    @pytest.mark.parametrize(
+        "factory",
+        [
+            "lambda FIRST=1: str(FIRST)",
+            "lambda *FIRST, **LAST: str((FIRST, LAST))",
+            "lambda: str([FIRST for FIRST in range(2) if FIRST])",
+            "lambda: str((FIRST := 1) + FIRST)",
+        ],
+    )
+    def test_a_name_that_only_the_lambda_binds_is_not_imported(self, tmp_path, factory):
+        result = self._run(
+            tmp_path,
+            (
+                "names",
+                "    order_name: str = field(default=FIRST, max_length=20)\n",
+                "",
+            ),
+            ("names", "lambda: str(len(FIRST))", factory),
+        )
+
+        written = f"made: str = field(default_factory={factory})"
+        assert written in _class(result, "LineValueObject", "use.py")
+        assert "from names import Label, Line, Order, d\n" in result.after["use.py"]
+
+    @pytest.mark.parametrize(
         ("line", "name"),
         [
             ("from builtins import str as Text", "Text"),

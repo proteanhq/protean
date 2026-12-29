@@ -21,6 +21,7 @@ from protean.upgrade_rewrite.source import Edit, SourceFile
 
 # The name that stands for ``field`` in a statement before the move. No source binds it.
 FIELD = "_protean_written_field"
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 # The modules whose types ``TypeNames`` writes through an import of the module.
 _STANDARD = {"datetime", "decimal", "uuid"}
 
@@ -312,11 +313,10 @@ class _Move:
     def text(self, text: str, *, quoted: bool = False) -> str:
         """Return ``text`` with each name in its new spelling."""
         source = SourceFile(self.origin.source.path, text, ast.parse(text))
-        own = _own_names(source.tree)
         edits = []
         for node in _names(source):
             parts = dotted(node)
-            if parts[0] not in own:
+            if not _is_own(source, node, parts[0]):
                 new = self._spelling(parts, quoted=quoted)
                 edits.append(Edit(source.start(node), source.end(node), new))
         for constant in _quoted_types(source.tree):
@@ -407,17 +407,70 @@ def _names(source: SourceFile) -> list[ast.expr]:
     return found
 
 
-def _own_names(tree: ast.Module) -> set[str]:
-    """Return the names that a lambda or a comprehension inside the statement binds."""
-    parameters = {node.arg for node in ast.walk(tree) if isinstance(node, ast.arg)}
-    targets = {
-        name.id
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.comprehension, ast.NamedExpr))
-        for name in ast.walk(node.target)
-        if isinstance(name, ast.Name)
+def _is_own(source: SourceFile, path: ast.expr, name: str) -> bool:
+    """Return whether a lambda, a comprehension or a ``:=`` in the statement binds ``name`` at ``path``."""
+    node: ast.AST = path
+    parent = source.parents.get(node)
+    while parent is not None:
+        if isinstance(parent, ast.Lambda) and node is parent.body:
+            if name in _parameters(parent) | _walrus_names(parent.body):
+                return True
+        elif isinstance(parent, _COMPREHENSIONS) and name in _targets(parent):
+            # Python reads the first iterable outside the comprehension.
+            first = parent.generators[0]
+            if node is not first or not _is_under(source, path, first.iter):
+                return True
+        node, parent = parent, source.parents.get(parent)
+    return name in _walrus_names(source.tree)
+
+
+def _parameters(function: ast.Lambda) -> set[str]:
+    arguments = function.args
+    return {
+        node.arg
+        for node in (
+            *arguments.posonlyargs,
+            *arguments.args,
+            *arguments.kwonlyargs,
+            arguments.vararg,
+            arguments.kwarg,
+        )
+        if node is not None
     }
-    return parameters | targets
+
+
+def _targets(comprehension: ast.expr) -> set[str]:
+    """Return the names that the ``for`` clauses of ``comprehension`` bind."""
+    assert isinstance(comprehension, _COMPREHENSIONS)
+    return {
+        name.id
+        for generator in comprehension.generators
+        for name in ast.walk(generator.target)
+        if isinstance(name, ast.Name) and isinstance(name.ctx, ast.Store)
+    }
+
+
+def _walrus_names(tree: ast.AST) -> set[str]:
+    """Return the names that a ``:=`` under ``tree`` binds, except inside a nested lambda."""
+    found: set[str] = set()
+    waiting = [tree]
+    while waiting:
+        node = waiting.pop()
+        if isinstance(node, ast.NamedExpr):
+            found.add(node.target.id)
+        waiting.extend(
+            each
+            for each in ast.iter_child_nodes(node)
+            if not isinstance(each, ast.Lambda)
+        )
+    return found
+
+
+def _is_under(source: SourceFile, node: ast.AST, ancestor: ast.AST) -> bool:
+    current: ast.AST | None = node
+    while current is not None and current is not ancestor:
+        current = source.parents.get(current)
+    return current is ancestor
 
 
 def _quoted_types(tree: ast.Module) -> list[ast.Constant]:
