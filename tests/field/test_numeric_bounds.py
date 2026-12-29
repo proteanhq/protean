@@ -83,6 +83,7 @@ class TestNonFiniteBound:
         ],
     )
     def test_raises_keyed_on_the_argument(self, declare, key, shown):
+        """The class statement refuses a bound that is not finite."""
         assert _error(declare) == (key, f"must be a finite number, not {shown}")
 
 
@@ -111,6 +112,7 @@ class TestFloatOverflow:
         ],
     )
     def test_raises_that_the_bound_does_not_fit_a_float(self, declare, key, shown):
+        """The class statement refuses a bound that overflows a float."""
         assert _error(declare) == (key, f"{shown} does not fit a float")
 
 
@@ -145,6 +147,7 @@ class TestIntegerTooLong:
         ],
     )
     def test_raises_that_the_bound_is_too_large_to_write_out(self, declare, key):
+        """The class statement refuses an integer bound that Python cannot write as text."""
         assert _error(declare) == (key, TOO_LARGE)
 
     def test_the_limit_is_the_one_str_applies(self):

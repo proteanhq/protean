@@ -154,7 +154,7 @@ CHECK_OPTIONS = {
 }
 # The fields that hold a value object.
 _VALUE_OBJECTS = {"ValueObject", "ValueObjectFromEntity"}
-# Options that the pass leaves out of a field whose annotation is an Enum.
+# Options that the rewrite of a ``Status`` call, or of a call with an Enum in ``choices``, leaves out.
 _DROPPED_BY_ENUM = {"choices", "max_length", "min_length", "sanitize"}
 # The kind whose options fit the annotation of each identity type. ``_FITTING_KINDS``
 # never names ``UUID``, so ``kind_takes`` refuses every option it lists on a UUID.
@@ -998,7 +998,7 @@ class _Statement:
         if choices is None:
             return None
         if self.kind in {"Dict", "List"}:
-            return f"Left unchanged: a `{self.kind}` field takes no `choices` in the new form. Write the annotation by hand with an Enum as the type of each item, or remove `choices=`, then run the command again."
+            return f"Left unchanged: a `{self.kind}` field takes no `choices` in the new form. Write the annotation by hand with an Enum or a shared field type as the type of each item, or remove `choices=`, then run the command again."
         if not isinstance(choices, (ast.List, ast.Tuple)):
             return None  # An Enum, which ``_set_enum`` checks.
         if not choices.elts:

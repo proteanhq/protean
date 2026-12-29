@@ -363,7 +363,6 @@ class TestRetryAfterRollback:
 
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
             line_b.name = "b2"
-            order.add_lines(line_b)
             _add(order)
             order.lines.remove(line_b)
             raise RuntimeError("abort")
@@ -430,7 +429,6 @@ class TestRetryAfterRollback:
             order.lines.append(line_c)
             _add(order)
             line_c.name = "c2"
-            order.add_lines(line_c)
             _add(order)
             raise RuntimeError("abort")
 
@@ -475,7 +473,6 @@ class TestChildThatGetsItsIdentifierAfterItIsAdded:
             item = self._add_item(cart)
             _add(cart)
             item.name = "i2"
-            cart.add_items(item)
             _add(cart)
             raise RuntimeError("abort")
 

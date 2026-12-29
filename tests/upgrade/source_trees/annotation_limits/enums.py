@@ -40,6 +40,24 @@ class Codes(Enum):
     PHONE = "Phone".lower()
 
 
+class Countries(Enum):
+    US = ("US", "United States")
+    FR = ("FR", "France")
+
+    def __init__(self, code, label):
+        self._value_ = code
+        self.label = label
+
+
+class Grades(float, Enum):
+    PASS = 0.5
+
+    def __new__(cls, score):
+        member = float.__new__(cls, score)
+        member._value_ = str(score)
+        return member
+
+
 class Refused(BaseValueObject):
     moment = DateTime(choices=Moments)
     day = Date(choices=Days, required=True)
@@ -54,3 +72,6 @@ class Taken(BaseValueObject):
     code = String(choices=Codes)
     state = Status(Codes)
     size = Integer(choices=Sizes)
+    country = String(choices=Countries)
+    home = Status(Countries)
+    grade = String(choices=Grades)

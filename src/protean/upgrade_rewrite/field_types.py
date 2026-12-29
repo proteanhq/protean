@@ -16,7 +16,7 @@ from protean.upgrade_rewrite.scope import Scope
 from protean.upgrade_rewrite.source import SourceFile
 
 _UNKNOWN_MEMBER = object()
-# Standard library classes whose instances are neither ``str`` nor ``int``.
+# The standard library classes that ``mixes_values`` reads as neither ``str`` nor ``int``.
 _OTHER_VALUE_CLASSES = {
     "datetime.date",
     "datetime.datetime",
@@ -25,7 +25,7 @@ _OTHER_VALUE_CLASSES = {
     "decimal.Decimal",
     "uuid.UUID",
 }
-# Builtin types that an Enum can mix in, and whose instances are neither ``str`` nor ``int``.
+# The builtin types that ``mixes_values`` reads as neither ``str`` nor ``int`` before ``Enum``.
 _OTHER_VALUE_BUILTINS = {"bytes", "complex", "float", "frozenset", "tuple"}
 _STANDARD_ENUMS = {"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"}
 _FUNCTION_SCOPES = (
@@ -407,10 +407,11 @@ def _is_reserved_in_enum(name: str) -> bool:
 def mixes_values(scope: Scope, cls: ast.ClassDef) -> bool:
     """Return whether the source shows that the values of an Enum are not all ``str`` or all ``int``.
 
-    A ``__new__``, a base Enum or a class of the project can change the values. Only
-    a plain ``Enum``, and one with a type that ``_is_other_type`` accepts before it, count.
+    A method that assigns ``_value_``, a base Enum or a class of the project can change
+    the values. Only a plain ``Enum``, and one with a type that ``_is_other_type``
+    accepts before it, count.
     """
-    if class_binds(cls, "__new__"):
+    if _sets_value(cls):
         return False
     bases = _enum_bases(scope, cls)
     if bases == [None, "Enum"]:
@@ -427,8 +428,18 @@ def mixes_values(scope: Scope, cls: ast.ClassDef) -> bool:
     )
 
 
+def _sets_value(cls: ast.ClassDef) -> bool:
+    """Return whether the body of an Enum assigns ``_value_`` on an object, as ``__new__`` can."""
+    return any(
+        isinstance(node, ast.Attribute)
+        and node.attr == "_value_"
+        and isinstance(node.ctx, ast.Store)
+        for node in ast.walk(cls)
+    )
+
+
 def _is_other_type(scope: Scope, base: ast.expr, cls: ast.ClassDef) -> bool:
-    """Return whether ``base`` is a type whose instances are neither ``str`` nor ``int``."""
+    """Return whether ``base`` names a type of ``_OTHER_VALUE_CLASSES`` or ``_OTHER_VALUE_BUILTINS``."""
     if scope.import_path(base, cls) in _OTHER_VALUE_CLASSES:
         return True
     return (

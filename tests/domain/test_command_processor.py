@@ -113,7 +113,7 @@ class TestHandlerFor:
         assert handler == AccountCommandHandler
 
     def test_returns_none_for_command_without_handler(self, test_domain):
-        """A command never generates its identifier, so the test passes one."""
+        """A command does not generate a `field(identifier=True)` identifier, so the test passes one."""
         handler = test_domain.command_handler_for(CloseAccount(account_id=str(uuid4())))
 
         assert handler is None

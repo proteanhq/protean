@@ -419,14 +419,14 @@ class TestTheFieldRule:
         assert "nickname" in str(exc.value)
 
     @pytest.mark.parametrize(
-        "name, stored_attributes",
+        "name, cause",
         [
-            ("items", None),
+            ("items", "`domain.init()` gave the links of `Order` other names"),
             ("shipping_address", "`shipping_address_city`"),
         ],
     )
     def test_a_rename_of_a_field_that_stores_no_attribute_is_refused(
-        self, test_domain, name, stored_attributes
+        self, test_domain, name, cause
     ):
         OrderModel = type(
             "OrderModel",
@@ -443,8 +443,7 @@ class TestTheFieldRule:
         message = str(exc.value)
         assert f"`{name}`" in message
         assert "`renamed`" in message
-        if stored_attributes is not None:
-            assert stored_attributes in message
+        assert cause in message
 
     def test_a_rename_of_a_reference_names_its_link(self, test_domain):
         class OrderItemModel(DatabaseModel, part_of=OrderItem, database_type="sqlite"):

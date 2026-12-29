@@ -10,8 +10,8 @@ import pytest
 
 from protean import Aggregate, Domain, Event, ValueObject
 from protean.exceptions import IncorrectUsageError
+from protean.fields import Dict, List, ValueObjectList, field
 from protean.fields import ValueObject as ValueObjectField
-from protean.fields import field
 from protean.utils.class_form import HELD_BY
 from protean.utils.reflection import attributes, declared_fields
 
@@ -63,7 +63,12 @@ class Account(Aggregate):
 class Book(Aggregate):
     places: list["Place"] = field(default_factory=list)  # noqa: F821
     by_label: dict[str, "Place"] = field(default_factory=dict)  # noqa: F821
-    history: list["Place"] = field(default_factory=list)  # noqa: F821
+
+
+class OldFormBook(Aggregate):
+    places = List(content_type=ValueObjectField("Place"))
+    by_label = Dict(value_type=ValueObjectField("Place"))
+    history = ValueObjectList(content_type=ValueObjectField("Place"))
 
 
 @pytest.fixture
@@ -323,23 +328,27 @@ class TestAValueObjectField:
         assert "residence_street" in attributes(Account)
         assert "residence_city" not in attributes(Account)
 
+    @pytest.mark.parametrize(
+        ("book_cls", "lists"),
+        [(Book, ["places"]), (OldFormBook, ["places", "history"])],
+    )
     def test_the_next_domain_resolves_container_values_to_its_own_class(
-        self, alpha: Domain, beta: Domain
+        self, alpha: Domain, beta: Domain, book_cls: type, lists: list[str]
     ) -> None:
         for domain in (alpha, beta):
             place = _value_object_named("Place", "city")
-            domain.register(Book)
+            domain.register(book_cls)
             domain.register(place)
             domain.init(traverse=False)
             with domain.domain_context():
-                book = Book(
-                    places=[place(city="Pune")],
+                book = book_cls(
                     by_label={"home": place(city="Goa")},
-                    history=[place(city="Agra")],
+                    **{name: [place(city="Pune")] for name in lists},
                 )
-            assert type(book.places[0]) is place
             assert type(book.by_label["home"]) is place
-            assert type(book.history[0]) is place
+            assert [type(getattr(book, name)[0]) for name in lists] == [place] * len(
+                lists
+            )
             domain.close()
 
 

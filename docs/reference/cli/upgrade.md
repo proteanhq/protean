@@ -285,12 +285,14 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
   `ValueObjectFromEntity`. Choose
   `dict[str, Any]` or a shared value-object type by hand.
 - The source cannot resolve an Enum or sort a default.
-- An Enum has `Enum` as its only base and no `__new__` method, and it shows values
-  that are not all `str` or all `int`, such as `0.5` or `datetime(2026, 1, 1)`. A field
-  takes no such Enum. Change the values, then run the command again.
+- An Enum has `Enum` as its only base, and it shows values that are not all `str` or
+  all `int`, such as `0.5` or `datetime(2026, 1, 1)`. A field takes no such Enum. Change
+  the values, then run the command again. This rule does not cover an Enum with a method
+  that assigns `_value_`. The pass does not read a chained assignment, such as
+  `A = B = 0.5`.
 - An Enum with members has two bases, one of the types below and then `Enum`, as in
-  `class Rate(float, Enum)`, and it has no `__new__` method. Its values are not text or
-  whole numbers. Change the Enum, then run the command again. The types are `bytes`,
+  `class Rate(float, Enum)`, and none of its methods assigns `_value_`. Its values are not
+  text or whole numbers. Change the Enum, then run the command again. The types are `bytes`,
   `complex`, `float`, `frozenset`, `tuple`, `datetime.date`, `datetime.datetime`,
   `datetime.time`, `datetime.timedelta`, `decimal.Decimal` and `uuid.UUID`. The pass
   rewrites a field whose Enum has another type there, such as `bytearray`. The class
@@ -303,7 +305,10 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
   leaves a `Custom(E)` call that sets one of them. This rule does not cover an option set
   to `None`.
 - A `List` or `Dict` call sets `choices`. Write the annotation by hand with an Enum as
-  the type of each item, as in `list[Channel]`.
+  the type of each item, as in `list[Channel]`. When the values are neither text nor
+  whole numbers, write a shared field type, such as
+  `type Rate = Annotated[Decimal, field(choices=[Decimal("0.5")])]`, and use it as in
+  `list[Rate]`.
 - A list or tuple of `choices` is empty, or holds a literal of another type than the
   field, as in `Float(choices=[1, 2])`. Change `choices`, then run the command again.
 - The source does not show that each state in `transitions` is a member of the Enum,
@@ -1128,9 +1133,11 @@ No finding reports these errors, which the class raises when it loads:
   store.
 - A bound, such as `min_value`, does not fit the return type of the serializer.
 - An Enum has no members, or has values that are not all `str` or all `int`. The
-  command [leaves an Enum unchanged](#custom-fields-left-unchanged) when the source
-  shows that its values have another type. It rewrites the others, such as an Enum with
-  no members, with a `__new__` method, or with values that a project function returns.
+  command [leaves an Enum unchanged](#custom-fields-left-unchanged) when one of the two
+  Enum rules under [field declarations](#field-declarations) covers it. It rewrites the
+  others, such as an Enum with no members, one that extends another Enum of the project,
+  one with a method that assigns `_value_`, or one with values that a project function
+  returns.
 - The converter or the serializer is an `async def` or a generator function.
 - No field takes the type, and the source does not show it, as with a `TypedDict` from
   another package. The finding `CUSTOM_OPTION_MISSING` does not name this cause.
@@ -1177,10 +1184,9 @@ specific to `Custom`:
 - The first argument is a name from `pydantic`, such as `HttpUrl`. No field takes one,
   with or without a converter. Write a type that a field takes, such as `str`, and
   check the value with `validators=[...]`.
-- The first argument is an Enum of the project that a field cannot take, such as one
-  with the value `0.5` or `datetime(2026, 1, 1)`, or one declared as
-  `class Rate(float, Enum)`. The two Enum rules under
-  [field declarations](#field-declarations) also apply here.
+- The first argument is an Enum that one of the two Enum rules under
+  [field declarations](#field-declarations) covers, such as one with the value `0.5` or
+  one declared as `class Rate(float, Enum)`.
 - The first argument is a `Literal`, such as `Literal["web", "phone"]`, or an alias of
   one. No field takes one. The form to write depends on the values, and `None` does not
   count as a value:
@@ -1544,8 +1550,14 @@ project root.
 A domain also counts as one that a module calls `init(traverse=False)` on when a module
 passes it to a project function that makes this call on the parameter. The function
 can pass the parameter on to another such function. The command follows a function
-that a top-level `def` declares and that the calling module declares or imports at
-module level.
+that a module-level `def` declares and that the calling module declares or imports at
+module level. A star import counts, and so does an import inside `try`. When several
+statements bind the name of the function, the command follows each one.
+
+The command does not follow a method, a function that another function imports, or a
+parameter that the function assigns again, as in `domain = domain or shop`. The command
+then takes the domain to own its folder, and deletes the `register()` calls that the
+folder makes redundant. Restore those calls after the run when the domain needs them.
 
 A call or decorator on a receiver that traces to no domain file is an old form
 only when the receiver can still name a domain. A name that `import x` binds

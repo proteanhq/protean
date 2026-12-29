@@ -1,5 +1,6 @@
 """Fields that ``protean upgrade`` leaves because their annotation refuses an option or an Enum."""
 
+import ast
 import runpy
 import shutil
 from pathlib import Path
@@ -140,7 +141,13 @@ def test_an_option_that_the_annotation_takes_is_written(options):
     assert "tags: list[str] = field(max_length=3" in statements
     assert "channel: Channel | None = None" in statements
     assert "state: Channel | None = field(transitions=" in statements
-    assert not [line for line in statements.splitlines() if " = String(" in line]
+    [taken] = [
+        node
+        for node in ast.parse(path.read_text()).body
+        if isinstance(node, ast.ClassDef) and node.name == "Taken"
+    ]
+    assert taken.body
+    assert [node for node in taken.body if not isinstance(node, ast.AnnAssign)] == []
 
 
 @pytest.mark.parametrize(
@@ -173,6 +180,52 @@ def test_an_enum_of_text_is_written(enums):
     assert "code: Codes | None = None" in statements
     assert "state: Codes | None = None" in statements
     assert "size: Sizes | None = None" in statements
+
+
+def test_an_enum_whose_method_sets_the_value_is_written(enums):
+    path, _ = enums
+    statements = path.read_text().partition("class Taken")[2]
+
+    assert "country: Countries | None = None" in statements
+    assert "home: Countries | None = None" in statements
+    assert "grade: Grades | None = None" in statements
+
+
+@pytest.mark.parametrize(
+    "enum",
+    [
+        "class Level(float, Enum):\n    pass",
+        "from money import Code as float\n\n\nclass Level(float, Enum):\n    LOW = 1",
+    ],
+    ids=["no members", "another type called float"],
+)
+def test_an_enum_that_shows_no_value_of_another_type_is_written(tmp_path, enum):
+    (tmp_path / "pyproject.toml").touch()
+    path = tmp_path / "old.py"
+    path.write_text(f"{OLD_MODULE}    level = String(choices=Level)\n")
+    path.write_text(
+        path.read_text().replace("class Channel", f"{enum}\n\n\nclass Channel")
+    )
+
+    upgrade(path)
+
+    assert "    level: Level | None = None" in path.read_text().splitlines()
+
+
+def test_the_values_of_an_enum_are_read_in_its_own_module(tmp_path):
+    (tmp_path / "moments.py").write_text(
+        "from datetime import datetime as moment\nfrom enum import Enum\n\n\n"
+        "class Moments(Enum):\n    NOON = moment(2026, 1, 1, 12)\n"
+    )
+    declaration = "at = String(choices=Moments)"
+    (tmp_path / "pyproject.toml").touch()
+    path = tmp_path / "old.py"
+    path.write_text(f"from moments import Moments\n{OLD_MODULE}    {declaration}\n")
+
+    result = upgrade(path)
+
+    assert f"    {declaration}" in path.read_text().splitlines()
+    assert "and `Moments` has other values" in result.stdout
 
 
 @pytest.mark.parametrize("case", ["options", "enums"])

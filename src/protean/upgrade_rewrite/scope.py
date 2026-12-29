@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING
 from protean.upgrade_rewrite.project import (
     DomainInfo,
     FolderStatus,
-    Function,
     Project,
     is_init_without_traverse,
     module_domains,
@@ -25,6 +24,7 @@ if TYPE_CHECKING:
     from protean.upgrade_rewrite.field_defaults import DefaultNames
     from protean.upgrade_rewrite.forms import ModuleForms
 
+type Function = ast.FunctionDef | ast.AsyncFunctionDef
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 # The nodes whose bodies bind names in a scope of their own.
@@ -226,19 +226,55 @@ class Scope:
         origin = self._import_origin(parts)
         return self.project.find_domain(*origin) if origin else None
 
-    def called_function(self, call: ast.Call) -> Function | None:
-        """Return the top-level function of the project that ``call`` calls.
+    def called_functions(self, call: ast.Call) -> list[Function]:
+        """Return each module-level function of the project that ``call`` can call.
 
-        ``None`` means the source does not trace it, as for a method or a name
-        that a function around ``call`` binds.
+        The list is empty when the source does not trace the call, as for a method
+        or a name that a function around ``call`` binds.
         """
         parts = dotted(call.func)
         if not parts or self.is_local(parts[0], call):
-            return None
-        if len(parts) == 1 and parts[0] in self.module_names:
-            return self.project.find_function(self.source.path, parts[0])
+            return []
+        if len(parts) == 1:
+            return list(self._functions_named(parts[0], set()))
         origin = self._import_origin(parts)
-        return self.project.find_function(*origin) if origin else None
+        return list(self._functions_in(*origin, set())) if origin else []
+
+    def _functions_named(
+        self, name: str, seen: set[tuple[SourceFile, str]]
+    ) -> Iterator[Function]:
+        """Yield each function that a ``def`` or a ``from`` import binds to ``name`` in the module.
+
+        Each binding counts, so the stubs of ``@overload`` and both branches of a
+        ``try`` do. ``seen`` holds the names already read, and stops an import cycle.
+        """
+        if (self.source, name) in seen:
+            return
+        seen.add((self.source, name))
+        binders = self._binders_in(self.source.tree)
+        for statement in (*binders.get(name, []), *binders.get("*", [])):
+            if isinstance(statement, FUNCTIONS[:2]):
+                yield statement
+            elif isinstance(statement, ast.ImportFrom):
+                file = self.project.resolve_import(
+                    self.source.path, statement.module, statement.level
+                )
+                if file is None:
+                    continue
+                for alias in statement.names:
+                    if alias.name == "*":
+                        yield from self._functions_in(file, name, seen)
+                    elif (alias.asname or alias.name) == name:
+                        yield from self._functions_in(file, alias.name, seen)
+
+    def _functions_in(
+        self, file: Path, name: str, seen: set[tuple[SourceFile, str]]
+    ) -> Iterator[Function]:
+        """Yield what ``_functions_named`` yields for ``name`` in the project module ``file``."""
+        source = self.project.parse(file).source
+        if source is not None:
+            scope = Scope.of(source, self.project)
+            yield from scope._functions_named(name, seen)
 
     def parameter(self, name: ast.expr) -> tuple[Function, str] | None:
         """Return the function and the parameter that ``name`` reads.
@@ -559,14 +595,13 @@ def _initialized_without_traverse(project: Project) -> Iterator[DomainInfo]:
 def _calls_by_function(
     project: Project,
 ) -> dict[Function, list[tuple[Scope, ast.Call]]]:
-    """Return the calls of each top-level function of the project."""
+    """Return the calls that can reach each module-level function of the project."""
     found: dict[Function, list[tuple[Scope, ast.Call]]] = {}
     for source in project.sources:
         scope = Scope.of(source, project)
         for node in ast.walk(source.tree):
             if isinstance(node, ast.Call):
-                function = scope.called_function(node)
-                if function is not None:
+                for function in scope.called_functions(node):
                     found.setdefault(function, []).append((scope, node))
     return found
 

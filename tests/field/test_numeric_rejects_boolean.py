@@ -23,7 +23,7 @@ class Reading(Aggregate):
     count: int | None = None
     floats: list[float] = field(default_factory=list)
     ints: list[int] = field(default_factory=list)
-    plain_ints: list[int] = field(default_factory=list)
+    plain_ints = List(int)
     nested_ints = List(content_type=List(content_type=Integer))
     names: list[str] = field(default_factory=list)
     level: int | None = field(choices=[1, 2], default=None)
