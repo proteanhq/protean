@@ -124,7 +124,7 @@ class Product(Aggregate, indexes=[{", ".join(indexes)}]):
     name: str | None = field(max_length=50, default=None)
     sku: str | None = field(max_length=20, unique=True, default=None)
     price: int | None = None
-    tags: list[str] = field(default_factory=list)
+    tags: list[Any] = field(default_factory=list)
     extra: dict[str, Any] | list[Any] = field(default_factory=dict)
     released_at: datetime | None = None
 
