@@ -6,11 +6,14 @@ tests give each rule a small operation or a hand-built trace with a known cost.
 
 from __future__ import annotations
 
+import asyncio
+import fnmatch
 import functools
 import importlib
 import os
 import sys
 import time
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,6 +27,7 @@ try:
     analyze = importlib.import_module("scripts.perf_audit.analyze")
     at_rest = importlib.import_module("scripts.perf_audit.at_rest")
     command = importlib.import_module("scripts.perf_audit.__main__")
+    run = importlib.import_module("scripts.perf_audit.run")
     measure = importlib.import_module("scripts.perf_audit.measure")
     report = importlib.import_module("scripts.perf_audit.report")
 finally:
@@ -369,9 +373,102 @@ class TestAtRest:
         assert "did not arrive" in held.detail
 
 
+def _end_process(_place, _backend, code):
+    os._exit(code)
+
+
+class _FakeRedis:
+    """Hold key names and match them the way Redis does for ``*`` patterns."""
+
+    def __init__(self, keys):
+        self.keys = set(keys)
+
+    def scan_iter(self, match):
+        return [key for key in self.keys if fnmatch.fnmatchcase(key, match)]
+
+    def delete(self, key):
+        self.keys.remove(key)
+
+    def close(self):
+        pass
+
+
+class TestDrain:
+    def test_a_slow_engine_is_not_stopped_in_the_middle_of_a_batch(self):
+        engine = object.__new__(run.scenarios.PatientEngine)
+        engine.loop = asyncio.new_event_loop()
+        idle_after = engine.loop.time() + 0.3
+        engine._test_mode_idle = lambda: engine.loop.time() >= idle_after
+
+        try:
+            idle = engine.loop.run_until_complete(engine._wait_for_test_mode_idle(0.1))
+        finally:
+            engine.loop.close()
+
+        assert idle
+
+
+class TestCleanup:
+    def test_only_keys_with_the_token_are_deleted(self, monkeypatch):
+        mine = ["perf_audit51230001_n0::order", "perf-audit:traces:51230001"]
+        others = ["perf_audit99990001_n0::order", "performance:audit:512"]
+        server = _FakeRedis([*mine, *others])
+        monkeypatch.setattr(run.redis.Redis, "from_url", lambda _url: server)
+
+        run.remove_keys("redis://server", "5123")
+
+        assert server.keys == set(others)
+
+    def test_the_database_is_dropped_when_redis_cannot_be_reached(
+        self, monkeypatch, tmp_path
+    ):
+        dropped = []
+
+        @contextmanager
+        def database(place):
+            try:
+                yield
+            finally:
+                dropped.append(place.database)
+
+        def unreachable(_server, _token):
+            raise ConnectionError
+
+        monkeypatch.setattr(run, "_private_database", database)
+        monkeypatch.setattr(run, "remove_keys", unreachable)
+        monkeypatch.setattr(run.logging, "disable", lambda _level: None)
+        monkeypatch.setattr(run.tracing, "TRACE_STREAM", "before")
+        monkeypatch.setattr(run.scenarios, "URLS", {})
+        place = run.Place({"redis": "redis://server"}, str(tmp_path), "5123")
+
+        with (
+            pytest.raises(ConnectionError),
+            run.private("postgresql", place, uses_redis=True),
+        ):
+            pass
+
+        assert dropped == ["perf_audit_5123"]
+
+    def test_the_developers_domain_config_is_not_read(self, monkeypatch, tmp_path):
+        folder = tmp_path / "app"
+        folder.mkdir()
+        (folder / "domain.toml").write_text(
+            '[databases.other]\nprovider = "memory"\n', encoding="utf-8"
+        )
+        monkeypatch.setenv("DOMAIN_ROOT_PATH", str(folder))
+        monkeypatch.setitem(run.scenarios.URLS, "workdir", str(tmp_path / "audit"))
+
+        domain = run.scenarios.make_domain("memory")
+
+        assert "other" not in domain.config["databases"]
+
+
 class TestCommand:
-    def test_a_process_that_ends_early_becomes_a_failed_run(self):
-        result = command.in_own_process(("Load", "sqlite", os._exit, (3,)))
+    def test_a_process_that_ends_early_becomes_a_failed_run(self, tmp_path):
+        place = run.Place({}, str(tmp_path), "7")
+        job = command.Job("Load", "sqlite", False, _end_process, 3, place)
+
+        result = command.in_own_process(job)
 
         assert (result["scenario"], result["backend"]) == ("Load", "sqlite")
         assert "ended before it returned" in result["error"]

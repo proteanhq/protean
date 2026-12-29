@@ -16,14 +16,15 @@ make perf-audit ARGS="--backend memory --backend sqlite"
 make perf-audit ARGS="--jobs 8"
 ```
 
-Use servers that hold only development data. Each process creates a PostgreSQL
-database named `perf_audit_` and its process number, and drops it afterwards. A
-process that is killed leaves its database behind. In Redis, each process deletes
-the keys whose name holds `perf`, `audit` and its process number in that order.
+Every audit makes a random 16-digit number, and puts it in the name of each
+PostgreSQL database and Redis key it creates. At the end it removes only what has
+that number in its name, also after Ctrl-C or a crashed process.
 
 The report goes to `.perf-audit/report.md` and `.perf-audit/report.json`. When an
 earlier report exists, the new one compares the runs that finished in both. It
-marks each new cause and lists the causes that are gone.
+marks each new cause and lists the causes that are gone. The counts of a run
+with an engine change a little with timing, so a cause near a limit can come and
+go between reports.
 
 ## How it measures
 

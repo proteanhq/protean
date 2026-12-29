@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import logging
-import os
-import tempfile
 import time
 import traceback
 import warnings
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import redis
@@ -21,55 +21,92 @@ from protean.server import tracing
 from . import analyze, at_rest, measure, scenarios
 
 
-def _use_private_servers(backend: str, urls: dict[str, str], workdir: str) -> Any:
-    """Point the scenarios at a database only this process uses."""
-    name = f"perf_audit_{os.getpid()}"
-    scenarios.URLS.update(urls, workdir=workdir, domain=f"PerfAudit{os.getpid()}")
-    # Every domain on a Redis server shares one trace stream by default.
-    tracing.TRACE_STREAM = f"perf-audit:traces:{os.getpid()}"
-    if backend != "postgresql":
-        return None
-    admin = sqlalchemy.create_engine(urls["postgresql"], isolation_level="AUTOCOMMIT")
-    with admin.connect() as connection:
-        connection.execute(sqlalchemy.text(f"CREATE DATABASE {name}"))
-    base = sqlalchemy.make_url(urls["postgresql"]).set(database=name)
-    scenarios.URLS["postgresql"] = base.render_as_string(hide_password=False)
-    return admin, name
+@dataclass
+class Place:
+    """The servers one job may use, and the name that keeps its data apart."""
 
+    urls: dict[str, str]
+    workdir: str
+    # Digits only, because Protean changes the case of a domain name in its keys.
+    token: str
 
-def _clean(private: Any) -> None:
-    if private:
-        admin, name = private
-        with admin.connect() as connection:
-            connection.execute(sqlalchemy.text(f"DROP DATABASE {name} WITH (FORCE)"))
-        admin.dispose()
+    @property
+    def database(self) -> str:
+        return f"perf_audit_{self.token}"
 
-
-def _clean_redis(uses_redis: bool) -> None:
-    if not uses_redis:
-        return
-    client = redis.Redis.from_url(scenarios.URLS["redis"])
-    pattern = f"*[Pp]erf*[Aa]udit*{os.getpid()}*"
-    for key in client.scan_iter(match=pattern):
-        client.delete(key)
+    def use(self) -> None:
+        """Point the scenarios at names and files that only this job uses."""
+        # An empty config file stops the search for one in the parent folders.
+        (Path(self.workdir) / "domain.toml").touch()
+        names = {"workdir": self.workdir, "domain": f"PerfAudit{self.token}"}
+        scenarios.URLS.update({**self.urls, **names})
+        # Every domain on a Redis server shares one trace stream by default.
+        tracing.TRACE_STREAM = f"perf-audit:traces:{self.token}"
 
 
 @contextmanager
-def _private(backend: str, urls: dict[str, str], redis: bool) -> Iterator[None]:
-    """Give the block a database, a directory and Redis keys no one else uses."""
+def _admin(server: str) -> Iterator[Any]:
+    engine = sqlalchemy.create_engine(server, isolation_level="AUTOCOMMIT")
+    try:
+        with engine.connect() as connection:
+            yield connection
+    finally:
+        engine.dispose()
+
+
+@contextmanager
+def _private_database(place: Place) -> Iterator[None]:
+    server = place.urls["postgresql"]
+    with _admin(server) as admin:
+        admin.execute(sqlalchemy.text(f"CREATE DATABASE {place.database}"))
+    url = sqlalchemy.make_url(server).set(database=place.database)
+    scenarios.URLS["postgresql"] = url.render_as_string(hide_password=False)
+    try:
+        yield
+    finally:
+        remove_databases(server, place.token)
+
+
+@contextmanager
+def _private_keys(place: Place) -> Iterator[None]:
+    try:
+        yield
+    finally:
+        remove_keys(place.urls["redis"], place.token)
+
+
+def remove_databases(server: str, token: str) -> None:
+    """Drop the databases on *server* that jobs with this *token* created."""
+    with _admin(server) as admin:
+        names = admin.execute(sqlalchemy.text("SELECT datname FROM pg_database"))
+        for name in names.scalars().all():
+            if name.startswith(f"perf_audit_{token}"):
+                admin.execute(sqlalchemy.text(f"DROP DATABASE {name} WITH (FORCE)"))
+
+
+def remove_keys(server: str, token: str) -> None:
+    """Delete the Redis keys on *server* that jobs with this *token* created."""
+    client = redis.Redis.from_url(server)
+    try:
+        for key in client.scan_iter(match=f"*{token}*"):
+            client.delete(key)
+    finally:
+        client.close()
+
+
+@contextmanager
+def private(backend: str, place: Place, *, uses_redis: bool) -> Iterator[None]:
+    """Give the block a database and Redis keys that no other process uses."""
     logging.disable(logging.CRITICAL)
     warnings.simplefilter("ignore")
-    private = None
-    with tempfile.TemporaryDirectory(prefix="perf-audit-") as workdir:
-        try:
-            private = _use_private_servers(backend, urls, workdir)
-            yield
-        finally:
-            _clean_redis(redis)
-            _clean(private)
+    place.use()
+    database = _private_database(place) if backend == "postgresql" else nullcontext()
+    keys = _private_keys(place) if uses_redis else nullcontext()
+    with database, keys:
+        yield
 
 
-def run_at_rest(backend: str, stream: bool, urls: dict[str, str]) -> dict[str, Any]:
+def run_at_rest(place: Place, backend: str, stream: bool) -> dict[str, Any]:
     """Return what an idle engine on *backend* sends, or the error."""
     source = "Redis streams" if stream else "the event store"
     out: dict[str, Any] = {
@@ -79,7 +116,7 @@ def run_at_rest(backend: str, stream: bool, urls: dict[str, str]) -> dict[str, A
     }
     started = time.monotonic()
     try:
-        with _private(backend, urls, stream):
+        with private(backend, place, uses_redis=stream):
             out |= at_rest.run(backend, out["scenario"], stream=stream)
     except Exception:  # noqa: BLE001 - one broken scenario must not stop the rest
         out["error"] = traceback.format_exc(limit=-4)
@@ -87,7 +124,7 @@ def run_at_rest(backend: str, stream: bool, urls: dict[str, str]) -> dict[str, A
     return out
 
 
-def run(index: int, backend: str, urls: dict[str, str]) -> dict[str, Any]:
+def run(place: Place, backend: str, index: int) -> dict[str, Any]:
     """Return the findings, or the error, of scenario *index* on *backend*."""
     spec = scenarios.SCENARIOS[index]
     out: dict[str, Any] = {
@@ -98,7 +135,7 @@ def run(index: int, backend: str, urls: dict[str, str]) -> dict[str, Any]:
     }
     started = time.monotonic()
     try:
-        with _private(backend, urls, spec.redis):
+        with private(backend, place, uses_redis=spec.redis):
             out |= _measure(spec, backend, out["scenario"])
     except Exception:  # noqa: BLE001 - one broken scenario must not stop the rest
         out["error"] = traceback.format_exc(limit=-4)

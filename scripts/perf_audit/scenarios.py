@@ -973,17 +973,24 @@ def append_event(backend: str, n: int) -> tuple[Domain, Operation]:
 # --- the engine --------------------------------------------------------------
 
 
+class PatientEngine(Engine):
+    """An engine whose test mode runs until it is idle, for up to a minute a cycle."""
+
+    async def _wait_for_test_mode_idle(self, timeout: float) -> bool:
+        # The usual cycles end after about a second. On a slow machine that is in
+        # the middle of a batch, whose outbox rows then stay locked for minutes.
+        return await super()._wait_for_test_mode_idle(max(timeout, 60))
+
+
 def drain(domain: Domain, seen: list[str], expected: int) -> None:
     """Run the engine until *seen* holds every message.
-
-    Test mode stops after about a second, which can be before the last message.
 
     Raises:
         RuntimeError: Five runs in a row handled no further message.
     """
     idle, handled = 0, 0
     while handled < expected:
-        Engine(domain, test_mode=True).run()
+        PatientEngine(domain, test_mode=True).run()
         idle = 0 if len(set(seen)) > handled else idle + 1
         handled = len(set(seen))
         if idle == 5:

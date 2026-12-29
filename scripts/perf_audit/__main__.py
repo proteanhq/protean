@@ -36,17 +36,32 @@ from concurrent.futures import (
     as_completed,
 )
 from concurrent.futures.process import BrokenProcessPool
+from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
+from uuid import uuid4
+
+from redis.exceptions import RedisError
+from sqlalchemy.exc import SQLAlchemyError
 
 from .report import compare, render, summarise
-from .run import run, run_at_rest
+from .run import Place, remove_databases, remove_keys, run, run_at_rest
 from .scenarios import SCENARIOS, URLS
 
 OUT = Path(__file__).resolve().parents[2] / ".perf-audit"
 
 
-Job = tuple[str, str, Callable[..., dict[str, Any]], tuple[Any, ...]]
+@dataclass
+class Job:
+    """One run: ``function(place, backend, argument)``."""
+
+    name: str
+    backend: str
+    uses_redis: bool
+    function: Callable[..., dict[str, Any]]
+    argument: Any
+    place: Place
 
 
 def _arguments() -> argparse.Namespace:
@@ -64,45 +79,66 @@ def _arguments() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _jobs(args: argparse.Namespace) -> list[Job]:
-    """Return the name, the backend, the function and its arguments of each run."""
+def _jobs(args: argparse.Namespace, folder: str, token: str) -> list[Job]:
+    """Return the runs, each with a folder and a name of its own.
+
+    The name of each run starts with *token*.
+    """
     backends = args.backend or ["memory", "sqlite", "postgresql"]
     urls = {"postgresql": args.postgresql, "redis": args.redis}
-    jobs: list[Job] = []
-    for index, spec in enumerate(SCENARIOS):
-        name = f"{spec.name}, by {spec.axis}"
-        if not args.only or args.only.lower() in name.lower():
-            jobs += [
-                (name, backend, run, (index, backend, urls))
-                for backend in spec.backends
-                if backend in backends
-            ]
-    if not args.only:
-        jobs += [
-            ("Engine at rest", backend, run_at_rest, (backend, stream, urls))
-            for backend, stream in (
-                ("sqlite", False),
-                ("postgresql", False),
-                ("postgresql", True),
-            )
-            if backend in backends
-        ]
+    chosen = [
+        (f"{spec.name}, by {spec.axis}", backend, spec.redis, run, index)
+        for index, spec in enumerate(SCENARIOS)
+        for backend in spec.backends
+    ]
+    chosen += [
+        ("Engine at rest", backend, stream, run_at_rest, stream)
+        for backend, stream in (
+            ("sqlite", False),
+            ("postgresql", False),
+            ("postgresql", True),
+        )
+    ]
+    text = (args.only or "").lower()
+    jobs = []
+    for number, (name, backend, *rest) in enumerate(chosen):
+        if backend in backends and text in name.lower():
+            workdir = Path(folder) / str(number)
+            workdir.mkdir()
+            place = Place(urls, str(workdir), f"{token}{number:04d}")
+            jobs.append(Job(name, backend, *rest, place))
     return jobs
 
 
 def in_own_process(job: Job) -> dict[str, Any]:
     """Return the result of *job*, or an error when its process ends early."""
-    name, backend, function, arguments = job
     context = multiprocessing.get_context("spawn")
     try:
         with ProcessPoolExecutor(1, context) as pool:
-            return pool.submit(function, *arguments).result()
+            return pool.submit(
+                job.function, job.place, job.backend, job.argument
+            ).result()
     except BrokenProcessPool:
-        error = (
-            "The process ended before it returned a result. It may have left a "
-            "database whose name starts with perf_audit_."
-        )
-        return {"scenario": name, "backend": backend, "error": error, "seconds": 0.0}
+        return {
+            "scenario": job.name,
+            "backend": job.backend,
+            "error": "The process ended before it returned a result.",
+            "seconds": 0.0,
+        }
+
+
+def remove_leftovers(jobs: list[Job], token: str) -> None:
+    """Remove what a killed process of these *jobs* left on the servers."""
+    steps = {
+        (remove_databases, job.place.urls["postgresql"])
+        for job in jobs
+        if job.backend == "postgresql"
+    } | {(remove_keys, job.place.urls["redis"]) for job in jobs if job.uses_redis}
+    for remove, server in steps:
+        try:
+            remove(server, token)
+        except (SQLAlchemyError, RedisError) as error:
+            print(f"Could not look for leftovers: {error}", file=sys.stderr)
 
 
 def run_all(jobs: list[Job], workers: int) -> list[dict[str, Any]]:
@@ -148,11 +184,17 @@ def main() -> int:
     args = _arguments()
     # A fixed seed gives sets one order, so two runs execute the same lines.
     os.environ["PYTHONHASHSEED"] = "0"
-    try:
-        results = run_all(_jobs(args), args.jobs)
-    except KeyboardInterrupt:
-        print("Stopped. The previous report is unchanged.", file=sys.stderr)
-        return 130
+    # Digits only, because Protean changes the case of a domain name in its keys.
+    token = str(uuid4().int)[:16]
+    with TemporaryDirectory(prefix="perf-audit-") as folder:
+        jobs = _jobs(args, folder, token)
+        try:
+            results = run_all(jobs, args.jobs)
+        except KeyboardInterrupt:
+            print("Stopped. The previous report is unchanged.", file=sys.stderr)
+            return 130
+        finally:
+            remove_leftovers(jobs, token)
     print(_write(results, args.out))
     return 1 if any("error" in result for result in results) else 0
 
