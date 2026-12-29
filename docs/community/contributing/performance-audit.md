@@ -87,18 +87,9 @@ shows that work was removed, and only a timing shows how much a user gains.
 
 ## Adding a scenario
 
-Scenarios are functions in `scripts/perf_audit/scenarios.py`. Each one takes a
-backend and a size, and returns a domain and an operation:
-
-```python
-@scenario("Load one aggregate", axis="rows stored", expect="flat", backends=DATABASES)
-def load_by_rows(backend: str, n: int) -> tuple[Domain, Operation]:
-    domain, model = shop_domain(backend)
-    repo = domain.repository_for(model.Order)
-    with domain.domain_context():
-        orders = [repo.add(model.make()) for _ in range(n)]
-    return domain, Operation(lambda _: repo.get(orders[0].id))
-```
+Scenarios are functions in `scripts/perf_audit/scenarios.py`, each registered with
+the `@scenario` decorator. A scenario takes a backend and a size, and returns a
+domain and an operation. `load_by_rows` is a short one to copy.
 
 - `axis` names what the size counts, and `expect` says whether the cost should be
   `flat` or `linear` in it.
