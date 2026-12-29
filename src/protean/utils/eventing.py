@@ -59,8 +59,9 @@ from protean.fields.spec import (
     resolve_fieldspecs,
 )
 from protean.utils import DomainObjects, _reject_invariants
-from protean.utils.class_form import ElementModelMetaclass, check_held
+from protean.utils.class_form import check_held
 from protean.utils.container import Element, OptionsMixin
+from protean.utils.element_metaclass import ElementModelMetaclass
 from protean.utils.from_dict import build_from_dict, rebuild_input
 from protean.utils.globals import _domain_now, current_domain
 from protean.utils.reflection import (

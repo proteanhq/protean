@@ -45,8 +45,9 @@ from protean.utils import (
     _refuse_positional,
     _reject_invariants,
 )
-from protean.utils.class_form import ElementModelMetaclass, check_held
+from protean.utils.class_form import check_held
 from protean.utils.container import Element, OptionsMixin
+from protean.utils.element_metaclass import ElementModelMetaclass
 from protean.utils.eventing import _annotate_value_object_fields
 from protean.utils.from_dict import build_from_dict
 from protean.utils.reflection import (

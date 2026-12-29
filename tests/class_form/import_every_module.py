@@ -35,8 +35,8 @@ def main():
 
     model = importlib.import_module("pydantic").BaseModel
     metaclass = importlib.import_module(
-        "protean.utils.class_form"
-    )._ElementModelMetaclass
+        "protean.utils.element_metaclass"
+    ).ElementModelMetaclass
     created = {cls for cls in subclasses(model) if isinstance(cls, metaclass)}
     print(json.dumps({"created": len(created), "messages": messages, "failed": failed}))
 

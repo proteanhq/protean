@@ -59,11 +59,11 @@ from protean.utils import (
 )
 from protean.utils.class_form import (
     FRAMEWORK_BUILT,
-    ElementModelMetaclass,
     check_held,
     check_not_pending,
 )
 from protean.utils.container import DerivedDefault, Element, OptionsMixin
+from protean.utils.element_metaclass import ElementModelMetaclass
 from protean.utils.eventing import (
     DomainMeta,
     Message,

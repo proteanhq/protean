@@ -71,13 +71,14 @@ from protean.utils import (
     inflection,
     refuse_id_without_identifier_role,
 )
-from protean.utils.class_form import ElementModelMetaclass, check_held
+from protean.utils.class_form import check_held
 from protean.utils.container import (
     SCHEMA_NAME_MOVED,
     DerivedDefault,
     Element,
     OptionsMixin,
 )
+from protean.utils.element_metaclass import ElementModelMetaclass
 from protean.utils.from_dict import build_from_dict
 from protean.utils.reflection import (
     _FIELDS,
