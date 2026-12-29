@@ -10055,6 +10055,16 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Clear a removed child's fields in your own code where you expected them empty.</td>
 </tr>
 <tr>
+<td><strong id="a-child-moved-to-an-occupied-hasone-field-replaces-the-child-there">A child moved to an occupied <code>HasOne</code> field replaces the child there</strong></td>
+<td>Moving a stored child from one field of an aggregate or entity to a <code>HasOne</code> field that holds another child stores the moved child. The same save deletes the replaced child and the entities enclosed in it. In 0.18, the result depended on the order in which the class declares the two fields. With the <code>HasOne</code> field that receives the child declared first, the save deleted the moved child and kept the replaced one, without an error. With the field that the child left declared first, the save raised <code>ObjectNotFoundError</code>.</td>
+<td>Remove code that worked around the lost child or the error, such as a second save that adds the child again, or an <code>except ObjectNotFoundError</code>. To keep the replaced child, assign it to another field before the save.</td>
+</tr>
+<tr>
+<td><strong id="a-child-saved-under-another-parent-stays-stored">A child saved under another parent stays stored</strong></td>
+<td>A stored child taken out of one parent and assigned to a <code>HasOne</code> field of another parent stays stored when the new parent is saved first, the child has no edit after that save, and the child no longer holds its link to the old parent. The <a href="../../../guides/domain-definition/relationships/#entities-saved-under-another-parent">relationships guide</a> lists the moves that leave the old link in place. In 0.18, the later save of the old parent deleted the child without an error, and the new parent lost it.</td>
+<td>Save the new parent before the old one. Where you relied on the old parent's save to delete the child, set the new parent's field to <code>None</code> and save the new parent.</td>
+</tr>
+<tr>
 <td><strong id="a-new-hasone-object-with-the-stored-identity-replaces-the-stored-child">A new <code>HasOne</code> object with the stored identity replaces the stored child</strong></td>
 <td>Assigning a new object such as <code>Note(id=order.note.id, text="n2")</code> to a <code>HasOne</code> field, directly or after <code>None</code>, now stores the values of the new object. The save deletes the stored child and the entities enclosed in it. It raises <code>ValidationError</code> when an invariant fails without those entities. In 0.18, the save after a direct assignment kept the row of the stored child and dropped the new values of its plain fields without an error. An entity passed in a <code>HasMany</code> field of the new object was stored beside the enclosed ones. An entity passed in a <code>HasOne</code> field replaced the enclosed one, and <code>None</code> passed there deleted it. The save after <code>None</code> and the new object raised <code>ValidationError</code>.</td>
 <td>To keep the enclosed entities, change the fields of the stored child in place, as in <code>order.note.text = "n2"</code>, or pass those entities when you build the new object.</td>
