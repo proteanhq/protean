@@ -87,9 +87,7 @@ class Order(Aggregate):
 
     @property
     def total(self) -> Decimal:
-        if not self.line_items:
-            return 0.0
-        return sum(item.subtotal for item in self.line_items)
+        return sum((item.subtotal for item in self.line_items), Decimal("0"))
 
     def place(self):
         if self.status != "draft":

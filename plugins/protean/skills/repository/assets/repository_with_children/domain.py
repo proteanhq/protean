@@ -30,9 +30,9 @@ class Order(Aggregate):
 
     @property
     def total(self) -> Decimal:
-        if not self.items:
-            return 0.0
-        return sum(item.quantity * item.unit_price for item in self.items)
+        return sum(
+            (item.quantity * item.unit_price for item in self.items), Decimal("0")
+        )
 
     def add_item(self, product_id: str, quantity: int, unit_price: Decimal):
         item = LineItem(

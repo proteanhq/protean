@@ -83,7 +83,7 @@ class Order(Aggregate, event_sourced=True):
 
     @property
     def total(self) -> Decimal:
-        return sum(item.subtotal for item in self.items)
+        return sum((item.subtotal for item in self.items), Decimal("0"))
 
     @classmethod
     def create(cls, order_id, customer_id, items=None):
