@@ -37,7 +37,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import folders
 from protean.utils.consume_idempotency import dispatch_to_subscriber
@@ -117,34 +117,34 @@ def _message(exc: pytest.ExceptionInfo[Exception]) -> str:
 
 
 class OtherOrder(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class OtherBase(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Order(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class Placed(Event, part_of=Order):
-    name = String()
+    name: str | None = None
 
 
 class Invoice(Aggregate):
-    number = String()
+    number: str | None = None
 
 
 recorded_order_ids: list[str] = []
 
 
 class Audit(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Recorder(EventHandler, part_of=Order):
@@ -162,31 +162,31 @@ class Inbox(Subscriber, stream="inbox"):
 
 
 class UnheldOrder(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Line(Entity):
-    sku = String()
+    sku: str | None = None
 
 
 class UnheldPlaced(Event):
-    name = String()
+    name: str | None = None
 
 
 class Place(Command):
-    name = String()
+    name: str | None = None
 
 
 class Find(Query):
-    name = String()
+    name: str | None = None
 
 
 class Summary(Projection):
-    summary_id = Identifier(identifier=True)
+    summary_id: str = auto(identifier=True)
 
 
 class Fulfilment(ProcessManager):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class Pricing(DomainService):
@@ -198,19 +198,19 @@ class Checkout(ApplicationService):
 
 
 class Account(Aggregate, event_sourced=True):
-    name = String()
+    name: str | None = None
 
 
 class Price(ValueObject, part_of="Order"):
-    amount = String()
+    amount: str | None = None
 
 
 class Money(ValueObject):
-    amount = String()
+    amount: str | None = None
 
 
 class Named(Aggregate, abstract=True):
-    name = String()
+    name: str | None = None
 
 
 class TestAssignment:
@@ -596,7 +596,7 @@ class TestConflicts:
         if held_by == "keyword":
 
             class OtherOrderWithDomainKeyword(Aggregate, domain=other):
-                name = String()
+                name: str | None = None
 
             other_order = OtherOrderWithDomainKeyword
         else:
@@ -618,7 +618,7 @@ class TestConflicts:
     @pytest.mark.parametrize("abstract", [False, True])
     def test_a_parent_class_in_another_domain_raises(self, trees, other, abstract):
         class OtherBase(Aggregate, domain=other, abstract=abstract):
-            name = String()
+            name: str | None = None
 
         links.classes["OtherBase"] = OtherBase
         trees.copy("conflict")
@@ -1206,7 +1206,11 @@ class TestSharedClasses:
         tag_cls = type(
             "Tag",
             (ValueObject,),
-            {"__module__": "fa_no_file", "__annotations__": {}, "label": String()},
+            {
+                "__module__": "fa_no_file",
+                "__annotations__": {"label": str | None},
+                "label": None,
+            },
         )
 
         shop.register(tag_cls)

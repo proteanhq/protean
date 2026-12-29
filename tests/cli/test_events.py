@@ -23,7 +23,7 @@ from protean.cli.events import (
 from protean.cli.result import EXIT_USAGE
 from protean.core.aggregate import apply
 from protean.exceptions import NoDomainException
-from protean.fields import Identifier, String
+from protean.fields import field
 from tests.cli._envelope import assert_envelope
 from tests.shared import change_working_directory_to
 
@@ -988,12 +988,12 @@ class TestEventsSearchTrace:
 
 
 class AccountRenamed(Event, part_of="Account"):
-    id = Identifier(required=True)
-    name = String(required=True, max_length=50)
+    id: str
+    name: str = field(max_length=50)
 
 
 class Account(Aggregate, event_sourced=True):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def rename(self, name):
         self.raise_(AccountRenamed(id=self.id, name=name))

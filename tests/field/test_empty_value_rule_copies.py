@@ -51,7 +51,7 @@ class TestFactEventCopies:
             caption: str = field(min_length=0)
             nick: str = field(default="", min_length=0)
             slots: list[str] = field(min_length=0)
-            title = String(default="")
+            title: str = field(min_length=0, default="")
 
         test_domain.register(Photo)
         test_domain.init(traverse=False)
@@ -251,21 +251,21 @@ def _note_domain(allow_empty: bool) -> Domain:
     domain = Domain(name="Ordering", root_path=".")
 
     class Order(Aggregate):
-        name = String(max_length=100, required=True)
+        name: str = field(max_length=100)
 
     class CreateOrder(Command, part_of=Order):
-        name = String(max_length=100, required=True)
+        name: str = field(max_length=100)
 
     if allow_empty:
 
         class OrderNoted(Event, part_of=Order):
-            order_id = String(max_length=None, required=True)
+            order_id: str = field(max_length=None)
             note: str = field(min_length=0)
 
     else:
 
         class OrderNoted(Event, part_of=Order):
-            order_id = String(max_length=None, required=True)
+            order_id: str = field(max_length=None)
             note: str
 
     for cls in (Order, CreateOrder, OrderNoted):

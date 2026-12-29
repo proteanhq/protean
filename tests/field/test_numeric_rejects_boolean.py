@@ -14,52 +14,44 @@ from pydantic_core import PydanticCustomError
 
 from protean import Aggregate, Command, Entity, Event, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Boolean,
-    Decimal,
-    Float,
-    HasMany,
-    Integer,
-    List,
-    String,
-)
+from protean.fields import Float, Integer, List, field
 from protean.fields.spec import _numeric_list_depth, _reject_bool, _reject_bool_each
 
 
 class Reading(Aggregate):
-    temperature = Float()
-    count = Integer()
-    floats = List(content_type=Float)
-    ints = List(content_type=Integer)
+    temperature: float | None = None
+    count: int | None = None
+    floats: list[float] = field(default_factory=list)
+    ints: list[int] = field(default_factory=list)
     plain_ints = List(int)
     nested_ints = List(content_type=List(content_type=Integer))
-    names = List(content_type=String)
-    level = Integer(choices=[1, 2])
+    names: list[str] = field(default_factory=list)
+    level: int | None = field(choices=[1, 2], default=None)
     int_choices = List(content_type=Integer(choices=[1, 2]))
     float_choices = List(content_type=Float(choices=[1.0, 2.0]))
-    price = Decimal()
-    active = Boolean()
-    samples = HasMany("Sample")
+    price: PyDecimal | None = None
+    active: bool | None = None
+    samples: list["Sample"] = field(default_factory=list)
 
 
 class Sample(Entity, part_of=Reading):
-    temperature = Float()
-    count = Integer()
+    temperature: float | None = None
+    count: int | None = None
 
 
 class Measure(ValueObject):
-    temperature = Float()
-    count = Integer()
+    temperature: float | None = None
+    count: int | None = None
 
 
 class RecordReading(Command, part_of=Reading):
-    temperature = Float()
-    count = Integer()
+    temperature: float | None = None
+    count: int | None = None
 
 
 class ReadingRecorded(Event, part_of=Reading):
-    temperature = Float()
-    count = Integer()
+    temperature: float | None = None
+    count: int | None = None
 
 
 @pytest.fixture(autouse=True)

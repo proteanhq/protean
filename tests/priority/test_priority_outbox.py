@@ -1,20 +1,20 @@
 import pytest
 
 from protean import Aggregate, Event
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import Outbox, OutboxStatus
 
 
 class DummyAggregate(Aggregate):
-    name: String(max_length=50, required=True)
-    count: Integer(default=0)
+    name: str = field(max_length=50)
+    count: int = 0
 
 
 class DummyEvent(Event, part_of=DummyAggregate):
-    aggregate_id: String(required=True)
-    name: String(required=True)
-    count: Integer(required=True)
+    aggregate_id: str
+    name: str
+    count: int
 
 
 def _make_metadata(msg_id, stream_category="test-stream"):

@@ -1,7 +1,7 @@
 import pytest
 
 from protean import Projection, Projector
-from protean.fields import Identifier
+from protean.fields import auto
 from protean.utils.container import Options
 
 
@@ -27,7 +27,7 @@ class TestOptionsEdgeCases:
 
 
 class Ledger(Projection):
-    ledger_id: Identifier(identifier=True)
+    ledger_id: str = auto(identifier=True)
 
 
 class FirstProjector(Projector, projector_for=Ledger, stream_categories=["ledger"]):

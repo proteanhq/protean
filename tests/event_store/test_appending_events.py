@@ -4,16 +4,16 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
-from protean.fields.basic import Identifier
+from protean.fields import auto, field
 from protean.utils.eventing import Message
 
 
 class UserLoggedIn(Event, part_of="User"):
-    user_id = Identifier(identifier=True)
+    user_id: str = field(identifier=True)
 
 
 class User(Aggregate, event_sourced=True, stream_category="authentication"):
-    user_id = Identifier(identifier=True)
+    user_id: str = auto(identifier=True)
 
     @apply
     def on_logged_in(self, event: UserLoggedIn):

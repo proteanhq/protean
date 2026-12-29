@@ -5,22 +5,22 @@ import pytest
 from protean import Aggregate, Command, CommandHandler, Event, Projection, Projector
 from protean.core.projector import on
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields import Float, Identifier, String
+from protean.fields import auto, field
 from protean.testing import EventLog, ProcessResult, drain, process_and_wait
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(required=True)
-    customer = String(required=True)
-    amount = Float(required=True)
+    order_id: str
+    customer: str
+    amount: float
 
 
 class Order(Aggregate):
-    customer = String(required=True)
-    amount = Float(required=True)
-    status = String(default="PLACED")
+    customer: str
+    amount: float
+    status: str = "PLACED"
 
     def place(self) -> None:
         self.raise_(
@@ -29,9 +29,9 @@ class Order(Aggregate):
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
-    customer = String(required=True)
-    amount = Float(required=True)
+    order_id: str = field(identifier=True)
+    customer: str
+    amount: float
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -48,9 +48,9 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer = String()
-    amount = Float()
+    order_id: str = auto(identifier=True)
+    customer: str | None = None
+    amount: float | None = None
 
 
 class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):

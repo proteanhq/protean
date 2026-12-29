@@ -3,45 +3,44 @@ import pytest
 from protean import Aggregate, Entity, Event, Projector, Query
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import HasMany, HasOne, Reference, String, ValueObject
+from protean.fields import HasMany, HasOne, Reference, ValueObject, field
 
 
 class Catalog(Aggregate):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
     items = HasMany("CatalogItem")
 
 
 class Invoice(Aggregate):
-    number: String(max_length=50)
+    number: str | None = field(max_length=50, default=None)
     details = HasOne("InvoiceDetail")
 
 
 class Order(Aggregate):
-    name: String(max_length=100)
-    items = HasMany("LineItem")
+    name: str | None = field(max_length=100, default=None)
+    items: list["LineItem"] = field(default_factory=list)
 
 
 class LineItem(Entity, part_of=Order):
-    sku: String(max_length=50)
-    order = Reference("Order")
+    sku: str | None = field(max_length=50, default=None)
     supplier = Reference("Supplier")  # Supplier is never registered.
 
 
 class Product(Aggregate):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
     price = ValueObject("Money")
 
 
 class Orphan(Entity, part_of="MissingAggregate"):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class SomethingHappened(Event, part_of="GhostAggregate"):
-    data: String()
+    data: str | None = None
 
 
 class SomeAggregate(Aggregate):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class StaleProjector(
@@ -53,13 +52,13 @@ class StaleProjector(
 
 
 class FindStuff(Query, part_of="MissingProjection"):
-    keyword = String()
+    keyword: str | None = None
 
 
 class Shipment(Aggregate):
-    tracking: String(max_length=100)
-    items = HasMany("ShipmentItem")
-    destination = ValueObject("Address")
+    tracking: str | None = field(max_length=100, default=None)
+    items: list["ShipmentItem"] = field(default_factory=list)  # noqa: F821
+    destination: "Address | None" = None  # noqa: F821
 
 
 class TestUnresolvedHasMany:

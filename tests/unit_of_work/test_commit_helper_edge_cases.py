@@ -9,20 +9,19 @@ from protean.core.unit_of_work import (
     _record_events_raised,
 )
 from protean.domain import context as domain_context
-from protean.fields import Identifier, String
 from protean.utils.globals import g
 
 
 class Ticket(Aggregate):
-    title = String()
+    title: str | None = None
 
     def open(self) -> None:
         self.raise_(TicketOpened(ticket_id=self.id, title=self.title))
 
 
 class TicketOpened(Event, part_of=Ticket):
-    ticket_id = Identifier()
-    title = String()
+    ticket_id: str | None = None
+    title: str | None = None
 
 
 @pytest.fixture(autouse=True)

@@ -3,7 +3,7 @@ import logging
 import pytest
 
 from protean import Aggregate, Command, CommandHandler
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.integrations.logging import (
     ProteanCorrelationFilter,
     protean_correlation_processor,
@@ -19,13 +19,13 @@ from protean.utils.mixins import handle
 
 
 class Widget(Aggregate):
-    widget_id = Identifier(identifier=True)
-    name = String(required=True)
+    widget_id: str = auto(identifier=True)
+    name: str
 
 
 class CreateWidget(Command, part_of=Widget):
-    widget_id = Identifier(identifier=True)
-    name = String(required=True)
+    widget_id: str = field(identifier=True)
+    name: str
 
 
 _captured: dict = {}

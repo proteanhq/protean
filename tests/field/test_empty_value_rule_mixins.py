@@ -167,7 +167,7 @@ class TestAMixinBeforeABaseElementThatHasTheField:
 
     def test_an_empty_default_of_the_base_raises_naming_the_new_element(self):
         class Note(Aggregate):
-            nick = String(default="")
+            nick: str = field(min_length=0, default="")
 
         class BareNickMixin:
             nick: str

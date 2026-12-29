@@ -3,32 +3,28 @@ from datetime import UTC, datetime
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields import DateTime, HasMany, HasOne, Reference, String, Text
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
 class Comment(Entity, part_of="Post"):
-    content: Text()
-    added_on: DateTime()
-
-    post = Reference("Post")
+    content: str | None = None
+    added_on: datetime | None = None
 
 
 class Post(Aggregate):
-    title: String(max_length=255, required=True)
-    body: Text()
-    comments = HasMany(Comment)
+    title: str = field(max_length=255)
+    body: str | None = None
+    comments: list[Comment] = field(default_factory=list)
 
 
 class Cover(Entity, part_of="Album"):
-    image: String(max_length=255, required=True)
-
-    album = Reference("Album")
+    image: str = field(max_length=255)
 
 
 class Album(Aggregate):
-    name: String(max_length=255, required=True)
-    cover = HasOne(Cover)
+    name: str = field(max_length=255)
+    cover: Cover | None = None
 
 
 @pytest.fixture(autouse=True)
@@ -44,8 +40,8 @@ def register_elements(test_domain):
 class TestHasManyPersistence:
     def test_persist_aggregate_with_child_entities(self, test_domain):
         post = Post(title="Hello World", body="First post")
-        post.add_comments(Comment(content="Great post!", added_on=datetime.now(UTC)))
-        post.add_comments(Comment(content="Thanks!", added_on=datetime.now(UTC)))
+        post.comments.append(Comment(content="Great post!", added_on=datetime.now(UTC)))
+        post.comments.append(Comment(content="Thanks!", added_on=datetime.now(UTC)))
         test_domain.repository_for(Post).add(post)
 
         retrieved = test_domain.repository_for(Post).get(post.id)
@@ -66,7 +62,7 @@ class TestHasManyPersistence:
     def test_child_entity_attributes_round_trip(self, test_domain):
         now = datetime.now(UTC)
         post = Post(title="Detailed Post", body="With timestamps")
-        post.add_comments(Comment(content="Timed comment", added_on=now))
+        post.comments.append(Comment(content="Timed comment", added_on=now))
         test_domain.repository_for(Post).add(post)
 
         retrieved = test_domain.repository_for(Post).get(post.id)
@@ -82,7 +78,7 @@ class TestHasManyUpdate:
         test_domain.repository_for(Post).add(post)
 
         retrieved = test_domain.repository_for(Post).get(post.id)
-        retrieved.add_comments(
+        retrieved.comments.append(
             Comment(content="Late comment", added_on=datetime.now(UTC))
         )
         test_domain.repository_for(Post).add(retrieved)
@@ -93,11 +89,11 @@ class TestHasManyUpdate:
 
     def test_add_multiple_children_incrementally(self, test_domain):
         post = Post(title="Incremental Post", body="Step by step")
-        post.add_comments(Comment(content="First", added_on=datetime.now(UTC)))
+        post.comments.append(Comment(content="First", added_on=datetime.now(UTC)))
         test_domain.repository_for(Post).add(post)
 
         retrieved = test_domain.repository_for(Post).get(post.id)
-        retrieved.add_comments(Comment(content="Second", added_on=datetime.now(UTC)))
+        retrieved.comments.append(Comment(content="Second", added_on=datetime.now(UTC)))
         test_domain.repository_for(Post).add(retrieved)
 
         updated = test_domain.repository_for(Post).get(post.id)
@@ -105,13 +101,12 @@ class TestHasManyUpdate:
 
     def test_update_existing_child_attributes(self, test_domain):
         post = Post(title="Editable Post", body="With editable comments")
-        post.add_comments(Comment(content="Original", added_on=datetime.now(UTC)))
+        post.comments.append(Comment(content="Original", added_on=datetime.now(UTC)))
         test_domain.repository_for(Post).add(post)
 
         retrieved = test_domain.repository_for(Post).get(post.id)
         comment = retrieved.comments[0]
         comment.content = "Edited"
-        retrieved.add_comments(comment)
         test_domain.repository_for(Post).add(retrieved)
 
         updated = test_domain.repository_for(Post).get(post.id)
@@ -124,11 +119,11 @@ class TestHasManyRemoval:
     def test_remove_single_child(self, test_domain):
         post = Post(title="Shrinking Post", body="Will lose a comment")
         comment = Comment(content="Doomed comment", added_on=datetime.now(UTC))
-        post.add_comments(comment)
+        post.comments.append(comment)
         test_domain.repository_for(Post).add(post)
 
         retrieved = test_domain.repository_for(Post).get(post.id)
-        retrieved.remove_comments(retrieved.comments[0])
+        retrieved.comments.remove(retrieved.comments[0])
         test_domain.repository_for(Post).add(retrieved)
 
         updated = test_domain.repository_for(Post).get(post.id)
@@ -138,13 +133,13 @@ class TestHasManyRemoval:
         post = Post(title="Selective Post", body="Remove one of two")
         comment1 = Comment(content="Keep me", added_on=datetime.now(UTC))
         comment2 = Comment(content="Remove me", added_on=datetime.now(UTC))
-        post.add_comments(comment1)
-        post.add_comments(comment2)
+        post.comments.append(comment1)
+        post.comments.append(comment2)
         test_domain.repository_for(Post).add(post)
 
         retrieved = test_domain.repository_for(Post).get(post.id)
         to_remove = next(c for c in retrieved.comments if c.content == "Remove me")
-        retrieved.remove_comments(to_remove)
+        retrieved.comments.remove(to_remove)
         test_domain.repository_for(Post).add(retrieved)
 
         updated = test_domain.repository_for(Post).get(post.id)
@@ -186,7 +181,7 @@ class TestUnsavedChildChanges:
     def test_removing_an_unsaved_has_many_child_stores_no_comment(self, test_domain):
         comment = Comment(content="Removed", added_on=datetime.now(UTC))
         post = Post(title="Post", body="Body", comments=[comment])
-        post.remove_comments(comment)
+        post.comments.remove(comment)
         test_domain.repository_for(Post).add(post)
 
         retrieved = test_domain.repository_for(Post).get(post.id)

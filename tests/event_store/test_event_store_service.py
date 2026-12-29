@@ -8,7 +8,7 @@ from protean.adapters.event_store.message_db import MessageDBStore
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Identifier, Integer
+from protean.fields import auto
 from protean.port import event_store as event_store_port
 from protean.port.event_store import SNAPSHOT_TYPE
 
@@ -16,17 +16,17 @@ pytestmark = pytest.mark.eventstore
 
 
 class Opened(Event, part_of="Counter"):
-    counter_id: Identifier(required=True)
+    counter_id: str
 
 
 class Ticked(Event, part_of="Counter"):
-    counter_id: Identifier(required=True)
-    value: Integer(required=True)
+    counter_id: str
+    value: int
 
 
 class Counter(Aggregate, event_sourced=True):
-    counter_id: Identifier(identifier=True)
-    value: Integer(default=0)
+    counter_id: str = auto(identifier=True)
+    value: int = 0
 
     @classmethod
     def open(cls, counter_id):

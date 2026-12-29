@@ -4,7 +4,6 @@ import pytest
 
 from protean import Aggregate, Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import String
 
 pytest.importorskip("elasticsearch")
 
@@ -34,7 +33,7 @@ def test_class_keywords_on_an_elasticsearch_model_register_it():
     shop = Domain(name="Shop")
 
     class Order(Aggregate, domain=shop):
-        name = String()
+        name: str | None = None
 
     class OrderModel(
         ElasticsearchModel, domain=shop, part_of=Order, schema_name="orders"

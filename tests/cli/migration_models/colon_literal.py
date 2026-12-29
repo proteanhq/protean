@@ -1,11 +1,11 @@
 from protean import Aggregate, DatabaseModel, Domain, Index
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Shop")
 
 
 class Product(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class ProductModel(

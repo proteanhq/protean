@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from protean import Aggregate
-from protean.fields import DateTime, List
+from protean.fields import List, field
 from protean.port.database import DatabaseCapabilities
 
 NAIVE_NINE = datetime(2026, 1, 1, 9)
@@ -17,8 +17,10 @@ JSON_PROVIDERS = {"sqlite", "mysql", "mariadb", "mssql"}
 
 
 class Appointment(Aggregate):
-    at = DateTime()
-    moment = DateTime(choices=[datetime(2026, 1, 1, 9), datetime(2026, 1, 1, 17)])
+    at: datetime | None = None
+    moment: datetime | None = field(
+        choices=[datetime(2026, 1, 1, 9), datetime(2026, 1, 1, 17)], default=None
+    )
 
 
 class Log(Aggregate):

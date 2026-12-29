@@ -6,13 +6,12 @@ from protean import Aggregate, Command, CommandHandler, Entity, Event, EventHand
 from protean.core.entity import invariant
 from protean.domain import Domain
 from protean.exceptions import ValidationError
-from protean.fields import HasOne, String
 from protean.utils import folders
 from protean.utils.mixins import handle
 
 
 class Order(Aggregate):
-    name: String(required=True)
+    name: str
 
     # Without a pre or post invariant, the AGGREGATE_NO_INVARIANTS design nudge
     # (info) would fire, and the domain would no longer report status=pass with
@@ -24,11 +23,11 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    name: String(required=True)
+    name: str
 
 
 class PlaceOrder(Command, part_of=Order):
-    name: String(required=True)
+    name: str
 
 
 class PlaceOrderHandler(CommandHandler, part_of=Order):
@@ -38,32 +37,32 @@ class PlaceOrderHandler(CommandHandler, part_of=Order):
 
 
 class ESAggregate(Aggregate, event_sourced=True):
-    name: String(required=True)
+    name: str
 
 
 class ESEvent(Event, part_of=ESAggregate):
-    name: String(required=True)
+    name: str
 
 
 class Inventory(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class InventoryItem(Entity, part_of=Inventory):
-    sku: String()
+    sku: str | None = None
 
 
 class BadAggregate(Aggregate):
-    name: String()
-    item: HasOne("InventoryItem")
+    name: str | None = None
+    item: "InventoryItem | None" = None
 
 
 class InfoOrder(Aggregate):
-    name = String(required=True)
+    name: str
 
 
 class InfoPlaceOrder(Command, part_of=InfoOrder):
-    name = String(required=True)
+    name: str
 
 
 class InfoPlaceOrderHandler(CommandHandler, part_of=InfoOrder):

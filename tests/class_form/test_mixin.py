@@ -3,7 +3,6 @@
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields import String
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -17,7 +16,7 @@ def test_a_class_statement_keeps_a_mixin():
     shop = Domain(name="Shop")
 
     class Order(Aggregate, Labelled, domain=shop):
-        name = String()
+        name: str | None = None
 
     shop.init(traverse=False)
 

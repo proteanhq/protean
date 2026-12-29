@@ -1,11 +1,11 @@
 import pytest
 
 from protean import Aggregate
-from protean.fields import String
+from protean.fields import field
 
 
 class Item(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class TestLimitNoneSurvivesChainedCalls:

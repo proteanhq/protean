@@ -10,7 +10,7 @@ import pytest
 
 from protean import Projection
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.infra.cache import Cache
 
 # An expiry test writes with `SHORT_TTL`, reads the entry back, and calls
@@ -40,8 +40,8 @@ class CacheEntry(Projection):
     integers, and Redis returns them as strings.
     """
 
-    key: Identifier(identifier=True)
-    value: String(required=True)
+    key: str = auto(identifier=True)
+    value: str
 
 
 @pytest.fixture

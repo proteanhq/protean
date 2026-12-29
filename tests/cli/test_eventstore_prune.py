@@ -17,7 +17,6 @@ from protean.cli import app
 from protean.cli import eventstore as eventstore_cli
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
     EventStoreSubscription,
@@ -74,17 +73,17 @@ def _close_built_domains():
 
 
 class Registered(Event, part_of="User"):
-    user_id = Identifier(required=True)
-    name = String()
+    user_id: str
+    name: str | None = None
 
 
 class Renamed(Event, part_of="User"):
-    user_id = Identifier(required=True)
-    name = String()
+    user_id: str
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    name = String()
+    name: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:
@@ -97,7 +96,7 @@ class User(Aggregate, event_sourced=True):
 
 
 class Noted(Event, part_of="Account"):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class Account(Aggregate, event_sourced=True):
@@ -148,7 +147,7 @@ class FlakyListener(EventHandler, part_of=User):
 
 
 class Onboarding(ProcessManager, stream_categories=["prune_cli::user"]):
-    user_id = Identifier()
+    user_id: str | None = None
 
     @handle(Registered, start=True, correlate="user_id")
     def on_registered(self, event: Registered) -> None:
@@ -762,7 +761,7 @@ class TestSubscriptions:
 
 
 class Posted(Event, part_of="Ledger"):
-    ledger_id = Identifier(required=True)
+    ledger_id: str
 
 
 class Ledger(Aggregate, event_sourced=True, stream_category="position"):

@@ -5,7 +5,6 @@ from decimal import Decimal
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.fields import ValueObject as ValueObjectField
 from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
@@ -27,7 +26,7 @@ class SizedInvoice(Aggregate):
     rate: Decimal | None = field(
         default=None, precision=19, scale=4, choices=[LONG, OTHER_LONG]
     )
-    price = ValueObjectField(SizedPrice)
+    price: SizedPrice | None = None
 
 
 class BarePrice(ValueObject):
@@ -38,7 +37,7 @@ class BareInvoice(Aggregate):
     total: Decimal
     discount: Decimal | None = None
     rate: Decimal | None = field(default=None, choices=[LONG, OTHER_LONG])
-    price = ValueObjectField(BarePrice)
+    price: BarePrice | None = None
 
 
 @pytest.fixture(

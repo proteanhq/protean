@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from protean import Aggregate
-from protean.fields import DateTime, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 from protean.utils import ensure_utc_aware
 
@@ -26,8 +26,8 @@ SAME_INSTANT = datetime(2026, 10, 20, 14, 0, tzinfo=PLUS_TWO)
 
 
 class Slot(Aggregate):
-    name = String(max_length=50)
-    at = DateTime()
+    name: str | None = field(max_length=50, default=None)
+    at: datetime | None = None
 
 
 @pytest.fixture(autouse=True)

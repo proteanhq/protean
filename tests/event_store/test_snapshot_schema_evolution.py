@@ -13,8 +13,7 @@ from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String, field, timestamp
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field, timestamp
 
 
 class UserStatus(Enum):
@@ -23,25 +22,25 @@ class UserStatus(Enum):
 
 
 class UserRegistered(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
+    user_id: str
+    name: str = field(max_length=50)
+    email: str
 
 
 class UserActivated(Event, part_of="User"):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class UserRenamed(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=UserStatus)
+    user_id: str = auto(identifier=True)
+    name: str = field(max_length=50)
+    email: str
+    status: UserStatus | None = None
     retries: int = 3
 
     @invariant.post
@@ -66,12 +65,12 @@ class User(Aggregate, event_sourced=True):
         self.user_id = event.user_id
         self.name = event.name
         self.email = event.email
-        self.status = UserStatus.INACTIVE.value
+        self.status = UserStatus.INACTIVE
         self.retries = 3
 
     @apply
     def activated(self, event: UserActivated):
-        self.status = UserStatus.ACTIVE.value
+        self.status = UserStatus.ACTIVE
 
     @apply
     def renamed(self, event: UserRenamed):
@@ -145,7 +144,10 @@ def _discard_records(caplog, identifier):
 class TestStaleSnapshotRecovers:
     @pytest.mark.eventstore
     def test_removed_field_loads_by_replay(self, test_domain, caplog):
-        """``extra="forbid"`` rejects the field the class no longer declares."""
+        """``extra="forbid"`` rejects the field the class no longer declares.
+
+        The Enum field of the loaded aggregate holds the member.
+        """
         identifier = str(uuid4())
         store, data = _register_and_snapshot(test_domain, identifier)
         _write_stale_snapshot(store, identifier, {**data, "obsolete_field": "x"})
@@ -156,7 +158,7 @@ class TestStaleSnapshotRecovers:
         assert user is not None
         assert user.name == "John Doe"
         assert user.email == "john@example.com"
-        assert user.status == "ACTIVE"
+        assert user.status == UserStatus.ACTIVE
         assert len(_discard_records(caplog, identifier)) == 1
 
     @pytest.mark.eventstore
@@ -228,6 +230,7 @@ class TestStaleSnapshotRecovers:
 
     @pytest.mark.eventstore
     def test_replay_includes_events_after_the_snapshot(self, test_domain, caplog):
+        """The Enum field of the loaded aggregate holds the member."""
         identifier = str(uuid4())
         store, data = _register_and_snapshot(test_domain, identifier)
         # This rename follows the snapshot, so only a replay from position 0 reaches it.
@@ -244,7 +247,7 @@ class TestStaleSnapshotRecovers:
         assert loaded is not None
         assert loaded.name == "Jane Smith"
         assert loaded.email == "john@example.com"
-        assert loaded.status == "ACTIVE"
+        assert loaded.status == UserStatus.ACTIVE
         assert len(_discard_records(caplog, identifier)) == 1
 
     @pytest.mark.eventstore
@@ -326,17 +329,17 @@ class Phone(ValueObject):
 
 
 class ContactAdded(Event, part_of="Contact"):
-    contact_id: Identifier(required=True)
+    contact_id: str
 
 
 class NamedContactAdded(Event, part_of="NamedContact"):
-    contact_id: Identifier(required=True)
+    contact_id: str
 
 
 with pytest.warns(RemovedInProtean021Warning):
 
     class Contact(Aggregate, event_sourced=True):
-        contact_id: Identifier(identifier=True)
+        contact_id: str = auto(identifier=True)
         phones: list[Phone] = field(default_factory=list)
 
         @field_validator("phones", mode="before")
@@ -351,8 +354,8 @@ with pytest.warns(RemovedInProtean021Warning):
 
 
 class NamedContact(Aggregate, event_sourced=True):
-    contact_id: Identifier(identifier=True)
-    phone = ValueObjectField(Phone)
+    contact_id: str = auto(identifier=True)
+    phone: Phone | None = None
 
     def __init__(self, contact_id=None, phone=None, _version=-1):
         super().__init__(contact_id=contact_id, phone=phone, _version=_version)
@@ -453,15 +456,15 @@ PartLabel = value_object_from_entity(Part, name="PartLabel", exclude={"made_at"}
 
 
 class BoxOpened(Event, part_of="Box"):
-    box_id: Identifier(required=True)
+    box_id: str
 
 
 class Box(Aggregate, event_sourced=True):
     """A class with a ``from_dict`` of its own, as 0.18 allowed."""
 
-    box_id: Identifier(identifier=True)
+    box_id: str = auto(identifier=True)
     opened: int = 0
-    label = ValueObjectField(PartLabel)
+    label: PartLabel | None = None
 
     @classmethod
     def from_dict(cls, data):

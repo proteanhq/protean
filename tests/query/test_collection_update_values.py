@@ -71,7 +71,7 @@ class Article(Aggregate):
     reviews: set[datetime] = field(default_factory=set)
     keywords: set[KeywordText] = field(default_factory=set)
     corners = Custom(frozenset[Point])
-    prices = Custom(set[Decimal])
+    prices: set[Decimal] = field(default_factory=set)
     scores = Custom(set[Any])
     tags: TagGroup | None = None
     route: Route | None = field(

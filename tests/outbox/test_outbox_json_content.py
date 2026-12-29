@@ -6,7 +6,6 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.exceptions import ValidationError
-from protean.fields import Identifier
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import Outbox
 
@@ -21,7 +20,7 @@ class Sensor(Aggregate):
 
 
 class Read(Event, part_of=Sensor):
-    sensor_id: Identifier(required=True)
+    sensor_id: str
     value: float | None = None
 
 

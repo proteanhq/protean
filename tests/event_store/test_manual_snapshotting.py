@@ -11,7 +11,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ObjectNotFoundError,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 
 class UnregisteredAggregate(Aggregate):
@@ -24,25 +24,25 @@ class UserStatus(Enum):
 
 
 class UserRegistered(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
+    user_id: str
+    name: str = field(max_length=50)
+    email: str
 
 
 class UserActivated(Event, part_of="User"):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class UserRenamed(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=UserStatus)
+    user_id: str = auto(identifier=True)
+    name: str = field(max_length=50)
+    email: str
+    status: UserStatus | None = None
 
     @classmethod
     def register(cls, user_id, name, email):
@@ -61,11 +61,11 @@ class User(Aggregate, event_sourced=True):
         self.user_id = event.user_id
         self.name = event.name
         self.email = event.email
-        self.status = UserStatus.INACTIVE.value
+        self.status = UserStatus.INACTIVE
 
     @apply
     def activated(self, event: UserActivated):
-        self.status = UserStatus.ACTIVE.value
+        self.status = UserStatus.ACTIVE
 
     @apply
     def renamed(self, event: UserRenamed):
@@ -75,8 +75,8 @@ class User(Aggregate, event_sourced=True):
 # Order is not event-sourced. ``create_snapshot`` and ``create_snapshots`` raise for
 # it, and ``create_all_snapshots`` leaves it out.
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    total: String(max_length=50)
+    order_id: str = auto(identifier=True)
+    total: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture(autouse=True)
@@ -180,6 +180,7 @@ class TestCreateSnapshot:
 
     @pytest.mark.eventstore
     def test_aggregate_loads_correctly_from_manual_snapshot(self, test_domain):
+        """The Enum field of the loaded aggregate holds the member."""
         identifier = str(uuid4())
         repo = test_domain.repository_for(User)
 
@@ -194,7 +195,7 @@ class TestCreateSnapshot:
 
         loaded_user = repo.get(identifier)
         assert loaded_user.name == "John Doe"
-        assert loaded_user.status == "ACTIVE"
+        assert loaded_user.status == UserStatus.ACTIVE
         assert loaded_user._version == 1
 
 

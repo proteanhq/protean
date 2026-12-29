@@ -1,15 +1,14 @@
 from protean import Aggregate, ApplicationService, Command, Entity
-from protean.fields import String
-from protean.fields.basic import Identifier
+from protean.fields import field
 from protean.utils.reflection import has_id_field
 
 
 class Aggregate1(Aggregate):
-    foo: String()
+    foo: str | None = None
 
 
 class Entity1(Entity):
-    foo: String()
+    foo: str | None = None
 
 
 class ApplicationService1(ApplicationService):
@@ -17,11 +16,11 @@ class ApplicationService1(ApplicationService):
 
 
 class CommandWithId(Command):
-    foo_id: Identifier(identifier=True)
+    foo_id: str = field(identifier=True)
 
 
 class CommandWithoutId(Command):
-    foo_id: Identifier()
+    foo_id: str | None = None
 
 
 def test_elements_with_id_fields():

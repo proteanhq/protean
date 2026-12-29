@@ -7,7 +7,7 @@ import pytest
 
 from protean import Projection
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, Integer, timestamp
+from protean.fields import auto, timestamp
 from tests.shared import FrozenClock
 
 T1 = datetime.datetime(2026, 3, 1, 9, 30, tzinfo=UTC)
@@ -15,8 +15,8 @@ T2 = T1 + timedelta(hours=1)
 
 
 class OrderSummary(Projection, cache="default"):
-    order_id: Identifier(identifier=True)
-    total: Integer()
+    order_id: str = auto(identifier=True)
+    total: int | None = None
     built_at: datetime.datetime = timestamp(on="create")
     refreshed_at: datetime.datetime = timestamp(on="save")
 

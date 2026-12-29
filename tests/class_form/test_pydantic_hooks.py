@@ -32,7 +32,7 @@ from protean import (
 from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier, String, field
+from protean.fields import auto, field
 from protean.utils.class_form import folder_candidates
 
 pytestmark = pytest.mark.no_test_domain
@@ -112,7 +112,7 @@ class TestFieldValidator:
         with pytest.warns(RemovedInProtean021Warning) as record:
 
             class Account(Aggregate):
-                name = String()
+                name: str | None = None
 
                 @field_validator("name", mode="before")
                 @classmethod
@@ -133,7 +133,7 @@ class TestFieldValidator:
         with pytest.warns(RemovedInProtean021Warning) as record:
 
             class Subject(kind):
-                name = String()
+                name: str | None = None
 
                 @field_validator("name")
                 @classmethod
@@ -147,7 +147,7 @@ class TestFieldValidator:
         with pytest.warns(RemovedInProtean021Warning) as record:
 
             class Account(Aggregate):
-                name = String()
+                name: str | None = None
 
                 @validator("name")
                 def check_name(cls, value):
@@ -160,7 +160,7 @@ class TestFieldValidator:
         with pytest.warns(RemovedInProtean021Warning) as record:
 
             class Account(mixin, Aggregate):
-                name = String()
+                name: str | None = None
 
         assert "`lower_name` on `Account`" in str(_only(record).message)
 
@@ -168,7 +168,7 @@ class TestFieldValidator:
         with pytest.warns(RemovedInProtean021Warning):
 
             class Account(LowersName, Aggregate):
-                name = String()
+                name: str | None = None
 
         with warnings.catch_warnings(record=True) as record:
             warnings.simplefilter("always")
@@ -192,7 +192,7 @@ class TestFieldValidator:
         with pytest.warns(RemovedInProtean021Warning):
 
             class Account(LowersName, Aggregate):
-                name = String()
+                name: str | None = None
 
         with pytest.warns(RemovedInProtean021Warning) as record:
 
@@ -209,7 +209,7 @@ class TestFieldValidator:
         with pytest.warns(RemovedInProtean021Warning):
 
             class Account(Aggregate):
-                name = String()
+                name: str | None = None
 
                 @field_validator("name")
                 @classmethod
@@ -232,7 +232,7 @@ class TestFieldValidator:
         with pytest.warns(RemovedInProtean021Warning):
 
             class Account(mixin, Aggregate):
-                name = String()
+                name: str | None = None
 
         with warnings.catch_warnings(record=True) as record:
             warnings.simplefilter("always")
@@ -247,10 +247,10 @@ class TestFieldValidator:
         with pytest.warns(RemovedInProtean021Warning):
 
             class Account(LowersName, Aggregate):
-                name = String()
+                name: str | None = None
 
         class Audited(Aggregate):
-            audited_by = String()
+            audited_by: str | None = None
 
         bases = [Audited]
         bases.insert(position, Account)
@@ -267,7 +267,7 @@ class TestFieldValidator:
             warnings.simplefilter("always")
 
             class Account(Aggregate, domain=shop):
-                name = String()
+                name: str | None = None
 
                 @root_validator(skip_on_failure=True)
                 def refuse_x(cls, values):
@@ -286,7 +286,7 @@ class TestFieldValidator:
         with pytest.warns(RemovedInProtean021Warning):
 
             class Account(LowersName, Aggregate, domain=shop):
-                name = String()
+                name: str | None = None
 
         shop.init(traverse=False)
         with shop.domain_context():
@@ -301,7 +301,7 @@ class TestModelConfig:
             class Subject(kind):
                 model_config = ConfigDict(str_to_lower=True)
 
-                name = String()
+                name: str | None = None
 
         message = str(_only(record).message)
         assert "the `model_config` setting `str_to_lower` on `Subject`" in message
@@ -312,7 +312,7 @@ class TestModelConfig:
         with pytest.warns(RemovedInProtean021Warning) as record:
 
             class Account(Aggregate):
-                name = String()
+                name: str | None = None
 
                 class Config:
                     str_to_lower = True
@@ -325,7 +325,7 @@ class TestModelConfig:
             class Account(LowersName, Aggregate):
                 model_config = ConfigDict(str_strip_whitespace=True)
 
-                name = String()
+                name: str | None = None
 
         message = str(_only(record).message)
         assert "`lower_name`" in message
@@ -350,7 +350,7 @@ class TestModelConfig:
             class Account(Aggregate, domain=shop):
                 model_config = ConfigDict(str_to_lower=True)
 
-                name = String()
+                name: str | None = None
 
         shop.init(traverse=False)
         with shop.domain_context():
@@ -366,7 +366,7 @@ class TestModelConfig:
             class Loose(kind):
                 model_config = ConfigDict(extra=extra)
 
-                name = String()
+                name: str | None = None
 
         message = str(exc.value)
         assert "`Loose`" in message
@@ -443,7 +443,7 @@ class TestModelValidator:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Subject(kind):
-                name = String()
+                name: str | None = None
 
                 check_all = model_validator(mode=mode)(MODEL_VALIDATORS[mode])
 
@@ -459,7 +459,7 @@ class TestModelValidator:
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Subject(mixin, kind):
-                name = String()
+                name: str | None = None
 
         assert "`Subject`" in str(exc.value)
         assert "`check_all`" in str(exc.value)
@@ -471,13 +471,13 @@ class TestModelValidator:
             class Account(LowersName, ModelRule, Aggregate):
                 model_config = ConfigDict(str_to_lower=True)
 
-                name = String()
+                name: str | None = None
 
     def test_a_refused_class_registers_nowhere(self, shop):
         with pytest.raises(IncorrectUsageError, match="`check_all`"):
 
             class Account(ModelRule, Aggregate, domain=shop):
-                name = String()
+                name: str | None = None
 
         with pytest.raises(IncorrectUsageError, match="`extra='allow'`"):
 
@@ -507,7 +507,7 @@ class TestDecoratorForms:
             class Account:
                 model_config = ConfigDict(str_to_lower=True)
 
-                name = String()
+                name: str | None = None
 
                 @field_validator("name")
                 @classmethod
@@ -524,7 +524,7 @@ class TestDecoratorForms:
             warnings.simplefilter("always")
 
             class Account(LowersName, Aggregate):
-                name = String()
+                name: str | None = None
 
             declare(Account)
 
@@ -582,7 +582,7 @@ class TestDecoratorForms:
 
             @shop.aggregate
             class Account:
-                name = String()
+                name: str | None = None
 
                 @model_validator(mode="after")
                 def check_all(self):
@@ -652,7 +652,7 @@ class TestDecoratorForms:
             class Account:
                 model_config = ConfigDict(extra="allow")
 
-                name = String()
+                name: str | None = None
 
 
 @pytest.mark.usefixtures("no_warning")
@@ -662,7 +662,7 @@ class TestClassesThatDoNotWarn:
         class Subject(kind):
             model_config = ConfigDict(extra="forbid", validate_default=True)
 
-            name = String()
+            name: str | None = None
 
         assert Subject.model_config["extra"] == "forbid"
 
@@ -695,8 +695,8 @@ class TestClassesTheFrameworkBuilds:
             class Account(LowersName, Aggregate, domain=shop, fact_events=True):
                 model_config = ConfigDict(str_to_lower=True)
 
-                account_id = Identifier(identifier=True)
-                name = String()
+                account_id: str = auto(identifier=True)
+                name: str | None = None
 
             shop.init(traverse=False)
             copied = value_object_from_entity(Account)
@@ -707,7 +707,7 @@ class TestClassesTheFrameworkBuilds:
 
     def test_a_query_with_a_result_type_adds_no_warning(self, no_warning):
         class Summary(ValueObject):
-            name = String()
+            name: str | None = None
 
         with pytest.warns(RemovedInProtean021Warning):
 

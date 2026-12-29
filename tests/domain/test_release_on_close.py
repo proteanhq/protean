@@ -31,7 +31,7 @@ from protean import (
     handle,
     read,
 )
-from protean.fields import HasMany, Identifier, Reference, String
+from protean.fields import HasMany, Reference, auto, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils import DomainObjects
 from protean.utils.class_form import HELD_BY, PENDING_INIT
@@ -41,31 +41,31 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class Money(ValueObject):
-    currency = String()
+    currency: str | None = None
 
 
 class Order(Aggregate, stream_category="orders"):
-    name = String()
+    name: str | None = None
     lines = HasMany("Line")
     total = ValueObjectField("Money")
 
 
 class Line(Entity, part_of=Order):
-    sku = String()
+    sku: str | None = None
 
 
 class Customer(Aggregate):
-    name = String()
+    name: str | None = None
     order = Reference("Order")
 
 
 class CartOpened(Event, part_of="Cart"):
-    cart_id = Identifier()
-    name = String()
+    cart_id: str | None = None
+    name: str | None = None
 
 
 class Cart(Aggregate, event_sourced=True):
-    name = String()
+    name: str | None = None
 
     @apply
     def opened(self, event: CartOpened) -> None:
@@ -74,22 +74,22 @@ class Cart(Aggregate, event_sourced=True):
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
-    name = String()
+    order_id: str = field(identifier=True)
+    name: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order, version=2):
-    order_id = Identifier()
-    name = String()
+    order_id: str | None = None
+    name: str | None = None
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    name = String()
+    order_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class GetOrderSummary(Query, part_of=OrderSummary):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderService(ApplicationService, part_of=Order):
@@ -133,7 +133,7 @@ class OrderQueries(QueryHandler, part_of=OrderSummary):
 
 
 class Fulfillment(ProcessManager):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def placed(self, event: OrderPlaced) -> None: ...

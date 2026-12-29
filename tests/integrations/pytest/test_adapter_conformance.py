@@ -360,12 +360,12 @@ import pytest
 
 from protean.core.aggregate import BaseAggregate
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Integer, String
+from protean.fields import field
 
 
 class Person(BaseAggregate):
-    first_name: String(max_length=50, required=True)
-    age: Integer(default=21)
+    first_name: str = field(max_length=50)
+    age: int = 21
 
 
 @pytest.fixture(autouse=True)

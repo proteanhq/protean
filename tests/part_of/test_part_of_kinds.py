@@ -11,7 +11,6 @@ import pytest
 
 from protean import Aggregate, Domain, Entity, Event, ValueObject
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import String
 from protean.utils import PART_OF_KINDS, DomainObjects
 
 from . import elements
@@ -392,15 +391,15 @@ class TestElementsWithoutAnOwner:
 
 
 class Order(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class Money(ValueObject):
-    amount: String()
+    amount: str | None = None
 
 
 class OrderPlaced(Event, part_of=Money):
-    order_id: String()
+    order_id: str | None = None
 
 
 @pytest.mark.no_test_domain
@@ -544,15 +543,15 @@ class TestStringTargets:
 
 
 class Loop(Entity, part_of="Loop"):
-    text: String()
+    text: str | None = None
 
 
 class First(Entity, part_of="Second"):
-    text: String()
+    text: str | None = None
 
 
 class Second(Entity, part_of="First"):
-    text: String()
+    text: str | None = None
 
 
 class TestPartOfCycles:
@@ -581,7 +580,7 @@ class TestPartOfCycles:
         register_target(test_domain, AGGREGATE)
 
         class Loop(Entity):
-            text: String()
+            text: str | None = None
 
         test_domain.register(Loop, part_of=Loop)
 

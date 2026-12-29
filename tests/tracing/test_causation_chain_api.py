@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from protean import Command, CommandHandler
-from protean.fields import Float, Identifier, Integer, String
+from protean.fields import field
 from protean.infra import causation
 from protean.infra.causation import CausationNode
 from protean.server.engine import Engine
@@ -25,9 +25,9 @@ from tests.tracing.elements import (
 
 
 class PlaceAndConfirmOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
-    customer = String(required=True)
-    amount = Float(required=True)
+    order_id: str = field(identifier=True)
+    customer: str
+    amount: float
 
 
 class PlaceAndConfirmHandler(CommandHandler, part_of=Order):
@@ -41,9 +41,9 @@ class PlaceAndConfirmHandler(CommandHandler, part_of=Order):
 
 
 class PlaceThenConfirmOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
-    customer = String(required=True)
-    amount = Float(required=True)
+    order_id: str = field(identifier=True)
+    customer: str
+    amount: float
 
 
 class PlaceThenConfirmHandler(CommandHandler, part_of=Order):
@@ -59,11 +59,11 @@ class PlaceThenConfirmHandler(CommandHandler, part_of=Order):
 
 
 class Note(Command, part_of=Order):
-    text = String()
+    text: str | None = None
 
 
 class Ticket(Command, part_of=Order):
-    number = Integer(identifier=True)
+    number: int = field(identifier=True)
 
 
 class TicketHandler(CommandHandler, part_of=Order):

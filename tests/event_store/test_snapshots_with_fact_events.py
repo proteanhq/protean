@@ -5,20 +5,20 @@ import pytest
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.infra.event_store import _is_fact_stream_identifier
 
 
 class PromoLaunched(Event, part_of="Promo"):
-    promo_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    promo_id: str
+    name: str = field(max_length=50)
 
 
 class Promo(Aggregate, event_sourced=True, fact_events=True):
     """A sales promotion, declared with fact events on."""
 
-    promo_id: Identifier(identifier=True)
-    name: String(max_length=50, required=True)
+    promo_id: str = auto(identifier=True)
+    name: str = field(max_length=50)
 
     @classmethod
     def launch(cls, promo_id, name):
@@ -33,15 +33,15 @@ class Promo(Aggregate, event_sourced=True, fact_events=True):
 
 
 class CouponIssued(Event, part_of="Coupon"):
-    coupon_id: Identifier(required=True)
-    code: String(required=True, max_length=50)
+    coupon_id: str
+    code: str = field(max_length=50)
 
 
 class Coupon(Aggregate, event_sourced=True):
     """A discount coupon, declared with fact events off."""
 
-    coupon_id: Identifier(identifier=True)
-    code: String(max_length=50, required=True)
+    coupon_id: str = auto(identifier=True)
+    code: str = field(max_length=50)
 
     @classmethod
     def issue(cls, coupon_id, code):

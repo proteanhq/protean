@@ -30,7 +30,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     TransactionError,
 )
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 from protean.server import Engine
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
@@ -41,17 +41,17 @@ from tests.unit_of_work.test_run_after_commit import DictRedis
 
 
 class Opened(Event, part_of="Account"):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class Deposited(Event, part_of="Account"):
-    account_id = Identifier(required=True)
-    amount = Integer(required=True)
+    account_id: str
+    amount: int
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id = Identifier(identifier=True)
-    balance = Integer(default=0)
+    account_id: str = auto(identifier=True)
+    balance: int = 0
 
     @classmethod
     def open(cls, account_id: str) -> "Account":
@@ -73,11 +73,11 @@ class Account(Aggregate, event_sourced=True):
 
 
 class Renamed(Event, part_of="Customer"):
-    customer_id = Identifier(required=True)
+    customer_id: str
 
 
 class Customer(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def rename(self, name: str) -> None:
         self.name = name
@@ -85,13 +85,13 @@ class Customer(Aggregate):
 
 
 class Balance(Projection):
-    account_id = Identifier(identifier=True)
-    amount = Integer(default=0)
+    account_id: str = auto(identifier=True)
+    amount: int = 0
 
 
 class Deposit(Command, part_of=Account):
-    account_id = Identifier(required=True)
-    amount = Integer(required=True)
+    account_id: str
+    amount: int
 
 
 handler_runs: list[str] = []

@@ -9,25 +9,24 @@ from unittest.mock import MagicMock
 import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler
-from protean.fields import Identifier, String
 from protean.server.outbox_processor import OutboxProcessor
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.mixins import handle
 
 
 class Account(Aggregate):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class AccountRegistered(Event):
-    id: Identifier()
-    email: String()
+    id: str | None = None
+    email: str | None = None
 
 
 class RegisterAccount(Command):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 def _noop(*args, **kwargs):

@@ -33,7 +33,7 @@ class TestChildObjectPersistence:
 
         with UnitOfWork():
             comment = Comment(content="So La Ti Do")
-            persisted_post.add_comments(comment)
+            persisted_post.comments.append(comment)
 
             repo = test_domain.repository_for(Post)
             repo.add(persisted_post)
@@ -46,7 +46,7 @@ class TestChildObjectPersistence:
         self, test_domain, persisted_post
     ):
         comment = Comment(content="So La Ti Do")
-        persisted_post.add_comments(comment)
+        persisted_post.comments.append(comment)
 
         repo = test_domain.repository_for(Post)
         repo.add(persisted_post)
@@ -57,7 +57,6 @@ class TestChildObjectPersistence:
         with UnitOfWork():
             comment = persisted_post.comments[0]
             comment.content = "Pa Da Ni Sa"
-            persisted_post.add_comments(comment)
 
             repo = test_domain.repository_for(Post)
             repo.add(persisted_post)
@@ -69,14 +68,14 @@ class TestChildObjectPersistence:
         self, test_domain, persisted_post
     ):
         comment = Comment(content="So La Ti Do")
-        persisted_post.add_comments(comment)
+        persisted_post.comments.append(comment)
 
         repo = test_domain.repository_for(Post)
         repo.add(persisted_post)
 
         with UnitOfWork():
             comment = persisted_post.comments[0]
-            persisted_post.remove_comments(comment)
+            persisted_post.comments.remove(comment)
 
             repo = test_domain.repository_for(Post)
             repo.add(persisted_post)

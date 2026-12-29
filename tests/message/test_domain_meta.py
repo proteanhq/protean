@@ -4,7 +4,7 @@ import pytest
 
 from protean import Aggregate, Command, Event
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils.eventing import (
     DomainMeta,
     Message,
@@ -16,20 +16,20 @@ from protean.utils.eventing import (
 
 
 class User(Aggregate):
-    email: String(identifier=True)
-    name: String()
+    email: str = field(identifier=True, max_length=255)
+    name: str | None = None
 
 
 class Register(Command, part_of=User):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Registered(Event, part_of=User):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 @pytest.fixture(autouse=True)

@@ -2,7 +2,7 @@
 
 from protean import Domain, handle, read
 from protean.core.event_sourced_repository import BaseEventSourcedRepository
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 
 def build_with_decorators():
@@ -10,28 +10,28 @@ def build_with_decorators():
 
     @domain.aggregate(stream_category="orders")
     class Order:
-        name = String()
+        name: str | None = None
 
     @domain.aggregate(event_sourced=True, stream_category="carts")
     class Cart:
-        name = String()
+        name: str | None = None
 
     @domain.command(part_of=Order)
     class PlaceOrder:
-        name = String()
+        name: str | None = None
 
     @domain.event(part_of=Order, version=2)
     class OrderPlaced:
-        order_id = Identifier(required=True)
+        order_id: str
 
     @domain.projection
     class OrderSummary:
-        order_id = Identifier(identifier=True)
-        name = String()
+        order_id: str = auto(identifier=True)
+        name: str | None = None
 
     @domain.query(part_of=OrderSummary)
     class GetOrder:
-        order_id = Identifier()
+        order_id: str | None = None
 
     @domain.application_service(part_of=Order, suppress_checks=(), deprecated="0.18")
     class OrderService:

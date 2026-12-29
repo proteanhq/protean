@@ -4,14 +4,14 @@ from protean import Aggregate, Event
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Float, Identifier, Integer, String
+from protean.fields import field
 from protean.utils.inflection import camelize
 from protean.utils.outbox import OutboxStatus
 
 
 class DummyAggregate(Aggregate):
-    name: String(max_length=50, required=True)
-    count: Integer(default=0)
+    name: str = field(max_length=50)
+    count: int = 0
 
     def increment(self):
         self.count += 1
@@ -19,25 +19,25 @@ class DummyAggregate(Aggregate):
 
 
 class DummyEvent(Event, part_of=DummyAggregate):
-    aggregate_id: String(required=True)
-    name: String(required=True)
-    count: Integer(required=True)
+    aggregate_id: str
+    name: str
+    count: int
 
 
 class ESOrderPlaced(Event, part_of="ESOrder"):
-    order_id: Identifier()
-    customer_id: Identifier()
-    total: Float()
+    order_id: str | None = None
+    customer_id: str | None = None
+    total: float | None = None
 
 
 class ESOrderConfirmed(Event, part_of="ESOrder"):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class ESOrder(Aggregate, event_sourced=True):
-    customer_id: Identifier()
-    total: Float()
-    status: String(default="new")
+    customer_id: str | None = None
+    total: float | None = None
+    status: str = "new"
 
     @classmethod
     def place(cls, customer_id: str, total: float):
@@ -62,12 +62,12 @@ class ESOrder(Aggregate, event_sourced=True):
 
 
 class AnotherAggregate(Aggregate):
-    description: String(max_length=100)
+    description: str | None = field(max_length=100, default=None)
 
 
 class AnotherEvent(Event, part_of=AnotherAggregate):
-    aggregate_id: String(required=True)
-    description: String(required=True)
+    aggregate_id: str
+    description: str
 
 
 @pytest.fixture

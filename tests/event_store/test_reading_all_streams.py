@@ -1,31 +1,32 @@
+from datetime import datetime
 from uuid import uuid4
 
 import pytest
 
 from protean import Aggregate, Event
 from protean.core.aggregate import apply
-from protean.fields import DateTime, Identifier, String, Text
+from protean.fields import field
 from protean.utils import _utcnow_func
 
 
 class Registered(Event, part_of="User"):
-    id = Identifier()
-    email = String()
-    name = String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class Activated(Event, part_of="User"):
-    id = Identifier(required=True)
+    id: str
 
 
 class Renamed(Event, part_of="User"):
-    id = Identifier(required=True)
-    name = String(required=True, max_length=50)
+    id: str
+    name: str = field(max_length=50)
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
-    name = String(max_length=50)
+    email: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
     @classmethod
     def register(cls, id, email, name):
@@ -56,19 +57,19 @@ class User(Aggregate, event_sourced=True):
 
 
 class Created(Event, part_of="Post"):
-    id = Identifier(identifier=True)
-    topic = String()
-    content = Text()
+    id: str = field(identifier=True)
+    topic: str | None = None
+    content: str | None = None
 
 
 class Published(Event, part_of="Post"):
-    id = Identifier(required=True)
-    published_time = DateTime(default=_utcnow_func)
+    id: str
+    published_time: datetime = field(default_factory=_utcnow_func)
 
 
 class Post(Aggregate, event_sourced=True):
-    topic = String()
-    content = Text()
+    topic: str | None = None
+    content: str | None = None
 
     @classmethod
     def create(self, id, topic, content):

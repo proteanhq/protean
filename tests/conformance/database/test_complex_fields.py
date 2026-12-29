@@ -1,37 +1,38 @@
 import decimal
 from datetime import date
+from typing import Any
 
 import pytest
 
 from protean import Aggregate
-from protean.fields import Date, Decimal, Dict, List, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
 class TaggedItem(Aggregate):
-    name: String(max_length=100, required=True)
-    tags: List(content_type=String)
+    name: str = field(max_length=100)
+    tags: list[str] = field(default_factory=list)
 
 
 class MetadataHolder(Aggregate):
-    name: String(max_length=100, required=True)
-    metadata_field: Dict()
+    name: str = field(max_length=100)
+    metadata_field: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class Config(Aggregate):
-    name: String(max_length=100, required=True)
-    tags: List(content_type=String)
-    metadata_field: Dict()
+    name: str = field(max_length=100)
+    tags: list[str] = field(default_factory=list)
+    metadata_field: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class Money(Aggregate):
-    label: String(max_length=100, required=True)
-    amount: Decimal(precision=19, scale=4)
+    label: str = field(max_length=100)
+    amount: decimal.Decimal | None = field(precision=19, scale=4, default=None)
 
 
 class Campaign(Aggregate):
-    label: String(max_length=100, required=True)
-    starts_on: Date()
+    label: str = field(max_length=100)
+    starts_on: date | None = None
 
 
 @pytest.fixture(autouse=True)

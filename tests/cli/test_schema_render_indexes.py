@@ -7,7 +7,7 @@ from typer.testing import CliRunner
 from protean import Aggregate, DatabaseModel, Index, Q
 from protean.cli.schema import app, write_index_ddl
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Integer, String
+from protean.fields import field
 
 runner = CliRunner()
 
@@ -16,11 +16,11 @@ DOMAINS = Path(__file__).parent / "domains"
 
 
 class Article(Aggregate, indexes=[Index("id", "slug", name="ix_keyed")]):
-    slug = String(max_length=64)
+    slug: str | None = field(max_length=64, default=None)
 
 
 class Essay(Aggregate, indexes=[Index("slug", name="ix_wide")]):
-    slug = String(max_length=769)
+    slug: str | None = field(max_length=769, default=None)
 
 
 class Product(
@@ -36,17 +36,17 @@ class Product(
         Index("sku", unique=True),
     ],
 ):
-    status = String(max_length=32)
-    priority = Integer()
-    sku = String(max_length=64)
+    status: str | None = field(max_length=32, default=None)
+    priority: int | None = None
+    sku: str | None = field(max_length=64, default=None)
 
 
 class Plain(Aggregate):
-    name = String(max_length=32)
+    name: str | None = field(max_length=32, default=None)
 
 
 class OnlyA(Aggregate):
-    a = String(max_length=10)
+    a: str | None = field(max_length=10, default=None)
 
 
 class OnlyAModel(
@@ -58,11 +58,11 @@ class OnlyAModel(
 
 
 class One(Aggregate, indexes=[Index("a")]):
-    a = String(max_length=10)
+    a: str | None = field(max_length=10, default=None)
 
 
 class Two(Aggregate, indexes=[Index("a")]):
-    a = String(max_length=10)
+    a: str | None = field(max_length=10, default=None)
 
 
 class OneModel(DatabaseModel, part_of=One, schema_name="shared"):
@@ -74,11 +74,11 @@ class TwoModel(DatabaseModel, part_of=Two, schema_name="shared"):
 
 
 class Customer(Aggregate, indexes=[Index("email")]):
-    email = String(max_length=100)
+    email: str | None = field(max_length=100, default=None)
 
 
 class Client(Aggregate, indexes=[Index("name")]):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class ClientModel(DatabaseModel, part_of=Client, schema_name="customer"):
@@ -278,12 +278,12 @@ GIN = "CREATE INDEX ix_orders_tags ON orders USING gin (tags)"
 
 
 class Order(Aggregate, indexes=[Index("status")]):
-    status = String(max_length=32)
-    tags = String(max_length=64)
+    status: str | None = field(max_length=32, default=None)
+    tags: str | None = field(max_length=64, default=None)
 
 
 class TaggedOrder(Aggregate):
-    tags = String(max_length=64)
+    tags: str | None = field(max_length=64, default=None)
 
 
 class OrderModel(

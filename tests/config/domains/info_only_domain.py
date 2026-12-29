@@ -1,16 +1,16 @@
 from protean import Aggregate, Command, CommandHandler, Domain, Event, EventHandler
-from protean.fields import String
+from protean.fields import field
 from protean.utils.mixins import handle
 
 domain = Domain(name="{name}")
 
 
 class Order(Aggregate):
-    name = String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class PlaceOrder(Command, part_of=Order):
-    name = String(required=True)
+    name: str
 
 
 class OrderNudged(Event, part_of=Order):

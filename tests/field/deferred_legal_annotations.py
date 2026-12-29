@@ -6,32 +6,31 @@ declared inside a function that a test calls.
 
 from __future__ import annotations
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.entity import BaseEntity
+from protean import Aggregate, Entity
 
 
 def declare_a_tuple_field() -> type:
-    class Reading(BaseAggregate):
+    class Reading(Aggregate):
         pair: tuple[int, int]
 
     return Reading
 
 
 def declare_a_list_of_a_local_entity() -> type:
-    class LineItem(BaseEntity):
+    class LineItem(Entity):
         sku: str
 
-    class Order(BaseAggregate):
+    class Order(Aggregate):
         items: list[LineItem]
 
     return Order
 
 
 def declare_an_entity_after_its_aggregate() -> type:
-    class Order(BaseAggregate):
+    class Order(Aggregate):
         items: list[LineItem]
 
-    class LineItem(BaseEntity):
+    class LineItem(Entity):
         sku: str
 
     return Order

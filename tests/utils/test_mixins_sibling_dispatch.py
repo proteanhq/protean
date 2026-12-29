@@ -11,7 +11,7 @@ import pytest
 from protean import Aggregate, Event, EventHandler, Projection, Projector
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils.globals import current_uow
 from protean.utils.mixins import _carry_discarded_failures, handle
 
@@ -26,11 +26,11 @@ class AnotherFailed(Exception): ...
 
 
 class Order(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class Placed(Event, part_of=Order):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class OneSiblingFails(EventHandler, part_of=Order):
@@ -151,8 +151,8 @@ class UnprintableThenInterrupt(EventHandler, part_of=Order):
 
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    name: String()
+    order_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class SummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):

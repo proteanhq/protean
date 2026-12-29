@@ -11,7 +11,6 @@ import pytest
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
 from protean.fields import Custom, FieldSpec, field
-from protean.fields import ValueObject as ValueObjectField
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import F, Q
 
@@ -53,7 +52,7 @@ class Attachment(Aggregate):
     preview: bytes | None = None
     other: bytes | None = None
     kind: bytes = field(default=RAW, choices=[RAW, b"\x01"])
-    seal = ValueObjectField(Seal)
+    seal: Seal | None = None
     chunks: list[bytes] = field(default_factory=list)
     keys: set[bytes] = field(default_factory=set)
     mark: Mark | None = field(converter=Mark, serializer=mark_bytes, default=None)
@@ -64,7 +63,7 @@ class FieldKeyed(Aggregate):
 
 
 class DescriptorKeyed(Aggregate):
-    digest = ValueObjectField(Digest, unique=True)
+    digest: Digest | None = field(unique=True, default=None)
 
 
 class Blob(Aggregate):

@@ -2,38 +2,37 @@ import pytest
 
 from protean import Aggregate, DatabaseModel
 from protean.exceptions import IncorrectUsageError, NotSupportedError
-from protean.fields import Integer, String, Text
 from protean.utils import _fully_qualified_name
 
 
 class Person(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class PersonModel(DatabaseModel):
-    name = Text()
+    name: str | None = None
 
 
 class AssociatedPersonModel(DatabaseModel, part_of=Person):
-    name = Text()
+    name: str | None = None
 
 
 class Order(Aggregate):
-    name = String()
-    amount = Integer()
+    name: str | None = None
+    amount: int | None = None
 
 
 class OrderModel(DatabaseModel, part_of=Order):
-    name = Text()
+    name: str | None = None
 
 
 class OrderWithNameOnly(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class OrderModelWithExtraField(DatabaseModel, part_of=OrderWithNameOnly):
-    name = Text()
-    bogus = Text()
+    name: str | None = None
+    bogus: str | None = None
 
 
 class TestDatabaseModelInitialization:

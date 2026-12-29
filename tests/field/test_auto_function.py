@@ -19,7 +19,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import Auto, String, auto, field
+from protean.fields import Auto, auto, field
 from protean.utils.reflection import fields
 
 
@@ -121,7 +121,7 @@ def test_auto_validates_uuid_and_string_annotations_on_a_uuid_domain(test_domain
 
 def test_auto_surrogate_keys_differ_and_are_not_unique_by_default(test_domain):
     class Account(Aggregate):
-        email = String(identifier=True, max_length=254)
+        email: str = field(identifier=True, max_length=254)
         account_key: str = auto()
 
     test_domain.register(Account)

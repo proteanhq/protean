@@ -9,7 +9,6 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Event, EventHandler, handle
-from protean.fields import Identifier, String
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.eventing import Message
@@ -18,15 +17,15 @@ from protean.utils.eventing import Message
 class ErrorTestAggregate(Aggregate):
     """An aggregate that owns ErrorTestEvent."""
 
-    test_id: Identifier(required=True)
-    message: String()
+    test_id: str
+    message: str | None = None
 
 
 class ErrorTestEvent(Event, part_of=ErrorTestAggregate):
     """An event that the error handling tests feed to the subscription."""
 
-    test_id: Identifier(required=True)
-    message: String()
+    test_id: str
+    message: str | None = None
 
 
 class ErrorTestEventHandler(EventHandler, part_of=ErrorTestAggregate):

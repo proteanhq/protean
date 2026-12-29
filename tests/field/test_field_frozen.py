@@ -1,5 +1,6 @@
 """A ``field(frozen=True)`` field refuses every assignment after construction."""
 
+import datetime
 import inspect
 import typing
 from enum import Enum
@@ -13,7 +14,7 @@ from protean.exceptions import (
     InvalidOperationError,
     ValidationError,
 )
-from protean.fields import Auto, DateTime, HasMany, String, field
+from protean.fields import DateTime, HasMany, String, auto, field, timestamp
 
 FROZEN = ["is frozen and cannot be changed"]
 
@@ -31,7 +32,7 @@ class Account(Aggregate):
 
 
 class Coupon(Aggregate):
-    code = String(max_length=10, identifier=True, frozen=True)
+    code: str = field(identifier=True, max_length=10, frozen=True)
 
 
 class Order(Aggregate):
@@ -79,12 +80,12 @@ class Receipt(Aggregate):
 
 
 class Signup(Aggregate):
-    email = String(max_length=254)
-    created_at = DateTime(auto_now_add=True, frozen=True)
+    email: str | None = field(max_length=254, default=None)
+    created_at: datetime.datetime = timestamp(on="create", frozen=True)
 
 
 class StampedLine(Entity, part_of=Cart):
-    added_at = DateTime(auto_now_add=True)
+    added_at: datetime.datetime = timestamp(on="create")
     channel: str = field(default="web", frozen=True)
 
 
@@ -356,7 +357,7 @@ class TestFrozenWithInitFalse:
 
     def test_auto_field_needs_no_default(self):
         class Badge(Aggregate):
-            badge_id = Auto(identifier=True, init=False, frozen=True)
+            badge_id: str = auto(identifier=True, init=False, frozen=True)
 
         assert Badge.__protean_field_meta__["badge_id"].frozen is True
 

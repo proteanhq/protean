@@ -2,17 +2,17 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasMany, String
+from protean.fields import HasMany, field
 from protean.utils.reflection import attributes, declared_fields
 
 
 class Post(Aggregate):
-    content: String()
-    comments = HasMany("Comment")
+    content: str | None = None
+    comments: list["Comment"] = field(default_factory=list)
 
 
 class Comment(Entity, part_of=Post):
-    content: String()
+    content: str | None = None
 
 
 class InvalidAggregate(Aggregate):
@@ -72,7 +72,7 @@ class TestHasManyPersistence:
         comment = Comment(content="First Comment")
 
         persisted_post = test_domain.repository_for(Post).get(post.id)
-        persisted_post.add_comments(comment)
+        persisted_post.comments.append(comment)
         test_domain.repository_for(Post).add(persisted_post)
 
         persisted_post = test_domain.repository_for(Post).get(post.id)
@@ -92,7 +92,7 @@ class TestHasManyPersistence:
         persisted_post = test_domain.repository_for(Post).get(post.id)
 
         new_comment = Comment(content="Second Comment")
-        persisted_post.add_comments(new_comment)
+        persisted_post.comments.append(new_comment)
 
         test_domain.repository_for(Post).add(persisted_post)
 
@@ -115,7 +115,7 @@ class TestHasManyPersistence:
 
         persisted_post = test_domain.repository_for(Post).get(post.id)
 
-        persisted_post.remove_comments(comment)
+        persisted_post.comments.remove(comment)
 
         test_domain.repository_for(Post).add(persisted_post)
 

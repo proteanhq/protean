@@ -1,6 +1,7 @@
 import pytest
 
 from protean import Aggregate
+from protean.fields import field
 from protean.fields.basic import Integer, String
 from protean.utils.reflection import attributes
 from tests.shared import get_value_from_key_or_attr, has_key_or_attr
@@ -12,7 +13,7 @@ class User(Aggregate):
 
 
 class BareUser(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture(autouse=True)

@@ -8,7 +8,6 @@ from uuid import UUID
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.fields import ValueObject as ValueObjectField
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
@@ -45,7 +44,7 @@ class Shop(Aggregate):
     slots: dict[str, Slot] | None = None
     stamp_list: list[datetime] | None = None
     length_list: list[timedelta] | None = None
-    rules = ValueObjectField(Rules)
+    rules: Rules | None = None
 
 
 class SparseShop(Aggregate):

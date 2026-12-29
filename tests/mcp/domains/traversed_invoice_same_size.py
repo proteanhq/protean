@@ -1,8 +1,11 @@
-from protean.fields import String
+from protean import Aggregate
+from protean.fields import field
 
 from .domain import domain
 
 
-@domain.aggregate
-class Invoice:
-    name = String(max_length=50)
+class Invoice(Aggregate):
+    name: str | None = field(max_length=50, default=None)
+
+
+domain.register(Invoice)

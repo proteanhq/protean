@@ -1,11 +1,10 @@
 import pytest
 
 from protean import ValueObject
-from protean.fields import Boolean
 
 
 class BoolVO(ValueObject):
-    flag: Boolean(required=True)
+    flag: bool
 
 
 @pytest.mark.parametrize(

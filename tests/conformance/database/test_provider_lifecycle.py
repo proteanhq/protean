@@ -1,13 +1,13 @@
 import pytest
 
 from protean import Aggregate
-from protean.fields import String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 from tests.shared import provider_adapter
 
 
 class LifecycleUser(Aggregate):
-    name: String(max_length=100, required=True)
+    name: str = field(max_length=100)
 
 
 @pytest.fixture(autouse=True)

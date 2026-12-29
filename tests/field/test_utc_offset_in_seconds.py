@@ -9,8 +9,7 @@ from pydantic import ConfigDict
 from protean import Aggregate, ValueObject, value_object_from_entity
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import ValidationError
-from protean.fields import DateTime, field, timestamp
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field, timestamp
 
 OFFSET = timedelta(hours=5, minutes=53, seconds=28)
 D = datetime(1900, 1, 1, 10, tzinfo=timezone(OFFSET))
@@ -82,7 +81,7 @@ class Venue(Aggregate):
     maybe_seen: set[datetime | None] = field(default_factory=set)
     named: dict[str, datetime] = field(default_factory=dict)
     maybe_named: dict[str, datetime | None] = field(default_factory=dict)
-    sightings = ValueObjectField(Sightings)
+    sightings: Sightings | None = None
 
 
 class BareVenue(Aggregate):
@@ -103,7 +102,7 @@ class FactVenue(Aggregate, fact_events=True):
     maybe_seen: set[datetime | None] = field(default_factory=set)
     named: dict[str, datetime] = field(default_factory=dict)
     maybe_named: dict[str, datetime | None] = field(default_factory=dict)
-    checked_at = DateTime(unique=True)
+    checked_at: datetime | None = field(unique=True, default=None)
     opened_at: datetime = timestamp(on="create")
 
 

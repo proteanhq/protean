@@ -4,26 +4,25 @@ import pytest
 
 from protean import Aggregate, Command
 from protean.exceptions import IncorrectUsageError
-from protean.fields import String
-from protean.fields.basic import Identifier
+from protean.fields import auto, field
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Register(Command):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class RegisterForUser(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 def test_command_submission_without_aggregate(test_domain):

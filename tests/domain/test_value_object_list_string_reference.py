@@ -1,16 +1,16 @@
 from protean import Aggregate, ValueObject
-from protean.fields import String, ValueObjectList
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import ValueObjectList
 from protean.utils.reflection import declared_fields
 
 
 class Customer(Aggregate):
-    name = String()
+    name: str | None = None
     addresses = ValueObjectList(content_type=ValueObjectField("Address"))
 
 
 class Address(ValueObject, part_of=Customer):
-    street = String()
+    street: str | None = None
 
 
 def test_string_value_object_name_resolves_to_the_registered_class(test_domain):

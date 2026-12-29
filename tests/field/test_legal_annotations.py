@@ -20,23 +20,19 @@ import pytest
 from annotated_types import Ge, Gt
 from pydantic import AfterValidator, EmailStr, Field, HttpUrl, conint
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.value_object import BaseValueObject
-from protean.exceptions import IncorrectUsageError
-from protean.fields import (
-    HasMany,
-    Identifier,
-    List,
-    String,
+from protean import (
+    Aggregate,
+    Command,
+    Entity,
+    Event,
+    ProcessManager,
+    Projection,
+    Query,
     ValueObject,
-    field,
 )
+from protean.exceptions import IncorrectUsageError
+from protean.fields import HasMany, String, field
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.embedded import _DescriptorRefusesDict, _RefusesDict
 from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.mixins import handle
@@ -91,23 +87,23 @@ class OnlyZero(enum.IntFlag):
     NONE = 0
 
 
-class Money(BaseValueObject):
+class Money(ValueObject):
     amount: float
 
 
-class Cash(BaseValueObject):
+class Cash(ValueObject):
     kind: str
 
 
-class Card(BaseValueObject):
+class Card(ValueObject):
     kind: str
 
 
-class LineItem(BaseEntity):
+class LineItem(Entity):
     sku: str
 
 
-class Warehouse(BaseAggregate):
+class Warehouse(Aggregate):
     name: str
 
 
@@ -122,32 +118,34 @@ type Many[T] = list[T]
 SkuType = NewType("SkuType", str)
 
 
-def _declare(annotation: Any, base: type = BaseAggregate, **namespace: Any) -> type:
+def _declare(annotation: Any, base: type = Aggregate, **namespace: Any) -> type:
     """Create a class named ``Order`` whose field ``value`` holds ``annotation``."""
-    if base is BaseProjection:
-        namespace.setdefault("key", Identifier(identifier=True))
+    annotations = {"value": annotation}
+    if base is Projection:
+        annotations["key"] = str
+        namespace.setdefault("key", field(identifier=True, max_length=255))
     return type(
         "Order",
         (base,),
-        {"__module__": __name__, "__annotations__": {"value": annotation}, **namespace},
+        {"__module__": __name__, "__annotations__": annotations, **namespace},
     )
 
 
-def _refusal(annotation: Any, base: type = BaseAggregate, **namespace: Any) -> str:
+def _refusal(annotation: Any, base: type = Aggregate, **namespace: Any) -> str:
     with pytest.raises(IncorrectUsageError) as exc:
         _declare(annotation, base, **namespace)
     return str(exc.value)
 
 
 ELEMENT_BASES = [
-    BaseAggregate,
-    BaseEntity,
-    BaseValueObject,
-    BaseCommand,
-    BaseEvent,
-    BaseProjection,
-    BaseQuery,
-    BaseProcessManager,
+    Aggregate,
+    Entity,
+    ValueObject,
+    Command,
+    Event,
+    Projection,
+    Query,
+    ProcessManager,
 ]
 
 
@@ -390,13 +388,13 @@ class TestPydanticFieldDefault:
     def test_a_field_default_on_a_value_object_descriptor_raises(self):
         with pytest.raises(IncorrectUsageError, match="Pydantic `Field"):
 
-            class Shipment(BaseValueObject):
-                cost: ValueObject(Money) = Field(None, alias="cost")
+            class Shipment(ValueObject):
+                cost: ValueObjectField(Money) = Field(None, alias="cost")
 
     def test_a_field_default_on_a_field_declaration_annotation_raises(self):
         with pytest.raises(IncorrectUsageError, match="Pydantic `Field"):
 
-            class Order(BaseAggregate):
+            class Order(Aggregate):
                 name: String(required=True) = Field(default="x", alias="n")
 
 
@@ -419,13 +417,13 @@ class TestRefusedAnnotationWithAFieldDefault:
     def test_a_private_name_with_field_keeps_the_field_message(self):
         with pytest.raises(IncorrectUsageError, match="`field\\(\\)`"):
 
-            class Order(BaseAggregate):
+            class Order(Aggregate):
                 _cache: dict = field()
 
     def test_a_class_variable_with_field_keeps_the_field_message(self):
         with pytest.raises(IncorrectUsageError, match="ClassVar"):
 
-            class Order(BaseAggregate):
+            class Order(Aggregate):
                 cache: ClassVar[dict] = field()
 
 
@@ -441,7 +439,7 @@ class TestQuotedAnnotations:
     def test_an_identifier_in_a_quoted_annotated_raises(self, annotation):
         with pytest.raises(IncorrectUsageError, match="`code` of `Shop`"):
 
-            class Shop(BaseEntity):
+            class Shop(Entity):
                 __annotations__ = {"code": annotation}
 
     def test_a_tuple_raises_under_deferred_annotations(self):
@@ -475,12 +473,12 @@ class TestQuotedAnnotations:
 
 class TestSkippedNames:
     def test_the_subclass_path_skips_names_that_are_not_author_types(self):
-        class Budget(BaseAggregate):
+        class Budget(Aggregate):
             _cache: dict
             _map: ClassVar[dict[str, Any]] = {}
             name = String()
             label: String(max_length=10)
-            cost: ValueObject(Money)
+            cost: ValueObjectField(Money)
 
         assert set(declared_fields(Budget)) == {"id", "name", "label", "cost"}
 
@@ -492,7 +490,7 @@ class TestSkippedNames:
             _cache: dict
             _map: ClassVar[dict[str, Any]] = {}
             name = String()
-            cost: ValueObject(Money)
+            cost: ValueObjectField(Money)
 
         test_domain.init(traverse=False)
 
@@ -501,7 +499,7 @@ class TestSkippedNames:
     def test_a_refused_field_beside_skipped_names_still_raises(self):
         with pytest.raises(IncorrectUsageError, match="`notes` of `Budget`"):
 
-            class Budget(BaseAggregate):
+            class Budget(Aggregate):
                 _cache: dict
                 name = String()
                 notes: dict
@@ -522,7 +520,7 @@ class TestDescriptorDefaults:
         assert "`dict[str, T]`" in message
 
     def test_a_field_function_default_skips_the_annotation(self):
-        class Budget(BaseAggregate):
+        class Budget(Aggregate):
             notes: dict = String()
             lines: list = HasMany("Line")
 
@@ -564,23 +562,23 @@ class TestMixins:
     )
     def test_a_refused_annotation_on_a_plain_mixin_raises(self, mixin, message):
         with pytest.raises(IncorrectUsageError) as exc:
-            type("Order", (mixin, BaseAggregate), {"__module__": __name__})
+            type("Order", (mixin, Aggregate), {"__module__": __name__})
 
         assert message in str(exc.value)
 
     def test_a_legal_mixin_builds(self):
-        cls = type("Order", (_Labelled, BaseAggregate), {"__module__": __name__})
+        cls = type("Order", (_Labelled, Aggregate), {"__module__": __name__})
 
         assert "label" in cls.model_fields
 
     def test_a_class_annotation_replaces_the_mixin_annotation(self):
-        class Order(_Tagged, BaseAggregate):
+        class Order(_Tagged, Aggregate):
             tags: dict[str, str] | None = None
 
         assert Order.model_fields["tags"].annotation == dict[str, str] | None
 
     def test_a_subclass_of_an_element_with_a_mixin_builds(self):
-        class Base(BaseAggregate, _Labelled):
+        class Base(Aggregate, _Labelled):
             name: str
 
         class Child(Base):
@@ -597,11 +595,11 @@ class TestValueObjectDescriptors:
 
         @test_domain.command(part_of=Account)
         class Open:
-            cost = ValueObject(Money)
+            cost = ValueObjectField(Money)
 
         @test_domain.event(part_of=Account)
         class Opened:
-            cost = ValueObject(Money)
+            cost = ValueObjectField(Money)
 
         test_domain.register(Money)
         test_domain.init(traverse=False)
@@ -618,13 +616,13 @@ class TestValueObjectDescriptors:
 
         @test_domain.command(part_of=Account)
         class Open:
-            cost = ValueObject(Money, required=True)
-            fee: ValueObject(Money, required=True)
+            cost = ValueObjectField(Money, required=True)
+            fee: ValueObjectField(Money, required=True)
 
         @test_domain.event(part_of=Account)
         class Opened:
-            cost = ValueObject(Money, required=True)
-            fee: ValueObject(Money)
+            cost = ValueObjectField(Money, required=True)
+            fee: ValueObjectField(Money)
 
         test_domain.register(Money)
         test_domain.init(traverse=False)
@@ -635,10 +633,10 @@ class TestValueObjectDescriptors:
         assert Opened(cost=Money(amount=2.0)).fee is None
 
     def test_a_value_object_accepts_each_value_object_field_form(self, test_domain):
-        class Route(BaseValueObject):
-            origin = ValueObject(Money)
-            destination: ValueObject(Money, required=True)
-            named = ValueObject("Money")
+        class Route(ValueObject):
+            origin = ValueObjectField(Money)
+            destination: ValueObjectField(Money, required=True)
+            named = ValueObjectField("Money")
 
         test_domain.register(Money)
         test_domain.register(Route)
@@ -654,8 +652,8 @@ class TestValueObjectDescriptors:
         assert route.named == Money(amount=3.0)
 
     def test_a_value_object_accepts_a_quoted_value_object_field(self, test_domain):
-        class Shipment(BaseValueObject):
-            cost = ValueObject("Money")
+        class Shipment(ValueObject):
+            cost = ValueObjectField("Money")
 
         test_domain.register(Money)
         test_domain.register(Shipment)
@@ -666,7 +664,7 @@ class TestValueObjectDescriptors:
 
 class TestInheritance:
     def test_a_subclass_judges_only_its_own_annotations(self):
-        class Base(BaseAggregate):
+        class Base(Aggregate):
             name: str = field(max_length=10)
 
         class Child(Base):
@@ -675,7 +673,7 @@ class TestInheritance:
         assert {"name", "count"} <= set(declared_fields(Child))
 
     def test_a_refused_field_on_a_subclass_raises(self):
-        class Base(BaseAggregate):
+        class Base(Aggregate):
             name: str
 
         with pytest.raises(IncorrectUsageError, match="`pair` of `Child`"):
@@ -692,7 +690,7 @@ class TestFrameworkBuiltClasses:
         }
 
         with pytest.raises(IncorrectUsageError, match="`pair` of `Parcel`"):
-            type(BaseAggregate)("Parcel", (BaseAggregate,), namespace)
+            type(Aggregate)("Parcel", (Aggregate,), namespace)
 
     def test_a_class_with_the_framework_mark_is_not_checked(self):
         namespace = {
@@ -701,40 +699,45 @@ class TestFrameworkBuiltClasses:
             FRAMEWORK_BUILT: True,
         }
 
-        parcel = type(BaseAggregate)("Parcel", (BaseAggregate,), namespace)
+        parcel = type(Aggregate)("Parcel", (Aggregate,), namespace)
 
         assert "pair" in declared_fields(parcel)
 
     def test_fact_events_build_for_a_list_field(self, test_domain):
-        @test_domain.aggregate(fact_events=True)
-        class Ledger:
-            tags = List(content_type=String)
-            items = HasMany("Entry")
+        class Ledger(Aggregate, fact_events=True):
+            tags: list[str] = field(default_factory=list)
+            items: list["Entry"] = field(default_factory=list)
 
-        @test_domain.entity(part_of=Ledger)
-        class Entry:
+        test_domain.register(Ledger)
+
+        class Entry(Entity, part_of=Ledger):
             sku: str
+
+        test_domain.register(Entry)
 
         test_domain.init(traverse=False)
 
         assert "tags" in declared_fields(Ledger._fact_event_cls)
 
     def test_a_process_manager_builds_its_transition_event(self, test_domain):
-        @test_domain.aggregate
-        class Order:
+        class Order(Aggregate):
             order_id: str
 
-        @test_domain.event(part_of=Order)
-        class OrderPlaced:
+        test_domain.register(Order)
+
+        class OrderPlaced(Event, part_of=Order):
             order_id: str
 
-        @test_domain.process_manager(stream_categories=["test::order"])
-        class Fulfilment:
+        test_domain.register(OrderPlaced)
+
+        class Fulfilment(ProcessManager, stream_categories=["test::order"]):
             order_id: str | None = None
 
             @handle(OrderPlaced, start=True, correlate="order_id")
             def on_placed(self, event: OrderPlaced) -> None:
                 self.order_id = event.order_id
+
+        test_domain.register(Fulfilment)
 
         test_domain.init(traverse=False)
 
@@ -756,10 +759,11 @@ class TestFrameworkBuiltClasses:
 
 
 def test_an_aggregate_with_no_declared_identifier_round_trips(test_domain):
-    @test_domain.aggregate
-    class Customer:
+    class Customer(Aggregate):
         name: str
         tags: list[str] = field(default_factory=list)
+
+    test_domain.register(Customer)
 
     test_domain.init(traverse=False)
 

@@ -5,21 +5,21 @@ from unittest.mock import Mock
 import pytest
 
 from protean import Aggregate, Event
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.server.outbox_processor import OutboxProcessor
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import Outbox
 
 
 class DummyAggregate(Aggregate):
-    name = String(max_length=50, required=True)
-    count = Integer(default=0)
+    name: str = field(max_length=50)
+    count: int = 0
 
 
 class DummyEvent(Event, part_of=DummyAggregate):
-    aggregate_id = String(required=True)
-    name = String(required=True)
-    count = Integer(required=True)
+    aggregate_id: str
+    name: str
+    count: int
 
 
 class MockEngine:

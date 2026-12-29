@@ -2,11 +2,11 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import ValidationError
-from protean.fields import Reference, String
+from protean.fields import Reference, field
 
 
 class Address(Entity, part_of="User"):
-    postal_code: String(max_length=6)
+    postal_code: str | None = field(max_length=6, default=None)
 
 
 class User(Aggregate):

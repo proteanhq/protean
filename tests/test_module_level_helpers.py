@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, Event
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 # Protean builds message metadata and records events with module-level helpers of
 # these names. A subclass method with the same name never runs in their place.
@@ -29,9 +29,15 @@ def _raising(name):
     return method
 
 
-def _shadowing(base, name, annotations, **options):
+def _shadowing(base, name, declarations, **options):
+    """Return a class that declares each ``name: (annotation, default)`` pair."""
     namespace = {name: _raising(name) for name in _SHADOWED}
-    namespace["__annotations__"] = annotations
+    namespace["__annotations__"] = {
+        field_name: annotation for field_name, (annotation, _) in declarations.items()
+    }
+    namespace.update(
+        {field_name: default for field_name, (_, default) in declarations.items()}
+    )
     namespace["__module__"] = __name__
     return type(name, (base,), namespace, **options)
 
@@ -39,13 +45,19 @@ def _shadowing(base, name, annotations, **options):
 Account = _shadowing(
     Aggregate,
     "Account",
-    {"id": Identifier(identifier=True), "name": String()},
+    {"id": (str, auto(identifier=True)), "name": (str | None, None)},
 )
 Open = _shadowing(
-    Command, "Open", {"account_id": Identifier(identifier=True)}, part_of=Account
+    Command,
+    "Open",
+    {"account_id": (str, field(identifier=True, max_length=255))},
+    part_of=Account,
 )
 Opened = _shadowing(
-    Event, "Opened", {"account_id": Identifier(identifier=True)}, part_of=Account
+    Event,
+    "Opened",
+    {"account_id": (str, field(identifier=True, max_length=255))},
+    part_of=Account,
 )
 
 

@@ -27,6 +27,7 @@ from protean.upgrade_rewrite.custom_fields import (
     CustomFunctions,
     CustomType,
     called_function,
+    kind_takes,
     outside_field_reason,
     read_functions,
     read_type,
@@ -75,6 +76,8 @@ from protean.upgrade_rewrite.field_types import (
     EnumInfo,
     EnumResolver,
     TypeNames,
+    mixes_values,
+    refused_enum_reason,
     shadows,
 )
 from protean.upgrade_rewrite.findings import OldForm, guide, old_form
@@ -151,6 +154,11 @@ CHECK_OPTIONS = {
 }
 # The fields that hold a value object.
 _VALUE_OBJECTS = {"ValueObject", "ValueObjectFromEntity"}
+# Options that the rewrite of a ``Status`` call, or of a call with an Enum in ``choices``, leaves out.
+_DROPPED_BY_ENUM = {"choices", "max_length", "min_length", "sanitize"}
+# The kind whose options fit the annotation of each identity type. ``_FITTING_KINDS``
+# never names ``UUID``, so ``kind_takes`` refuses every option it lists on a UUID.
+_IDENTITY_KINDS = {"string": "Text", "integer": "Integer", "uuid": "UUID"}
 STRUCTURAL_OPTIONS = {"enum_cls", "content_type", "value_type"}
 IDENTITY_OPTIONS = {"identity_function", "identity_strategy", "identity_type"}
 
@@ -730,6 +738,8 @@ class _Statement:
             self._early_guard,
             self._set_enum,
             self._set_annotation,
+            self._misfit_option,
+            self._misfit_choice,
             self._set_default,
         ):
             reason = step()
@@ -956,6 +966,51 @@ class _Statement:
             self.enum = self.enums.resolve(expression)
         if self.enum is None:
             return "Left unchanged: the pass cannot resolve this Enum and its members. Import it from a readable project module, then write the Enum annotation and default by hand."
+        if mixes_values(self.enum.scope, self.enum.cls):
+            return refused_enum_reason(self.enum.annotation)
+        return None
+
+    def _misfit_option(self) -> str | None:
+        """Return why an option that the new annotation refuses stops the rewrite."""
+        if self.role is not None:
+            return None  # The role checks the options of its own type.
+        kind = "Text" if self.kind in TEXT_FIELDS else self.kind
+        if self.copy is not None and self.copy.identity is not None:
+            kind = _IDENTITY_KINDS[self.copy.identity]
+        elif self.enum is not None:
+            kind = "Enum"
+        for option in self.options:
+            # The rewrite drops these beside an Enum, and reports the change.
+            dropped = self.enum is not None and option.name in _DROPPED_BY_ENUM
+            if (
+                dropped
+                or option.value is None
+                or self.defaults.is_none(option.value)
+                or kind_takes(kind, option.name, enum=self.enum is not None)
+            ):
+                continue
+            return f"Left unchanged: `field()` takes no `{option.name}` on `{self.annotation}`. Remove it, then run the command again."
+        return None
+
+    def _misfit_choice(self) -> str | None:
+        """Return why ``choices`` that the new annotation refuses stop the rewrite."""
+        choices = self.by_name.get("choices")
+        if choices is None:
+            return None
+        if self.kind in {"Dict", "List"}:
+            return f"Left unchanged: a `{self.kind}` field takes no `choices` in the new form. Write the annotation by hand with an Enum or a shared field type as the type of each item, or remove `choices=`, then run the command again."
+        if not isinstance(choices, (ast.List, ast.Tuple)):
+            return None  # An Enum, which ``_set_enum`` checks.
+        if not choices.elts:
+            return "Left unchanged: `field()` refuses an empty `choices`. List the values or remove `choices=`, then run the command again."
+        for choice in choices.elts:
+            try:
+                value = ast.literal_eval(choice)
+            except (ValueError, TypeError):
+                continue
+            if type(value).__name__ != self.annotation:
+                text = self.source.segment(choice)
+                return f"Left unchanged: each choice needs the type of the field, `{self.annotation}`, and `{text}` has another type. Change `choices=`, then run the command again."
         return None
 
     def _set_annotation(self) -> str | None:
@@ -1294,12 +1349,7 @@ class _Statement:
             *IDENTITY_OPTIONS,
         }:
             return None, [], None
-        if self.enum is not None and name in {
-            "choices",
-            "max_length",
-            "min_length",
-            "sanitize",
-        }:
+        if self.enum is not None and name in _DROPPED_BY_ENUM:
             return None, [], None
         value = option.value
         if name == "choices" and isinstance(value, ast.Tuple):
@@ -1526,6 +1576,10 @@ class _ElementStatement(_Statement):
         if not refused:
             return None
         return f"Left unchanged: the new form of `{self.site.kind}` takes no `{min(refused)}`. Remove it, then run the command again."
+
+    @override
+    def _misfit_option(self) -> str | None:
+        return None  # ``_refused_option`` checks each option.
 
 
 class _ValueObjectStatement(_ElementStatement):
@@ -1784,6 +1838,10 @@ class _CustomStatement(_Statement):
     @override
     def _set_enum(self) -> str | None:
         return None
+
+    @override
+    def _misfit_option(self) -> str | None:
+        return None  # ``_refused_option`` checks each option.
 
     @override
     def _set_annotation(self) -> str | None:

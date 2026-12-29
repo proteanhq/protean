@@ -4,18 +4,18 @@ import pytest
 
 from protean import Domain, Projection
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 pytestmark = pytest.mark.no_test_domain
 
 
 class Token(Projection, cache="default"):
-    key = Identifier(identifier=True)
-    email = String()
+    key: str = auto(identifier=True)
+    email: str | None = None
 
 
 class Plain(Projection):
-    key = Identifier(identifier=True)
+    key: str = auto(identifier=True)
 
 
 @pytest.fixture

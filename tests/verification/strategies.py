@@ -20,7 +20,7 @@ from hypothesis import strategies as st
 from protean import Aggregate, Event, EventHandler
 from protean.core.aggregate import apply
 from protean.domain import Domain
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 from protean.server import Engine
 from protean.utils import Processing, fqn
 from protean.utils.mixins import handle
@@ -37,18 +37,18 @@ property_settings = settings(
 
 
 class Created(Event, part_of="Counter"):
-    counter_id = Identifier(required=True)
-    name = String(max_length=50, required=True)
+    counter_id: str
+    name: str = field(max_length=50)
 
 
 class Incremented(Event, part_of="Counter"):
-    counter_id = Identifier(required=True)
-    by = Integer(required=True)
+    counter_id: str
+    by: int
 
 
 class Renamed(Event, part_of="Counter"):
-    counter_id = Identifier(required=True)
-    name = String(max_length=50, required=True)
+    counter_id: str
+    name: str = field(max_length=50)
 
 
 class Counter(Aggregate, event_sourced=True):
@@ -57,10 +57,10 @@ class Counter(Aggregate, event_sourced=True):
     A replayed stream and a live-built instance are therefore directly comparable.
     """
 
-    name = String(max_length=50)
-    value = Integer(default=0)
+    name: str | None = field(max_length=50, default=None)
+    value: int = 0
     # No handler sets it, so a replay takes the declared default.
-    step = Integer(default=5)
+    step: int = 5
 
     @classmethod
     def create(cls, counter_id: str, name: str) -> Counter:

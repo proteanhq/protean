@@ -4,7 +4,7 @@ import pytest
 
 from protean import Projection, current_domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils.eventing import Message, MessageHeaders, Metadata
 from protean.utils.projection_rebuilder import (
     RebuildResult,
@@ -142,8 +142,8 @@ class TestLargeEventCount:
 
 
 class OtherCachedSummary(Projection, cache="default"):
-    user_id: Identifier(identifier=True)
-    name: String()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class TestCacheBackedProjectionTruncation:

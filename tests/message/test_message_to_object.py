@@ -5,29 +5,29 @@ import pytest
 
 from protean import Aggregate, Command, Event, apply
 from protean.exceptions import DeserializationError, InvalidDataError
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
 
 
 class Register(Command, part_of="User"):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Activate(Command):
-    id: Identifier()
+    id: str | None = None
 
 
 class Registered(Event, part_of="User"):
-    id: Identifier()
-    email: String()
-    name: String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:
@@ -37,15 +37,15 @@ class User(Aggregate, event_sourced=True):
 
 
 class SendEmail(Aggregate, event_sourced=True):
-    to: String()
-    subject: String()
-    content: String()
+    to: str | None = None
+    subject: str | None = None
+    content: str | None = None
 
 
 class SendEmailCommand(Command, part_of=SendEmail):
-    to: String()
-    subject: String()
-    content: String()
+    to: str | None = None
+    subject: str | None = None
+    content: str | None = None
 
 
 @pytest.fixture(autouse=True)

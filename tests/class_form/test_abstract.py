@@ -4,7 +4,7 @@ import pytest
 
 import protean
 from protean import Aggregate, Domain, Entity
-from protean.fields import HasMany, Identifier, String
+from protean.fields import auto, field
 from protean.utils.reflection import declared_fields, has_fields, id_field
 
 pytestmark = pytest.mark.no_test_domain
@@ -60,7 +60,11 @@ def test_an_abstract_class_statement_adds_no_id(kind):
     abstract = type(base)(
         f"Abstract{kind}",
         (base,),
-        {"__module__": __name__, "label": String()},
+        {
+            "__module__": __name__,
+            "__annotations__": {"label": str | None},
+            "label": None,
+        },
         abstract=True,
     )
 
@@ -71,7 +75,7 @@ def test_an_abstract_class_statement_adds_no_id(kind):
 
 def test_a_concrete_class_statement_adds_an_id():
     class Order(Aggregate):
-        label = String()
+        label: str | None = None
 
     assert "id" in declared_fields(Order)
 
@@ -80,10 +84,10 @@ def test_a_subclass_that_declares_its_identifier_gets_no_id():
     shop = Domain(name="Shop")
 
     class Base(Aggregate, abstract=True):
-        label = String()
+        label: str | None = None
 
     class Order(Base, domain=shop):
-        order_id = Identifier(identifier=True)
+        order_id: str = auto(identifier=True)
 
     shop.init(traverse=False)
 
@@ -97,13 +101,13 @@ def test_concrete_entities_share_fields_through_an_abstract_entity():
     shop = Domain(name="Shop")
 
     class Order(Aggregate, domain=shop):
-        items = HasMany("LineItem")
+        items: list["LineItem"] = field(default_factory=list)
 
     class Priced(Entity, abstract=True):
-        price = String()
+        price: str | None = None
 
     class LineItem(Priced, domain=shop, part_of=Order):
-        sku = String()
+        sku: str | None = None
 
     shop.init(traverse=False)
 
@@ -113,7 +117,7 @@ def test_concrete_entities_share_fields_through_an_abstract_entity():
 
 def test_a_subclass_of_an_abstract_base_without_keywords_is_concrete():
     class Base(Aggregate, abstract=True):
-        name = String()
+        name: str | None = None
 
     class Mid(Base):
         pass
@@ -126,13 +130,13 @@ def test_an_abstract_intermediate_class_passes_no_id_to_its_subclass():
     shop = Domain(name="Shop")
 
     class Base(Aggregate, abstract=True):
-        name = String()
+        name: str | None = None
 
     class Mid(Base, abstract=True):
         pass
 
     class Leaf(Mid, domain=shop):
-        order_id = Identifier(identifier=True)
+        order_id: str = auto(identifier=True)
 
     assert id_field(Leaf).field_name == "order_id"
     assert "id" not in declared_fields(Leaf)

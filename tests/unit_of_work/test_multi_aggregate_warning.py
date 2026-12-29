@@ -4,29 +4,28 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import String
-from protean.fields.basic import Identifier
+from protean.fields import field
 
 
 class UserRegistered(Event, part_of="User"):
-    id = Identifier()
-    name = String()
+    id: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate):
-    name: String(required=True, max_length=100)
+    name: str = field(max_length=100)
 
     def register(self) -> None:
         self.raise_(UserRegistered(id=self.id, name=self.name))
 
 
 class OrderPlaced(Event, part_of="Order"):
-    id = Identifier()
-    description = String()
+    id: str | None = None
+    description: str | None = None
 
 
 class Order(Aggregate):
-    description: String(required=True, max_length=200)
+    description: str = field(max_length=200)
 
     def place(self) -> None:
         self.raise_(OrderPlaced(id=self.id, description=self.description))

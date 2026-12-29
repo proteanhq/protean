@@ -10,7 +10,7 @@ import pytest
 
 from protean import Aggregate, Domain, Event, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Dict, Identifier, List, String, ValueObjectList
+from protean.fields import Dict, List, ValueObjectList, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.class_form import HELD_BY
 from protean.utils.reflection import attributes, declared_fields
@@ -19,33 +19,33 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class Address(ValueObject):
-    city = String()
+    city: str | None = None
 
 
 class Customer(Aggregate):
-    name = String()
-    address = ValueObjectField(Address)
+    name: str | None = None
+    address: Address | None = None
 
 
 class Renamed(Event, part_of=Customer):
-    customer_id = Identifier()
-    name = String()
+    customer_id: str | None = None
+    name: str | None = None
 
 
 class Shopper(Aggregate):
-    address = ValueObjectField(Address)
+    address: Address | None = None
 
 
 class Seller(Aggregate):
-    address = ValueObjectField(Address)
+    address: Address | None = None
 
 
 class Badge(ValueObject, part_of=Customer):
-    label = String()
+    label: str | None = None
 
 
 class Money(ValueObject):
-    amount = String()
+    amount: str | None = None
 
 
 class Order(Aggregate):
@@ -57,10 +57,15 @@ class BigOrder(Order):
 
 
 class Account(Aggregate):
-    address = ValueObjectField("Address")
+    residence: "Residence | None" = None  # noqa: F821
 
 
 class Book(Aggregate):
+    places: list["Place"] = field(default_factory=list)  # noqa: F821
+    by_label: dict[str, "Place"] = field(default_factory=dict)  # noqa: F821
+
+
+class OldFormBook(Aggregate):
     places = List(content_type=ValueObjectField("Place"))
     by_label = Dict(value_type=ValueObjectField("Place"))
     history = ValueObjectList(content_type=ValueObjectField("Place"))
@@ -311,38 +316,47 @@ class TestAValueObjectField:
         self, alpha: Domain, beta: Domain
     ) -> None:
         alpha.register(Account)
-        alpha.register(_value_object_named("Address", "city", part_of=Account))
+        alpha.register(_value_object_named("Residence", "city", part_of=Account))
         alpha.init(traverse=False)
-        assert "address_city" in attributes(Account)
+        assert "residence_city" in attributes(Account)
         alpha.close()
 
         beta.register(Account)
-        beta.register(_value_object_named("Address", "street", part_of=Account))
+        beta.register(_value_object_named("Residence", "street", part_of=Account))
         beta.init(traverse=False)
 
-        assert "address_street" in attributes(Account)
-        assert "address_city" not in attributes(Account)
+        assert "residence_street" in attributes(Account)
+        assert "residence_city" not in attributes(Account)
 
+    @pytest.mark.parametrize(
+        ("book_cls", "lists"),
+        [(Book, ["places"]), (OldFormBook, ["places", "history"])],
+    )
     def test_the_next_domain_resolves_container_values_to_its_own_class(
-        self, alpha: Domain, beta: Domain
+        self, alpha: Domain, beta: Domain, book_cls: type, lists: list[str]
     ) -> None:
         for domain in (alpha, beta):
             place = _value_object_named("Place", "city")
-            domain.register(Book)
+            domain.register(book_cls)
             domain.register(place)
             domain.init(traverse=False)
             with domain.domain_context():
-                book = Book(
-                    places=[place(city="Pune")],
+                book = book_cls(
                     by_label={"home": place(city="Goa")},
-                    history=[place(city="Agra")],
+                    **{name: [place(city="Pune")] for name in lists},
                 )
-            assert type(book.places[0]) is place
             assert type(book.by_label["home"]) is place
-            assert type(book.history[0]) is place
+            assert [type(getattr(book, name)[0]) for name in lists] == [place] * len(
+                lists
+            )
             domain.close()
 
 
 def _value_object_named(name: str, field_name: str, **options: object) -> type:
     """Return a new value object class called *name* with one string field."""
-    return type(name, (ValueObject,), {field_name: String()}, **options)
+    return type(
+        name,
+        (ValueObject,),
+        {"__annotations__": {field_name: str | None}, field_name: None},
+        **options,
+    )

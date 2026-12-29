@@ -11,12 +11,12 @@ from unittest.mock import Mock
 import pytest
 
 from protean import Aggregate
-from protean.fields import String
+from protean.fields import field
 from protean.server.outbox_processor import OutboxProcessor
 
 
 class Ledger(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class MockEngine:

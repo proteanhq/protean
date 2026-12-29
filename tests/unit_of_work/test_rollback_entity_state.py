@@ -8,7 +8,7 @@ from protean import Aggregate, Entity, Event
 from protean.adapters.database.memory import MemorySession
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
-from protean.fields import Auto, HasMany, HasOne, String
+from protean.fields import Auto, field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_domain
 
@@ -16,47 +16,47 @@ _MODULE = "tests.unit_of_work.test_rollback_entity_state"
 
 
 class Order(Aggregate):
-    name: String(default="o")
-    lines = HasMany(f"{_MODULE}.Line")
-    note = HasOne(f"{_MODULE}.Note")
+    name: str = "o"
+    lines: list["Line"] = field(default_factory=list)
+    note: "Note | None" = None
 
 
 class Line(Entity, part_of=Order):
-    name: String(default="l")
-    parts = HasMany(f"{_MODULE}.Part")
+    name: str = "l"
+    parts: list["Part"] = field(default_factory=list)
 
 
 class Part(Entity, part_of=Line):
-    name: String(default="p")
+    name: str = "p"
 
 
 class Note(Entity, part_of=Order):
-    text: String(default="n")
+    text: str = "n"
 
 
 class Ticket(Aggregate, fact_events=True):
-    title: String(default="t")
+    title: str = "t"
 
 
 class TicketTouched(Event, part_of=Ticket):
-    title: String()
+    title: str | None = None
 
 
 class Cart(Aggregate):
-    items = HasMany(f"{_MODULE}.Item")
+    items: list["Item"] = field(default_factory=list)
 
 
 class Item(Entity, part_of=Cart):
     number = Auto(identifier=True, default=None)
-    name: String(default="i")
+    name: str = "i"
 
 
 class Tally(Aggregate):
-    name: String(default="t")
+    name: str = "t"
 
 
 class Counter(Aggregate, database="secondary"):
-    name: String(default="c")
+    name: str = "c"
 
 
 @pytest.fixture(autouse=True)
@@ -112,7 +112,7 @@ def _flags(entity):
 
 
 def _remove_line_a(order):
-    order.remove_lines(_line(order, "a"))
+    order.lines.remove(_line(order, "a"))
 
 
 def _unset_note(order):
@@ -125,7 +125,7 @@ def _replace_note(order):
 
 def _remove_part_x(order):
     line_a = _line(order, "a")
-    line_a.remove_parts(line_a.parts[0])
+    line_a.parts.remove(line_a.parts[0])
 
 
 def _assert_line_a_removed():
@@ -258,7 +258,7 @@ class TestRetryAfterRollback:
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
             _line(order, "b").name = "b2"
             _add(order)
-            order.remove_lines(_line(order, "b2"))
+            order.lines.remove(_line(order, "b2"))
             raise RuntimeError("abort")
         test_domain._aggregate_enrichers.clear()
         _add(order)
@@ -271,7 +271,7 @@ class TestRetryAfterRollback:
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
             _remove_line_a(order)
             _add(order)
-            order.add_lines(Line(name="c"))
+            order.lines.append(Line(name="c"))
             raise RuntimeError("abort")
 
         _add(order)
@@ -284,9 +284,9 @@ class TestRetryAfterRollback:
         line_c = Line(name="c")
 
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
-            order.add_lines(line_c)
+            order.lines.append(line_c)
             _add(order)
-            order.remove_lines(line_c)
+            order.lines.remove(line_c)
             _add(order)
             raise RuntimeError("abort")
 
@@ -301,7 +301,7 @@ class TestRetryAfterRollback:
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
             _remove_line_a(order)
             _add(order)
-            order.add_lines(Line(name="c"))
+            order.lines.append(Line(name="c"))
             _add(order)
             raise RuntimeError("abort")
 
@@ -314,10 +314,10 @@ class TestRetryAfterRollback:
         line_c = Line(name="c")
 
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
-            order.add_lines(line_c)
+            order.lines.append(line_c)
             _add(order)
-            order.remove_lines(line_c)
-            order.add_lines(line_c)
+            order.lines.remove(line_c)
+            order.lines.append(line_c)
             raise RuntimeError("abort")
 
         _add(order)
@@ -330,10 +330,10 @@ class TestRetryAfterRollback:
         part_x = line_a.parts[0]
 
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
-            line_a.remove_parts(part_x)
-            line_b.add_parts(part_x)
+            line_a.parts.remove(part_x)
+            line_b.parts.append(part_x)
             _add(order)
-            line_b.remove_parts(part_x)
+            line_b.parts.remove(part_x)
             raise RuntimeError("abort")
 
         assert part_x.state_.is_persisted
@@ -347,7 +347,7 @@ class TestRetryAfterRollback:
         line_c = Line(name="c")
 
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
-            order.add_lines(line_c)
+            order.lines.append(line_c)
             _add(order)
             line_c.name = "c2"
             _add(order)
@@ -363,9 +363,8 @@ class TestRetryAfterRollback:
 
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
             line_b.name = "b2"
-            order.add_lines(line_b)
             _add(order)
-            order.remove_lines(line_b)
+            order.lines.remove(line_b)
             raise RuntimeError("abort")
 
         _add(order)
@@ -380,7 +379,7 @@ class TestRetryAfterRollback:
             line_a.name = "a2"
             _add(order)
             order.name = "changed"
-            order.remove_lines(line_a)
+            order.lines.remove(line_a)
             raise RuntimeError("abort")
 
         _add(order)
@@ -398,7 +397,7 @@ class TestRetryAfterRollback:
             _add(order)
             order.name = "changed"
             _add(order)
-            order.remove_lines(line_a)
+            order.lines.remove(line_a)
             raise RuntimeError("abort")
 
         _add(order)
@@ -411,7 +410,7 @@ class TestRetryAfterRollback:
         line_c = Line(name="c")
 
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
-            order.add_lines(line_c)
+            order.lines.append(line_c)
             _add(order)
             line_c.name = "c2"
             order.add_lines(line_c)
@@ -427,10 +426,9 @@ class TestRetryAfterRollback:
         line_c = Line(name="c")
 
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
-            order.add_lines(line_c)
+            order.lines.append(line_c)
             _add(order)
             line_c.name = "c2"
-            order.add_lines(line_c)
             _add(order)
             raise RuntimeError("abort")
 
@@ -450,7 +448,7 @@ class TestChildThatGetsItsIdentifierAfterItIsAdded:
     def _add_item(self, cart):
         item = Item(name="i1")
         assert item.number is None
-        cart.add_items(item)
+        cart.items.append(item)
         item.number = "I-1"
         return item
 
@@ -460,7 +458,7 @@ class TestChildThatGetsItsIdentifierAfterItIsAdded:
         with pytest.raises(RuntimeError, match="abort"), UnitOfWork():
             item = self._add_item(cart)
             _add(cart)
-            cart.remove_items(item)
+            cart.items.remove(item)
             _add(cart)
             raise RuntimeError("abort")
 
@@ -475,7 +473,6 @@ class TestChildThatGetsItsIdentifierAfterItIsAdded:
             item = self._add_item(cart)
             _add(cart)
             item.name = "i2"
-            cart.add_items(item)
             _add(cart)
             raise RuntimeError("abort")
 

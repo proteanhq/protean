@@ -253,6 +253,21 @@ class TestFields:
         assert f"id: {written} | None = None" in _class(result, "OrderItemValueObject")
         assert ("import uuid\n" in result.after["shop.py"]) == (config == UUID)
 
+    @pytest.mark.parametrize(
+        ("config", "written"), [(INTEGER, "int"), (UUID, "uuid.UUID")]
+    )
+    def test_an_identity_refuses_an_option_that_its_type_does_not_take(
+        self, tmp_path, config, written
+    ):
+        entity = "extra = Identifier(identifier=True, max_length=5)"
+        result = _shop(tmp_path, entity=entity, config=config)
+
+        assert (
+            f"field `extra` of `OrderItem`: `field()` takes no `max_length` on `{written}`."
+            in result.at(FIELD)[CODE]
+        )
+        assert result.has(FIELD)
+
     def test_the_fields_of_a_base_class_come_first(self, tmp_path):
         base = "class Base(Entity, domain=d, abstract=True):\n    label = String(max_length=5)\n    sku = String(max_length=9)\n\n\n"
         result = _swapped(

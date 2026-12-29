@@ -6,27 +6,27 @@ import pytest
 
 from protean import Aggregate, Command, CommandHandler
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils.mixins import handle
 
 
 class Account(Aggregate):
-    account_id: Identifier(identifier=True)
-    name: String(required=True)
+    account_id: str = auto(identifier=True)
+    name: str
 
 
 class OpenAccount(Command, part_of=Account):
-    account_id: Identifier(identifier=True)
-    name: String(required=True)
+    account_id: str = field(identifier=True)
+    name: str
 
 
 class CloseAccount(Command, part_of=Account):
-    account_id: Identifier(identifier=True)
+    account_id: str = field(identifier=True)
 
 
 class UnknownCommand(Command):
-    foo: String()
+    foo: str | None = None
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):
@@ -113,6 +113,7 @@ class TestHandlerFor:
         assert handler == AccountCommandHandler
 
     def test_returns_none_for_command_without_handler(self, test_domain):
-        handler = test_domain.command_handler_for(CloseAccount())
+        """A command does not generate a `field(identifier=True)` identifier, so the test passes one."""
+        handler = test_domain.command_handler_for(CloseAccount(account_id=str(uuid4())))
 
         assert handler is None

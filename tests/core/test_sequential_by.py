@@ -23,13 +23,13 @@ from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.domain.handler_setup import HandlerConfigurator
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto, field
 from protean.port.broker import BrokerCapabilities
 from protean.utils.mixins import handle
 
 
 class Order(Aggregate):
-    client_id: String(max_length=50)
+    client_id: str | None = field(max_length=50, default=None)
 
     def place(self, client_id):
         self.client_id = client_id
@@ -37,17 +37,17 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier()
-    client_id: String(max_length=50)
+    order_id: str | None = None
+    client_id: str | None = field(max_length=50, default=None)
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier()
-    client_id: String(max_length=50)
+    order_id: str | None = None
+    client_id: str | None = field(max_length=50, default=None)
 
 
 class Widget(Aggregate):
-    label: String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
     def create(self, label):
         self.label = label
@@ -55,12 +55,12 @@ class Widget(Aggregate):
 
 
 class WidgetCreated(Event, part_of=Widget):
-    widget_id: Identifier()
-    label: String(max_length=50)
+    widget_id: str | None = None
+    label: str | None = field(max_length=50, default=None)
 
 
 class Account(Aggregate):
-    tenant: Integer()
+    tenant: int | None = None
 
     def open(self, tenant):
         self.tenant = tenant
@@ -68,34 +68,34 @@ class Account(Aggregate):
 
 
 class AccountOpened(Event, part_of=Account):
-    account_id: Identifier()
-    tenant: Integer()
+    account_id: str | None = None
+    tenant: int | None = None
 
 
 class Product(Aggregate):
-    product_id: Identifier()
+    product_id: str | None = None
 
 
 class ProductCreated(Event, part_of=Product):
-    product_id: Identifier()
-    sku: String(max_length=50)
+    product_id: str | None = None
+    sku: str | None = field(max_length=50, default=None)
 
 
 class ProductActivated(Event, part_of=Product):
-    product_id: Identifier()
-    sku: String(max_length=50)
+    product_id: str | None = None
+    sku: str | None = field(max_length=50, default=None)
 
 
 class ProductRetired(Event, part_of=Product):
-    product_id: Identifier()
+    product_id: str | None = None
 
 
 class ProductSummary(Projection):
-    product_id: Identifier(identifier=True)
+    product_id: str = auto(identifier=True)
 
 
 class CreateWidget(Command, part_of=Widget):
-    widget_id: Identifier()
+    widget_id: str | None = None
 
 
 class OrderEventHandler(EventHandler, part_of=Order, sequential_by="client_id"):
@@ -151,7 +151,7 @@ class PlainCommandHandler(CommandHandler, part_of=Order):
 
 
 class OrderPM(ProcessManager, sequential_by=True):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_placed(self, event):
@@ -159,7 +159,7 @@ class OrderPM(ProcessManager, sequential_by=True):
 
 
 class UnpartitionedOrderPM(ProcessManager, sequential_by=False):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_placed(self, event):
@@ -167,7 +167,7 @@ class UnpartitionedOrderPM(ProcessManager, sequential_by=False):
 
 
 class PlainPM(ProcessManager):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_placed(self, event):
@@ -175,7 +175,7 @@ class PlainPM(ProcessManager):
 
 
 class OrderPMWithMissingCorrelateField(ProcessManager, sequential_by=True):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
     @handle(OrderPlaced, start=True, correlate={"order_id": "missing_field"})
     def on_placed(self, event):
@@ -185,7 +185,7 @@ class OrderPMWithMissingCorrelateField(ProcessManager, sequential_by=True):
 # A list is truthy, so handler wiring accepts it, but it names no field to
 # partition by.
 class ListCorrelatePM(ProcessManager, sequential_by=True):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
     @handle(OrderPlaced, start=True, correlate=["order_id"])
     def on_placed(self, event):
@@ -193,7 +193,7 @@ class ListCorrelatePM(ProcessManager, sequential_by=True):
 
 
 class MixedPM(ProcessManager, sequential_by=True):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def a_on_placed(self, event):
@@ -296,7 +296,7 @@ class WildcardProjector(
 
 
 class LooseProductCreated(Event, part_of="Product"):
-    product_id: Identifier()
+    product_id: str | None = None
 
 
 class LooseProjector(
@@ -341,7 +341,7 @@ def _product_event_handler(sequential_by):
 
 def _order_pm(sequential_by):
     class OrderPM(ProcessManager, sequential_by=sequential_by):
-        order_id = Identifier(identifier=True)
+        order_id: str = auto(identifier=True)
 
         @handle(OrderPlaced, start=True, correlate="order_id")
         def on_placed(self, event):

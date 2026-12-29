@@ -2,16 +2,16 @@ import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import String, ValueObjectList
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import ValueObjectList
 
 
 class Address(ValueObject, part_of="Customer"):
-    street = String()
+    street: str | None = None
 
 
 class Customer(Aggregate):
-    address = ValueObjectField(Address)
+    address: Address | None = None
     addresses = ValueObjectList(content_type=ValueObjectField(Address))
 
 

@@ -4,16 +4,18 @@ import pytest
 
 from protean import ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Decimal
+from protean.fields import field
 from protean.utils.reflection import declared_fields
 
 
 class Money(ValueObject):
-    amount: Decimal(precision=19, scale=4, min_value=0)
+    amount: decimal.Decimal | None = field(
+        precision=19, scale=4, min_value=0, default=None
+    )
 
 
 class PlainMoney(ValueObject):
-    amount: Decimal()
+    amount: decimal.Decimal | None = None
 
 
 @pytest.mark.parametrize(

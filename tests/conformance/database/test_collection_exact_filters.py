@@ -7,8 +7,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.fields import List, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
@@ -26,7 +25,7 @@ class Article(Aggregate):
     tags: list[str] = field(default_factory=list)
     marks: set[str] = field(default_factory=set)
     notes: list[str | None] | None = None
-    points = List(content_type=ValueObjectField(Point))
+    points: list[Point] = field(default_factory=list)
 
 
 class Ledger(Aggregate):

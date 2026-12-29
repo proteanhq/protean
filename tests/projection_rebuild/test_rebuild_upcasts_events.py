@@ -12,20 +12,20 @@ from protean import (
     current_domain,
 )
 from protean.core.projector import on
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils.eventing import Message
 
 
 class Account(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class Opened(Event, part_of=Account):
     __version__ = 2
 
-    account_id: Identifier(required=True)
-    name: String()
-    currency: String(required=True)
+    account_id: str
+    name: str | None = None
+    currency: str
 
 
 class UpcastOpenedV1ToV2(Upcaster, event_type=Opened, from_version=1, to_version=2):
@@ -34,8 +34,8 @@ class UpcastOpenedV1ToV2(Upcaster, event_type=Opened, from_version=1, to_version
 
 
 class AccountView(Projection):
-    account_id: Identifier(identifier=True)
-    currency: String()
+    account_id: str = auto(identifier=True)
+    currency: str | None = None
 
 
 class AccountViewProjector(Projector, projector_for=AccountView, aggregates=[Account]):
@@ -52,8 +52,8 @@ def _v1_opened_message() -> Message:
     try:
 
         class Opened(Event, domain=old_domain, part_of=Account):
-            account_id: Identifier(required=True)
-            name: String()
+            account_id: str
+            name: str | None = None
 
         old_domain.register(Account)
         old_domain.init(traverse=False)

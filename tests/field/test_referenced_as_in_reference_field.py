@@ -1,59 +1,58 @@
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields.association import HasMany, HasOne, Reference
-from protean.fields.basic import Integer, String
+from protean.exceptions import ObjectNotFoundError
+from protean.fields import HasMany, field
 from protean.utils.reflection import attributes
 
 
 class Book(Aggregate):
-    title: String(max_length=50)
-    isbn: String(identifier=True, max_length=13)
-    comments = HasMany("Comment", via="isbn")
+    title: str | None = field(max_length=50, default=None)
+    isbn: str = field(identifier=True, max_length=13)
+    comments: list["Comment"] = field(via="isbn", default_factory=list)
 
 
 class Comment(Entity, part_of=Book):
-    content: String(max_length=50)
-    book = Reference(Book, referenced_as="isbn")
+    content: str | None = field(max_length=50, default=None)
 
 
 class Author(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
     # The default foreign key is `author_id`.
-    posts_default = HasMany("BlogPost")
-    posts_custom = HasMany("BlogPost", via="author_uuid")
+    posts_default: list["BlogPost"] = field(default_factory=list)
+    posts_custom: list["BlogPost"] = field(via="author_uuid", default_factory=list)
 
 
 class BlogPost(Entity, part_of=Author):
-    title: String(max_length=100)
-    author_id: String()
-    author_uuid: String()
+    title: str | None = field(max_length=100, default=None)
 
 
 class Course(Aggregate):
-    name: String(max_length=100)
-    course_id: String(identifier=True, max_length=10)
-    instructor = HasOne("Instructor", via="course_assigned")
+    name: str | None = field(max_length=100, default=None)
+    course_id: str = field(identifier=True, max_length=10)
+    instructor: "Instructor | None" = field(via="course_assigned", default=None)
 
 
 class Instructor(Entity, part_of=Course):
-    name: String(max_length=100)
-    course_assigned: String()
+    name: str | None = field(max_length=100, default=None)
 
 
 class Project(Aggregate):
-    name: String(max_length=100)
-    project_code: String(identifier=True, max_length=10)
-    lead_developer = HasOne("Developer", via="project_ref")
+    name: str | None = field(max_length=100, default=None)
+    project_code: str = field(identifier=True, max_length=10)
+    lead_developer: "Developer | None" = field(via="project_ref", default=None)
 
 
 class Developer(Entity, part_of=Project):
-    name: String(max_length=100)
-    skill_level: String(max_length=50)
-    project_ref: String()
+    name: str | None = field(max_length=100, default=None)
+    skill_level: str | None = field(max_length=50, default=None)
 
 
 def test_structure_of_entity_with_reference_field(test_domain):
+    test_domain.register(Book)
+    test_domain.register(Comment)
+    test_domain.init(traverse=False)
+
     attrs = attributes(Comment)
     missing = [key for key in ["content", "isbn", "id"] if key not in attrs]
     assert not missing, f"Missing keys: {missing}"
@@ -76,7 +75,7 @@ class TestViaInAssociationField:
     def test_has_many_with_via_parameter_uses_custom_foreign_key(self, test_domain):
         book = Book(title="1984", isbn="9780451524935")
         comment = Comment(content="Great book!")
-        book.add_comments(comment)
+        book.comments.append(comment)
 
         assert hasattr(comment, "isbn")
         assert comment.isbn == book.isbn
@@ -87,7 +86,7 @@ class TestViaInAssociationField:
         comment1 = Comment(content="Brilliant allegory!")
         comment2 = Comment(content="Timeless classic")
 
-        book.add_comments([comment1, comment2])
+        book.comments.extend([comment1, comment2])
         test_domain.repository_for(Book).add(book)
 
         retrieved_book = test_domain.repository_for(Book).get(book.isbn)
@@ -122,16 +121,16 @@ class TestViaInAssociationField:
         comment2 = Comment(content="Thought-provoking")
         comment3 = Comment(content="Excellent world-building")
 
-        book.add_comments([comment1, comment2])
+        book.comments.extend([comment1, comment2])
         assert len(book.comments) == 2
         assert comment1.isbn == book.isbn
         assert comment2.isbn == book.isbn
 
-        book.add_comments(comment3)
+        book.comments.append(comment3)
         assert len(book.comments) == 3
         assert comment3.isbn == book.isbn
 
-        book.remove_comments(comment2)
+        book.comments.remove(comment2)
         assert len(book.comments) == 2
         remaining_comments = [c.content for c in book.comments]
         assert "Thought-provoking" not in remaining_comments
@@ -144,14 +143,18 @@ class TestViaInAssociationField:
         comment2 = Comment(content="Tragic story")
         comment3 = Comment(content="American classic")
 
-        book.add_comments([comment1, comment2, comment3])
+        book.comments.extend([comment1, comment2, comment3])
 
-        filtered_comments = book.filter_comments(content="Beautiful prose")
+        filtered_comments = [c for c in book.comments if c.content == "Beautiful prose"]
         assert len(filtered_comments) == 1
         assert filtered_comments[0].content == "Beautiful prose"
         assert filtered_comments[0].isbn == book.isbn
 
-        found_comment = book.get_one_from_comments(content="Tragic story")
+        found_comment = next(
+            (c for c in book.comments if c.content == "Tragic story"), None
+        )
+        if found_comment is None:
+            raise ObjectNotFoundError("No linked entities matching criteria found")
         assert found_comment.content == "Tragic story"
         assert found_comment.isbn == book.isbn
 
@@ -159,7 +162,7 @@ class TestViaInAssociationField:
         book = Book(title="To Kill a Mockingbird", isbn="9780061120084")
         comment = Comment(content="Powerful message")
 
-        book.add_comments(comment)
+        book.comments.append(comment)
         assert len(book.comments) == 1
 
         book.comments = []
@@ -189,7 +192,7 @@ class TestViaInAssociationField:
         comment1 = Comment(content="Excellent database coverage")
         comment2 = Comment(content="Well structured tests")
 
-        book.add_comments([comment1, comment2])
+        book.comments.extend([comment1, comment2])
         test_domain.repository_for(Book).add(book)
 
         book_repo = test_domain.repository_for(Book)
@@ -242,14 +245,13 @@ class TestViaInAssociationField:
 
 
 class University(Aggregate):
-    name: String(max_length=100)
-    code: String(identifier=True, max_length=10)
-    main_campus = HasOne("Campus", via="university_code")
+    name: str | None = field(max_length=100, default=None)
+    code: str = field(identifier=True, max_length=10)
+    main_campus: "Campus | None" = field(via="university_code", default=None)
 
 
 class Campus(Entity, part_of=University):
-    name: String(max_length=100)
-    university_code: String()
+    name: str | None = field(max_length=100, default=None)
 
 
 def test_has_one_with_via_parameter_uses_custom_foreign_key(test_domain):
@@ -267,14 +269,15 @@ def test_has_one_with_via_parameter_uses_custom_foreign_key(test_domain):
 
 
 class Company(Aggregate):
-    name: String(max_length=100)
-    registration_number: String(identifier=True, max_length=20)
-    headquarters = HasOne("HeadquartersOffice", via="company_reg_num")
+    name: str | None = field(max_length=100, default=None)
+    registration_number: str = field(identifier=True, max_length=20)
+    headquarters: "HeadquartersOffice | None" = field(
+        via="company_reg_num", default=None
+    )
 
 
 class HeadquartersOffice(Entity, part_of=Company):
-    address: String(max_length=200)
-    company_reg_num: String()
+    address: str | None = field(max_length=200, default=None)
 
 
 def test_has_one_with_via_parameter_persistence(test_domain):
@@ -298,14 +301,13 @@ def test_has_one_with_via_parameter_persistence(test_domain):
 
 
 class School(Aggregate):
-    name: String(max_length=100)
-    school_id: String(identifier=True, max_length=10)
-    principal = HasOne("Principal", via="school_identifier")
+    name: str | None = field(max_length=100, default=None)
+    school_id: str = field(identifier=True, max_length=10)
+    principal: "Principal | None" = field(via="school_identifier", default=None)
 
 
 class Principal(Entity, part_of=School):
-    name: String(max_length=100)
-    school_identifier: String()
+    name: str | None = field(max_length=100, default=None)
 
 
 def test_has_one_with_via_parameter_linked_attribute_method(test_domain):
@@ -320,16 +322,14 @@ def test_has_one_with_via_parameter_linked_attribute_method(test_domain):
 
 
 class Department(Aggregate):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
     # The default foreign key is `department_id`.
-    manager_default = HasOne("Manager")
-    manager_custom = HasOne("Manager", via="dept_code")
+    manager_default: "Manager | None" = None
+    manager_custom: "Manager | None" = field(via="dept_code", default=None)
 
 
 class Manager(Entity, part_of=Department):
-    name: String(max_length=100)
-    department_id: String()
-    dept_code: String()
+    name: str | None = field(max_length=100, default=None)
 
 
 def test_has_one_with_via_parameter_vs_default_behavior(test_domain):
@@ -348,14 +348,13 @@ def test_has_one_with_via_parameter_vs_default_behavior(test_domain):
 
 
 class Store(Aggregate):
-    name: String(max_length=100)
-    store_code: String(identifier=True, max_length=10)
-    cashier = HasOne("Cashier", via="assigned_store")
+    name: str | None = field(max_length=100, default=None)
+    store_code: str = field(identifier=True, max_length=10)
+    cashier: "Cashier | None" = field(via="assigned_store", default=None)
 
 
 class Cashier(Entity, part_of=Store):
-    name: String(max_length=100)
-    assigned_store: String()
+    name: str | None = field(max_length=100, default=None)
 
 
 def test_has_one_with_via_parameter_assignment_and_removal(test_domain):
@@ -380,15 +379,14 @@ def test_has_one_with_via_parameter_assignment_and_removal(test_domain):
 
 
 class Restaurant(Aggregate):
-    name: String(max_length=100)
-    license_number: String(identifier=True, max_length=15)
-    chef = HasOne("Chef", via="restaurant_license")
+    name: str | None = field(max_length=100, default=None)
+    license_number: str = field(identifier=True, max_length=15)
+    chef: "Chef | None" = field(via="restaurant_license", default=None)
 
 
 class Chef(Entity, part_of=Restaurant):
-    name: String(max_length=100)
-    specialty: String(max_length=100)
-    restaurant_license: String()
+    name: str | None = field(max_length=100, default=None)
+    specialty: str | None = field(max_length=100, default=None)
 
 
 def test_has_one_with_via_parameter_built_by_from_dict(test_domain):
@@ -411,15 +409,14 @@ def test_has_one_with_via_parameter_built_by_from_dict(test_domain):
 
 
 class Bank(Aggregate):
-    name: String(max_length=100)
-    swift_code: String(identifier=True, max_length=15)
-    branch_manager = HasOne("BranchManager", via="bank_swift")
+    name: str | None = field(max_length=100, default=None)
+    swift_code: str = field(identifier=True, max_length=15)
+    branch_manager: "BranchManager | None" = field(via="bank_swift", default=None)
 
 
 class BranchManager(Entity, part_of=Bank):
-    name: String(max_length=100)
-    experience_years: String()
-    bank_swift: String()
+    name: str | None = field(max_length=100, default=None)
+    experience_years: str | None = None
 
 
 def test_has_one_with_via_parameter_update_scenarios(test_domain):
@@ -444,13 +441,13 @@ def test_has_one_with_via_parameter_update_scenarios(test_domain):
 
 
 class Library(Aggregate):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
     books = HasMany("LibraryBook", via=None)
 
 
 class LibraryBook(Entity, part_of=Library):
-    title: String(max_length=100)
-    library_id: String()
+    title: str | None = field(max_length=100, default=None)
+    library_id: str | None = None
 
 
 def test_via_parameter_with_none_value(test_domain):
@@ -465,13 +462,13 @@ def test_via_parameter_with_none_value(test_domain):
 
 
 class Museum(Aggregate):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
     exhibits = HasMany("Exhibit", via="")
 
 
 class Exhibit(Entity, part_of=Museum):
-    name: String(max_length=100)
-    museum_id: String()
+    name: str | None = field(max_length=100, default=None)
+    museum_id: str | None = None
 
 
 def test_via_parameter_with_empty_string(test_domain):
@@ -486,14 +483,13 @@ def test_via_parameter_with_empty_string(test_domain):
 
 
 class Team(Aggregate):
-    name: String(max_length=100)
-    team_number: String(identifier=True, max_length=10)
-    captain = HasOne("Player", via="team_num")
+    name: str | None = field(max_length=100, default=None)
+    team_number: str = field(identifier=True, max_length=10)
+    captain: "Player | None" = field(via="team_num", default=None)
 
 
 class Player(Entity, part_of=Team):
-    name: String(max_length=100)
-    team_num: String()
+    name: str | None = field(max_length=100, default=None)
 
 
 def test_via_parameter_with_different_data_types(test_domain):
@@ -510,16 +506,14 @@ def test_via_parameter_with_different_data_types(test_domain):
 
 
 class Organization(Aggregate):
-    name: String(max_length=100)
-    org_code: String(identifier=True, max_length=10)
-    employees = HasMany("Person", via="employer_code")
-    contractors = HasMany("Person", via="contractor_for")
+    name: str | None = field(max_length=100, default=None)
+    org_code: str = field(identifier=True, max_length=10)
+    employees: list["Person"] = field(via="employer_code", default_factory=list)
+    contractors: list["Person"] = field(via="contractor_for", default_factory=list)
 
 
 class Person(Entity, part_of=Organization):
-    name: String(max_length=100)
-    employer_code: String()
-    contractor_for: String()
+    name: str | None = field(max_length=100, default=None)
 
 
 def test_via_parameter_with_multiple_associations_to_same_entity(test_domain):
@@ -531,8 +525,8 @@ def test_via_parameter_with_multiple_associations_to_same_entity(test_domain):
     employee = Person(name="John Employee")
     contractor = Person(name="Jane Contractor")
 
-    org.add_employees(employee)
-    org.add_contractors(contractor)
+    org.employees.append(employee)
+    org.contractors.append(contractor)
 
     assert employee.employer_code == org.org_code
     assert contractor.contractor_for == org.org_code
@@ -541,14 +535,15 @@ def test_via_parameter_with_multiple_associations_to_same_entity(test_domain):
 
 
 class Warehouse(Aggregate):
-    name: String(max_length=100)
-    warehouse_id: String(identifier=True, max_length=10)
-    inventory_manager = HasOne("InventoryManager", via="warehouse_ref")
+    name: str | None = field(max_length=100, default=None)
+    warehouse_id: str = field(identifier=True, max_length=10)
+    inventory_manager: "InventoryManager | None" = field(
+        via="warehouse_ref", default=None
+    )
 
 
 class InventoryManager(Entity, part_of=Warehouse):
-    name: String(max_length=100)
-    warehouse_ref: String()
+    name: str | None = field(max_length=100, default=None)
 
 
 def test_via_parameter_preserves_type_during_assignment(test_domain):
@@ -567,15 +562,14 @@ def test_via_parameter_preserves_type_during_assignment(test_domain):
 
 
 class Vehicle(Aggregate):
-    make: String(max_length=50)
-    vin: String(identifier=True, max_length=17)
-    parts = HasMany("VehiclePart", via="vehicle_vin")
+    make: str | None = field(max_length=50, default=None)
+    vin: str = field(identifier=True, max_length=17)
+    parts: list["VehiclePart"] = field(via="vehicle_vin", default_factory=list)
 
 
 class VehiclePart(Entity, part_of=Vehicle):
-    name: String(max_length=100)
-    part_number: String(max_length=50)
-    vehicle_vin: String()
+    name: str | None = field(max_length=100, default=None)
+    part_number: str | None = field(max_length=50, default=None)
 
 
 def test_via_parameter_with_custom_identifier_field(test_domain):
@@ -587,7 +581,7 @@ def test_via_parameter_with_custom_identifier_field(test_domain):
     part1 = VehiclePart(name="Engine", part_number="ENG001")
     part2 = VehiclePart(name="Transmission", part_number="TRN001")
 
-    vehicle.add_parts([part1, part2])
+    vehicle.parts.extend([part1, part2])
 
     assert part1.vehicle_vin == vehicle.vin
     assert part2.vehicle_vin == vehicle.vin
@@ -595,15 +589,16 @@ def test_via_parameter_with_custom_identifier_field(test_domain):
 
 
 class Account(Aggregate):
-    account_number: String(max_length=20)
-    branch_code: String(identifier=True, max_length=10)
-    transactions = HasMany("Transaction", via="account_branch")
+    account_number: str | None = field(max_length=20, default=None)
+    branch_code: str = field(identifier=True, max_length=10)
+    transactions: list["Transaction"] = field(
+        via="account_branch", default_factory=list
+    )
 
 
 class Transaction(Entity, part_of=Account):
-    amount: String(max_length=20)
-    transaction_type: String(max_length=50)
-    account_branch: String()
+    amount: str | None = field(max_length=20, default=None)
+    transaction_type: str | None = field(max_length=50, default=None)
 
 
 def test_via_parameter_with_composite_identifier_scenario(test_domain):
@@ -615,7 +610,7 @@ def test_via_parameter_with_composite_identifier_scenario(test_domain):
     transaction1 = Transaction(amount="100.00", transaction_type="deposit")
     transaction2 = Transaction(amount="50.00", transaction_type="withdrawal")
 
-    account.add_transactions([transaction1, transaction2])
+    account.transactions.extend([transaction1, transaction2])
 
     # The link holds the identifier field branch_code and ignores account_number.
     assert transaction1.account_branch == account.branch_code
@@ -624,15 +619,14 @@ def test_via_parameter_with_composite_identifier_scenario(test_domain):
 
 
 class Supplier(Aggregate):
-    company_name: String(max_length=100)
-    supplier_code: String(identifier=True, max_length=15)
-    products = HasMany("Product", via="supplier_ref")
+    company_name: str | None = field(max_length=100, default=None)
+    supplier_code: str = field(identifier=True, max_length=15)
+    products: list["Product"] = field(via="supplier_ref", default_factory=list)
 
 
 class Product(Entity, part_of=Supplier):
-    product_name: String(max_length=100)
-    product_sku: String(identifier=True, max_length=20)
-    supplier_ref: String()
+    product_name: str | None = field(max_length=100, default=None)
+    product_sku: str = field(identifier=True, max_length=20)
 
 
 def test_via_parameter_with_multiple_custom_identifiers(test_domain):
@@ -644,7 +638,7 @@ def test_via_parameter_with_multiple_custom_identifiers(test_domain):
     product1 = Product(product_name="Laptop", product_sku="LAP001")
     product2 = Product(product_name="Mouse", product_sku="MOU001")
 
-    supplier.add_products([product1, product2])
+    supplier.products.extend([product1, product2])
 
     assert product1.supplier_ref == supplier.supplier_code
     assert product2.supplier_ref == supplier.supplier_code
@@ -654,15 +648,14 @@ def test_via_parameter_with_multiple_custom_identifiers(test_domain):
 
 
 class EventVenue(Aggregate):
-    venue_name: String(max_length=100)
+    venue_name: str | None = field(max_length=100, default=None)
     # The association comes before the identifier field to test initialization order.
-    events = HasMany("Event", via="venue_ref")
-    venue_code: String(identifier=True, max_length=10)
+    events: list["Event"] = field(via="venue_ref", default_factory=list)
+    venue_code: str = field(identifier=True, max_length=10)
 
 
 class Event(Entity, part_of=EventVenue):
-    event_name: String(max_length=100)
-    venue_ref: String()
+    event_name: str | None = field(max_length=100, default=None)
 
 
 def test_via_parameter_field_initialization_order(test_domain):
@@ -673,21 +666,20 @@ def test_via_parameter_field_initialization_order(test_domain):
     venue = EventVenue(venue_name="Grand Hall", venue_code="GH001")
     event = Event(event_name="Annual Conference")
 
-    venue.add_events(event)
+    venue.events.append(event)
 
     assert event.venue_ref == venue.venue_code
     assert event.venue_ref == "GH001"
 
 
 class Region(Aggregate):
-    name: String(max_length=100)
-    region_id: Integer(identifier=True)
-    offices = HasMany("RegionalOffice", via="region_number")
+    name: str | None = field(max_length=100, default=None)
+    region_id: int = field(identifier=True)
+    offices: list["RegionalOffice"] = field(via="region_number", default_factory=list)
 
 
 class RegionalOffice(Entity, part_of=Region):
-    office_name: String(max_length=100)
-    region_number: Integer()
+    office_name: str | None = field(max_length=100, default=None)
 
 
 def test_via_parameter_with_integer_identifier(test_domain):
@@ -698,7 +690,7 @@ def test_via_parameter_with_integer_identifier(test_domain):
     region = Region(name="North America", region_id=1)
     office = RegionalOffice(office_name="New York Office")
 
-    region.add_offices(office)
+    region.offices.append(office)
 
     assert office.region_number == region.region_id
     assert office.region_number == 1
@@ -706,14 +698,13 @@ def test_via_parameter_with_integer_identifier(test_domain):
 
 
 class Patient(Aggregate):
-    name: String(max_length=100)
-    patient_uuid: String(identifier=True, max_length=36)
-    medical_records = HasMany("MedicalRecord", via="patient_id")
+    name: str | None = field(max_length=100, default=None)
+    patient_uuid: str = field(identifier=True, max_length=36)
+    medical_records: list["MedicalRecord"] = field(default_factory=list)
 
 
 class MedicalRecord(Entity, part_of=Patient):
-    diagnosis: String(max_length=200)
-    patient_id: String()
+    diagnosis: str | None = field(max_length=200, default=None)
 
 
 def test_via_parameter_with_uuid_identifier(test_domain):
@@ -726,7 +717,7 @@ def test_via_parameter_with_uuid_identifier(test_domain):
     )
     record = MedicalRecord(diagnosis="Annual checkup - healthy")
 
-    patient.add_medical_records(record)
+    patient.medical_records.append(record)
 
     assert record.patient_id == patient.patient_uuid
     assert record.patient_id == "550e8400-e29b-41d4-a716-446655440000"

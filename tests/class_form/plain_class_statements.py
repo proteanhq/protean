@@ -21,30 +21,30 @@ from protean import (
     handle,
     read,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 
 def build_with_class_statements():
     domain = Domain(name="Shop")
 
     class Order(Aggregate, domain=domain, stream_category="orders"):
-        name = String()
+        name: str | None = None
 
     class Cart(Aggregate, domain=domain, event_sourced=True, stream_category="carts"):
-        name = String()
+        name: str | None = None
 
     class PlaceOrder(Command, domain=domain, part_of=Order):
-        name = String()
+        name: str | None = None
 
     class OrderPlaced(Event, domain=domain, part_of=Order, version=2):
-        order_id = Identifier(required=True)
+        order_id: str
 
     class OrderSummary(Projection, domain=domain):
-        order_id = Identifier(identifier=True)
-        name = String()
+        order_id: str = auto(identifier=True)
+        name: str | None = None
 
     class GetOrder(Query, domain=domain, part_of=OrderSummary):
-        order_id = Identifier()
+        order_id: str | None = None
 
     class OrderService(
         ApplicationService,

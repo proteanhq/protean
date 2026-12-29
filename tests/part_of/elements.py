@@ -21,56 +21,56 @@ from protean import (
     Repository,
     ValueObject,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils.mixins import handle
 
 
 def order_aggregate(**options):
     class Order(Aggregate, **options):
-        name: String()
+        name: str | None = None
 
     return Order
 
 
 def account_es_aggregate(**options):
     class Account(Aggregate, **options):
-        name: String()
+        name: str | None = None
 
     return Account
 
 
 def line_item_entity(**options):
     class LineItem(Entity, **options):
-        sku: String()
+        sku: str | None = None
 
     return LineItem
 
 
 def money_value_object(**options):
     class Money(ValueObject, **options):
-        amount: String()
+        amount: str | None = None
 
     return Money
 
 
 def order_summary_projection(**options):
     class OrderSummary(Projection, **options):
-        order_id: Identifier(identifier=True)
-        name: String()
+        order_id: str = auto(identifier=True)
+        name: str | None = None
 
     return OrderSummary
 
 
 def order_shipped_event(**options):
     class OrderShipped(Event, **options):
-        order_id: Identifier()
+        order_id: str | None = None
 
     return OrderShipped
 
 
 def fulfillment_process_manager(started_by, **options):
     class Fulfillment(ProcessManager, **options):
-        order_id: Identifier()
+        order_id: str | None = None
 
         @handle(started_by, start=True, correlate="order_id")
         def on_shipped(self, event):
@@ -81,7 +81,7 @@ def fulfillment_process_manager(started_by, **options):
 
 def value_object(**options):
     class Price(ValueObject, **options):
-        amount: String()
+        amount: str | None = None
 
     return Price
 
@@ -123,21 +123,21 @@ def event_handler(**options):
 
 def entity(**options):
     class Note(Entity, **options):
-        text: String()
+        text: str | None = None
 
     return Note
 
 
 def event(**options):
     class OrderPlaced(Event, **options):
-        order_id: Identifier()
+        order_id: str | None = None
 
     return OrderPlaced
 
 
 def command(**options):
     class PlaceOrder(Command, **options):
-        order_id: Identifier()
+        order_id: str | None = None
 
     return PlaceOrder
 
@@ -153,7 +153,7 @@ def database_model(**options):
 
 def query(**options):
     class GetOrder(Query, **options):
-        order_id: Identifier()
+        order_id: str | None = None
 
     return GetOrder
 
@@ -167,7 +167,7 @@ def query_handler(**options):
 
 def order_process_manager(started_by, **options):
     class Order(ProcessManager, **options):
-        order_id: Identifier()
+        order_id: str | None = None
 
         @handle(started_by, start=True, correlate="order_id")
         def on_shipped(self, event):

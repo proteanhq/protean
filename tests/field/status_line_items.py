@@ -7,7 +7,7 @@ read the reference field ``order`` that this ``Order`` gives ``LineItem``.
 from enum import Enum
 
 from protean import Aggregate, Entity
-from protean.fields import HasMany, Status
+from protean.fields import field
 
 
 class OrderStatus(Enum):
@@ -17,12 +17,10 @@ class OrderStatus(Enum):
 
 
 class Order(Aggregate):
-    items = HasMany("LineItem")
+    items: list["LineItem"] = field(default_factory=list)
 
 
 class LineItem(Entity, part_of=Order):
-    status = Status(
-        OrderStatus,
-        default="DRAFT",
-        transitions={OrderStatus.DRAFT: [OrderStatus.PLACED]},
+    status: OrderStatus = field(
+        transitions={OrderStatus.DRAFT: [OrderStatus.PLACED]}, default=OrderStatus.DRAFT
     )

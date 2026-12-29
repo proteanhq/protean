@@ -8,36 +8,36 @@ import pytest
 from protean import Aggregate, Entity
 from protean.domain.registry import _DomainRegistry, properties
 from protean.exceptions import NotSupportedError
-from protean.fields import DateTime, Identifier, Integer, String
+from protean.fields import field
 from protean.utils import DomainObjects
 
 
 class User(Aggregate):
-    first_name: String(max_length=50)
-    last_name: String(max_length=50)
-    age: Integer()
-    role_id: Identifier()
+    first_name: str | None = field(max_length=50, default=None)
+    last_name: str | None = field(max_length=50, default=None)
+    age: int | None = None
+    role_id: str | None = None
 
 
 class Role(Entity):
-    name: String(max_length=15, required=True)
-    created_on: DateTime(default=datetime.today())
+    name: str = field(max_length=15)
+    created_on: datetime = field(default_factory=datetime.today)
 
 
 class ConflictingUser(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class AnotherUser(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class FirstSameNameElement(Aggregate):
-    field: String()
+    field: str | None = None
 
 
 class SecondSameNameElement(Aggregate):
-    field: String()
+    field: str | None = None
 
 
 @pytest.fixture

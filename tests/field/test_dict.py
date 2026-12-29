@@ -10,6 +10,7 @@ import sys
 from datetime import datetime
 from decimal import Decimal
 from enum import IntEnum, StrEnum
+from typing import Any
 
 import pytest
 from pydantic_core import PydanticCustomError
@@ -25,7 +26,7 @@ from protean import (
     ValueObject,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Dict, Identifier, List, String
+from protean.fields import Dict, List, auto, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import _require_json_content
 from protean.utils.mixins import handle
@@ -52,12 +53,12 @@ class BadRepr:
 
 
 class Product(Aggregate):
-    name = String()
-    attributes = Dict()
+    name: str | None = None
+    attributes: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class Dimension(ValueObject):
-    unit = String()
+    unit: str | None = None
 
 
 class Shelf(Aggregate):
@@ -68,33 +69,33 @@ class Shelf(Aggregate):
 
 
 class Variant(Entity, part_of=Product):
-    attributes = Dict()
+    attributes: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class Spec(ValueObject):
-    attributes = Dict()
+    attributes: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class TagProduct(Command, part_of=Product):
-    attributes = Dict()
+    attributes: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class ProductTagged(Event, part_of=Product):
-    attributes = Dict()
+    attributes: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class ProductView(Projection):
-    view_id = Identifier(identifier=True)
-    attributes = Dict()
+    view_id: str = auto(identifier=True)
+    attributes: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class FindProducts(Query, part_of=ProductView):
-    attributes = Dict()
+    attributes: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class Tagging(ProcessManager, stream_categories=["test::product"]):
-    product_id = Identifier()
-    attributes = Dict()
+    product_id: str | None = None
+    attributes: dict[str, Any] | list[Any] = field(default_factory=dict)
 
     @handle(ProductTagged, start=True, correlate="product_id")
     def on_tagged(self, event):

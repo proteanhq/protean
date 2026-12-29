@@ -4,17 +4,17 @@ import pytest
 
 from protean import Aggregate, UnitOfWork
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import DateTime, Integer, String
+from protean.fields import field
 from protean.infra import dao as dao_module
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
 
 class Person(Aggregate):
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50, required=True)
-    age: Integer(default=21)
-    created_at: DateTime(default=datetime.now())
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    age: int = 21
+    created_at: datetime = field(default_factory=datetime.now)
 
 
 @pytest.fixture(autouse=True)
@@ -252,8 +252,8 @@ class TestBulkUpdateOperations:
 class DeleteTopTicket(Aggregate):
     # Another module in this folder declares a ``Ticket``, and a second one would
     # collide on the ``ticket`` table.
-    status: String(max_length=20, default="open")
-    rank: Integer(default=0)
+    status: str = field(max_length=20, default="open")
+    rank: int = 0
 
 
 @pytest.mark.requires(

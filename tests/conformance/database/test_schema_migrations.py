@@ -1,13 +1,13 @@
 import pytest
 
-from protean.core.aggregate import BaseAggregate
+from protean import Aggregate
 from protean.exceptions import NotSupportedError
-from protean.fields import String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
-class Ledger(BaseAggregate):
-    name: String(max_length=20)
+class Ledger(Aggregate):
+    name: str | None = field(max_length=20, default=None)
 
 
 @pytest.fixture(autouse=True)

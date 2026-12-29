@@ -1,13 +1,13 @@
 import pytest
 
 from protean import Aggregate, DatabaseModel
-from protean.fields import String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
 
 class Customer(Aggregate):
-    email: String(max_length=100)
+    email: str | None = field(max_length=100, default=None)
 
 
 class CustomerModel(DatabaseModel, part_of=Customer, schema_name="crm_customers"):

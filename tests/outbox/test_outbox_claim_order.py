@@ -16,7 +16,7 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.utils.eventing import DomainMeta, MessageHeaders, Metadata
 from protean.utils.outbox import Outbox, OutboxStatus
 
@@ -24,8 +24,8 @@ BASE_TIME = datetime(2026, 1, 1, tzinfo=UTC)
 
 
 class Counter(Aggregate):
-    name: String(max_length=50, required=True)
-    count: Integer(default=0)
+    name: str = field(max_length=50)
+    count: int = 0
 
     def bump(self, times: int = 1) -> None:
         for _ in range(times):
@@ -34,8 +34,8 @@ class Counter(Aggregate):
 
 
 class Bumped(Event, part_of=Counter):
-    counter_id: String(required=True)
-    count: Integer(required=True)
+    counter_id: str
+    count: int
 
 
 @pytest.fixture(autouse=True)
@@ -280,8 +280,8 @@ class TestSequenceNumberPerCommit:
 
 
 class Tally(Aggregate, database="secondary"):
-    name: String(max_length=50, required=True)
-    count: Integer(default=0)
+    name: str = field(max_length=50)
+    count: int = 0
 
     def bump(self, times: int = 1) -> None:
         for _ in range(times):
@@ -290,8 +290,8 @@ class Tally(Aggregate, database="secondary"):
 
 
 class Tallied(Event, part_of=Tally):
-    tally_id: String(required=True)
-    count: Integer(required=True)
+    tally_id: str
+    count: int
 
 
 @pytest.mark.transactional

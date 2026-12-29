@@ -1,17 +1,17 @@
 import pytest
 
 from protean import Projection
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto
 
 
 class OrderSummary(Projection, cache="default"):
-    order_id: Identifier(identifier=True)
-    total: Integer()
+    order_id: str = auto(identifier=True)
+    total: int | None = None
 
 
 class P(Projection, cache="default"):
-    key: Identifier(identifier=True)
-    name: String()
+    key: str = auto(identifier=True)
+    name: str | None = None
 
 
 @pytest.fixture(autouse=True)

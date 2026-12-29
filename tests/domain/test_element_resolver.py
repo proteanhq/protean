@@ -15,74 +15,74 @@ from protean import (
 )
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import HasMany, HasOne, Identifier, Integer, Reference, String
+from protean.fields import HasMany, HasOne, Reference, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.mixins import handle
 from protean.utils.reflection import declared_fields
 
 
 class Post(Aggregate):
-    title: String(max_length=100)
+    title: str | None = field(max_length=100, default=None)
 
 
 class Comment(Entity, part_of=Post):
-    body: String(max_length=500)
+    body: str | None = field(max_length=500, default=None)
 
 
 class PostPublished(Event, part_of=Post):
-    post_id: Identifier()
+    post_id: str | None = None
 
 
 class PublishPost(Command, part_of=Post):
-    post_id: Identifier()
+    post_id: str | None = None
 
 
 class Email(ValueObject):
-    address: String(max_length=255)
+    address: str | None = field(max_length=255, default=None)
 
 
 class Blog(Aggregate):
-    title: String(max_length=100)
+    title: str | None = field(max_length=100, default=None)
     comments = HasMany("BlogComment")
 
 
 class BlogComment(Entity, part_of=Blog):
-    body: String(max_length=500)
+    body: str | None = field(max_length=500, default=None)
 
 
 class Article(Aggregate):
-    title: String(max_length=100)
+    title: str | None = field(max_length=100, default=None)
     featured_tag = HasOne("Tag")
 
 
 class Tag(Entity, part_of=Article):
-    label: String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
 
 class Bookmark(Entity, part_of=Post):
-    note: String(max_length=200)
+    note: str | None = field(max_length=200, default=None)
     post = Reference("Post")
 
 
 class Author(Aggregate):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
     email = ValueObjectField("Email")
 
 
 class Reaction(Entity, part_of="Post"):
-    emoji: String(max_length=10)
+    emoji: str | None = field(max_length=10, default=None)
 
 
 class PostArchived(Event, part_of="Post"):
-    post_id: Identifier()
+    post_id: str | None = None
 
 
 class ArchivePost(Command, part_of="Post"):
-    post_id: Identifier()
+    post_id: str | None = None
 
 
 class PublishPostCmd(Command, part_of="Post"):
-    post_id: Identifier()
+    post_id: str | None = None
 
 
 class PostCommandHandler(CommandHandler, part_of="Post"):
@@ -92,7 +92,7 @@ class PostCommandHandler(CommandHandler, part_of="Post"):
 
 
 class PostWasPublished(Event, part_of="Post"):
-    post_id: Identifier()
+    post_id: str | None = None
 
 
 class PostEventHandler(EventHandler, part_of="Post"):
@@ -110,7 +110,7 @@ class PostEventHandlerWithStreamCategory(
 
 
 class ArchivePostCmd(Command, part_of="Post"):
-    post_id: Identifier()
+    post_id: str | None = None
 
 
 class StringRefHandler(CommandHandler, part_of="Post"):
@@ -134,24 +134,24 @@ class CommentRepository(Repository, part_of="Comment"):
 
 
 class Catalog(Aggregate):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
     items = HasMany("CatalogItem")
 
 
 class Order(Aggregate):
-    ref: String(max_length=50)
+    ref: str | None = field(max_length=50, default=None)
 
 
 class LineItem(Entity, part_of=Order):
-    sku: String(max_length=50)
+    sku: str | None = field(max_length=50, default=None)
 
 
 class Discount(Entity, part_of=LineItem):
-    percent: Integer()
+    percent: int | None = None
 
 
 class PaymentReceived(Event, part_of=Post):
-    order_id: Identifier()
+    order_id: str | None = None
 
 
 class FulfillmentPM(ProcessManager):
@@ -161,52 +161,52 @@ class FulfillmentPM(ProcessManager):
 
 
 class Warehouse(Aggregate, database="custom_db"):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class Shelf(Entity, part_of=Warehouse):
-    label: String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
 
 class Store(Aggregate):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
     products = HasMany("Product")
     manager = HasOne("Manager")
 
 
 class Product(Entity, part_of=Store):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class Manager(Entity, part_of=Store):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class Contact(Aggregate):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
     email = ValueObjectField("Email")
     notes = HasMany("Note")
 
 
 class Note(Entity, part_of=Contact):
-    text: String(max_length=500)
+    text: str | None = field(max_length=500, default=None)
 
 
 class Company(Aggregate):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
     employees = HasMany("Employee")
 
 
 class Employee(Entity, part_of=Company):
-    name: String(max_length=100)
+    name: str | None = field(max_length=100, default=None)
 
 
 class HireEmployee(Command, part_of=Company):
-    employee_name: String(max_length=100)
+    employee_name: str | None = field(max_length=100, default=None)
 
 
 class EmployeeHired(Event, part_of=Company):
-    employee_name: String(max_length=100)
+    employee_name: str | None = field(max_length=100, default=None)
 
 
 class TestResolveHasManyStringReference:

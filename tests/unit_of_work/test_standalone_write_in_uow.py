@@ -9,16 +9,16 @@ import pytest
 from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import Identifier, String
+from protean.fields import field
 
 
 class Renamed(Event, part_of="Acct"):
-    acct_id: Identifier()
-    name: String(max_length=50)
+    acct_id: str | None = None
+    name: str | None = field(max_length=50, default=None)
 
 
 class Acct(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
     def rename(self, name: str) -> None:
         self.name = name

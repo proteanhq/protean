@@ -17,8 +17,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, Identifier, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.fields.spec import is_rebuilding, rebuilding
 from protean.utils.mixins import handle
 from protean.utils.reflection import fields
@@ -45,7 +44,7 @@ class LineItem(Entity):
 class Order(Aggregate):
     customer: str | None = None
     status: OrderStatus = field(default=OrderStatus.DRAFT, init=False)
-    items = HasMany(LineItem)
+    items: list[LineItem] = field(default_factory=list)
 
     def place(self) -> None:
         self.status = OrderStatus.PLACED
@@ -81,7 +80,7 @@ class Geo(ValueObject):
 
 class Site(ValueObject):
     city: str = field(default="", min_length=0)
-    geo = ValueObjectField(Geo)
+    geo: Geo | None = None
 
 
 class Label(ValueObject):
@@ -96,7 +95,7 @@ class Label(ValueObject):
 
 class Pin(ValueObject):
     city: str = field(default="", min_length=0)
-    geo = ValueObjectField(Geo)
+    geo: Geo | None = None
     ref: str = field(default_factory=make_ref, init=False)
 
     def __init__(self, **kwargs):
@@ -120,24 +119,24 @@ class Tags(ValueObject):
     items: list[int] = field(default_factory=list)
 
 
-class PlaceOrder(Command):
+class PlaceOrder(Command, part_of=Order):
     customer: str | None = None
     ref: str = field(default_factory=make_ref, init=False)
 
 
-class OrderPlaced(Event):
+class OrderPlaced(Event, part_of=Order):
     order_id: str | None = None
     placed_at: datetime.datetime = field(default_factory=now_utc, init=False)
     ref: str = field(default_factory=make_ref, init=False)
 
 
-class OrderById(Query):
+class OrderById(Query, part_of=OrderSummary):
     order_id: str | None = None
     ref: str = field(default_factory=make_ref, init=False)
 
 
-class Fulfilment(ProcessManager):
-    order_id: Identifier()
+class Fulfilment(ProcessManager, stream_categories=["test::order"]):
+    order_id: str | None = None
     ref: str = field(default_factory=make_ref, init=False)
 
     @handle(OrderPlaced, start=True, correlate="order_id")
@@ -159,10 +158,10 @@ def register_elements(test_domain):
     test_domain.register(Pin)
     test_domain.register(Probe)
     test_domain.register(Tags)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(OrderById, part_of=OrderSummary)
-    test_domain.register(Fulfilment, stream_categories=["test::order"])
+    test_domain.register(PlaceOrder)
+    test_domain.register(OrderPlaced)
+    test_domain.register(OrderById)
+    test_domain.register(Fulfilment)
     test_domain.init(traverse=False)
 
 

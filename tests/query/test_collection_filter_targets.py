@@ -4,10 +4,9 @@ from typing import Any
 
 import pytest
 
-from protean import Aggregate, ValueObject
+from protean import Aggregate, DatabaseModel, ValueObject
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Custom, List, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Custom, field
 from protean.utils.query import F, Q
 
 
@@ -25,17 +24,26 @@ class Article(Aggregate):
     tags: list[str] = field(default_factory=list)
     marks: set[str] = field(default_factory=set)
     copies: set[str] = field(default_factory=set)
-    labels = List(str, referenced_as="label_list")
+    labels: list[str] = field(default_factory=list)
     corners = Custom(frozenset[Point])
     history: list[Any] | None = None
-    palette = ValueObjectField(Palette)
+    palette: Palette | None = None
+
+
+class ArticleModel(DatabaseModel, part_of=Article, database_type="memory"):
+    labels = "label_list"
 
 
 class Swapped(Aggregate):
     """An aggregate where one field's stored name is another field's name."""
 
-    tags = List(str, referenced_as="tag_list")
-    label = String(referenced_as="tags")
+    tags: list[str] = field(default_factory=list)
+    label: str | None = None
+
+
+class SwappedModel(DatabaseModel, part_of=Swapped, database_type="memory"):
+    tags = "tag_list"
+    label = "tags"
 
 
 @pytest.fixture
@@ -43,6 +51,7 @@ def query(test_domain):
     test_domain.register(Palette)
     test_domain.register(Point)
     test_domain.register(Article)
+    test_domain.register(ArticleModel)
     test_domain.init(traverse=False)
     return test_domain.repository_for(Article)._dao.query
 
@@ -178,6 +187,7 @@ def test_none_and_a_column_reference_pass_the_check(query, lookup, value):
 @pytest.fixture
 def swapped_repo(test_domain):
     test_domain.register(Swapped)
+    test_domain.register(SwappedModel)
     test_domain.init(traverse=False)
     repo = test_domain.repository_for(Swapped)
     repo.add(Swapped(tags=["a"], label="red"))

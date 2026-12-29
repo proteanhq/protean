@@ -4,20 +4,20 @@ import pytest
 
 from protean import Aggregate
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields import DateTime, Integer, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
 class Person(Aggregate):
-    first_name: String(max_length=50, required=True)
-    last_name: String(max_length=50, required=True)
-    age: Integer(default=21)
-    created_at: DateTime(default=datetime.now())
+    first_name: str = field(max_length=50)
+    last_name: str = field(max_length=50)
+    age: int = 21
+    created_at: datetime = field(default_factory=datetime.now)
 
 
 class User(Aggregate):
-    email: String(max_length=255, required=True, unique=True)
-    password: String(max_length=3026)
+    email: str = field(max_length=255, unique=True)
+    password: str | None = field(max_length=3026, default=None)
 
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD)

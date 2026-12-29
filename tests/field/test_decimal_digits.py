@@ -7,7 +7,7 @@ import pytest
 
 from protean import Aggregate, Command, Domain, Entity, Event, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Custom, Decimal, FieldSpec, Identifier, List, field
+from protean.fields import Custom, Decimal, FieldSpec, List, field
 from protean.ir.builder import IRBuilder
 from protean.utils.reflection import declared_fields
 
@@ -39,11 +39,11 @@ def _declare(
     base: type, annotations: dict[str, Any] | None = None, **values: Any
 ) -> type:
     """Create a class ``Product`` of ``base`` with the given annotations and values."""
-    namespace: dict[str, Any] = {"__module__": __name__, **values}
+    annotations = dict(annotations or {})
     if base is Projection:
-        namespace["id"] = Identifier(identifier=True)
-    if annotations:
-        namespace["__annotations__"] = annotations
+        annotations["id"] = str
+        values["id"] = field(identifier=True, max_length=255)
+    namespace = {"__module__": __name__, "__annotations__": annotations, **values}
     return type("Product", (base,), namespace)
 
 

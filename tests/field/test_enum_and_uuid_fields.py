@@ -24,8 +24,7 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from protean.fields.embedded import _ShadowField
 from protean.fields.resolved import enum_value_type, serialize_custom_value
 from protean.utils.reflection import attributes, fields
@@ -42,15 +41,15 @@ class Size(enum.Enum):
 
 
 class Holder(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class HolderCreated(Event, part_of=Holder):
-    holder_id = Identifier()
+    holder_id: str | None = None
 
 
 class Board(Projection):
-    board_id = Identifier(identifier=True)
+    board_id: str = auto(identifier=True)
 
 
 KINDS = [
@@ -89,14 +88,16 @@ def _build(test_domain, kind: str) -> type:
         base, options = Event, {"part_of": Holder}
     elif kind == "projection":
         base = Projection
-        namespace["subject_id"] = Identifier(identifier=True)
+        namespace["__annotations__"]["subject_id"] = str
+        namespace["subject_id"] = field(identifier=True, max_length=255)
     elif kind == "query":
         test_domain.register(Board)
         base, options = Query, {"part_of": Board}
     else:
         base = ProcessManager
         options = {"stream_categories": ["test::holder"]}
-        namespace["holder_id"] = Identifier()
+        namespace["__annotations__"]["holder_id"] = str | None
+        namespace["holder_id"] = None
 
         @handle(HolderCreated, start=True, correlate="holder_id")
         def on_created(self, event: HolderCreated) -> None:
@@ -169,7 +170,7 @@ class Tag(ValueObject):
 
 
 class Tagged(Aggregate):
-    tag = ValueObjectField(Tag)
+    tag: Tag | None = None
 
 
 @pytest.fixture

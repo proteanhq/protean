@@ -5,8 +5,7 @@ from protean import (
     Index,
     handle,
 )
-from protean.fields import HasMany, Identifier, String
-from protean.fields import ValueObject as VOField
+from protean.fields import auto, field
 
 
 def build_with_decorators():
@@ -25,9 +24,9 @@ def build_with_decorators():
         deprecated="0.18",
     )
     class Order:
-        name = String(max_length=50)
-        items = HasMany("LineItem")
-        address = VOField("Address")
+        name: str | None = field(max_length=50, default=None)
+        items: list["LineItem"] = field(default_factory=list)
+        address: "Address | None" = None
 
     @domain.entity(
         auto_add_id_field=True,
@@ -38,15 +37,15 @@ def build_with_decorators():
         deprecated="0.18",
     )
     class LineItem:
-        sku = String(max_length=20)
+        sku: str | None = field(max_length=20, default=None)
 
     @domain.value_object(part_of=Order, suppress_checks=(), deprecated="0.18")
     class Address:
-        city = String()
+        city: str | None = None
 
     @domain.command(part_of=Order, version=1, superseded_by="PlaceOrder")
     class PlaceOrderV1:
-        name = String()
+        name: str | None = None
 
     @domain.command(
         part_of=Order,
@@ -57,11 +56,11 @@ def build_with_decorators():
         deprecated="0.18",
     )
     class PlaceOrder:
-        name = String()
+        name: str | None = None
 
     @domain.event(part_of=Order, version=1, superseded_by="OrderPlaced")
     class OrderPlacedV1:
-        order_id = Identifier(required=True)
+        order_id: str
 
     @domain.event(
         part_of=Order,
@@ -73,7 +72,7 @@ def build_with_decorators():
         deprecated="0.18",
     )
     class OrderPlaced:
-        order_id = Identifier(required=True)
+        order_id: str
 
     @domain.projection(
         cache=None,
@@ -86,12 +85,12 @@ def build_with_decorators():
         deprecated="0.18",
     )
     class OrderSummary:
-        order_id = Identifier(identifier=True)
-        name = String()
+        order_id: str = auto(identifier=True)
+        name: str | None = field(max_length=255, default=None)
 
     @domain.query(part_of=OrderSummary, suppress_checks=(), deprecated="0.18")
     class GetOrder:
-        order_id = Identifier()
+        order_id: str | None = None
 
     @domain.process_manager(
         stream_category="fulfilment",
@@ -105,8 +104,8 @@ def build_with_decorators():
         deprecated="0.18",
     )
     class Fulfilment:
-        order_id = Identifier()
-        state = String()
+        order_id: str | None = None
+        state: str | None = None
 
         @handle(OrderPlaced, start=True, correlate="order_id")
         def on_placed(self, event): ...

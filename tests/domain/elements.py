@@ -1,6 +1,6 @@
 from enum import Enum
 
-from protean.fields import String
+from protean.fields import field
 from protean.utils import DomainObjects
 
 
@@ -9,8 +9,8 @@ class DummyElement(Enum):
 
 
 class User:
-    username: String(max_length=50)
-    password: String(max_length=255)
+    username: str | None = field(max_length=50, default=None)
+    password: str | None = field(max_length=255, default=None)
 
 
 class UserAggregate(User):

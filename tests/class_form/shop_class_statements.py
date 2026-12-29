@@ -13,8 +13,7 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.fields import HasMany, Identifier, String
-from protean.fields import ValueObject as VOField
+from protean.fields import auto, field
 
 
 def build_with_class_statements():
@@ -34,9 +33,9 @@ def build_with_class_statements():
         event_sourced=False,
         deprecated="0.18",
     ):
-        name = String(max_length=50)
-        items = HasMany("LineItem")
-        address = VOField("Address")
+        name: str | None = field(max_length=50, default=None)
+        items: list["LineItem"] = field(default_factory=list)
+        address: "Address | None" = None
 
     class LineItem(
         Entity,
@@ -48,17 +47,17 @@ def build_with_class_statements():
         suppress_checks=("AGGREGATE_WITHOUT_COMMAND_HANDLER",),
         deprecated="0.18",
     ):
-        sku = String(max_length=20)
+        sku: str | None = field(max_length=20, default=None)
 
     class Address(
         ValueObject, domain=domain, part_of=Order, suppress_checks=(), deprecated="0.18"
     ):
-        city = String()
+        city: str | None = None
 
     class PlaceOrderV1(
         Command, domain=domain, part_of=Order, version=1, superseded_by="PlaceOrder"
     ):
-        name = String()
+        name: str | None = None
 
     class PlaceOrder(
         Command,
@@ -70,12 +69,12 @@ def build_with_class_statements():
         lenient=True,
         deprecated="0.18",
     ):
-        name = String()
+        name: str | None = None
 
     class OrderPlacedV1(
         Event, domain=domain, part_of=Order, version=1, superseded_by="OrderPlaced"
     ):
-        order_id = Identifier(required=True)
+        order_id: str
 
     class OrderPlaced(
         Event,
@@ -88,7 +87,7 @@ def build_with_class_statements():
         lenient=False,
         deprecated="0.18",
     ):
-        order_id = Identifier(required=True)
+        order_id: str
 
     class OrderSummary(
         Projection,
@@ -102,8 +101,8 @@ def build_with_class_statements():
         suppress_checks=(),
         deprecated="0.18",
     ):
-        order_id = Identifier(identifier=True)
-        name = String()
+        order_id: str = auto(identifier=True)
+        name: str | None = field(max_length=255, default=None)
 
     class GetOrder(
         Query,
@@ -112,7 +111,7 @@ def build_with_class_statements():
         suppress_checks=(),
         deprecated="0.18",
     ):
-        order_id = Identifier()
+        order_id: str | None = None
 
     class Fulfilment(
         ProcessManager,
@@ -127,8 +126,8 @@ def build_with_class_statements():
         suppress_checks=(),
         deprecated="0.18",
     ):
-        order_id = Identifier()
-        state = String()
+        order_id: str | None = None
+        state: str | None = None
 
         @handle(OrderPlaced, start=True, correlate="order_id")
         def on_placed(self, event): ...

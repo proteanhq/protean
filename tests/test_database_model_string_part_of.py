@@ -5,79 +5,79 @@ import sqlalchemy as sa
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, Projection
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import HasMany, Identifier, String, Text, field
+from protean.fields import auto, field
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import fqn
 
 
 class Order(Aggregate):
-    name = String()
-    items = HasMany("LineItem")
+    name: str | None = None
+    items: list["LineItem"] = field(default_factory=list)
 
 
 class LineItem(Entity, part_of="Order"):
-    sku = String()
+    sku: str | None = None
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    name = String()
+    order_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class OrderModelWithStringTarget(DatabaseModel, part_of="Order"):
-    name = Text()
+    name: str | None = None
 
 
 class OrderModelWithClassTarget(DatabaseModel, part_of=Order):
-    name = Text()
+    name: str | None = None
 
 
 class OrderSummaryModel(DatabaseModel, part_of="OrderSummary"):
-    name = Text()
+    name: str | None = None
 
 
 class OrderModel(DatabaseModel, part_of="Ordr"):
-    name = Text()
+    name: str | None = None
 
 
 class SqliteOrderModelWithClassTarget(
     DatabaseModel, part_of=Order, database_type="sqlite"
 ):
-    name = Text()
+    name: str | None = None
 
 
 class SqliteOrderModelWithStringTarget(
     DatabaseModel, part_of="Order", database_type="sqlite"
 ):
-    name = Text()
+    name: str | None = None
 
 
 class OtherOrderModel(DatabaseModel, part_of="Order"):
-    name = Text()
+    name: str | None = None
 
 
 class SqliteOtherOrderModel(DatabaseModel, part_of="Order", database_type="sqlite"):
-    name = Text()
+    name: str | None = None
 
 
 class PostgresqlOtherOrderModel(
     DatabaseModel, part_of="Order", database_type="postgresql"
 ):
-    name = Text()
+    name: str | None = None
 
 
 class BogusOrderModel(DatabaseModel, part_of="Order"):
-    name = Text()
-    bogus = Text()
+    name: str | None = None
+    bogus: str | None = None
 
 
 class BogusOrderModelWithClassTarget(DatabaseModel, part_of=Order):
-    name = Text()
-    bogus = Text()
+    name: str | None = None
+    bogus: str | None = None
 
 
 class ItemModel(DatabaseModel, part_of="LineItem"):
-    sku = Text()
+    sku: str | None = None
 
 
 class TestStringTargetResolves:
@@ -367,11 +367,11 @@ class TestALinkThatInitAddsWithAStringTarget:
         self, fresh_domain, database_type, rename
     ):
         class Product(Aggregate):
-            sku = String(identifier=True)
-            parts = HasMany("Part")
+            sku: str = field(identifier=True, max_length=255)
+            parts: list["Part"] = field(via="product_sku", default_factory=list)
 
         class Part(Entity, part_of="Product"):
-            name = String()
+            name: str | None = None
 
         PartModel = type(
             "PartModel",

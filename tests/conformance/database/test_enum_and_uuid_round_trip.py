@@ -7,8 +7,7 @@ import pytest
 
 from protean import Aggregate, Projection, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from protean.port.dao import HoldBack
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
@@ -41,13 +40,13 @@ class Swatch(Aggregate):
     colors: list[Color] = field(default_factory=list)
     sizes: list[Size] = field(default_factory=list)
     refs: list[uuid.UUID] = field(default_factory=list)
-    tag = ValueObjectField(Tag)
+    tag: Tag | None = None
     fit: Size | None = field(default=None, choices=[Size.SMALL, Size.LARGE])
     pinned: uuid.UUID | None = field(default=None, choices=[PINNED])
 
 
 class Palette(Projection):
-    palette_id = Identifier(identifier=True)
+    palette_id: str = auto(identifier=True)
     color: Color | None = None
     ref: uuid.UUID | None = None
 

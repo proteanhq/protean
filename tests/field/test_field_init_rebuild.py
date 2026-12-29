@@ -15,8 +15,7 @@ from protean import (
     apply,
 )
 from protean.core.value_object import value_object_from_entity
-from protean.fields import HasMany, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.testing import given
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
@@ -46,25 +45,25 @@ class LineItem(Entity):
 
 class Order(Aggregate, fact_events=True):
     status: OrderStatus = field(default=OrderStatus.DRAFT, init=False)
-    address = ValueObjectField(Address)
-    items = HasMany(LineItem)
+    address: Address | None = None
+    items: list[LineItem] = field(default_factory=list)
 
     def place(self) -> None:
         self.status = OrderStatus.PLACED
         self.raise_(OrderPlaced(order_id=self.id))
 
 
-class OrderPlaced(Event):
+class OrderPlaced(Event, part_of=Order):
     order_id: str | None = None
     ref: str = field(default_factory=make_ref, init=False)
 
 
-class PlaceOrder(Command):
+class PlaceOrder(Command, part_of=Order):
     order_id: str | None = None
     ref: str = field(default_factory=make_ref, init=False)
 
 
-class ShipOrder(Command):
+class ShipOrder(Command, part_of=Order):
     order_id: str = field(identifier=True, max_length=50)
     address: Address | None = None
 
@@ -72,7 +71,7 @@ class ShipOrder(Command):
 received_refs: list[str] = []
 
 
-class OrderCommandHandler(CommandHandler):
+class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place(self, command: PlaceOrder) -> None:
         received_refs.append(command.ref)
@@ -100,7 +99,7 @@ class FreezeAccount(Command):
 class Account(Aggregate, event_sourced=True, fact_events=True):
     holder: str | None = None
     status: str = field(default="OPEN", init=False)
-    address = ValueObjectField(Address)
+    address: Address | None = None
 
     @classmethod
     def open(cls, holder: str, address: Address) -> "Account":
@@ -124,7 +123,7 @@ class Account(Aggregate, event_sourced=True, fact_events=True):
         self.status = "FROZEN"
 
 
-class AccountCommandHandler(CommandHandler):
+class AccountCommandHandler(CommandHandler, part_of=Account):
     @handle(FreezeAccount)
     def freeze(self, command: FreezeAccount) -> None:
         repo = current_domain.repository_for(Account)
@@ -133,7 +132,7 @@ class AccountCommandHandler(CommandHandler):
         repo.add(account)
 
 
-class OrderShipped(Event):
+class OrderShipped(Event, part_of=Order):
     order_id: str | None = None
 
 
@@ -170,17 +169,17 @@ def register_elements(test_domain):
     test_domain.register(Address)
     test_domain.register(Order)
     test_domain.register(LineItem, part_of=Order)
-    test_domain.register(OrderPlaced, part_of=Order)
-    test_domain.register(PlaceOrder, part_of=Order)
-    test_domain.register(ShipOrder, part_of=Order)
-    test_domain.register(OrderCommandHandler, part_of=Order)
+    test_domain.register(OrderPlaced)
+    test_domain.register(PlaceOrder)
+    test_domain.register(ShipOrder)
+    test_domain.register(OrderCommandHandler)
     test_domain.register(Account)
     test_domain.register(AccountOpened, part_of=Account)
     test_domain.register(AccountFrozen, part_of=Account)
     test_domain.register(FreezeAccount, part_of=Account)
-    test_domain.register(AccountCommandHandler, part_of=Account)
+    test_domain.register(AccountCommandHandler)
     test_domain.register(OrderSummary)
-    test_domain.register(OrderShipped, part_of=Order)
+    test_domain.register(OrderShipped)
     test_domain.register(Shipping)
     test_domain.init(traverse=False)
 

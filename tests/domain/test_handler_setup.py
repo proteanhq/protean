@@ -15,32 +15,32 @@ from protean import (
     QueryHandler,
 )
 from protean.exceptions import IncorrectUsageError, NotSupportedError
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils.mixins import handle, read
 
 
 class Account(Aggregate):
-    name: String(required=True)
+    name: str
 
 
 class CreateAccount(Command, part_of=Account):
-    name: String(required=True)
+    name: str
 
 
 class AccountCreated(Event, part_of=Account):
-    name: String(required=True)
+    name: str
 
 
 class AccountClosed(Event, part_of=Account):
-    name: String(required=True)
+    name: str
 
 
 class OtherAggregate(Aggregate):
-    value: String()
+    value: str | None = None
 
 
 class RenameOther(Command, part_of=OtherAggregate):
-    value: String()
+    value: str | None = None
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):
@@ -145,21 +145,21 @@ class InheritedAnyHandler(EventHandler, part_of=Account):
         pass
 
 
-class SecondAnyInSubclassHandler(InheritedAnyHandler):
+class SecondAnyInSubclassHandler(InheritedAnyHandler, part_of=Account):
     @handle("$any")
     def count(self, event) -> None:
         pass
 
 
-class OverriddenAnyHandler(InheritedAnyHandler):
+class OverriddenAnyHandler(InheritedAnyHandler, part_of=Account):
     @handle("$any")
     def audit(self, event) -> None:
         pass
 
 
 class AccountProjection(Projection):
-    name: String()
-    account_id: Identifier(identifier=True)
+    name: str | None = None
+    account_id: str = auto(identifier=True)
 
 
 class AccountProjector(
@@ -205,7 +205,7 @@ class ValidPM(ProcessManager):
 
 
 class GetAccount(Query, part_of=AccountProjection):
-    account_id: Identifier()
+    account_id: str | None = None
 
 
 class AccountQueryHandler(QueryHandler, part_of=AccountProjection):
@@ -225,25 +225,25 @@ class DuplicateQueryHandler(QueryHandler, part_of=AccountProjection):
 
 
 class FindAccount(Query, part_of=AccountProjection):
-    name: String()
+    name: str | None = None
 
 
 class Projection1(Projection):
-    name: String()
-    p1_id: Identifier(identifier=True)
+    name: str | None = None
+    p1_id: str = auto(identifier=True)
 
 
 class Projection2(Projection):
-    value: String()
-    p2_id: Identifier(identifier=True)
+    value: str | None = None
+    p2_id: str = auto(identifier=True)
 
 
 class GetFromP1(Query, part_of=Projection1):
-    some_id: Identifier()
+    some_id: str | None = None
 
 
 class GetFromP2(Query, part_of=Projection2):
-    some_id: Identifier()
+    some_id: str | None = None
 
 
 class BadQueryHandler(QueryHandler, part_of=Projection2):
@@ -375,7 +375,7 @@ class TestEventHandlerSetup:
 
     def test_subclass_adding_a_second_any_method_raises_error(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(SecondAnyInSubclassHandler, part_of=Account)
+        test_domain.register(SecondAnyInSubclassHandler)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -387,7 +387,7 @@ class TestEventHandlerSetup:
 
     def test_subclass_overriding_the_any_method_is_wired(self, test_domain):
         test_domain.register(Account)
-        test_domain.register(OverriddenAnyHandler, part_of=Account)
+        test_domain.register(OverriddenAnyHandler)
         test_domain.init(traverse=False)
 
         assert OverriddenAnyHandler._handlers["$any"] == {OverriddenAnyHandler.audit}

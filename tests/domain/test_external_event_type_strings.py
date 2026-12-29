@@ -14,7 +14,6 @@ from protean import (
     handle,
 )
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier
 from protean.utils.class_form import EXTERNAL_EVENT
 
 pytestmark = pytest.mark.no_test_domain
@@ -25,7 +24,7 @@ class Order(Aggregate):
 
 
 class Placed(Event, part_of=Order):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class Invoice(Aggregate):
@@ -33,15 +32,15 @@ class Invoice(Aggregate):
 
 
 class Shipped(Event):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
-class Packed(Event):
-    order_id = Identifier()
+class Packed(Event, part_of=Order):
+    order_id: str | None = None
 
 
-class Repriced(Event):
-    order_id = Identifier()
+class Repriced(Event, part_of=Order, version=2):
+    order_id: str | None = None
 
 
 class Ledger(Aggregate):
@@ -55,23 +54,23 @@ class LedgerEvents(EventHandler, part_of=Ledger):
 
 
 class Invoiced(Event, part_of=Invoice):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class Bill(Command, part_of=Invoice):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class Adjusted(Event, part_of=Invoice):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class ShippedA(Event):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class ShippedB(Event):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class Account(Aggregate, fact_events=True):
@@ -79,7 +78,7 @@ class Account(Aggregate, fact_events=True):
 
 
 class InvoiceFlow(ProcessManager, aggregates=[Invoice]):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(Invoiced, start=True, correlate="order_id")
     def invoiced(self, event: Invoiced) -> None:
@@ -292,7 +291,7 @@ class TestClosing:
         try:
 
             class Paid(Event, domain=producer, part_of=Order, version=2):
-                order_id = Identifier()
+                order_id: str | None = None
 
             producer.register(Order)
             producer.init(traverse=False)
@@ -474,7 +473,7 @@ class TestAnotherStringForAHeldEvent:
     def test_a_versioned_event_after_close_keeps_its_versioned_string(
         self, shop: Domain
     ) -> None:
-        shop.register(Repriced, part_of=Order, version=2)
+        shop.register(Repriced)
         shop.init(traverse=False)
         shop.close()
 
@@ -492,7 +491,7 @@ class TestAnotherStringForAHeldEvent:
         try:
             domain.register_external_event(Packed, "Ext.Packed.v1")
             domain.register(Order)
-            domain.register(Packed, part_of=Order)
+            domain.register(Packed)
 
             with pytest.raises(IncorrectUsageError) as exc:
                 domain.init(traverse=False)
@@ -884,7 +883,7 @@ class TestOneTypeStringForTwoClasses:
         self, invoicing: Domain
     ) -> None:
         class Escalated(Event, part_of=InvoiceFlow):
-            order_id = Identifier()
+            order_id: str | None = None
 
         invoicing.register(Invoiced)
         invoicing.register(InvoiceFlow)

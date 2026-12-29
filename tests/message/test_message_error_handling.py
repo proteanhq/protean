@@ -4,7 +4,7 @@ import pytest
 
 from protean import Aggregate, Command, Event, apply
 from protean.exceptions import ConfigurationError, DeserializationError
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils import fqn
 from protean.utils.eventing import (
     DomainMeta,
@@ -17,27 +17,27 @@ from protean.utils.eventing import (
 
 
 class Register(Command, part_of="User"):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Registered(Event, part_of="User"):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class UnregisteredEvent(Event):
     """An event outside the domain registry, so a message of its type cannot become a domain object."""
 
-    id: Identifier()
-    data: String()
+    id: str | None = None
+    data: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:

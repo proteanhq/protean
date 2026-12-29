@@ -6,22 +6,22 @@ No test in this module checks them.
 import pytest
 
 from protean import Aggregate, Event, ProcessManager
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.utils import DomainObjects, fqn
 from protean.utils.mixins import handle
 
 
 class Order(Aggregate, fact_events=True):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(identifier=True)
-    name: String()
+    order_id: str = field(identifier=True)
+    name: str | None = None
 
 
 class OrderProcess(ProcessManager, stream_categories=["test::order"]):
-    order_id: Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event):

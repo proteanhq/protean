@@ -213,7 +213,7 @@ class TaggedQuery(TagsMixin, Query):
     pass
 
 
-class TaggingStarted(Event):
+class TaggingStarted(Event, part_of=Tagged):
     order_id: str
 
 
@@ -304,7 +304,7 @@ def tagged_cls(request, test_domain):
     }
     test_domain.register(Tagged)
     test_domain.register(TaggedProjection)
-    test_domain.register(TaggingStarted, part_of=Tagged)
+    test_domain.register(TaggingStarted)
     if request.param not in (Tagged, TaggedProjection):
         test_domain.register(request.param, **owner_options.get(request.param, {}))
     test_domain.init(traverse=False)
@@ -927,11 +927,11 @@ class TestAFieldNamedElementType:
         class Element(Aggregate):
             type: str = field(identifier=True, max_length=9)
 
-        class Kid(Entity):
+        class Kid(Entity, part_of=Element):
             element = Reference("Element")
 
         test_domain.register(Element)
-        test_domain.register(Kid, part_of=Element)
+        test_domain.register(Kid)
         test_domain.init(traverse=False)
         assert "element_type" in vars(Kid)
 
@@ -1160,13 +1160,13 @@ class TestOtherDeclarationsOnAPlainMixin:
         assert Coded().code != Coded().code
 
     def test_a_domain_service_leaves_the_declaration_unwrapped(self, test_domain):
-        class Renaming(NoteMixin, DomainService):
+        class Renaming(NoteMixin, DomainService, part_of=[Tagged, TaggedOther]):
             def rename(self):
                 return "renamed"
 
         test_domain.register(Tagged)
         test_domain.register(TaggedOther)
-        service = test_domain.register(Renaming, part_of=[Tagged, TaggedOther])
+        service = test_domain.register(Renaming)
         test_domain.init(traverse=False)
 
         assert "note" not in vars(service)
@@ -1199,12 +1199,12 @@ class TestChildEntitiesOnAPlainMixin:
 
         calendar = Calendar()
         calendar.slots = [Slot(name="a")]
-        calendar.add_slots(Slot(name="b"))
+        calendar.slots.append(Slot(name="b"))
 
         assert list(Calendar.model_fields) == ["title", "id"]
         assert [slot.name for slot in calendar.slots] == ["a", "b"]
         with pytest.raises(ValidationError) as exc:
-            calendar.add_slots(Slot(name="c"))
+            calendar.slots.append(Slot(name="c"))
         assert exc.value.messages == {"slots": ["should have at most 2 items"]}
 
     def test_a_subclass_inherits_the_child_entity_field(self):
@@ -1297,11 +1297,11 @@ class TestChildEntitiesOnAPlainMixin:
         class Calendar(QuotedSlotsMixin, Aggregate):
             title: str = "t"
 
-        class LateSlot(Entity):
+        class LateSlot(Entity, part_of=Calendar):
             name: str
 
         test_domain.register(Calendar)
-        test_domain.register(LateSlot, part_of=Calendar)
+        test_domain.register(LateSlot)
         test_domain.init(traverse=False)
 
         class Weekly(Calendar):

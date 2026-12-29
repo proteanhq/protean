@@ -1,10 +1,10 @@
 from protean import Aggregate
-from protean.fields import Integer, String
+from protean.fields import field
 
 
 class Person(Aggregate):
-    name: String(max_length=255)
-    age: Integer()
+    name: str | None = field(max_length=255, default=None)
+    age: int | None = None
 
 
 class TestQueryLimitProperty:

@@ -811,11 +811,11 @@ class TestEachDLQStreamIsReachedOnItsBroker:
     def test_square_brackets_are_printed_as_they_are(
         self, domain, dlq, external, stream
     ):
-        class BracketFeed(Subscriber):
+        class BracketFeed(Subscriber, stream=stream, broker="external"):
             def __call__(self, data: dict) -> None:
                 pass
 
-        domain.register(BracketFeed, stream=stream, broker="external")
+        domain.register(BracketFeed)
         domain.init(traverse=False)
         dlq_id = _fail(external, f"{stream}:dlq", name="note [/b] [red]")
 

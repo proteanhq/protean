@@ -1,30 +1,29 @@
 import pytest
 
 from protean import Aggregate, Entity, ValueObject
-from protean.fields import Float, HasMany, HasOne, Reference, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import HasMany, HasOne, Reference, field
 from protean.port.database import DatabaseCapabilities
 
 
 class Price(ValueObject):
-    amount: float | None = Float()
-    currency: str | None = String(max_length=3)
+    amount: float | None = None
+    currency: str | None = field(max_length=3, default=None)
 
 
 class Parcel(Aggregate):
-    name: str = String(max_length=50, required=True)
+    name: str = field(max_length=50)
     items: list["ParcelItem"] = HasMany("ParcelItem")
     label: "ParcelLabel | None" = HasOne("ParcelLabel")
-    price: Price | None = ValueObjectField(Price)
+    price: Price | None = None
 
 
 class ParcelItem(Entity, part_of=Parcel):
-    sku: str = String(max_length=50, required=True)
+    sku: str = field(max_length=50)
     parcel: "Parcel | None" = Reference("Parcel")
 
 
 class ParcelLabel(Entity, part_of=Parcel):
-    text: str | None = String(max_length=50)
+    text: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture(autouse=True)
@@ -67,8 +66,8 @@ class TestTypedAnnotationPersistence:
         test_domain.repository_for(Parcel).add(parcel)
 
         loaded = test_domain.repository_for(Parcel).get(parcel.id)
-        loaded.add_items(ParcelItem(sku="b"))
-        loaded.remove_items(next(i for i in loaded.items if i.sku == "a"))
+        loaded.items.append(ParcelItem(sku="b"))
+        loaded.items.remove(next(i for i in loaded.items if i.sku == "a"))
         test_domain.repository_for(Parcel).add(loaded)
 
         reloaded = test_domain.repository_for(Parcel).get(parcel.id)

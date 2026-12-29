@@ -1,8 +1,7 @@
 import pytest
 
 from protean import Aggregate, Entity, ValueObject
-from protean.fields import HasMany, List, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 pytestmark = pytest.mark.requires(DatabaseCapabilities.CRUD)
@@ -13,7 +12,7 @@ class ListPalette(ValueObject):
 
 
 class ListShade(ValueObject):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class ListShadePalette(ValueObject):
@@ -25,31 +24,31 @@ class EmptyListPalette(ValueObject):
 
 
 class EmptyListShadePalette(ValueObject):
-    shades: list[ListShade] = List(content_type=ValueObjectField(ListShade))
+    shades: list[ListShade] = field(default_factory=list)
 
 
 class ListPaletteSwatch(Aggregate):
-    palette = ValueObjectField(ListPalette)
+    palette: ListPalette | None = None
 
 
 class ListShadeSwatch(Aggregate):
-    palette = ValueObjectField(ListShadePalette)
+    palette: ListShadePalette | None = None
 
 
 class EmptyListPaletteSwatch(Aggregate):
-    palette = ValueObjectField(EmptyListPalette)
+    palette: EmptyListPalette | None = None
 
 
 class EmptyListShadeSwatch(Aggregate):
-    palette = ValueObjectField(EmptyListShadePalette)
+    palette: EmptyListShadePalette | None = None
 
 
 class ListPaletteCollection(Aggregate):
-    swatches = HasMany("ListPaletteSwatchItem")
+    swatches: list["ListPaletteSwatchItem"] = field(default_factory=list)
 
 
 class ListPaletteSwatchItem(Entity, part_of=ListPaletteCollection):
-    palette = ValueObjectField(ListPalette)
+    palette: ListPalette | None = None
 
 
 def _on_elasticsearch(test_domain):

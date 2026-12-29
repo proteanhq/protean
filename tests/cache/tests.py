@@ -4,14 +4,14 @@ import pytest
 
 from protean import Domain, Projection
 from protean.adapters.cache.memory import MemoryCache, TTLDict
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.infra.cache import DEFAULT_TTL
 
 
 class Token(Projection):
-    key: Identifier(identifier=True)
-    user_id: Identifier(required=True)
-    email: String(required=True)
+    key: str = auto(identifier=True)
+    user_id: str
+    email: str
 
 
 class TestMemoryCacheHealth:

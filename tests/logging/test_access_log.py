@@ -17,16 +17,16 @@ from protean import (
 )
 from protean.core.projector import on
 from protean.domain.context import has_domain_context
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.server import Engine
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle, read
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
-    customer_name = String()
-    status = String(default="pending")
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str = "pending"
 
     def place(self) -> None:
         self.raise_(
@@ -39,21 +39,21 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier()
-    customer_name = String()
+    order_id: str | None = None
+    customer_name: str | None = None
 
 
 class OrderConfirmed(Event, part_of=Order):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
-    customer_name = String()
+    order_id: str = field(identifier=True)
+    customer_name: str | None = None
 
 
 class FailingCommand(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class PlaceOrderHandler(CommandHandler, part_of=Order):
@@ -82,9 +82,9 @@ class OrderEventHandler(EventHandler, part_of=Order):
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_name = String()
-    status = String()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = None
+    status: str | None = None
 
 
 class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[Order]):
@@ -94,7 +94,7 @@ class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[O
 
 
 class GetOrderById(Query, part_of=OrderSummary):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderQueryHandler(QueryHandler, part_of=OrderSummary):

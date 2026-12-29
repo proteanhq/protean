@@ -8,14 +8,14 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain(name="Store")
 
 
 class Order(Aggregate):
-    customer_name = String(max_length=100, required=True)
-    status = String(max_length=20, default="PLACED")
+    customer_name: str = field(max_length=100)
+    status: str = field(max_length=20, default="PLACED")
 
     @classmethod
     def place(cls, customer_name: str) -> "Order":
@@ -28,7 +28,7 @@ class Order(Aggregate):
 
 
 class PlaceOrder(Command, part_of=Order):
-    customer_name = String(max_length=100, required=True)
+    customer_name: str = field(max_length=100)
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

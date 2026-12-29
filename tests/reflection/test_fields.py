@@ -2,13 +2,13 @@ import pytest
 
 from protean import Aggregate
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.utils.reflection import fields
 
 
 class Person(Aggregate):
-    name: String(max_length=50, required=True)
-    age: Integer()
+    name: str = field(max_length=50)
+    age: int | None = None
 
 
 def test_fields():

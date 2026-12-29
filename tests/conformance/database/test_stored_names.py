@@ -17,7 +17,7 @@ from protean import (
 )
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Integer, Reference, String, field
+from protean.fields import HasMany, Reference, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.port.dao import HoldBack
 from protean.port.database import DatabaseCapabilities
@@ -26,16 +26,16 @@ from tests.shared import provider_adapter
 
 
 class Address(ValueObject):
-    street: String(max_length=50)
-    city: String(max_length=50)
+    street: str | None = field(max_length=50, default=None)
+    city: str | None = field(max_length=50, default=None)
 
 
 class Shipment(Aggregate):
-    name: String(max_length=50)
-    status: String(max_length=20, default="ready")
-    retries: Integer(default=0)
-    cap: Integer(default=0)
-    ship: ValueObjectField(Address)
+    name: str | None = field(max_length=50, default=None)
+    status: str = field(max_length=20, default="ready")
+    retries: int = 0
+    cap: int = 0
+    ship: Address | None = None
 
 
 SHIPMENT_RENAMES = {
@@ -48,20 +48,20 @@ SHIPMENT_RENAMES = {
 
 
 class Zone(ValueObject):
-    street: String(max_length=50, required=True)
-    kind: String(max_length=20, default="home")
+    street: str = field(max_length=50)
+    kind: str = field(max_length=20, default="home")
 
 
 class Spare(ValueObject):
-    city: String(max_length=50)
-    kind: String(max_length=20)
+    city: str | None = field(max_length=50, default=None)
+    kind: str | None = field(max_length=20, default=None)
 
 
 class Kiosk(Aggregate):
-    status: String(max_length=20, default="ready")
-    tax: Integer(default=0)
+    status: str = field(max_length=20, default="ready")
+    tax: int = 0
     zone: ValueObjectField(Zone)
-    spare: ValueObjectField(Spare)
+    spare: Spare | None = None
 
     @invariant.post
     def closed_kiosk_pays_no_tax(self):
@@ -70,40 +70,39 @@ class Kiosk(Aggregate):
 
 
 class Locker(Aggregate, indexes=[Index("rank", unique=True)]):
-    code: String(identifier=True, max_length=20)
-    status: String(max_length=20, default="ready")
-    rank: Integer(default=0)
+    code: str = field(identifier=True, max_length=20)
+    status: str = field(max_length=20, default="ready")
+    rank: int = 0
 
 
 class Order(Aggregate):
-    label: String(max_length=50)
-    items = HasMany("OrderItem")
+    label: str | None = field(max_length=50, default=None)
+    items: list["OrderItem"] = field(default_factory=list)
 
 
 class OrderItem(Entity, part_of=Order):
-    sku: String(max_length=50)
-    order = Reference(Order)
+    sku: str | None = field(max_length=50, default=None)
 
 
 class Parcel(Aggregate):
-    ship: ValueObjectField(Address)
+    ship: Address | None = None
 
 
 class Member(Aggregate):
-    email: String(max_length=50, unique=True)
+    email: str | None = field(max_length=50, unique=True, default=None)
 
 
 class Depot(Aggregate, indexes=[Index("ship__city", unique=True)]):
-    ship: ValueObjectField(Address)
+    ship: Address | None = None
 
 
 class Invoice(Aggregate):
-    label: String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
     items = HasMany("InvoiceLine", via="parent_order_id")
 
 
 class InvoiceLine(Entity, part_of=Invoice):
-    sku: String(max_length=50)
+    sku: str | None = field(max_length=50, default=None)
     invoice = Reference(Invoice, referenced_as="parent_order_id")
 
 
@@ -113,25 +112,25 @@ class Basket(Aggregate):
 
 
 class BasketLine(Entity, part_of=Basket):
-    sku: String(max_length=50)
+    sku: str | None = field(max_length=50, default=None)
 
 
 class Note(Aggregate):
-    text: String(max_length=50)
+    text: str | None = field(max_length=50, default=None)
     basket = Reference(Basket)
 
 
 class Employer(Aggregate):
-    label: String(max_length=50)
+    label: str | None = field(max_length=50, default=None)
 
 
 class Person(Aggregate):
-    label: String(max_length=50)
-    jobs = HasMany("Job")
+    label: str | None = field(max_length=50, default=None)
+    jobs: list["Job"] = field(default_factory=list)
 
 
 class Job(Entity, part_of=Person):
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
     employer = Reference(Employer)
 
 

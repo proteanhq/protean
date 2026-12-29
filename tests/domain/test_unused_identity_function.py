@@ -7,7 +7,7 @@ import pytest
 from protean import Aggregate, Entity
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Auto, String
+from protean.fields import Auto
 
 
 def _counter_function():
@@ -20,7 +20,7 @@ def _own_function():
 
 
 class Thing(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class TicketWithOwnFunction(Aggregate):
@@ -58,11 +58,11 @@ class TicketWithReference(Aggregate):
 
 
 class ConcreteTicket(BaseTicket, Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Order(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class LineItem(Entity, part_of=Order):
@@ -74,7 +74,7 @@ class LineItemBase(Entity):
 
 
 class InheritedLineItem(LineItemBase, part_of=Order):
-    label = String()
+    label: str | None = None
 
 
 @pytest.mark.no_test_domain

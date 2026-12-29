@@ -1,14 +1,16 @@
 import threading
 import time
+import types
 
 import pytest
+import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
 from protean import Aggregate, DatabaseModel, Entity, ValueObject
 from protean.core.index import Index
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ExpectedVersionError
-from protean.fields import HasMany, String
+from protean.fields import field
 from protean.infra.dao import DAO
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_uow
@@ -22,26 +24,26 @@ _KEYED_INDEXES = [Index("key_a", "key_b", unique=True)]
 
 
 class KeyedRow(Aggregate, indexes=_KEYED_INDEXES):
-    key_a: String(max_length=50)
-    key_b: String(max_length=50)
-    note: String(max_length=50)
+    key_a: str | None = field(max_length=50, default=None)
+    key_b: str | None = field(max_length=50, default=None)
+    note: str | None = field(max_length=50, default=None)
 
 
 class UnkeyedRow(Aggregate):
-    key_a: String(max_length=50)
-    note: String(max_length=50)
+    key_a: str | None = field(max_length=50, default=None)
+    note: str | None = field(max_length=50, default=None)
 
 
 class RawKeyedRow(Aggregate):
-    token: String(max_length=50)
+    token: str | None = field(max_length=50, default=None)
 
 
 class RenamedKeyRow(Aggregate, indexes=[Index("email", unique=True)]):
-    email: String(max_length=50, referenced_as="email_address")
+    email: str | None = field(max_length=50, default=None)
 
 
 class Contact(ValueObject):
-    email: String(max_length=50)
+    email: str | None = field(max_length=50, default=None)
 
 
 class PathKeyRow(Aggregate, indexes=[Index("contact__email", unique=True)]):
@@ -49,15 +51,15 @@ class PathKeyRow(Aggregate, indexes=[Index("contact__email", unique=True)]):
 
 
 class UniqueFieldKeyRow(Aggregate, indexes=[Index("email", unique=True)]):
-    email: String(max_length=50, unique=True)
+    email: str | None = field(max_length=50, unique=True, default=None)
 
 
 class KeyedParent(Aggregate):
-    children = HasMany("KeyedChild")
+    children: list["KeyedChild"] = field(default_factory=list)
 
 
 class KeyedChild(Entity, part_of=KeyedParent, indexes=[Index("code", unique=True)]):
-    code: String(max_length=50)
+    code: str | None = field(max_length=50, default=None)
 
 
 def _raw_unique_token_indexes():
@@ -88,14 +90,6 @@ class RawKeyedRowModel(
     part_of=RawKeyedRow,
     schema_name="generic_raw_keyed_row",
     indexes=_raw_unique_token_indexes(),
-):
-    pass
-
-
-class RenamedKeyRowModel(
-    DatabaseModel,
-    part_of=RenamedKeyRow,
-    schema_name="generic_renamed_key_row",
 ):
     pass
 
@@ -132,6 +126,24 @@ class KeyedChildModel(
     pass
 
 
+def _renamed_key_row_model(test_domain):
+    """Return a model that stores ``email`` as ``email_address`` on the adapter under test."""
+    database_type = provider_adapter(test_domain).__class__.database_type
+    stored = "email_address"
+    if database_type not in ("memory", "elasticsearch"):
+        stored = sa.Column(stored)
+    return types.new_class(
+        "RenamedKeyRowModel",
+        (DatabaseModel,),
+        {
+            "part_of": RenamedKeyRow,
+            "database_type": database_type,
+            "schema_name": "generic_renamed_key_row",
+        },
+        lambda namespace: namespace.update(email=stored),
+    )
+
+
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(KeyedRow)
@@ -141,7 +153,7 @@ def register_elements(test_domain):
     test_domain.register(RawKeyedRow)
     test_domain.register(RawKeyedRowModel)
     test_domain.register(RenamedKeyRow)
-    test_domain.register(RenamedKeyRowModel)
+    test_domain.register(_renamed_key_row_model(test_domain))
     test_domain.register(Contact)
     test_domain.register(PathKeyRow)
     test_domain.register(PathKeyRowModel)
@@ -268,8 +280,6 @@ class TestSaveIfAbsent:
             is None
         )
 
-        # A count, because the Elasticsearch model cannot load a record whose
-        # field is stored under another name.
         assert dao.query.filter(email="a@example.com").count() == 1
 
     def test_an_index_on_a_path_is_matched(self, test_domain):

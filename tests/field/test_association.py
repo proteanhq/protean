@@ -2,24 +2,22 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import NotSupportedError, ValidationError
-from protean.fields import Auto, HasMany, HasOne, Integer, Reference, String
+from protean.fields import Auto, HasMany, HasOne, Reference, field
 
 
 class Blog(Aggregate):
-    title: String(required=True, max_length=100)
-    meta = HasOne("BlogMeta")
-    posts = HasMany("BlogPost")
+    title: str = field(max_length=100)
+    meta: "BlogMeta | None" = None
+    posts: list["BlogPost"] = field(default_factory=list)
 
 
 class BlogMeta(Entity, part_of=Blog):
-    description: String(max_length=500)
-    blog = Reference(Blog)
+    description: str | None = field(max_length=500, default=None)
 
 
 class BlogPost(Entity, part_of=Blog):
-    content: String(required=True, max_length=1000)
-    likes: Integer(default=0)
-    blog = Reference(Blog)
+    content: str = field(max_length=1000)
+    likes: int = 0
 
 
 class TestAssociationDelete:
@@ -228,17 +226,17 @@ class TestHasManyRemoveEdgeCases:
 
 
 class Library(Aggregate):
-    name: String(max_length=50)
-    librarian = HasOne("Librarian")
+    name: str | None = field(max_length=50, default=None)
+    librarian: "Librarian | None" = None
 
 
 class Librarian(Entity, part_of=Library):
-    name: String(max_length=50)
-    desk = HasOne("Desk")
+    name: str | None = field(max_length=50, default=None)
+    desk: "Desk | None" = None
 
 
 class Desk(Entity, part_of=Librarian):
-    floor: Integer()
+    floor: int | None = None
 
 
 @pytest.fixture

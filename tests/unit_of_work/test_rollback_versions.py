@@ -8,17 +8,17 @@ from protean import Aggregate
 from protean.adapters.database.memory import MemorySession
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
 class Tally(Aggregate):
-    name: String(max_length=50)
-    value: Integer(default=0)
+    name: str | None = field(max_length=50, default=None)
+    value: int = 0
 
 
 class Counter(Aggregate, database="secondary"):
-    value: Integer(default=0)
+    value: int = 0
 
 
 @pytest.fixture(autouse=True)

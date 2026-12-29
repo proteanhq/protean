@@ -15,17 +15,7 @@ from protean import (
 )
 from protean.domain import Domain
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import (
-    Date,
-    DateTime,
-    Float,
-    HasMany,
-    Identifier,
-    Integer,
-    List,
-    String,
-    ValueObject,
-)
+from protean.fields import Date, auto, field
 from protean.server import Engine
 from protean.utils import Processing
 from protean.utils.globals import current_domain
@@ -34,35 +24,35 @@ from tests.shared import MESSAGE_DB_URI
 
 
 class Order(Aggregate):
-    customer_id: Identifier(required=True)
-    items = HasMany("OrderItem")
-    total: Float(required=True)
-    ordered_at: DateTime(default=lambda: datetime.now(UTC))
+    customer_id: str
+    items: list["OrderItem"] = field(default_factory=list)
+    total: float
+    ordered_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 class OrderItem(Entity, part_of=Order):
-    product_id: Identifier(required=True)
-    price: Float(required=True)
-    quantity: Integer(required=True)
+    product_id: str
+    price: float
+    quantity: int
 
 
 OrderItemVO = value_object_from_entity(OrderItem)
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    items: List(content_type=ValueObject(OrderItemVO))
-    total: Float(required=True)
-    ordered_at: DateTime(required=True)
+    order_id: str = field(identifier=True)
+    customer_id: str
+    items: list[OrderItemVO] = field(default_factory=list)
+    total: float
+    ordered_at: datetime
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(identifier=True)
-    customer_id: Identifier(required=True)
-    items: List(content_type=ValueObject(OrderItemVO))
-    total: Float(required=True)
-    ordered_at: DateTime(required=True)
+    order_id: str = field(identifier=True)
+    customer_id: str
+    items: list[OrderItemVO] = field(default_factory=list)
+    total: float
+    ordered_at: datetime
 
 
 class OrdersCommandHandler(CommandHandler, part_of=Order):
@@ -90,7 +80,7 @@ class OrdersCommandHandler(CommandHandler, part_of=Order):
 
 class DailyOrders(Projection):
     date: Date(identifier=True)
-    total: Integer(required=True)
+    total: int
 
 
 class OrdersEventHandler(EventHandler, part_of=Order):
@@ -106,15 +96,15 @@ class OrdersEventHandler(EventHandler, part_of=Order):
 
 
 class Customer(Aggregate):
-    name: String(required=True)
-    order_history = HasMany("OrderHistory")
+    name: str
+    order_history: list["OrderHistory"] = field(default_factory=list)
 
 
 class OrderHistory(Entity, part_of=Customer):
-    order_id: Identifier(identifier=True)
-    items: List(content_type=ValueObject(OrderItemVO))
-    total: Float(required=True)
-    ordered_at: DateTime(required=True)
+    order_id: str = auto(identifier=True)
+    items: list[OrderItemVO] = field(default_factory=list)
+    total: float
+    ordered_at: datetime
 
 
 class CustomerOrderEventHandler(
@@ -131,18 +121,18 @@ class CustomerOrderEventHandler(
             total=event.total,
             ordered_at=event.ordered_at,
         )
-        customer.add_order_history(order_history)
+        customer.order_history.append(order_history)
         current_domain.repository_for(Customer).add(customer)
 
 
 class Shipment(Aggregate):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(content_type=ValueObject(OrderItemVO))
-    status: String(
+    order_id: str
+    customer_id: str
+    items: list[OrderItemVO] = field(default_factory=list)
+    status: str = field(
         choices=["PENDING", "SHIPPED", "DELIVERED", "CANCELLED"], default="PENDING"
     )
-    shipped_at: DateTime()
+    shipped_at: datetime | None = None
 
 
 class ShipmentEventHandler(

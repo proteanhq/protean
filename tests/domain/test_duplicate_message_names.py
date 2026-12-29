@@ -12,7 +12,6 @@ import pytest
 
 from protean import CommandHandler, Event, Upcaster
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, String
 from protean.utils.mixins import handle
 
 from .duplicate_names import account_shipping, billing, same_module, shipping
@@ -34,11 +33,11 @@ class UpcastShippingShipped(
 
 
 class LedgerFactEvent(Event, part_of=Account):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class _FlowTransition(Event, part_of=Account):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 class CloseHandler(CommandHandler, part_of=Account):
@@ -218,7 +217,11 @@ class TestInitRefusesDuplicateNames:
         created = type(
             "Created",
             (Event,),
-            {"__module__": module_name, "__annotations__": {"name": String()}},
+            {
+                "__module__": module_name,
+                "__annotations__": {"name": str | None},
+                "name": None,
+            },
             part_of=Shipment,
         )
 

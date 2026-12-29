@@ -25,7 +25,7 @@ from protean.core.aggregate import apply
 from protean.core.projector import on
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
-from protean.fields import HasMany, HasOne, Identifier, String
+from protean.fields import auto, field
 from protean.utils.globals import _uow_context_stack, current_domain, current_uow
 from protean.utils.mixins import handle
 from protean.utils.query import Q
@@ -80,21 +80,21 @@ def _build(name: str, database: dict[str, Any]) -> Built:
     domain.config["databases"]["default"] = database
 
     class User(Aggregate, domain=domain):
-        name: String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class Owner(Aggregate, domain=domain):
-        name: String(max_length=50)
-        pets = HasMany("Pet")
-        passport = HasOne("Passport")
+        name: str | None = field(max_length=50, default=None)
+        pets: list["Pet"] = field(default_factory=list)
+        passport: "Passport | None" = None
 
     class Pet(Entity, domain=domain, part_of="Owner"):
-        name: String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class Passport(Entity, domain=domain, part_of="Owner"):
-        number: String(max_length=50)
+        number: str | None = field(max_length=50, default=None)
 
     class AddUser(Command, domain=domain, part_of="User"):
-        name: String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
     class UserCommands(CommandHandler, domain=domain, part_of="User"):
         @handle(AddUser)
@@ -103,21 +103,21 @@ def _build(name: str, database: dict[str, Any]) -> Built:
             current_domain.repository_for(User).add(user)
 
     class Opened(Event, domain=domain, part_of="Account"):
-        account_id: Identifier()
+        account_id: str | None = None
 
     class Account(Aggregate, domain=domain, event_sourced=True):
-        name: String(max_length=50)
+        name: str | None = field(max_length=50, default=None)
 
         @apply
         def opened(self, event: Opened) -> None:
             self.id = event.account_id
 
     class Listing(Projection, domain=domain):
-        listing_id: Identifier(identifier=True)
-        name: String(max_length=50)
+        listing_id: str = auto(identifier=True)
+        name: str | None = field(max_length=50, default=None)
 
     class CachedAccount(Projection, domain=domain, cache="default"):
-        account_id: Identifier(identifier=True)
+        account_id: str = auto(identifier=True)
 
     class CachedAccounts(
         Projector, domain=domain, projector_for=CachedAccount, aggregates=[Account]
@@ -530,7 +530,7 @@ class TestWorkThatStaysAllowed:
         with a.domain.domain_context():
             owners = a.domain.repository_for(a.owner_cls)
             owner = a.owner_cls(id="a1", name="a1")
-            owner.add_pets(a.pet_cls(id="p1", name="Rex"))
+            owner.pets.append(a.pet_cls(id="p1", name="Rex"))
             owner.passport = a.passport_cls(id="n1", number="42")
             owners.add(owner)
 

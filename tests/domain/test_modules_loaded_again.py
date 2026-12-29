@@ -18,7 +18,6 @@ import pytest
 from protean import Aggregate, DatabaseModel
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
-from protean.fields import String
 from protean.utils import folders
 from tests.domain.test_folder_assignment import (  # noqa: F401
     TREES,
@@ -598,7 +597,7 @@ class TestSomeModulesLoadedAgain:
 
 
 class Item(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class ItemModel(DatabaseModel, part_of=Item):

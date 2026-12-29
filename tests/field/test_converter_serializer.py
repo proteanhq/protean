@@ -984,9 +984,10 @@ class TestSerialization:
         assert order.to_dict()["coupon"] == dump_coupon(order.coupon) == "SAVE10"
 
     def test_a_list_of_json_objects_is_a_stored_type(self, test_domain):
-        @test_domain.aggregate
-        class Receipt:
+        class Receipt(Aggregate):
             coupon: CouponCode = field(converter=read_rows, serializer=dump_rows)
+
+        test_domain.register(Receipt)
 
         test_domain.init(traverse=False)
         repo = test_domain.repository_for(Receipt)
@@ -1174,12 +1175,12 @@ class TestProjectedElements:
         assert copy().coupon is None
 
 
-class CouponUsed(Event):
+class CouponUsed(Event, part_of=Order):
     order_id: str = field(identifier=True)
     code: str
 
 
-class CouponFlow(ProcessManager):
+class CouponFlow(ProcessManager, stream_categories=["test::order"]):
     order_id: str = field(identifier=True)
     coupon: CouponCode | None = field(
         default=None, converter=make_coupon, serializer=dump_coupon
@@ -1193,8 +1194,8 @@ class CouponFlow(ProcessManager):
 class TestProcessManager:
     def test_the_state_holds_the_serialized_value(self, test_domain):
         test_domain.register(Order)
-        test_domain.register(CouponUsed, part_of=Order)
-        test_domain.register(CouponFlow, stream_categories=["test::order"])
+        test_domain.register(CouponUsed)
+        test_domain.register(CouponFlow)
         test_domain.init(traverse=False)
         CouponFlow._handle(CouponUsed(order_id="o1", code="SAVE10"))
         stream = f"{CouponFlow.meta_.stream_category}-o1"
@@ -1223,11 +1224,11 @@ class TestCallables:
 class TestProjectionOrder:
     @staticmethod
     def register_ordered(test_domain, serializer):
-        class CouponUse(Projection):
+        class CouponUse(Projection, order_by=("coupon",)):
             use_id: str = field(identifier=True, max_length=36)
             coupon: CouponCode = field(converter=make_coupon, serializer=serializer)
 
-        test_domain.register(CouponUse, order_by=("coupon",))
+        test_domain.register(CouponUse)
         test_domain.init(traverse=False)
         return CouponUse
 

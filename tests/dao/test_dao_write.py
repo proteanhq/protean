@@ -6,7 +6,7 @@ from protean import Aggregate
 from protean._deprecation import RemovedInProtean020Warning
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ValidationError
-from protean.fields import String
+from protean.fields import field
 from protean.infra.dao import DAO
 from protean.port.database import DatabaseCapabilities
 from protean.utils.globals import current_uow
@@ -107,7 +107,7 @@ class TestDeprecatedUpdateChecksUniqueFields:
 
 
 class Tool(Aggregate):
-    dao: String(max_length=50)
+    dao: str | None = field(max_length=50, default=None)
 
 
 class TestAFieldNamedDao:

@@ -8,19 +8,18 @@ from protean import (
     Subscriber,
 )
 from protean.exceptions import ConfigurationError
-from protean.fields import String
 
 
 class Order(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class ReportingInvoice(Aggregate, database="reporting"):
-    number = String()
+    number: str | None = None
 
 
 class Invoice(Aggregate):
-    number = String()
+    number: str | None = None
 
 
 class InvoiceRepository(Repository, part_of=Invoice, database_type="memory"):

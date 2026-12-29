@@ -10,35 +10,35 @@ import pytest
 from protean import Aggregate, Event, Projection, Projector, current_domain
 from protean.core.projector import on
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import Identifier, Integer, String
+from protean.fields import auto
 from protean.utils import fqn
 from protean.utils.projection_rebuilder import _truncate_projection
 
 
 class Counter(Aggregate):
-    name = String()
+    name: str | None = None
 
     def increment(self) -> None:
         self.raise_(Incremented(counter_id=self.id))
 
 
 class Incremented(Event, part_of=Counter):
-    counter_id = Identifier()
+    counter_id: str | None = None
 
 
 class Tally(Projection):
-    counter_id = Identifier(identifier=True)
-    count = Integer(default=0)
+    counter_id: str = auto(identifier=True)
+    count: int = 0
 
 
 class OtherTally(Projection):
-    counter_id = Identifier(identifier=True)
-    count = Integer(default=0)
+    counter_id: str = auto(identifier=True)
+    count: int = 0
 
 
 class CachedTally(Projection, cache="default"):
-    counter_id = Identifier(identifier=True)
-    count = Integer(default=0)
+    counter_id: str = auto(identifier=True)
+    count: int = 0
 
 
 def _bump(projection_cls: type[Projection], counter_id: str) -> None:

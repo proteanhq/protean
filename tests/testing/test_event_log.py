@@ -1,31 +1,31 @@
 import pytest
 
 from protean import Aggregate, Event
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 from protean.testing import EventLog
 
 
 class Shipment(Aggregate):
-    shipment_id = Identifier(identifier=True)
-    customer = String()
+    shipment_id: str = auto(identifier=True)
+    customer: str | None = None
 
 
 class OrderPlaced(Event, part_of=Shipment):
-    order_id = Identifier()
-    customer = String()
+    order_id: str | None = None
+    customer: str | None = None
 
 
 class OrderConfirmed(Event, part_of=Shipment):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class PaymentReceived(Event, part_of=Shipment):
-    order_id = Identifier()
-    amount = Float()
+    order_id: str | None = None
+    amount: float | None = None
 
 
 class OrderShipped(Event, part_of=Shipment):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 @pytest.fixture(autouse=True)

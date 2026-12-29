@@ -3,7 +3,7 @@
 import pytest
 
 from protean import Aggregate, Domain
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.integrations.pytest import (
     assert_no_overfetch,
     assert_no_subquery_wrap,
@@ -199,8 +199,8 @@ class TestNoOpWithoutDomain:
 
 
 class _Counter(Aggregate):
-    name = String(max_length=50)
-    value = Integer(default=0)
+    name: str | None = field(max_length=50, default=None)
+    value: int = 0
 
 
 @pytest.mark.no_test_domain

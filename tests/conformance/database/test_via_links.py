@@ -3,30 +3,27 @@
 import pytest
 
 from protean import Aggregate, Entity
-from protean.fields import HasMany, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 
 
 class Writer(Aggregate):
-    name: String(max_length=50)
-    posts = HasMany("Post", via="writer_uuid")
+    name: str | None = field(max_length=50, default=None)
+    posts: list["Post"] = field(via="writer_uuid", default_factory=list)
 
 
 class Post(Entity, part_of=Writer):
-    title: String(max_length=100)
-    writer_uuid: String(max_length=50)
+    title: str | None = field(max_length=100, default=None)
 
 
 class Author(Aggregate):
-    name: String(max_length=50)
-    posts_default = HasMany("BlogPost")
-    posts_custom = HasMany("BlogPost", via="author_uuid")
+    name: str | None = field(max_length=50, default=None)
+    posts_default: list["BlogPost"] = field(default_factory=list)
+    posts_custom: list["BlogPost"] = field(via="author_uuid", default_factory=list)
 
 
 class BlogPost(Entity, part_of=Author):
-    title: String(max_length=100)
-    author_id: String(max_length=50)
-    author_uuid: String(max_length=50)
+    title: str | None = field(max_length=100, default=None)
 
 
 @pytest.fixture(autouse=True)

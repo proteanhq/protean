@@ -9,14 +9,7 @@ import pytest
 from protean import Aggregate, Entity, Event, ValueObject, invariant
 from protean.core.aggregate import apply
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields import (
-    HasMany,
-    Identifier,
-    Reference,
-    String,
-    ValueObjectList,
-    field,
-)
+from protean.fields import HasMany, Reference, ValueObjectList, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils import fqn
 from protean.utils.eventing import (
@@ -37,17 +30,17 @@ calls: list[str] = []
 
 
 class Opened(Event, part_of="Account"):
-    account_id = Identifier(required=True)
-    owner = String()
+    account_id: str
+    owner: str | None = None
 
 
 class LimitSet(Event, part_of="Account"):
-    account_id = Identifier(required=True)
+    account_id: str
     limit: int
 
 
 class Account(Aggregate, event_sourced=True):
-    owner = String(required=True)
+    owner: str
     limit: int = 10
     retries: int = 3
     missing: int | None = None
@@ -356,7 +349,7 @@ def _next_number() -> int:
 
 
 class Issued(Event, part_of="Invoice"):
-    invoice_id = Identifier(required=True)
+    invoice_id: str
     number: int
 
 
@@ -376,16 +369,16 @@ class Stamp(ValueObject):
 class Invoice(Aggregate, event_sourced=True):
     number: int = field(default_factory=_next_number)
     notes: list[str] = field(default_factory=list)
-    lines = HasMany(InvoiceLine)
+    lines: list[InvoiceLine] = field(default_factory=list)
     cover: Cover | None = None
-    stamp = ValueObjectField(Stamp)
+    stamp: Stamp | None = None
     marks: list[Stamp] = field(default_factory=list)
 
     @apply
     def issued(self, event: Issued) -> None:
         self.id = event.invoice_id
         self.number = event.number
-        self.add_lines(InvoiceLine(id="l-1", number=event.number))
+        self.lines.append(InvoiceLine(id="l-1", number=event.number))
         self.cover = Cover(id="c-1", number=event.number)
         self.stamp = Stamp(number=event.number)
         self.marks = [Stamp(number=event.number)]
@@ -439,23 +432,23 @@ class TestASnapshotWithoutAFactoryField:
 
 
 class TeamJoined(Event, part_of="Player"):
-    player_id = Identifier(required=True)
-    team_id = Identifier(required=True)
-    coach_id = Identifier()
+    player_id: str
+    team_id: str
+    coach_id: str | None = None
     has_agent: bool = False
 
 
 class Nicknamed(Event, part_of="Player"):
-    player_id = Identifier(required=True)
-    nickname = String(required=True)
+    player_id: str
+    nickname: str
 
 
 class Team(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Coach(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Loan(Entity, part_of="Player"):
@@ -467,10 +460,10 @@ class Agent(Entity, part_of="Player"):
 
 
 class Player(Aggregate, event_sourced=True):
-    nickname = String(default="none")
+    nickname: str = "none"
     team = Reference(Team, required=True)
     coach = Reference(Coach)
-    loans = HasMany(Loan)
+    loans: list[Loan] = field(default_factory=list)
     agent: Agent | None = None
 
     @apply
@@ -478,7 +471,7 @@ class Player(Aggregate, event_sourced=True):
         self.id = event.player_id
         self.team_id = event.team_id
         self.coach_id = event.coach_id
-        self.add_loans(Loan(team_id=event.team_id))
+        self.loans.append(Loan(team_id=event.team_id))
         if event.has_agent:
             self.agent = Agent(team_id=UUID(AGENT_TEAM))
 
@@ -577,7 +570,7 @@ class TestLinksInASnapshot:
 
 
 class ParcelSent(Event, part_of="Parcel"):
-    parcel_id = Identifier(required=True)
+    parcel_id: str
 
 
 class Stop(ValueObject):
@@ -633,10 +626,10 @@ class Parcel(Aggregate, event_sourced=True):
     @apply
     def sent(self, event: ParcelSent) -> None:
         self.id = event.parcel_id
-        self.add_items(Item(id="i-1", name="Pen", parcel_id=event.parcel_id))
+        self.items.append(Item(id="i-1", name="Pen", parcel_id=event.parcel_id))
         self.first = Gift(id="g-1", name="Ink")
-        self.add_cards(Card(id="d-1", text="Hello"))
-        self.add_cards(SignedCard(id="d-2", text="Bye"))
+        self.cards.append(Card(id="d-1", text="Hello"))
+        self.cards.append(SignedCard(id="d-2", text="Bye"))
 
 
 class TestValuesThatToDictWritesInAnotherForm:

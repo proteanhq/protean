@@ -13,7 +13,7 @@ import pytest
 from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
 from protean._deprecation import RemovedInProtean020Warning
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Identifier, Reference, String, ValueObjectList
+from protean.fields import HasMany, Reference, ValueObjectList, auto, field
 from protean.fields import ValueObject as ValueObjectField
 
 
@@ -83,27 +83,34 @@ no_x_with_error.error = "override message"  # type: ignore[attr-defined]
 
 
 class Addr(ValueObject):
-    city = String()
+    city: str | None = None
 
 
 class Target(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Parent(Aggregate):
-    title = String()
+    title: str | None = None
 
 
 def _fields() -> dict[str, Any]:
-    """Return a fresh set of field declarations for one owner class."""
+    """Return a fresh namespace of field declarations for one owner class."""
+    text_validators = {
+        "s": no_x,
+        "t": no_x_dict,
+        "u": no_x_coded,
+        "w": never_fails,
+        "o": no_x_with_error,
+        "q": no_x_list,
+        "es": no_x_empty,
+    }
     return {
-        "s": String(validators=[no_x]),
-        "t": String(validators=[no_x_dict]),
-        "u": String(validators=[no_x_coded]),
-        "w": String(validators=[never_fails]),
-        "o": String(validators=[no_x_with_error]),
-        "q": String(validators=[no_x_list]),
-        "es": String(validators=[no_x_empty]),
+        "__annotations__": dict.fromkeys(text_validators, str | None),
+        **{
+            name: field(validators=[validator], default=None)
+            for name, validator in text_validators.items()
+        },
         "e": ValueObjectField(Addr, validators=[no_x_empty]),
         "dl": ValueObjectField(Addr, validators=[no_x_dict_in_list]),
         "a": ValueObjectField(Addr, validators=[no_x]),
@@ -265,7 +272,7 @@ def test_flattened_value_object_keyword_reported_beside_field_error(owner_cls):
 
 
 class Ledger(Aggregate):
-    s = String(validators=[no_x])
+    s: str | None = field(validators=[no_x], default=None)
     c = ValueObjectField(Addr, validators=[no_x_coded, no_x_coded_again])
 
 
@@ -293,11 +300,11 @@ def test_uncoded_failure_carries_no_code(owner_cls):
 
 
 class Line(Entity, part_of="Basket"):
-    sku = String()
+    sku: str | None = None
 
 
 class Basket(Aggregate):
-    label = String(validators=[no_x])
+    label: str | None = field(validators=[no_x], default=None)
     lines = HasMany(Line)
     a = ValueObjectField(Addr, validators=[no_x])
 
@@ -315,7 +322,7 @@ def test_create_skips_associations_when_collecting_descriptor_errors(test_domain
 
 
 class Shipment(Aggregate):
-    label = String(validators=[no_x])
+    label: str | None = field(validators=[no_x], default=None)
     a = ValueObjectField(Addr, validators=[no_x])
     dest = ValueObjectField(Addr, required=True)
 
@@ -354,28 +361,28 @@ def test_create_with_required_given_reports_only_failing_descriptor(shipment_cls
 
 
 class Placement(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class PlaceIt(Command, part_of=Placement):
-    s = String(validators=[no_x_coded])
+    s: str | None = field(validators=[no_x_coded], default=None)
 
 
 class PlacedIt(Event, part_of=Placement):
-    s = String(validators=[no_x_coded])
+    s: str | None = field(validators=[no_x_coded], default=None)
 
 
 class Tag(ValueObject):
-    s = String(validators=[no_x_coded])
+    s: str | None = field(validators=[no_x_coded], default=None)
 
 
 class Listing(Projection):
-    listing_id = Identifier(identifier=True)
-    s = String(validators=[no_x_coded])
+    listing_id: str = auto(identifier=True)
+    s: str | None = field(validators=[no_x_coded], default=None)
 
 
 class FindListing(Query, part_of=Listing):
-    s = String(validators=[no_x_coded])
+    s: str | None = field(validators=[no_x_coded], default=None)
 
 
 @pytest.fixture
@@ -416,11 +423,11 @@ def test_projection_assignment_carries_validator_codes(coded_elements):
 
 
 class ShortAddr(ValueObject):
-    city = String(max_length=3)
+    city: str | None = field(max_length=3, default=None)
 
 
 class Depot(Aggregate):
-    label = String(validators=[no_x])
+    label: str | None = field(validators=[no_x], default=None)
     site = ValueObjectField(ShortAddr)
     a = ValueObjectField(Addr, validators=[no_x])
 
@@ -478,7 +485,7 @@ class RejectingAddr(ValueObjectField):
 
 
 class Office(Aggregate):
-    label = String(validators=[no_x])
+    label: str | None = field(validators=[no_x], default=None)
     a = RejectingAddr(Addr)
 
 

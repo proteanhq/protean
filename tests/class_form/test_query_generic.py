@@ -5,7 +5,7 @@ from typing import TypeVar
 import pytest
 
 from protean import Domain, Projection, Query
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -15,12 +15,12 @@ shop = Domain(name="Shop")
 
 
 class OrderSummary(Projection, domain=shop):
-    order_id = Identifier(identifier=True)
-    name = String()
+    order_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class GetOrder(Query[OrderSummary], domain=shop, part_of=OrderSummary):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 def test_a_module_level_generic_query_registers_only_the_query():
@@ -34,10 +34,10 @@ def test_a_generic_query_inside_a_function_registers_only_the_query():
     local = Domain(name="Local")
 
     class Summary(Projection, domain=local):
-        order_id = Identifier(identifier=True)
+        order_id: str = auto(identifier=True)
 
     class GetSummary(Query[Summary], domain=local, part_of=Summary):
-        order_id = Identifier()
+        order_id: str | None = None
 
     local.init(traverse=False)
 
@@ -50,10 +50,10 @@ def test_a_parametrized_base_with_a_domain_registers_nothing():
     local = Domain(name="Local")
 
     class Summary(Projection, domain=local):
-        summary_id = Identifier(identifier=True)
+        summary_id: str = auto(identifier=True)
 
     class Lookup(Query[T], domain=local, abstract=True):
-        summary_id = Identifier()
+        summary_id: str | None = None
 
     parametrized = Lookup[Summary]
 

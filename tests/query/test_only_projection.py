@@ -4,28 +4,27 @@ import pytest
 
 from protean import Aggregate, Entity, Record, ValueObject
 from protean.exceptions import NotSupportedError
-from protean.fields import Float, HasMany, Integer, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 class Task(Entity, part_of="Document"):
-    title: String(max_length=50)
+    title: str | None = field(max_length=50, default=None)
 
 
 class Money(ValueObject):
-    currency: String(max_length=3)
-    amount: Float()
+    currency: str | None = field(max_length=3, default=None)
+    amount: float | None = None
 
 
 class Document(Aggregate):
-    title: String(max_length=50, required=True)
-    status: String(max_length=20, default="draft")
+    title: str = field(max_length=50)
+    status: str = field(max_length=20, default="draft")
     # The tests exclude this large column with ``only()``.
-    body: String(max_length=5000)
-    revision: Integer(default=1)
+    body: str | None = field(max_length=5000, default=None)
+    revision: int = 1
     # Stored as the ``price_currency`` and ``price_amount`` attributes.
-    price = ValueObjectField(Money)
-    tasks: HasMany(Task)
+    price: Money | None = None
+    tasks: list[Task] = field(default_factory=list)
 
 
 @pytest.fixture(autouse=True)

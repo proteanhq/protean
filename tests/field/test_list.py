@@ -1,40 +1,40 @@
-from typing import Annotated, Literal, Optional, Union
+from typing import Annotated, Any, Literal, Optional, Union
 
 import pytest
 
 from protean import Aggregate, Entity, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import Dict, Float, Integer, List, String
+from protean.fields import Integer, List, field
 from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.spec import FieldSpec
 
 
 class StringListVO(ValueObject):
-    items: List(content_type=String)
+    items: list[str] = field(default_factory=list)
 
 
 class IntegerListVO(ValueObject):
-    items: List(content_type=Integer)
+    items: list[int] = field(default_factory=list)
 
 
 class FloatListVO(ValueObject):
-    items: List(content_type=Float)
+    items: list[float] = field(default_factory=list)
 
 
 class DictListVO(ValueObject):
-    items: List(content_type=Dict)
+    items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class InnerVO(ValueObject):
-    foo: String()
+    foo: str | None = None
 
 
 class OuterVO(ValueObject):
-    items: List(content_type=ValueObjectField(InnerVO))
+    items: list[InnerVO] = field(default_factory=list)
 
 
 class NotAVO(Entity):
-    foo: String()
+    foo: str | None = None
 
 
 class Foo(Aggregate):

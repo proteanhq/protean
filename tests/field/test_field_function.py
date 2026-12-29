@@ -38,9 +38,9 @@ from protean.fields import (
     DateTime,
     Float,
     HasMany,
-    Identifier,
     Integer,
     String,
+    auto,
     field,
 )
 from protean.fields import Decimal as DecimalField
@@ -73,7 +73,7 @@ def _ir_fields(test_domain, aggregate_cls) -> dict:
 
 
 class Address(ValueObject):
-    street: String(max_length=50)
+    street: str | None = field(max_length=50, default=None)
 
 
 class Status(enum.StrEnum):
@@ -204,7 +204,7 @@ def next_number() -> int:
 
 
 class Counter(Aggregate):
-    value = Integer(default=next_number)
+    value: int = field(default_factory=next_number)
 
 
 class TestRequiredAndOptional:
@@ -459,7 +459,7 @@ class OrderWithShortSkuItems(Aggregate):
 
 
 class ShortSkuLineItem(Entity, part_of=OrderWithShortSkuItems):
-    sku = String(max_length=5)
+    sku: str | None = field(max_length=5, default=None)
 
 
 class TestGeneratedElements:
@@ -594,14 +594,14 @@ class Registered(Event, part_of=CustomerWithBareName):
 
 
 class Summary(Projection):
-    summary_id = Identifier(identifier=True)
+    summary_id: str = auto(identifier=True)
     name: str = field()
     count: int
     visits: int = 0
 
 
 class QueriedSummary(Projection):
-    summary_id = Identifier(identifier=True)
+    summary_id: str = auto(identifier=True)
 
 
 class FindSummaries(Query, part_of=QueriedSummary):
@@ -615,7 +615,7 @@ class NamedOrder(Aggregate):
 
 
 class OrderPlaced(Event, part_of=NamedOrder):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderPM(ProcessManager, stream_categories=["test::order"]):

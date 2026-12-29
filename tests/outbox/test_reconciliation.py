@@ -25,7 +25,7 @@ from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 from protean.infra.dao import DAO
 from protean.port.event_store import SNAPSHOT_TYPE
 from protean.server.engine import Engine
@@ -49,36 +49,36 @@ from tests.shared import MESSAGE_DB_URI, POSTGRES_URI, FrozenClock, provider_ada
 
 
 class Funded(Event, part_of="Wallet"):
-    wallet_id = Identifier(required=True)
-    lane = Identifier()
-    amount = Integer(required=True)
+    wallet_id: str
+    lane: str | None = None
+    amount: int
 
 
 class Credited(Event, part_of="Wallet", published=True):
-    wallet_id = Identifier(required=True)
-    lane = Identifier()
-    amount = Integer(required=True)
+    wallet_id: str
+    lane: str | None = None
+    amount: int
 
 
 class CreditedUnpublished(Event, part_of="Wallet"):
-    wallet_id = Identifier(required=True)
-    amount = Integer(required=True)
+    wallet_id: str
+    amount: int
 
 
 class Withdrawn(Event, part_of="Wallet"):
-    wallet_id = Identifier(required=True)
-    amount = Integer(required=True)
+    wallet_id: str
+    amount: int
     __version__ = 2
 
 
 class WithdrawnPublished(Event, part_of="Wallet", published=True):
-    wallet_id = Identifier(required=True)
-    amount = Integer(required=True)
+    wallet_id: str
+    amount: int
     __version__ = 2
 
 
 class Wallet(Aggregate, event_sourced=True):
-    balance = Integer(default=0)
+    balance: int = 0
 
     # Any of these events can be a wallet's first, so each handler sets the id.
     @apply
@@ -108,16 +108,16 @@ class Wallet(Aggregate, event_sourced=True):
 
 
 class Account(Aggregate):
-    balance = Integer(default=0)
+    balance: int = 0
 
 
 class Deposited(Event, part_of=Account):
-    account_id = Identifier(required=True)
-    amount = Integer(required=True)
+    account_id: str
+    amount: int
 
 
 class Audited(Event, part_of=Account, published=True):
-    account_id = Identifier(required=True)
+    account_id: str
 
 
 _built_domains: list[Domain] = []
@@ -633,8 +633,8 @@ class TestReconcileBesideALiveUnitOfWorkOnPostgres:
 
 
 class Fund(Command, part_of=Wallet):
-    wallet_id = Identifier(required=True)
-    amount = Integer(required=True)
+    wallet_id: str
+    amount: int
 
 
 class WalletCommandHandler(CommandHandler, part_of=Wallet):
@@ -644,7 +644,7 @@ class WalletCommandHandler(CommandHandler, part_of=Wallet):
 
 
 class FundTrackerPM(ProcessManager, stream_categories=["reconcile::wallet"]):
-    wallet_id = Identifier()
+    wallet_id: str | None = None
 
     @handle(Funded, start=True, correlate="wallet_id")
     def on_funded(self, event):
@@ -658,19 +658,19 @@ class SequencedFundHandler(EventHandler, part_of=Wallet, sequential_by="lane"):
 
 
 class Shipment(Aggregate):
-    status = Integer(default=0)
+    status: int = 0
 
 
 class Shipped(Event, part_of=Shipment):
-    shipment_id = Identifier(required=True)
+    shipment_id: str
 
 
 class Posted(Event, part_of="Ledger"):
-    ledger_id = Identifier(required=True)
+    ledger_id: str
 
 
 class Ledger(Aggregate, event_sourced=True):
-    status = Integer(default=0)
+    status: int = 0
 
     @apply
     def posted(self, event: Posted) -> None:
@@ -679,11 +679,11 @@ class Ledger(Aggregate, event_sourced=True):
 
 
 class ReportFiled(Event, part_of="Report"):
-    report_id = Identifier(required=True)
+    report_id: str
 
 
 class Report(Aggregate, database="analytics", event_sourced=True):
-    title = String(default="")
+    title: str = field(min_length=0, default="")
 
     @apply
     def filed(self, event: ReportFiled) -> None:
@@ -1263,11 +1263,11 @@ class UpcastWithdrawnPublished(
 
 
 class Note(Aggregate, database="analytics"):
-    title = String(default="")
+    title: str = field(min_length=0, default="")
 
 
 class NoteAdded(Event, part_of=Note):
-    note_id = Identifier(required=True)
+    note_id: str
 
 
 @pytest.mark.no_test_domain
@@ -1284,15 +1284,14 @@ class TestReconcileRepairsOlderEventVersions:
         # A stand-in with the same name gives the stored message the same
         # stream, and leaves the shared event-sourced ``Wallet`` unregistered.
         class Wallet(Aggregate, domain=old_domain):
-            balance = Integer(default=0)
+            balance: int = 0
 
         # This is the event as it was before the version bump.
         old_event = type(
             event_name,
             (Event,),
             {
-                "wallet_id": Identifier(required=True),
-                "amount": Integer(required=True),
+                "__annotations__": {"wallet_id": str, "amount": int},
             },
             domain=old_domain,
             part_of=Wallet,
@@ -1379,7 +1378,7 @@ class SequencedCreditHandler(EventHandler, part_of=Wallet, sequential_by="lane")
 
 
 class CreditWallet(Command, part_of=Wallet):
-    amount = Integer(required=True)
+    amount: int
 
 
 class CreditHandler(CommandHandler, part_of=Wallet):

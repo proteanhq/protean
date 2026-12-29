@@ -14,7 +14,7 @@ import protean.domain.registry
 from protean import Aggregate
 from protean._deprecation import DEPRECATIONS, ProteanDeprecationWarning
 from protean.domain import Domain
-from protean.fields import String
+from protean.fields import field
 from protean.ir.diagnostics import DiagnosticCode
 from protean.utils import DomainObjects
 
@@ -30,7 +30,7 @@ DEFAULT_FROM_EMAIL = "admin@example.com"
 
 
 class Order(Aggregate):
-    name = String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 @pytest.fixture

@@ -4,7 +4,7 @@ import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event
 from protean.core.aggregate import apply
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle
@@ -17,27 +17,27 @@ def _reset_captured():
 
 
 class TaskCreated(Event, part_of="Task"):
-    task_id = Identifier(required=True)
-    title = String(required=True)
+    task_id: str
+    title: str
 
 
 class TaskCompleted(Event, part_of="Task"):
-    task_id = Identifier(required=True)
+    task_id: str
 
 
 class CreateTask(Command, part_of="Task"):
-    task_id = Identifier(identifier=True)
-    title = String(required=True)
+    task_id: str = field(identifier=True)
+    title: str
 
 
 class CompleteTask(Command, part_of="Task"):
-    task_id = Identifier(identifier=True)
+    task_id: str = field(identifier=True)
 
 
 class Task(Aggregate, event_sourced=True):
-    task_id = Identifier(identifier=True)
-    title = String(required=True)
-    status = String(default="PENDING")
+    task_id: str = auto(identifier=True)
+    title: str
+    status: str = "PENDING"
 
     @classmethod
     def create(cls, task_id: str, title: str) -> "Task":

@@ -17,8 +17,7 @@ from protean import (
 )
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Identifier, Reference, field, timestamp
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Reference, auto, field, timestamp
 from protean.port.database import DatabaseCapabilities
 from tests.shared import FrozenClock, provider_adapter
 
@@ -48,8 +47,8 @@ class Order(Aggregate):
     code: str = field(default="C-1", max_length=10, frozen=True)
     amount: int = 1
     status: str = field(default="DRAFT", max_length=10, init=False)
-    address = ValueObjectField(Address)
-    items = HasMany(Item)
+    address: Address | None = None
+    items: list[Item] = field(default_factory=list)
     placed_at: datetime.datetime = timestamp(on="create")
     updated_at: datetime.datetime = timestamp(on="save")
 
@@ -63,10 +62,10 @@ class Order(Aggregate):
 
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
     total: int = 0
     rank: int = field(default=1, init=False)
-    address = ValueObjectField(Address)
+    address: Address | None = None
     built_at: datetime.datetime = timestamp(on="create")
 
 
@@ -85,7 +84,7 @@ class Booking(Aggregate):
 
     seats: int = 1
     customer = Reference(Customer, referenced_as="_customer_ref")
-    label = ValueObjectField(CustomerLabel)
+    label: CustomerLabel | None = None
 
     @classmethod
     def from_dict(cls, data):

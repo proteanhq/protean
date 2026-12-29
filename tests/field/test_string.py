@@ -5,64 +5,66 @@ from protean import Aggregate, Domain, Event, ValueObject
 from protean.core.aggregate import apply
 from protean.domain.context import has_domain_context
 from protean.exceptions import ConfigurationError, ValidationError
-from protean.fields import Identifier, String, Text
+from protean.fields import String, field
 
 
 class RawVO(ValueObject):
-    name = String()
+    name: str | None = None
 
 
 class RawVOWithSanitizeOff(ValueObject):
-    name = String(sanitize=False)
+    name: str | None = field(sanitize=False, default=None)
 
 
 class CleanVO(ValueObject):
-    name = String(sanitize=True)
+    name: str | None = field(sanitize=True, default=None)
 
 
 class NameVO(ValueObject):
-    name = String(max_length=10)
+    name: str | None = field(max_length=10, default=None)
 
 
 class SanitizedNameVO(ValueObject):
-    name = String(max_length=10, sanitize=True)
+    name: str | None = field(max_length=10, sanitize=True, default=None)
 
 
 class SanitizedNameVOWithMaxLength9(ValueObject):
-    name = String(max_length=9, sanitize=True)
+    name: str | None = field(max_length=9, sanitize=True, default=None)
 
 
 class SanitizedNameVOWithMinLength8(ValueObject):
-    name = String(min_length=8, max_length=50, sanitize=True)
+    name: str | None = field(min_length=8, max_length=50, sanitize=True, default=None)
 
 
 class RequiredBodyVO(ValueObject):
-    body = String(required=True, sanitize=True)
+    body: str = field(sanitize=True)
 
 
 class SanitizedNameVOWithMinLength4(ValueObject):
-    name = String(min_length=4, max_length=20, sanitize=True)
+    name: str | None = field(min_length=4, max_length=20, sanitize=True, default=None)
 
 
 class SanitizedNameVOWithMaxLength20(ValueObject):
-    name = String(max_length=20, sanitize=True)
+    name: str | None = field(max_length=20, sanitize=True, default=None)
 
 
 class RawVOWithMaxLength10(ValueObject):
-    name = String(max_length=10)
+    name: str | None = field(max_length=10, default=None)
 
 
 class SanitizedLabelAndNameVO(ValueObject):
-    label = String(max_length=10, required=True, sanitize=True)
-    name = String(max_length=10, required=False, sanitize=True)
+    label: str = field(max_length=10, sanitize=True)
+    name: str | None = field(max_length=10, sanitize=True, default=None)
 
 
 class TextBodyVO(ValueObject):
-    body = Text(min_length=8, sanitize=True)
+    body: str | None = field(min_length=8, sanitize=True, default=None)
 
 
 class ChoiceNameVO(ValueObject):
-    name = String(choices=["Tom & Jerry", "Batman"], sanitize=True)
+    name: str | None = field(
+        choices=["Tom & Jerry", "Batman"], sanitize=True, default=None
+    )
 
 
 def test_sanitization_option_for_string_fields():
@@ -415,12 +417,12 @@ class TestChoicesAreNotSanitized:
 
 
 class Renamed(Event, part_of="Counter"):
-    counter_id = Identifier(required=True)
-    name = String(max_length=50, required=True, sanitize=True)
+    counter_id: str
+    name: str = field(max_length=50, sanitize=True)
 
 
 class Counter(Aggregate, event_sourced=True):
-    name = String(max_length=50, sanitize=True)
+    name: str | None = field(max_length=50, sanitize=True, default=None)
 
     @apply
     def on_renamed(self, event: Renamed) -> None:

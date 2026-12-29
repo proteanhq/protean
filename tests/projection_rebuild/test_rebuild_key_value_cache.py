@@ -9,7 +9,7 @@ import pytest
 from protean import Projection, Projector, current_domain
 from protean.core.projector import on
 from protean.exceptions import NotSupportedError
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.infra.registry import caches as cache_registry
 from tests.cache.test_cache_service import KeyValueCache
 
@@ -19,13 +19,13 @@ handled: list[str] = []
 
 
 class CachedSummaryInPlainCache(Projection, cache="plain"):
-    user_id: Identifier(identifier=True)
-    name: String()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class UserDirectory(Projection):
-    user_id: Identifier(identifier=True)
-    name: String()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class DirectoryProjector(Projector, projector_for=UserDirectory, aggregates=[User]):

@@ -6,12 +6,12 @@ import pytest
 from protean import Aggregate
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import TransactionError
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 
 class Account(Aggregate):
-    account_id = Identifier(identifier=True)
-    name = String(required=True)
+    account_id: str = auto(identifier=True)
+    name: str
 
 
 class TestUoWCommitFailedLogs:

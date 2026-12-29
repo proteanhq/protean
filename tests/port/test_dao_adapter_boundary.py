@@ -23,7 +23,7 @@ from protean.adapters.database.sqlalchemy import (
     SADatabase,
     SqliteDatabase,
 )
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.port.database import DatabaseCapabilities
 from protean.utils.query import Q
 
@@ -178,8 +178,8 @@ class TestInsertIfAbsentDeclared:
 
 
 class Note(Aggregate):
-    title = String(max_length=50)
-    rank = Integer(default=0)
+    title: str | None = field(max_length=50, default=None)
+    rank: int = 0
 
 
 class EndForbiddenSession(MemorySession):

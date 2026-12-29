@@ -17,8 +17,7 @@ from protean import (
 )
 from protean.domain import Domain
 from protean.exceptions import ObjectNotFoundError, ValidationError
-from protean.fields import Float, HasMany, Identifier, Integer, String, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle
 
@@ -26,72 +25,72 @@ from protean.utils.mixins import handle
 class Money(ValueObject):
     """An amount of money in one currency."""
 
-    amount: Float(min_value=0, required=True)
-    currency: String(max_length=3, default="USD")
+    amount: float = field(min_value=0)
+    currency: str = field(max_length=3, default="USD")
 
 
 class LineItem(Entity, part_of="Invoice"):
     """A product line on an invoice."""
 
-    product_name: String(max_length=200, required=True)
-    unit_price = ValueObjectField(Money)
-    quantity: Integer(min_value=1, required=True)
+    product_name: str = field(max_length=200)
+    unit_price: Money | None = None
+    quantity: int = field(min_value=1)
 
 
 class Invoice(Aggregate):
     """A bill to a customer for the line items on it."""
 
-    customer_name: String(max_length=200, required=True)
-    items = HasMany(LineItem)
-    status: String(choices=["DRAFT", "SENT", "PAID", "CANCELLED"], default="DRAFT")
+    customer_name: str = field(max_length=200)
+    items: list[LineItem] = field(default_factory=list)
+    status: str = field(choices=["DRAFT", "SENT", "PAID", "CANCELLED"], default="DRAFT")
     created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
 
 class CreateInvoice(Command, part_of=Invoice):
     """A request to open a draft invoice for a customer."""
 
-    invoice_id: Identifier(identifier=True)
-    customer_name: String(max_length=200, required=True)
+    invoice_id: str = field(identifier=True)
+    customer_name: str = field(max_length=200)
 
 
 class AddLineItem(Command, part_of=Invoice):
     """A request to add a product line to an invoice."""
 
-    invoice_id: Identifier(required=True)
-    product_name: String(max_length=200, required=True)
-    amount: Float(required=True)
-    currency: String(max_length=3, default="USD")
-    quantity: Integer(min_value=1, required=True)
+    invoice_id: str
+    product_name: str = field(max_length=200)
+    amount: float
+    currency: str = field(max_length=3, default="USD")
+    quantity: int = field(min_value=1)
 
 
 class SendInvoice(Command, part_of=Invoice):
     """A request to send an invoice to its customer."""
 
-    invoice_id: Identifier(required=True)
+    invoice_id: str
 
 
 class InvoiceCreated(Event, part_of=Invoice):
     """A draft invoice was opened for a customer."""
 
-    invoice_id: Identifier(identifier=True)
-    customer_name: String(max_length=200, required=True)
+    invoice_id: str = field(identifier=True)
+    customer_name: str = field(max_length=200)
 
 
 class LineItemAdded(Event, part_of=Invoice):
     """An invoice gained a product line."""
 
-    invoice_id: Identifier(identifier=True)
-    product_name: String(max_length=200, required=True)
-    amount: Float(required=True)
-    currency: String(max_length=3, required=True)
-    quantity: Integer(required=True)
+    invoice_id: str = field(identifier=True)
+    product_name: str = field(max_length=200)
+    amount: float
+    currency: str = field(max_length=3)
+    quantity: int
 
 
 class InvoiceSent(Event, part_of=Invoice):
     """An invoice was sent to its customer."""
 
-    invoice_id: Identifier(identifier=True)
-    customer_name: String(max_length=200, required=True)
+    invoice_id: str = field(identifier=True)
+    customer_name: str = field(max_length=200)
 
 
 class InvoiceCommandHandler(CommandHandler, part_of=Invoice):
@@ -117,7 +116,7 @@ class InvoiceCommandHandler(CommandHandler, part_of=Invoice):
             unit_price=Money(amount=command.amount, currency=command.currency),
             quantity=command.quantity,
         )
-        invoice.add_items(item)
+        invoice.items.append(item)
         invoice.raise_(
             LineItemAdded(
                 invoice_id=invoice.id,
@@ -145,10 +144,10 @@ class InvoiceCommandHandler(CommandHandler, part_of=Invoice):
 class InvoiceSummary(Projection):
     """A read-side summary of one invoice."""
 
-    invoice_id: Identifier(identifier=True)
-    customer_name: String(max_length=200, required=True)
-    line_item_count: Integer(default=0)
-    status: String(max_length=20, default="DRAFT")
+    invoice_id: str = auto(identifier=True)
+    customer_name: str = field(max_length=200)
+    line_item_count: int = 0
+    status: str = field(max_length=20, default="DRAFT")
 
 
 class InvoiceSummaryEventHandler(EventHandler, part_of=Invoice):

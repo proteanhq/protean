@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler, handle
-from protean.fields import Boolean, Identifier, Integer, String
+from protean.fields import auto
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.eventing import Message
@@ -15,10 +15,10 @@ from protean.utils.eventing import Message
 class Account(Aggregate):
     """A bank account that takes deposits and can be deactivated."""
 
-    account_id: Identifier(identifier=True)
-    email: String()
-    balance: Integer(default=0)
-    is_active: Boolean(default=True)
+    account_id: str = auto(identifier=True)
+    email: str | None = None
+    balance: int = 0
+    is_active: bool = True
 
     @classmethod
     def create_account(cls, email):
@@ -53,37 +53,37 @@ class Account(Aggregate):
 class AccountCreated(Event, part_of=Account):
     """A new account opened with its holder's email address."""
 
-    account_id: Identifier(required=True)
-    email: String()
+    account_id: str
+    email: str | None = None
 
 
 class MoneyDeposited(Event, part_of=Account):
     """A deposit raised the balance of an active account."""
 
-    account_id: Identifier(required=True)
-    amount: Integer()
-    new_balance: Integer()
-    old_balance: Integer()
+    account_id: str
+    amount: int | None = None
+    new_balance: int | None = None
+    old_balance: int | None = None
 
 
 class AccountDeactivated(Event, part_of=Account):
     """An active account was closed to further deposits."""
 
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class SendWelcomeEmail(Command, part_of=Account):
     """Send a welcome email to the holder of a new account."""
 
-    account_id: Identifier(required=True)
-    email: String()
+    account_id: str
+    email: str | None = None
 
 
 class UpdateAccountStatus(Command, part_of=Account):
     """Activate or deactivate an account."""
 
-    account_id: Identifier(required=True)
-    is_active: Boolean()
+    account_id: str
+    is_active: bool | None = None
 
 
 class AccountNotificationHandler(EventHandler, part_of=Account):

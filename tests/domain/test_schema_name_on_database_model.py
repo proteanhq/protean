@@ -2,13 +2,13 @@
 
 import pytest
 
+from protean import Aggregate, DatabaseModel, Entity, Projection
 from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
 from protean.core.entity import BaseEntity
 from protean.core.projection import BaseProjection
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 
 
 def _assert_moved(
@@ -25,20 +25,20 @@ class TestSchemaNameRefusedThroughTheDecorator:
 
             @test_domain.aggregate(schema_name="orders")
             class Order(BaseAggregate):
-                name = String(max_length=50)
+                name: str | None = field(max_length=50, default=None)
 
         _assert_moved(exc, "Order")
 
     def test_entity(self, test_domain):
         @test_domain.aggregate
         class Order(BaseAggregate):
-            name = String(max_length=50)
+            name: str | None = field(max_length=50, default=None)
 
         with pytest.raises(ConfigurationError) as exc:
 
             @test_domain.entity(part_of=Order, schema_name="order_items")
             class OrderItem(BaseEntity):
-                sku = String(max_length=50)
+                sku: str | None = field(max_length=50, default=None)
 
         _assert_moved(exc, "OrderItem")
 
@@ -47,15 +47,15 @@ class TestSchemaNameRefusedThroughTheDecorator:
 
             @test_domain.projection(schema_name="summaries")
             class Summary(BaseProjection):
-                id = Identifier(identifier=True)
+                id: str = auto(identifier=True)
 
         _assert_moved(exc, "Summary")
 
 
 class TestSchemaNameRefusedThroughRegister:
     def test_aggregate(self, test_domain):
-        class Order(BaseAggregate):
-            name = String(max_length=50)
+        class Order(Aggregate):
+            name: str | None = field(max_length=50, default=None)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.register(Order, schema_name="orders")
@@ -63,11 +63,11 @@ class TestSchemaNameRefusedThroughRegister:
         _assert_moved(exc, "Order")
 
     def test_entity(self, test_domain):
-        class Order(BaseAggregate):
-            name = String(max_length=50)
+        class Order(Aggregate):
+            name: str | None = field(max_length=50, default=None)
 
-        class OrderItem(BaseEntity):
-            sku = String(max_length=50)
+        class OrderItem(Entity):
+            sku: str | None = field(max_length=50, default=None)
 
         test_domain.register(Order)
         with pytest.raises(ConfigurationError) as exc:
@@ -76,8 +76,8 @@ class TestSchemaNameRefusedThroughRegister:
         _assert_moved(exc, "OrderItem")
 
     def test_projection(self, test_domain):
-        class Summary(BaseProjection):
-            id = Identifier(identifier=True)
+        class Summary(Projection):
+            id: str = auto(identifier=True)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.register(Summary, schema_name="summaries")
@@ -86,46 +86,50 @@ class TestSchemaNameRefusedThroughRegister:
 
 
 class TestSchemaNameRefusedAsAClassKeyword:
-    @pytest.mark.parametrize("base", [BaseAggregate, BaseProjection])
+    @pytest.mark.parametrize("base", [Aggregate, Projection])
     def test_class_keyword(self, base):
         with pytest.raises(ConfigurationError) as exc:
 
             class Summary(base, schema_name="summaries"):
-                id = Identifier(identifier=True)
+                id: str = auto(identifier=True)
 
         _assert_moved(exc, "Summary")
         # The moved check runs before the generic framework-set check.
         assert "Moved option(s) on `Summary`" in str(exc.value)
 
     def test_class_keyword_on_entity(self, test_domain):
-        @test_domain.aggregate
-        class Order(BaseAggregate):
-            name = String(max_length=50)
+        class Order(Aggregate):
+            name: str | None = field(max_length=50, default=None)
+
+        test_domain.register(Order)
 
         with pytest.raises(ConfigurationError) as exc:
 
-            class OrderItem(BaseEntity, part_of=Order, schema_name="order_items"):
-                sku = String(max_length=50)
+            class OrderItem(Entity, part_of=Order, schema_name="order_items"):
+                sku: str | None = field(max_length=50, default=None)
 
         _assert_moved(exc, "OrderItem")
 
 
 class TestDerivedSchemaName:
     def test_aggregate_derives_the_snake_cased_class_name(self, test_domain):
-        @test_domain.aggregate
-        class OrderLine(BaseAggregate):
-            name = String(max_length=50)
+        class OrderLine(Aggregate):
+            name: str | None = field(max_length=50, default=None)
+
+        test_domain.register(OrderLine)
 
         assert OrderLine.meta_.schema_name == "order_line"
 
     def test_database_model_sets_the_table_name(self, test_domain):
-        @test_domain.aggregate
-        class Order(BaseAggregate):
-            name = String(max_length=50)
+        class Order(Aggregate):
+            name: str | None = field(max_length=50, default=None)
 
-        @test_domain.database_model(part_of=Order, schema_name="orders")
-        class OrderModel(BaseDatabaseModel):
+        test_domain.register(Order)
+
+        class OrderModel(DatabaseModel, part_of=Order, schema_name="orders"):
             pass
+
+        test_domain.register(OrderModel)
 
         test_domain.init(traverse=False)
 
@@ -173,13 +177,15 @@ class TestMemoryProviderStoresUnderTheModelTableName:
     def test_rows_land_under_the_model_schema_name(self):
         domain = Domain(name="Test")
 
-        @domain.aggregate
-        class Order(BaseAggregate):
-            name = String(max_length=50)
+        class Order(Aggregate):
+            name: str | None = field(max_length=50, default=None)
 
-        @domain.database_model(part_of=Order, schema_name="orders")
-        class OrderModel(BaseDatabaseModel):
+        domain.register(Order)
+
+        class OrderModel(DatabaseModel, part_of=Order, schema_name="orders"):
             pass
+
+        domain.register(OrderModel)
 
         domain.init(traverse=False)
 

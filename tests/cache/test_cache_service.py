@@ -11,7 +11,7 @@ import pytest
 from protean import Aggregate, Domain, Event, Projection, Projector, handle
 from protean.adapters.cache.memory import MemoryCache
 from protean.exceptions import ConfigurationError, NotSupportedError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.infra.cache import Cache, Caches
 from protean.infra.registry import caches as cache_registry
 from protean.port.cache import (
@@ -25,12 +25,12 @@ from protean.port.cache import (
 
 
 class Person(Projection):
-    key: Identifier(identifier=True)
-    name: String(required=True)
+    key: str = auto(identifier=True)
+    name: str
 
 
 class PersonWithMissingCache(Projection, cache="missing"):
-    key: Identifier(identifier=True)
+    key: str = auto(identifier=True)
 
 
 class KeyValueCache(CachePort):
@@ -559,15 +559,15 @@ class TestTheContainerBuildsCachesOnFirstUse:
 
 
 class Signup(Aggregate):
-    email: String()
+    email: str | None = None
 
 
 class SignedUp(Event, part_of=Signup):
-    signup_id: Identifier(identifier=True)
+    signup_id: str = field(identifier=True)
 
 
 class SignupView(Projection, cache="default"):
-    signup_id: Identifier(identifier=True)
+    signup_id: str = auto(identifier=True)
 
 
 class SignupViewProjector(Projector, projector_for=SignupView, aggregates=[Signup]):

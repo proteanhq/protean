@@ -13,20 +13,19 @@ from protean.exceptions import (
     InvalidOperationError,
     ValidationError,
 )
-from protean.fields import Float, HasMany, Identifier, String, auto, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Float, Identifier, String, auto, field
 from protean.fields.spec import FieldSpec
 from protean.utils.reflection import _FIELDS, id_field
 
 
 class AggregateWithId(Aggregate):
-    id = Identifier(identifier=True)
-    name = String()
+    id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class AggregateWithCustomId(Aggregate):
-    custom_id = Identifier(identifier=True)
-    name = String()
+    custom_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class TestIdentifierFieldSpec:
@@ -274,7 +273,7 @@ class TestMissingIdentifierValue:
             line_id: str = field(identifier=True, max_length=50)
 
         class Basket(Aggregate):
-            lines = HasMany(Line)
+            lines: list[Line] = field(default_factory=list)
 
         test_domain.register(Basket)
         test_domain.register(Line, part_of=Basket)
@@ -302,11 +301,11 @@ class TestMissingIdentifierValue:
         class Order(Aggregate):
             name: str
 
-        class CancelOrder(base):
+        class CancelOrder(base, part_of=Order):
             order_id: str = field(identifier=True, max_length=50)
 
         test_domain.register(Order)
-        test_domain.register(CancelOrder, part_of=Order)
+        test_domain.register(CancelOrder)
         test_domain.init(traverse=False)
 
         with pytest.raises(ValidationError) as exc:
@@ -321,7 +320,7 @@ class TestValueObjectWithNoIdentifier:
         self, test_domain
     ):
         class Site(Aggregate):
-            address = ValueObjectField(Address)
+            address: Address | None = None
 
         test_domain.register(Site)
         test_domain.init(traverse=False)

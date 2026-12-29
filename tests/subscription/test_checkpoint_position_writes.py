@@ -11,14 +11,13 @@ import pytest
 
 from protean import Aggregate, Event, EventHandler
 from protean.core.aggregate import apply
-from protean.fields import Identifier
 from protean.server import Engine
 from protean.utils import Processing, fqn
 from protean.utils.mixins import handle
 
 
 class Pinged(Event, part_of="Thing"):
-    id = Identifier()
+    id: str | None = None
 
 
 class Thing(Aggregate, event_sourced=True):

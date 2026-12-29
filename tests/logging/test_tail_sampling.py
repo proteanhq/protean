@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from protean import Aggregate, Command, CommandHandler, Domain
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.integrations.fastapi import DomainContextMiddleware
 from protean.utils import logging as protean_logging
 from protean.utils.logging import (
@@ -25,22 +25,22 @@ from protean.utils.mixins import handle
 
 
 class Widget(Aggregate):
-    widget_id = Identifier(identifier=True)
-    name = String()
+    widget_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class PlaceOrder(Command, part_of=Widget):
-    widget_id = Identifier(identifier=True)
-    name = String()
+    widget_id: str = field(identifier=True)
+    name: str | None = None
 
 
 class UpdateProfile(Command, part_of=Widget):
-    widget_id = Identifier(identifier=True)
-    name = String()
+    widget_id: str = field(identifier=True)
+    name: str | None = None
 
 
 class FailingCommand(Command, part_of=Widget):
-    widget_id = Identifier(identifier=True)
+    widget_id: str = field(identifier=True)
 
 
 class SuccessHandler(CommandHandler, part_of=Widget):
