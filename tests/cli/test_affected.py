@@ -45,6 +45,7 @@ NOT_READ = "no test in the maps read it"
 NEW = "it is new, and no test in the maps reads 50 files next to it"
 NEWER = "it is newer than the maps, and no test in the maps reads 50 files next to it"
 FIFTY = f"{READS}::test_reads_fifty_pages"
+PYTEST_CONFIGS = ["pytest.toml", ".pytest.toml", "pytest.ini", ".pytest.ini"]
 SHOP_TESTS = {
     TOTAL,
     WEIGHT,
@@ -159,6 +160,7 @@ class TestSharedFiles:
         "path",
         [
             "pyproject.toml",
+            *PYTEST_CONFIGS,
             "uv.lock",
             "tests/adapters.toml",
             "tests/shared.py",
@@ -171,6 +173,29 @@ class TestSharedFiles:
         project.put_file(path, "# changed\n")
 
         assert project.reason() == f"{path} can affect every test"
+
+    @pytest.mark.parametrize("change", ["edit", "delete", "untrack"])
+    def test_a_pytest_config_file_in_the_base_needs_the_full_suite(
+        self, project: Project, change: str
+    ):
+        project.put_file("pytest.ini", "[pytest]\n")
+        project.commit()
+        project.change_file("pytest.ini", change)
+
+        assert project.reason() == "pytest.ini can affect every test"
+
+    def test_a_pytest_config_file_in_another_folder_is_not_shared(
+        self, project: Project
+    ):
+        paths = [
+            f"{folder}/{name}"
+            for folder in ("docs", "tests")
+            for name in PYTEST_CONFIGS
+        ]
+        for path in paths:
+            project.put_file(path, "[pytest]\n")
+
+        assert project.select() == Selection({}, dict.fromkeys(paths, NEW))
 
     def test_a_data_file_in_the_support_folder_is_not_shared(self, project: Project):
         project.put_file("tests/support/data.json", "{}")

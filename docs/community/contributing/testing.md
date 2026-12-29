@@ -167,7 +167,7 @@ that holds doctests also selects those doctests:
 
 | Change | Tests selected |
 |---|---|
-| A `conftest.py`, `pyproject.toml`, `uv.lock`, `tests/adapters.toml`, `tests/shared.py`, or a Python file under `tests/support/` | The full core suite |
+| In the repo root: `pyproject.toml`, `uv.lock`, `pytest.toml`, `.pytest.toml`, `pytest.ini` or `.pytest.ini`. In any folder: a `conftest.py`. Under `tests/`: `tests/adapters.toml`, `tests/shared.py`, or a Python file in `tests/support/` | The full core suite |
 | A test file that pytest collects | Every test in it |
 | An added Python file | The tests that read 50 or more files in its top folder. The full core suite when there are none |
 | A non-Python file that is new since `<base>` or since the maps were built | The tests that read it, and the tests that read 50 or more files in its top folder. None when there are neither |
@@ -213,7 +213,8 @@ selection can leave out a test in these cases:
   is in the repo root, or the test reads fewer than 50 files in its top folder.
 - A test file reads a non-Python file while pytest imports it, or a test checks that
   a file exists and never opens it.
-- A new file changes how pytest itself runs, as a `pytest.ini` does.
+- Git ignores the changed file and `<base>` does not hold it, so the command does not
+  see the change.
 - A changed test file holds a helper that the tests of another file use.
 - The maps are newer than `<base>`, and the changed Python file was added in
   between.

@@ -24,7 +24,17 @@ PLUGIN = "protean.cli._affected_plugin"
 
 # A change to one of these files can change the result of any test.
 SHARED_FILES = frozenset(
-    {"pyproject.toml", "uv.lock", "tests/adapters.toml", "tests/shared.py"}
+    {
+        "pyproject.toml",
+        "uv.lock",
+        "tests/adapters.toml",
+        "tests/shared.py",
+        # Pytest reads each of these in place of its settings in pyproject.toml.
+        "pytest.toml",
+        ".pytest.toml",
+        "pytest.ini",
+        ".pytest.ini",
+    }
 )
 SUPPORT_FOLDER = "tests/support/"
 # A test that reads this many files of a top folder scans the folder, so a new
