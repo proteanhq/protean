@@ -6930,6 +6930,7 @@ decorator's options become keywords of the class statement:</p>
 <li><strong><code>register()</code> with options:</strong> the options move to the class statement of a
   class in the same module. The command deletes the call when the class sits in
   its domain's folder, and keeps <code>shop.register(Order)</code> outside every folder.
+  It deletes the call in both places when the class becomes abstract.
   A decorator without options and one <code>register()</code> call with options merge
   into one class statement.</li>
 <li><strong><code>register()</code> without options:</strong> inside the domain's folder the command
@@ -8466,7 +8467,10 @@ as it was:</p>
 <p>A <code>shop.aggregate(Order)</code> call that is not a decorator keeps a call in the two
 rows that give <code>domain=shop</code>. The class gets the <code>Aggregate</code> base and states
 no domain. The call becomes <code>shop.register(Order)</code> in its place. A call on a <code>test_domain</code> fixture becomes
-<code>test_domain.register(Order)</code> in the same way.</p>
+<code>test_domain.register(Order)</code> in the same way. The command deletes the call when
+<code>abstract=True</code> makes the class abstract, since <code>register()</code> refuses an abstract class.
+The domain's registry held the class before the rewrite, and holds only its concrete
+subclasses after it.</p>
 <p>The command finds the domain files under the project root. The project root is
 the nearest folder at or above <code>&lt;path&gt;</code> that holds <code>pyproject.toml</code>. A domain
 file binds a call of <code>Domain</code> at module level, where a module-level import
@@ -8505,10 +8509,19 @@ it was:</p>
 <li>A call whose options name a value that the class statement cannot read, such
   as a name the module binds after the class, or a name local to the function
   that holds the call.</li>
-<li>A class under a <code>test_domain</code> fixture decorator whose <code>abstract</code> option is
-  not a constant, such as <code>abstract=flag</code>. With a true constant such as
-  <code>abstract=True</code>, the command adds no <code>register()</code> line, since <code>register()</code>
-  refuses an abstract class.</li>
+<li>A class whose <code>abstract</code> option is a constant other than <code>True</code> or <code>False</code>, such as
+  <code>abstract=1</code>. The class statement refuses that value.</li>
+<li>An abstract class when the same module holds a <code>register()</code> call on it with no
+  options that the rewrite keeps. The rewrite deletes such a call in the domain's
+  folder, or when it writes <code>domain=</code> on the class. <code>register()</code> refuses an
+  abstract class, so the kept call would raise. The command does not look for such a
+  call in other modules. Delete a call in another module by hand.</li>
+<li>A class whose <code>abstract</code> option is not a constant, such as <code>abstract=flag</code>, when
+  the rewrite would write a <code>register()</code> call for the class. The rewrite writes that
+  call for a decorator on a <code>test_domain</code> fixture. It also writes one for a call it
+  keeps, such as <code>shop.register(Order, abstract=flag)</code> outside every domain folder.
+  The command also leaves the class when the same module holds a <code>register()</code> call
+  on it with no options that the rewrite keeps.</li>
 <li>A <code>register()</code> call in a domain's folder on a class whose class statement the
   command cannot find under the project root.</li>
 <li>A class in a module that binds the name of the added base, such as
