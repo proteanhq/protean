@@ -9,7 +9,6 @@ import redis as redis_py
 from fastapi.testclient import TestClient
 
 from protean import Aggregate, Domain, Event, EventHandler, ProcessManager, ValueObject
-from protean.fields import Identifier, String
 from protean.server.observatory import Observatory
 from protean.server.observatory.routes.processes import (
     _build_summary,
@@ -43,22 +42,22 @@ def client(observatory):
 
 def _register_fulfillment(domain, **pm_options):
     class Order(Aggregate):
-        customer_id = Identifier()
+        customer_id: str | None = None
 
     class Shipment(Aggregate):
-        order_id = Identifier()
+        order_id: str | None = None
 
     class OrderPlaced(Event, part_of=Order):
-        order_id = Identifier(required=True)
+        order_id: str
 
     class OrderShipped(Event, part_of=Shipment):
-        order_id = Identifier(required=True)
+        order_id: str
 
     class OrderFulfillment(
         ProcessManager, stream_categories=["order", "shipment"], **pm_options
     ):
-        order_id = Identifier()
-        status = String(default="new")
+        order_id: str | None = None
+        status: str = "new"
 
         @handle(OrderPlaced, start=True, correlate="order_id")
         def on_placed(self, event):
@@ -190,11 +189,11 @@ class IdleHandler(EventHandler, part_of=Idle):
 
 
 class Ledger(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class LedgerOpened(Event, part_of=Ledger):
-    name = String()
+    name: str | None = None
 
 
 class LedgerAudit(EventHandler, part_of=Ledger):
@@ -208,19 +207,19 @@ class LedgerAudit(EventHandler, part_of=Ledger):
 
 
 class Money(ValueObject):
-    currency = String()
+    currency: str | None = None
 
 
 class Invoice(Aggregate):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class InvoiceRaised(Event, part_of=Invoice):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class BillingFlow(ProcessManager, stream_categories=["invoice"]):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(InvoiceRaised, start=True, end=True, correlate="order_id")
     def on_raised(self, event):

@@ -7,7 +7,6 @@ import pytest
 
 from protean import Aggregate, Event, EventHandler, apply
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
     EventStoreSubscription,
@@ -27,14 +26,14 @@ fail_count = 0
 
 
 class Registered(Event, part_of="User"):
-    id: Identifier()
-    email: String()
-    name: String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:

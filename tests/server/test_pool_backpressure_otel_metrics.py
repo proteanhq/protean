@@ -9,7 +9,6 @@ from opentelemetry.sdk.resources import Resource
 
 from protean import Aggregate, Event, EventHandler
 from protean.domain import Domain
-from protean.fields import Identifier, String
 from protean.port.database import DatabaseHealth
 from protean.server.observatory.metrics import (
     _collect_broker_pool_stats,
@@ -128,11 +127,11 @@ def _attach_redis(monkeypatch, domain, client) -> None:
 
 
 class Order(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    id = Identifier()
+    id: str | None = None
 
 
 class OrderEventHandler(EventHandler, part_of=Order):

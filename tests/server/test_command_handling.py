@@ -3,7 +3,6 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, CommandHandler
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils import Processing
 from protean.utils.eventing import Message
@@ -13,18 +12,17 @@ counter = 0
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    email: str | None = None
+    name: str | None = None
 
 
 class Register(Command, part_of=User):
-    user_id: Identifier()
-    email: String()
+    user_id: str | None = None
+    email: str | None = None
 
 
 class Activate(Command, part_of=User):
-    user_id: Identifier()
+    user_id: str | None = None
 
 
 def dummy(*args):

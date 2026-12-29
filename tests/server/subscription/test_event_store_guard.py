@@ -9,7 +9,7 @@ from protean import (
     Projector,
     Subscriber,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.server.subscription import (
     event_store_multi_worker_error,
     event_store_subscription_handlers,
@@ -19,23 +19,23 @@ from protean.utils.mixins import handle
 
 
 class Order(Aggregate):
-    order_id = Identifier(identifier=True)
-    name = String()
+    order_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier()
-    name = String()
+    order_id: str | None = None
+    name: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier()
-    name = String()
+    order_id: str | None = None
+    name: str | None = None
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    name = String()
+    order_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class OrderEventHandler(EventHandler, part_of=Order):
@@ -70,7 +70,7 @@ class OrderProcessManager(
     stream_categories=["test::order"],
     subscription_type=SubscriptionType.EVENT_STORE,
 ):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_placed(self, event):

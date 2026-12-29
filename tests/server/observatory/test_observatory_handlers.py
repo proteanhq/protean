@@ -20,7 +20,7 @@ from protean import (
     Projector,
     Subscriber,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.server.observatory import Observatory
 from protean.server.observatory.routes.handlers import (
     _build_summary,
@@ -100,7 +100,7 @@ def _sid_str(sid):
 
 
 class Order(Aggregate):
-    customer = String()
+    customer: str | None = None
 
 
 class IdleHandler(EventHandler, part_of=Order):
@@ -127,22 +127,22 @@ def _build_domain(name="Handlers", *, redis=None, event_store_subscriptions=Fals
     sub_opts = {"subscription_type": "event_store"} if event_store_subscriptions else {}
 
     class Order(Aggregate, domain=domain):
-        customer = String()
+        customer: str | None = None
 
     class Payment(Aggregate, domain=domain):
-        amount = String()
+        amount: str | None = None
 
     class OrderPlaced(Event, domain=domain, part_of=Order):
-        order_id = Identifier(required=True)
+        order_id: str
 
     class OrderShipped(Event, domain=domain, part_of=Order):
-        order_id = Identifier(required=True)
+        order_id: str
 
     class PaymentReceived(Event, domain=domain, part_of=Payment):
-        order_id = Identifier(required=True)
+        order_id: str
 
     class PlaceOrder(Command, domain=domain, part_of=Order):
-        order_id = Identifier(required=True)
+        order_id: str
 
     class OrderEventHandler(EventHandler, domain=domain, part_of=Order, **sub_opts):
         # Declared out of alphabetical order, so a sorted result shows sorting.
@@ -169,7 +169,7 @@ def _build_domain(name="Handlers", *, redis=None, event_store_subscriptions=Fals
             pass
 
     class OrderSummary(Projection, domain=domain):
-        order_id = Identifier(identifier=True)
+        order_id: str = auto(identifier=True)
 
     class OrderSummaryProjector(
         Projector,
@@ -195,7 +195,7 @@ def _build_domain(name="Handlers", *, redis=None, event_store_subscriptions=Fals
         domain=domain,
         stream_categories=[Order.meta_.stream_category, Payment.meta_.stream_category],
     ):
-        order_id = Identifier(required=True)
+        order_id: str
 
         @handle(OrderPlaced, start=True, correlate="order_id")
         def on_placed(self, event):

@@ -11,7 +11,6 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Event, EventHandler, apply
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.event_store_subscription import (
     EventStoreSubscription,
@@ -23,12 +22,12 @@ from protean.utils.mixins import handle
 
 
 class Registered(Event, part_of="User"):
-    id = Identifier()
-    name = String()
+    id: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    name = String()
+    name: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:

@@ -5,7 +5,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from protean import Aggregate, Domain, Event, EventHandler
-from protean.fields import Identifier, String
 from protean.infra.database import Database
 from protean.infra.registry import caches as cache_registry
 from protean.infra.registry import databases as database_registry
@@ -16,11 +15,11 @@ from protean.utils.mixins import handle
 
 
 class ShutdownUser(Aggregate):
-    email: String()
+    email: str | None = None
 
 
 class ShutdownUserRegistered(Event, part_of=ShutdownUser):
-    user_id: Identifier()
+    user_id: str | None = None
 
 
 class ShutdownUserHandler(EventHandler, part_of=ShutdownUser):

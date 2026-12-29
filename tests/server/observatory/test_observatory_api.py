@@ -20,7 +20,6 @@ from fastapi.testclient import TestClient
 
 from protean import Aggregate, Domain, Event, EventHandler, Subscriber, handle
 from protean.adapters.broker.redis import DATA_FIELD
-from protean.fields import String
 from protean.server.observatory import (
     Observatory,
     _GracefulShutdownMiddleware,
@@ -1320,11 +1319,11 @@ class _EntryTakenRedis(_StreamRedis):
 
 
 class _DLQOrder(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class _DLQOrderPlaced(Event, part_of=_DLQOrder):
-    name: String()
+    name: str | None = None
 
 
 class _OrderDLQHandler(
@@ -1571,11 +1570,11 @@ class TestDLQInspectEndpoint:
 
 
 class _DLQAggregate(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class _DLQEvent(Event, part_of=_DLQAggregate):
-    name: String()
+    name: str | None = None
 
 
 class _DLQEventHandler(EventHandler, part_of=_DLQAggregate):

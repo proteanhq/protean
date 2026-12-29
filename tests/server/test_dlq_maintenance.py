@@ -16,7 +16,6 @@ from protean import (
     handle,
 )
 from protean.exceptions import ConfigurationError
-from protean.fields import String
 from protean.port.broker import BrokerCapabilities
 from protean.server.dlq_maintenance import (
     DLQMaintenanceTask,
@@ -38,11 +37,11 @@ _LOGGER = "protean.server.dlq_maintenance"
 
 
 class DLQMaintAggregate(Aggregate):
-    name: String(required=True)
+    name: str
 
 
 class DLQMaintEvent(Event, part_of=DLQMaintAggregate):
-    name: String(required=True)
+    name: str
 
 
 class DLQMaintHandler(EventHandler, part_of=DLQMaintAggregate):
@@ -706,7 +705,7 @@ class TestEachDLQStreamIsMaintainedOnItsBroker:
 
 
 class DLQMaintLedger(Aggregate):
-    name: String(required=True)
+    name: str
 
 
 class DLQMaintLedgerHandler(EventHandler, part_of=DLQMaintLedger):
@@ -722,7 +721,7 @@ class DLQMaintConfiguredHandler(
 
 
 class DLQMaintCommand(Command, part_of=DLQMaintAggregate):
-    name: String()
+    name: str | None = None
 
 
 class DLQMaintConfiguredCommandHandler(

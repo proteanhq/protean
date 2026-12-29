@@ -25,7 +25,7 @@ import redis
 
 from protean import Aggregate, Event, EventHandler, Subscriber
 from protean.domain import Domain
-from protean.fields import Boolean, Identifier, String
+from protean.fields import field
 from protean.server import Engine
 from protean.server.subscription.broker_subscription import BrokerSubscription
 from protean.server.subscription.profiles import CircuitBreakerState
@@ -67,13 +67,13 @@ def _close_built_domains():
 
 
 class Shipment(Aggregate):
-    label = String()
+    label: str | None = None
 
 
 class ShipmentBooked(Event, part_of=Shipment):
-    shipment_id = Identifier(identifier=True)
-    label = String()
-    fail = Boolean(default=False)
+    shipment_id: str = field(identifier=True)
+    label: str | None = None
+    fail: bool = False
 
 
 class ShipmentTracker(EventHandler, part_of=Shipment):

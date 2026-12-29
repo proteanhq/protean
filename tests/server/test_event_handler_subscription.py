@@ -1,35 +1,35 @@
 import asyncio
+import datetime
 
 import pytest
 
 from protean import Aggregate, Event, EventHandler
-from protean.fields import DateTime, Identifier, String
 from protean.server import Engine
 from protean.utils import fqn
 from protean.utils.mixins import handle
 
 
 class Registered(Event, part_of="User"):
-    id = Identifier()
-    email = String()
-    name = String()
-    password_hash = String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class Activated(Event, part_of="User"):
-    id = Identifier()
-    activated_at = DateTime()
+    id: str | None = None
+    activated_at: datetime.datetime | None = None
 
 
 class Sent(Event, part_of="User"):
-    email = String()
-    sent_on = DateTime()
+    email: str | None = None
+    sent_on: datetime.datetime | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
-    name = String()
-    password_hash = String()
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 def dummy(*args):

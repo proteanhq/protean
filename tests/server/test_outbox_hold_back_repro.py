@@ -16,7 +16,6 @@ import pytest
 from protean import Aggregate, Event, EventHandler
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
-from protean.fields import Identifier, Integer
 from protean.server.outbox_processor import OutboxProcessor
 from protean.utils.mixins import handle
 from protean.utils.outbox import OutboxStatus
@@ -29,12 +28,12 @@ FAILING_VERSION = 1
 
 
 class Restocked(Event, part_of="Product"):
-    product_id = Identifier(required=True)
-    version = Integer(required=True)
+    product_id: str
+    version: int
 
 
 class Product(Aggregate):
-    stock = Integer(default=0)
+    stock: int = 0
 
     def restock(self) -> None:
         self.raise_(Restocked(product_id=self.id, version=self.stock))

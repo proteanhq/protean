@@ -5,18 +5,17 @@ import logging
 import pytest
 
 from protean import Aggregate, Event, EventHandler, Subscriber, handle
-from protean.fields import Identifier
 from protean.server.engine import Engine
 from protean.server.subscription.broker_subscription import BrokerSubscription
 from protean.server.subscription.stream_subscription import StreamSubscription
 
 
 class Parcel(Aggregate):
-    parcel_id = Identifier()
+    parcel_id: str | None = None
 
 
 class ParcelSent(Event, part_of=Parcel):
-    parcel_id = Identifier()
+    parcel_id: str | None = None
 
 
 class ParcelHandler(EventHandler, part_of=Parcel):

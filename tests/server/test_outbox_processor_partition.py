@@ -9,7 +9,7 @@ import pytest
 from protean import Aggregate, Event
 from protean.core.unit_of_work import UnitOfWork
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import field
 from protean.port.broker import BrokerCapabilities
 from protean.server import Engine
 from protean.server.outbox_processor import OutboxProcessor
@@ -40,12 +40,12 @@ class RecordingBroker:
 
 
 class Order(Aggregate):
-    client_id: String(max_length=50)
+    client_id: str | None = field(max_length=50, default=None)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier()
-    client_id: String(max_length=50)
+    order_id: str | None = None
+    client_id: str | None = field(max_length=50, default=None)
 
 
 def _make_domain(name, lanes_enabled=False, threshold=0, backfill_suffix="backfill"):

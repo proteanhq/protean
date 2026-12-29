@@ -23,20 +23,20 @@ from protean import (
 from protean.core.aggregate import apply
 from protean.domain import Domain
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Float, Identifier, String
+from protean.fields import auto, field
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain, g
 from protean.utils.mixins import handle, read
 
 
 class Account(Aggregate):
-    account_id = Identifier(identifier=True)
-    name = String(required=True)
+    account_id: str = auto(identifier=True)
+    name: str
 
 
 class OpenAccount(Command, part_of=Account):
-    account_id = Identifier(identifier=True)
-    name = String(required=True)
+    account_id: str = field(identifier=True)
+    name: str
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):
@@ -48,7 +48,7 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 
 class FailingCommand(Command, part_of=Account):
-    account_id = Identifier(identifier=True)
+    account_id: str = field(identifier=True)
 
 
 failing_handler_span_recording: list[bool] = []
@@ -62,13 +62,13 @@ class FailingCommandHandler(CommandHandler, part_of=Account):
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer_name = String(max_length=100)
-    total_amount = Float()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    total_amount: float | None = None
 
 
 class GetOrdersByCustomer(Query, part_of=OrderSummary):
-    customer_id = Identifier(required=True)
+    customer_id: str
 
 
 class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
@@ -89,13 +89,13 @@ class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
 
 
 class WalletOpened(Event, part_of="Wallet"):
-    wallet_id = Identifier(identifier=True)
-    owner = String(required=True)
+    wallet_id: str = field(identifier=True)
+    owner: str
 
 
 class Wallet(Aggregate, event_sourced=True):
-    wallet_id = Identifier(identifier=True)
-    owner = String(required=True)
+    wallet_id: str = auto(identifier=True)
+    owner: str
 
     @classmethod
     def open(cls, wallet_id: str, owner: str) -> "Wallet":
@@ -110,8 +110,8 @@ class Wallet(Aggregate, event_sourced=True):
 
 
 class OpenWallet(Command, part_of=Wallet):
-    wallet_id = Identifier(identifier=True)
-    owner = String(required=True)
+    wallet_id: str = field(identifier=True)
+    owner: str
 
 
 class WalletCommandHandler(CommandHandler, part_of=Wallet):
@@ -123,18 +123,18 @@ class WalletCommandHandler(CommandHandler, part_of=Wallet):
 
 
 class AccountOpened(Event, part_of="AccountWithEvent"):
-    account_id = Identifier(identifier=True)
-    name = String(required=True)
+    account_id: str = field(identifier=True)
+    name: str
 
 
 class AccountWithEvent(Aggregate):
-    account_id = Identifier(identifier=True)
-    name = String(required=True)
+    account_id: str = auto(identifier=True)
+    name: str
 
 
 class OpenAccountWithEvent(Command, part_of=AccountWithEvent):
-    account_id = Identifier(identifier=True)
-    name = String(required=True)
+    account_id: str = field(identifier=True)
+    name: str
 
 
 class AccountWithEventHandler(CommandHandler, part_of=AccountWithEvent):

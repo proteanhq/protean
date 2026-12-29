@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from protean import Aggregate, Event
-from protean.fields import Integer, String
+from protean.fields import field
 from protean.port.broker import BrokerCapabilities
 from protean.server import Engine
 from protean.server.outbox_processor import (
@@ -32,12 +32,12 @@ CATEGORY = "test::counter"
 
 
 class Counter(Aggregate):
-    name: String(max_length=50, required=True)
+    name: str = field(max_length=50)
 
 
 class Bumped(Event, part_of=Counter):
-    counter_id: String(required=True)
-    count: Integer(required=True)
+    counter_id: str
+    count: int
 
 
 class FailingBroker:

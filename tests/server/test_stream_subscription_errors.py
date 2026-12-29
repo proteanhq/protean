@@ -14,7 +14,6 @@ import pytest
 
 from protean import Aggregate, Event, EventHandler, handle
 from protean.exceptions import ConfigurationError
-from protean.fields import Identifier, String
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.eventing import Message
@@ -22,13 +21,13 @@ from tests.server.test_trace_correlation import _attach_recording_redis
 
 
 class StreamTestAggregate(Aggregate):
-    test_id: Identifier(required=True)
-    message: String()
+    test_id: str
+    message: str | None = None
 
 
 class StreamTestEvent(Event, part_of=StreamTestAggregate):
-    test_id: Identifier(required=True)
-    message: String()
+    test_id: str
+    message: str | None = None
 
 
 class SucceedingHandler(EventHandler, part_of=StreamTestAggregate):

@@ -2,7 +2,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from protean import Aggregate, Domain, Event
-from protean.fields import Identifier, String
 from protean.server.observatory import Observatory
 from protean.server.observatory.routes.domain import (
     _build_event_to_agg_index,
@@ -22,11 +21,11 @@ def client(observatory):
 
 
 class Product(Aggregate):
-    name = String(required=True)
+    name: str
 
 
 class ProductCreated(Event, part_of=Product):
-    product_id = Identifier(required=True)
+    product_id: str
 
 
 @pytest.fixture

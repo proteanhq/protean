@@ -20,7 +20,7 @@ from protean.adapters.broker.redis import RedisBroker
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import CommandExpiredError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.infra.broker import Broker
 from protean.server import Engine
 from protean.server.observatory.metrics import (
@@ -61,18 +61,18 @@ from protean.utils.telemetry import (
 
 
 class Account(Aggregate):
-    account_id = Identifier(identifier=True)
-    name = String(required=True)
+    account_id: str = auto(identifier=True)
+    name: str
 
 
 class AccountCreated(Event, part_of="AccountWithEvent"):
-    account_id = Identifier(identifier=True)
-    name = String(required=True)
+    account_id: str = field(identifier=True)
+    name: str
 
 
 class AccountWithEvent(Aggregate):
-    account_id = Identifier(identifier=True)
-    name = String(required=True)
+    account_id: str = auto(identifier=True)
+    name: str
 
     @classmethod
     def create(cls, account_id: str, name: str) -> "AccountWithEvent":
@@ -86,8 +86,8 @@ class AccountWithEvent(Aggregate):
 
 
 class OpenAccount(Command, part_of=Account):
-    account_id = Identifier(identifier=True)
-    name = String(required=True)
+    account_id: str = field(identifier=True)
+    name: str
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):
@@ -99,7 +99,7 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 
 class FailingCommand(Command, part_of=Account):
-    account_id = Identifier(identifier=True)
+    account_id: str = field(identifier=True)
 
 
 class FailingCommandHandler(CommandHandler, part_of=Account):
@@ -109,8 +109,8 @@ class FailingCommandHandler(CommandHandler, part_of=Account):
 
 
 class CreateAccountWithEvent(Command, part_of=AccountWithEvent):
-    account_id = Identifier(identifier=True)
-    name = String(required=True)
+    account_id: str = field(identifier=True)
+    name: str
 
 
 class AccountWithEventHandler(CommandHandler, part_of=AccountWithEvent):

@@ -23,7 +23,7 @@ import pytest
 
 from protean import Aggregate, Event, EventHandler, ProcessManager
 from protean.domain import Domain
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 from protean.port.broker import LeaseLostError
 from protean.server import Engine
 from protean.server.subscription.partitioned_stream_subscription import (
@@ -62,14 +62,14 @@ def _close_built_domains():
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id = Identifier(identifier=True)
-    client_id = String()
-    seq = Integer()
+    order_id: str = field(identifier=True)
+    client_id: str | None = None
+    seq: int | None = None
 
 
 class Order(Aggregate):
-    client_id = String()
-    seq = Integer()
+    client_id: str | None = None
+    seq: int | None = None
 
 
 class OrderTracker(EventHandler, part_of=Order, sequential_by="client_id"):
@@ -83,13 +83,13 @@ class OrderTracker(EventHandler, part_of=Order, sequential_by="client_id"):
 
 
 class PaymentReceived(Event, part_of="Payment"):
-    payment_id = Identifier(identifier=True)
-    order_id = Identifier()
-    seq = Integer()
+    payment_id: str = field(identifier=True)
+    order_id: str | None = None
+    seq: int | None = None
 
 
 class Payment(Aggregate):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderSaga(ProcessManager, sequential_by=True):

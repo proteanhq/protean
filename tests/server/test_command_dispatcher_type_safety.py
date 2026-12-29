@@ -5,18 +5,18 @@ from unittest.mock import MagicMock
 import pytest
 
 from protean import Aggregate, Command, CommandHandler
-from protean.fields import Identifier
+from protean.fields import auto
 from protean.server.engine import CommandDispatcher
 from protean.utils.eventing import Message
 from protean.utils.mixins import handle
 
 
 class Account(Aggregate):
-    id: Identifier(identifier=True)
+    id: str = auto(identifier=True)
 
 
 class OpenAccount(Command, part_of=Account):
-    account_id: Identifier()
+    account_id: str | None = None
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):

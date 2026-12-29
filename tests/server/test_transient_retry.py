@@ -1,5 +1,6 @@
+import dataclasses
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from unittest.mock import Mock, patch
@@ -11,7 +12,7 @@ from protean import Aggregate, Command, CommandHandler, Event, EventHandler
 from protean.core.aggregate import apply
 from protean.core.unit_of_work import UnitOfWork
 from protean.exceptions import ConfigurationError, ExpectedVersionError, SendError
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.server import Engine
 from protean.utils.eventing import Message
 from protean.utils.globals import current_domain, current_uow, g
@@ -34,21 +35,21 @@ class UserStatus(Enum):
 
 
 class UserRegistered(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
+    user_id: str
+    name: str = field(max_length=50)
+    email: str
 
 
 class UserRenamed(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=UserStatus)
+    user_id: str = auto(identifier=True)
+    name: str = field(max_length=50)
+    email: str
+    status: UserStatus | None = None
 
     @classmethod
     def register(cls, user_id: str, name: str, email: str) -> "User":
@@ -72,8 +73,8 @@ class User(Aggregate, event_sourced=True):
 
 
 class RenameUser(Command, part_of=User):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 @pytest.fixture(autouse=True)
@@ -339,10 +340,12 @@ class HandlerRuns:
 
     attempts: int = 0
     error: Exception | None = None
-    handled_errors: list[Exception] = field(default_factory=list)
-    seen_uows: list[UnitOfWork] = field(default_factory=list)
-    in_progress_flags: list[bool] = field(default_factory=list)
-    nested: dict[str, int] = field(default_factory=lambda: {"outer": 0, "inner": 0})
+    handled_errors: list[Exception] = dataclasses.field(default_factory=list)
+    seen_uows: list[UnitOfWork] = dataclasses.field(default_factory=list)
+    in_progress_flags: list[bool] = dataclasses.field(default_factory=list)
+    nested: dict[str, int] = dataclasses.field(
+        default_factory=lambda: {"outer": 0, "inner": 0}
+    )
 
 
 runs = HandlerRuns()
@@ -884,15 +887,15 @@ class TestRetryRespectsDeadline:
 
 
 class Account(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OpenAccount(Command, part_of=Account):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class WriteAccount(Command, part_of=Account):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class AccountHandlers(CommandHandler, part_of=Account):

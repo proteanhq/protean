@@ -4,7 +4,6 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Event, EventHandler, Subscriber, apply
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.server.subscription.broker_subscription import BrokerSubscription
 from protean.server.subscription.event_store_subscription import EventStoreSubscription
@@ -20,29 +19,29 @@ broker_counter = 0
 
 # @apply resolves the event type hints, so the events come first.
 class Registered(Event, part_of="User"):
-    id: Identifier()
-    email: String()
-    name: String()
-    password_hash: String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class SyncRegistered(Event, part_of="User"):
     """A registration that the tests send with the synchronous flag."""
 
-    id: Identifier()
-    email: String()
-    name: String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class EmailSent(Event, part_of="User"):
-    id: Identifier()
-    email: String()
+    id: str | None = None
+    email: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email: String()
-    name: String()
-    password_hash: String()
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:

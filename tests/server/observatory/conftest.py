@@ -6,7 +6,6 @@ from fastapi.testclient import TestClient
 from starlette.routing import BaseRoute
 
 from protean import Aggregate, Command, CommandHandler, Domain, Event, EventHandler
-from protean.fields import Identifier, String
 from protean.server.observatory import Observatory
 from protean.utils.mixins import handle
 from tests.shared import initialize_domain
@@ -41,21 +40,21 @@ def test_domain(request):
 
 
 class Order(Aggregate):
-    customer_id = Identifier(required=True)
-    status = String(default="draft")
+    customer_id: str
+    status: str = "draft"
 
     def place(self):
         self.raise_(OrderPlaced(order_id=self.id, customer_id=self.customer_id))
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
+    order_id: str
+    customer_id: str
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(required=True)
-    customer_id = Identifier(required=True)
+    order_id: str
+    customer_id: str
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -65,8 +64,8 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
 
 
 class Inventory(Aggregate):
-    sku = String(required=True)
-    quantity = String(default="0")
+    sku: str
+    quantity: str = "0"
 
 
 class InventoryOrderHandler(

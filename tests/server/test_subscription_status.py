@@ -32,7 +32,7 @@ from protean import (
 from protean.adapters.broker.redis import get_field_value
 from protean.cli.recover import _perform_resets, _verdict
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.port.broker import BrokerCapabilities
 from protean.server.engine import Engine
 from protean.server.subscription.event_store_subscription import (
@@ -58,36 +58,36 @@ STATUS_LOGGER = "protean.server.subscription_status"
 
 
 class Order(Aggregate):
-    client_id = String()
+    client_id: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier(identifier=True)
-    client_id = String()
+    order_id: str = field(identifier=True)
+    client_id: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class Account(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class LedgerAccount(Aggregate, database="ledger"):
-    name = String()
+    name: str | None = None
 
 
 class AccountOpened(Event, part_of=Account):
-    account_id = Identifier(identifier=True)
+    account_id: str = field(identifier=True)
 
 
 class OpenAccount(Command, part_of=Account):
-    account_id = Identifier(identifier=True)
+    account_id: str = field(identifier=True)
 
 
 class OrderNotifier(EventHandler, part_of=Order):
@@ -174,7 +174,7 @@ class OpenAccountHandler(CommandHandler, part_of=Account, subscription_type="str
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderSummaryProjector(
@@ -199,7 +199,7 @@ class OrderSummaryProjectorWithStreamSubscription(
 
 
 class Fulfillment(ProcessManager, stream_categories=["test::order", "test::payment"]):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_placed(self, event: OrderPlaced) -> None:
@@ -209,7 +209,7 @@ class Fulfillment(ProcessManager, stream_categories=["test::order", "test::payme
 class FulfillmentWithStreamSubscription(
     ProcessManager, stream_categories=["test::order"], subscription_type="stream"
 ):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_placed(self, event: OrderPlaced) -> None:

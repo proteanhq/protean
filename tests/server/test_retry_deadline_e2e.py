@@ -13,7 +13,6 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, CommandHandler
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils.eventing import Message
 from protean.utils.mixins import handle
@@ -23,12 +22,11 @@ errors_handled = 0
 
 
 class Order(Aggregate, event_sourced=True):
-    id = Identifier(identifier=True)
-    note = String()
+    note: str | None = None
 
 
 class Submit(Command, part_of=Order):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class FlakyHandler(CommandHandler, part_of=Order, retries=3, backoff="fixed"):

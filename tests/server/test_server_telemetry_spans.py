@@ -11,7 +11,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.trace import StatusCode, get_current_span
 
 from protean import Aggregate, Command, CommandHandler, Event, EventHandler, apply
-from protean.fields import Identifier, Integer, String
+from protean.fields import field
 from protean.server import Engine
 from protean.server.outbox_processor import OutboxProcessor
 from protean.utils.eventing import (
@@ -25,16 +25,16 @@ from protean.utils.outbox import Outbox
 
 
 class Registered(Event, part_of="User"):
-    id = Identifier()
-    email = String()
-    name = String()
-    password_hash = String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
-    name = String()
-    password_hash = String()
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:
@@ -66,8 +66,8 @@ class SpanProbeEventHandler(EventHandler, part_of=User):
 
 
 class Register(Command, part_of=User):
-    user_id = Identifier()
-    email = String()
+    user_id: str | None = None
+    email: str | None = None
 
 
 class UserCommandHandler(CommandHandler, part_of=User):
@@ -77,8 +77,8 @@ class UserCommandHandler(CommandHandler, part_of=User):
 
 
 class DummyAggregate(Aggregate):
-    name = String(max_length=50, required=True)
-    count = Integer(default=0)
+    name: str = field(max_length=50)
+    count: int = 0
 
     def increment(self) -> None:
         self.count += 1
@@ -88,9 +88,9 @@ class DummyAggregate(Aggregate):
 
 
 class DummyEvent(Event, part_of=DummyAggregate):
-    aggregate_id = String(required=True)
-    name = String(required=True)
-    count = Integer(required=True)
+    aggregate_id: str
+    name: str
+    count: int
 
 
 def _init_telemetry_in_memory(domain):

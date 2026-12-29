@@ -4,7 +4,6 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Command, CommandHandler
-from protean.fields import Identifier, String
 from protean.server import Engine
 from protean.utils.eventing import Message
 from protean.utils.mixins import handle
@@ -14,13 +13,12 @@ error_handled = 0
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
+    email: str | None = None
 
 
 class Register(Command, part_of=User):
-    user_id: Identifier()
-    email: String()
+    user_id: str | None = None
+    email: str | None = None
 
 
 class UserCommandHandler(CommandHandler, part_of=User):

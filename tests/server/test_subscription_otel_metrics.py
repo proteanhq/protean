@@ -21,7 +21,7 @@ from protean import (
 )
 from protean.core.projector import on
 from protean.domain import Processing
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.server import Engine
 from protean.server.observatory.metrics import (
     _hand_rolled_metrics,
@@ -42,14 +42,14 @@ from protean.utils.telemetry import (
 
 
 class Registered(Event, part_of="User"):
-    id = Identifier()
-    email = String()
-    name = String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
-    name = String()
+    email: str | None = None
+    name: str | None = None
 
     @apply
     def on_registered(self, event: Registered) -> None:
@@ -524,14 +524,14 @@ class TestSubscriptionMetricsInDomainMetrics:
 
 
 class StateStoredUserRegistered(Event, part_of="StateStoredUser"):
-    id = Identifier()
-    email = String()
-    name = String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class StateStoredUser(Aggregate):
-    email = String()
-    name = String()
+    email: str | None = None
+    name: str | None = None
 
     @apply
     def on_registered(self, event: StateStoredUserRegistered) -> None:
@@ -541,8 +541,8 @@ class StateStoredUser(Aggregate):
 
 
 class LagProjection(Projection):
-    user_id = Identifier(identifier=True)
-    name = String()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class LagProjector(

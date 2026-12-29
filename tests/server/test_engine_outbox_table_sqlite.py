@@ -6,12 +6,11 @@ import sqlalchemy as sa
 from protean import Aggregate, Engine
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import String
 from tests.shared import provider_adapter
 
 
 class Record(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 @pytest.fixture

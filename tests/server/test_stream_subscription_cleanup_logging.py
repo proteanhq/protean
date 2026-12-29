@@ -3,7 +3,6 @@ import logging
 import pytest
 
 from protean import Aggregate, Event, EventHandler, handle
-from protean.fields import Identifier
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 
@@ -11,11 +10,11 @@ LOGGER = "protean.server.subscription.stream_subscription"
 
 
 class CleanupAggregate(Aggregate):
-    item_id = Identifier()
+    item_id: str | None = None
 
 
 class CleanupEvent(Event, part_of=CleanupAggregate):
-    item_id = Identifier()
+    item_id: str | None = None
 
 
 class CleanupHandler(EventHandler, part_of=CleanupAggregate):

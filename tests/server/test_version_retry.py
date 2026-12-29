@@ -19,7 +19,7 @@ from protean.exceptions import (
     ExpectedVersionError,
     TransactionError,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils import mixins
 from protean.utils.globals import current_domain, current_uow
 from protean.utils.mixins import (
@@ -35,25 +35,25 @@ class UserStatus(Enum):
 
 
 class UserRegistered(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
+    user_id: str
+    name: str = field(max_length=50)
+    email: str
 
 
 class UserActivated(Event, part_of="User"):
-    user_id: Identifier(required=True)
+    user_id: str
 
 
 class UserRenamed(Event, part_of="User"):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 class User(Aggregate, event_sourced=True):
-    user_id: Identifier(identifier=True)
-    name: String(max_length=50, required=True)
-    email: String(required=True)
-    status: String(choices=UserStatus)
+    user_id: str = auto(identifier=True)
+    name: str = field(max_length=50)
+    email: str
+    status: UserStatus | None = None
 
     @classmethod
     def register(cls, user_id: str, name: str, email: str) -> "User":
@@ -84,8 +84,8 @@ class User(Aggregate, event_sourced=True):
 
 
 class RenameUser(Command, part_of=User):
-    user_id: Identifier(required=True)
-    name: String(required=True, max_length=50)
+    user_id: str
+    name: str = field(max_length=50)
 
 
 class UserCommandHandler(CommandHandler, part_of=User):
@@ -882,15 +882,15 @@ class TestSyncEventHandlerConflict:
 
 
 class Account(Aggregate):
-    name: String(max_length=50)
+    name: str | None = field(max_length=50, default=None)
 
 
 class OpenAccount(Command, part_of=Account):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class WriteAccount(Command, part_of=Account):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class AccountHandlersWithOneNestedConflict(CommandHandler, part_of=Account):
@@ -1152,7 +1152,7 @@ class TestNestedHandlerRetry:
 
 
 class CloseAccount(Command, part_of=Account):
-    account_id: Identifier(required=True)
+    account_id: str
 
 
 class TestThreeLevelNestedRetry:
@@ -1219,19 +1219,19 @@ class TestThreeLevelNestedRetry:
 
 
 class Wallet(Aggregate):
-    owner: String(max_length=50)
+    owner: str | None = field(max_length=50, default=None)
 
 
 class WalletOpened(Event, part_of=Wallet):
-    wallet_id: Identifier(required=True)
+    wallet_id: str
 
 
 class OpenWallet(Command, part_of=Wallet):
-    wallet_id: Identifier(required=True)
+    wallet_id: str
 
 
 class FundWallet(Command, part_of=Wallet):
-    wallet_id: Identifier(required=True)
+    wallet_id: str
 
 
 class TestNestedRetryOutboxRows:

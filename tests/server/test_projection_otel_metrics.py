@@ -10,7 +10,7 @@ from opentelemetry.sdk.resources import Resource
 
 from protean import Aggregate, Event, Projection, Projector
 from protean.core.projector import on
-from protean.fields import Float, Identifier, String
+from protean.fields import auto
 from protean.server.observatory.metrics import (
     _register_infrastructure_gauges,
     _scrape_cache,
@@ -19,20 +19,20 @@ from protean.utils import fqn
 
 
 class Registered(Event, part_of="User"):
-    user_id = Identifier()
-    email = String()
-    name = String()
+    user_id: str | None = None
+    email: str | None = None
+    name: str | None = None
 
 
 class User(Aggregate):
-    email = String()
-    name = String()
+    email: str | None = None
+    name: str | None = None
 
 
 class Balances(Projection):
-    user_id = Identifier(identifier=True)
-    name = String()
-    balance = Float()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
+    balance: float | None = None
 
 
 class BalancesProjector(Projector, projector_for=Balances, aggregates=[User]):
@@ -42,7 +42,7 @@ class BalancesProjector(Projector, projector_for=Balances, aggregates=[User]):
 
 
 class Tokens(Projection):
-    token_id = Identifier(identifier=True)
+    token_id: str = auto(identifier=True)
 
 
 class TokensProjector(Projector, projector_for=Tokens, aggregates=[User]):

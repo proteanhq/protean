@@ -11,7 +11,7 @@ import pytest
 
 from protean import Aggregate, Event, EventHandler, handle
 from protean.domain import Domain
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.server.engine import Engine
 from protean.server.subscription.stream_subscription import StreamSubscription
 from protean.utils.eventing import Message
@@ -38,13 +38,13 @@ def _close_built_domains():
 
 
 class Account(Aggregate):
-    account_id = Identifier(identifier=True)
-    name = String()
+    account_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class AccountOpened(Event, part_of=Account):
-    account_id = Identifier(required=True)
-    name = String()
+    account_id: str
+    name: str | None = None
 
 
 class AccountEventHandler(EventHandler, part_of=Account):

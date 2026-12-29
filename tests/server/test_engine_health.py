@@ -16,7 +16,6 @@ from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
 from protean import Aggregate, Event, EventHandler, Subscriber
 from protean.domain import Domain
-from protean.fields import Identifier, String
 from protean.server.engine import Engine
 from protean.server.health import (
     HealthServer,
@@ -602,12 +601,12 @@ class TestOnHealthServerDone:
 
 
 class HealthUser(Aggregate):
-    email: String()
+    email: str | None = None
 
 
 class HealthUserRegistered(Event, part_of=HealthUser):
-    user_id: Identifier()
-    email: String()
+    user_id: str | None = None
+    email: str | None = None
 
 
 class HealthUserHandler(EventHandler, part_of=HealthUser):
