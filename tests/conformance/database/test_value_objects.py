@@ -1,7 +1,9 @@
+import uuid
+
 import pytest
 
 from protean import Aggregate, ValueObject
-from protean.fields import field
+from protean.fields import auto, field
 from protean.port.database import DatabaseCapabilities
 
 
@@ -17,6 +19,8 @@ class Address(ValueObject, part_of="Customer"):
 
 class Customer(Aggregate):
     name: str = field(max_length=100)
+    # The DDL golden file pins the column order: the identifier, then the value objects.
+    id: uuid.UUID = auto(identifier=True)
     email: Email
     billing_address: Address | None = None
 
@@ -27,11 +31,15 @@ class Phone(ValueObject, part_of="Subscriber"):
 
 class Subscriber(Aggregate):
     name: str = field(max_length=100)
+    # The DDL golden file pins the column order: the identifier, then the value objects.
+    id: uuid.UUID = auto(identifier=True)
     phone: Phone | None = None
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
+    # The column types are built when the schema is created, after this.
+    test_domain.config["identity_type"] = "uuid"
     test_domain.register(Customer)
     test_domain.register(Email)
     test_domain.register(Address)
