@@ -1,4 +1,4 @@
-"""``protean upgrade`` leaves no ``register()`` call for an abstract class."""
+"""``protean upgrade`` writes no ``register()`` call for an abstract class."""
 
 import pytest
 

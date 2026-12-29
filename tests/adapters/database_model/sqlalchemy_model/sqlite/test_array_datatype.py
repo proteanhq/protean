@@ -21,7 +21,7 @@ from protean.fields import (
 
 class ArrayUser(Aggregate):
     email: str = field(max_length=255, unique=True)
-    roles: List()  # The content type defaults to String.
+    roles: List()  # Takes a datetime item, which list[Any] refuses.
 
 
 class IntegerArrayUser(Aggregate):

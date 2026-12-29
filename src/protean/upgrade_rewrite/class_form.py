@@ -77,7 +77,7 @@ class _Plan:
     domain: str | None = None
     # The receiver text of the ``register(X)`` line the fixture rule adds.
     register: str | None = None
-    # ``register(X)`` refuses an abstract class, so the rewrite leaves no such call.
+    # ``register(X)`` refuses an abstract class, so the rewrite writes no such call.
     abstract: bool = False
 
 
@@ -294,7 +294,7 @@ class _Rewriter:
         return plan
 
     def _settle_abstract(self, plan: _Plan) -> bool:
-        """Leave no ``register(X)`` call for an abstract class.
+        """Write no ``register(X)`` call for an abstract class.
 
         Returns ``False``, and lists each form as left, when the rewrite would
         write such a call and no constant says whether the class is abstract.
@@ -679,7 +679,8 @@ class _Rewriter:
     def _write_plan(self, plan: _Plan) -> None:
         header = self._write_header(plan)
         # A class that states its domain, or gets the fixture rule's
-        # ``register()`` line, needs no other call to register it.
+        # ``register()`` line, needs no other call to register it. An abstract
+        # class takes none, because ``register()`` refuses it.
         unneeded = plan.domain is not None or plan.register is not None or plan.abstract
         for form in plan.forms:
             if form.is_decorator:
