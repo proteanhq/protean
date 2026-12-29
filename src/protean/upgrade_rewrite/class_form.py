@@ -298,9 +298,9 @@ class _Rewriter:
         """Write no ``register(X)`` call for an abstract class.
 
         Returns ``False``, and lists each form as left, when the class statement
-        would refuse the value of ``abstract``, when the rewrite would write such
-        a call and the value is not a constant, or when the class is abstract and
-        the folder rule does not delete a call in ``plain``.
+        would refuse the value of ``abstract``, when the rewrite would write or
+        keep such a call and the value is not a constant, or when the class is
+        abstract and the folder rule does not delete a call in ``plain``.
         """
         value = _abstract_value(plan)
         if value is None:
@@ -310,7 +310,7 @@ class _Rewriter:
         )
         reason = None
         if not isinstance(value, ast.Constant):
-            if writes_call:
+            if writes_call or not all(self._deletes_plain(plan, f) for f in plain):
                 reason = left_abstract(plan.cls.name)
         elif not isinstance(value.value, bool):
             reason = left_abstract(plan.cls.name)
@@ -327,15 +327,20 @@ class _Rewriter:
 
     def _plan_plain(self, plan: _Plan, form: Form) -> None:
         """Add a ``register()`` call with no options to ``plan`` when the rewrite deletes it."""
-        registered = plan.domain is not None or plan.register is not None
         placement = self.placer.place(form)
-        if placement is Placement.FOLDER or (
-            registered and isinstance(placement, Placement)
-        ):
+        if isinstance(placement, str):
+            self._leave_in_folder(form, placement)
+        elif self._deletes_plain(plan, form):
             form.placement = placement
             plan.forms.append(form)
-        elif isinstance(placement, str):
-            self._leave_in_folder(form, placement)
+
+    def _deletes_plain(self, plan: _Plan, form: Form) -> bool:
+        """Return whether the rewrite of ``plan`` deletes a ``register()`` call with no options."""
+        registered = plan.domain is not None or plan.register is not None
+        placement = self.placer.place(form)
+        return placement is Placement.FOLDER or (
+            registered and isinstance(placement, Placement)
+        )
 
     def _settled(self, cls: ast.ClassDef, declaring: list[Form]) -> bool:
         """Return whether the placed forms give ``cls`` one kind and one set of options.

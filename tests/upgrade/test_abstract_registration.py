@@ -208,6 +208,56 @@ def test_an_unsettled_option_moves_when_the_class_states_its_domain(tmp_path):
     assert "register(" not in result.after["app.py"]
 
 
+def test_an_unsettled_option_stays_when_another_call_stays(tmp_path):
+    text = (
+        f"{SHOP}{FLAG}{RECORD}shop.register(Record, abstract=FLAG)\n\n\n"
+        "def test_record(test_domain):\n    test_domain.register(Record)\n"
+    )
+    result = _upgrade(tmp_path, text)
+
+    assert result.exit_code == 1
+    assert result.after["shop.py"] == IMPORTS + text
+    reason = result.at("shop.register(")["OLD_REGISTER_OPTIONS"]
+    assert reason.startswith("Left unchanged: the command cannot tell whether Record")
+
+
+def test_an_unsettled_option_stays_when_a_domain_of_another_folder_registers(tmp_path):
+    modules = {
+        "shop/domain.py": SHOP,
+        "billing/domain.py": SHOP.replace("shop", "billing"),
+        "shop/record.py": (
+            f"{IMPORTS}\nfrom billing.domain import billing\n"
+            f"from shop.domain import shop\n\n{FLAG}{RECORD}"
+            "shop.register(Record, abstract=FLAG)\nbilling.register(Record)\n"
+        ),
+    }
+    result = run(tmp_path, modules, None)
+
+    assert result.exit_code == 1
+    assert result.after == modules
+    reason = result.at("shop.register(", "shop/record.py")["OLD_REGISTER_OPTIONS"]
+    assert reason.startswith("Left unchanged: the command cannot tell whether Record")
+
+
+def test_an_unsettled_option_moves_when_the_domain_makes_another_call_unneeded(
+    tmp_path,
+):
+    modules = {
+        "domain/shop.py": SHOP,
+        "app.py": (
+            "from protean import Aggregate\n\nfrom domain.shop import shop\n\n"
+            "FLAG = bool(1)\n\n\n"
+            "@shop.aggregate(abstract=FLAG)\nclass Record:\n    label: str\n\n\n"
+            "shop.register(Record)\n"
+        ),
+    }
+    result = run(tmp_path, modules, None)
+
+    assert result.exit_code == 0, result.output
+    assert result.has("class Record(Aggregate, domain=shop, abstract=FLAG):", "app.py")
+    assert "register(" not in result.after["app.py"]
+
+
 def test_the_listed_fix_says_an_abstract_class_leaves_the_registry(tmp_path):
     call = "test_domain.register(Record, abstract=True)"
     text = f"{RECORD}def test_record(test_domain):\n    {call}\n"
