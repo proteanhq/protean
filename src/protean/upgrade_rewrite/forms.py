@@ -94,7 +94,7 @@ class Form:
 
     @property
     def registration_arguments(self) -> list[str]:
-        """Return the name of each option that a class statement refuses."""
+        """Return each of ``internal`` and ``auto_generated`` that the form passes."""
         return [k.arg for k in self.options if k.arg in _REGISTRATION_ARGUMENTS]
 
 
