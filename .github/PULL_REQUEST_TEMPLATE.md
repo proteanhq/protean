@@ -7,7 +7,7 @@ author: you must understand the change and be able to explain every part of it. 
 
 ## Checklist
 
-- [ ] Tests added or updated, and the suite passes (`protean test`; `protean test -c FULL` for changes touching adapters)
+- [ ] Tests added or updated, and the suite passes (`protean test`, plus `protean test -c PR --no-core -a <leg>` for each leg in `tests/adapters.toml` whose `paths` the change touches. For a change to a field type or to a `[triggers] all` path in that file, `protean test -c FULL` instead.)
 - [ ] `ruff check` and `ruff format --check` are clean
 - [ ] Changelog fragment added under `changes/` as `<issue>.<category>.md`
 - [ ] Docs updated for any user-facing change (or N/A)
