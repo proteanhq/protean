@@ -765,6 +765,99 @@ class TestUnsafeRewrites:
         assert "cannot tell whether Base is abstract" in result.stdout
         assert path.read_bytes() == before
 
+    @pytest.mark.parametrize(
+        ("name", "reason"),
+        [
+            ("abstract_beside_plain", "another call registers Base with no options"),
+            ("abstract_in_raises", "a `pytest.raises` block holds a call"),
+            ("abstract_number", "cannot tell whether Base is abstract"),
+            ("abstract_none", "cannot tell whether Base is abstract"),
+            ("abstract_unpacked_keywords", "cannot tell whether Base is abstract"),
+        ],
+    )
+    def test_abstract_class_that_the_rewrite_would_break_is_left(
+        self, tmp_path, name, reason
+    ):
+        path = self._module(tmp_path, name)
+        before = path.read_bytes()
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 1
+        assert reason in " ".join(result.stdout.split())
+        assert path.read_bytes() == before
+
+    def test_call_that_a_test_expects_to_fail_stays_beside_an_abstract_class(
+        self, tmp_path
+    ):
+        path = self._module(tmp_path, "abstract_refused")
+        self._run_test(path)
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Base(Aggregate, abstract=True):" in text
+        assert text.count("test_domain.register(") == 1
+        self._run_test(path)
+
+    def test_abstract_calls_that_fill_a_block_leave_pass(self, tmp_path):
+        path = self._module(tmp_path, "abstract_calls_fill_block")
+
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        text = path.read_text()
+        assert "class Order(Aggregate, abstract=True):" in text
+        assert "class Payment(Aggregate, abstract=True):" in text
+        assert "class Item(Entity, part_of=Order):" in text
+        assert text.endswith("def test_orders(test_domain):\n    pass\n")
+        self._run_test(path)
+        assert _upgrade(path).exit_code == 0
+        assert path.read_text() == text
+
+    def test_kind_call_on_an_abstract_class_goes_with_the_reason(self, tmp_path):
+        path = self._module(tmp_path, "abstract_kind_call")
+
+        stdout = " ".join(_upgrade("--check", path).stdout.split())
+        result = _upgrade(path)
+
+        assert result.exit_code == 0, result.stdout
+        assert "Base is abstract, and `register()` refuses an abstract class" in stdout
+        assert "from its folder" not in stdout
+        assert "test_domain.aggregate(" not in path.read_text()
+        self._run_test(path)
+
+    def test_registration_arguments_say_what_to_write(self, tmp_path):
+        path = self._module(tmp_path, "registration_argument_forms")
+        before = path.read_bytes()
+
+        result = _upgrade("--check", path, "--format", "json")
+
+        fixes = {
+            int(entry["element"].rpartition(":")[2]): entry["remediation"]
+            for entry in json.loads(result.stdout)
+        }
+        lines = before.decode().splitlines()
+        by_line = {lines[number - 1].strip(): fix for number, fix in fixes.items()}
+        decorated = by_line["@test_domain.aggregate(internal=True)"]
+        assert "Make Order subclass `Aggregate`, and pass `internal` in a" in decorated
+        both = by_line[
+            "test_domain.register(Payment, internal=True, auto_generated=True)"
+        ]
+        assert "no keyword for `internal` and `auto_generated`" in both
+        assert "also removes `internal` and `auto_generated` from" in both
+        assert "subclass" not in both
+        unset = by_line["test_domain.register(Refund, internal=False)"]
+        assert "Drop `internal=False`, which changes nothing." in unset
+        assert "The release that removes" not in unset
+        framework = by_line["test_domain.register(Invoice, framework=True)"]
+        assert "no keyword for `framework`" in framework
+        beside = by_line["@test_domain.aggregate"]
+        assert "another statement that registers Cart is left unchanged" in beside
+        assert _upgrade(path).exit_code == 1
+        assert path.read_bytes() == before
+
     def test_registration_arguments_stay_in_the_call(self, tmp_path):
         path = self._module(tmp_path, "registration_arguments")
 

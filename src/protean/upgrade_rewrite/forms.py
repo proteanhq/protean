@@ -46,7 +46,7 @@ REGISTER = "register"
 REGISTER_DATABASE_MODEL = "register_database_model"
 
 # The arguments of a registration call that have no class keyword.
-_REGISTRATION_ARGUMENTS = ("internal", "auto_generated")
+_REGISTRATION_ARGUMENTS = ("internal", "auto_generated", "framework")
 
 
 class Placement(Enum):
@@ -93,9 +93,9 @@ class Form:
         return self.kind is not None or bool(self.options) or self.unpacked
 
     @property
-    def registration_arguments(self) -> list[str]:
-        """Return each of ``internal`` and ``auto_generated`` that the form passes."""
-        return [k.arg for k in self.options if k.arg in _REGISTRATION_ARGUMENTS]
+    def registration_arguments(self) -> list[ast.keyword]:
+        """Return each argument of the form that ``register()`` takes and a class statement refuses."""
+        return [k for k in self.options if k.arg in _REGISTRATION_ARGUMENTS]
 
 
 @dataclass
@@ -315,14 +315,41 @@ def left_unpacked(name: str) -> str:
     )
 
 
-def left_registration(name: str, arguments: list[str]) -> str:
-    """Return why the command leaves a form that passes registration arguments."""
-    names = " and ".join(f"`{argument}`" for argument in arguments)
+def left_beside(name: str) -> str:
+    """Return why the command leaves a form when it leaves another form of the class."""
     return (
-        f"Left unchanged: a class statement has no keyword for {names}. Keep "
-        f"{names} in a `register({name}, ...)` call, and write each other option "
-        f"on the class statement of {name}."
+        f"Left unchanged: another statement that registers {name} is left "
+        "unchanged. Settle that statement, then run the command again."
     )
+
+
+def left_registration(form: Form) -> str:
+    """Return why the command leaves a form that passes registration arguments."""
+    name = form.class_name
+    arguments = form.registration_arguments
+    names = " and ".join(f"`{k.arg}`" for k in arguments)
+    reason = f"Left unchanged: a class statement has no keyword for {names}."
+    unset = [k for k in arguments if _is_false(k.value)]
+    if unset:
+        dropped = " and ".join(f"`{k.arg}=False`" for k in unset)
+        reason += f" Drop {dropped}, which changes nothing."
+    if len(unset) == len(arguments):
+        return f"{reason} Then run the command again."
+    kept = " and ".join(f"`{k.arg}`" for k in arguments if k not in unset)
+    if form.kind is not None:
+        reason += (
+            f" Make {name} subclass `{form.kind}`, and pass {kept} in a "
+            f"`register({name}, ...)` call."
+        )
+    return (
+        f"{reason} Write each other option on the class statement of {name}. "
+        f"The release that removes the old forms also removes {kept} from "
+        "`register()`, so drop it before you move to that release."
+    )
+
+
+def _is_false(value: ast.expr) -> bool:
+    return isinstance(value, ast.Constant) and value.value is False
 
 
 def left_late(name: str, late: list[str]) -> str:
@@ -350,6 +377,15 @@ def left_registered_abstract(name: str) -> str:
         f"`register()` refuses an abstract class. Delete that call or declare a "
         f"concrete class for it. Then write `abstract=True` on the class "
         f"statement of {name}."
+    )
+
+
+def left_abstract_in_raises(name: str) -> str:
+    """Return why the command leaves an abstract class whose call is in a ``pytest.raises`` block."""
+    return (
+        f"Left unchanged: a `pytest.raises` block holds a call that registers {name}, "
+        f"and the rewrite would delete the call. Declare {name} with its options "
+        "inside the block by hand."
     )
 
 

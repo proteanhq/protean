@@ -28,6 +28,11 @@ from protean.fields import Custom, List, String
 d = Domain(name="shop")
 
 
+Channel = typing.Literal["web", "phone"]
+ChannelAgain = Channel
+type Region = typing.Literal["east", "west"]
+
+
 class Color:
     def __init__(self, hex: str) -> None:
         self.hex = hex

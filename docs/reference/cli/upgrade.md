@@ -1155,8 +1155,12 @@ specific to `Custom`:
   check the value with `validators=[...]`.
 - The first argument is a project class whose only base is `Enum`, with no `__new__`
   method, and with literal values that are not all `str` or all `int`.
-- The first argument is `Literal[...]`. No field takes one. Write the type of its
-  values, such as `str`, and list the values in `field(choices=[...])`.
+- The first argument is a `Literal`, such as `Literal["web", "phone"]`, or an alias of
+  one. No field takes one. When the values are all `str` or all `int`, write that type
+  and list the values in `field(choices=[...])`. A field without `required=True` also
+  needs `| None` and `default=None`. For other values, or for a `Literal` inside another
+  type such as `list[...]`, write a type that a field takes and check the value with
+  `validators=[...]`.
 - The first argument is not a name or a dotted name, such as `list[str]` or
   `int | None`. Write it as the annotation, with the options in `field(...)`.
 - The first argument is an entity. The annotation would make it a child entity stored
@@ -1485,11 +1489,11 @@ A decorated class states its domain only where the folder rule cannot give one:
 
 A `shop.aggregate(Order)` call that is not a decorator keeps a call in the two
 rows that give `domain=shop`. The class gets the `Aggregate` base and states
-no domain. The call becomes `shop.register(Order)` in its place. A call on a `test_domain` fixture becomes
-`test_domain.register(Order)` in the same way. The command deletes the call when
-`abstract=True` makes the class abstract, since `register()` refuses an abstract class.
-The domain's registry held the class before the rewrite, and holds only its concrete
-subclasses after it.
+no domain. The call becomes `shop.register(Order)` in its place. A call on a
+`test_domain` fixture becomes `test_domain.register(Order)` in the same way. The
+command deletes the call when the class is abstract, since `register()` refuses an
+abstract class. The domain's registry held the class before the rewrite, and holds
+only its concrete subclasses after it.
 
 The command finds the domain files under the project root. The project root is
 the nearest folder at or above `<path>` that holds `pyproject.toml`. A domain
@@ -1532,22 +1536,29 @@ it was:
 - A call whose options name a value that the class statement cannot read, such
   as a name the module binds after the class, or a name local to the function
   that holds the call.
+- A decorator or call that passes `internal`, `auto_generated` or `framework`, such as
+  `test_domain.register(Order, internal=True)`. A class statement has no keyword for
+  them. Drop an argument that is `False`. The release that removes the old forms also
+  removes these arguments from `register()`.
+- A decorator or call that needs no other change, when the command leaves another
+  statement that gives the same class its options.
 - A class whose `abstract` option is a constant other than `True` or `False`, such as
   `abstract=1`. The class statement refuses that value.
 - An abstract class when the same module holds a `register()` call on it with no
   options that the rewrite keeps. The rewrite deletes such a call in the domain's
   folder, or when it writes `domain=` on the class. `register()` refuses an
   abstract class, so the kept call would raise. The command does not look for such a
-  call in other modules. Delete a call in another module by hand.
-- A class whose `abstract` option is not a constant, such as `abstract=flag`, when
-  the rewrite would write a `register()` call for the class. The rewrite writes that
+  call in other modules. Delete a call in another module by hand. The command still
+  rewrites the class when each call that it keeps is in a `with pytest.raises(...)`
+  block.
+- A class whose `abstract` option is not a constant, such as `abstract=flag`, or
+  whose class statement unpacks its keywords with `**`, when the rewrite would write a
+  `register()` call for the class. The rewrite writes that
   call for a decorator on a `test_domain` fixture. It also writes one for a call it
   keeps, such as `shop.register(Order, abstract=flag)` outside every domain folder.
-  The command also leaves the class when the same module holds a `register()` call
+  With `abstract=flag`, the command also leaves the class when the same module holds a `register()` call
   on it with no options that the rewrite keeps.
-- A decorator or call that passes `internal` or `auto_generated`, such as
-  `test_domain.register(Order, internal=True)`. These are arguments of
-  `register()`, and a class statement has no keyword for them.
+- A class whose `abstract=True` comes from a call in a `with pytest.raises(...)` block.
 - A `register()` call in a domain's folder on a class whose class statement the
   command cannot find under the project root.
 - A class in a module that binds the name of the added base, such as
