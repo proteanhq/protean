@@ -40,7 +40,7 @@ class LineItem(Entity, part_of="Order"):
 ## Key rules
 
 1. **Entities must be part of an aggregate**: Use `part_of` parameter to associate with parent aggregate. **Use a string reference** (`part_of="Order"`), as [Entity with part_of](#entity-with-part_of) explains. A nested entity names its parent entity (`part_of=LineItem` or `part_of="LineItem"`)
-2. **Entities have automatic identity**: Protean adds an `id` field and generates its value, unless `auto_add_id_field=False`
+2. **Entities have automatic identity**: Protean adds an `id` field and generates its value, unless the class declares its own identifier or sets `auto_add_id_field=False`
 3. **Entities get an automatic link to their parent**: `item.order` holds the parent and `item.order_id` its id. The entity declares neither
 4. **Entities are accessed through aggregates**: Never query or update entities directly
 5. **Entities are persisted with aggregates**: They use the same persistence store as their parent
@@ -145,7 +145,7 @@ Every entity gets a link to its parent. A `LineItem` that is part of `Order` get
 
 ### Sharing fields through a base class
 
-To share fields between entities, declare a base class with `abstract=True`. Each concrete subclass is an entity. Keep fields that hold child entities on the concrete entities, because two entities that inherit the same child field fail `domain.init()`:
+To share fields between entities, declare a base class with `abstract=True`. Each concrete subclass is an entity. When the base holds a list of child entities, the child's `part_of` names a concrete entity or the aggregate. `domain.init()` raises `ConfigurationError` when it names the abstract base:
 
 ```python
 domain = Domain()
@@ -296,7 +296,8 @@ class LineItem(Entity, part_of="Order"):
 ```
 
 **Common field validation parameters**:
-- **All fields**: `default`, `default_factory`, `unique`, `choices`, `validators`
+- **Every field except a child entity field**: `default`, `default_factory`, `unique`, `validators`
+- **Fields of one type, such as `str`, `int` or an Enum class, with or without `| None`**: `choices`
 - **`str`**: `max_length`, `min_length`, `sanitize`
 - **`int`, `float`, `Decimal`**: `min_value`, `max_value`
 - **`Decimal`**: `precision`, `scale` (use `field(precision=19, scale=4)` for money)

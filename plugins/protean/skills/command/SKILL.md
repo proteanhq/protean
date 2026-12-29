@@ -72,7 +72,7 @@ Annotate a field with one of these types:
 | A collection | `list[str]`, `dict[str, Any]` |
 | A value object, or a list of them | `Money`, `list[Money]` |
 
-An annotation that names an entity or an aggregate raises `IncorrectUsageError` when the class statement runs.
+An annotation that names an entity or an aggregate raises `IncorrectUsageError` when the class statement runs. A quoted name that is not defined yet raises at `domain.init()`.
 
 A command checks each field's type and its rules, such as `max_length`, `min_value` and `max_value`, when it is created. It raises `ValidationError` (from `protean.exceptions`) for a value that breaks one, and for an unknown keyword argument.
 

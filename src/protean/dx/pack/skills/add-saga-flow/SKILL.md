@@ -75,7 +75,7 @@ one per event that can begin the flow.
 A message can arrive more than once, so each start and intermediate handler
 first checks the saga's `status` and returns when it is not the one the step
 expects: the step has already run, or its event arrived early. The saga declares
-`status: str = field(max_length=30, default="new")`, so a new instance starts at `"new"`. A repeated
+`status: str = field(max_length=20, default="new")`, so a new instance starts at `"new"`. A repeated
 `OrderPlaced` then leaves a running saga where it is.
 
 ```python

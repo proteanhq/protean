@@ -68,7 +68,7 @@ domain = Domain(name="AutoId")
 # Default behavior - Protean adds an id field
 class Order(Aggregate):
     customer_id: str
-# Has: id: str = auto(identifier=True)
+# Has an `id` field, and Protean generates its value
 
 # Custom identifier
 class Product(Aggregate, auto_add_id_field=False):

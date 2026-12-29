@@ -48,16 +48,14 @@ Use built-in field validators for simple cases:
 
 ```python
 from protean import ValueObject
-from protean.fields.validators import RegexValidator
+from protean.fields import field
 
 
 class PhoneNumber(ValueObject):
-    number: str = field(
-        max_length=20, min_length=10, validators=[RegexValidator(r"^\+?[1-9]\d{1,14}$")]
-    )
+    number: str = field(max_length=20, min_length=10, pattern=r"\+?[1-9]\d{1,14}")
 ```
 
-`field()` has no `regex` option. Pattern checks go through `RegexValidator` in the `validators` list.
+The whole value must match `pattern`. To set the error message, put a `RegexValidator` with a `message` in the `validators` list instead.
 
 ### Custom Validator Functions
 

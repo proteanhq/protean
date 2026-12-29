@@ -108,8 +108,8 @@ class DeliveryAttempt(Entity, part_of="Shipment"):
 
 ### 2. Link by identity
 
-`Shipment` names the order it fulfils by holding the order's id in a plain
-`Identifier` field. Holding a `Reference` to the `Order` root would reach across
+`Shipment` names the order it fulfils by holding the order's id in its
+`order_id: str` field. Holding a `Reference` to the `Order` root would reach across
 the boundary, which is what `check` reports as `CROSS_AGGREGATE_REFERENCE`:
 
 ```python

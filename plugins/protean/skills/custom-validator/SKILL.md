@@ -64,16 +64,16 @@ When a field value is set, Protean validates in this order:
 
 ## Built-in validators
 
-Protean provides these validators out of the box (used internally by fields):
+`protean.fields.validators` holds these validators. For each one, `field()` has an option that sets the same limit:
 
-| Validator | Used by | Purpose |
+| Validator | `field()` option | Purpose |
 |-----------|---------|---------|
 | `MinLengthValidator(n)` | `field(min_length=n)` on a `str` | Minimum character count |
 | `MaxLengthValidator(n)` | `field(max_length=n)` on a `str` | Maximum character count |
 | `MinValueValidator(n)` | `field(min_value=n)` on a number | Minimum numeric value |
 | `MaxValueValidator(n)` | `field(max_value=n)` on a number | Maximum numeric value |
 
-These are applied automatically. You don't need to add them to `validators=[]`.
+Use the option. The validator is not needed in `validators=[]`.
 
 ## Using RegexValidator
 

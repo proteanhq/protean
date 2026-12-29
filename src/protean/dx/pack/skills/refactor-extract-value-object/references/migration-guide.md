@@ -19,7 +19,7 @@ class Money(ValueObject):
 
 ### 2. Add the new VO field alongside old fields
 
-Don't remove the old fields yet. Add the new field in parallel:
+Don't remove the old fields yet. Add the new field in parallel. Name it `order_total`, because a `Money` field named `total` stores its amount in the column `total_amount`, which the old field uses:
 
 ```python
 from decimal import Decimal
@@ -32,7 +32,7 @@ class Order(Aggregate):
     total_amount: Decimal = field(precision=19, scale=4, default=Decimal(0))
     total_currency: str = field(max_length=3, default="USD")
     # New field
-    total: Money | None = None
+    order_total: Money | None = None
 ```
 
 ### 3. Update write paths
@@ -43,7 +43,7 @@ Change all methods that set the primitive fields to also set the VO field:
 def place(self, items):
     calculated = sum(i.price * i.qty for i in items)
     self.total_amount = calculated  # Old (keep)
-    self.total = Money(amount=calculated)  # New
+    self.order_total = Money(amount=calculated)  # New
 ```
 
 ### 4. Update read paths
@@ -57,7 +57,7 @@ if order.total_amount > MAX_ORDER:
     ...
 
 # After
-if order.total.amount > MAX_ORDER:
+if order.order_total.amount > MAX_ORDER:
     ...
 ```
 
@@ -71,7 +71,7 @@ Once all read/write paths use the VO, remove the primitive fields:
 
 ```python
 class Order(Aggregate):
-    total: Money | None = None  # Only the VO remains
+    order_total: Money | None = None  # Only the VO remains
 ```
 
 ### 7. Handle event schema changes

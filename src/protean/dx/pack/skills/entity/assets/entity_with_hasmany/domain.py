@@ -1,7 +1,7 @@
 """Hold a list of LineItem entities in an Order.
 
 Usage:
-    order = Order(customer_id="C123")
+    order = Order(order_number="ORD-1", customer_id="C123")
     item = LineItem(product_id="P1", product_name="Mug", quantity=2, unit_price=Decimal("50"))
     order.line_items.append(item)
     domain.repository_for(Order).add(order)

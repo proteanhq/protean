@@ -87,7 +87,11 @@ With no events raised, the event-sourced repository's `add()` persists nothing (
 @classmethod
 def open(cls, account_id, owner_name):
     account = cls(account_id=account_id, owner_name=owner_name)
-    account.raise_(AccountOpened(account_id=account_id, owner_name=owner_name))
+    account.raise_(
+        AccountOpened(
+            account_id=account_id, owner_name=owner_name, balance=account.balance
+        )
+    )
     return account
 ```
 

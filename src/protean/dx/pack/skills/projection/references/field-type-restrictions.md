@@ -93,7 +93,7 @@ class OrderShippingView(Projection):
 
 ## Validation timing
 
-Field types are checked at **class definition time**, in `__init_subclass__`. A `Projection` subclass that names an entity or an aggregate raises as soon as the class body runs, before any registration with the domain.
+Field types are checked at **class definition time**, in `__init_subclass__`. A `Projection` subclass that names an entity or an aggregate raises `IncorrectUsageError` there, before any registration with the domain. A quoted name that is not defined yet raises at `domain.init()`.
 
 ## Complete example
 

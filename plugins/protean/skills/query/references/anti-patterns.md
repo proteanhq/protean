@@ -59,8 +59,9 @@ Keep the query a pure DTO; dispatch it to a handler with `domain.dispatch()`.
 
 Queries take simple types and value objects only. An annotation that names an
 entity or an aggregate raises `IncorrectUsageError` when the class statement
-runs: `` Field `lines` of `SearchOrders` names the entity `OrderLine`. A query
-holds no entity or aggregate. ``
+runs. A quoted name that is not defined yet raises the same error at
+`domain.init()`: `` Field `lines` of `SearchOrders` names the entity `OrderLine`.
+A query holds no entity or aggregate. ``
 
 ```python
 # fragment

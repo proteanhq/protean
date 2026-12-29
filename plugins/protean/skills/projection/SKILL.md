@@ -52,7 +52,7 @@ class ProductInventory(Projection):
 ## Key rules
 
 1. **Exactly one identifier field**: A projection declares at most one field with `identifier=True`, and a second one raises `NotSupportedError` except on an abstract projection. A non-abstract projection that declares none gets an added `id` field as its identifier. A field named `id` must carry `identifier=True`
-2. **No entity and no aggregate**: A field that names one raises `IncorrectUsageError` when the class statement runs. Simple types, lists, dicts and value objects are allowed. Pass a value object as one object, such as `address=Address(...)`. The database stores it in one column per inner field (e.g. `address_street`, `address_city`)
+2. **No entity and no aggregate**: A field that names one raises `IncorrectUsageError` when the class statement runs. A quoted name that is not defined yet raises at `domain.init()`. Simple types, lists, dicts and value objects are allowed. Pass a value object as one object, such as `address=Address(...)`. The database stores it in one column per inner field (e.g. `address_street`, `address_city`)
 3. **Subclass `Projection`**: The domain registers `class MyProjection(Projection)` at `init()`
 4. **Projections are denormalized**: Flatten nested/related data into simple fields
 5. **Default provider is "default"**: Uses the default database provider unless overridden

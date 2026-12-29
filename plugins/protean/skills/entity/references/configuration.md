@@ -30,7 +30,7 @@ class LineItem(Entity, part_of="Order"):
 
 ### Sharing fields through a base class
 
-To share fields and behavior, declare a base class with `abstract=True`. Each concrete subclass is an entity. An abstract entity needs no `part_of`, gets no table and adds no `id` field. Keep fields that hold child entities on the concrete entities: the same child field inherited by two entities fails `domain.init()` with `ConfigurationError`.
+To share fields and behavior, declare a base class with `abstract=True`. Each concrete subclass is an entity. An abstract entity needs no `part_of`, gets no table and adds no `id` field. When the base holds a list of child entities, the child's `part_of` names a concrete entity or the aggregate. `domain.init()` raises `ConfigurationError` when it names the abstract base.
 
 ```python
 class BaseLineItem(Entity, abstract=True):

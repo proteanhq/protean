@@ -36,7 +36,7 @@ must not be empty. `| None = None` makes a field optional.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `identifier` | bool | Marks the field as the entity's unique id. The field is then required and unique |
+| `identifier` | bool | Marks the field as the entity's unique id. The field is then unique, and it is required when it has no default |
 | `unique` | bool | Value must be unique across all instances |
 
 ## Related

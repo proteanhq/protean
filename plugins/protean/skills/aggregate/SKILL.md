@@ -44,7 +44,7 @@ class Post(Aggregate):
 1. **Aggregates are the root of an object graph**: They manage entities and value objects within their boundary
 2. **Aggregates enforce business invariants**: Codify every business rule as an `@invariant.pre` or `@invariant.post` method, one rule per invariant
 3. **Aggregates are transaction boundaries**: All changes within an aggregate are saved together
-4. **Aggregates have automatic identity**: Protean adds an `id` field and generates its value unless `auto_add_id_field=False`
+4. **Aggregates have automatic identity**: Protean adds an `id` field and generates its value, unless the class declares its own identifier or sets `auto_add_id_field=False`
 5. **Aggregates are versioned**: Every aggregate has a `_version` field for optimistic concurrency control
 6. **Keep aggregates small**: `check` flags an aggregate with more entity types than the configured `aggregate_size_limit` (default 5) as `AGGREGATE_TOO_LARGE`. Split a growing aggregate, or raise the limit if the size is intentional
 7. **Entities accessed only through aggregates**: Never reference entities directly from outside
@@ -80,7 +80,8 @@ class Product(Aggregate):
 ```
 
 **Common field validation parameters**:
-- **All fields**: `default`, `default_factory`, `unique`, `choices`, `validators`
+- **Every field except a child entity field**: `default`, `default_factory`, `unique`, `validators`
+- **Fields of one type, such as `str`, `int` or an Enum class, with or without `| None`**: `choices`
 - **`str`**: `max_length`, `min_length`, `sanitize`
 - **`int`, `float`, `Decimal`**: `min_value`, `max_value`
 - **`Decimal`**: `precision`, `scale` (use `field(precision=19, scale=4)` for money)
