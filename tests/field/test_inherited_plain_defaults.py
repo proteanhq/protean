@@ -1,12 +1,13 @@
 """A plain value over an inherited field replaces the field's default and keeps its rules."""
 
+import reprlib
 import warnings
 from datetime import UTC, datetime, time
-from enum import Enum
-from typing import Any
+from enum import Enum, StrEnum
+from typing import Any, ClassVar
 
 import pytest
-from pydantic import BaseModel, Field, PydanticUserError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PydanticUserError, field_validator
 
 from protean import (
     Aggregate,
@@ -23,8 +24,11 @@ from protean._deprecation import RemovedInProtean021Warning
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import (
+    HasMany,
+    HasOne,
     Identifier,
     List,
+    Reference,
     Status,
     String,
     auto,
@@ -191,6 +195,17 @@ class TestTheRulesOfTheBaseField:
         assert info.description == "Shown on the door"
         assert info.json_schema_extra == Base.model_fields["label"].json_schema_extra
 
+    def test_a_field_with_the_name_of_a_pydantic_method(self, child, held):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+
+            class Base(Aggregate):
+                schema: str = field(max_length=3)
+
+            cls = held(child(Base, schema="x"))
+        assert cls().schema == "x"
+        assert list(messages(cls, schema="abcdef")) == ["schema"]
+
     def test_an_optional_field_function_still_takes_none(self, child, held):
         cls = held(child(Shop, label="x", code="y"))
         assert cls(code=None).code is None
@@ -227,6 +242,17 @@ class TestAcceptedValues:
         with pytest.raises(ValidationError):
             shop.state = draft
 
+    def test_an_enum_member_over_a_string_field_function(self, child):
+        class Label(StrEnum):
+            SHORT = "x"
+
+        class Base(Aggregate):
+            label = String(max_length=3)
+
+        cls = child(Base, label=Label.SHORT)
+        assert cls.model_fields["label"].default is Label.SHORT
+        assert cls.__protean_field_meta__["label"].default is Label.SHORT
+
     def test_a_value_over_a_default_factory(self, child, held):
         class Base(Aggregate):
             label: str = field(default_factory=lambda: "made")
@@ -260,6 +286,18 @@ class TestAcceptedValues:
             "added id": (Added, "id"),
         }[kind]
         assert getattr(held(child(base, **{name: "one"}))(), name) == "one"
+
+    @pytest.mark.parametrize("declare", [field, auto])
+    def test_an_ellipsis_over_an_identifier(self, child, held, declare):
+        class Base(Aggregate):
+            ref: str = declare(identifier=True, max_length=36)
+
+        cls = held(child(Base, ref=...))
+        assert cls(ref="one").ref == "one"
+        if declare is field:
+            assert messages(cls) == {"ref": ["is required"]}
+        else:
+            assert len(cls().ref) == 36
 
     def test_a_mutable_value_on_a_mixin_is_copied_for_each_instance(self, held):
         class Base(Aggregate):
@@ -378,12 +416,77 @@ class TestRefusedValues:
             exc.value
         )
 
-    def test_no_default_on_a_frozen_field_that_the_constructor_refuses(self, child):
+    @pytest.mark.parametrize(
+        "annotation, options, found",
+        [
+            (str, {}, "`init=False` and no default"),
+            (str | None, {"frozen": True}, "`frozen=True`, `init=False` and no"),
+        ],
+    )
+    def test_no_default_on_a_field_that_the_constructor_refuses(
+        self, child, annotation, options, found
+    ):
         class Base(Aggregate):
-            label: str = field(default="a", frozen=True, init=False)
+            label: annotation = field(default="a", init=False, **options)
 
-        with pytest.raises(IncorrectUsageError, match="nothing can give it a value"):
+        with pytest.raises(IncorrectUsageError) as exc:
             child(Base, label=...)
+        assert f"Field `label` of `Child` has {found}" in str(exc.value)
+
+    @pytest.mark.parametrize("value", [int, lambda self: "x"])
+    def test_a_function_or_a_class_raises(self, child, value):
+        with pytest.raises(IncorrectUsageError, match="a function or class"):
+            child(Shop, label=value)
+
+    @pytest.mark.parametrize("before", [True, False])
+    def test_a_pydantic_field_on_a_mixin_raises(self, before):
+        mixin = type("Defaults", (), {"label": Field(default="x")})
+        bases = (mixin, Shop) if before else (Shop, mixin)
+        with pytest.raises(IncorrectUsageError) as exc:
+            type("Child", bases, {"__module__": __name__})
+        assert "Field `label` of `Child` has a Pydantic `Field(...)` default" in str(
+            exc.value
+        )
+
+    @pytest.mark.parametrize("value", ["junk", None, "money"])
+    @pytest.mark.parametrize(
+        "name, kind",
+        [
+            ("price", "ValueObject"),
+            ("home", "Reference"),
+            ("lead", "HasOne"),
+            ("items", "HasMany"),
+        ],
+    )
+    def test_a_descriptor_field_of_an_entity_takes_no_default(
+        self, child, name, kind, value
+    ):
+        value = Money(amount=1) if value == "money" else value
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            child(Priced, **{name: value})
+        message = str(exc.value)
+        assert message.startswith(
+            f"Field `{name}` of `Child` gets the plain value `{reprlib.repr(value)}`"
+        )
+        assert f"`Priced` has it as a `{kind}` field, which takes no default" in message
+
+    def test_the_model_config_of_the_subclass_applies_to_the_check(self, child):
+        class Base(Aggregate):
+            label: str = "a"
+
+        assert child(Base, label="abc").model_fields["label"].default == "abc"
+        config = ConfigDict(str_max_length=2)
+        with (
+            pytest.warns(RemovedInProtean021Warning),
+            pytest.raises(IncorrectUsageError, match="which the field rejects"),
+        ):
+            child(
+                type(
+                    "Limited", (Base,), {"__module__": __name__, "model_config": config}
+                ),
+                label="abc",
+            )
 
     @pytest.mark.parametrize(
         "mode, validate",
@@ -502,6 +605,137 @@ class TestTheClassesAroundTheSubclass:
                 label: str = "y"
 
 
+class TestSeveralBasesWithTheField:
+    @pytest.fixture
+    def root(self) -> type:
+        class Root(Aggregate):
+            label: str = field(default="b", max_length=3)
+
+        return Root
+
+    @staticmethod
+    def default_of(element: type) -> str:
+        """Return the default of ``label``, which the field and the spec must agree on."""
+        default = element.model_fields["label"].default
+        assert element.__protean_field_meta__["label"].default == default
+        assert len(element.model_fields["label"].metadata) == 3
+        return default
+
+    def test_a_mixin_that_only_the_second_base_holds(self, held, root):
+        class Defaults:
+            label = "x"
+
+        class First(root):
+            pass
+
+        class Second(Defaults, root):
+            pass
+
+        class Child(First, Second):
+            pass
+
+        assert self.default_of(Child) == "x"
+        assert held(Child)().label == "x"
+        assert list(messages(Child, label="abcdef")) == ["label"]
+
+    def test_a_mixin_that_only_the_first_base_holds(self, root):
+        class Defaults:
+            label = "x"
+
+        class First(Defaults, root):
+            pass
+
+        class Second(root):
+            pass
+
+        class Child(First, Second):
+            pass
+
+        assert self.default_of(Child) == "x"
+
+    @pytest.mark.parametrize("annotated", [True, False])
+    def test_a_second_base_that_replaced_the_mixin_value(self, root, annotated):
+        class Defaults:
+            label = "x"
+
+        class First(root):
+            pass
+
+        if annotated:
+
+            class Second(Defaults, root):
+                label: str = field(default="y", max_length=3)
+
+        else:
+
+            class Second(Defaults, root):
+                label = "y"
+
+        class Child(First, Second):
+            pass
+
+        assert self.default_of(Child) == "b"
+
+    def test_a_second_base_with_a_value_in_its_body(self, root):
+        class First(root):
+            pass
+
+        class Second(root):
+            label = "x"
+
+        class Child(First, Second):
+            pass
+
+        assert self.default_of(Child) == "b"
+
+
+class TestReadingTheValueOnTheClass:
+    @pytest.mark.parametrize("before", [True, False])
+    def test_a_read_gives_the_value_of_the_mixin(self, before):
+        class Defaults:
+            label = "x"
+
+            @classmethod
+            def shown(cls) -> str:
+                return cls.label
+
+        class Child(*((Defaults, Shop) if before else (Shop, Defaults))):
+            pass
+
+        class Grandchild(Child):
+            pass
+
+        assert (Child.shown(), Grandchild.shown()) == ("x", "x")
+
+    def test_a_hook_reads_and_replaces_the_body_value(self):
+        class Base(Aggregate):
+            label: str = field(default="a", max_length=3)
+
+            def __init_subclass__(cls, **kwargs: Any) -> None:
+                cls.label = cls.label.upper()
+                super().__init_subclass__(**kwargs)
+
+        class Child(Base):
+            label = "x"
+
+        assert Child.model_fields["label"].default == "X"
+
+
+class Money(ValueObject):
+    amount: int = 0
+
+
+class Item(Entity):
+    amount: int = 0
+
+
+class Priced(Aggregate):
+    price = ValueObjectField(Money)
+    home = Reference(Shop)
+    lead = HasOne(Item)
+    items = HasMany(Item)
+
+
 class ShopEntity(Entity):
     label: str = field(max_length=3)
 
@@ -565,9 +799,12 @@ class TestEachElementKind:
         assert list(messages(cls, **values, label="abcdef")) == ["label"]
 
     def test_a_parametrized_query(self, child):
-        cls = child(ShopQuery, label="x")
+        cls = child(ShopQuery, label="x")[ShopProjection]
         assert cls.model_fields["label"].default == "x"
-        assert cls.model_fields["label"].metadata
+        assert (
+            cls.model_fields["label"].metadata
+            == ShopQuery.model_fields["label"].metadata
+        )
 
     def test_a_class_registered_with_a_decorator(self, test_domain):
         class Defaults:
@@ -593,6 +830,20 @@ class TestEachElementKind:
         label = cluster["aggregate"]["fields"]["label"]
         assert (label["default"], label["max_length"]) == ("x", 3)
 
+    @pytest.mark.parametrize("in_body", [True, False])
+    def test_only_a_mixin_value_keeps_the_shared_type(self, in_body):
+        class Base(Aggregate):
+            email: shared.Email
+
+        defaults = {"email": "a@b.co"}
+        body = {"__module__": __name__, **(defaults if in_body else {})}
+        bases = (Base,) if in_body else (type("Defaults", (), defaults), Base)
+        cls = type("Child", bases, body)
+        spec = cls.__protean_field_meta__["email"]
+        base_spec = Base.__protean_field_meta__["email"]
+        assert base_spec.shared_type is not None
+        assert spec.shared_type == (None if in_body else base_spec.shared_type)
+
 
 class TestACopyOfAnEntity:
     def test_the_error_text_of_the_source_field_holds(self, child):
@@ -606,6 +857,13 @@ class TestACopyOfAnEntity:
             copied.from_dict({"id": "i-1"}, rebuild=True)
         assert exc.value.messages == {"serial": ["Scan the item"]}
 
+        class Again(copied):
+            serial: str = field()
+
+        with pytest.raises(ValidationError) as exc:
+            Again.from_dict({"id": "i-1"}, rebuild=True)
+        assert exc.value.messages == {"serial": ["is required"]}
+
 
 class TestAnAnnotationThatResolvesAtInit:
     @pytest.mark.parametrize(
@@ -618,9 +876,20 @@ class TestAnAnnotationThatResolvesAtInit:
         assert messages(cls, opens=time(9, tzinfo=UTC)) == {"opens": [TIME_MESSAGE]}
 
     def test_a_mutable_value_on_a_mixin(self, held):
-        held(late.BeforeShop)
-        late.BeforeShop().tags.append("b")
-        assert late.BeforeShop().tags == ["a"]
+        held(late.OneOfEach)
+        first = late.OneOfEach()
+        first.tags[0] = "b"
+        first.notes["b"] = "c"
+        first.hours.append(time(2))
+        second = late.OneOfEach()
+        assert (second.tags, second.notes) == (["a"], {"a": "b"})
+        assert second.hours == [time(1)]
+        assert messages(late.OneOfEach, hours=[time(1, tzinfo=UTC)])
+
+    def test_a_subclass_of_a_class_with_a_mutable_value(self, held):
+        cls = held(late.BranchOfEach)
+        assert (cls().tags, cls().notes) == (["a"], {"a": "b"})
+        assert cls().hours == [time(1)]
 
     def test_an_ellipsis_makes_the_field_required(self, held):
         held(late.RequiredShop)
@@ -630,6 +899,10 @@ class TestAnAnnotationThatResolvesAtInit:
     def test_a_value_that_breaks_a_rule_raises_at_init(self, held, cls):
         with pytest.raises(IncorrectUsageError, match="Field `label` has the default"):
             held(cls)
+
+    def test_a_mutable_value_that_breaks_a_rule_raises_at_init(self, held):
+        with pytest.raises(IncorrectUsageError, match="Field `tags` has the default"):
+            held(late.ManyTags)
 
     def test_a_field_that_takes_no_default_raises_at_class_creation(self, child):
         with pytest.raises(IncorrectUsageError, match="fills the field from the"):
@@ -668,17 +941,60 @@ class TestAnAnnotationThatResolvesAtInit:
         assert list(messages(cls, home=3)) == ["home"]
 
 
+class TestConstantsOfTheBases:
+    @pytest.mark.parametrize("before", [True, False])
+    def test_a_constant_of_another_element_class(self, held, before):
+        class Constant(Aggregate):
+            label = "x"
+
+        class Long(Aggregate):
+            label = "abcdef"
+
+        def bases(first: type) -> tuple[type, ...]:
+            return (first, Shop) if before else (Shop, first)
+
+        cls = held(type("Child", bases(Constant), {"__module__": __name__}))
+        assert cls().label == "x"
+        assert list(messages(cls, label="abcdef")) == ["label"]
+        with pytest.raises(IncorrectUsageError, match="which the field rejects"):
+            type("Child", bases(Long), {"__module__": __name__})
+
+    def test_a_constant_that_the_base_replaced(self, held):
+        class Constant(Aggregate):
+            label = "x"
+
+        class Base(Constant, Shop):
+            label = "y"
+
+        class Child(Base):
+            pass
+
+        assert held(Child)().label == "y"
+        assert list(messages(Child, label="abcdef")) == ["label"]
+
+    def test_a_class_variable_of_a_mixin_after_the_base(self, held):
+        class Defaults:
+            label: ClassVar[str] = "x"
+
+        class Child(Shop, Defaults):
+            pass
+
+        assert held(Child)().label == "x"
+        assert list(messages(Child, label="abcdef")) == ["label"]
+
+
 class TestWhatStaysTheSame:
-    def test_a_mixin_that_annotates_the_name_replaces_the_field(self, held):
+    @pytest.mark.parametrize("before", [True, False])
+    def test_a_mixin_that_annotates_the_name_replaces_the_field(self, held, before):
         class Defaults:
             label: str = "x"
 
-        class Child(Defaults, Shop):
-            pass
+        bases = (Defaults, Shop) if before else (Shop, Defaults)
+        cls = held(type("Child", bases, {"__module__": __name__}))
+        assert cls().label == "x"
+        assert cls(label="abcdef").label == "abcdef"
 
-        assert held(Child)(label="abcdef").label == "abcdef"
-
-    def test_a_property_on_a_mixin_is_no_default(self):
+    def test_a_property_on_a_mixin_becomes_a_default_that_the_field_refuses(self, held):
         class Defaults:
             @property
             def label(self) -> str:
@@ -687,16 +1003,19 @@ class TestWhatStaysTheSame:
         class Child(Defaults, Shop):
             pass
 
-        assert "label" in Child.model_fields
+        held(Child)
+        assert messages(Child) == {"label": ["Input should be a valid string"]}
 
-    def test_a_constant_of_an_element_class_is_no_plain_value(self):
-        class Constant(Aggregate):
-            label = "abcdef"
+    def test_a_field_declared_again_from_a_model_outside_protean(self, child, held):
+        class Outside(BaseModel):
+            label: str = "a"
 
-        class Child(Constant, Shop):
-            pass
+        class Base(Outside, Aggregate):
+            label: str = field(default="b", max_length=3)
 
-        assert Child.model_fields["label"].default == "abcdef"
+        cls = held(child(Base, label="x"))
+        assert cls().label == "x"
+        assert list(messages(cls, label="abcdef")) == ["label"]
 
     def test_an_unknown_name_with_no_annotation_raises(self):
         with pytest.raises(PydanticUserError, match="closes"):

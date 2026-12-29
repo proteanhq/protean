@@ -543,7 +543,11 @@ Pydantic base class, with the checks that field has.
 
 A plain value over a field inherited from another Protean element, in the class
 body or on a plain mixin, replaces only the default. The field keeps the check and
-its other constraints.
+its other constraints. A plain mixin can hold a `list`, `dict` or `set`, and each
+instance gets its own copy. The same value in the class body, such as
+`tags = ["a"]`, raises `IncorrectUsageError`. Declare the field on the subclass with
+a default factory, as in
+`tags: list[str] = field(default_factory=lambda: ["a"])`.
 
 An untyped `List()` field keeps unchecked content, also when it is annotated
 `items: list[Any] = List()`.

@@ -18,6 +18,7 @@ from pydantic._internal._typing_extra import parent_frame_namespace
 
 from protean.fields.spec import (
     field,
+    inherited_descriptors,
     inherited_field_bases,
     is_plain_value,
     takes_plain_default,
@@ -26,6 +27,7 @@ from protean.utils.class_form import (
     _COPIED_DECORATORS,
     BODY_DEFAULTS,
     FRAMEWORK_BUILT,
+    BodyDefaults,
     _element_kind,
     _reassigned_mixin_fields,
     _refuse_model_validators,
@@ -134,24 +136,27 @@ def _without_body_defaults(
     """Return *namespace* with the plain values over inherited fields under one private key.
 
     Pydantic refuses a value such as a ``time`` that the class body gives an inherited
-    field with no annotation. ``prepare_element_class`` sets the values on the class,
-    and ``resolve_fieldspecs`` makes each one the default of its field.
+    field with no annotation. ``BodyDefaults`` sets the values on the class, and
+    ``resolve_fieldspecs`` makes each one the default of its field or refuses it.
     """
     if namespace.get(FRAMEWORK_BUILT):
         return namespace
     fields = inherited_field_bases(bases)
     mro = mro_for_bases(bases)
+    descriptors = inherited_descriptors(bases)
     defaults = {
         name: value
         for name, value in namespace.items()
-        if name in fields
-        and is_plain_value(value)
-        and takes_plain_default(mro, fields[name], name)
+        if is_plain_value(value)
+        and (
+            name in descriptors
+            or (name in fields and takes_plain_default(mro, fields[name], name))
+        )
     }
     if not defaults:
         return namespace
     kept = {name: value for name, value in namespace.items() if name not in defaults}
-    return {**kept, BODY_DEFAULTS: defaults}
+    return {**kept, BODY_DEFAULTS: BodyDefaults(defaults)}
 
 
 def _fields_with_base_value(

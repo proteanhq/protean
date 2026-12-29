@@ -320,11 +320,17 @@ def _resolve_domain(
     return first
 
 
-def _restore_body_defaults(cls: type) -> None:
-    if BODY_DEFAULTS in vars(cls):
-        for name, value in vars(cls)[BODY_DEFAULTS].items():
-            setattr(cls, name, value)
-        delattr(cls, BODY_DEFAULTS)
+class BodyDefaults(dict[str, Any]):
+    """The plain values that the element metaclass takes out of a class body, by field name.
+
+    Python calls ``__set_name__`` before any ``__init_subclass__``, so each hook sees
+    the values on the class.
+    """
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        delattr(owner, name)
+        for field_name, value in self.items():
+            setattr(owner, field_name, value)
 
 
 def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> None:
@@ -344,7 +350,6 @@ def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> 
             subclass with a domain and no class keywords omits a link keyword
             that its base's class statement names.
     """
-    _restore_body_defaults(cls)
     own = cls.__dict__
     if "Meta" in own:
         raise ConfigurationError(

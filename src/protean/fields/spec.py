@@ -1298,10 +1298,18 @@ class _FieldDeclaration(MixinDeclaration):
 
     ``options`` holds the ``FieldSpec`` options the call sets, by keyword.
     ``passed`` holds every keyword the call passed, one at its default value
-    included.
+    included. ``copies_default`` allows a mutable default, which each instance
+    copies.
     """
 
-    __slots__ = ("_auto", "default", "default_factory", "options", "passed")
+    __slots__ = (
+        "_auto",
+        "copies_default",
+        "default",
+        "default_factory",
+        "options",
+        "passed",
+    )
 
     def __init__(
         self,
@@ -1313,6 +1321,7 @@ class _FieldDeclaration(MixinDeclaration):
         self.default_factory = default_factory
         self.options: dict[str, Any] = dict(options or {})
         self.passed: frozenset[str] = frozenset()
+        self.copies_default = False
         self._auto = False
 
     def __get__(self, instance: Any, owner: type | None = None) -> Self:
@@ -2846,9 +2855,9 @@ DEFERRED_FIELDS = "__protean_deferred_fields__"
 # ``field()``, did not resolve when the class was created.
 _UNRESOLVED_FIELDS = "__protean_unresolved_fields__"
 
-# Class attribute with the names of the inherited fields that take only another
-# default on the class. An entry in the class's own annotations for one of these
-# names is no declaration of the field.
+# Class attribute that maps each inherited field that takes only another default on
+# the class to the class whose body holds that default. An entry in the class's own
+# annotations for one of these names is no declaration of the field.
 _REPLACED_DEFAULTS = "__protean_replaced_defaults__"
 
 # The class attribute that holds the annotations ``check_annotations_beside``
@@ -3001,6 +3010,25 @@ class _NoClassValue:
 
     def __get__(self, instance: Any, owner: type | None = None) -> Any:
         raise AttributeError("The field has no value on its class.")
+
+
+class _PassedOverValue(_NoClassValue):
+    """Hide a base's value from Pydantic while it builds ``cls`` or a subclass.
+
+    On a class with its fields built, a read gives the base's value.
+    """
+
+    __slots__ = ("cls", "name")
+
+    def __init__(self, cls: type, name: str) -> None:
+        self.cls = cls
+        self.name = name
+
+    @override
+    def __get__(self, instance: Any, owner: type | None = None) -> Any:
+        if instance is None and "__pydantic_fields__" in vars(owner):
+            return getattr(super(self.cls, owner), self.name)
+        return super().__get__(instance, owner)
 
 
 def _is_descriptor(value: Any) -> bool:
@@ -3413,7 +3441,11 @@ def _inherited_field_source(cls: type, name: str) -> type | None:
     """
     holder = next((base for base in cls.__mro__ if name in vars(base)), None)
     # Pydantic skips a deprecated method of ``BaseModel``, such as ``schema``.
-    if holder in (None, BaseModel) or getattr(cls, name, _UNSET) is _UNSET:
+    if (
+        holder in (None, BaseModel)
+        or isinstance(vars(holder)[name], _NoClassValue)
+        or getattr(cls, name, _UNSET) is _UNSET
+    ):
         for base in cls.__bases__:
             if name in getattr(base, "__pydantic_fields__", {}):
                 return base
@@ -3452,7 +3484,9 @@ def build_deferred_field(cls: type, name: str, annotation: Any) -> FieldSpec:
     _check_decimal_digits(owner, name, spec)
     _check_choice_types(owner, name, spec)
     _check_error_messages(owner, name, spec)
-    _check_spec_default(cls, name, spec, annotation)
+    _check_spec_default(
+        cls, name, spec, annotation, allow_mutable=declaration.copies_default
+    )
     _check_frozen_init_false(owner, name, spec)
     _check_init_false(owner, name, spec)
     _refuse_deferred_immutable_options(cls, name, spec)
@@ -3508,6 +3542,9 @@ def _time_checked_field(
     _check_default(
         _skip_type_check(declared, _fields_with_input_validators(cls)),
         cls.model_config,
+        # Class creation refused a mutable default, except one from a plain mixin,
+        # which each instance copies.
+        allow_mutable=True,
     )
     return FieldInfo.from_annotated_attribute(checked, default)
 
@@ -4309,12 +4346,15 @@ def _spec_default(spec: FieldSpec) -> tuple[Any, Any]:
     return spec.default, _annotated(spec, kwargs)
 
 
-def _check_spec_default(cls: type, name: str, spec: FieldSpec, annotation: Any) -> None:
+def _check_spec_default(
+    cls: type, name: str, spec: FieldSpec, annotation: Any, *, allow_mutable: bool
+) -> None:
     """Run the checks ``_check_defaults`` runs on the default of one ``field()`` spec.
 
     Raises:
-        IncorrectUsageError: The default is mutable, callable, an empty ``str``
-            the field refuses, or a value the field rejects.
+        IncorrectUsageError: The default is callable, an empty ``str`` the field
+            refuses, or a value the field rejects. It is mutable, and
+            ``allow_mutable`` is ``False``.
     """
     default, validated = _spec_default(spec)
     if default is _UNSET:
@@ -4324,7 +4364,11 @@ def _check_spec_default(cls: type, name: str, spec: FieldSpec, annotation: Any) 
         _fields_with_input_validators(cls),
     )
     _check_empty_default(declared, spec)
-    _check_default(declared, getattr(cls, "model_config", ConfigDict()))
+    _check_default(
+        declared,
+        getattr(cls, "model_config", ConfigDict()),
+        allow_mutable=allow_mutable,
+    )
 
 
 def _defaults_from_bases(
@@ -4583,18 +4627,19 @@ class _InheritedValue(NamedTuple):
 class _ReplacedDefaults:
     """The inherited fields that take another default on an element class.
 
-    ``annotations`` holds the annotation of each field with its rules and new
-    default, and ``specs`` its spec. ``deferred`` holds each ``field()`` that waits
+    ``holders`` maps every field to the class whose body holds the value.
+    ``annotations`` holds the annotation of a field with its rules and new default,
+    and leaves out a field that stays a class attribute for Pydantic. ``specs`` holds
+    the spec of each field that has one. ``deferred`` holds each ``field()`` that waits
     for ``Domain.init()``. ``unresolved`` names the fields in ``annotations`` whose
-    annotation did not resolve when the class that declares them was created, and
-    ``names`` every field.
+    annotation did not resolve when the class that declares them was created.
     """
 
     annotations: dict[str, Any] = dataclass_field(default_factory=dict)
     specs: dict[str, FieldSpec] = dataclass_field(default_factory=dict)
     deferred: dict[str, _FieldDeclaration] = dataclass_field(default_factory=dict)
     unresolved: set[str] = dataclass_field(default_factory=set)
-    names: set[str] = dataclass_field(default_factory=set)
+    holders: dict[str, type] = dataclass_field(default_factory=dict)
 
 
 def _replace_inherited_defaults(
@@ -4604,18 +4649,24 @@ def _replace_inherited_defaults(
 
     The value leaves ``cls``. A field whose annotation holds a name that does not
     resolve yet, or a value object class named by a string, stays a class attribute
-    for Pydantic, a ``FieldInfo`` with the rules of the base's field.
+    for Pydantic, a ``FieldInfo`` with the rules of the base's field. A value that
+    a base passed over or already took as its default is hidden on ``cls``.
 
     Raises:
         IncorrectUsageError: A value breaks a rule of its field, or replaces the
-            value of a ``timestamp()`` field. A value other than ``...`` replaces
-            the value of a ``field(identifier=True)`` or ``auto(identifier=True)``.
+            value of a ``timestamp()`` field. The class body holds a ``list``,
+            ``dict`` or ``set``. A mixin holds a Pydantic ``Field(...)``. A value
+            other than ``...`` replaces the value of a ``field(identifier=True)`` or
+            ``auto(identifier=True)``. A value reaches a field that the base holds
+            as a descriptor, such as ``HasMany()``.
     """
     replaced = _ReplacedDefaults()
-    _hide_held_values(cls, own_annots)
-    values = (
-        [] if _is_framework_class(cls) else list(_inherited_values(cls, own_annots))
-    )
+    if _is_framework_class(cls):
+        values = []
+    else:
+        _refuse_values_over_descriptors(cls, own_annots)
+        values = list(_inherited_values(cls, own_annots))
+    _hide_other_values(cls, own_annots, {inherited.name for inherited in values})
     pre_validated = _fields_with_input_validators(cls) if values else set()
     for inherited in values:
         _replace_inherited_default(cls, inherited, pre_validated, replaced)
@@ -4645,7 +4696,7 @@ def _replace_inherited_default(
         replaced.specs[name] = spec
     if declaration is not None:
         replaced.deferred[name] = _declaration_with_default(declaration, inherited)
-    replaced.names.add(name)
+    replaced.holders[name] = inherited.holder
     field_info = _info_with_default(info, spec, inherited.value)
     if _holds_string(info.annotation) or name in getattr(
         base, "__value_object_names__", {}
@@ -4655,6 +4706,8 @@ def _replace_inherited_default(
         field_info.metadata = list(info.metadata)
         setattr(cls, name, field_info)
         return
+    # Pydantic would read the default from a base's value.
+    _hide_base_value(cls, name, include_annotated=True)
     replaced.annotations[name] = Annotated[info.annotation, field_info, *info.metadata]
     if _is_unresolved_field(base, name):
         replaced.unresolved.add(name)
@@ -4680,7 +4733,7 @@ def _inherited_values(
     for name, base in inherited_field_bases(cls.__bases__).items():
         if name in own_annots or not takes_plain_default(cls.__mro__[1:], base, name):
             continue
-        holder = _plain_value_holder(cls, name)
+        holder = _plain_value_holder(cls, name, base)
         if holder is not None:
             yield _InheritedValue(name, vars(holder)[name], base, holder)
 
@@ -4688,6 +4741,46 @@ def _inherited_values(
 def replaces_only_default(cls: type, name: str) -> bool:
     """Return whether ``cls`` gives the inherited field ``name`` a default and declares no type for it."""
     return name in vars(cls).get(_REPLACED_DEFAULTS, ())
+
+
+def inherited_descriptors(bases: Iterable[type]) -> dict[str, type]:
+    """Return the first class in ``bases`` that has each descriptor field, by field name.
+
+    These are the fields that an entity or a projection keeps as a class attribute:
+    ``ValueObject()``, ``Reference()``, ``HasOne()`` and ``HasMany()``.
+    """
+    found: dict[str, type] = {}
+    for base in bases:
+        attributes: dict[str, Any] = {}
+        for held in base.__mro__ if issubclass(base, Element) else ():
+            attributes = {**vars(held), **attributes}
+        for name, value in attributes.items():
+            # The field that stores a reference's identifier has no declaration.
+            if isinstance(value, FieldBase) and not isinstance(value, _ReferenceField):
+                found.setdefault(name, base)
+    return found
+
+
+def _refuse_values_over_descriptors(cls: type, own_annots: Mapping[str, Any]) -> None:
+    """Raise for a plain value over an inherited descriptor field, which takes no default.
+
+    Raises:
+        IncorrectUsageError: The class body or another base holds the value.
+    """
+    for name, base in inherited_descriptors(cls.__bases__).items():
+        others = [held for held in cls.__mro__[1:] if not issubclass(base, held)]
+        if name in own_annots or any(_annotates_field(held, name) for held in others):
+            continue
+        holder = _plain_value_holder(cls, name, base)
+        if holder is None:
+            continue
+        kind = type(inspect.getattr_static(base, name)).__name__
+        raise IncorrectUsageError(
+            f"Field `{name}` of `{cls.__name__}` gets the plain value "
+            f"`{reprlib.repr(vars(holder)[name])}` from `{holder.__name__}`, and "
+            f"`{base.__name__}` has it as a `{kind}` field, which takes no default. "
+            f"Remove the value or rename it."
+        )
 
 
 def inherited_field_bases(bases: Iterable[type]) -> dict[str, type]:
@@ -4706,15 +4799,16 @@ def takes_plain_default(mro: Iterable[type], base: type, name: str) -> bool:
     """Return whether a plain value over the field ``name`` of ``base`` replaces only its default.
 
     ``mro`` holds the classes after the subclass in its MRO. The answer is
-    ``False`` for a field that a Pydantic model outside Protean declares, and for
-    one that a plain mixin of the subclass annotates before ``base`` does.
+    ``False`` for a field that a Pydantic model outside Protean declares, for one
+    that a plain mixin of the subclass annotates before ``base`` does, and for one
+    that no class in ``mro`` annotates.
     """
     nearest = next(
         (held for held in mro if name in inspect.get_annotations(held)), None
     )
-    if nearest is None:
-        return False
-    if not issubclass(nearest, BaseModel) and nearest not in base.__mro__:
+    if nearest is None or not (
+        issubclass(nearest, BaseModel) or issubclass(base, nearest)
+    ):
         return False
     for held in base.__mro__:
         if issubclass(held, Element) and name in inspect.get_annotations(held):
@@ -4726,43 +4820,56 @@ def takes_plain_default(mro: Iterable[type], base: type, name: str) -> bool:
     return True
 
 
-def _plain_value_holder(cls: type, name: str) -> type | None:
-    """Return the class that gives the inherited field ``name`` of ``cls`` a plain value, or ``None``.
+def _plain_value_holder(cls: type, name: str, base: type) -> type | None:
+    """Return the class whose body gives the field ``name`` that ``cls`` takes from ``base`` a plain value, or ``None``.
 
-    A plain mixin that a base with the field already holds is passed over, because
-    that base resolved its own default. A mixin that annotates the name declares
-    another field, and a constant of an element class is no default.
+    The first class in the MRO with a value counts. A class that ``base`` holds is
+    passed over, because ``base`` resolved its own default. So is a class whose value
+    another base replaced. A class that annotates the name declares another field.
+
+    Raises:
+        IncorrectUsageError: The value is a Pydantic ``Field(...)`` on a base.
     """
-    holder = next(_value_holders(cls, name), None)
-    if holder is None or not is_plain_value(vars(holder)[name]):
+    holder = next(
+        (
+            held
+            for held in cls.__mro__
+            if name in vars(held)
+            and not isinstance(vars(held)[name], _NoClassValue)
+            and not issubclass(base, held)
+            and not _is_replaced(cls, held, name)
+        ),
+        None,
+    )
+    if holder is None:
         return None
-    if holder is not cls and (
-        issubclass(holder, BaseModel) or name in inspect.get_annotations(holder)
-    ):
-        return None
-    return holder
+    if holder is not cls:
+        outside = issubclass(holder, BaseModel) and not issubclass(holder, Element)
+        if outside or _annotates_field(holder, name):
+            return None
+        if isinstance(vars(holder)[name], FieldInfo):
+            refuse_pydantic_default(cls.__name__, name, None)
+    return holder if is_plain_value(vars(holder)[name]) else None
 
 
-def _value_holders(cls: type, name: str) -> Iterator[type]:
-    """Yield each class in the MRO of ``cls`` whose body holds a value for ``name``.
+def _annotates_field(cls: type, name: str) -> bool:
+    """Return whether the body of ``cls`` annotates ``name``, and not as a ``ClassVar``."""
+    annots = inspect.get_annotations(cls)
+    if name not in annots:
+        return False
+    raw = annots[name]
+    return not _is_class_variable(_UNRESOLVED if isinstance(raw, str) else raw, raw)
 
-    A plain class that a base with the field already holds is left out.
-    """
-    with_field = [
-        base
-        for base in cls.__bases__
-        if name in getattr(base, "__pydantic_fields__", {})
-    ]
-    for held in cls.__mro__:
-        # A field can share its name with a method of ``BaseModel``, such as ``schema``.
-        if held is BaseModel or name not in vars(held):
+
+def _is_replaced(cls: type, holder: type, name: str) -> bool:
+    """Return whether a base of ``cls`` that inherits from ``holder`` gives the field ``name`` another value or declaration."""
+    for held in cls.__mro__[1 : cls.__mro__.index(holder)]:
+        if not issubclass(held, holder):
             continue
-        if isinstance(vars(held)[name], _NoClassValue):
-            continue
-        if issubclass(held, BaseModel) or not any(
-            issubclass(base, held) for base in with_field
-        ):
-            yield held
+        holders: Mapping[str, type] = vars(held).get(_REPLACED_DEFAULTS, {})
+        if name in holders or name in inspect.get_annotations(held):
+            return holders.get(name) is not holder
+    return False
 
 
 def is_plain_value(value: Any) -> bool:
@@ -4774,31 +4881,40 @@ def is_plain_value(value: Any) -> bool:
     return _is_function_or_class(value) or not hasattr(type(value), "__get__")
 
 
-def _hide_held_values(cls: type, own_annots: Mapping[str, Any]) -> None:
-    """Hide each plain mixin's value that a base of ``cls`` already took as a field's default.
+def _hide_other_values(
+    cls: type, own_annots: Mapping[str, Any], replaced: set[str]
+) -> None:
+    """Hide each base's plain value for an inherited field that is not in ``replaced``.
 
     Pydantic then copies the base's field. A mixin that annotates the name is
     left to ``_apply_mixin_floors``.
     """
     for name, base in inherited_field_bases(cls.__bases__).items():
-        if name in own_annots or not takes_plain_default(cls.__mro__[1:], base, name):
+        if name in own_annots or name in replaced:
             continue
-        holder = next(
-            (
-                held
-                for held in cls.__mro__
-                if held is not BaseModel and name in vars(held)
-            ),
-            None,
-        )
-        if (
-            holder is not None
-            and not issubclass(holder, BaseModel)
-            and issubclass(base, holder)
-            and name not in inspect.get_annotations(holder)
-            and is_plain_value(vars(holder)[name])
-        ):
-            setattr(cls, name, _NoClassValue())
+        if takes_plain_default(cls.__mro__[1:], base, name):
+            _hide_base_value(cls, name)
+
+
+def _hide_base_value(cls: type, name: str, *, include_annotated: bool = False) -> None:
+    """Hide the plain value that Pydantic would read from a base for the field ``name`` of ``cls``.
+
+    A method of an element class stays visible. So does a value on a class that
+    annotates the name, unless ``include_annotated`` is ``True``.
+    """
+    holder = next((held for held in cls.__mro__ if name in vars(held)), None)
+    if holder in (None, cls):
+        return
+    if _annotates_field(holder, name) and not include_annotated:
+        return
+    value = vars(holder)[name]
+    if isinstance(value, _NoClassValue) or not is_plain_value(value):
+        return
+    if issubclass(holder, BaseModel) and (
+        not issubclass(holder, Element) or _is_function_or_class(value)
+    ):
+        return
+    setattr(cls, name, _PassedOverValue(cls, name))
 
 
 def _refuse_value_without_default(
@@ -4892,19 +5008,19 @@ def _spec_with_default(
 def _declaration_with_default(
     declaration: _FieldDeclaration, inherited: _InheritedValue
 ) -> _FieldDeclaration:
-    value = inherited.value
-    if not isinstance(value, (list, dict, set)):
-        return declaration.with_default(value)
-    # ``build_deferred_field`` refuses a mutable default.
-    copied = declaration.with_default(...)
-    copied.default_factory = lambda: copy.deepcopy(value)
+    """Return a copy of ``declaration`` with the plain value as its default, which each instance copies."""
+    copied = declaration.with_default(inherited.value)
+    copied.copies_default = True
     return copied
 
 
 def _info_with_default(
     info: FieldInfo, spec: FieldSpec | None, value: Any
 ) -> FieldInfo:
-    """Return a Pydantic field with the attributes of ``info``, no constraints, and ``value`` as its default."""
+    """Return a Pydantic field with the attributes of ``info``, no constraints, and ``value`` as its default.
+
+    ``...`` gives the field no default.
+    """
     attributes = {
         name: set_value
         for name, set_value in info._attributes_set.items()
@@ -5840,8 +5956,9 @@ def resolve_fieldspecs(
 
     A plain value over a field inherited from another element replaces only the
     field's default. The value comes from the class body, or from a plain mixin
-    before or after the base in the MRO. A field that a Pydantic model outside
-    Protean declares does not follow this rule.
+    or another element class before or after the base in the MRO. A field that a
+    Pydantic model outside Protean declares does not follow this rule. A field that
+    the base holds as a descriptor, such as ``HasMany()``, takes no plain value.
 
     Raises:
         IncorrectUsageError: A ``field()`` declaration has no annotation, or
@@ -5897,7 +6014,9 @@ def resolve_fieldspecs(
             missing, does not evaluate, or is neither a scalar type nor a
             free-form JSON form. A plain value over an inherited field that
             breaks a rule of the field, or that replaces the value of a
-            ``timestamp()`` field. A plain value other than ``...`` over an
+            ``timestamp()`` field, a ``ValueObject()`` field of an entity, or an
+            association. A ``list``, ``dict`` or ``set`` in the class body over an
+            inherited field. A plain value other than ``...`` over an
             inherited ``field(identifier=True)`` or ``auto(identifier=True)``.
             A refused annotation raises before any check on its ``field()``
             call.
@@ -5939,12 +6058,12 @@ def resolve_fieldspecs(
     # error that names the element class.
     copied_annots = _apply_mixin_floors(
         cls,
-        {**own_annots, **dict.fromkeys(replaced.names)},
+        {**own_annots, **dict.fromkeys(replaced.holders)},
         _fields_with_input_validators(cls),
     )
     _check_defaults(
         cls,
-        {**own_annots, **copied_annots, **dict.fromkeys(replaced.names)},
+        {**own_annots, **copied_annots, **dict.fromkeys(replaced.holders)},
         evaluated,
         field_meta,
         reader,
@@ -5974,8 +6093,8 @@ def resolve_fieldspecs(
     # before inherited declarations are collected so they block the parent's
     # deferred ``field()`` just as an annotated override does.
     cls.__annotations__ = resolved_annots
-    if replaced.names:
-        setattr(cls, _REPLACED_DEFAULTS, frozenset(replaced.names))
+    if replaced.holders:
+        setattr(cls, _REPLACED_DEFAULTS, replaced.holders)
     _defer_declarations(cls, deferred, replaced.deferred)
     bare = {
         name
@@ -5985,7 +6104,7 @@ def resolve_fieldspecs(
     _hide_mixin_values(
         cls,
         bare,
-        {*assigned, *declared, *plain_defaults, *deferred, *replaced.annotations},
+        {*assigned, *declared, *plain_defaults, *deferred},
     )
     waiting = {
         name: annotation
@@ -5995,17 +6114,27 @@ def resolve_fieldspecs(
     _record_unresolved_fields(cls, waiting, replaced.unresolved)
     _add_mixin_checks(cls, resolved_annots, body_names)
 
-    existing: dict[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
     # A plain annotation overrides an inherited field, so the parent's spec
     # no longer describes it.
     overridden = {name for name in own_annots if name not in field_meta}
-    if field_meta or replaced.specs or overridden & existing.keys():
-        inherited = {k: v for k, v in existing.items() if k not in overridden}
-        setattr(
-            cls,
-            "__protean_field_meta__",
-            {**inherited, **replaced.specs, **field_meta},
-        )
+    inherited = {k: v for k, v in _inherited_specs(cls).items() if k not in overridden}
+    specs = {**inherited, **replaced.specs, **field_meta}
+    if specs != getattr(cls, "__protean_field_meta__", {}):
+        setattr(cls, "__protean_field_meta__", specs)
+
+
+def _inherited_specs(cls: type) -> dict[str, FieldSpec]:
+    """Return the spec of each field of the bases of ``cls``, from the base whose field Pydantic copies."""
+    specs: dict[str, FieldSpec] = dict(getattr(cls, "__protean_field_meta__", {}))
+    for name, base in inherited_field_bases(cls.__bases__).items():
+        if not takes_plain_default(cls.__mro__[1:], base, name):
+            continue
+        spec = getattr(base, "__protean_field_meta__", {}).get(name)
+        if spec is None:
+            specs.pop(name, None)
+        else:
+            specs[name] = spec
+    return specs
 
 
 def _record_unresolved_fields(

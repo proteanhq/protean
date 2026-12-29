@@ -467,7 +467,9 @@ value can come from the class body or from a plain mixin.
 When you declare such a field by its annotation, a default or a choice with a
 `tzinfo` raises `IncorrectUsageError`. The error comes as Python creates the
 class, or at `domain.init()` when the annotation holds a name that Python cannot
-resolve while it creates the class.
+resolve while it creates the class. On a field with a `before`, `wrap` or `plain`
+Pydantic validator, such a default raises `ValidationError` when you build an
+instance with it.
 
 A field that the element takes from a Pydantic model that is not a Protean element
 skips these checks. So does a field that a plain mixin annotates without

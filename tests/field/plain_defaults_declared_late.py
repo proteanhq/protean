@@ -11,13 +11,11 @@ from protean.fields import field, timestamp
 class LateShop(Aggregate):
     label: Text = field(max_length=3)
     opens: Later
-    tags: list[Text] = field(default_factory=list)
 
 
 class ShopDefaults:
     label = "x"
     opens = dt.time(1)
-    tags = ["a"]
 
 
 class BeforeShop(ShopDefaults, LateShop):
@@ -46,6 +44,30 @@ class LongLabel(LateShop):
 
 
 class LongMixinLabel(type("Long", (), {"label": "abcdef"}), LateShop):
+    pass
+
+
+class LateLists(Aggregate):
+    tags: list[Text] = field(max_length=1)
+    notes: dict[str, Text] = field()
+    hours: list[Later]
+
+
+class ListDefaults:
+    tags = ["a"]
+    notes = {"a": "b"}
+    hours = [dt.time(1)]
+
+
+class OneOfEach(ListDefaults, LateLists):
+    pass
+
+
+class BranchOfEach(OneOfEach):
+    pass
+
+
+class ManyTags(type("Many", (), {"tags": ["a", "b"]}), LateLists):
     pass
 
 
