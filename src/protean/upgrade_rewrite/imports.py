@@ -11,7 +11,7 @@ from protean.upgrade_rewrite.scope import FUNCTIONS
 from protean.upgrade_rewrite.source import Edit, SourceFile
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
 
 # Each removed ``Base*`` name, with the name ``protean`` exports for it.
 BASE_NAMES = {
@@ -86,6 +86,16 @@ class ImportChanges:
         self.project.update(other.project)
         for statement, names in other.unused.items():
             self.unused.setdefault(statement, set()).update(names)
+
+    def bindings(self) -> Iterator[tuple[str, str]]:
+        """Yield the local name of each added import, with the path it stands for."""
+        for module, aliases in self.add.items():
+            for name, asname in aliases:
+                yield asname or name, f"{module}.{name}"
+        for module in self.plain:
+            root = module.split(".")[0]
+            yield root, root
+        yield from ((local, module) for module, local in self.aliased.items())
 
 
 def alias_text(alias: Alias) -> str:
