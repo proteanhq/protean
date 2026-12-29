@@ -363,6 +363,33 @@ class TestConverterAndSerializer:
             with pytest.raises(ValidationError, match="is required"):
                 required()
 
+    @pytest.mark.parametrize(
+        ("type_", "options", "good", "bad"),
+        [
+            ('typing.Literal["a", "b"]', "identifier=True, max_length=1", "a", "c"),
+            ("typing.Literal[1, 2]", "identifier=True", 1, 3),
+        ],
+    )
+    def test_the_advice_for_a_literal_identifier_gives_a_field_that_works(
+        self, tmp_path, type_, options, good, bad
+    ):
+        statement = f"at = Custom({type_}, identifier=True)"
+        result = _field(tmp_path, statement)
+
+        assert result.has(statement)
+        reason = result.reason("at")
+        assert "When the call passes `required=True`, `identifier=True` or" in reason
+        assert ("also need `max_length`" in reason) is ("max_length" in options)
+        annotation, value = re.findall(r"`at: ([^`]+) = ([^`]+)`", reason)[-1]
+        order = _aggregate(annotation, value.replace(")", f", {options})"))
+        domain = Domain(name="shop")
+        domain.register(order)
+        domain.init(traverse=False)
+        with domain.domain_context():
+            assert order(at=good).at == good
+            with pytest.raises(ValidationError, match="Input should be"):
+                order(at=bad)
+
     def test_a_class_that_the_source_does_not_resolve_is_a_custom_type(self, tmp_path):
         result = _field(tmp_path, "at = Custom(d.Nowhere)")
 

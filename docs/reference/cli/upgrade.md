@@ -1161,14 +1161,16 @@ specific to `Custom`:
   one. No field takes one. The form to write depends on the values, and `None` does not
   count as a value:
     - The values are all `str` or all `int`: write that type and list the values in
-      `field(choices=[...])`. A field with no `required=True` and no default also needs
-      `| None` and `default=None`. The same form replaces `Optional[Literal[...]]` and
-      `Literal[...] | None`.
+      `field(choices=[...])`. A field with no `required=True`, no `identifier=True` and
+      no default also needs `| None` and `default=None`. The same form replaces
+      `Optional[Literal[...]]` and `Literal[...] | None`. A `str` field that is an
+      identifier, is unique or is an index key also needs `max_length`.
     - The values are of any other kind, or the `Literal` is inside a type such as
       `list[...]` or `Annotated[...]`: write a type that a field takes and check the
       value with `validators=[...]`.
-- The first argument is not a name or a dotted name, such as `list[str]` or
-  `int | None`. Write it as the annotation, with the options in `field(...)`.
+- The first argument holds no `Literal` and is not a name or a dotted name, such as
+  `list[str]` or `int | None`. Write it as the annotation, with the options in
+  `field(...)`.
 - The first argument is an entity. The annotation would make it a child entity stored
   in a table of its own.
 - The first argument is an aggregate. Hold its identifier in a plain field.
@@ -1571,7 +1573,8 @@ it was:
 - A call in a `with pytest.raises(...)` block that gives a class its element kind or its
   options. The class statement can raise the error before the block starts.
 - A `register()` call in a domain's folder on a class whose class statement the
-  command cannot find under the project root.
+  command cannot find under the project root. A call with no options in a
+  `with pytest.raises(...)` block is not listed.
 - A class in a module that binds the name of the added base, such as
   `Aggregate`, to a class other than Protean's.
 - A decorator, or a `register()` call, that names a domain other than the one
