@@ -310,7 +310,7 @@ class _Rewriter:
             fix = f"{fix}{self.source.newline}{result.projection.note()}"
         self._form(site.statement, code, fix)
         if result.projection is not None:
-            self._refused_values(site.statement, result.projection)
+            self._changed_values(site.statement, result.projection)
         moved = self.moves.fix(site.statement) if self.moves is not None else None
         if moved is not None:
             self._form(site.statement, codes.OLD_REFERENCED_AS, moved)
@@ -349,13 +349,16 @@ class _Rewriter:
         newline = self.source.newline
         fix = f"{found.text(newline)}{newline}{found.note()}"
         self._form(found.replaces, code, fix)
-        self._refused_values(found.replaces, found)
+        self._changed_values(found.replaces, found)
 
-    def _refused_values(self, statement: ast.stmt, projection: Projection) -> None:
-        """List the empty values that the classes of ``projection`` newly refuse."""
-        fix = projection.refused()
-        if fix is not None:
-            self._form(statement, codes.FIELD_REFUSES_EMPTY, fix, behaviour=True)
+    def _changed_values(self, statement: ast.stmt, projection: Projection) -> None:
+        """List the fields of the classes of ``projection`` whose values change."""
+        for code, fix in (
+            (codes.FIELD_REFUSES_EMPTY, projection.refused()),
+            (codes.FIELD_HOLDS_ENUM_MEMBER, projection.members()),
+        ):
+            if fix is not None:
+                self._form(statement, code, fix, behaviour=True)
 
     def _write_classes(self) -> None:
         """Add the edits and the imports of the written value object classes."""
@@ -375,7 +378,11 @@ class _Rewriter:
         statement = form(module, site, self.links, names, copy=_Copy(identity))
         result = statement.run()
         return Translation(
-            result.text, result.reason, result.changes, statement.newly_refused()
+            result.text,
+            result.reason,
+            result.changes,
+            statement.newly_refused(),
+            statement.enum is not None,
         )
 
     def _kept_name(self, site: FieldCall) -> str | None:
@@ -1577,7 +1584,7 @@ class _ReferenceStatement(_ElementStatement):
             if "validators" in self.by_name
             else ""
         )
-        return f"Use `{self.name}`. The `{old}` attribute and the `{old}` constructor keyword are removed: pass the identifier, and load the `{target.name}` from its repository.{checked} A fact event of this class now holds `{self.name}` too, and so does a value object from a `value_object_from_entity()` call that stays. A value object class that this command writes leaves it out. To state which aggregate the field names, declare `type {target.name}Id = {annotation}` and annotate both fields with it."
+        return f"Use `{self.name}`. The `{old}` attribute and the `{old}` constructor keyword are removed: pass the identifier, and load the `{target.name}` from its repository.{checked} A fact event of this class now holds `{self.name}` too, and so does a value object from a `value_object_from_entity()` call that stays. A value object class that this command writes in the same run leaves it out. To state which aggregate the field names, declare `type {target.name}Id = {annotation}` and annotate both fields with it."
 
 
 class _CustomStatement(_Statement):
@@ -1949,7 +1956,9 @@ def _increment_fix(
 
 
 def _shared_type_reason(kind: str) -> str:
-    if kind in ELEMENT_FIELDS | {"ValueObjectFromEntity"}:
+    if kind == "ValueObjectFromEntity":
+        return "Left unchanged: this `ValueObjectFromEntity` call is neither the value of a class field nor the item of a `List` or `Dict` field. Write the annotation on each class that declares the field."
+    if kind in ELEMENT_FIELDS:
         return f"Left unchanged: this `{kind}` call is outside a class field statement. Write the annotation on each class that declares the field."
     return "Left unchanged: a field call outside a class field statement becomes a shared field type. Declare that type, then reference it here."
 

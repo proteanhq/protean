@@ -1,4 +1,4 @@
-"""Each source except ``self`` that gives a receiver one class, and child lists in both field forms."""
+"""Receivers with one class in the source, receivers with none, and child lists in both field forms."""
 
 from protean import Aggregate, Domain, Entity, field
 from protean.fields import HasMany
@@ -38,3 +38,12 @@ class Import:
         either.remove_lines(command.g)
         for looped in command.orders:
             looped.remove_lines(command.h)
+
+
+def close[Order, T](generic: Order, quoted_generic: "Order", item: T):
+    generic.remove_lines(item)
+    quoted_generic.remove_lines(item)
+
+
+def settle[T](plain: Order, item: T):
+    plain.remove_lines(item)

@@ -268,6 +268,8 @@ class ReceiverTracer:
 
     def _annotated(self, annotation: ast.expr, at: ast.AST) -> _Classes:
         """Return the classes that an annotation names."""
+        if self._reads_type_parameter(annotation, at):
+            return [None]
         statement = self.statement(at)
         shape = self.catalog.shapes.read(self.module, annotation, statement)
         if shape.collection:
@@ -276,16 +278,22 @@ class ReceiverTracer:
             return [*shape.classes] or [None]
         return [*shape.classes, *self._namesakes(annotation), None]
 
+    def _reads_type_parameter(self, annotation: ast.expr, at: ast.AST) -> bool:
+        """Return whether ``annotation`` names a type parameter of a function or class around ``at``."""
+        parameters = {
+            parameter.name
+            for scope in self._scopes(at)
+            for parameter in getattr(scope, "type_params", [])
+        }
+        return any(each.id in parameters for each in _annotation_names(annotation))
+
     def _namesakes(self, annotation: ast.expr) -> list[ClassRef]:
         """Return the project classes with the name of a quoted annotation."""
         names = {
             each.id
             for node in ast.walk(annotation)
-            if isinstance(node, ast.Constant) and isinstance(node.value, str)
-            for parsed in [quoted_expression(node.value)]
-            if parsed is not None
-            for each in ast.walk(parsed)
-            if isinstance(each, ast.Name)
+            if isinstance(node, ast.Constant)
+            for each in _annotation_names(node)
         }
         return [each for each in self.classes.all_classes() if each.name in names]
 
@@ -333,6 +341,17 @@ class ReceiverTracer:
         ):
             return None
         return self.classes.ref(self.module, cls)
+
+
+def _annotation_names(annotation: ast.expr) -> Iterator[ast.Name]:
+    """Yield each name in ``annotation``, those inside quoted text included."""
+    for node in ast.walk(annotation):
+        if isinstance(node, ast.Name):
+            yield node
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            parsed = quoted_expression(node.value)
+            if parsed is not None:
+                yield from _annotation_names(parsed)
 
 
 def _called_name(call: ast.Call) -> str:

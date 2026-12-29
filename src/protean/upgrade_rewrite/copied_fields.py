@@ -77,6 +77,8 @@ class CopiedField:
     generated: bool = False
     # The empty values that the copy refuses and the generated class accepted.
     refuses: list[str] = field(default_factory=list)
+    # The copy holds an Enum member, and the generated class held its value.
+    holds_member: bool = False
 
 
 @dataclass
@@ -87,6 +89,7 @@ class Translation:
     reason: str | None = None
     changes: ImportChanges = field(default_factory=ImportChanges)
     refuses: list[str] = field(default_factory=list)
+    holds_member: bool = False
 
 
 # Translate a reduced field call. The text of the identity type is the third argument.
@@ -277,7 +280,7 @@ class FieldCopier:
         if written.text is None:
             raise LeftUnchanged(_reason(written.reason or "Write the class by hand."))
         copied.text, copied.changes = written.text, written.changes
-        copied.refuses = written.refuses
+        copied.refuses, copied.holds_member = written.refuses, written.holds_member
         return copied
 
     # --- fields in the annotation form ---------------------------------------

@@ -225,6 +225,33 @@ class TestAdd:
                 }.items()
             ),
             pytest.param(
+                "item = OrderItem()\nif a:\n    item = b\norder.add_items(item)",
+                "order.add_items(item)",
+                "does not show that `item` is a new child",
+                id="another-value-in-a-branch",
+            ),
+            pytest.param(
+                "item = OrderItem()\nobj.put(item)\nif a:\n    item = OrderItem()\norder.add_items(item)",
+                "order.add_items(item)",
+                "earlier code can store `item`",
+                id="replaced-only-in-a-branch",
+            ),
+            *(
+                pytest.param(
+                    f"for each in wanted:\n    {use}\n    order.add_items(item)",
+                    "order.add_items(item)",
+                    "the loop can add `item` more than once",
+                    id=name,
+                )
+                for name, use in {
+                    "second-part-of-and": "kept = 1 if each and (item := OrderItem()) else 2",
+                    "one-side-of-a-condition": "kept = (item := OrderItem()).sku if each else 2",
+                    "end-of-a-comparison": "kept = 1 if a < b < (item := OrderItem()) else 2",
+                    "message-of-an-assertion": "assert each, (item := OrderItem()).sku",
+                    "guard-of-a-case": "match each:\n        case 1 if (item := OrderItem()):\n            pass",
+                }.items()
+            ),
+            pytest.param(
                 "order.add_items(*wanted)",
                 "order.add_items(*wanted)",
                 "Write `order.items.append(...)` for each new child.",
@@ -342,6 +369,21 @@ with d.domain_context():
 
         _rewritten(result, "order.add_items(item)", "order.items.append(item)")
 
+    @pytest.mark.parametrize(
+        "use",
+        [
+            "kept = 1 if (item := OrderItem()) and each else 2",
+            "kept = 1 if (item := OrderItem()) < a < b else 2",
+            "assert (item := OrderItem()), each",
+        ],
+    )
+    def test_a_child_that_each_pass_of_the_loop_names_is_appended(self, tmp_path, use):
+        code = f"for each in wanted:\n    {use}\n    order.add_items(item)"
+
+        result = _shop(tmp_path, code)
+
+        _rewritten(result, "order.add_items(item)", "order.items.append(item)")
+
     def test_a_call_whose_value_is_used_is_rewritten(self, tmp_path):
         line = "nothing = order.add_items(OrderItem())"
         result = _shop(tmp_path, line)
@@ -408,8 +450,94 @@ class TestRemove:
     def test_a_list_of_one_child_needs_no_block(self, tmp_path):
         result = _shop(tmp_path, "order.remove_items([a, a])")
 
-        _rewritten(result, "order.remove_items([a, a])", "order.items.remove(a)")
+        found = _rewritten(
+            result, "order.remove_items([a, a])", "order.items.remove(a)"
+        )
+        assert set(found) == {"OLD_CHILD_METHOD", "CHILD_REMOVE_RAISES_IF_ABSENT"}
         assert "atomic_change" not in result.after["shop.py"]
+
+    @pytest.mark.parametrize(
+        "header",
+        [
+            "from protean import atomic_change\nwith atomic_change(order):",
+            "import protean as p\nwith p.atomic_change(order):",
+            "from protean import atomic_change\nwith obj, atomic_change(order):\n    if a:",
+        ],
+    )
+    def test_several_children_in_an_open_block_are_reported(self, tmp_path, header):
+        line = "order.remove_items([a, b])"
+        indent = " " * (4 * header.count(":"))
+
+        reason = _left(_shop(tmp_path, f"{header}\n{indent}{line}"), line)
+
+        assert "would run them when it ends" in reason
+        assert "with no `with` block of its own" in reason
+
+    def test_several_children_in_an_apply_handler_are_reported(self, tmp_path):
+        line = "self.remove_items([first, second])"
+        text = case(CASES / "shop.py", code="pass", method=line)
+        for old, new in (
+            (
+                "import Aggregate, Domain, Entity",
+                "import Aggregate, Domain, Entity, apply",
+            ),
+            ("    def take(", "    @apply\n    def take("),
+        ):
+            assert old in text
+            text = text.replace(old, new)
+
+        reason = _left(run(tmp_path, {"shop.py": text}), line)
+
+        assert "an `@apply` handler around this call" in reason
+
+    @pytest.mark.parametrize(
+        "line", ["order.remove_items(a)", "order.remove_items([a])"]
+    )
+    def test_one_child_in_an_open_block_is_removed(self, tmp_path, line):
+        code = (
+            f"from protean import atomic_change\nwith atomic_change(order):\n    {line}"
+        )
+
+        _rewritten(_shop(tmp_path, code), line, "order.items.remove(a)")
+
+    def test_several_children_in_another_block_get_a_block_of_their_own(self, tmp_path):
+        code = "with obj.lock():\n    order.remove_items([a, b])"
+
+        result = _shop(tmp_path, code)
+
+        assert result.has("with atomic_change(order):")
+        assert result.exit_code == 0
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "order.remove_items(order.stale)",
+            "order.remove_items(order.old)",
+            "order.remove_items(order.gone())",
+            "order.remove_items(find_all(order))",
+            "order.remove_items(both)",
+        ],
+    )
+    def test_a_value_declared_as_a_collection_is_reported(self, tmp_path, line):
+        reason = _left(self._declared(tmp_path), line)
+
+        assert "can be a list or another collection" in reason
+
+    @pytest.mark.parametrize("value", ["order.head", "order.last()", "find_one(order)"])
+    def test_a_value_not_declared_as_a_collection_is_removed(self, tmp_path, value):
+        result = self._declared(tmp_path)
+
+        _rewritten(
+            result, f"order.remove_items({value})", f"order.items.remove({value})"
+        )
+
+    @staticmethod
+    def _declared(tmp_path: Path) -> Result:
+        files = {
+            "shop.py": (CASES / "declared_lists.py").read_text(),
+            "finders.py": (CASES / "finders.py").read_text(),
+        }
+        return run(tmp_path, files)
 
     @pytest.mark.parametrize(
         "argument",
@@ -456,7 +584,7 @@ class TestRemove:
 
         reason = _left(_shop(tmp_path, code.format(line)), line)
 
-        assert "`gone` is a list" in reason
+        assert "`gone` can be a list" in reason
 
     @pytest.mark.parametrize(
         "code",
@@ -481,7 +609,7 @@ class TestRemove:
         code = "first, stale = a, [b]\norder.remove_items(stale)"
         result = _joined(tmp_path, code)
 
-        assert "`stale` is a list" in _left(result, "order.remove_items(stale)")
+        assert "`stale` can be a list" in _left(result, "order.remove_items(stale)")
         script = """
 with d.domain_context():
     kept, gone = OrderItem(sku="A"), OrderItem(sku="B")
@@ -504,7 +632,7 @@ with d.domain_context():
 
         reason = _left(result, "order.remove_items(stale)", "use.py")
 
-        assert "`stale` is a list" in reason
+        assert "`stale` can be a list" in reason
 
     @pytest.mark.parametrize(
         ("line", "reason"),
@@ -538,7 +666,10 @@ with d.domain_context():
 
         reason = _left(_shop(tmp_path, code), "order.remove_items(found)")
 
-        assert "`found` is a list, and `remove` takes one child" in reason
+        assert (
+            "`found` can be a list or another collection, and `remove` takes one"
+            in reason
+        )
 
     def test_a_comment_inside_the_list_is_kept(self, tmp_path):
         result = _shop(tmp_path, "order.remove_items([\n    a,  # first\n    b,\n])")
@@ -566,8 +697,16 @@ with d.domain_context():
 
         assert "no plain name" in _left(_shop(tmp_path, method=line), line)
 
-    def test_a_module_that_binds_atomic_change_is_reported(self, tmp_path):
-        code = "atomic_change = None\norder.remove_items([a, b])"
+    @pytest.mark.parametrize(
+        "binding",
+        [
+            "atomic_change = None",
+            "from elsewhere import atomic_change",
+            "try:\n    from protean import atomic_change\nexcept ImportError:\n    atomic_change = None",
+        ],
+    )
+    def test_a_module_that_binds_atomic_change_is_reported(self, tmp_path, binding):
+        code = f"{binding}\norder.remove_items([a, b])"
 
         reason = _left(_shop(tmp_path, code), "order.remove_items([a, b])")
 
@@ -634,6 +773,28 @@ class TestFilter:
             "found = [c for c in order.items if c.sku == a.sku]",
         )
 
+    def test_the_variable_is_not_the_first_name_of_an_attribute(self, tmp_path):
+        line = "found = order.filter_items(sku=c.sku)"
+
+        _rewritten(
+            _shop(tmp_path, line),
+            line,
+            "found = [c1 for c1 in order.items if c1.sku == c.sku]",
+        )
+
+    def test_a_receiver_that_binds_a_name_is_reported(self, tmp_path):
+        line = "found = d.repository_for(Order).get(key := a).filter_items(sku=b)"
+
+        reason = _left(_shop(tmp_path, line), line)
+
+        assert "Python refuses a `:=`" in reason
+
+    def test_a_receiver_that_binds_a_name_can_be_copied(self, tmp_path):
+        order = "d.repository_for(Order).get(key := a)"
+        line = f"found = {order}.filter_items()"
+
+        _rewritten(_shop(tmp_path, line), line, f"found = list({order}.items)")
+
     def test_a_child_entity_filters_its_own_list(self, tmp_path):
         code = "item = OrderItem()\nfound = item.filter_parts(c=1)"
 
@@ -682,6 +843,36 @@ class TestFilter:
         assert "Compare with `datetime` objects that have a time zone." in _left(
             _shop(tmp_path, line), line
         )
+
+    @pytest.mark.parametrize("quoted", ["list", "list[str]", "dict[str, int] | None"])
+    def test_a_quoted_collection_of_known_types_is_compared(self, tmp_path, quoted):
+        line = "found = order.filter_items(tags=a)"
+        result = self._tagged(tmp_path, line, quoted)
+
+        _rewritten(result, line, "found = [c for c in order.items if c.tags == a]")
+
+    @pytest.mark.parametrize(
+        ("quoted", "reason"),
+        [
+            ("list[Stamp]", "does not know whether `Stamp`, in the type of `tags`,"),
+            ("list[datetime]", "`tags` is a collection that holds `datetime` values."),
+        ],
+    )
+    def test_a_quoted_collection_of_other_types_is_reported(
+        self, tmp_path, quoted, reason
+    ):
+        line = "found = order.filter_items(tags=a)"
+
+        assert reason in _left(self._tagged(tmp_path, line, quoted), line)
+
+    @staticmethod
+    def _tagged(tmp_path: Path, code: str, quoted: str) -> Result:
+        """Rewrite the shop whose items have a field ``tags`` of a quoted type."""
+        text = case(CASES / "shop.py", code=code, method="pass")
+        times = "    times = List(content_type=DateTime)\n"
+        assert times in text
+        text = text.replace(times, f'{times}    tags: "{quoted}" = None\n')
+        return run(tmp_path, {"shop.py": text})
 
     def test_a_call_inside_an_expression_is_rewritten(self, tmp_path):
         line = "count = len(order.filter_items(quantity=-1))"
@@ -735,12 +926,51 @@ print(found)
             'return order.get_one_from_items(sku="A")',
             'print(order.get_one_from_items(sku="A").quantity)',
             'item = other = order.get_one_from_items(sku="A")',
+            'obj.item = order.get_one_from_items(sku="A")',
+            'item: OrderItem = order.get_one_from_items(sku="A")',
+            'if a: item = order.get_one_from_items(sku="A")',
+            'a = 1; item = order.get_one_from_items(sku="A")',
         ],
     )
     def test_a_lookup_outside_an_assignment_is_reported(self, tmp_path, line):
         reason = _left(_shop(tmp_path, line), line)
 
         assert "The rewrite covers only `<name> = <call>`" in reason
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "item = a\ntry:\n    {}\nexcept ObjectNotFoundError:\n    pass",
+            "item = a\ntry:\n    {}\nfinally:\n    print(item)",
+            "for each in wanted:\n    try:\n        {}\n    except LookupError:\n        pass",
+            "item = a\nwith suppress(ObjectNotFoundError):\n    {}",
+            "item = a\nwith contextlib.suppress(LookupError):\n    {}",
+            "global item\n{}",
+            "def inner(order: Order):\n    nonlocal b\n    b = order.get_one_from_items(sku='B')\n{}",
+        ],
+    )
+    def test_a_name_whose_earlier_value_can_be_read_is_reported(self, tmp_path, code):
+        line = "b = order." if "nonlocal" in code else self.LINE
+        text = code.format(self.LINE)
+
+        reason = _shop(tmp_path, text).at(line)["OLD_CHILD_METHOD"]
+
+        assert reason.startswith("Left unchanged: when no child matches, `")
+        assert "kept its earlier value" in reason
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "try:\n    {}\nexcept LookupError:\n    return None",
+            "item = a\nwith obj.lock():\n    {}",
+            "item = a\n{}",
+        ],
+    )
+    def test_a_name_with_no_earlier_value_to_read_is_rewritten(self, tmp_path, code):
+        result = _shop(tmp_path, code.format(self.LINE))
+
+        assert result.has('item = next((c for c in order.items if c.sku == "A"), None)')
+        assert result.exit_code == 0
 
     def test_a_module_that_binds_the_error_is_reported(self, tmp_path):
         result = _shop(tmp_path, f"ObjectNotFoundError = None\n{self.LINE}")
@@ -823,6 +1053,36 @@ class TestReceivers:
 
         _unlisted(result, "self.add_note(first)")
         assert result.has("self.items.remove(first)")
+
+    @pytest.mark.parametrize("name", ["module_paths.py", "star_import.py"])
+    def test_a_class_from_another_kind_of_import_is_traced(self, tmp_path, name):
+        shop = case(CASES / "shop.py", code="pass", method="pass")
+        use = (CASES / name).read_text()
+        result = run(tmp_path, {"shop.py": shop, "use.py": use})
+
+        assert result.has("order.items.remove(item)", "use.py")
+        # The import also tells the command which child lists an unknown object can have.
+        reason = _left(result, "obj.remove_items(item)", "use.py")
+        assert reason.startswith(f"{UNTRACED} `obj`")
+
+    def test_a_type_parameter_with_the_name_of_a_class_is_reported(self, tmp_path):
+        result = _module(tmp_path, "receivers.py")
+
+        for name in ("generic", "quoted_generic"):
+            line = f"{name}.remove_lines(item)"
+            assert _left(result, line).startswith(f"{UNTRACED} `{name}`")
+
+    def test_a_type_parameter_with_another_name_hides_no_class(self, tmp_path):
+        result = _module(tmp_path, "receivers.py")
+
+        _rewritten(result, "plain.remove_lines(item)", "plain.lines.remove(item)")
+
+    def test_a_rebound_self_is_reported(self, tmp_path):
+        code = "self = first\nself.remove_items(second)"
+
+        reason = _left(_shop(tmp_path, method=code), "self.remove_items(second)")
+
+        assert reason.startswith(f"{UNTRACED} `self`")
 
     def test_an_imported_class_wins_over_its_namesake(self, tmp_path):
         result = run(tmp_path, modules(CASES / "two_orders"))
@@ -1035,6 +1295,19 @@ class TestReservedNames:
 
         assert "would drop a comment" in _left(result, "self.remove_notes([  # old")
 
+    def test_a_base_class_can_hold_the_option_and_the_method(self, tmp_path):
+        result = _module(tmp_path, "reserved_names.py")
+
+        _rewritten(
+            result, "self.add_notes(event.note)", "self.notes.append(event.note)"
+        )
+        _unlisted(result, "self.add_tags(event.tag)")
+        assert (
+            "        self.notes.remove(event.first)\n"
+            "        self.notes.remove(event.second)\n"
+        ) in result.after["shop.py"]
+        assert result.after["shop.py"].count(".remove(") == 2
+
     @staticmethod
     def _replayed(tmp_path: Path, code: str) -> Result:
         text = (CASES / "event_sourced.py").read_text()
@@ -1204,6 +1477,26 @@ class TestRuns:
             if form.finding.code == "OLD_CHILD_METHOD"
         ]
         assert left == [True]
+
+    @pytest.mark.parametrize(
+        ("old", "new", "kept"),
+        [
+            ("order = 1\n", "found = [c for c in (key := [1])]\n", False),
+            ("return 1\n", "return 2\n", True),
+            ("return 1\n", "return (\n", False),
+        ],
+        ids=["parses-only", "refused-before-too", "does-not-parse"],
+    )
+    def test_a_rewrite_that_python_refuses_is_dropped(self, tmp_path, old, new, kept):
+        path = tmp_path / "shop.py"
+        path.write_text(old)
+        (result,) = scan(path)
+        result.rewritten = new
+
+        _check_parses(result)
+
+        assert result.rewritten == (new if kept else None)
+        assert result.broken is not kept
 
 
 @pytest.mark.parametrize(

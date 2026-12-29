@@ -188,6 +188,8 @@ EXEMPT: dict[str, str] = {
     ),
     "tests/upgrade/test_codemod_child_methods.py::"
     "TestReceivers.test_a_list_that_only_an_extending_class_has_is_reported:end": _UPGRADE_INPUT,
+    "tests/upgrade/test_codemod_child_methods.py::"
+    "TestRemove.test_one_child_in_an_open_block_is_removed:code": _UPGRADE_INPUT,
     "tests/upgrade/test_codemod_value_object_from_entity.py::"
     "TestClassForms.test_a_class_of_another_domain_is_reported:end": _UPGRADE_INPUT,
     "tests/upgrade/test_codemod_value_object_from_entity.py::"

@@ -163,7 +163,10 @@ class TestOneModule:
         written = _class(result, "OrderItemValueObject")
         assert not any(line.startswith("product") for line in written)
         fix = result.at("product = ")["REFERENCE_ATTRIBUTE_REMOVED"]
-        assert "A value object class that this command writes leaves it out." in fix
+        assert (
+            "A value object class that this command writes in the same run leaves it out."
+            in fix
+        )
 
     def test_check_finds_no_field_that_differs_from_the_entity(self, tmp_path):
         result = _shop(tmp_path)
@@ -280,6 +283,18 @@ class TestFields:
                 "extra = DateTime(auto_now_add=True, required=True)",
                 "extra: datetime.datetime | None = None",
             ),
+            (
+                "extra = DateTime(auto_now=True, required=True)",
+                "extra: datetime.datetime | None = None",
+            ),
+            (
+                "extra = String(identifier=True, max_length=9)",
+                "extra: str | None = field(max_length=9, default=None)",
+            ),
+            (
+                'extra = String(unique=True, max_length=9, default="A")',
+                "extra: str | None = field(max_length=9, default=None)",
+            ),
             ("extra = ValueObject(Price, required=True)", "extra: Price"),
             ("extra = ValueObject(Price)", "extra: Price | None = None"),
         ],
@@ -349,6 +364,58 @@ class TestFields:
 
         assert fix.startswith('`ItemVO.extra` refuses `""`.')
 
+    def test_a_field_that_now_holds_an_enum_member_is_reported(self, tmp_path):
+        line = "ItemVO = value_object_from_entity(OrderItem)"
+        kinds = "class Kind(Enum):\n    A = 'a'\n\n\n"
+        text = _text(entity="extra = String(choices=Kind)")
+        for old, new in (
+            ("from protean import", "from enum import Enum\n\nfrom protean import"),
+            ("Entity, handle", "Entity, handle, value_object_from_entity"),
+            ("class Order(Aggregate", f"{kinds}class Order(Aggregate"),
+        ):
+            assert old in text
+            text = text.replace(old, new, 1)
+        result = run(tmp_path, {"shop.py": f"{text}\n\n{line}\n"}, STRING)
+
+        for site, name in ((FIELD, "OrderItemValueObject"), (line, "ItemVO")):
+            assert "extra: Kind | None = None" in _class(result, name)
+            assert result.at(site)["FIELD_HOLDS_ENUM_MEMBER"] == (
+                f"`{name}.extra` now holds an Enum member instead of its value. "
+                "Compare with the member, or read its `value`."
+            )
+
+    @pytest.mark.parametrize(
+        ("old", "new"),
+        [
+            (
+                "part_of=Order):\n    sku",
+                "part_of=Order, auto_add_id_field=False):\n    sku",
+            ),
+            ("part_of=Order):\n    sku", "abstract=True):\n    sku"),
+        ],
+    )
+    def test_an_entity_with_no_generated_identifier_gives_no_id(
+        self, tmp_path, old, new
+    ):
+        result = _swapped(tmp_path, (old, new))
+
+        assert _class(result, "OrderItemValueObject")[1:] == [
+            "sku: str = field(max_length=20)",
+            "quantity: int = field(min_value=1, default=1)",
+        ]
+
+    def test_a_field_in_the_annotation_form_keeps_its_functions(self, tmp_path):
+        text = (CASES / "annotated.py").read_text()
+        text = text.replace(
+            "    size: int = 1\n",
+            "    size: int = 1\n    code: Code = field(converter=Code, serializer=str)\n",
+        ).replace("d = Domain(", "class Code(str):\n    pass\n\n\nd = Domain(")
+        result = run(tmp_path, {"shop.py": text}, STRING)
+
+        assert "code: Code = field(converter=Code, serializer=str)" in _class(
+            result, "BoxValueObject"
+        )
+
     def test_a_value_that_the_choices_refused_already_is_not_reported(self, tmp_path):
         entity = 'extra = String(max_length=9, choices=["a", "b"], default="a")'
 
@@ -358,7 +425,8 @@ class TestFields:
         self, tmp_path
     ):
         entity = 'extra = String(max_length=9, default="USD")'
-        _shop(tmp_path, entity=entity)
+        result = _shop(tmp_path, entity=entity)
+        assert "class OrderItemValueObject(" in result.after["shop.py"]
         before = tmp_path / "before"
         before.mkdir()
         (before / "shop.py").write_text(_text(entity=entity))
@@ -381,8 +449,9 @@ class TestFields:
 
         assert "does not settle the identifier of `Box`" in reason
 
-    def test_a_generated_field_becomes_optional_and_is_named(self, tmp_path):
-        text = _text(entity="code = Auto()").replace(
+    @pytest.mark.parametrize("call", ["Auto()", "Auto(required=True)"])
+    def test_a_generated_field_becomes_optional_and_is_named(self, tmp_path, call):
+        text = _text(entity=f"code = {call}").replace(
             "    HasMany,\n", "    Auto,\n    HasMany,\n"
         )
         result = run(tmp_path, {"shop.py": text}, STRING)
@@ -544,6 +613,16 @@ class TestFields:
             ),
             (
                 "size: int = 1\n",
+                f"{NUMBER}size: Moment\n",
+                "field `size` of `Box`: its shared type sets a role",
+            ),
+            (
+                "size: int = 1\n",
+                "size: Number\n",
+                "does not settle the identifier of `Box`",
+            ),
+            (
+                "size: int = 1\n",
                 "size: int = field(unique=options)\n",
                 "field `size` of `Box`: the source does not settle `unique`",
             ),
@@ -560,7 +639,9 @@ class TestFields:
         types = (
             "from typing import Annotated\n\nfrom elsewhere import Unknown, options\n\n"
             "type Code = Annotated[str, auto()]\n"
-            "type Key = Annotated[str, field(unique=True)]\n\n"
+            "type Key = Annotated[str, field(unique=True)]\n"
+            "type Moment = Annotated[datetime, timestamp()]\n"
+            "type Number = Annotated[str, field(identifier=True)]\n\n"
             "d = Domain("
         )
         text = text.replace(old, new).replace("d = Domain(", types)
@@ -697,6 +778,39 @@ class TestNames:
         result = _shop(tmp_path, entity="field = String(max_length=2)")
 
         assert "takes the name `field`" in _left(result, FIELD)
+
+    def test_an_imported_class_of_that_name_is_reported(self, tmp_path):
+        result = _swapped(
+            tmp_path,
+            (
+                "from protean import",
+                "from other import OrderItemValueObject\nfrom protean import",
+            ),
+        )
+
+        assert "the module already binds `OrderItemValueObject`" in _left(result, FIELD)
+
+    def test_two_entities_of_one_name_share_no_class(self, tmp_path):
+        other = (CASES / "other.py").read_text()
+        line = "extra = ValueObjectFromEntity(other.OrderItem)"
+        text = _text(command=line).replace(
+            "from protean import", "import other\nfrom protean import", 1
+        )
+        result = run(tmp_path, {"shop.py": text, "other.py": other}, STRING)
+
+        assert "the module already binds `OrderItemValueObject`" in _left(result, line)
+        assert result.has(REWRITTEN)
+        assert "sku: str = field(max_length=20)" in _class(
+            result, "OrderItemValueObject"
+        )
+
+    def test_a_quoted_entity_gives_the_same_class(self, tmp_path):
+        result = _swapped(tmp_path, ("Entity(OrderItem)", 'Entity("OrderItem")'))
+
+        assert result.has(REWRITTEN)
+        assert "sku: str = field(max_length=20)" in _class(
+            result, "OrderItemValueObject"
+        )
 
     def test_an_unknown_entity_is_reported(self, tmp_path):
         result = _swapped(tmp_path, ("Entity(OrderItem)", "Entity(Unknown)"))
@@ -1153,7 +1267,7 @@ class TestSitesLeft:
             ),
             (
                 "one = [ValueObjectFromEntity(OrderItem)]",
-                "outside a class field statement",
+                "neither the value of a class field nor the item of a `List` or `Dict` field",
             ),
             (
                 "one = ValueObjectFromEntity(OrderItem, pattern='x')",
@@ -1183,7 +1297,7 @@ class TestSitesLeft:
             "    ValueObjectFromEntity,\n    ValueObjectList,\n",
         )
 
-        assert "outside a class field" in _left(
+        assert "nor the item of a `List` or `Dict` field" in _left(
             run(tmp_path, {"shop.py": text}, STRING), line
         )
 
@@ -1296,6 +1410,26 @@ class TestAssignments:
         result = self._assigned(tmp_path, f"def build():\n    {line}")
 
         assert "on lines of its own at module level" in _left(result, line)
+
+    def test_an_assignment_in_a_block_is_reported(self, tmp_path):
+        line = "ItemVO = value_object_from_entity(OrderItem)"
+        result = self._assigned(tmp_path, f"if True:\n    {line}")
+
+        assert "on lines of its own at module level" in _left(result, line)
+
+    def test_a_comment_below_an_assignment_keeps_two_blank_lines(self, tmp_path):
+        result = self._assigned(
+            tmp_path,
+            'ItemVO = value_object_from_entity(OrderItem, exclude={"sku", "quantity"})\n'
+            "# Items end here.",
+        )
+
+        assert (
+            "class ItemVO(ValueObject):\n"
+            "    id: str | None = None\n"
+            "\n\n"
+            "# Items end here.\n"
+        ) in result.after["shop.py"]
 
     def test_a_field_shares_an_assigned_class_of_the_default_name(self, tmp_path):
         result = self._assigned(

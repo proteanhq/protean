@@ -10,6 +10,7 @@ statements it replaces. The report lists the findings of each pass in the order 
 from __future__ import annotations
 
 import ast
+import warnings
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Protocol
@@ -142,10 +143,15 @@ def _scan(project: Project) -> list[FileResult]:
 
 
 def _check_parses(result: FileResult) -> None:
-    """Leave old forms when the rewrite does not parse, and drop each note on it."""
-    try:
-        ast.parse(result.rewritten or "")
-    except SyntaxError as exc:
+    """Leave old forms when Python refuses the rewrite, and drop each note on it."""
+    exc = _refusal(result.rewritten or "")
+    # Python can refuse the old text for a reason that the rewrite keeps, such as a
+    # ``return`` outside a function.
+    if exc is not None and not (
+        _parses(result.rewritten or "")
+        and result.source is not None
+        and _refusal(result.source.text) is not None
+    ):
         reason = (
             "Left unchanged: the rewritten file would not parse "
             f"({exc.msg}, line {exc.lineno}). Rewrite this form by hand."
@@ -161,6 +167,25 @@ def _check_parses(result: FileResult) -> None:
             for form in result.forms
             if not form.behaviour or form.unwritten
         ]
+
+
+def _refusal(text: str) -> SyntaxError | None:
+    """Return the error that Python raises when it compiles ``text``, or ``None``."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            compile(text, "<rewritten>", "exec", dont_inherit=True)
+    except SyntaxError as exc:
+        return exc
+    return None
+
+
+def _parses(text: str) -> bool:
+    try:
+        ast.parse(text)
+    except SyntaxError:
+        return False
+    return True
 
 
 class WriteError(Exception):

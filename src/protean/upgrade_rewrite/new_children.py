@@ -117,6 +117,8 @@ class NewChildren:
 
     def _always_runs(self, binding: NameBinding, name: ast.Name) -> bool:
         """Return whether ``binding`` runs each time before ``name`` is read."""
+        if self._can_be_skipped(binding.node):
+            return False
         bound = self.tracer.statement(binding.node)
         block = self._block(bound)
         node: ast.AST | None = name
@@ -125,6 +127,21 @@ class NewChildren:
                 return True
             node = self.source.parents.get(node)
         return False
+
+    def _can_be_skipped(self, bound: ast.AST) -> bool:
+        """Return whether the statement of ``bound`` can run and leave out the ``:=`` that binds it."""
+        node = bound
+        parent = self.source.parents[node]
+        while not isinstance(parent, ast.stmt):
+            if (
+                (isinstance(parent, ast.BoolOp) and node is not parent.values[0])
+                or (isinstance(parent, ast.IfExp) and node is not parent.test)
+                or (isinstance(parent, ast.Compare) and node in parent.comparators[1:])
+                or isinstance(parent, ast.match_case)
+            ):
+                return True
+            node, parent = parent, self.source.parents[parent]
+        return isinstance(parent, ast.Assert) and node is parent.msg
 
     def _block(self, statement: ast.stmt) -> list[ast.stmt]:
         """Return the statement list that holds ``statement``."""

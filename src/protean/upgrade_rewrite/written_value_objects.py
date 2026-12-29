@@ -57,6 +57,8 @@ class _WrittenClass:
     generated: list[str]
     # The empty values that each field newly refuses, by the name of the field.
     refuses: dict[str, list[str]]
+    # The fields that hold an Enum member and held its value in the generated class.
+    members: list[str]
     # The classes that its fields hold, at every depth.
     nested: list[_WrittenClass]
 
@@ -118,6 +120,16 @@ class Projection:
         if not fields:
             return None
         return f"{', and '.join(fields)}. The generated class accepted that. Add `field(min_length=0)` in the written class for an empty field value, or a shared field type with `min_length=0` for an empty item."
+
+    def members(self) -> str | None:
+        """Return the ``remediation`` for the fields that now hold an Enum member, if any."""
+        fields = [
+            f"`{each.name}.{name}`" for each in self.used for name in each.members
+        ]
+        if not fields:
+            return None
+        verb = "holds" if len(fields) == 1 else "hold"
+        return f"{' and '.join(fields)} now {verb} an Enum member instead of its value. Compare with the member, or read its `value`."
 
 
 class WrittenClasses:
@@ -374,9 +386,13 @@ class WrittenClasses:
         after = self._after(last)
         while after is not None and after in deleted:
             last, after = after, self._after(after)
+        end_line = last.end_lineno or last.lineno
         # A class that follows writes the blank lines above itself.
-        written = after in self._replaced or after in self._before
-        below = 0 if written else self._missing(last.end_lineno or last.lineno, 1)
+        written = (after in self._replaced or after in self._before) and not any(
+            self.source.line(number).strip()
+            for number in range(end_line + 1, self.first_line(after))
+        )
+        below = 0 if written else self._missing(end_line, 1)
         if below:
             edits.append(Edit(line_end, line_end, newline * below))
         return edits
@@ -505,6 +521,7 @@ class _Request:
         self._check_imports(ref, mover.changes.bound())
         generated = [each.name for each in copied if each.generated]
         refuses = {each.name: each.refuses for each in copied if each.refuses}
+        members = [each.name for each in copied if each.holds_member]
         return _WrittenClass(
             name,
             self.form,
@@ -513,6 +530,7 @@ class _Request:
             mover.uses_field,
             generated,
             refuses,
+            members,
             self._nested(copied),
         )
 

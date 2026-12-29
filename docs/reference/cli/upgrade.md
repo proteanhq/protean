@@ -574,8 +574,8 @@ A fact event copies the plain fields of its aggregate, and leaves out a
 new field. With `required=True` on the old `Reference`, a stored fact event with no
 such field raises when Protean builds it. A value object from a
 `value_object_from_entity()` call that stays in the code gains the field too. A
-[value object class that the command writes](#value-objects-made-from-an-entity)
-leaves the field out.
+[value object class](#value-objects-made-from-an-entity) that the command writes in the
+same run leaves the field out.
 
 ### Associations and references left unchanged
 
@@ -732,21 +732,25 @@ class in the project.
 `add_<field>` updated a child that the list already held, and `append` refuses such a
 child. The command therefore rewrites `add_<field>` only when the source shows that each
 child is new. The argument, or the name it reads, must be a call of the child class or of a
-class that extends it.
+class that extends it. The command does not check the identifier that the call gives the
+child. When the list already holds a child with that identifier, `append` raises
+`IncorrectUsageError`.
 
 Earlier code may do these things with the child:
 
 - read or set an attribute, or call a method
 - compare it, or test it in a condition
 - format it in an f-string
-- pass it to a builtin that only reads it, such as `print`
+- pass it to `bool`, `hasattr`, `hash`, `id`, `isinstance`, `len`, `print`, `repr`, `str` or
+  `type`
 - return it from the function that makes the `add_<field>` call
 
 The command leaves the `add_<field>` call unchanged after any other use, such as code that
 stores the child, gives it another name, yields it or matches it with `match`. The command
 also leaves the call unchanged when earlier code passes the object to a method of the
 child. It looks for the text before `.add_<field>` in the arguments, as in
-`item.join(order)`. The command does not look inside the methods of the child.
+`item.join(order)`. After `mine = order`, the command does not see that `item.join(mine)`
+passes the same object. The command does not look inside the methods of the child.
 
 An aggregate can list the name of a removed field in
 [`reserved`](../domain-elements/element-bases.md#aggregate). The command rewrites `add_<name>`
@@ -788,29 +792,42 @@ hand:
   number of arguments other than one.
 - `remove_<field>` gets an empty list, or a value that the source shows to be a list, such
   as a slice, a `list(...)` call or a parameter annotated `list[OrderItem]`. A name counts
-  when one of the values that the source gives it is a list. The values include `[item]` in
-  `first, stale = other, [item]`. The command rewrites the call when the source does not
-  show the type of the value, and the new `remove` raises `ValueError` for a list.
+  when one of the values that the source gives it is a list. The values include `[item]`
+  in `first, stale = other, [item]`. A value of an attribute, a method or a function
+  counts when its annotation is a list or another collection. The command rewrites the
+  call when the source does not show the type of the value, and the new `remove` raises
+  `ValueError` for a list.
 - `remove_<field>` gets several children, and one of these conditions holds:
     - The call is part of a larger statement, shares its line or has parentheses around it.
     - The object is not a plain name, or it is an entity inside an aggregate.
     - A child in the list is something other than a name or a `self` attribute that is
       no method or property.
+    - The call is inside a `with atomic_change(...)` block or a method with `@apply`, which
+      can hold back the invariant checks until it ends.
 - `get_one_from_<field>` is anything other than the value of `<name> = ...` on lines of
   its own.
+- `get_one_from_<field>` gives its value to a name that is `global` or `nonlocal`. The
+  same holds for a name with an earlier value, or a call inside a loop, when a `try`,
+  `suppress` or `raises` block around the call can catch the error. The old call kept the
+  earlier value when no child matched.
 - `get_one_from_<field>` or `filter_<field>` gets a positional argument or `**`, or a value
   other than a literal, a name or a dotted name such as `command.sku`.
 - `get_one_from_<field>` or `filter_<field>` compares a collection field whose declared
   type names `datetime`, or a type that the command does not know, such as a shared type.
-  A quoted annotation counts as a type that the command does not know. In a
-  collection declared to hold `datetime` values, the old methods read a value with no time
-  zone as UTC, and text as a `datetime`. Compare the field with `datetime` objects that have
-  a time zone.
+  In a collection declared to hold `datetime` values, the old methods read a value with no
+  time zone as UTC, and text as a `datetime`. Compare the field with `datetime` objects
+  that have a time zone.
+- `get_one_from_<field>` or `filter_<field>` gets a keyword argument, and the text before the
+  method name holds a `:=`.
 - `get_one_from_<field>` or `filter_<field>` is called in a class body, or in a block of
   the class body such as `if`. A call inside a method does not count.
 - The rewrite would drop a comment inside the call.
 - The module binds `atomic_change`, `ObjectNotFoundError`, `list`, `next` or `iter` to
   something else, and the new code needs that name.
+
+The command does not see an `atomic_change` block that a caller of the method opens. The
+`with atomic_change` block that it writes for several removals runs the invariant checks
+when it ends, also inside the block of the caller.
 
 The command does not find a method that the code passes without a call, as in
 `map(order.add_items, items)`. Search the code for these uses.
@@ -892,6 +909,10 @@ The written class can also refuse an empty value that the generated class accept
 `""` for `String(default="USD")` or `[]` for a required `List`. The finding
 `FIELD_REFUSES_EMPTY` at the rewritten line names each such field of the class.
 
+A field with `choices` from an Enum holds the Enum member in the written class. It held the
+value of the member in the generated class. The finding `FIELD_HOLDS_ENUM_MEMBER` at the
+rewritten line names each such field.
+
 The command leaves each call of `OrderItem.from_value_object(...)`. After the rewrite, the
 call raises `ValidationError` when the written class holds `None` for an `auto()` field of
 the entity that is neither the identifier nor unique. Give the field a value when you build
@@ -920,7 +941,8 @@ A field such as `ValueObject(ItemVO)` stays in the run that turns the assignment
 - The command cannot rewrite or read one field of the entity or of a child entity. The
   reason names the field. Examples are a field inside an `if` block, a `@computed` method
   with no return type, `Auto(increment=True)`, and an annotation whose shared type sets
-  `identifier=True`.
+  `unique=True`.
+- A field of the entity has a name that the written class needs, such as `field`.
 - An entity holds itself through its child entities.
 - The module already binds the name of the class to write.
 - The class that holds the field, or a function around it, binds that name.
@@ -939,7 +961,9 @@ A field such as `ValueObject(ItemVO)` stays in the run that turns the assignment
   of its own at module level, or another statement binds that name too.
 - `name=` differs from the assigned name, or `exclude=` is no literal collection of
   strings.
-- The assignment of `value_object_from_entity()` holds a comment.
+- The command cannot read the arguments of the `value_object_from_entity()` call, as in
+  `value_object_from_entity(*args)`.
+- The `value_object_from_entity()` call holds a comment inside its parentheses.
 - A `List` or `Dict` call holds a `ValueObjectFromEntity` item with options, as in
   `List(ValueObjectFromEntity(OrderItem, required=True))`.
 

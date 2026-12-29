@@ -17,12 +17,13 @@ from protean.upgrade_rewrite import findings as codes
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import ClassRef
 from protean.upgrade_rewrite.field_catalog import CatalogField, FieldCatalog, Role
+from protean.upgrade_rewrite.field_names import quoted_expression
 from protean.upgrade_rewrite.findings import OldForm, old_form
 from protean.upgrade_rewrite.imports import ImportChanges, insert_after
 from protean.upgrade_rewrite.new_children import NewChildren
 from protean.upgrade_rewrite.receivers import Receiver, ReceiverTracer
 from protean.upgrade_rewrite.report_rules import project_catalog
-from protean.upgrade_rewrite.scope import FUNCTIONS, dotted
+from protean.upgrade_rewrite.scope import FUNCTIONS, class_bindings, dotted
 from protean.upgrade_rewrite.source import Edit, SourceFile
 
 _PREFIXES = ("add_", "remove_", "get_one_from_", "filter_")
@@ -57,6 +58,10 @@ _NO_TIMES = {
     "typing",
     "uuid",
 }
+_TIMES = {"DateTime", "datetime"}
+_LOOPS = (ast.For, ast.AsyncFor, ast.While)
+# The context managers that can stop an exception.
+_CATCHING = {"raises", "suppress"}
 
 
 @dataclass(frozen=True)
@@ -295,11 +300,13 @@ class _ChildCalls:
         ]
         if not isinstance(argument, ast.List):
             if self._gives_list(argument, site.name):
-                return f"`{self._text(argument)}` is a list, and `remove` takes one child. Write one `{children}.remove(...)` for each child, inside `with atomic_change(<aggregate>)` when it checks an invariant on the list."
+                return f"`{self._text(argument)}` can be a list or another collection, and `remove` takes one child. Write one `{children}.remove(...)` for each child, inside `with atomic_change(<aggregate>)` when it checks an invariant on the list."
             return self._whole(site, [self._renamed(site, "remove")], raises)
         elements = _distinct(argument.elts)
         if not elements:
             return "the list is empty, so the call removes no child. Delete it."
+        if len(elements) > 1 and self._defers_checks(site.call):
+            return f"an `atomic_change` block or an `@apply` handler around this call can defer the invariant checks already, and a `with` block inside it would run them when it ends. Write one `{children}.remove(...)` for each child, with no `with` block of its own."
         if isinstance(argument.elts[0], ast.Starred) or len(elements) > 1:
             reason = self._why_not_in_turn(site, ref, elements)
             if reason is not None:
@@ -325,6 +332,36 @@ class _ChildCalls:
         if not all(self._reads_once(each) for each in elements):
             return "each `remove` changes the list before Python reads the next child, and one of these is no plain name."
         return self._why_not_bound("protean", "atomic_change", site.call)
+
+    def _defers_checks(self, call: ast.Call) -> bool:
+        """Return whether code around ``call`` can hold back the invariant checks of an aggregate."""
+        blocks = (
+            item.context_expr
+            for each in self._around(call)
+            if isinstance(each, (ast.With, ast.AsyncWith))
+            for item in each.items
+        )
+        decorators = (
+            decorator
+            for function in self.scope.enclosing_functions(call)
+            for decorator in getattr(function, "decorator_list", [])
+        )
+        return any(self._is_protean(each, "atomic_change") for each in blocks) or any(
+            self._is_protean(each, "apply") for each in decorators
+        )
+
+    def _is_protean(self, expression: ast.expr, name: str) -> bool:
+        """Return whether ``expression`` is Protean's ``name``, or a call of it."""
+        named = expression.func if isinstance(expression, ast.Call) else expression
+        path = self.scope.import_path(named, named) or ""
+        return path.startswith("protean.") and path.endswith(f".{name}")
+
+    def _around(self, node: ast.AST) -> Iterator[ast.AST]:
+        """Yield each node around ``node`` in its function, innermost first."""
+        current = self.source.parents.get(node)
+        while current is not None and not isinstance(current, FUNCTIONS):
+            yield current
+            current = self.source.parents.get(current)
 
     def _stands_alone(self, call: ast.Call) -> bool:
         """Return whether ``call`` is a statement on lines of its own, with no parentheses around it."""
@@ -404,14 +441,16 @@ class _ChildCalls:
         if isinstance(expression, ast.Call):
             return self._call_gives_list(expression, name, seen)
         if isinstance(expression, ast.Attribute):
-            return self._is_child_list(expression.value, expression.attr, name)
+            return self._is_child_list(
+                expression.value, expression.attr, name
+            ) or self._declares_list(expression)
         if not isinstance(expression, ast.Name) or expression.id in seen:
             return any(
                 self._gives_list(each, name, seen) for each in _outcomes(expression)
             )
         bound = self.tracer.shown_bindings(expression)
         return any(
-            self._annotates_list(each.annotation, each.node)
+            self._annotates_list(self.module, each.annotation, each.node)
             if each.annotation is not None
             else each.value is not None
             and self._gives_list(each.value, name, seen | {expression.id})
@@ -420,6 +459,8 @@ class _ChildCalls:
 
     def _call_gives_list(self, call: ast.Call, name: str, seen: frozenset[str]) -> bool:
         func = call.func
+        if self._declares_list(func):
+            return True
         if isinstance(func, ast.Name):
             return func.id in {"list", "sorted"}
         if not isinstance(func, ast.Attribute):
@@ -441,10 +482,57 @@ class _ChildCalls:
             return attribute in self.tracer.children(ref)
         return attribute in {name, *self.tracer.known_children}
 
-    def _annotates_list(self, annotation: ast.expr, at: ast.AST) -> bool:
+    def _declares_list(self, expression: ast.expr) -> bool:
+        """Return whether an annotation gives ``expression``, or a call of it, a collection."""
+        if not dotted(expression):
+            return False
+        for module, node in self._declarations(expression):
+            annotation = (
+                node.returns
+                if isinstance(node, FUNCTIONS[:2])
+                else getattr(node, "annotation", None)
+            )
+            if annotation is not None and self._annotates_list(
+                module, annotation, node
+            ):
+                return True
+        return False
+
+    def _declarations(
+        self, expression: ast.expr
+    ) -> list[tuple[ModuleContext, ast.stmt]]:
+        """Return the statements that declare ``expression``, with their modules.
+
+        An attribute of an object whose class the source shows is declared in that
+        class or in one that it extends.
+        """
+        owner = (
+            self.tracer.trace(expression.value).ref
+            if isinstance(expression, ast.Attribute)
+            else None
+        )
+        if owner is None:
+            fields = self.classes.fields
+            found = fields.bindings(self.module, expression, expression)
+            return [
+                (each.module, each.node)
+                for each in found
+                if each.module is not None and isinstance(each.node, ast.stmt)
+            ]
+        name = dotted(expression)[-1]
+        return [
+            (each.module, statement)
+            for each in [owner, *self.classes.ancestors(owner)]
+            for statement, names in class_bindings(each.cls)
+            if name in names
+        ][:1]
+
+    def _annotates_list(
+        self, module: ModuleContext, annotation: ast.expr, at: ast.AST
+    ) -> bool:
         while not isinstance(at, ast.stmt):
-            at = self.source.parents[at]
-        return self.catalog.shapes.read(self.module, annotation, at).collection
+            at = module.source.parents[at]
+        return self.catalog.shapes.read(module, annotation, at).collection
 
     # --- filter and get_one_from -----------------------------------------
 
@@ -482,6 +570,7 @@ class _ChildCalls:
         builtins = ["next"] if site.call.keywords else ["next", "iter"]
         reason = (
             self._why_no_condition(site, child)
+            or self._why_earlier_value(statement.targets[0])
             or self._why_not_builtin(builtins, site.call)
             or self._why_not_bound(
                 "protean.exceptions", "ObjectNotFoundError", site.call
@@ -501,6 +590,27 @@ class _ChildCalls:
                 )
             ],
         )
+
+    def _why_earlier_value(self, target: ast.Name) -> str | None:
+        """Return why code can read ``target`` after a lookup that finds no child.
+
+        The old call left the earlier value in place, and the new one assigns ``None``.
+        """
+        around = list(self._around(target))
+        shared = any(
+            isinstance(node, (ast.Global, ast.Nonlocal)) and target.id in node.names
+            for function in self.scope.enclosing_functions(target)[:1]
+            for node in ast.walk(function)
+        )
+        bindings = self.tracer.bindings(target)
+        earlier = (
+            bindings is None
+            or len(bindings) > 1
+            or any(isinstance(each, _LOOPS) for each in around)
+        )
+        if shared or (earlier and any(_can_catch(each) for each in around)):
+            return f"when no child matches, `{target.id}` kept its earlier value, and the new code sets it to `None` before it raises. Code that runs after the error can read that value."
+        return None
 
     def _first(self, site: _Site) -> list[Edit]:
         """Return the edits that read the first match, or ``None`` when there is none."""
@@ -565,11 +675,16 @@ class _ChildCalls:
             return f"`{site.func.attr}` takes only keyword arguments."
         if any(keyword.arg is None for keyword in call.keywords):
             return "the source does not show which attributes `**` names."
+        if call.keywords and any(
+            isinstance(node, ast.NamedExpr) for node in ast.walk(site.func.value)
+        ):
+            return f"Python refuses a `:=` in the list that a comprehension reads, as in `{self._text(site.func.value)}`. Assign the value on a line of its own first."
         for keyword in call.keywords:
             if not _is_plain(keyword.value):
                 return f"the comprehension would run `{self._text(keyword.value)}` once for each child. Assign it to a name first."
-            if self._may_hold_times(child, str(keyword.arg)):
-                return f"`{site.func.attr}` read a `datetime` with no time zone in `{keyword.arg}` as UTC, and text there as a `datetime`. A comparison does neither. Compare with `datetime` objects that have a time zone."
+            reason = self._why_not_compared(site, child, str(keyword.arg))
+            if reason is not None:
+                return reason
         if self._in_class_body(call):
             return (
                 "a comprehension in a class body does not see the names of the class."
@@ -585,13 +700,26 @@ class _ChildCalls:
             scope = self.source.parents.get(scope)
         return isinstance(scope, ast.ClassDef)
 
-    def _may_hold_times(self, child: CatalogField, name: str) -> bool:
-        """Return whether the child field ``name`` can be a collection of datetimes."""
+    def _why_not_compared(
+        self, site: _Site, child: CatalogField, name: str
+    ) -> str | None:
+        """Return why ``==`` can differ from the old comparison of the child field ``name``."""
+        held = self._item_types(child, name)
+        unknown = sorted(held - _NO_TIMES - _TIMES)
+        advice = f"`{site.func.attr}` read a `datetime` with no time zone as UTC, and text as a `datetime`. A comparison does neither. Compare with `datetime` objects that have a time zone."
+        if held & _TIMES:
+            return f"`{name}` is a collection that holds `datetime` values. {advice}"
+        if unknown:
+            return f"the command does not know whether `{unknown[0]}`, in the type of `{name}`, holds a `datetime`. When it does not, write the comparison by hand. In a collection of `datetime` values, {advice}"
+        return None
+
+    def _item_types(self, child: CatalogField, name: str) -> set[str]:
+        """Return each name in the type of the child field ``name`` when it is a collection."""
         if child.target is None:
-            return False
+            return set()
         declared = self.catalog.fields(child.target).get(name)
         if declared is None or declared.role is not Role.CONTAINER:
-            return False
+            return set()
         held: list[ast.expr] = [
             declared.arguments[each]
             for each in ("content_type", "value_type")
@@ -599,7 +727,7 @@ class _ChildCalls:
         ]
         if not declared.old and isinstance(declared.statement, ast.AnnAssign):
             held.append(declared.statement.annotation)
-        return any(_names(expression) - _NO_TIMES for expression in held)
+        return {name for expression in held for name in _type_names(expression)}
 
     # --- reserved names --------------------------------------------------
 
@@ -722,8 +850,19 @@ def _outcomes(expression: ast.expr) -> list[ast.expr]:
     return []
 
 
-def _names(expression: ast.expr) -> set[str]:
-    """Return each name that ``expression`` holds, quoted annotations included."""
+def _can_catch(node: ast.AST) -> bool:
+    """Return whether ``node`` is a block that can stop an exception raised inside it."""
+    if isinstance(node, (ast.With, ast.AsyncWith)):
+        return any(
+            isinstance(item.context_expr, ast.Call)
+            and not _CATCHING.isdisjoint(dotted(item.context_expr.func)[-1:])
+            for item in node.items
+        )
+    return isinstance(node, (ast.Try, ast.TryStar))
+
+
+def _type_names(expression: ast.expr) -> set[str]:
+    """Return each name in a type, those inside a quoted type included."""
     found: set[str] = set()
     for node in ast.walk(expression):
         if isinstance(node, ast.Name):
@@ -731,13 +870,19 @@ def _names(expression: ast.expr) -> set[str]:
         elif isinstance(node, ast.Attribute):
             found.add(node.attr)
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            found.add(node.value)
+            parsed = quoted_expression(node.value)
+            found |= {node.value} if parsed is None else _type_names(parsed)
     return found
 
 
 def _variable(call: ast.Call) -> str:
     """Return the first of ``c``, ``c1``, ``c2`` and so on that no argument of ``call`` uses."""
-    used = {name for keyword in call.keywords for name in _names(keyword.value)}
+    used = {
+        node.id
+        for keyword in call.keywords
+        for node in ast.walk(keyword.value)
+        if isinstance(node, ast.Name)
+    }
     names: Iterator[str] = (f"c{number or ''}" for number in count())
     return next(name for name in names if name not in used)
 
