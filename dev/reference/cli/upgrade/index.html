@@ -2029,6 +2029,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#database-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database models
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Database models">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#new-and-existing-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New and existing models
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-adapter-of-each-element" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The adapter of each element
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stored-names-table-names-and-indexes-left-unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stored names, table names and indexes left unchanged
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#models-to-review" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Models to review
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#where-each-class-gets-its-domain" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6326,6 +6387,67 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#database-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Database models
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Database models">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#new-and-existing-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        New and existing models
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-adapter-of-each-element" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The adapter of each element
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#stored-names-table-names-and-indexes-left-unchanged" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stored names, table names and indexes left unchanged
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#models-to-review" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Models to review
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#where-each-class-gets-its-domain" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6594,6 +6716,8 @@
   the parent, also in the new form, when a field of the parent now adds that link</li>
 <li>a method with Pydantic's <code>@computed_field</code>, which the command
   <a href="#computed-fields">reports and leaves unchanged</a></li>
+<li>a <a href="#database-models">stored name, table name or SQL index</a> on an element:
+  <code>referenced_as</code>, <code>schema_name</code> or an <code>Index.from_sql(...)</code> entry</li>
 </ul>
 <p>The command reads the source and imports none of it, so it runs on code that
 no longer loads.</p>
@@ -6732,8 +6856,8 @@ changes:</p>
   writes <code>pass</code> in place of the first one.</li>
 <li>It writes the class name in place of a deleted call whose result the module
   assigns to another name, such as <code>Order2 = shop.aggregate(Order)</code>.</li>
-<li>It puts blank lines before an added <code>register()</code> line: two at module level
-  and one in an indented block, such as a function body.</li>
+<li>It puts blank lines before a <code>register()</code> line that it adds after a class: two
+  at module level and one in an indented block, such as a function body.</li>
 </ul>
 <h2 id="field-declarations">Field declarations</h2>
 <p>The field pass rewrites a call that a module imports from <code>protean.fields</code>,
@@ -6810,9 +6934,8 @@ add others.</p>
 <li>A conditional import binds the field function.</li>
 <li>The call unpacks arguments, passes too many positional arguments, repeats an
   argument, or declares both <code>default=</code> and a non-<code>None</code> <code>default_factory=</code>.</li>
-<li>The call uses <code>referenced_as</code>. The rules in
-  <a href="#value-objects-children-and-references">Value objects, children and references</a>
-  cover it on <code>HasMany</code>, <code>HasOne</code> and <code>Reference</code>.</li>
+<li>The call uses <code>referenced_as</code>, and the command
+  <a href="#stored-names-table-names-and-indexes-left-unchanged">leaves the stored name</a>.</li>
 <li>The call uses an option that <code>field()</code> does not declare. The rules in
   <a href="#identifiers-and-time-roles">Identifiers and time roles</a> cover <code>auto_now</code> and
   <code>auto_now_add</code>, and cover <code>increment</code>, <code>identity_strategy</code>, <code>identity_type</code> and
@@ -6837,7 +6960,8 @@ add others.</p>
   key has no check on the rewritten field.</li>
 <li>A <code>String</code>, a <code>Text</code>, or an <code>Identifier</code> without <code>identifier=True</code> has no
   maximum, and it has <code>unique=True</code>, is a key column of an <code>Index</code>, or has an
-  <code>indexes</code> value the pass cannot read. Add <code>field(max_length=..., unique=True)</code> after
+  <code>indexes</code> value the pass cannot read. A field that the SQL of an <code>Index.from_sql(...)</code>
+  names stays too, on the element or on its database model. Add <code>field(max_length=..., unique=True)</code> after
   choosing the length. The same rule covers an <code>Auto</code> without <code>identifier=True</code>
   on a <code>string</code> domain, which takes <code>auto(max_length=..., unique=True)</code>.</li>
 <li>Another binding in the class body, a function around the class or the module
@@ -6984,8 +7108,9 @@ beside <code>**options</code> is the one the command compares.</p>
 reads a domain file only from the folder of <code>&lt;path&gt;</code> and the folders below. To use
 a <code>config=</code> in another domain file, pass the folder that holds that file.</p>
 <p>The section that <code>PROTEAN_ENV</code> names applies in a dictionary and in a config file.
-In a config file, the command replaces <code>${VAR}</code> in the two identity values only.
-When such a variable is unset and has no default, the run stops with an error
+In a config file, the command replaces <code>${VAR}</code> in the two identity values, and in
+the <code>provider</code> of a database that <a href="#the-adapter-of-each-element">a stored name needs</a>.
+When a variable in an identity value is unset and has no default, the run stops with an error
 before it writes a file.</p>
 <h3 id="identifiers-and-time-fields-left-unchanged">Identifiers and time fields left unchanged</h3>
 <ul>
@@ -7301,7 +7426,7 @@ such field raises when Protean builds it. A value object from
 <li>An <code>Index</code> names a <code>Reference</code> to another aggregate, or the command cannot read
   the <code>indexes</code>. A name in <code>include=</code> or <code>where=</code> counts too. The command reads the
   indexes of the class that holds the <code>Reference</code>, and those of each project class
-  that extends it.</li>
+  that extends it. It also reads the SQL indexes of their database models.</li>
 <li>A <code>Reference</code> to another aggregate sets <code>choices</code>, <code>renamed_from</code>, or a <code>default</code>
   other than <code>None</code>.</li>
 <li>A <code>Reference</code> that becomes a <code>str</code> has <code>unique=True</code>, or its link is a key
@@ -7498,6 +7623,289 @@ another statement of the class body, such as an <code>if</code> or <code>try</co
 report a call such as <code>total = computed_field(property(...))</code> either. Python
 raises <code>IncorrectUsageError</code> when it creates a class with one of these forms. See
 <a href="../../migration/v0-19/#replace-computed_field-with-computed">Replace <code>@computed_field</code> with <code>@computed</code></a>.</p>
+<h2 id="database-models">Database models</h2>
+<p>An element of this release takes no <code>schema_name</code> and no <code>Index.from_sql(...)</code>. The
+field functions, such as <code>String</code>, accept <code>referenced_as</code>, and <code>field()</code> refuses it. The
+command moves <code>schema_name</code>, <code>Index.from_sql(...)</code> and the <code>referenced_as</code> of a field
+function to a
+<a href="../../../guides/change-state/database-models/">database model</a> of the element:</p>
+<table>
+<thead>
+<tr>
+<th>Old form</th>
+<th>New form on the database model</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>referenced_as="full_name"</code> in a field function, such as <code>String(...)</code></td>
+<td><code>name = sa.Column("full_name")</code> or <code>name = "full_name"</code>, by <a href="#the-adapter-of-each-element">adapter</a></td>
+</tr>
+<tr>
+<td><code>schema_name="crm_customers"</code> on an aggregate, entity or projection</td>
+<td>The same option on the model</td>
+</tr>
+<tr>
+<td><code>Index.from_sql(...)</code> in the <code>indexes</code> of an aggregate, entity or projection</td>
+<td>The same entry in the <code>indexes</code> of the model</td>
+</tr>
+</tbody>
+</table>
+<p>This domain stores its elements in PostgreSQL:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="nd">@shop</span><span class="o">.</span><span class="n">value_object</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">:</span>
+    <span class="n">city</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">referenced_as</span><span class="o">=</span><span class="s2">"town"</span><span class="p">)</span>
+
+
+<span class="nd">@shop</span><span class="o">.</span><span class="n">aggregate</span><span class="p">(</span>
+    <span class="n">schema_name</span><span class="o">=</span><span class="s2">"crm_customers"</span><span class="p">,</span>
+    <span class="n">indexes</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">Index</span><span class="p">(</span><span class="s2">"name"</span><span class="p">),</span>
+        <span class="n">Index</span><span class="o">.</span><span class="n">from_sql</span><span class="p">(</span>
+            <span class="s2">"postgresql"</span><span class="p">,</span> <span class="s2">"CREATE INDEX ix_name ON crm_customers (lower(full_name))"</span>
+        <span class="p">),</span>
+    <span class="p">],</span>
+<span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">:</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">referenced_as</span><span class="o">=</span><span class="s2">"full_name"</span><span class="p">)</span>
+    <span class="n">home</span> <span class="o">=</span> <span class="n">ValueObject</span><span class="p">(</span><span class="n">Address</span><span class="p">)</span>
+
+
+<span class="c1"># After</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sqlalchemy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sa</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Address</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
+    <span class="n">city</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">indexes</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">Index</span><span class="p">(</span><span class="s2">"name"</span><span class="p">),</span>
+    <span class="p">]):</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+    <span class="n">home</span><span class="p">:</span> <span class="n">Address</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CustomerModel</span><span class="p">(</span><span class="n">DatabaseModel</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">,</span> <span class="n">schema_name</span><span class="o">=</span><span class="s2">"crm_customers"</span><span class="p">):</span>
+    <span class="k">pass</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CustomerPostgresqlModel</span><span class="p">(</span>
+    <span class="n">DatabaseModel</span><span class="p">,</span>
+    <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">,</span>
+    <span class="n">database_type</span><span class="o">=</span><span class="s2">"postgresql"</span><span class="p">,</span>
+    <span class="n">schema_name</span><span class="o">=</span><span class="s2">"crm_customers"</span><span class="p">,</span>
+    <span class="n">indexes</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">Index</span><span class="o">.</span><span class="n">from_sql</span><span class="p">(</span>
+            <span class="s2">"postgresql"</span><span class="p">,</span> <span class="s2">"CREATE INDEX ix_name ON crm_customers (lower(full_name))"</span>
+        <span class="p">),</span>
+    <span class="p">],</span>
+<span class="p">):</span>
+    <span class="n">home_city</span> <span class="o">=</span> <span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"town"</span><span class="p">)</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"full_name"</span><span class="p">)</span>
+</code></pre></div>
+<p>These rules decide what each model gets:</p>
+<ul>
+<li><strong>Stored name:</strong> It goes to the model for the element's database, and to each
+  existing model that sets a <code>database_type</code>. A stored name equal to the default
+  one is dropped.</li>
+<li><strong>Stored name in a value object:</strong> Each aggregate, entity and projection that
+  embeds the value object gets <code>&lt;field&gt;_&lt;attribute&gt;</code>, such as <code>home_city</code>. The
+  value object moves all of its places or none.</li>
+<li><strong>Stored name on an inherited field:</strong> Each concrete element that inherits the
+  field gets the rename.</li>
+<li><strong>Table name:</strong> It goes to each existing model that states no <code>schema_name</code>. When
+  every existing model sets a <code>database_type</code>, or none exists, the command also
+  writes a model with no <code>database_type</code>. A model that states its own <code>schema_name</code>
+  keeps it.</li>
+<li><strong>SQL index:</strong> It goes to the model for its dialect when the element has or gains
+  one. Otherwise it goes to the model with no <code>database_type</code>. A <code>mariadb</code> index
+  goes to a <code>mysql</code> model.</li>
+</ul>
+<p>The command drops <code>referenced_as</code> with no model entry where no database stores the
+field under that name. These are the fields of commands, events, queries and process
+managers, and a <code>ValueObject(...)</code> call. They are also the fields of a value object that no
+aggregate, entity or projection holds in a field of its own. The finding for a value
+object that none of them holds names the folder that the command read. An element stores a
+<code>List(...)</code> or <code>Dict(...)</code> of value objects as one value, and it stores a value object
+nested in another value object as one value. The rules in
+<a href="#value-objects-children-and-references">Value objects, children and references</a>
+cover <code>referenced_as</code> on <code>HasMany</code>, <code>HasOne</code> and <code>Reference</code>.</p>
+<h3 id="new-and-existing-models">New and existing models</h3>
+<p>When the element has a model for the database type, the command adds the text to
+that model. Otherwise it writes a new model after the element. The new model is
+called <code>&lt;Element&gt;Model</code> with no <code>database_type</code>, and <code>&lt;Element&gt;&lt;Adapter&gt;Model</code> with
+one, such as <code>CustomerPostgresqlModel</code>. A new model with a <code>database_type</code> copies
+the <code>schema_name</code> and the matching SQL indexes of the model with none, because
+Protean reads only the model with the type once it exists.</p>
+<p>An event-sourced aggregate gets a model by the same rules, although no database table
+stores its fields.</p>
+<p>A new model states <code>domain=</code> or gets a <code>register()</code> line where its element does, by
+the rules in <a href="#where-each-class-gets-its-domain">Where each class gets its domain</a>.</p>
+<div class="admonition warning">
+<p class="admonition-title">A <code>register()</code> call in another module</p>
+<p>A module can register an element that another module declares, as a test
+module does with <code>test_domain.register(Customer)</code>. The command adds no line for
+the new models there. Register each new model beside that call.</p>
+</div>
+<h3 id="the-adapter-of-each-element">The adapter of each element</h3>
+<table>
+<thead>
+<tr>
+<th><code>provider</code></th>
+<th>Rename</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>postgresql</code>, <code>mysql</code>, <code>mssql</code>, <code>sqlite</code></td>
+<td><code>name = sa.Column("full_name")</code></td>
+</tr>
+<tr>
+<td><code>memory</code>, <code>elasticsearch</code></td>
+<td><code>name = "full_name"</code></td>
+</tr>
+</tbody>
+</table>
+<p>When the module imports the <code>sqlalchemy</code> package at module level, outside every block
+such as <code>if</code> or <code>try</code>, the command uses the name from that import. A module with
+<code>import sqlalchemy</code> gets <code>name = sqlalchemy.Column("full_name")</code>. A module whose only
+import of the package is in an <code>if</code>, <code>try</code> or other block at module level keeps the
+stored name on the field. In every other module, a rename for an SQL database adds
+<code>import sqlalchemy as sa</code>. An import inside a function does not count.</p>
+<p>A stored name needs the adapter. A table name or an SQL index moves without it. The
+command reads the <code>provider</code> of the element's <code>database</code> from the source. An
+entity takes the <code>database</code> of its aggregate. A <code>config=</code> dict literal in the
+<code>Domain(...)</code> call replaces the config file. A project with no config file uses
+<code>memory</code>. The command applies the section that <code>PROTEAN_ENV</code> names, and replaces
+<code>${VAR}</code> in <code>provider</code> with the value of the variable. Run the command with the
+environment of the deployment when the config depends on it.</p>
+<h3 id="stored-names-table-names-and-indexes-left-unchanged">Stored names, table names and indexes left unchanged</h3>
+<p>A form that stays gets a finding with the reason and the text to write by hand.
+The command leaves a stored name in every place when one place cannot take it.</p>
+<p>The value is not readable:</p>
+<ul>
+<li><code>referenced_as</code> or <code>schema_name</code> is not a string literal, or <code>indexes</code> is not a
+  list or tuple literal.</li>
+<li><code>indexes</code> unpacks another list with <code>*</code>.</li>
+<li>An entry of <code>indexes</code> leads to an <code>Index.from_sql(...)</code> call without being one, such as
+  a name bound to the call.</li>
+<li>An entry of <code>indexes</code> calls <code>from_sql</code> on something other than the <code>Index</code> that the
+  module imports from Protean.</li>
+<li>The SQL index names no dialect that Protean supports, or uses a name that the
+  model cannot read.</li>
+<li>The SQL index uses a name whose value can change before Python runs the model, such
+  as a <code>DDL</code> constant that the module assigns again after the element.</li>
+</ul>
+<p>The command does not know the form of a stored name:</p>
+<ul>
+<li>The <code>provider</code>, or the <code>database_type</code> of an existing model, is an adapter outside
+  the table.</li>
+<li>The config names no readable provider.</li>
+<li><code>config</code> is not a dict literal, or the <code>Domain(...)</code> call unpacks arguments that
+  can hold <code>config</code>.</li>
+<li>A variable in <code>provider</code> is unset and has no default.</li>
+<li>Another environment section of the config names another provider for the database.</li>
+<li>A statement can change the provider after the <code>Domain(...)</code> call, such as
+  <code>shop.config["databases"]["default"] = {...}</code> in a test fixture.</li>
+<li>The domains that can hold the element configure the database differently.</li>
+<li>The <code>database</code> option is not a string literal.</li>
+<li>The source does not settle the aggregate of an entity.</li>
+</ul>
+<p>The element cannot take a model:</p>
+<ul>
+<li>The element is abstract, or the source does not settle whether it is.</li>
+<li>The element is a projection that sets <code>cache</code>. A cache takes no database model, so
+  remove the option.</li>
+<li>The element is declared inside another class, or the module binds its name twice.</li>
+<li>The class statement unpacks its options with <code>**</code>.</li>
+<li>Another module sets the <code>schema_name</code> or <code>indexes</code> of the element. That option stays.</li>
+<li>The rewrite leaves the class in its old form, or the class is in a file outside
+  <code>&lt;path&gt;</code>.</li>
+<li>The rewritten file of the class would not parse.</li>
+<li>A file or folder that the command cannot read or parse can hold a database model of
+  the element.</li>
+<li>The source does not settle which element an existing database model belongs to, as in
+  <code>part_of=find_element()</code>.</li>
+<li>The source does not settle whether the application registers an existing database
+  model.</li>
+<li>The source does not show which domain registers the element, or the call that
+  registers it shares its line with other code.</li>
+</ul>
+<p>The field cannot lose its stored name:</p>
+<ul>
+<li>The field pass leaves the field call.</li>
+<li>The field is in a file that the command does not write, because the file is outside
+  <code>&lt;path&gt;</code> or its rewritten text would not parse.</li>
+<li>A <code>Reference</code>, <code>HasMany</code> or <code>HasOne</code> that stays in its old form reads the stored
+  name of the identifier.</li>
+<li>No element that extends the class stores the field, or the value object field that
+  holds it.</li>
+<li>The class declares the field more than once, or an element takes the field from more
+  than one class.</li>
+<li>A file or folder that the command cannot read or parse can use the class.</li>
+<li>The source does not settle which class a value object field names.</li>
+<li>The source uses the value object in a way that can give a field its type, such as
+  <code>make_field(Address)</code>. The finding quotes the type of the field, or names the file and
+  line of the use.</li>
+<li>A <code>ValueObject(...)</code> call embeds the value object, and the source does not settle
+  which field holds it, as in <code>prices = [ValueObject(Price)]</code> at module level.</li>
+<li>A field can take the value object through another name, such as
+  <code>home = ValueObject(Home)</code> after <code>Home = Address</code>. Write the class itself in the
+  field, then run the command again.</li>
+<li>The database refuses the stored name, such as one that starts with <code>-</code>.</li>
+<li>Another field of the element has the same stored name. The command counts each
+  assignment in the class body as a field, except one annotated with <code>ClassVar</code>.</li>
+</ul>
+<p>A database model of the element cannot take the text:</p>
+<ul>
+<li>The <code>database_type</code> of an existing model is not a string literal.</li>
+<li>An existing model is in a file outside <code>&lt;path&gt;</code>, stays in its old form, or is in a
+  file whose rewritten text would not parse.</li>
+<li>The <code>schema_name</code> of the element stays, and a new model needs it.</li>
+<li>The <code>indexes</code> of a model that needs a SQL index is not <code>None</code>, a list literal or a
+  tuple literal.</li>
+<li>A new model has to copy the <code>schema_name</code> of the model with no <code>database_type</code>, and
+  that option is not <code>None</code> or a string literal.</li>
+<li>A new model has to copy the <code>indexes</code> of the model with no <code>database_type</code>, and that
+  option is not <code>None</code>, a list literal or a tuple literal.</li>
+<li>An entry of those <code>indexes</code> is not an <code>Index.from_sql(...)</code> call, such as a name.</li>
+<li>A new model has to copy the <code>indexes</code> of the model with no <code>database_type</code>, and an
+  SQL index there names no dialect that Protean supports.</li>
+<li>The model unpacks its options with <code>**</code>, or another module sets them.</li>
+<li>Two models of the element have one database type.</li>
+<li>The model already declares the attribute.</li>
+<li>Every database model already has an attribute with the name of the field.</li>
+<li>Two fields of the element would have one name on the model, such as a <code>home_city</code> field
+  and the <code>city</code> of an embedded <code>home</code>.</li>
+<li>The model with no <code>database_type</code>, or a class it extends, sets an attribute or a
+  method that a new model would hide.</li>
+<li>The module already binds the name of the new model, or another new model takes that
+  name.</li>
+<li>The module binds <code>DatabaseModel</code>, <code>Index</code> or the name it uses for SQLAlchemy, such as
+  <code>sa</code>, to something else.</li>
+<li>The module imports <code>DatabaseModel</code>, <code>Index</code> or <code>sa</code> in a module-level block such as
+  <code>if</code> or <code>try</code>, or below the place of the model.</li>
+<li>A renamed field has the name that the module uses for SQLAlchemy, such as <code>sa</code>. The
+  field hides SQLAlchemy in the model.</li>
+</ul>
+<h3 id="models-to-review">Models to review</h3>
+<p>The command also reports a database model or database class that this release
+reads differently. These are <a href="#output">behaviour findings</a>, and the source stays
+as it was:</p>
+<ul>
+<li>A model with no <code>database_type</code> that declares <code>name = sa.Column("full_name")</code>,
+  <code>name = mapped_column("full_name")</code> or <code>name = "full_name"</code>.</li>
+<li>A <code>memory</code> or <code>elasticsearch</code> model that declares <code>name = "full_name"</code>. A second run
+  also reports a model that the first run wrote. Keep a line that is meant as a
+  rename.</li>
+<li>A class that lists the 0.18 base class for database adapters as a base and sets no
+  <code>database_model_class</code>. See
+  <a href="../../migration/v0-19/#a-database-class-names-its-model-class">A database class names its model class</a>.</li>
+</ul>
+<p>The command does not list a rename on a model with <code>abstract=True</code>.</p>
 <h2 id="where-each-class-gets-its-domain">Where each class gets its domain</h2>
 <p>A decorated class states its domain only where the folder rule cannot give one:</p>
 <table>
@@ -7593,6 +8001,9 @@ it was:</p>
 <li>The forms of a file whose rewritten text Python could not parse. The command
   checks each rewritten file before it writes it.</li>
 </ul>
+<p>When the command cannot write one of the changed files, it exits <code>2</code>. It puts back the
+old text of each file it had written, and the message names the file. The message also
+names each file whose old text the command could not put back.</p>
 <h2 id="old-forms-the-command-only-reports">Old forms the command only reports</h2>
 <p>The fix of each form here needs a choice or a value from you, so the command never
 writes it. The command can still rewrite the declaration of an old field that
@@ -7924,6 +8335,21 @@ behaviour findings, and the JSON list includes them. <code>DEFAULTS_HOOK_REMOVED
 <td>Field that no event sets on an event-sourced aggregate</td>
 <td>Carry the field on the creation event, and assign it in the <code>@apply</code> method of that event.</td>
 </tr>
+<tr>
+<td><code>MODEL_RENAME_NEEDS_DATABASE_TYPE</code></td>
+<td>Rename declared on a model with no database type</td>
+<td>Set <code>database_type</code> on the model.</td>
+</tr>
+<tr>
+<td><code>MODEL_STRING_ATTRIBUTE_RENAMES</code></td>
+<td>String attribute on a database model now renames a field</td>
+<td>Delete the line when it was not meant as a rename.</td>
+</tr>
+<tr>
+<td><code>DATABASE_MODEL_CLASS_MISSING</code></td>
+<td>Database class names no model class</td>
+<td>Set <code>database_model_class</code> to the model class of the adapter.</td>
+</tr>
 </tbody>
 </table>
 <p>When the domain given with <code>--domain</code> fails to load, to initialize or to run
@@ -7972,6 +8398,18 @@ none, the note says that Python must be able to read and parse each listed file.
 <tr>
 <td><code>OLD_COMPUTED_FIELD</code></td>
 <td>Computed value declared with Pydantic's <code>@computed_field</code></td>
+</tr>
+<tr>
+<td><code>OLD_REFERENCED_AS</code></td>
+<td>Stored name declared on a field</td>
+</tr>
+<tr>
+<td><code>OLD_ELEMENT_SCHEMA_NAME</code></td>
+<td>Table name declared on a domain element</td>
+</tr>
+<tr>
+<td><code>OLD_ELEMENT_RAW_INDEX</code></td>
+<td>Raw SQL index declared on a domain element</td>
 </tr>
 <tr>
 <td><code>FIELD_LENGTH_LIMIT_DROPPED</code></td>
@@ -8074,6 +8512,18 @@ none, the note says that Python must be able to read and parse each listed file.
 <td>Field that no event sets on an event-sourced aggregate</td>
 </tr>
 <tr>
+<td><code>MODEL_RENAME_NEEDS_DATABASE_TYPE</code></td>
+<td>Rename declared on a model with no database type</td>
+</tr>
+<tr>
+<td><code>MODEL_STRING_ATTRIBUTE_RENAMES</code></td>
+<td>String attribute on a database model now renames a field</td>
+</tr>
+<tr>
+<td><code>DATABASE_MODEL_CLASS_MISSING</code></td>
+<td>Database class names no model class</td>
+</tr>
+<tr>
 <td><code>SYNTAX_ERROR</code></td>
 <td>File that Python cannot parse</td>
 </tr>
@@ -8102,7 +8552,7 @@ none, the note says that Python must be able to read and parse each listed file.
 </tr>
 <tr>
 <td><code>2</code></td>
-<td>A usage or environment error: a missing path, a path that is neither a folder nor a <code>.py</code> file, an option outside its mode, a bad <code>--format</code>, a bad <code>--pinned-version</code>, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form and every file reads and parses. A check that fails on its own reports <code>CHECK_FAILED</code> and exits <code>1</code>. The message goes to stderr, and stdout stays empty, including under <code>--format json</code>.</td>
+<td>A usage or environment error: a missing path, a path that is neither a folder nor a <code>.py</code> file, a file that the rewrite cannot write, an option outside its mode, a bad <code>--format</code>, a bad <code>--pinned-version</code>, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form and every file reads and parses. A check that fails on its own reports <code>CHECK_FAILED</code> and exits <code>1</code>. The message goes to stderr, and stdout stays empty, including under <code>--format json</code>.</td>
 </tr>
 </tbody>
 </table>

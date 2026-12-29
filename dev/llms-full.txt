@@ -80222,7 +80222,7 @@ See the [Architecture Fitness Functions guide](https://docs.proteanhq.com/dev/gu
 - [Architecture Fitness Functions guide](https://docs.proteanhq.com/dev/guides/architecture-fitness-functions/index.md): Running, suppressing, and extending the checks.
 - [Fitness Function Catalog](https://docs.proteanhq.com/dev/reference/fitness-functions/index.md): Every rule, its rationale, and its fix.
 - [`[lint]` configuration](https://docs.proteanhq.com/dev/reference/configuration/#lint), config keys.
-- [`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md): Rewrites old element forms and supported field functions. With `--check`, it writes no file and lists these forms, the [old forms it only reports](https://docs.proteanhq.com/dev/reference/cli/upgrade/#old-forms-the-command-only-reports) and the [behaviour findings](https://docs.proteanhq.com/dev/reference/cli/upgrade/#output). With `--domain`, it also lists what a domain needs before it moves to a newer Protean.
+- [`protean upgrade`](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md): Rewrites old element forms and supported field functions, and moves [stored names, table names and SQL indexes](https://docs.proteanhq.com/dev/reference/cli/upgrade/#database-models) to database models. With `--check`, it writes no file and lists these forms, the [old forms it only reports](https://docs.proteanhq.com/dev/reference/cli/upgrade/#old-forms-the-command-only-reports) and the [behaviour findings](https://docs.proteanhq.com/dev/reference/cli/upgrade/#output). With `--domain`, it also lists what a domain needs before it moves to a newer Protean.
 
 # CLI conventions: the result envelope and exit codes
 
@@ -80992,6 +80992,7 @@ The `--domain` option uses the same domain discovery mechanism as other Protean 
 - a field declared with `String`, `Text`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Status`, `List`, `Dict`, `Auto`, `Identifier`, `ValueObject`, `HasMany`, `HasOne`, `Reference` or `Custom`
 - a field of a child entity with the name of its [link](#the-link-of-a-child) to the parent, also in the new form, when a field of the parent now adds that link
 - a method with Pydantic's `@computed_field`, which the command [reports and leaves unchanged](#computed-fields)
+- a [stored name, table name or SQL index](#database-models) on an element: `referenced_as`, `schema_name` or an `Index.from_sql(...)` entry
 
 The command reads the source and imports none of it, so it runs on code that no longer loads.
 
@@ -81051,7 +81052,7 @@ The command keeps every other line of the file byte for byte, apart from these c
 - It removes the blank lines after a deleted field declaration that opens the class body, and keeps the blank lines before it. For a deleted declaration further down the body, it removes the blank lines before the declaration when a blank line or the end of the file follows. It also removes the blank lines between two deleted declarations.
 - It writes `pass` in place of a deleted call that is the only statement in its block, or that shares its line with other code. It does the same for a deleted field declaration. When it deletes every statement of a class, it writes `pass` in place of the first one.
 - It writes the class name in place of a deleted call whose result the module assigns to another name, such as `Order2 = shop.aggregate(Order)`.
-- It puts blank lines before an added `register()` line: two at module level and one in an indented block, such as a function body.
+- It puts blank lines before a `register()` line that it adds after a class: two at module level and one in an indented block, such as a function body.
 
 ## Field declarations
 
@@ -81084,7 +81085,7 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
 - An argument spans lines in a way that the new statement cannot hold. Write it on one line, then run the command again.
 - A conditional import binds the field function.
 - The call unpacks arguments, passes too many positional arguments, repeats an argument, or declares both `default=` and a non-`None` `default_factory=`.
-- The call uses `referenced_as`. The rules in [Value objects, children and references](#value-objects-children-and-references) cover it on `HasMany`, `HasOne` and `Reference`.
+- The call uses `referenced_as`, and the command [leaves the stored name](#stored-names-table-names-and-indexes-left-unchanged).
 - The call uses an option that `field()` does not declare. The rules in [Identifiers and time roles](#identifiers-and-time-roles) cover `auto_now` and `auto_now_add`, and cover `increment`, `identity_strategy`, `identity_type` and `identity_function` on `Auto`.
 - A `Decimal` call sets only one of `precision` and `scale`. Protean 0.19 [needs both or neither](https://docs.proteanhq.com/dev/reference/migration/v0-19/#a-decimal-field-declares-precision-and-scale-together). Add the missing one, then run the command again.
 - The `required` value is not one of the constants `True`, `False` and `None`. This rule does not cover `HasMany` or `HasOne`, because the pass ignores their `required` value.
@@ -81094,7 +81095,7 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
 - The source cannot resolve an Enum or sort a default.
 - A required `String`, `Text` or `Identifier` has the default `""`, which the old field refuses. Remove `default=` or `required=True`.
 - `error_messages` is not a readable dictionary with string-literal keys, or a key has no check on the rewritten field.
-- A `String`, a `Text`, or an `Identifier` without `identifier=True` has no maximum, and it has `unique=True`, is a key column of an `Index`, or has an `indexes` value the pass cannot read. Add `field(max_length=..., unique=True)` after choosing the length. The same rule covers an `Auto` without `identifier=True` on a `string` domain, which takes `auto(max_length=..., unique=True)`.
+- A `String`, a `Text`, or an `Identifier` without `identifier=True` has no maximum, and it has `unique=True`, is a key column of an `Index`, or has an `indexes` value the pass cannot read. A field that the SQL of an `Index.from_sql(...)` names stays too, on the element or on its database model. Add `field(max_length=..., unique=True)` after choosing the length. The same rule covers an `Auto` without `identifier=True` on a `string` domain, which takes `auto(max_length=..., unique=True)`.
 - Another binding in the class body, a function around the class or the module already owns the name the new statement would need for `field()`, `auto()` or `timestamp()`.
 - The class, a function around it or the module rebinds a builtin name that the new statement needs, such as `str` or `list`.
 
@@ -81159,7 +81160,7 @@ A domain owns no folder when it passes `**options` or a `root_path` other than `
 
 When `<path>` is one file and no `pyproject.toml` sits at or above it, the command reads a domain file only from the folder of `<path>` and the folders below. To use a `config=` in another domain file, pass the folder that holds that file.
 
-The section that `PROTEAN_ENV` names applies in a dictionary and in a config file. In a config file, the command replaces `${VAR}` in the two identity values only. When such a variable is unset and has no default, the run stops with an error before it writes a file.
+The section that `PROTEAN_ENV` names applies in a dictionary and in a config file. In a config file, the command replaces `${VAR}` in the two identity values, and in the `provider` of a database that [a stored name needs](#the-adapter-of-each-element). When a variable in an identity value is unset and has no default, the run stops with an error before it writes a file.
 
 ### Identifiers and time fields left unchanged
 
@@ -81315,7 +81316,7 @@ A fact event copies the plain fields of its aggregate, and leaves out a `Referen
 - The class, or a project class above or below it, already has the name of the new field, or another `Reference` there stores or can store its link under that name. A `Reference` that stays in its old form counts too.
 - The name in `referenced_as` is the name of the `Reference` itself, is not a Python identifier, starts with `_`, or is `id` or an attribute that every entity has.
 - The name of the new field is a name that a new field statement can use, such as `str`, `date` or `datetime`, a name that the module imports, or a name that another statement of the class body reads.
-- An `Index` names a `Reference` to another aggregate, or the command cannot read the `indexes`. A name in `include=` or `where=` counts too. The command reads the indexes of the class that holds the `Reference`, and those of each project class that extends it.
+- An `Index` names a `Reference` to another aggregate, or the command cannot read the `indexes`. A name in `include=` or `where=` counts too. The command reads the indexes of the class that holds the `Reference`, and those of each project class that extends it. It also reads the SQL indexes of their database models.
 - A `Reference` to another aggregate sets `choices`, `renamed_from`, or a `default` other than `None`.
 - A `Reference` that becomes a `str` has `unique=True`, or its link is a key column of an `Index`. Write `field(max_length=...)` by hand and choose the length.
 - The source does not settle the type of the target's identifier.
@@ -81417,6 +81418,192 @@ The rules for [field declarations](#field-declarations) also apply, such as thos
 
 The command reports each method with Pydantic's `@computed_field` in an element class, or in a mixin that an element class extends, as `OLD_COMPUTED_FIELD`. It leaves the method unchanged, so the run exits `1` until you replace the decorator. The finding names the replacement: `@computed` from `protean.fields`, or `@property` alone on an event. `@computed` takes no `async def`, so the finding for an async method says to write a plain `def` or to remove the decorator. The command does not report a method nested in another statement of the class body, such as an `if` or `try` block. It does not report a call such as `total = computed_field(property(...))` either. Python raises `IncorrectUsageError` when it creates a class with one of these forms. See [Replace `@computed_field` with `@computed`](https://docs.proteanhq.com/dev/reference/migration/v0-19/#replace-computed_field-with-computed).
 
+## Database models
+
+An element of this release takes no `schema_name` and no `Index.from_sql(...)`. The field functions, such as `String`, accept `referenced_as`, and `field()` refuses it. The command moves `schema_name`, `Index.from_sql(...)` and the `referenced_as` of a field function to a [database model](https://docs.proteanhq.com/dev/guides/change-state/database-models/index.md) of the element:
+
+| Old form                                                                     | New form on the database model                                                                      |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `referenced_as="full_name"` in a field function, such as `String(...)`       | `name = sa.Column("full_name")` or `name = "full_name"`, by [adapter](#the-adapter-of-each-element) |
+| `schema_name="crm_customers"` on an aggregate, entity or projection          | The same option on the model                                                                        |
+| `Index.from_sql(...)` in the `indexes` of an aggregate, entity or projection | The same entry in the `indexes` of the model                                                        |
+
+This domain stores its elements in PostgreSQL:
+
+```
+# fragment
+# Before
+@shop.value_object
+class Address:
+    city = String(max_length=50, referenced_as="town")
+
+
+@shop.aggregate(
+    schema_name="crm_customers",
+    indexes=[
+        Index("name"),
+        Index.from_sql(
+            "postgresql", "CREATE INDEX ix_name ON crm_customers (lower(full_name))"
+        ),
+    ],
+)
+class Customer:
+    name = String(max_length=50, referenced_as="full_name")
+    home = ValueObject(Address)
+
+
+# After
+import sqlalchemy as sa
+
+
+class Address(ValueObject):
+    city: str | None = field(max_length=50, default=None)
+
+
+class Customer(Aggregate, indexes=[
+        Index("name"),
+    ]):
+    name: str | None = field(max_length=50, default=None)
+    home: Address | None = None
+
+
+class CustomerModel(DatabaseModel, part_of=Customer, schema_name="crm_customers"):
+    pass
+
+
+class CustomerPostgresqlModel(
+    DatabaseModel,
+    part_of=Customer,
+    database_type="postgresql",
+    schema_name="crm_customers",
+    indexes=[
+        Index.from_sql(
+            "postgresql", "CREATE INDEX ix_name ON crm_customers (lower(full_name))"
+        ),
+    ],
+):
+    home_city = sa.Column("town")
+    name = sa.Column("full_name")
+```
+
+These rules decide what each model gets:
+
+- **Stored name:** It goes to the model for the element's database, and to each existing model that sets a `database_type`. A stored name equal to the default one is dropped.
+- **Stored name in a value object:** Each aggregate, entity and projection that embeds the value object gets `<field>_<attribute>`, such as `home_city`. The value object moves all of its places or none.
+- **Stored name on an inherited field:** Each concrete element that inherits the field gets the rename.
+- **Table name:** It goes to each existing model that states no `schema_name`. When every existing model sets a `database_type`, or none exists, the command also writes a model with no `database_type`. A model that states its own `schema_name` keeps it.
+- **SQL index:** It goes to the model for its dialect when the element has or gains one. Otherwise it goes to the model with no `database_type`. A `mariadb` index goes to a `mysql` model.
+
+The command drops `referenced_as` with no model entry where no database stores the field under that name. These are the fields of commands, events, queries and process managers, and a `ValueObject(...)` call. They are also the fields of a value object that no aggregate, entity or projection holds in a field of its own. The finding for a value object that none of them holds names the folder that the command read. An element stores a `List(...)` or `Dict(...)` of value objects as one value, and it stores a value object nested in another value object as one value. The rules in [Value objects, children and references](#value-objects-children-and-references) cover `referenced_as` on `HasMany`, `HasOne` and `Reference`.
+
+### New and existing models
+
+When the element has a model for the database type, the command adds the text to that model. Otherwise it writes a new model after the element. The new model is called `<Element>Model` with no `database_type`, and `<Element><Adapter>Model` with one, such as `CustomerPostgresqlModel`. A new model with a `database_type` copies the `schema_name` and the matching SQL indexes of the model with none, because Protean reads only the model with the type once it exists.
+
+An event-sourced aggregate gets a model by the same rules, although no database table stores its fields.
+
+A new model states `domain=` or gets a `register()` line where its element does, by the rules in [Where each class gets its domain](#where-each-class-gets-its-domain).
+
+A `register()` call in another module
+
+A module can register an element that another module declares, as a test module does with `test_domain.register(Customer)`. The command adds no line for the new models there. Register each new model beside that call.
+
+### The adapter of each element
+
+| `provider`                               | Rename                          |
+| ---------------------------------------- | ------------------------------- |
+| `postgresql`, `mysql`, `mssql`, `sqlite` | `name = sa.Column("full_name")` |
+| `memory`, `elasticsearch`                | `name = "full_name"`            |
+
+When the module imports the `sqlalchemy` package at module level, outside every block such as `if` or `try`, the command uses the name from that import. A module with `import sqlalchemy` gets `name = sqlalchemy.Column("full_name")`. A module whose only import of the package is in an `if`, `try` or other block at module level keeps the stored name on the field. In every other module, a rename for an SQL database adds `import sqlalchemy as sa`. An import inside a function does not count.
+
+A stored name needs the adapter. A table name or an SQL index moves without it. The command reads the `provider` of the element's `database` from the source. An entity takes the `database` of its aggregate. A `config=` dict literal in the `Domain(...)` call replaces the config file. A project with no config file uses `memory`. The command applies the section that `PROTEAN_ENV` names, and replaces `${VAR}` in `provider` with the value of the variable. Run the command with the environment of the deployment when the config depends on it.
+
+### Stored names, table names and indexes left unchanged
+
+A form that stays gets a finding with the reason and the text to write by hand. The command leaves a stored name in every place when one place cannot take it.
+
+The value is not readable:
+
+- `referenced_as` or `schema_name` is not a string literal, or `indexes` is not a list or tuple literal.
+- `indexes` unpacks another list with `*`.
+- An entry of `indexes` leads to an `Index.from_sql(...)` call without being one, such as a name bound to the call.
+- An entry of `indexes` calls `from_sql` on something other than the `Index` that the module imports from Protean.
+- The SQL index names no dialect that Protean supports, or uses a name that the model cannot read.
+- The SQL index uses a name whose value can change before Python runs the model, such as a `DDL` constant that the module assigns again after the element.
+
+The command does not know the form of a stored name:
+
+- The `provider`, or the `database_type` of an existing model, is an adapter outside the table.
+- The config names no readable provider.
+- `config` is not a dict literal, or the `Domain(...)` call unpacks arguments that can hold `config`.
+- A variable in `provider` is unset and has no default.
+- Another environment section of the config names another provider for the database.
+- A statement can change the provider after the `Domain(...)` call, such as `shop.config["databases"]["default"] = {...}` in a test fixture.
+- The domains that can hold the element configure the database differently.
+- The `database` option is not a string literal.
+- The source does not settle the aggregate of an entity.
+
+The element cannot take a model:
+
+- The element is abstract, or the source does not settle whether it is.
+- The element is a projection that sets `cache`. A cache takes no database model, so remove the option.
+- The element is declared inside another class, or the module binds its name twice.
+- The class statement unpacks its options with `**`.
+- Another module sets the `schema_name` or `indexes` of the element. That option stays.
+- The rewrite leaves the class in its old form, or the class is in a file outside `<path>`.
+- The rewritten file of the class would not parse.
+- A file or folder that the command cannot read or parse can hold a database model of the element.
+- The source does not settle which element an existing database model belongs to, as in `part_of=find_element()`.
+- The source does not settle whether the application registers an existing database model.
+- The source does not show which domain registers the element, or the call that registers it shares its line with other code.
+
+The field cannot lose its stored name:
+
+- The field pass leaves the field call.
+- The field is in a file that the command does not write, because the file is outside `<path>` or its rewritten text would not parse.
+- A `Reference`, `HasMany` or `HasOne` that stays in its old form reads the stored name of the identifier.
+- No element that extends the class stores the field, or the value object field that holds it.
+- The class declares the field more than once, or an element takes the field from more than one class.
+- A file or folder that the command cannot read or parse can use the class.
+- The source does not settle which class a value object field names.
+- The source uses the value object in a way that can give a field its type, such as `make_field(Address)`. The finding quotes the type of the field, or names the file and line of the use.
+- A `ValueObject(...)` call embeds the value object, and the source does not settle which field holds it, as in `prices = [ValueObject(Price)]` at module level.
+- A field can take the value object through another name, such as `home = ValueObject(Home)` after `Home = Address`. Write the class itself in the field, then run the command again.
+- The database refuses the stored name, such as one that starts with `-`.
+- Another field of the element has the same stored name. The command counts each assignment in the class body as a field, except one annotated with `ClassVar`.
+
+A database model of the element cannot take the text:
+
+- The `database_type` of an existing model is not a string literal.
+- An existing model is in a file outside `<path>`, stays in its old form, or is in a file whose rewritten text would not parse.
+- The `schema_name` of the element stays, and a new model needs it.
+- The `indexes` of a model that needs a SQL index is not `None`, a list literal or a tuple literal.
+- A new model has to copy the `schema_name` of the model with no `database_type`, and that option is not `None` or a string literal.
+- A new model has to copy the `indexes` of the model with no `database_type`, and that option is not `None`, a list literal or a tuple literal.
+- An entry of those `indexes` is not an `Index.from_sql(...)` call, such as a name.
+- A new model has to copy the `indexes` of the model with no `database_type`, and an SQL index there names no dialect that Protean supports.
+- The model unpacks its options with `**`, or another module sets them.
+- Two models of the element have one database type.
+- The model already declares the attribute.
+- Every database model already has an attribute with the name of the field.
+- Two fields of the element would have one name on the model, such as a `home_city` field and the `city` of an embedded `home`.
+- The model with no `database_type`, or a class it extends, sets an attribute or a method that a new model would hide.
+- The module already binds the name of the new model, or another new model takes that name.
+- The module binds `DatabaseModel`, `Index` or the name it uses for SQLAlchemy, such as `sa`, to something else.
+- The module imports `DatabaseModel`, `Index` or `sa` in a module-level block such as `if` or `try`, or below the place of the model.
+- A renamed field has the name that the module uses for SQLAlchemy, such as `sa`. The field hides SQLAlchemy in the model.
+
+### Models to review
+
+The command also reports a database model or database class that this release reads differently. These are [behaviour findings](#output), and the source stays as it was:
+
+- A model with no `database_type` that declares `name = sa.Column("full_name")`, `name = mapped_column("full_name")` or `name = "full_name"`.
+- A `memory` or `elasticsearch` model that declares `name = "full_name"`. A second run also reports a model that the first run wrote. Keep a line that is meant as a rename.
+- A class that lists the 0.18 base class for database adapters as a base and sets no `database_model_class`. See [A database class names its model class](https://docs.proteanhq.com/dev/reference/migration/v0-19/#a-database-class-names-its-model-class).
+
+The command does not list a rename on a model with `abstract=True`.
+
 ## Where each class gets its domain
 
 A decorated class states its domain only where the folder rule cannot give one:
@@ -81454,6 +81641,8 @@ The command lists each of these forms with the reason, and leaves the source as 
 - A file that Python cannot parse.
 - A file or folder that the command cannot read.
 - The forms of a file whose rewritten text Python could not parse. The command checks each rewritten file before it writes it.
+
+When the command cannot write one of the changed files, it exits `2`. It puts back the old text of each file it had written, and the message names the file. The message also names each file whose old text the command could not put back.
 
 ## Old forms the command only reports
 
@@ -81575,74 +81764,83 @@ Behaviour findings follow the left-unchanged lines and precede the summary. The 
 
 `protean upgrade --check <path>` prints one `<file>:<line>: <CODE> <fix>` line for each old form, then `<n> old form(s) found` or `No old forms found.`. A `SYNTAX_ERROR` line carries the parser's message in place of the fix. An `UNREADABLE_PATH` line carries the operating system's message, and the line of a folder gives the folder with no line number. The count includes each `SYNTAX_ERROR` and `UNREADABLE_PATH` line. With `--domain`, the report of the readiness checks follows. A line never wraps, and a fix that spans lines prints on one line. Under `--format json`, each old form is an entry with `level` set to `warning`, `element` set to `<file>:<line>`, the old text in `detail` and the fix in `remediation`. A `SYNTAX_ERROR` entry holds the parser's message in `detail`, and an `UNREADABLE_PATH` entry holds the operating system's message. The readiness findings follow in the same list. A behaviour entry about a rewritten field comes after the `OLD_FIELD_FUNCTION` entry of its statement. `EVENT_SOURCED_FIELD_NOT_APPLIED` comes after every `OLD_FIELD_FUNCTION` entry of its file. The text count excludes behaviour findings, and the JSON list includes them. `DEFAULTS_HOOK_REMOVED` has `level` set to `info`, and each other behaviour entry has `warning`.
 
-| Behaviour code                    | Title                                                   | Fix                                                                                                                                                                                                                                                                         |
-| --------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FIELD_LENGTH_LIMIT_DROPPED`      | String field loses the limit of 255 characters          | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it.                                                                                                                                                                       |
-| `FIELD_REFUSES_EMPTY`             | Field now refuses an empty value                        | Add `field(min_length=0)` for a field, or use a shared field type with `min_length=0` for an item. The finding names every empty value that the rewritten field newly refuses.                                                                                              |
-| `FIELD_HOLDS_ENUM_MEMBER`         | Field now holds the Enum member                         | Review the member default and each length or sanitize option that the rewrite drops.                                                                                                                                                                                        |
-| `FIELD_NO_LONGER_GENERATED`       | Identifier no longer generates a value                  | Pass the identifier to each new command, event or query.                                                                                                                                                                                                                    |
-| `FIELD_HOLDS_UUID`                | Field now holds a UUID object                           | Check each comparison of the field with text.                                                                                                                                                                                                                               |
-| `FIELD_HOLDS_INT`                 | Field now holds an int                                  | Check each comparison of the field with text.                                                                                                                                                                                                                               |
-| `FIELD_GENERATOR_CHANGED`         | Field now generates from the domain's identity settings | Review the code that expects a UUID in text form.                                                                                                                                                                                                                           |
-| `FIELD_MAY_HOLD_IDENTITY`         | Field may hold another aggregate's identity             | When it does, annotate the field with that aggregate's identity type.                                                                                                                                                                                                       |
-| `FIELD_TIME_FROM_EVENTS`          | Time field now set from events                          | Remove each time value that code passes to the constructor or assigns outside an `@apply` method.                                                                                                                                                                           |
-| `FIELD_TIME_NOW_FILLED`           | Time field now filled at construction                   | Review code that expects no time in the field. The finding names a default that the rewrite drops.                                                                                                                                                                          |
-| `REFERENCE_ATTRIBUTE_REMOVED`     | Reference attribute and keyword removed                 | Use the new field, which holds the identifier. Declare a shared identifier type to state the aggregate it names.                                                                                                                                                            |
-| `CUSTOM_OPTION_MISSING`           | Custom type lacks a converter or a serializer           | Add the option that the finding names. A new serializer that returns what `to_dict()` returns keeps the stored form. On an Enum or a value object from another package, remove `converter=` and `serializer=` instead. Replace a type that [no field takes](#custom-types). |
-| `SERIALIZER_RETURN_UNANNOTATED`   | Serializer has no return annotation                     | Replace the lambda with a function that has the return annotation.                                                                                                                                                                                                          |
-| `CONVERTER_ON_LEGAL_TYPE`         | Converter or serializer on a type that needs neither    | Remove `converter=` and `serializer=`, and check the value with `validators=[...]`.                                                                                                                                                                                         |
-| `SERIALIZER_FORM_CHANGED`         | Stored value now comes from the serializer              | Make the converter accept the old stored form, or convert the stored values.                                                                                                                                                                                                |
-| `CUSTOM_VALUE_OBJECT_EMBEDDED`    | Value object field now stored embedded                  | Move the values from the one column that Protean 0.18 wrote to one column for each field of the value object. On a SQL database, the old column holds a pickled dictionary.                                                                                                 |
-| `DEFAULTS_HOOK_REMOVED`           | `defaults` method that Protean no longer calls          | Write a named factory method.                                                                                                                                                                                                                                               |
-| `EVENT_SOURCED_FIELD_NOT_APPLIED` | Field that no event sets on an event-sourced aggregate  | Carry the field on the creation event, and assign it in the `@apply` method of that event.                                                                                                                                                                                  |
+| Behaviour code                     | Title                                                    | Fix                                                                                                                                                                                                                                                                         |
+| ---------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FIELD_LENGTH_LIMIT_DROPPED`       | String field loses the limit of 255 characters           | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it.                                                                                                                                                                       |
+| `FIELD_REFUSES_EMPTY`              | Field now refuses an empty value                         | Add `field(min_length=0)` for a field, or use a shared field type with `min_length=0` for an item. The finding names every empty value that the rewritten field newly refuses.                                                                                              |
+| `FIELD_HOLDS_ENUM_MEMBER`          | Field now holds the Enum member                          | Review the member default and each length or sanitize option that the rewrite drops.                                                                                                                                                                                        |
+| `FIELD_NO_LONGER_GENERATED`        | Identifier no longer generates a value                   | Pass the identifier to each new command, event or query.                                                                                                                                                                                                                    |
+| `FIELD_HOLDS_UUID`                 | Field now holds a UUID object                            | Check each comparison of the field with text.                                                                                                                                                                                                                               |
+| `FIELD_HOLDS_INT`                  | Field now holds an int                                   | Check each comparison of the field with text.                                                                                                                                                                                                                               |
+| `FIELD_GENERATOR_CHANGED`          | Field now generates from the domain's identity settings  | Review the code that expects a UUID in text form.                                                                                                                                                                                                                           |
+| `FIELD_MAY_HOLD_IDENTITY`          | Field may hold another aggregate's identity              | When it does, annotate the field with that aggregate's identity type.                                                                                                                                                                                                       |
+| `FIELD_TIME_FROM_EVENTS`           | Time field now set from events                           | Remove each time value that code passes to the constructor or assigns outside an `@apply` method.                                                                                                                                                                           |
+| `FIELD_TIME_NOW_FILLED`            | Time field now filled at construction                    | Review code that expects no time in the field. The finding names a default that the rewrite drops.                                                                                                                                                                          |
+| `REFERENCE_ATTRIBUTE_REMOVED`      | Reference attribute and keyword removed                  | Use the new field, which holds the identifier. Declare a shared identifier type to state the aggregate it names.                                                                                                                                                            |
+| `CUSTOM_OPTION_MISSING`            | Custom type lacks a converter or a serializer            | Add the option that the finding names. A new serializer that returns what `to_dict()` returns keeps the stored form. On an Enum or a value object from another package, remove `converter=` and `serializer=` instead. Replace a type that [no field takes](#custom-types). |
+| `SERIALIZER_RETURN_UNANNOTATED`    | Serializer has no return annotation                      | Replace the lambda with a function that has the return annotation.                                                                                                                                                                                                          |
+| `CONVERTER_ON_LEGAL_TYPE`          | Converter or serializer on a type that needs neither     | Remove `converter=` and `serializer=`, and check the value with `validators=[...]`.                                                                                                                                                                                         |
+| `SERIALIZER_FORM_CHANGED`          | Stored value now comes from the serializer               | Make the converter accept the old stored form, or convert the stored values.                                                                                                                                                                                                |
+| `CUSTOM_VALUE_OBJECT_EMBEDDED`     | Value object field now stored embedded                   | Move the values from the one column that Protean 0.18 wrote to one column for each field of the value object. On a SQL database, the old column holds a pickled dictionary.                                                                                                 |
+| `DEFAULTS_HOOK_REMOVED`            | `defaults` method that Protean no longer calls           | Write a named factory method.                                                                                                                                                                                                                                               |
+| `EVENT_SOURCED_FIELD_NOT_APPLIED`  | Field that no event sets on an event-sourced aggregate   | Carry the field on the creation event, and assign it in the `@apply` method of that event.                                                                                                                                                                                  |
+| `MODEL_RENAME_NEEDS_DATABASE_TYPE` | Rename declared on a model with no database type         | Set `database_type` on the model.                                                                                                                                                                                                                                           |
+| `MODEL_STRING_ATTRIBUTE_RENAMES`   | String attribute on a database model now renames a field | Delete the line when it was not meant as a rename.                                                                                                                                                                                                                          |
+| `DATABASE_MODEL_CLASS_MISSING`     | Database class names no model class                      | Set `database_model_class` to the model class of the adapter.                                                                                                                                                                                                               |
 
 When the domain given with `--domain` fails to load, to initialize or to run its checks and the tree holds an old form or a file that does not read or parse, the command prints those lines and a note on stderr, and exits `1`. An old form, or a file Python cannot read or parse, can be the reason the domain fails to load. When the tree holds an old form, the note says whether the command rewrites it, leaves it to you, or does each for some of the forms. When the tree holds none, the note says that Python must be able to read and parse each listed file.
 
-| Code                              | Title                                                                  |
-| --------------------------------- | ---------------------------------------------------------------------- |
-| `OLD_DECORATOR`                   | Element declared with a removed decorator                              |
-| `OLD_KIND_CALL`                   | Element registered by calling a removed decorator method               |
-| `OLD_BASE_NAME`                   | Removed `Base*` name in use                                            |
-| `OLD_REGISTER_OPTIONS`            | Element options passed to `register()`                                 |
-| `OLD_REGISTER_IN_FOLDER`          | Element registered with `register()` inside its domain's folder        |
-| `OLD_REGISTER_DATABASE_MODEL`     | Database model registered with the removed `register_database_model()` |
-| `OLD_FIELD_FUNCTION`              | Field declared with a legacy field function                            |
-| `OLD_COMPUTED_FIELD`              | Computed value declared with Pydantic's `@computed_field`              |
-| `FIELD_LENGTH_LIMIT_DROPPED`      | String field loses the limit of 255 characters                         |
-| `FIELD_REFUSES_EMPTY`             | Field now refuses an empty value                                       |
-| `FIELD_HOLDS_ENUM_MEMBER`         | Field now holds the Enum member                                        |
-| `FIELD_NO_LONGER_GENERATED`       | Identifier no longer generates a value                                 |
-| `FIELD_HOLDS_UUID`                | Field now holds a UUID object                                          |
-| `FIELD_HOLDS_INT`                 | Field now holds an int                                                 |
-| `FIELD_GENERATOR_CHANGED`         | Field now generates from the domain's identity settings                |
-| `FIELD_MAY_HOLD_IDENTITY`         | Field may hold another aggregate's identity                            |
-| `FIELD_TIME_FROM_EVENTS`          | Time field now set from events                                         |
-| `FIELD_TIME_NOW_FILLED`           | Time field now filled at construction                                  |
-| `REFERENCE_ATTRIBUTE_REMOVED`     | Reference attribute and keyword removed                                |
-| `CUSTOM_OPTION_MISSING`           | Custom type lacks a converter or a serializer                          |
-| `SERIALIZER_RETURN_UNANNOTATED`   | Serializer has no return annotation                                    |
-| `CONVERTER_ON_LEGAL_TYPE`         | Converter or serializer on a type that needs neither                   |
-| `SERIALIZER_FORM_CHANGED`         | Stored value now comes from the serializer                             |
-| `CUSTOM_VALUE_OBJECT_EMBEDDED`    | Value object field now stored embedded                                 |
-| `INCREMENT_REMOVED`               | Database-assigned identifier                                           |
-| `IDENTIFIER_NEEDS_MAX_LENGTH`     | Text identifier with no length                                         |
-| `DEFAULTS_HOOK_REMOVED`           | `defaults` method that Protean no longer calls                         |
-| `POSITIONAL_CONSTRUCTION`         | Positional argument to a domain element                                |
-| `FLATTENED_VALUE_OBJECT_NAME`     | Flattened value object name                                            |
-| `DICT_FOR_OBJECT`                 | Dict passed for an object                                              |
-| `STORED_NAME_QUERY_KEY`           | Stored name used as a query key                                        |
-| `ASSOCIATION_NAME_QUERY_KEY`      | Link queried by its association name                                   |
-| `EVENT_SOURCED_FIELD_NOT_APPLIED` | Field that no event sets on an event-sourced aggregate                 |
-| `SYNTAX_ERROR`                    | File that Python cannot parse                                          |
-| `UNREADABLE_PATH`                 | File or folder that the command cannot read                            |
+| Code                               | Title                                                                  |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| `OLD_DECORATOR`                    | Element declared with a removed decorator                              |
+| `OLD_KIND_CALL`                    | Element registered by calling a removed decorator method               |
+| `OLD_BASE_NAME`                    | Removed `Base*` name in use                                            |
+| `OLD_REGISTER_OPTIONS`             | Element options passed to `register()`                                 |
+| `OLD_REGISTER_IN_FOLDER`           | Element registered with `register()` inside its domain's folder        |
+| `OLD_REGISTER_DATABASE_MODEL`      | Database model registered with the removed `register_database_model()` |
+| `OLD_FIELD_FUNCTION`               | Field declared with a legacy field function                            |
+| `OLD_COMPUTED_FIELD`               | Computed value declared with Pydantic's `@computed_field`              |
+| `OLD_REFERENCED_AS`                | Stored name declared on a field                                        |
+| `OLD_ELEMENT_SCHEMA_NAME`          | Table name declared on a domain element                                |
+| `OLD_ELEMENT_RAW_INDEX`            | Raw SQL index declared on a domain element                             |
+| `FIELD_LENGTH_LIMIT_DROPPED`       | String field loses the limit of 255 characters                         |
+| `FIELD_REFUSES_EMPTY`              | Field now refuses an empty value                                       |
+| `FIELD_HOLDS_ENUM_MEMBER`          | Field now holds the Enum member                                        |
+| `FIELD_NO_LONGER_GENERATED`        | Identifier no longer generates a value                                 |
+| `FIELD_HOLDS_UUID`                 | Field now holds a UUID object                                          |
+| `FIELD_HOLDS_INT`                  | Field now holds an int                                                 |
+| `FIELD_GENERATOR_CHANGED`          | Field now generates from the domain's identity settings                |
+| `FIELD_MAY_HOLD_IDENTITY`          | Field may hold another aggregate's identity                            |
+| `FIELD_TIME_FROM_EVENTS`           | Time field now set from events                                         |
+| `FIELD_TIME_NOW_FILLED`            | Time field now filled at construction                                  |
+| `REFERENCE_ATTRIBUTE_REMOVED`      | Reference attribute and keyword removed                                |
+| `CUSTOM_OPTION_MISSING`            | Custom type lacks a converter or a serializer                          |
+| `SERIALIZER_RETURN_UNANNOTATED`    | Serializer has no return annotation                                    |
+| `CONVERTER_ON_LEGAL_TYPE`          | Converter or serializer on a type that needs neither                   |
+| `SERIALIZER_FORM_CHANGED`          | Stored value now comes from the serializer                             |
+| `CUSTOM_VALUE_OBJECT_EMBEDDED`     | Value object field now stored embedded                                 |
+| `INCREMENT_REMOVED`                | Database-assigned identifier                                           |
+| `IDENTIFIER_NEEDS_MAX_LENGTH`      | Text identifier with no length                                         |
+| `DEFAULTS_HOOK_REMOVED`            | `defaults` method that Protean no longer calls                         |
+| `POSITIONAL_CONSTRUCTION`          | Positional argument to a domain element                                |
+| `FLATTENED_VALUE_OBJECT_NAME`      | Flattened value object name                                            |
+| `DICT_FOR_OBJECT`                  | Dict passed for an object                                              |
+| `STORED_NAME_QUERY_KEY`            | Stored name used as a query key                                        |
+| `ASSOCIATION_NAME_QUERY_KEY`       | Link queried by its association name                                   |
+| `EVENT_SOURCED_FIELD_NOT_APPLIED`  | Field that no event sets on an event-sourced aggregate                 |
+| `MODEL_RENAME_NEEDS_DATABASE_TYPE` | Rename declared on a model with no database type                       |
+| `MODEL_STRING_ATTRIBUTE_RENAMES`   | String attribute on a database model now renames a field               |
+| `DATABASE_MODEL_CLASS_MISSING`     | Database class names no model class                                    |
+| `SYNTAX_ERROR`                     | File that Python cannot parse                                          |
+| `UNREADABLE_PATH`                  | File or folder that the command cannot read                            |
 
 ## Exit codes
 
-| Exit code | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `0`       | Nothing left to change: no old form, no form left unchanged, and only behaviour findings and advisory (`info`) readiness findings.                                                                                                                                                                                                                                                                                                                                                                  |
-| `1`       | An old form under `--check`, a form the rewrite left unchanged, a `SYNTAX_ERROR` or `UNREADABLE_PATH` line, or a `warning` readiness finding, including `CHECK_FAILED`.                                                                                                                                                                                                                                                                                                                             |
-| `2`       | A usage or environment error: a missing path, a path that is neither a folder nor a `.py` file, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form and every file reads and parses. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
+| Exit code | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`       | Nothing left to change: no old form, no form left unchanged, and only behaviour findings and advisory (`info`) readiness findings.                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `1`       | An old form under `--check`, a form the rewrite left unchanged, a `SYNTAX_ERROR` or `UNREADABLE_PATH` line, or a `warning` readiness finding, including `CHECK_FAILED`.                                                                                                                                                                                                                                                                                                                                                                   |
+| `2`       | A usage or environment error: a missing path, a path that is neither a folder nor a `.py` file, a file that the rewrite cannot write, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form and every file reads and parses. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
 
 Behaviour findings do not add to either old-form count and do not change the exit code by themselves.
 
@@ -95218,7 +95416,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 
 1. **Install Protean 0.19.**
 
-1. **Run `protean upgrade` on your source.** `protean upgrade <path>` rewrites the 0.18 forms, such as field functions, and prints a finding for each rewrite to review. The [`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md) lists the rewrites. Then run `protean upgrade --check <path> --domain <module>` for the readiness checks. `protean upgrade` has no rewrite for these database changes, so fix each one by hand:
+1. **Run `protean upgrade` on your source.** `protean upgrade <path>` rewrites the 0.18 forms, such as field functions, and prints a finding for each rewrite to review. The [`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md) lists the rewrites. Then run `protean upgrade --check <path> --domain <module>` for the readiness checks. The command moves [stored names, table names and SQL indexes](#stored-names-table-names-and-sql-indexes-move-to-a-database-model) to database models. It reports the first three of these database changes, the first one only for a class that lists `BaseProvider` as a base. It rewrites none of them, so fix each one by hand:
 
    - [A database class names its model class](#a-database-class-names-its-model-class)
    - [A rename on a database model needs `database_type`](#a-rename-on-a-database-model-needs-database_type)
@@ -95330,8 +95528,8 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **The database port is named Database**                                                  | An old import path such as `protean.port.provider` raises `ImportError`. A renamed option such as `provider=` raises `ConfigurationError` that names its replacement. `domain.providers` and `meta_.provider` raise `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Rename `provider=` to `database=` on aggregates, projections and subscribers, `database=` to `database_type=` on repositories and database models, and imports and classes by the [rename table](#database-names-before-and-after).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | **`BaseDatabase` is removed, and `domain.databases[name]` returns a `Database` service** | `domain.databases[name]` returns a `Database` service, so code that reads an adapter member such as `_engine`, `create_schema()`, `managed` or `owns()` through it fails. Importing `BaseDatabase` raises `ImportError`. `domain.init()` raises `ConfigurationError` for an adapter that declares `RAW_QUERIES` or `SCHEMA_MIGRATIONS` and does not subclass the matching sub-protocol.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Call `get_connection()` for the native handle, and `get_connection().get_bind()` for the SQLAlchemy engine behind a session. Call `domain.setup_database()` or `domain.drop_database()` in place of `create_schema()` and `drop_schema()`. Replace `isinstance(domain.databases[name], SADatabase)` with a capability check such as `DatabaseCapabilities.SCHEMA_MIGRATIONS in domain.databases[name].capabilities`. A custom adapter subclasses `RegisterLookupMixin` and `DatabasePort`, or the sub-protocol for each capability it declares, and sets `name`, `domain` and `config`. An adapter with schema migrations subclasses `SchemaMigrationDatabasePort`, renames `_schema_migrator()` to `schema_migrator()` and implements the `metadata` property. Adapter code calls `owns(domain, name, cls)` from `protean.infra.database` in place of `self.owns(cls)`. |
 | **An entity takes no `database` option**                                                 | `database=` or `provider=` on an entity raises `ConfigurationError` at registration, or at class creation for a class keyword. Reading an entity's `meta_.database` before `domain.init()` raises `AttributeError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Remove `database=` and `provider=` from each entity. Set `database` on the aggregate only. `domain.init()` gives the entity its aggregate's database.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| **The table name is set on a database model**                                            | `schema_name=` on an aggregate, entity or projection raises `ConfigurationError` at class creation, or when the decorator or `register()` runs. `meta_.schema_name` holds the name derived from the class name.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Remove `schema_name=` from the element and set the same `schema_name` on a database model for it. Read the table name from `domain.repository_for(Order)._dao.schema_name`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| **Raw SQL indexes are declared on a database model**                                     | An `Index.from_sql(...)` entry in the `indexes` of an aggregate, entity or projection raises `IncorrectUsageError` at registration. A portable `Index(...)` on a database model raises the same error.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Move each `Index.from_sql(...)` entry to the `indexes` of the element's database model. Keep portable `Index(...)` entries on the element.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **The table name is set on a database model**                                            | `schema_name=` on an aggregate, entity or projection raises `ConfigurationError` at class creation, or when the decorator or `register()` runs. `meta_.schema_name` holds the name derived from the class name.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Run [`protean upgrade`](#stored-names-table-names-and-sql-indexes-move-to-a-database-model), which moves `schema_name=` from the element to a database model. Read the table name from `domain.repository_for(Order)._dao.schema_name`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **Raw SQL indexes are declared on a database model**                                     | An `Index.from_sql(...)` entry in the `indexes` of an aggregate, entity or projection raises `IncorrectUsageError` at registration. A portable `Index(...)` on a database model raises the same error.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Run [`protean upgrade`](#stored-names-table-names-and-sql-indexes-move-to-a-database-model), which moves each `Index.from_sql(...)` entry to the `indexes` of the element's database model. Keep portable `Index(...)` entries on the element.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **A loaded child links to the loaded parent object**                                     | A child loaded with its aggregate holds the loaded parent in its `Reference`, so `post.comments[0].post is post` is true. A change through `comment.post` changes `post`. A child invariant that reads a parent field runs on load.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Check code that changes a loaded child's parent link and expects the parent to stay as it was.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **A loaded `HasOne` child is unchanged**                                                 | Saving a loaded aggregate with no field change, no added or removed child and no raised event writes nothing and leaves `_version` as it was, also when it has a `HasOne` child.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Change a field on the aggregate before the save to advance `_version` or keep the version check. Change a field on the `HasOne` child to rewrite it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **A child with `via` stores one link to its parent**                                     | A child that declares the `via` field of a `HasMany` or `HasOne`, such as `writer_uuid`, no longer gets the default `<reference>_<identifier>` field, such as `writer_id`, unless another field of the same parent links through that name. With no `via`, a `HasMany` or `HasOne` field links through `<parent>_<identifier>`, and an annotated field such as `posts: list[Post]` links through `<parent>_id`. `attributes()` and the child's table leave the dropped field out. A query that names the dropped field raises `KeyError`. `post.writer_id` and `writer.filter_posts(writer_id=...)` raise `AttributeError`, and `Post(writer_id=...)` raises `ValidationError`. An `Index` that names it, or a database model that renames it, raises `IncorrectUsageError`. A SQLAlchemy model that declares it with no new name, such as `writer_id = sa.Column(sa.String)`, raises no error, and the table keeps a column that Protean never fills. When no other field of the parent holds the child, assigning `post.writer` writes `writer_uuid`. `Post(writer=writer)` raises `ValidationError` when the `via` field refuses the identifier. When two fields of one parent hold the child through different links, adding a child to one field clears its other link, unless the other field holds the child too or the link is a declared field that is frozen or takes no `None`. Assigning `None` to `post.writer` clears each link that holds an identifier. It raises `ValidationError` when one of those links, or the link that assigning a parent writes, is a declared field that is frozen or takes no `None`. | Read and filter on the `via` field. Remove the old field from indexes and database models. On a SQL database, drop the old column from the child's table, as in `ALTER TABLE post DROP COLUMN writer_id`. Keep the column when another field of the same parent links through it. In that case, a stored row can hold the identifier in both columns and load in both fields. Decide for each such row which field holds the child, because a child added through the `via` field and a child moved out of it look the same. Set the default column to `NULL` when the `via` field holds the child. Set the `via` column to `NULL` when the other field holds it. A `via` field that takes no `None` refuses that value on load, so change its type to accept `None` first.                                                                                              |
@@ -95409,6 +95607,7 @@ Protean 0.19 needs Python 3.12, changes the column types of several fields, and 
 | **The agent skills and rules teach the class form**                       | Files installed by `protean dx install` or by `protean new` 0.18 still teach the domain decorators. A skill's example file `assets/<stem>.py` is now `assets/<stem>/domain.py`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Run `protean dx refresh`. Claude Code plugin users run `claude plugin marketplace update proteanhq`, then `claude plugin update protean@proteanhq`. Change prompts and scripts that name `assets/<stem>.py`.                                                                                                                                                                                                                                                                                                                                                                           |
 | **`protean upgrade-check` is now `protean upgrade --check`**              | `protean upgrade-check` is removed. `protean upgrade --check <path>` lists old forms as `warning` findings and exits `1`. It runs the readiness checks only with `--domain`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Change scripts and CI jobs to `protean upgrade --check . --domain=my_app`. Pass `--domain` with `--opportunities` or `--pinned-version` too. See the [`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/index.md).                                                                                                                                                                                                                                                                                                                                     |
 | **`protean upgrade` rewrites field functions**                            | `protean upgrade <path>` rewrites a field function in a class body as an annotation, with `field()`, `auto()` or `timestamp()` where needed. It leaves some calls unchanged, such as `Auto(increment=True)`. `protean upgrade --check <path>` reports each field function as `OLD_FIELD_FUNCTION`, `INCREMENT_REMOVED` or `IDENTIFIER_NEEDS_MAX_LENGTH`. A `ValueObject`, `HasMany` or `HasOne` becomes an annotation that names the class. A `Reference` to another aggregate becomes a field that holds the identifier. A `Custom` field becomes [`field(converter=..., serializer=...)`](#custom-becomes-fieldconverter-serializer).                                                                                                                                                                                            | Review the [behaviour findings](https://docs.proteanhq.com/dev/reference/cli/upgrade/#output) after a rewrite. Replace each use of a removed [`Reference` attribute](https://docs.proteanhq.com/dev/reference/cli/upgrade/#references-to-another-aggregate) with the new field. Add `field(max_length=...)` to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.                                                                                                                                                                       |
+| **`protean upgrade` moves stored names to database models**               | `protean upgrade <path>` moves `schema_name`, `Index.from_sql(...)` and the `referenced_as` of a field function from an element to its database models. `protean upgrade --check <path>` reports `OLD_REFERENCED_AS`, `OLD_ELEMENT_SCHEMA_NAME` and `OLD_ELEMENT_RAW_INDEX` for them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | [Check the result](#check-the-result) after a rewrite.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | **`protean new --from-model` drops the `text` and `identifier` types**    | A model file that declares a field as `text` or `identifier` makes `protean new --from-model` fail with an error that names the replacement. In `protean.scaffold`, `emit_model` raises `ModelEmitError` on an IR field of kind `text` or `identifier`, and `generate_slice_plan` raises `SliceGeneratorError` on a field of type `Text` or `Identifier`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Write `string` in place of `text` and `identifier`. Write `string(key)` for the key field of a projection ([Building from a model](https://docs.proteanhq.com/dev/reference/cli/project/new/#building-from-a-model)).                                                                                                                                                                                                                                                                                                                                                                  |
 
 ### Domain model
@@ -95659,6 +95858,83 @@ The `address_book` entry in a v0.5.0 IR reads:
   "target": "customers.Address"
 }
 ```
+
+## Stored names, table names and SQL indexes move to a database model
+
+`protean upgrade <path>` moves `schema_name`, `Index.from_sql(...)` and the `referenced_as` of a field function from each element to its database models. The command removes each option after it writes the replacement, so the tables and columns keep their names. The examples use PostgreSQL.
+
+The command drops `referenced_as` from a value object when no aggregate, entity or projection under the project root holds it in a field of its own. The project root is the nearest folder at or above `<path>` that holds `pyproject.toml`. When no folder holds one, pass the folder that holds every module of the project.
+
+A stored name becomes a column on the model for the database:
+
+```
+# fragment
+# Before
+class Customer(Aggregate):
+    name = String(max_length=50, referenced_as="full_name")
+
+
+# After
+class Customer(Aggregate):
+    name: str | None = field(max_length=50, default=None)
+
+
+class CustomerPostgresqlModel(
+    DatabaseModel,
+    part_of=Customer,
+    database_type="postgresql",
+):
+    name = sa.Column("full_name")
+```
+
+A table name becomes an option of the model with no `database_type`:
+
+```
+# fragment
+# Before
+class Customer(Aggregate, schema_name="crm_customers"):
+    name = String(max_length=50)
+
+
+# After
+class Customer(Aggregate):
+    name: str | None = field(max_length=50, default=None)
+
+
+class CustomerModel(DatabaseModel, part_of=Customer, schema_name="crm_customers"):
+    pass
+```
+
+An SQL index becomes an entry in the `indexes` of the model:
+
+```
+# fragment
+# Before
+class Customer(
+    Aggregate,
+    indexes=[Index.from_sql("postgresql", "CREATE INDEX ix_name ON customer (name)")],
+):
+    name = String(max_length=50)
+
+
+# After
+class Customer(Aggregate):
+    name: str | None = field(max_length=50, default=None)
+
+
+class CustomerModel(
+    DatabaseModel,
+    part_of=Customer,
+    indexes=[Index.from_sql("postgresql", "CREATE INDEX ix_name ON customer (name)")],
+):
+    pass
+```
+
+### Check the result
+
+1. Fix each `OLD_REFERENCED_AS`, `OLD_ELEMENT_SCHEMA_NAME` and `OLD_ELEMENT_RAW_INDEX` line that the command prints as left unchanged. The [`protean upgrade` reference](https://docs.proteanhq.com/dev/reference/cli/upgrade/#stored-names-table-names-and-indexes-left-unchanged) lists the reasons.
+1. When another module registers the element, such as a test module that calls `test_domain.register(Customer)`, register each new model there too.
+1. Run `protean db check` against a database that holds the old tables.
 
 ## Outbox claim order
 

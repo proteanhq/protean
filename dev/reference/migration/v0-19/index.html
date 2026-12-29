@@ -3614,6 +3614,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#stored-names-table-names-and-sql-indexes-move-to-a-database-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stored names, table names and SQL indexes move to a database model
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Stored names, table names and SQL indexes move to a database model">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#check-the-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check the result
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#outbox-claim-order" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7598,6 +7626,34 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#stored-names-table-names-and-sql-indexes-move-to-a-database-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stored names, table names and SQL indexes move to a database model
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Stored names, table names and SQL indexes move to a database model">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#check-the-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check the result
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#outbox-claim-order" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -9200,8 +9256,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
    rewrite to review. The <a href="../../cli/upgrade/"><code>protean upgrade</code> reference</a>
    lists the rewrites. Then run <code>protean upgrade --check &lt;path&gt; --domain
    &lt;module&gt;</code> for the readiness checks.
-   <code>protean upgrade</code> has no rewrite for these database changes, so fix each one
-   by hand:<ul>
+   The command moves
+   <a href="#stored-names-table-names-and-sql-indexes-move-to-a-database-model">stored names, table names and SQL indexes</a>
+   to database models. It reports the first three of these database changes, the
+   first one only for a class that lists <code>BaseProvider</code> as a base. It rewrites none
+   of them, so fix each one by hand:<ul>
 <li><a href="#a-database-class-names-its-model-class">A database class names its model class</a></li>
 <li><a href="#a-rename-on-a-database-model-needs-database_type">A rename on a database model needs <code>database_type</code></a></li>
 <li><a href="#a-string-attribute-on-a-memory-or-elasticsearch-model-renames-its-field">A string attribute on a memory or Elasticsearch model renames its field</a></li>
@@ -9506,12 +9565,12 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <tr>
 <td><strong id="the-table-name-is-set-on-a-database-model">The table name is set on a database model</strong></td>
 <td><code>schema_name=</code> on an aggregate, entity or projection raises <code>ConfigurationError</code> at class creation, or when the decorator or <code>register()</code> runs. <code>meta_.schema_name</code> holds the name derived from the class name.</td>
-<td>Remove <code>schema_name=</code> from the element and set the same <code>schema_name</code> on a database model for it. Read the table name from <code>domain.repository_for(Order)._dao.schema_name</code>.</td>
+<td>Run <a href="#stored-names-table-names-and-sql-indexes-move-to-a-database-model"><code>protean upgrade</code></a>, which moves <code>schema_name=</code> from the element to a database model. Read the table name from <code>domain.repository_for(Order)._dao.schema_name</code>.</td>
 </tr>
 <tr>
 <td><strong id="raw-sql-indexes-are-declared-on-a-database-model">Raw SQL indexes are declared on a database model</strong></td>
 <td>An <code>Index.from_sql(...)</code> entry in the <code>indexes</code> of an aggregate, entity or projection raises <code>IncorrectUsageError</code> at registration. A portable <code>Index(...)</code> on a database model raises the same error.</td>
-<td>Move each <code>Index.from_sql(...)</code> entry to the <code>indexes</code> of the element's database model. Keep portable <code>Index(...)</code> entries on the element.</td>
+<td>Run <a href="#stored-names-table-names-and-sql-indexes-move-to-a-database-model"><code>protean upgrade</code></a>, which moves each <code>Index.from_sql(...)</code> entry to the <code>indexes</code> of the element's database model. Keep portable <code>Index(...)</code> entries on the element.</td>
 </tr>
 <tr>
 <td><strong id="a-loaded-child-links-to-the-loaded-parent-object">A loaded child links to the loaded parent object</strong></td>
@@ -9871,6 +9930,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td><strong id="protean-upgrade-rewrites-field-functions"><code>protean upgrade</code> rewrites field functions</strong></td>
 <td><code>protean upgrade &lt;path&gt;</code> rewrites a field function in a class body as an annotation, with <code>field()</code>, <code>auto()</code> or <code>timestamp()</code> where needed. It leaves some calls unchanged, such as <code>Auto(increment=True)</code>. <code>protean upgrade --check &lt;path&gt;</code> reports each field function as <code>OLD_FIELD_FUNCTION</code>, <code>INCREMENT_REMOVED</code> or <code>IDENTIFIER_NEEDS_MAX_LENGTH</code>. A <code>ValueObject</code>, <code>HasMany</code> or <code>HasOne</code> becomes an annotation that names the class. A <code>Reference</code> to another aggregate becomes a field that holds the identifier. A <code>Custom</code> field becomes <a href="#custom-becomes-fieldconverter-serializer"><code>field(converter=..., serializer=...)</code></a>.</td>
 <td>Review the <a href="../../cli/upgrade/#output">behaviour findings</a> after a rewrite. Replace each use of a removed <a href="../../cli/upgrade/#references-to-another-aggregate"><code>Reference</code> attribute</a> with the new field. Add <code>field(max_length=...)</code> to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.</td>
+</tr>
+<tr>
+<td><strong id="protean-upgrade-moves-stored-names-to-database-models"><code>protean upgrade</code> moves stored names to database models</strong></td>
+<td><code>protean upgrade &lt;path&gt;</code> moves <code>schema_name</code>, <code>Index.from_sql(...)</code> and the <code>referenced_as</code> of a field function from an element to its database models. <code>protean upgrade --check &lt;path&gt;</code> reports <code>OLD_REFERENCED_AS</code>, <code>OLD_ELEMENT_SCHEMA_NAME</code> and <code>OLD_ELEMENT_RAW_INDEX</code> for them.</td>
+<td><a href="#check-the-result">Check the result</a> after a rewrite.</td>
 </tr>
 <tr>
 <td><strong id="protean-new-from-model-drops-the-text-and-identifier-types"><code>protean new --from-model</code> drops the <code>text</code> and <code>identifier</code> types</strong></td>
@@ -10907,6 +10971,81 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <span class="w">  </span><span class="nt">"target"</span><span class="p">:</span><span class="w"> </span><span class="s2">"customers.Address"</span>
 <span class="p">}</span>
 </code></pre></div>
+<h2 id="stored-names-table-names-and-sql-indexes-move-to-a-database-model">Stored names, table names and SQL indexes move to a database model</h2>
+<p><code>protean upgrade &lt;path&gt;</code> moves <code>schema_name</code>, <code>Index.from_sql(...)</code> and the
+<code>referenced_as</code> of a field function from each element to its database models. The command removes
+each option after it writes the replacement, so the tables and columns keep their
+names. The examples use PostgreSQL.</p>
+<p>The command drops <code>referenced_as</code> from a value object when no aggregate, entity or
+projection under the project root holds it in a field of its own. The project root is the
+nearest folder at or above <code>&lt;path&gt;</code> that holds <code>pyproject.toml</code>. When no folder holds
+one, pass the folder that holds every module of the project.</p>
+<p>A stored name becomes a column on the model for the database:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">referenced_as</span><span class="o">=</span><span class="s2">"full_name"</span><span class="p">)</span>
+
+
+<span class="c1"># After</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CustomerPostgresqlModel</span><span class="p">(</span>
+    <span class="n">DatabaseModel</span><span class="p">,</span>
+    <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">,</span>
+    <span class="n">database_type</span><span class="o">=</span><span class="s2">"postgresql"</span><span class="p">,</span>
+<span class="p">):</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">sa</span><span class="o">.</span><span class="n">Column</span><span class="p">(</span><span class="s2">"full_name"</span><span class="p">)</span>
+</code></pre></div>
+<p>A table name becomes an option of the model with no <code>database_type</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">schema_name</span><span class="o">=</span><span class="s2">"crm_customers"</span><span class="p">):</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+
+
+<span class="c1"># After</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CustomerModel</span><span class="p">(</span><span class="n">DatabaseModel</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">,</span> <span class="n">schema_name</span><span class="o">=</span><span class="s2">"crm_customers"</span><span class="p">):</span>
+    <span class="k">pass</span>
+</code></pre></div>
+<p>An SQL index becomes an entry in the <code>indexes</code> of the model:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="c1"># Before</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span>
+    <span class="n">Aggregate</span><span class="p">,</span>
+    <span class="n">indexes</span><span class="o">=</span><span class="p">[</span><span class="n">Index</span><span class="o">.</span><span class="n">from_sql</span><span class="p">(</span><span class="s2">"postgresql"</span><span class="p">,</span> <span class="s2">"CREATE INDEX ix_name ON customer (name)"</span><span class="p">)],</span>
+<span class="p">):</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">String</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+
+
+<span class="c1"># After</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CustomerModel</span><span class="p">(</span>
+    <span class="n">DatabaseModel</span><span class="p">,</span>
+    <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">,</span>
+    <span class="n">indexes</span><span class="o">=</span><span class="p">[</span><span class="n">Index</span><span class="o">.</span><span class="n">from_sql</span><span class="p">(</span><span class="s2">"postgresql"</span><span class="p">,</span> <span class="s2">"CREATE INDEX ix_name ON customer (name)"</span><span class="p">)],</span>
+<span class="p">):</span>
+    <span class="k">pass</span>
+</code></pre></div>
+<h3 id="check-the-result">Check the result</h3>
+<ol>
+<li>Fix each <code>OLD_REFERENCED_AS</code>, <code>OLD_ELEMENT_SCHEMA_NAME</code> and
+   <code>OLD_ELEMENT_RAW_INDEX</code> line that the command prints as left unchanged. The
+   <a href="../../cli/upgrade/#stored-names-table-names-and-indexes-left-unchanged"><code>protean upgrade</code> reference</a>
+   lists the reasons.</li>
+<li>When another module registers the element, such as a test module that calls
+   <code>test_domain.register(Customer)</code>, register each new model there too.</li>
+<li>Run <code>protean db check</code> against a database that holds the old tables.</li>
+</ol>
 <h2 id="outbox-claim-order">Outbox claim order</h2>
 <p>The outbox processor used to claim rows by priority alone. Rows of the same
 priority came back in whatever order the database returned them, so on
