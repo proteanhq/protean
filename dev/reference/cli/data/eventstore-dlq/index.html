@@ -6751,7 +6751,7 @@ protean<span class="w"> </span>eventstore<span class="w"> </span>dlq<span class=
 </tr>
 <tr>
 <td><code>1</code></td>
-<td>Human mode (<code>--json</code> not set): the domain failed to load; <code>replay</code>/<code>purge</code> was not confirmed (Typer aborts, the same as every other <code>protean</code> command); or a <code>replay</code> that reopened the position (the handler failed again).</td>
+<td>Human mode (<code>--json</code> not set): the domain failed to load; <code>replay</code>/<code>purge</code> was not confirmed (Typer aborts, the same as every other <code>protean</code> command); a <code>replay</code> that reopened the position (the handler failed again); or a <code>replay</code> that could not build the engine.</td>
 </tr>
 <tr>
 <td><code>2</code></td>
@@ -6807,6 +6807,10 @@ protean<span class="w"> </span>eventstore<span class="w"> </span>dlq<span class=
 <tr>
 <td><code>replay</code>/<code>purge</code> confirmation declined</td>
 <td>Typer aborts with exit <code>1</code></td>
+</tr>
+<tr>
+<td><code>replay</code> cannot build the engine, for example because <code>[server.dlq]</code> is enabled and no broker supports dead-letter queues</td>
+<td>The error is raised, exit <code>1</code>. The position stays exhausted.</td>
 </tr>
 <tr>
 <td><code>replay</code> handler fails again</td>

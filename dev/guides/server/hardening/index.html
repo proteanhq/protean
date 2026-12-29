@@ -5015,6 +5015,9 @@ warns when a queue grows:</p>
 <span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
 <span class="n">alert_callback</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"myapp.alerts.page_oncall"</span>
 </code></pre></div>
+<p>The task needs a broker that supports dead-letter queues, such as the inline or
+Redis Streams broker. When no configured broker supports them, the engine raises
+<code>ConfigurationError</code> at startup.</p>
 <p>See <a href="../dead-letter-queues/#trim-old-entries-and-alert-on-depth">Trim old entries and alert on
 depth</a> for the
 retention and threshold settings, the callback, and the overrides for one

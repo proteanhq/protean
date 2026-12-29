@@ -5320,8 +5320,8 @@ to trim old entries and warn when a queue grows:</p>
 <span class="n">retention_hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">72</span><span class="w">          </span><span class="c1"># Trim entries older than 3 days</span>
 <span class="n">alert_threshold</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">50</span><span class="w">          </span><span class="c1"># Warn when a DLQ stream reaches 50 entries</span>
 </code></pre></div>
-<p>When <code>enabled = true</code> and a DLQ-capable broker is configured (the
-inline or Redis Streams broker), the Engine runs a background task that:</p>
+<p>When <code>enabled = true</code> and a DLQ-capable broker is configured (such as
+the inline or Redis Streams broker), the Engine runs a background task that:</p>
 <ol>
 <li>Trims entries older than <code>retention_hours</code> from every DLQ stream, on the
    broker that holds it. A subscriber's DLQ stream is on the broker its <code>broker=</code>
@@ -5331,7 +5331,9 @@ inline or Redis Streams broker), the Engine runs a background task that:</p>
 <li>Logs a <code>WARNING</code> and invokes <code>alert_callback</code> (if set) when depth
    reaches <code>alert_threshold</code>.</li>
 </ol>
-<p>The task skips a DLQ stream when its broker does not support dead letter queues.</p>
+<p>The task skips a DLQ stream when its broker does not support dead letter queues.
+When no configured broker supports them, the Engine raises <code>ConfigurationError</code>
+at startup.</p>
 <h3 id="route-alerts-to-your-paging-system">Route alerts to your paging system</h3>
 <p>Point <code>alert_callback</code> at a dotted import path. The callable receives
 the breaching stream, its current depth, and the configured threshold as keyword

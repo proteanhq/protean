@@ -101,6 +101,8 @@ enabled = true
 alert_callback = "myapp.alerts.page_oncall"
 ```
 
+The task needs a broker that supports dead-letter queues, such as the inline or Redis Streams broker. When no configured broker supports them, the engine raises `ConfigurationError` at startup.
+
 See [Trim old entries and alert on depth](https://docs.proteanhq.com/dev/guides/server/dead-letter-queues/#trim-old-entries-and-alert-on-depth) for the retention and threshold settings, the callback, and the overrides for one handler.
 
 ## Pick a subscription profile
