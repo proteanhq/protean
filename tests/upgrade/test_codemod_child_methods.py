@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from protean.upgrade_rewrite import FileResult, _check_parses, scan
+from protean.upgrade_rewrite import FileResult, _check_compiles, scan
 from protean.upgrade_rewrite.findings import TITLES
 from tests.support.project_tests import passed_count, run_tests_in
 from tests.support.upgrade_cases import Result, case, modules, python, run
@@ -942,6 +942,7 @@ print(found)
         [
             "item = a\ntry:\n    {}\nexcept ObjectNotFoundError:\n    pass",
             "item = a\ntry:\n    {}\nfinally:\n    print(item)",
+            "try:\n    {}\nexcept LookupError:\n    item = None",
             "for each in wanted:\n    try:\n        {}\n    except LookupError:\n        pass",
             "item = a\nwith suppress(ObjectNotFoundError):\n    {}",
             "item = a\nwith contextlib.suppress(LookupError):\n    {}",
@@ -956,7 +957,7 @@ print(found)
         reason = _shop(tmp_path, text).at(line)["OLD_CHILD_METHOD"]
 
         assert reason.startswith("Left unchanged: when no child matches, `")
-        assert "kept its earlier value" in reason
+        assert "kept any earlier value" in reason
 
     @pytest.mark.parametrize(
         "code",
@@ -1467,7 +1468,7 @@ class TestRuns:
         assert "CHILD_REMOVE_RAISES_IF_ABSENT" in _codes(result)
         result.rewritten = "def ("
 
-        _check_parses(result)
+        _check_compiles(result)
 
         assert result.rewritten is None
         assert "CHILD_REMOVE_RAISES_IF_ABSENT" not in _codes(result)
@@ -1493,7 +1494,7 @@ class TestRuns:
         (result,) = scan(path)
         result.rewritten = new
 
-        _check_parses(result)
+        _check_compiles(result)
 
         assert result.rewritten == (new if kept else None)
         assert result.broken is not kept

@@ -609,7 +609,7 @@ class _ChildCalls:
             or any(isinstance(each, _LOOPS) for each in around)
         )
         if shared or (earlier and any(_can_catch(each) for each in around)):
-            return f"when no child matches, `{target.id}` kept its earlier value, and the new code sets it to `None` before it raises. Code that runs after the error can read that value."
+            return f"when no child matches, `{target.id}` kept any earlier value, and the new code sets it to `None` before it raises. Code that runs after the error can read that value."
         return None
 
     def _first(self, site: _Site) -> list[Edit]:

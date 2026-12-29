@@ -70,7 +70,7 @@ class FileResult:
     source: SourceFile | None
     forms: list[OldForm] = field(default_factory=list)
     rewritten: str | None = None
-    # The rewritten text did not parse.
+    # The rewritten text failed the compile check, so the file keeps its old text.
     broken: bool = False
 
     @property
@@ -92,9 +92,10 @@ def scan(target: Path) -> list[FileResult]:
 
     A file that Python cannot parse gives one ``SYNTAX_ERROR`` finding and no
     rewritten text. A file or folder that the command cannot read gives one
-    ``UNREADABLE_PATH`` finding. When the rewritten text would not parse, the
-    file keeps its text and each of its old forms is listed as left. A stored name
-    that would move into or out of such a file also stays where it is.
+    ``UNREADABLE_PATH`` finding. A file keeps its text, and each of its
+    old forms is listed as left, when the rewritten text does not parse. The same holds
+    when the rewritten text does not compile and the old text did. A stored name that
+    would move into or out of such a file also stays where it is.
     """
     blocked: set[Path] = set()
     while True:
@@ -137,12 +138,12 @@ def _scan(project: Project) -> list[FileResult]:
         result.forms.extend(model_notes(module))
         if edits:
             result.rewritten = parsed.source.apply(edits)
-            _check_parses(result)
+            _check_compiles(result)
         results.append(result)
     return results
 
 
-def _check_parses(result: FileResult) -> None:
+def _check_compiles(result: FileResult) -> None:
     """Leave old forms when Python refuses the rewrite, and drop each note on it."""
     exc = _refusal(result.rewritten or "")
     # Python can refuse the old text for a reason that the rewrite keeps, such as a
@@ -153,7 +154,7 @@ def _check_parses(result: FileResult) -> None:
         and _refusal(result.source.text) is not None
     ):
         reason = (
-            "Left unchanged: the rewritten file would not parse "
+            "Left unchanged: the rewritten file would not compile "
             f"({exc.msg}, line {exc.lineno}). Rewrite this form by hand."
         )
         result.rewritten = None

@@ -806,10 +806,13 @@ hand:
       can hold back the invariant checks until it ends.
 - `get_one_from_<field>` is anything other than the value of `<name> = ...` on lines of
   its own.
-- `get_one_from_<field>` gives its value to a name that is `global` or `nonlocal`. The
-  same holds for a name with an earlier value, or a call inside a loop, when a `try`,
-  `suppress` or `raises` block around the call can catch the error. The old call kept the
-  earlier value when no child matched.
+- `get_one_from_<field>` gives its value to a name that is `global` or `nonlocal`. The old
+  call kept any earlier value of the name when no child matched.
+- A `get_one_from_<field>` call is inside a `try` statement, or a `with` block of `suppress`
+  or `raises`, and one of these is true:
+    - Another statement in the same scope binds the name too, before or after the call.
+    - The source does not show each value that the name takes.
+    - The call is inside a loop.
 - `get_one_from_<field>` or `filter_<field>` gets a positional argument or `**`, or a value
   other than a literal, a name or a dotted name such as `command.sku`.
 - `get_one_from_<field>` or `filter_<field>` compares a collection field whose declared
@@ -1328,7 +1331,8 @@ The element cannot take a model:
 - Another module sets the `schema_name` or `indexes` of the element. That option stays.
 - The rewrite leaves the class in its old form, or the class is in a file outside
   `<path>`.
-- The rewritten file of the class would not parse.
+- The rewritten file of the class fails the
+  [compile check](#forms-the-rewrite-leaves-unchanged).
 - A file or folder that the command cannot read or parse can hold a database model of
   the element.
 - The source does not settle which element an existing database model belongs to, as in
@@ -1342,7 +1346,8 @@ The field cannot lose its stored name:
 
 - The field pass leaves the field call.
 - The field is in a file that the command does not write, because the file is outside
-  `<path>` or its rewritten text would not parse.
+  `<path>` or its rewritten text fails the
+  [compile check](#forms-the-rewrite-leaves-unchanged).
 - A `Reference`, `HasMany` or `HasOne` that stays in its old form reads the stored
   name of the identifier.
 - No element that extends the class stores the field, or the value object field that
@@ -1367,7 +1372,8 @@ A database model of the element cannot take the text:
 
 - The `database_type` of an existing model is not a string literal.
 - An existing model is in a file outside `<path>`, stays in its old form, or is in a
-  file whose rewritten text would not parse.
+  file whose rewritten text fails the
+  [compile check](#forms-the-rewrite-leaves-unchanged).
 - The `schema_name` of the element stays, and a new model needs it.
 - The `indexes` of a model that needs a SQL index is not `None`, a list literal or a
   tuple literal.
@@ -1491,8 +1497,10 @@ it was:
   `protean.core.aggregate.BaseAggregate`.
 - A file that Python cannot parse.
 - A file or folder that the command cannot read.
-- The forms of a file whose rewritten text Python could not parse. The command
-  checks each rewritten file before it writes it.
+- The forms of a file whose rewritten text fails the compile check. The command compiles
+  each rewritten file before it writes it. The check fails when Python cannot parse the
+  new text. The check also fails when Python cannot compile the new text and could compile
+  the old text.
 
 When the command cannot write one of the changed files, it exits `2`. It puts back the
 old text of each file it had written, and the message names the file. The message also
@@ -1706,7 +1714,7 @@ behaviour findings, and the JSON list includes them. `DEFAULTS_HOOK_REMOVED` has
 | `CHILD_REMOVE_RAISES_IF_ABSENT` | Remove raises for a child not in the list | Check that the list holds the child first when it can be absent. |
 | `FIELD_LENGTH_LIMIT_DROPPED` | String field loses the limit of 255 characters | Add `field(max_length=...)` to keep a limit. The stored column keeps 255 until a migration widens it. |
 | `FIELD_REFUSES_EMPTY` | Field now refuses an empty value | Add `field(min_length=0)` for a field, or use a shared field type with `min_length=0` for an item. The finding names every empty value that the rewritten field newly refuses. |
-| `FIELD_HOLDS_ENUM_MEMBER` | Field now holds the Enum member | Review the member default and each length or sanitize option that the rewrite drops. |
+| `FIELD_HOLDS_ENUM_MEMBER` | Field now holds the Enum member | Compare with the member, or read its `value`. For a rewritten field, also review the member default and each length or sanitize option that the rewrite drops. |
 | `FIELD_NO_LONGER_GENERATED` | Identifier no longer generates a value | Pass the identifier to each new command, event or query. |
 | `FIELD_HOLDS_UUID` | Field now holds a UUID object | Check each comparison of the field with text. |
 | `FIELD_HOLDS_INT` | Field now holds an int | Check each comparison of the field with text. |
@@ -1744,7 +1752,7 @@ none, the note says that Python must be able to read and parse each listed file.
 | `OLD_REGISTER_DATABASE_MODEL` | Database model registered with the removed `register_database_model()` |
 | `OLD_FIELD_FUNCTION` | Field declared with a legacy field function |
 | `OLD_COMPUTED_FIELD` | Computed value declared with Pydantic's `@computed_field` |
-| `OLD_CHILD_METHOD` | Call to a removed child list method |
+| `OLD_CHILD_METHOD` | Call to a removed child list method. Protean 0.19 removes the four [child methods](#child-methods). |
 | `OLD_VALUE_OBJECT_FROM_ENTITY` | Value object derived from an entity |
 | `CHILD_LOOKUP_RETURNS_FIRST` | Lookup returns the first of several matches |
 | `CHILD_REMOVE_RAISES_IF_ABSENT` | Remove raises for a child not in the list |

@@ -148,7 +148,7 @@ class ModelElements:
         if path not in self._targets:
             return f"`{ref.name}` is in a file outside the path given to the command"
         if path in self._blocked:
-            return f"the rewritten file of `{ref.name}` would not parse"
+            return f"the rewritten file of `{ref.name}` would not compile"
         if self._plan(ref) is None:
             return f"the command leaves the old declaration of `{ref.name}`"
         return None

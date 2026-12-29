@@ -1063,7 +1063,7 @@ class TestFileThatWouldNotParse:
         customers = rewritten["customers.py"] or ""
         assert 'referenced_as="full_name"' in customers
         assert [_reason(fix) for fix in fixes["customers.py"]] == [
-            "the rewritten file of `CustomerSqliteModel` would not parse"
+            "the rewritten file of `CustomerSqliteModel` would not compile"
         ]
 
 

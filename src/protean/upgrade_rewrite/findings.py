@@ -130,7 +130,8 @@ class OldForm:
     finding: UpgradeFinding
     left: bool
     behaviour: bool = False
-    # The finding stays in the report when the rewritten text of the file does not parse.
+    # The finding stays in the report when the file keeps its old text because the
+    # rewritten text failed the compile check.
     unwritten: bool = False
 
     @property
