@@ -42,6 +42,10 @@ if TYPE_CHECKING:
 # because only the class's own ``__dict__`` is read.
 FRAMEWORK_BUILT = "__protean_framework_built__"
 
+# Class attribute with the plain values that the element metaclass takes out of the
+# class body while Pydantic checks it, by field name.
+BODY_DEFAULTS = "__protean_body_defaults__"
+
 # Holds the source class on a class whose fields Protean copies from it.
 COPIED_FROM = "__protean_copied_from__"
 
@@ -316,6 +320,13 @@ def _resolve_domain(
     return first
 
 
+def _restore_body_defaults(cls: type) -> None:
+    if BODY_DEFAULTS in vars(cls):
+        for name, value in vars(cls)[BODY_DEFAULTS].items():
+            setattr(cls, name, value)
+        delattr(cls, BODY_DEFAULTS)
+
+
 def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> None:
     """Check the class keywords of *cls*, build its ``meta_`` and resolve its domain.
 
@@ -333,6 +344,7 @@ def prepare_element_class(cls: "type[OptionsMixin]", kwargs: dict[str, Any]) -> 
             subclass with a domain and no class keywords omits a link keyword
             that its base's class statement names.
     """
+    _restore_body_defaults(cls)
     own = cls.__dict__
     if "Meta" in own:
         raise ConfigurationError(
@@ -892,7 +904,8 @@ def _reassigned_mixin_fields(bases: tuple[type[Any], ...]) -> set[str]:
 def _without_shadow_warnings(names: set[str]) -> Iterator[None]:
     """Drop Pydantic's warning that a field in *names* shadows a value on a parent class.
 
-    The element class takes the field from the mixin, so no attribute is lost.
+    The element class takes the field or its default from the mixin, so no
+    attribute is lost.
     """
     if not names:
         yield

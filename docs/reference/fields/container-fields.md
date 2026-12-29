@@ -537,14 +537,12 @@ or a `field()`. The check skips a base class's annotation in these cases:
   is not a Protean element already inherits the base class, and the element
   inherits that model.
 
-Two cases depend on a Pydantic base class, such as another element:
+When the mixin's annotation has no value and a Pydantic base class, such as
+another element, has a field of the same name, the element takes the field of the
+Pydantic base class, with the checks that field has.
 
-- When the mixin's annotation has no value and a Pydantic base class has a field
-  of the same name, the element takes the field of the Pydantic base class, with
-  the checks that field has.
-- When an element inherits a field and a plain mixin gives the same name a value,
-  Pydantic 2.13 and later can drop the check and the field's other constraints.
-  Remove the value from the mixin to keep them.
+A plain value over an inherited field, in the class body or on a plain mixin,
+replaces only the default. The field keeps the check and its other constraints.
 
 An untyped `List()` field keeps unchecked content, also when it is annotated
 `items: list[Any] = List()`.

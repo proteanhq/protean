@@ -34,6 +34,7 @@ from protean.fields.spec import (
     field_text,
     fill_time_roles,
     rebuilding,
+    replaces_only_default,
     time_role_fields,
 )
 from protean.utils import DomainObjects, _ensure_from_dict_input
@@ -392,7 +393,9 @@ def _declaring_class(cls: type, name: str) -> type:
     for klass in cls.__mro__:
         if COPIED_FROM in vars(klass):
             break
-        if name in inspect.get_annotations(klass):
+        if name in inspect.get_annotations(klass) and not replaces_only_default(
+            klass, name
+        ):
             return cls
     return source
 

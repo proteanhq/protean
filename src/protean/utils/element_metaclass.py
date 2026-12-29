@@ -4,6 +4,8 @@
 names ``field`` as its field specifier, so it lives in a module that imports both.
 """
 
+import sys
+from collections.abc import Collection
 from typing import Any, dataclass_transform, override
 
 from pydantic import BaseModel
@@ -14,9 +16,15 @@ from pydantic._internal._model_construction import (
 )
 from pydantic._internal._typing_extra import parent_frame_namespace
 
-from protean.fields.spec import field
+from protean.fields.spec import (
+    field,
+    inherited_field_bases,
+    is_plain_value,
+    takes_plain_default,
+)
 from protean.utils.class_form import (
     _COPIED_DECORATORS,
+    BODY_DEFAULTS,
     FRAMEWORK_BUILT,
     _element_kind,
     _reassigned_mixin_fields,
@@ -28,6 +36,9 @@ from protean.utils.class_form import (
     refuse_pydantic_computed_fields,
     register_class_statement,
 )
+
+if sys.version_info >= (3, 14):  # pragma: no branch
+    import annotationlib
 
 
 @dataclass_transform(kw_only_default=True, field_specifiers=(field,))
@@ -85,7 +96,10 @@ class ElementModelMetaclass(ModelMetaclass):
             [namespace, *(vars(held) for held in mro_for_bases(bases))],
             _element_kind(bases),
         )
-        with _without_shadow_warnings(_reassigned_mixin_fields(bases)):
+        namespace = _without_body_defaults(bases, namespace)
+        with _without_shadow_warnings(
+            _reassigned_mixin_fields(bases) | _fields_with_base_value(bases, namespace)
+        ):
             cls = super().__new__(
                 mcs,
                 cls_name,
@@ -112,6 +126,57 @@ class ElementModelMetaclass(ModelMetaclass):
         if name == "__pydantic_decorators__":
             value.computed_fields.clear()
         super().__setattr__(name, value)
+
+
+def _without_body_defaults(
+    bases: tuple[type[Any], ...], namespace: dict[str, Any]
+) -> dict[str, Any]:
+    """Return *namespace* with the plain values over inherited fields under one private key.
+
+    Pydantic refuses a value such as a ``time`` that the class body gives an inherited
+    field with no annotation. ``prepare_element_class`` sets the values on the class,
+    and ``resolve_fieldspecs`` makes each one the default of its field.
+    """
+    if namespace.get(FRAMEWORK_BUILT):
+        return namespace
+    fields = inherited_field_bases(bases)
+    mro = mro_for_bases(bases)
+    defaults = {
+        name: value
+        for name, value in namespace.items()
+        if name in fields
+        and is_plain_value(value)
+        and takes_plain_default(mro, fields[name], name)
+    }
+    if not defaults:
+        return namespace
+    kept = {name: value for name, value in namespace.items() if name not in defaults}
+    return {**kept, BODY_DEFAULTS: defaults}
+
+
+def _fields_with_base_value(
+    bases: tuple[type[Any], ...], namespace: dict[str, Any]
+) -> set[str]:
+    """Return the inherited fields that a class in *bases* holds a value for and the class body does not annotate."""
+    names = {
+        name
+        for name in inherited_field_bases(bases)
+        if any(hasattr(base, name) for base in bases)
+    }
+    return names.difference(_annotated_names(namespace)) if names else names
+
+
+def _annotated_names(namespace: dict[str, Any]) -> Collection[str]:
+    """Return the names that a class body annotates, before Python creates the class."""
+    if "__annotations__" in namespace or sys.version_info < (3, 14):
+        annotations: dict[str, Any] = namespace.get("__annotations__", {})
+        return annotations
+    annotate = annotationlib.get_annotate_from_class_namespace(namespace)
+    if annotate is None:
+        return ()
+    return annotationlib.call_annotate_function(
+        annotate, format=annotationlib.Format.FORWARDREF
+    )
 
 
 def _check_pydantic_hooks(cls: type[BaseModel]) -> None:

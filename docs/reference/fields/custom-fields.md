@@ -49,15 +49,11 @@ resolve yet, Protean checks them in `domain.init()`. Protean raises
 - either option is combined with `choices` or `identifier=True`,
 - either option is not callable, or is an `async def` or a generator function,
 - a quoted name inside an unquoted `Optional[...]` does not resolve, as in
-  `Optional["CouponCode"]`. Protean raises this error when it creates the class,
-- a mixin sets a plain default for a field whose converter comes from another
-  base class. Set that default in the class body.
+  `Optional["CouponCode"]`. Protean raises this error when it creates the class.
 
 A subclass can replace the default of an inherited field with a plain value and no
-annotation, as in `coupon = "RUSH-10"`. The converter and the serializer stay. With
-Pydantic 2.13 or earlier, an instance of the class or `None` there raises
-`PydanticUserError`. Declare the field again in the subclass, with its annotation,
-both options and the new default.
+annotation, as in `coupon = "RUSH-10"`. The value can come from the class body or
+from a plain mixin. The converter and the serializer stay.
 
 Protean refuses these classes on a field that sets both options:
 
