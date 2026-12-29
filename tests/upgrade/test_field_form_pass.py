@@ -1073,19 +1073,7 @@ def build():
 
 
 def test_a_field_named_as_its_default_function_is_rewritten(tmp_path):
-    path = _case(tmp_path, "status_map_values.py")
-    head = path.read_text().partition("\n\nclass Order(")[0]
-    path.write_text(
-        head.replace("import Status", "import Date")
-        + """
-from datetime import date
-
-
-def build():
-    class Order(BaseAggregate):
-        date = Date(default=date)
-"""
-    )
+    path = _case(tmp_path, "field_named_as_default.py")
 
     result = _upgrade(path)
 

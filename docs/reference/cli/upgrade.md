@@ -205,14 +205,17 @@ call, the pass writes the member for each value, so `"DRAFT"` becomes
 `OrderStatus.DRAFT`. A map or a list of targets passed by name keeps its source when
 all of these are true:
 
-- One module-level statement assigns the map or the list to the name, and the name
-  meets the binding rule for a named default. The pass leaves the call unchanged when
-  the class body binds the name or an import provides it.
+- One module-level statement assigns the name a map or a list written in that
+  statement, and the name meets the binding rule for a named default. The pass leaves
+  the call unchanged when the statement assigns another name (`MOVES = OTHER`), when the
+  class body binds the name or when an import provides it.
 - Each state that the assigned map or list holds is a member.
 - Each use of the name in the module only reads the map or the list. These uses count
-  as reads: a comparison such as `state in MOVES[current]`, a `for` loop over the name,
-  a call of `keys()`, `index()` or `count()`, and the `transitions` of a field. When the
-  module assigns the map or the list to a second name, the same rule covers that name.
+  as reads: a comparison such as `state in MOVES[current]`, a `for` loop or a
+  comprehension over the name, star unpacking such as `[*MOVES]`, a call of `keys()`,
+  `index()` or `count()`, and the `transitions` of a field. When the module assigns the
+  map, one of its lists or a dict that holds the map to a second name, the same rule
+  covers that name.
   Any other use counts as a change. Two examples are passing the map to a function and
   calling `get()`, `items()`, `values()` or `copy()`, because the code can then edit its
   lists.
@@ -280,8 +283,8 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
 - The source does not show that each state in `transitions` is a member of the Enum,
   or a comment sits inside a state that the pass would rewrite. Write the map in the
   call with members, then run the command again.
-- The default breaks a limit of the same call, and the source shows both values, as in
-  `Integer(min_value=1, default=0)`. The pass compares a number with `min_value`,
+- The field has no Enum, its default breaks a limit of the same call, and the source
+  shows both values, as in `Integer(min_value=1, default=0)`. The pass compares a number with `min_value`,
   `max_value`, `greater_than` and `less_than`, and a text with `min_length` and
   `max_length`. It compares a text or a number with a list or tuple of `choices` that
   is not an Enum. `field()` refuses such a default. Change one of the two, then run
