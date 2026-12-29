@@ -465,6 +465,11 @@ class TestFilter:
                 "found = d.repository_for(Order).get(1).filter_items(sku='A')",
                 "a comprehension in a class body",
             ),
+            (
+                "class Local:\n    if a:\n        found = d.repository_for(Order).get(1).filter_items(sku=slot)",
+                "found = d.repository_for(Order).get(1).filter_items(sku=slot)",
+                "a comprehension in a class body",
+            ),
         ],
     )
     def test_a_call_with_no_comprehension_is_reported(

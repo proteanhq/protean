@@ -70,7 +70,7 @@ class CopiedField:
     # The child entity of an association, in place of ``text``.
     child: ClassRef | None = None
     several: bool = False
-    # The entity generates a value for the field, and the copy generates none.
+    # The generated class gave the field a value of its own, and the copy gives none.
     generated: bool = False
     # The empty values that the copy refuses and the generated class accepted.
     refuses: list[str] = field(default_factory=list)

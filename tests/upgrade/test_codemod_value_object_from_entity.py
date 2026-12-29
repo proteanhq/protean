@@ -321,6 +321,22 @@ class TestFields:
             f"`OrderItemValueObject.extra` refuses {refused}. The generated class accepted that."
         )
 
+    def test_a_second_site_reports_the_nested_class_too(self, tmp_path):
+        text = (CASES / "held_parts.py").read_text()
+        text = text.replace(
+            "    count = Integer()\n",
+            '    count = Integer()\n    code = String(default="A")\n    mark = Auto()\n',
+        ).replace("    HasMany,\n", "    Auto,\n    HasMany,\n", 1)
+        line = "item = ValueObjectFromEntity(OrderItem)"
+        end = f"\n\nclass AddItem(Command, domain=d, part_of=Order):\n    {line}\n"
+        result = run(tmp_path, {"shop.py": text + end}, STRING)
+
+        for site in (FIELD, line):
+            found = result.at(site)
+            assert "`PartValueObject.code` refuses" in found["FIELD_REFUSES_EMPTY"]
+            assert "`PartValueObject.mark` no longer generates" in found[CODE]
+        assert result.after["shop.py"].count("class PartValueObject(") == 1
+
     def test_an_assignment_reports_the_empty_values_its_class_refuses(self, tmp_path):
         line = "ItemVO = value_object_from_entity(OrderItem)"
         text = _text(entity='extra = String(max_length=9, default="USD")').replace(

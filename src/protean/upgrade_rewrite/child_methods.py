@@ -84,7 +84,8 @@ class _Rewrite:
 class ChildMethodPass:
     """Rewrite the child method calls that list code can replace, and report the others.
 
-    A call that names no known child list is left alone and not reported.
+    A call that matches neither a known child list nor a ``reserved`` name gets no edit
+    and no finding.
     """
 
     def run(
@@ -567,13 +568,20 @@ class _ChildCalls:
                 return f"the comprehension would run `{self._text(keyword.value)}` once for each child. Assign it to a name first."
             if self._may_hold_times(child, str(keyword.arg)):
                 return f"`{site.func.attr}` read a `datetime` with no time zone in `{keyword.arg}` as UTC, and text there as a `datetime`. A comparison does neither. Compare with `datetime` objects that have a time zone."
-        if isinstance(self.source.parents[self.tracer.statement(call)], ast.ClassDef):
+        if self._in_class_body(call):
             return (
                 "a comprehension in a class body does not see the names of the class."
             )
         if self._holds_comment(site):
             return _DROPS_COMMENT
         return None
+
+    def _in_class_body(self, call: ast.Call) -> bool:
+        """Return whether ``call`` runs in the scope of a class."""
+        scope = self.source.parents.get(call)
+        while scope is not None and not isinstance(scope, (*FUNCTIONS, ast.ClassDef)):
+            scope = self.source.parents.get(scope)
+        return isinstance(scope, ast.ClassDef)
 
     def _may_hold_times(self, child: CatalogField, name: str) -> bool:
         """Return whether the child field ``name`` can be a collection of datetimes."""

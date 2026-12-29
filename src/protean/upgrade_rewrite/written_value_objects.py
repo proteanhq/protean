@@ -53,10 +53,12 @@ class _WrittenClass:
     fields: list[str]
     changes: ImportChanges
     uses_field: bool
-    # The fields that no longer get a generated value.
+    # The fields that the generated class gave a value and this class gives none.
     generated: list[str]
     # The empty values that each field newly refuses, by the name of the field.
     refuses: dict[str, list[str]]
+    # The classes that its fields hold, at every depth.
+    nested: list[_WrittenClass]
 
     def text(self, newline: str) -> str:
         """Return the class statement."""
@@ -439,7 +441,7 @@ class _Request:
     def add(self, ref: ClassRef, exclude: frozenset[str], name: str) -> None:
         """Add the class ``name`` for ``ref``, unless the module already gets one."""
         key = ref.cls, exclude
-        shared = self.classes.shared(key) or self.projection.added.get(key)
+        shared = self._find(key)
         if shared is not None and shared.name == name:
             self._share(shared)
             return
@@ -454,6 +456,10 @@ class _Request:
         self.projection.added[key] = written
         self.projection.used.append(written)
 
+    def _find(self, key: _Key) -> _WrittenClass | None:
+        """Return the class that this site, or an earlier one, already added for ``key``."""
+        return self.classes.shared(key) or self.projection.added.get(key)
+
     def _share(self, shared: _WrittenClass) -> None:
         # Protean registers a class of no domain in each domain that uses it.
         joins = shared.form.joins
@@ -463,8 +469,9 @@ class _Request:
                 f"the class `{shared.name}` that the command writes joins another domain. Write a class for this domain by hand."
             )
         self._check_shadow(shared.name)
-        if shared not in self.projection.used:
-            self.projection.used.append(shared)
+        for each in (*shared.nested, shared):
+            if each not in self.projection.used:
+                self.projection.used.append(each)
 
     def _check_name(self, ref: ClassRef, name: str) -> None:
         replaced = self.projection.replaces is not None and name == self.projection.name
@@ -498,8 +505,24 @@ class _Request:
         generated = [each.name for each in copied if each.generated]
         refuses = {each.name: each.refuses for each in copied if each.refuses}
         return _WrittenClass(
-            name, self.form, texts, mover.changes, mover.uses_field, generated, refuses
+            name,
+            self.form,
+            texts,
+            mover.changes,
+            mover.uses_field,
+            generated,
+            refuses,
+            self._nested(copied),
         )
+
+    def _nested(self, copied: list[CopiedField]) -> list[_WrittenClass]:
+        """Return the classes that the fields hold, each after the classes it holds itself."""
+        found: list[_WrittenClass] = []
+        for child in [each.child for each in copied if each.child is not None]:
+            held = self._find((child.cls, frozenset()))
+            assert held is not None
+            found += [each for each in (*held.nested, held) if each not in found]
+        return found
 
     def _field(self, copied: CopiedField, mover: NameMover) -> str:
         if copied.identity is not None and not copied.text:

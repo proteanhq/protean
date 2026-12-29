@@ -197,6 +197,8 @@ EXEMPT: dict[str, str] = {
     "tests/upgrade/test_codemod_value_object_from_entity.py::"
     "TestClassForms.test_two_spellings_of_one_domain_share_the_class:end": _UPGRADE_INPUT,
     "tests/upgrade/test_codemod_value_object_from_entity.py::"
+    "TestFields.test_a_second_site_reports_the_nested_class_too:end": _UPGRADE_INPUT,
+    "tests/upgrade/test_codemod_value_object_from_entity.py::"
     "TestFields.test_entities_that_hold_each_other_are_reported:end": _UPGRADE_INPUT,
     "tests/upgrade/test_codemod_value_object_from_entity.py::"
     "TestFields.test_methods_and_plain_names_of_the_entity_are_left_out#1": _UPGRADE_INPUT,
