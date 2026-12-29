@@ -8,7 +8,7 @@ import pytest
 from protean import Aggregate, Entity, Event, atomic_change
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, Identifier, Status, String, field
+from protean.fields import HasMany, Status, String, auto, field
 
 
 class OrderStatus(Enum):
@@ -249,15 +249,15 @@ class TestChildEntity:
 
 
 class OrderPlaced(Event, part_of="ESOrder"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderReopened(Event, part_of="ESOrder"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class ESOrder(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
     status: OrderStatus = field(default=OrderStatus.DRAFT, transitions=TRANSITIONS)
 
     def place(self) -> None:

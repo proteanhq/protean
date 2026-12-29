@@ -16,7 +16,7 @@ from protean import (
     ValueObject,
 )
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier, List, String, field
+from protean.fields import List, String, auto, field
 from protean.ir.builder import IRBuilder
 from protean.utils.mixins import handle
 
@@ -548,7 +548,7 @@ class ThingHeld(Event, part_of=Holder):
 
 
 class HolderView(Projection):
-    holder_id = Identifier(identifier=True)
+    holder_id: str = auto(identifier=True)
     body: str
     slots: list[str]
 
@@ -667,7 +667,7 @@ class ThingSlotted(SlotsMixin, Event, part_of=Slotted):
 
 
 class SlottedView(SlotsMixin, Projection):
-    slotted_id = Identifier(identifier=True)
+    slotted_id: str = auto(identifier=True)
 
 
 class FindSlotted(SlotsMixin, Query, part_of=SlottedView):

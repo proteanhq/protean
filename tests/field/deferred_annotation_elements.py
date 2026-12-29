@@ -8,13 +8,13 @@ from __future__ import annotations
 import enum
 
 from protean import Aggregate, ValueObject
-from protean.fields import Identifier, String, field
+from protean.fields import auto, field
 
 
 class Customer(Aggregate):
     name: str = field()
     count: int
-    email: String(max_length=50, required=True)
+    email: str = field(max_length=50)
     address: Address | None = None
 
 
@@ -28,7 +28,7 @@ class Address(ValueObject):
 
 
 class Label(ValueObject):
-    name: String(max_length=50, required=True)
+    name: str = field(max_length=50)
 
 
 def declare_a_field_of_an_unknown_type() -> type:
@@ -39,7 +39,7 @@ def declare_a_field_of_an_unknown_type() -> type:
 
 
 class Account(Aggregate):
-    code: Identifier(identifier=True)
+    code: str = auto(identifier=True)
 
 
 class Ticket(Aggregate):
@@ -50,13 +50,13 @@ class Ticket(Aggregate):
 
 
 class Ledger(Aggregate):
-    code: Identifier(identifier=True)
+    code: str = auto(identifier=True)
 
 
 def declare_an_identifier_with_the_decorator(domain) -> type:
     @domain.aggregate
     class Ledger:
-        code: Identifier(identifier=True)
+        code: str = auto(identifier=True)
 
     return Ledger
 

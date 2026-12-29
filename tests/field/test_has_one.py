@@ -2,17 +2,17 @@ import pytest
 
 from protean import Aggregate, Entity
 from protean.exceptions import IncorrectUsageError
-from protean.fields import HasOne, Reference, String
+from protean.fields import HasOne, Reference, field
 from protean.utils.reflection import attributes, declared_fields
 
 
 class Book(Aggregate):
-    title: String(required=True, max_length=100)
+    title: str = field(max_length=100)
     author = HasOne("Author")
 
 
 class Author(Entity, part_of=Book):
-    name: String(required=True, max_length=50)
+    name: str = field(max_length=50)
     book = Reference("Book")
 
 

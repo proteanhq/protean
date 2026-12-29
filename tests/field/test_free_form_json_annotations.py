@@ -30,7 +30,7 @@ from protean import (
     ValueObject,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Dict, Identifier, field
+from protean.fields import Dict, auto, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import _require_json_content, _require_json_content_each
 from protean.utils.mixins import handle
@@ -127,7 +127,7 @@ class Placed(Event, part_of=BareForms):
 
 
 class Board(Projection):
-    board_id: Identifier(identifier=True)
+    board_id: str = auto(identifier=True)
     meta: dict[str, Any]
 
 
@@ -136,7 +136,7 @@ class FindBoards(Query, part_of=Board):
 
 
 class Placing(ProcessManager, stream_categories=["test::bare_forms"]):
-    order_id: Identifier()
+    order_id: str | None = None
     meta: dict[str, Any] | None = None
 
     @handle(Placed, start=True, correlate="order_id")
@@ -162,7 +162,7 @@ class FieldPlaced(Event, part_of=BareForms):
 
 
 class FieldBoard(Projection):
-    board_id: Identifier(identifier=True)
+    board_id: str = auto(identifier=True)
     meta: dict[str, Any] = field(default_factory=dict)
 
 
@@ -171,7 +171,7 @@ class FindFieldBoards(Query, part_of=FieldBoard):
 
 
 class FieldPlacing(ProcessManager, stream_categories=["test::bare_forms"]):
-    order_id: Identifier()
+    order_id: str | None = None
     meta: dict[str, Any] = field(default_factory=dict)
 
     @handle(FieldPlaced, start=True, correlate="order_id")
@@ -750,7 +750,7 @@ class MixinPlaced(OneMetaMixin, Event, part_of=WithMixin):
 
 
 class MixinBoard(OneMetaMixin, Projection):
-    board_id: Identifier(identifier=True)
+    board_id: str = auto(identifier=True)
 
 
 class FindMixinBoards(OneMetaMixin, Query, part_of=MixinBoard):
@@ -760,7 +760,7 @@ class FindMixinBoards(OneMetaMixin, Query, part_of=MixinBoard):
 class MixinPlacing(
     OneMetaMixin, ProcessManager, stream_categories=["test::with_mixin"]
 ):
-    order_id: Identifier()
+    order_id: str | None = None
 
     @handle(MixinPlaced, start=True, correlate="order_id")
     def on_placed(self, event):

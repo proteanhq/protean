@@ -5,24 +5,14 @@ created.
 """
 
 import enum
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from typing import Any
 
 import pytest
 
 from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Auto,
-    Boolean,
-    Date,
-    DateTime,
-    Dict,
-    Float,
-    Integer,
-    List,
-    String,
-    Text,
-)
+from protean.fields import Auto, Float, Integer, String, Text, field
 
 
 class StringStatusChoices(enum.Enum):
@@ -38,101 +28,101 @@ class IntegerStatusChoices(enum.Enum):
 
 
 class NameVO(ValueObject):
-    name = String(max_length=10)
+    name: str | None = field(max_length=10, default=None)
 
 
 class PriceVO(ValueObject):
-    price = String(max_length=10)
+    price: str | None = field(max_length=10, default=None)
 
 
 class NameWithMinLength(ValueObject):
-    name = String(min_length=5, max_length=10)
+    name: str | None = field(min_length=5, max_length=10, default=None)
 
 
 class NameWithMaxLengthFive(ValueObject):
-    name = String(max_length=5)
+    name: str | None = field(max_length=5, default=None)
 
 
 class StringStatusVO(ValueObject):
-    status = String(max_length=10, choices=StringStatusChoices)
+    status: StringStatusChoices | None = None
 
 
 class AgeVO(ValueObject):
-    age = Integer()
+    age: int | None = None
 
 
 class AgeWithMinValue(ValueObject):
-    age = Integer(min_value=5)
+    age: int | None = field(min_value=5, default=None)
 
 
 class AgeWithMaxValue(ValueObject):
-    age = Integer(max_value=5)
+    age: int | None = field(max_value=5, default=None)
 
 
 class IntegerStatusVO(ValueObject):
-    status = Integer(choices=IntegerStatusChoices)
+    status: IntegerStatusChoices | None = None
 
 
 class ScoreVO(ValueObject):
-    score = Float()
+    score: float | None = None
 
 
 class ScoreWithMinValue(ValueObject):
-    score = Float(min_value=5.4)
+    score: float | None = field(min_value=5.4, default=None)
 
 
 class ScoreWithMaxValue(ValueObject):
-    score = Float(max_value=5.5)
+    score: float | None = field(max_value=5.5, default=None)
 
 
 class PercentageWithMinValue(ValueObject):
-    percentage = Float(min_value=0.0)
+    percentage: float | None = field(min_value=0.0, default=None)
 
 
 class PercentageWithMaxValue(ValueObject):
-    percentage = Float(max_value=100.0)
+    percentage: float | None = field(max_value=100.0, default=None)
 
 
 class MarriedVO(ValueObject):
-    married = Boolean()
+    married: bool | None = None
 
 
 class Youth(Aggregate):
-    name = String(max_length=50)
-    married = Boolean(default=False)
+    name: str | None = field(max_length=50, default=None)
+    married: bool = False
 
 
 class Adult(Aggregate):
-    name = String(max_length=50)
-    married = Boolean(default=True)
+    name: str | None = field(max_length=50, default=None)
+    married: bool = True
 
 
 class TagsVO(ValueObject):
-    tags = List()
+    tags: list[Any] = field(default_factory=list)
 
 
 class NumbersVO(ValueObject):
-    numbers = List(content_type=Integer)
+    numbers: list[int] = field(default_factory=list)
 
 
 class StatusListVO(ValueObject):
-    status = List(content_type=String(max_length=10, choices=StringStatusChoices))
+    status: list[StringStatusChoices] = field(default_factory=list)
 
 
 class AddInfoVO(ValueObject):
-    add_info = Dict()
+    add_info: dict[str, Any] | list[Any] = field(default_factory=dict)
 
 
 class BirthdayVO(ValueObject):
-    birthday = Date()
+    birthday: date | None = None
 
 
 class CreatedAtVO(ValueObject):
-    created_at = DateTime()
+    created_at: datetime | None = None
 
 
 class AddressVO(ValueObject):
-    address = Text()
+    address: str | None = None
 
 
 class TestStringField:
@@ -164,8 +154,9 @@ class TestStringField:
             NameWithMaxLengthFive(name="Dummy Dummy")
 
     def test_choice(self):
+        """The field holds the Enum member."""
         vo = StringStatusVO(status="Pending")
-        assert vo.status == "Pending"
+        assert vo.status is StringStatusChoices.PENDING
 
         with pytest.raises(ValidationError):
             StringStatusVO(status="Failure")
@@ -199,8 +190,9 @@ class TestIntegerField:
             AgeWithMaxValue(age=6)
 
     def test_choice(self):
+        """The field holds the Enum member."""
         vo = IntegerStatusVO(status=0)
-        assert vo.status == 0
+        assert vo.status is IntegerStatusChoices.PENDING
 
         with pytest.raises(ValidationError):
             IntegerStatusVO(status=4)
@@ -269,8 +261,9 @@ class TestListField:
             NumbersVO(numbers="x")
 
     def test_choice(self):
+        """Each item is the Enum member."""
         vo = StatusListVO(status=["Pending"])
-        assert vo.status == ["Pending"]
+        assert vo.status == [StringStatusChoices.PENDING]
 
         with pytest.raises(ValidationError):
             StatusListVO(status=["Pending", "Failure"])

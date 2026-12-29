@@ -14,7 +14,7 @@ from protean import (
     atomic_change,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, field
+from protean.fields import auto, field
 
 LIMIT = {"min_value": "Order at least {min_value}"}
 
@@ -79,7 +79,7 @@ class OrderPlaced(Event, part_of=Order):
 
 
 class Summary(Projection):
-    summary_id = Identifier(identifier=True)
+    summary_id: str = auto(identifier=True)
     quantity: int = field(default=1, min_value=1, error_messages=LIMIT)
 
 

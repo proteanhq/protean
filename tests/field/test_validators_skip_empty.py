@@ -7,15 +7,16 @@ import pytest
 
 from protean import Aggregate
 from protean.exceptions import ValidationError
-from protean.fields import String
+from protean.fields import field
 from protean.fields.validators import RegexValidator
 
 
 class Account(Aggregate):
-    name = String(required=True)
+    name: str
     # Optional field carrying a format validator that is NOT None-aware.
-    referral_code = String(
-        validators=[RegexValidator(regex=r"^[A-Z0-9]{6,12}$", message="bad code")]
+    referral_code: str | None = field(
+        validators=[RegexValidator(regex=r"^[A-Z0-9]{6,12}$", message="bad code")],
+        default=None,
     )
 
 

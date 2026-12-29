@@ -7,48 +7,48 @@ import pytest
 from protean import Aggregate, Entity, ValueObject
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Integer, String, ValueObjectList, field
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields import ValueObjectList, field
 
 UNDERSCORE_KEY_MESSAGE = "is an internal key, and from_dict does not take it"
 INIT_FALSE_KEY_MESSAGE = "is an `init=False` field, and from_dict does not take it"
 
 
 class Addr(ValueObject):
-    city: String(required=True)
+    city: str
     ref: str | None = field(default=None, init=False)
 
 
 class Depot(Aggregate):
-    name: String(required=True)
+    name: str
     addrs = ValueObjectList(content_type=ValueObjectField(Addr))
     tags = ValueObjectList(content_type=str)
 
 
-class Bay(Entity):
-    name: String(required=True)
+class Bay(Entity, part_of=Depot):
+    name: str
     addrs = ValueObjectList(content_type=ValueObjectField(Addr))
 
 
 class NamedDepot(Aggregate):
-    name: String(required=True)
+    name: str
     addrs = ValueObjectList(content_type=ValueObjectField("Addr"))
 
 
 class Item(Entity):
-    qty: Integer()
+    qty: int | None = None
 
 
 class Order(Aggregate, fact_events=True):
-    name: String(required=True)
-    items = HasMany(Item)
+    name: str
+    items: list[Item] = field(default_factory=list)
 
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
     test_domain.register(Addr)
     test_domain.register(Depot)
-    test_domain.register(Bay, part_of=Depot)
+    test_domain.register(Bay)
     test_domain.register(NamedDepot)
     test_domain.register(Order)
     test_domain.register(Item, part_of=Order)

@@ -4,7 +4,7 @@ import pytest
 
 from protean import Query
 from protean.exceptions import IncorrectUsageError
-from protean.fields import field
+from protean.fields import String, field
 
 
 def test_field_form_raises():
@@ -23,7 +23,7 @@ def test_legacy_form_raises():
     with pytest.raises(IncorrectUsageError) as exc:
 
         class FindOrder(Query):
-            channel: str | None = field(frozen=True, default=None)
+            channel = String(frozen=True)
 
     assert "Field `channel` of `FindOrder` declares `frozen`" in str(exc.value)
 

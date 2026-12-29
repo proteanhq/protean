@@ -31,14 +31,7 @@ from protean import (
 )
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import (
-    DateTime,
-    Identifier,
-    Integer,
-    List,
-    String,
-    field,
-)
+from protean.fields import DateTime, Identifier, Integer, List, String, auto, field
 from protean.utils.class_form import FRAMEWORK_BUILT
 from protean.utils.mixins import handle
 
@@ -56,22 +49,37 @@ ALL_KINDS = [*KINDS, "value_object"]
 
 
 class Holder(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class HolderCreated(Event, part_of=Holder):
-    holder_id = Identifier()
+    holder_id: str | None = None
 
 
 class Board(Projection):
-    board_id = Identifier(identifier=True)
+    board_id: str = auto(identifier=True)
 
 
 def _build(test_domain, kind: str, fields: dict[str, Any]) -> type:
-    """Register a class of ``kind`` that declares ``fields`` and return it."""
+    """Register a class of ``kind`` that declares ``fields`` and return it.
+
+    A ``(annotation, default)`` pair declares a field, and an ``(annotation,)``
+    tuple declares a field with no default. Any other value is a class attribute.
+    """
     test_domain.register(Holder)
     test_domain.register(HolderCreated)
-    namespace = dict(fields)
+    namespace: dict[str, Any] = {"__annotations__": {}, **fields}
+    annotations = namespace["__annotations__"] = dict(namespace["__annotations__"])
+
+    def declare(name: str, annotation: Any, *default: Any) -> None:
+        annotations[name] = annotation
+        namespace.pop(name, None)
+        if default:
+            (namespace[name],) = default
+
+    for name, declaration in fields.items():
+        if isinstance(declaration, tuple):
+            declare(name, *declaration)
 
     if kind == "aggregate":
         cls = type("Subject", (Aggregate,), namespace)
@@ -86,7 +94,7 @@ def _build(test_domain, kind: str, fields: dict[str, Any]) -> type:
         cls = type("Subject", (Event,), namespace, part_of=Holder)
         test_domain.register(cls)
     elif kind == "projection":
-        namespace["subject_id"] = Identifier(identifier=True)
+        declare("subject_id", str, field(identifier=True, max_length=255))
         cls = type("Subject", (Projection,), namespace)
         test_domain.register(cls)
     elif kind == "value_object":
@@ -97,7 +105,7 @@ def _build(test_domain, kind: str, fields: dict[str, Any]) -> type:
         cls = type("Subject", (Query,), namespace, part_of=Board)
         test_domain.register(cls)
     else:
-        namespace["holder_id"] = Identifier()
+        declare("holder_id", str | None, None)
 
         @handle(HolderCreated, start=True, correlate="holder_id")
         def on_created(self, event: HolderCreated) -> None:
@@ -124,29 +132,35 @@ def _construct(cls: type, **kwargs: Any) -> Any:
 
 
 BAD_DEFAULTS = [
-    pytest.param(String(default=5), id="string-default-int"),
-    pytest.param(Integer(default="many"), id="integer-default-word"),
-    pytest.param(String(default=lambda: 7), id="string-callable-default-int"),
+    pytest.param((str, field(default=5)), id="string-default-int"),
+    pytest.param((int, field(default="many")), id="integer-default-word"),
+    pytest.param((str, field(default=lambda: 7)), id="string-callable-default-int"),
+]
+
+BAD_FACTORY_VALUES = [
+    pytest.param((str, field(default_factory=lambda: 5)), id="string-factory-int"),
+    pytest.param(
+        (int, field(default_factory=lambda: "many")), id="integer-factory-word"
+    ),
 ]
 
 
 @pytest.mark.parametrize("kind", KINDS)
-@pytest.mark.parametrize("field", BAD_DEFAULTS)
-def test_a_default_of_the_wrong_type_raises_at_creation(test_domain, kind, field):
-    cls = _build(test_domain, kind, {"qty": field})
+@pytest.mark.parametrize("declaration", BAD_DEFAULTS)
+def test_a_default_of_the_wrong_type_raises_at_creation(test_domain, kind, declaration):
+    """The class statement refuses a wrong or callable default and names the field."""
+    with pytest.raises(IncorrectUsageError) as exc:
+        _build(test_domain, kind, {"qty": declaration})
 
-    with pytest.raises(ValidationError) as exc:
-        _construct(cls)
-
-    assert list(exc.value.messages) == ["qty"]
-    assert "required" not in exc.value.messages["qty"][0]
+    assert "Field `qty` " in str(exc.value)
 
 
-@pytest.mark.parametrize("field", BAD_DEFAULTS)
+@pytest.mark.parametrize("declaration", BAD_FACTORY_VALUES)
 def test_a_process_manager_started_by_an_event_validates_its_defaults(
-    test_domain, field
+    test_domain, declaration
 ):
-    cls = _build(test_domain, "process_manager", {"qty": field})
+    """A wrong default fails at class creation, so the wrong value comes from a factory."""
+    cls = _build(test_domain, "process_manager", {"qty": declaration})
 
     with pytest.raises(ValidationError) as exc:
         cls._load_or_create("abc", is_start=True)
@@ -158,7 +172,7 @@ def test_a_process_manager_started_by_an_event_coerces_its_defaults(test_domain)
     cls = _build(
         test_domain,
         "process_manager",
-        {"qty": Integer(default="3"), "label": String(default="draft")},
+        {"qty": (int, "3"), "label": (str, "draft")},
     )
 
     pm = cls._load_or_create("abc", is_start=True)
@@ -169,7 +183,7 @@ def test_a_process_manager_started_by_an_event_coerces_its_defaults(test_domain)
 
 
 def test_a_process_manager_reports_a_value_of_the_wrong_type_by_field(test_domain):
-    cls = _build(test_domain, "process_manager", {"qty": Integer()})
+    cls = _build(test_domain, "process_manager", {"qty": (int | None, None)})
 
     with pytest.raises(ValidationError) as exc:
         _construct(cls, qty="many")
@@ -179,14 +193,14 @@ def test_a_process_manager_reports_a_value_of_the_wrong_type_by_field(test_domai
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_a_valid_default_applies_unchanged(test_domain, kind):
-    cls = _build(test_domain, kind, {"label": String(default="draft")})
+    cls = _build(test_domain, kind, {"label": (str, "draft")})
 
     assert _construct(cls).label == "draft"
 
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_a_default_is_coerced_like_an_assigned_value(test_domain, kind):
-    cls = _build(test_domain, kind, {"qty": Integer(default="3")})
+    cls = _build(test_domain, kind, {"qty": (int, "3")})
 
     from_default = _construct(cls).qty
     assert from_default == 3
@@ -196,14 +210,14 @@ def test_a_default_is_coerced_like_an_assigned_value(test_domain, kind):
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_an_optional_field_without_a_default_starts_as_none(test_domain, kind):
-    cls = _build(test_domain, kind, {"note": String()})
+    cls = _build(test_domain, kind, {"note": (str | None, None)})
 
     assert _construct(cls).note is None
 
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_a_default_of_none_starts_as_none(test_domain, kind):
-    cls = _build(test_domain, kind, {"note": String(default=None)})
+    cls = _build(test_domain, kind, {"note": (str | None, field(default=None))})
 
     assert _construct(cls).note is None
 
@@ -211,14 +225,14 @@ def test_a_default_of_none_starts_as_none(test_domain, kind):
 @pytest.mark.parametrize("kind", KINDS)
 def test_a_field_with_a_default_of_none_accepts_none(test_domain, kind):
     # A default of None makes the field Optional, so an explicit None passes too.
-    cls = _build(test_domain, kind, {"note": String(default=None)})
+    cls = _build(test_domain, kind, {"note": (str | None, field(default=None))})
 
     assert _construct(cls, note=None).note is None
 
 
 @pytest.mark.parametrize("kind", ["aggregate", "entity", "projection"])
 def test_a_field_with_a_default_of_none_accepts_a_later_none(test_domain, kind):
-    cls = _build(test_domain, kind, {"qty": Integer(default=None)})
+    cls = _build(test_domain, kind, {"qty": (int | None, None)})
     subject = _construct(cls, qty=3)
 
     subject.qty = None
@@ -227,19 +241,19 @@ def test_a_field_with_a_default_of_none_accepts_a_later_none(test_domain, kind):
 
 
 DATETIME_LISTS = [
-    pytest.param(List(content_type=DateTime(), default=None), id="flat"),
+    pytest.param((list[datetime.datetime] | None, None), id="flat"),
     pytest.param(
-        List(content_type=List(content_type=DateTime()), default=None), id="nested"
+        (List(content_type=List(content_type=DateTime()), default=None),), id="nested"
     ),
 ]
 
 
 @pytest.mark.parametrize("kind", KINDS)
-@pytest.mark.parametrize("field", DATETIME_LISTS)
+@pytest.mark.parametrize("declaration", DATETIME_LISTS)
 def test_a_datetime_list_with_a_default_of_none_starts_as_none(
-    test_domain, kind, field
+    test_domain, kind, declaration
 ):
-    cls = _build(test_domain, kind, {"stamps": field})
+    cls = _build(test_domain, kind, {"stamps": declaration})
 
     assert _construct(cls).stamps is None
     assert _construct(cls, stamps=None).stamps is None
@@ -247,7 +261,7 @@ def test_a_datetime_list_with_a_default_of_none_starts_as_none(
 
 def test_an_identifier_with_a_default_of_none_starts_as_none(test_domain):
     cls = _build(
-        test_domain, "aggregate", {"code": Identifier(identifier=True, default=None)}
+        test_domain, "aggregate", {"code": (Identifier(identifier=True, default=None),)}
     )
 
     assert _construct(cls).code is None
@@ -695,7 +709,7 @@ class _Labelled:
     note: str | None
     _cache: dict = {}
     registry: ClassVar[list[str]] = []
-    code = String(default="A1")
+    code: str = "A1"
 
 
 def test_a_mixin_field_with_a_mutable_default_raises():
@@ -755,14 +769,14 @@ OLD_FORM_DEFAULTS = [
 def test_an_old_form_default_keeps_its_behaviour(
     test_domain, kind, declaration, expected
 ):
-    cls = _build(test_domain, kind, {"value": declaration})
+    cls = _build(test_domain, kind, {"value": (declaration,)})
 
     assert _construct(cls).value == expected
 
 
 def test_an_old_form_list_default_is_copied_for_each_instance(test_domain):
     cls = _build(
-        test_domain, "aggregate", {"tags": List(content_type=String, default=[])}
+        test_domain, "aggregate", {"tags": (List(content_type=String, default=[]),)}
     )
     first, second = _construct(cls), _construct(cls)
 

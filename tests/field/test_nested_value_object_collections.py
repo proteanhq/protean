@@ -5,12 +5,12 @@ import pytest
 from protean import Aggregate, ValueObject
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import List, String, auto, field
+from protean.fields import List, auto, field
 from protean.fields import ValueObject as ValueObjectField
 
 
 class Address(ValueObject):
-    city: String(required=True)
+    city: str
     ref: str | None = field(default=None, init=False)
 
 

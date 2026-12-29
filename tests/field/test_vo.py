@@ -2,15 +2,15 @@ import pytest
 
 from protean import Aggregate, Entity, Projection, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier, Reference, String
+from protean.fields import Reference, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.embedded import _ShadowField
 from protean.utils.reflection import fields
 
 
 class Address(ValueObject):
-    street: String()
-    city: String()
+    street: str | None = None
+    city: str | None = None
 
 
 class User(Aggregate):
@@ -32,7 +32,7 @@ class _RaisesValidationError:
 
 
 class Email(ValueObject):
-    address: String()
+    address: str | None = None
 
 
 class AccountWithThreeValidators(Aggregate):
@@ -52,13 +52,13 @@ class AccountWithRequiredBackup(Aggregate):
 
 
 class AccountView(Projection):
-    account_id = Identifier(identifier=True)
+    account_id: str = field(identifier=True, max_length=255)
     email = ValueObjectField(Email, validators=[_RaisesValueError()])
     backup = ValueObjectField(Email, required=True)
 
 
 class Owner(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class Post(Entity, part_of=Owner):
@@ -66,11 +66,11 @@ class Post(Entity, part_of=Owner):
 
 
 class MoneyWithRequiredAmount(ValueObject):
-    amount = String(required=True)
+    amount: str
 
 
 class MoneyWithOptionalAmount(ValueObject):
-    amount = String(required=False)
+    amount: str | None = None
 
 
 def test_value_object_associated_class(test_domain):
@@ -82,7 +82,7 @@ def test_value_object_associated_class(test_domain):
 
 def test_value_object_to_cls_is_always_a_base_value_object_subclass(test_domain):
     class Address(Entity):
-        street_address: String()
+        street_address: str | None = None
 
     with pytest.raises(IncorrectUsageError) as exc:
 

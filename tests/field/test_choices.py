@@ -35,16 +35,19 @@ class StatusChoices(Enum):
 
 
 class StatusVO(ValueObject):
-    status: String(max_length=10, choices=StatusChoices)
+    status: StatusChoices | None = None
 
 
 class StatusVOWithListChoices(ValueObject):
-    status: String(max_length=10, choices=["Pending", "Success", "Error"])
+    status: str | None = field(
+        max_length=10, choices=["Pending", "Success", "Error"], default=None
+    )
 
 
 def test_choices_as_enum():
+    """The field holds the Enum member."""
     vo = StatusVO(status="Pending")
-    assert vo.status == "Pending"
+    assert vo.status is StatusChoices.PENDING
 
     with pytest.raises(ValidationError):
         StatusVO(status="Failure")
@@ -135,7 +138,9 @@ class TestChoicesTakeTheFieldType:
 
     def test_datetime_choices_build_on_a_datetime_field(self):
         class Meeting(Aggregate):
-            at = DateTime(choices=[datetime.datetime(2026, 1, 1, 9)])
+            at: datetime.datetime | None = field(
+                choices=[datetime.datetime(2026, 1, 1, 9)], default=None
+            )
 
         assert "at" in Meeting.__protean_field_meta__
 
@@ -352,7 +357,7 @@ class OptionalSlot(Aggregate):
     price: Decimal | None = field(choices=[Decimal("1.50"), Decimal("2.00")])
 
 
-class SlotLine(Entity):
+class SlotLine(Entity, part_of=Slot):
     opens: datetime.time = field(choices=[datetime.time(9), datetime.time(11)])
     day: datetime.date = field(choices=[datetime.date(2024, 6, 1)])
     length: datetime.timedelta = field(choices=[datetime.timedelta(hours=2)])
@@ -366,14 +371,14 @@ class SlotTerms(ValueObject):
     price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
 
 
-class OpenSlot(Command):
+class OpenSlot(Command, part_of=Slot):
     opens: datetime.time = field(choices=[datetime.time(9), datetime.time(11)])
     day: datetime.date = field(choices=[datetime.date(2024, 6, 1)])
     length: datetime.timedelta = field(choices=[datetime.timedelta(hours=2)])
     price: Decimal = field(choices=[Decimal("1.50"), Decimal("2.00")])
 
 
-class SlotOpened(Event):
+class SlotOpened(Event, part_of=Slot):
     opens: datetime.time = field(choices=[datetime.time(9), datetime.time(11)])
     day: datetime.date = field(choices=[datetime.date(2024, 6, 1)])
     length: datetime.timedelta = field(choices=[datetime.timedelta(hours=2)])
@@ -399,10 +404,10 @@ class TestChoicesReadTheTextOfTheFieldType:
     def register_elements(self, test_domain):
         test_domain.register(Slot)
         test_domain.register(OptionalSlot)
-        test_domain.register(SlotLine, part_of=Slot)
+        test_domain.register(SlotLine)
         test_domain.register(SlotTerms)
-        test_domain.register(OpenSlot, part_of=Slot)
-        test_domain.register(SlotOpened, part_of=Slot)
+        test_domain.register(OpenSlot)
+        test_domain.register(SlotOpened)
         test_domain.init(traverse=False)
 
     @pytest.mark.parametrize("name", SLOT)

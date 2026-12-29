@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 from protean import Aggregate, Entity, Event, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Date, DateTime, HasMany, List, field
+from protean.fields import Date, DateTime, List, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.ir.builder import IRBuilder
 from protean.utils.query import Q
@@ -40,20 +40,20 @@ class _NoOffset(tzinfo):
 
 
 class Meeting(Aggregate):
-    at = DateTime()
-    moment = DateTime(choices=[datetime(2026, 1, 1, 9)])
-    slot = DateTime(choices=(datetime(2026, 1, 1, 9),), required=True)
+    at: datetime | None = None
+    moment: datetime | None = field(choices=[datetime(2026, 1, 1, 9)], default=None)
+    slot: datetime = field(choices=[datetime(2026, 1, 1, 9)])
     named = DateTime(choices=_Moments)
     booked = DateTime(choices={datetime(2026, 1, 1, 9)})
     keyed = DateTime(choices={datetime(2026, 1, 1, 9): "morning"}.keys())
-    default_at = DateTime(default=datetime(2026, 1, 1, 9))
-    slots = List(content_type=DateTime())
+    default_at: datetime = datetime(2026, 1, 1, 9)
+    slots: list[datetime] = field(default_factory=list)
     weeks = List(content_type=List(content_type=DateTime()))
     picked = List(content_type=DateTime(choices=[datetime(2026, 1, 1, 9)]))
     picked_weeks = List(
         content_type=List(content_type=DateTime(choices=[datetime(2026, 1, 1, 9)]))
     )
-    day = Date(choices=[date(2026, 1, 1)])
+    day: date | None = field(choices=[date(2026, 1, 1)], default=None)
 
 
 class Bare(Aggregate):
@@ -402,7 +402,7 @@ class Account(Aggregate):
     shared: set[NineOClock] = field(default_factory=set)
 
 
-class Opened(Event):
+class Opened(Event, part_of=Account):
     at: datetime
     ats: list[datetime]
     aset: set[datetime]
@@ -413,7 +413,7 @@ class Opened(Event):
 def account_domain(test_domain):
     test_domain.register(Hours)
     test_domain.register(Account)
-    test_domain.register(Opened, part_of=Account)
+    test_domain.register(Opened)
     test_domain.init(traverse=False)
     return test_domain
 
@@ -731,7 +731,7 @@ class TestFiltersAndUpdatesInMemory:
 
 
 class Desk(Aggregate):
-    shifts = HasMany("Shift")
+    shifts: list["Shift"] = field(default_factory=list)
 
 
 class Shift(Entity):

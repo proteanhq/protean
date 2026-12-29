@@ -9,7 +9,7 @@ from pydantic_core import PydanticCustomError, PydanticKnownError
 
 from protean import Aggregate
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Dict, Integer, List, String, field
+from protean.fields import List, String, field
 
 
 def check(value: str) -> None:
@@ -149,9 +149,7 @@ class Building(Aggregate):
             "min_length": "At least {min_length}",
         },
     )
-    doors = Integer(
-        required=True, error_messages={"required": "Every building needs some"}
-    )
+    doors: int = field(error_messages={"required": "Every building needs some"})
 
 
 class Rooms(Aggregate):
@@ -187,7 +185,9 @@ class Ledger(Aggregate):
     tags: list[str] = field(
         default_factory=list, error_messages={"required": "No empty tag"}
     )
-    headers = Dict(error_messages={"type": "Store JSON"})
+    headers: dict[str, Any] | list[Any] = field(
+        error_messages={"type": "Store JSON"}, default_factory=dict
+    )
     code: str = field(
         default="ok",
         validators=[check_with_value_error],

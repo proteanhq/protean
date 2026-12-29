@@ -18,15 +18,7 @@ from protean import (
 )
 from protean.core.value_object import value_object_from_entity
 from protean.exceptions import ValidationError
-from protean.fields import (
-    Dict,
-    HasMany,
-    HasOne,
-    Identifier,
-    List,
-    String,
-    ValueObjectList,
-)
+from protean.fields import Dict, HasMany, HasOne, List, ValueObjectList, auto
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils.mixins import handle
 
@@ -44,53 +36,53 @@ OSLO = {"city": "Oslo"}
 
 
 class Address(ValueObject):
-    city: String(required=True)
+    city: str
 
 
 class Place(ValueObject):
-    label: String()
-    address = ValueObjectField(Address)
+    label: str | None = None
+    address: Address | None = None
 
 
 class Store(Aggregate):
-    name: String()
-    home = ValueObjectField(Address)
+    name: str | None = None
+    home: Address | None = None
     branches: list[Address] | None = None
 
 
 class Shelf(Entity, part_of=Store):
-    home = ValueObjectField(Address)
+    home: Address | None = None
     branches: list[Address] | None = None
 
 
 class Label(ValueObject):
-    home = ValueObjectField(Address)
+    home: Address | None = None
     branches: list[Address] | None = None
 
 
 class MoveStore(Command, part_of=Store):
-    home = ValueObjectField(Address)
+    home: Address | None = None
     branches: list[Address] | None = None
 
 
 class StoreMoved(Event, part_of=Store):
-    home = ValueObjectField(Address)
+    home: Address | None = None
     branches: list[Address] | None = None
 
 
 class StoreView(Projection):
-    view_id: Identifier(identifier=True)
-    home = ValueObjectField(Address)
+    view_id: str = auto(identifier=True)
+    home: Address | None = None
     branches: list[Address] | None = None
 
 
 class FindStore(Query, part_of=StoreView):
-    home = ValueObjectField(Address)
+    home: Address | None = None
     branches: list[Address] | None = None
 
 
 class StoreMove(ProcessManager, stream_categories=["test::store"]):
-    store_id: Identifier()
+    store_id: str | None = None
     home: Address | None = None
     branches: list[Address] | None = None
 
@@ -112,7 +104,7 @@ class Forms(Aggregate):
 
 
 class Template(ValueObject, abstract=True):
-    city: String()
+    city: str | None = None
 
 
 class AnyValue(Event, part_of=Store):
@@ -125,11 +117,11 @@ class RequiredForm(Aggregate):
 
 
 class Note(Entity):
-    text: String()
+    text: str | None = None
 
 
 class Line(Entity):
-    sku: String()
+    sku: str | None = None
 
 
 class Order(Aggregate):
@@ -144,11 +136,11 @@ class LocatedMixin:
 
 
 class Depot(LocatedMixin, Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class NamedStore(Store):
-    alias: String()
+    alias: str | None = None
 
 
 class Trip(Aggregate):
@@ -521,7 +513,7 @@ LATER_MESSAGE = (
 
 def _later() -> type:
     class Later(ValueObject):
-        city: String(required=True)
+        city: str
 
     return Later
 

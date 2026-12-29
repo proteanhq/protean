@@ -13,7 +13,7 @@ import pytest
 from protean import Aggregate, Command, Entity, Event, Projection, Query, ValueObject
 from protean._deprecation import RemovedInProtean020Warning
 from protean.exceptions import ValidationError
-from protean.fields import HasMany, Identifier, Reference, String, ValueObjectList
+from protean.fields import HasMany, Reference, String, ValueObjectList, auto, field
 from protean.fields import ValueObject as ValueObjectField
 
 
@@ -83,15 +83,15 @@ no_x_with_error.error = "override message"  # type: ignore[attr-defined]
 
 
 class Addr(ValueObject):
-    city = String()
+    city: str | None = None
 
 
 class Target(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class Parent(Aggregate):
-    title = String()
+    title: str | None = None
 
 
 def _fields() -> dict[str, Any]:
@@ -293,7 +293,7 @@ def test_uncoded_failure_carries_no_code(owner_cls):
 
 
 class Line(Entity, part_of="Basket"):
-    sku = String()
+    sku: str | None = None
 
 
 class Basket(Aggregate):
@@ -354,28 +354,28 @@ def test_create_with_required_given_reports_only_failing_descriptor(shipment_cls
 
 
 class Placement(Aggregate):
-    name = String()
+    name: str | None = None
 
 
 class PlaceIt(Command, part_of=Placement):
-    s = String(validators=[no_x_coded])
+    s: str | None = field(validators=[no_x_coded], default=None)
 
 
 class PlacedIt(Event, part_of=Placement):
-    s = String(validators=[no_x_coded])
+    s: str | None = field(validators=[no_x_coded], default=None)
 
 
 class Tag(ValueObject):
-    s = String(validators=[no_x_coded])
+    s: str | None = field(validators=[no_x_coded], default=None)
 
 
 class Listing(Projection):
-    listing_id = Identifier(identifier=True)
-    s = String(validators=[no_x_coded])
+    listing_id: str = auto(identifier=True)
+    s: str | None = field(validators=[no_x_coded], default=None)
 
 
 class FindListing(Query, part_of=Listing):
-    s = String(validators=[no_x_coded])
+    s: str | None = field(validators=[no_x_coded], default=None)
 
 
 @pytest.fixture
@@ -416,7 +416,7 @@ def test_projection_assignment_carries_validator_codes(coded_elements):
 
 
 class ShortAddr(ValueObject):
-    city = String(max_length=3)
+    city: str | None = field(max_length=3, default=None)
 
 
 class Depot(Aggregate):
@@ -478,7 +478,7 @@ class RejectingAddr(ValueObjectField):
 
 
 class Office(Aggregate):
-    label = String(validators=[no_x])
+    label: str | None = field(validators=[no_x], default=None)
     a = RejectingAddr(Addr)
 
 

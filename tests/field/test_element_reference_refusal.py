@@ -20,14 +20,16 @@ from typing import Annotated, ClassVar, Literal, NewType, Optional
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.command import BaseCommand
-from protean.core.entity import BaseEntity
-from protean.core.event import BaseEvent
-from protean.core.process_manager import BaseProcessManager
-from protean.core.projection import BaseProjection
-from protean.core.query import BaseQuery
-from protean.core.value_object import BaseValueObject
+from protean import (
+    Aggregate,
+    Command,
+    Entity,
+    Event,
+    ProcessManager,
+    Projection,
+    Query,
+    ValueObject,
+)
 from protean.exceptions import IncorrectUsageError
 from protean.fields import (
     HasMany,
@@ -36,29 +38,30 @@ from protean.fields import (
     List,
     Reference,
     String,
-    ValueObject,
     ValueObjectFromEntity,
+    auto,
     field,
 )
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.association import Association
 from protean.utils.reflection import declared_fields
 
 OLD_TEXT = "can only contain basic field types"
 
 
-class Order(BaseAggregate):
+class Order(Aggregate):
     number: str | None = None
 
 
-class Customer(BaseAggregate):
+class Customer(Aggregate):
     name: str | None = None
 
 
-class Item(BaseEntity):
+class Item(Entity, part_of=Order):
     sku: str | None = None
 
 
-class Address(BaseValueObject):
+class Address(ValueObject):
     street: str | None = None
 
 
@@ -75,11 +78,11 @@ def _value_object_advice(owner: str, name: str) -> str:
 
 
 DATA_BASES = {
-    "command": (BaseCommand, "A command"),
-    "event": (BaseEvent, "An event"),
-    "value object": (BaseValueObject, "A value object"),
-    "projection": (BaseProjection, "A projection"),
-    "query": (BaseQuery, "A query"),
+    "command": (Command, "A command"),
+    "event": (Event, "An event"),
+    "value object": (ValueObject, "A value object"),
+    "projection": (Projection, "A projection"),
+    "query": (Query, "A query"),
 }
 
 
@@ -100,7 +103,7 @@ class TestAnAggregateInAnAggregateOrEntity:
     def test_aggregate_names_another_aggregate(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Shipment(BaseAggregate):
+            class Shipment(Aggregate):
                 customer: Customer | None = None
 
         message = str(exc.value)
@@ -111,7 +114,7 @@ class TestAnAggregateInAnAggregateOrEntity:
     def test_entity_names_its_own_root(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class OrderItem(BaseEntity, part_of=Order):
+            class OrderItem(Entity, part_of=Order):
                 order: Order | None = None
 
         assert "the aggregate `Order`" in str(exc.value)
@@ -120,7 +123,7 @@ class TestAnAggregateInAnAggregateOrEntity:
     def test_entity_names_a_list_of_aggregates(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Membership(BaseEntity):
+            class Membership(Entity):
                 customers: list[Customer] = field(default_factory=list)
 
         assert "the aggregate `Customer`" in str(exc.value)
@@ -129,7 +132,7 @@ class TestAnAggregateInAnAggregateOrEntity:
     def test_aggregate_names_aggregates_in_a_list_annotation(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Shipment(BaseAggregate):
+            class Shipment(Aggregate):
                 customers: List(content_type=Customer)
 
         assert "`customers`" in str(exc.value)
@@ -140,7 +143,7 @@ class TestAnAggregateInAnAggregateOrEntity:
         """The check runs before the child-list rule that refuses ``| None``."""
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Shipment(BaseAggregate):
+            class Shipment(Aggregate):
                 customers: list[Customer] | None = None
 
         assert "identifier" in str(exc.value)
@@ -149,12 +152,12 @@ class TestAnAggregateInAnAggregateOrEntity:
     def test_field_call_and_bare_annotation_get_one_message(self):
         with pytest.raises(IncorrectUsageError) as bare:
 
-            class Shipment(BaseAggregate):
+            class Shipment(Aggregate):
                 customer: Customer | None = None
 
         with pytest.raises(IncorrectUsageError) as called:
 
-            class Shipment(BaseAggregate):
+            class Shipment(Aggregate):
                 customer: Customer | None = field(default=None)
 
         assert "identifier" in str(bare.value)
@@ -163,22 +166,23 @@ class TestAnAggregateInAnAggregateOrEntity:
     def test_aggregate_beside_a_value_object_field(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Shipment(BaseAggregate):
-                customer: Customer | None = ValueObject(Address)
+            class Shipment(Aggregate):
+                customer: Customer | None = ValueObjectField(Address)
 
         assert "the aggregate `Customer`" in str(exc.value)
         assert "identifier" in str(exc.value)
 
     def test_aggregate_beside_a_reference_states_its_type(self):
-        class OrderNote(BaseEntity, part_of=Order):
+        class OrderNote(Entity, part_of=Order):
             order: Order | None = Reference(Order)
 
         assert isinstance(declared_fields(OrderNote)["order"], Reference)
 
     def test_aggregate_names_itself_at_init(self, test_domain):
-        @test_domain.aggregate
-        class Node(BaseAggregate):
+        class Node(Aggregate):
             parent: "Node | None" = None
+
+        test_domain.register(Node)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -193,7 +197,7 @@ class TestAnAggregateInAnAggregateOrEntity:
         type Buyer = Customer
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Shipment(BaseAggregate):
+            class Shipment(Aggregate):
                 buyer: Buyer | None = None
 
         assert "the aggregate `Customer`" in str(exc.value)
@@ -204,7 +208,7 @@ class TestAnAggregateInAnAggregateOrEntity:
 
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Shipment(HasBuyer, BaseAggregate):
+            class Shipment(HasBuyer, Aggregate):
                 pass
 
         assert "`buyer`" in str(exc.value)
@@ -215,7 +219,7 @@ class TestAnEntityOrAggregateInAMessageOrValue:
     def test_event_names_an_entity(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class ItemAdded(BaseEvent):
+            class ItemAdded(Event):
                 item: Item
 
         message = str(exc.value)
@@ -228,7 +232,7 @@ class TestAnEntityOrAggregateInAMessageOrValue:
     def test_command_names_a_list_of_entities(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class PlaceOrder(BaseCommand):
+            class PlaceOrder(Command):
                 items: list[Item] = field(default_factory=list)
 
         assert _value_object_advice("PlaceOrder", "items") in str(exc.value)
@@ -236,7 +240,7 @@ class TestAnEntityOrAggregateInAMessageOrValue:
     def test_alias_that_names_itself_finds_the_entity(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class TreeGrown(BaseEvent):
+            class TreeGrown(Event):
                 tree: Tree
 
         assert "the entity `Item`" in str(exc.value)
@@ -245,7 +249,7 @@ class TestAnEntityOrAggregateInAMessageOrValue:
     def test_generic_alias_argument_names_an_entity(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class PairMade(BaseEvent):
+            class PairMade(Event):
                 pair: Pair[Item]
 
         assert "the entity `Item`" in str(exc.value)
@@ -254,7 +258,7 @@ class TestAnEntityOrAggregateInAMessageOrValue:
     def test_alias_whose_value_raises_gets_the_field_reader_error(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class BrokenSent(BaseEvent):
+            class BrokenSent(Event):
                 broken: Broken
 
         assert "The value of the shared type `Broken`" in str(exc.value)
@@ -263,7 +267,7 @@ class TestAnEntityOrAggregateInAMessageOrValue:
     def test_alias_whose_value_raises_on_an_aggregate(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Shipment(BaseAggregate):
+            class Shipment(Aggregate):
                 broken: Broken
 
         assert "The value of the shared type `Broken`" in str(exc.value)
@@ -338,7 +342,10 @@ class TestAnEntityOrAggregateInAMessageOrValue:
     def test_entity_beside_a_value_object_field(self, kind):
         with pytest.raises(IncorrectUsageError) as exc:
             _declare(
-                kind, "Holder", {"item": Item | None}, {"item": ValueObject(Address)}
+                kind,
+                "Holder",
+                {"item": Item | None},
+                {"item": ValueObjectField(Address)},
             )
 
         assert "the entity `Item`" in str(exc.value)
@@ -371,7 +378,7 @@ class TestAnEntityOrAggregateInAMessageOrValue:
     def test_event_names_an_entity_in_a_list_function(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class ItemsAdded(BaseEvent):
+            class ItemsAdded(Event):
                 items = List(content_type=Item)
 
         assert "`items`" in str(exc.value)
@@ -421,7 +428,7 @@ class TestAProcessManager:
     def test_aggregate_gets_the_identifier_advice(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Fulfillment(BaseProcessManager):
+            class Fulfillment(ProcessManager):
                 order: Order | None = None
 
         message = str(exc.value)
@@ -432,7 +439,7 @@ class TestAProcessManager:
     def test_entity_gets_the_value_object_advice(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Fulfillment(BaseProcessManager):
+            class Fulfillment(ProcessManager):
                 item: Item | None = None
 
         message = str(exc.value)
@@ -449,7 +456,7 @@ class TestAProcessManager:
         with pytest.raises(IncorrectUsageError) as exc:
             type(
                 "Fulfillment",
-                (BaseProcessManager,),
+                (ProcessManager,),
                 {"__module__": __name__, "items": declared},
             )
 
@@ -462,8 +469,8 @@ class TestAProcessManager:
     def test_aggregate_beside_a_value_object_field(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Fulfillment(BaseProcessManager):
-                order: Order | None = ValueObject(Address)
+            class Fulfillment(ProcessManager):
+                order: Order | None = ValueObjectField(Address)
 
         assert "the aggregate `Order`" in str(exc.value)
         assert "identifier" in str(exc.value)
@@ -471,7 +478,7 @@ class TestAProcessManager:
     def test_list_function_as_the_annotation(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Fulfillment(BaseProcessManager):
+            class Fulfillment(ProcessManager):
                 items: List(content_type=Item)
 
         assert "`items`" in str(exc.value)
@@ -480,7 +487,7 @@ class TestAProcessManager:
     def test_quoted_reference_gets_the_identifier_advice(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Fulfillment(BaseProcessManager):
+            class Fulfillment(ProcessManager):
                 order = Reference("Order")
 
         assert "`order`" in str(exc.value)
@@ -489,7 +496,7 @@ class TestAProcessManager:
     def test_reference_as_the_annotation_gets_the_identifier_advice(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Fulfillment(BaseProcessManager):
+            class Fulfillment(ProcessManager):
                 order: Reference(Order)
 
         assert "`order`" in str(exc.value)
@@ -498,7 +505,7 @@ class TestAProcessManager:
     def test_has_many_as_the_annotation_gets_the_value_object_advice(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Fulfillment(BaseProcessManager):
+            class Fulfillment(ProcessManager):
                 items: HasMany(Item)
 
         assert _value_object_advice("Fulfillment", "items") in str(exc.value)
@@ -508,7 +515,7 @@ class TestAProcessManager:
         with pytest.raises(IncorrectUsageError) as exc:
             type(
                 "Fulfillment",
-                (BaseProcessManager,),
+                (ProcessManager,),
                 {"__module__": __name__, "items": declared},
             )
 
@@ -518,49 +525,54 @@ class TestAProcessManager:
 
 class TestLegalForms:
     def test_event_holds_a_value_object(self):
-        class AddressChanged(BaseEvent):
+        class AddressChanged(Event):
             address: Address | None = None
             addresses: list[Address] = field(default_factory=list)
 
         assert {"address", "addresses"} <= set(declared_fields(AddressChanged))
 
     def test_class_variable_names_another_aggregate(self):
-        class Shipment(BaseAggregate):
+        class Shipment(Aggregate):
             target_type: ClassVar[type[Customer]] = Customer
 
         assert Shipment.target_type is Customer
         assert "target_type" not in declared_fields(Shipment)
 
     def test_aggregate_holds_a_list_of_child_entities(self, test_domain):
-        @test_domain.aggregate
-        class Basket(BaseAggregate):
+        class Basket(Aggregate):
             items: list["BasketItem"] = field(default_factory=list)
 
-        @test_domain.entity(part_of=Basket)
-        class BasketItem(BaseEntity):
+        test_domain.register(Basket)
+
+        class BasketItem(Entity, part_of=Basket):
             sku: str | None = None
+
+        test_domain.register(BasketItem)
 
         test_domain.init(traverse=False)
 
         assert isinstance(declared_fields(Basket)["items"], HasMany)
 
     def test_child_reference_to_its_root_under_has_many(self, test_domain):
-        @test_domain.aggregate
-        class Basket(BaseAggregate):
+        class Basket(Aggregate):
             items = HasMany("BasketItem")
 
-        @test_domain.entity(part_of=Basket)
-        class BasketItem(BaseEntity):
+        test_domain.register(Basket)
+
+        class BasketItem(Entity, part_of=Basket):
             basket = Reference("Basket")
+
+        test_domain.register(BasketItem)
 
         test_domain.init(traverse=False)
 
         assert isinstance(declared_fields(BasketItem)["basket"], Reference)
 
     def test_aggregate_reference_to_another_root_passes_init(self, test_domain):
-        @test_domain.aggregate
-        class Invoice(BaseAggregate):
+        class Invoice(Aggregate):
             customer = Reference(Customer)
+
+        test_domain.register(Invoice)
 
         test_domain.register(Customer)
         test_domain.init(traverse=False)
@@ -568,27 +580,31 @@ class TestLegalForms:
         assert isinstance(declared_fields(Invoice)["customer"], Reference)
 
     def test_old_has_many_to_an_aggregate_keeps_its_init_refusal(self, test_domain):
-        @test_domain.aggregate
-        class Shipment(BaseAggregate):
+        class Shipment(Aggregate):
             customers = HasMany(Customer)
+
+        test_domain.register(Shipment)
 
         test_domain.register(Customer)
         with pytest.raises(IncorrectUsageError, match="is not linked to an Entity"):
             test_domain.init(traverse=False)
 
     def test_fact_event_holds_value_objects(self, test_domain):
-        @test_domain.aggregate(fact_events=True)
-        class Cart(BaseAggregate):
+        class Cart(Aggregate, fact_events=True):
             lines: list["CartLine"] = field(default_factory=list)
             coupon: "CartCoupon | None" = None
 
-        @test_domain.entity(part_of=Cart)
-        class CartLine(BaseEntity):
+        test_domain.register(Cart)
+
+        class CartLine(Entity, part_of=Cart):
             sku: str | None = None
 
-        @test_domain.entity(part_of=Cart)
-        class CartCoupon(BaseEntity):
+        test_domain.register(CartLine)
+
+        class CartCoupon(Entity, part_of=Cart):
             code: str | None = None
+
+        test_domain.register(CartCoupon)
 
         test_domain.init(traverse=False)
 
@@ -611,7 +627,7 @@ class TestLegalForms:
         ]
 
     def test_value_object_from_entity_on_a_command(self):
-        class AddItem(BaseCommand):
+        class AddItem(Command):
             item = ValueObjectFromEntity(Item)
 
         assert "item" in declared_fields(AddItem)
@@ -625,13 +641,15 @@ def _classes_in(annotation) -> list:
 
 class TestQuotedNamesAtInit:
     def test_event_names_a_registered_entity(self, test_domain):
-        @test_domain.event(part_of=Order)
-        class ItemAdded(BaseEvent):
+        class ItemAdded(Event, part_of=Order):
             item: "Thing"
 
-        @test_domain.entity(part_of=Order)
-        class Thing(BaseEntity):
+        test_domain.register(ItemAdded)
+
+        class Thing(Entity, part_of=Order):
             sku: str | None = None
+
+        test_domain.register(Thing)
 
         test_domain.register(Order)
         with pytest.raises(IncorrectUsageError) as exc:
@@ -643,14 +661,15 @@ class TestQuotedNamesAtInit:
         assert _value_object_advice("ItemAdded", "item") in message
 
     def test_name_pydantic_resolved_from_the_defining_function(self, test_domain):
-        class Thing(BaseEntity):
+        class Thing(Entity, part_of=Order):
             sku: str | None = None
 
-        @test_domain.event(part_of=Order)
-        class ItemAdded(BaseEvent):
+        class ItemAdded(Event, part_of=Order):
             item: "Thing | None" = None
 
-        test_domain.register(Thing, part_of=Order)
+        test_domain.register(ItemAdded)
+
+        test_domain.register(Thing)
         test_domain.register(Order)
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -658,13 +677,15 @@ class TestQuotedNamesAtInit:
         assert _value_object_advice("ItemAdded", "item") in str(exc.value)
 
     def test_aggregate_names_a_registered_aggregate(self, test_domain):
-        @test_domain.aggregate
-        class Shipment(BaseAggregate):
+        class Shipment(Aggregate):
             other: "Buyer | None" = None
 
-        @test_domain.aggregate
-        class Buyer(BaseAggregate):
+        test_domain.register(Shipment)
+
+        class Buyer(Aggregate):
             name: str | None = None
+
+        test_domain.register(Buyer)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -675,13 +696,15 @@ class TestQuotedNamesAtInit:
         assert "identifier" in message
 
     def test_list_function_names_a_registered_entity(self, test_domain):
-        @test_domain.event(part_of=Order)
-        class ItemsAdded(BaseEvent):
+        class ItemsAdded(Event, part_of=Order):
             items = List(content_type="Thing")
 
-        @test_domain.entity(part_of=Order)
-        class Thing(BaseEntity):
+        test_domain.register(ItemsAdded)
+
+        class Thing(Entity, part_of=Order):
             sku: str | None = None
+
+        test_domain.register(Thing)
 
         test_domain.register(Order)
         with pytest.raises(IncorrectUsageError) as exc:
@@ -690,13 +713,15 @@ class TestQuotedNamesAtInit:
         assert _value_object_advice("ItemsAdded", "items") in str(exc.value)
 
     def test_list_annotation_names_a_registered_entity(self, test_domain):
-        @test_domain.event(part_of=Order)
-        class ItemsAdded(BaseEvent):
+        class ItemsAdded(Event, part_of=Order):
             items: List(content_type="Thing")
 
-        @test_domain.entity(part_of=Order)
-        class Thing(BaseEntity):
+        test_domain.register(ItemsAdded)
+
+        class Thing(Entity, part_of=Order):
             sku: str | None = None
+
+        test_domain.register(Thing)
 
         test_domain.register(Order)
         with pytest.raises(IncorrectUsageError) as exc:
@@ -705,13 +730,15 @@ class TestQuotedNamesAtInit:
         assert _value_object_advice("ItemsAdded", "items") in str(exc.value)
 
     def test_value_object_names_a_registered_entity(self, test_domain):
-        @test_domain.value_object
-        class Holder(BaseValueObject):
+        class Holder(ValueObject):
             item: "Thing | None" = None
 
-        @test_domain.entity(part_of=Order)
-        class Thing(BaseEntity):
+        test_domain.register(Holder)
+
+        class Thing(Entity, part_of=Order):
             sku: str | None = None
+
+        test_domain.register(Thing)
 
         test_domain.register(Order)
         with pytest.raises(IncorrectUsageError) as exc:
@@ -720,13 +747,15 @@ class TestQuotedNamesAtInit:
         assert _value_object_advice("Holder", "item") in str(exc.value)
 
     def test_value_object_names_an_entity_beside_an_unknown_name(self, test_domain):
-        @test_domain.value_object
-        class Holder(BaseValueObject):
+        class Holder(ValueObject):
             item: "Thing | Unknown | None" = None  # noqa: F821 - the name under test
 
-        @test_domain.entity(part_of=Order)
-        class Thing(BaseEntity):
+        test_domain.register(Holder)
+
+        class Thing(Entity, part_of=Order):
             sku: str | None = None
+
+        test_domain.register(Thing)
 
         test_domain.register(Order)
         with pytest.raises(IncorrectUsageError) as exc:
@@ -736,13 +765,15 @@ class TestQuotedNamesAtInit:
         assert _value_object_advice("Holder", "item") in str(exc.value)
 
     def test_process_manager_names_a_registered_entity(self, test_domain):
-        @test_domain.process_manager(stream_categories=["fulfillment"])
-        class Fulfillment(BaseProcessManager):
+        class Fulfillment(ProcessManager, stream_categories=["fulfillment"]):
             item: "Thing | None" = None
 
-        @test_domain.entity(part_of=Order)
-        class Thing(BaseEntity):
+        test_domain.register(Fulfillment)
+
+        class Thing(Entity, part_of=Order):
             sku: str | None = None
+
+        test_domain.register(Thing)
 
         test_domain.register(Order)
         with pytest.raises(IncorrectUsageError) as exc:
@@ -752,13 +783,15 @@ class TestQuotedNamesAtInit:
         assert _value_object_advice("Fulfillment", "item") in str(exc.value)
 
     def test_process_manager_names_a_registered_aggregate(self, test_domain):
-        @test_domain.process_manager(stream_categories=["fulfillment"])
-        class Fulfillment(BaseProcessManager):
+        class Fulfillment(ProcessManager, stream_categories=["fulfillment"]):
             buyer: "Buyer | None" = None
 
-        @test_domain.aggregate
-        class Buyer(BaseAggregate):
+        test_domain.register(Fulfillment)
+
+        class Buyer(Aggregate):
             name: str | None = None
+
+        test_domain.register(Buyer)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -767,13 +800,15 @@ class TestQuotedNamesAtInit:
         assert "identifier" in str(exc.value)
 
     def test_process_manager_list_function_names_a_registered_entity(self, test_domain):
-        @test_domain.process_manager(stream_categories=["fulfillment"])
-        class Fulfillment(BaseProcessManager):
+        class Fulfillment(ProcessManager, stream_categories=["fulfillment"]):
             items = List(content_type="Thing")
 
-        @test_domain.entity(part_of=Order)
-        class Thing(BaseEntity):
+        test_domain.register(Fulfillment)
+
+        class Thing(Entity, part_of=Order):
             sku: str | None = None
+
+        test_domain.register(Thing)
 
         test_domain.register(Order)
         with pytest.raises(IncorrectUsageError) as exc:
@@ -782,14 +817,16 @@ class TestQuotedNamesAtInit:
         assert _value_object_advice("Fulfillment", "items") in str(exc.value)
 
     def test_projection_names_a_registered_entity(self, test_domain):
-        @test_domain.projection
-        class Board(BaseProjection):
-            id = Identifier(identifier=True)
+        class Board(Projection):
+            id: str = auto(identifier=True)
             item: "Thing | None" = None
 
-        @test_domain.entity(part_of=Order)
-        class Thing(BaseEntity):
+        test_domain.register(Board)
+
+        class Thing(Entity, part_of=Order):
             sku: str | None = None
+
+        test_domain.register(Thing)
 
         test_domain.register(Order)
         with pytest.raises(IncorrectUsageError) as exc:
@@ -799,17 +836,20 @@ class TestQuotedNamesAtInit:
         assert _value_object_advice("Board", "item") in str(exc.value)
 
     def test_query_names_a_registered_aggregate(self, test_domain):
-        @test_domain.projection
-        class Board(BaseProjection):
-            id = Identifier(identifier=True)
+        class Board(Projection):
+            id: str = auto(identifier=True)
 
-        @test_domain.query(part_of=Board)
-        class FindBoard(BaseQuery):
+        test_domain.register(Board)
+
+        class FindBoard(Query, part_of=Board):
             buyer: "Buyer | None" = None
 
-        @test_domain.aggregate
-        class Buyer(BaseAggregate):
+        test_domain.register(FindBoard)
+
+        class Buyer(Aggregate):
             name: str | None = None
+
+        test_domain.register(Buyer)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -818,26 +858,30 @@ class TestQuotedNamesAtInit:
         assert _value_object_advice("FindBoard", "buyer") in str(exc.value)
 
     def test_value_object_names_a_registered_value_object(self, test_domain):
-        @test_domain.value_object
-        class Holder(BaseValueObject):
+        class Holder(ValueObject):
             label: "Label | None" = None
 
-        @test_domain.value_object
-        class Label(BaseValueObject):
+        test_domain.register(Holder)
+
+        class Label(ValueObject):
             text: str | None = None
+
+        test_domain.register(Label)
 
         test_domain.init(traverse=False)
 
         assert Holder(label=Label(text="fragile")).label.text == "fragile"
 
     def test_deferred_field_call_names_a_registered_aggregate(self, test_domain):
-        @test_domain.event(part_of=Order)
-        class Placed(BaseEvent):
+        class Placed(Event, part_of=Order):
             buyer: "Buyer | None" = field(default=None)
 
-        @test_domain.aggregate
-        class Buyer(BaseAggregate):
+        test_domain.register(Placed)
+
+        class Buyer(Aggregate):
             name: str | None = None
+
+        test_domain.register(Buyer)
 
         test_domain.register(Order)
         with pytest.raises(IncorrectUsageError) as exc:
@@ -847,13 +891,15 @@ class TestQuotedNamesAtInit:
         assert _value_object_advice("Placed", "buyer") in str(exc.value)
 
     def test_child_entity_still_builds_at_init(self, test_domain):
-        @test_domain.aggregate
-        class Basket(BaseAggregate):
+        class Basket(Aggregate):
             item: "BasketItem | None" = None
 
-        @test_domain.entity(part_of=Basket)
-        class BasketItem(BaseEntity):
+        test_domain.register(Basket)
+
+        class BasketItem(Entity, part_of=Basket):
             sku: str | None = None
+
+        test_domain.register(BasketItem)
 
         test_domain.init(traverse=False)
 
@@ -864,7 +910,7 @@ def _beside(annotation) -> dict:
     """Return the arguments of ``_declare`` for ``item`` with ``annotation`` beside a value object field."""
     return {
         "annotations": {"item": annotation},
-        "namespace": {"item": ValueObject(Address)},
+        "namespace": {"item": ValueObjectField(Address)},
     }
 
 
@@ -893,14 +939,14 @@ class TestQuotedNamesBesideAValueObjectField:
 
     @pytest.mark.parametrize(
         "base",
-        [BaseAggregate, BaseEntity, BaseProcessManager],
+        [Aggregate, Entity, ProcessManager],
         ids=lambda b: b.__name__,
     )
     def test_aggregate_gets_the_identifier_advice(self, base):
         with pytest.raises(IncorrectUsageError) as exc:
 
             class Shipment(base):
-                customer: "Customer | None" = ValueObject(Address)
+                customer: "Customer | None" = ValueObjectField(Address)
 
         assert "the aggregate `Customer`" in str(exc.value)
         assert "identifier" in str(exc.value)
@@ -910,16 +956,18 @@ class TestQuotedNamesBesideAValueObjectField:
 
             @test_domain.event(part_of=Order)
             class Shipped:
-                item: "Item | None" = ValueObject(Address)
+                item: "Item | None" = ValueObjectField(Address)
 
     def test_event_names_an_entity_declared_later(self, test_domain):
-        @test_domain.event(part_of=Order)
-        class Shipped:
-            thing: "Thing | None" = ValueObject(Address)
+        class Shipped(Event, part_of=Order):
+            thing: "Thing | None" = ValueObjectField(Address)
 
-        @test_domain.entity(part_of=Order)
-        class Thing:
+        test_domain.register(Shipped)
+
+        class Thing(Entity, part_of=Order):
             label: str | None = None
+
+        test_domain.register(Thing)
 
         test_domain.register(Order)
         messages = []
@@ -968,9 +1016,10 @@ class TestQuotedNamesBesideAValueObjectField:
         holder = _declare_any(kind, annotation)
         _register(test_domain, kind, holder)
 
-        @test_domain.aggregate
-        class Buyer(BaseAggregate):
+        class Buyer(Aggregate):
             name: str | None = None
+
+        test_domain.register(Buyer)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -984,20 +1033,21 @@ class TestQuotedNamesBesideAValueObjectField:
         )
         assert advice in message
 
-    @pytest.mark.parametrize("base", [BaseAggregate, BaseProjection])
+    @pytest.mark.parametrize("base", [Aggregate, Projection])
     def test_only_the_first_of_two_fields_names_a_refused_class(
         self, test_domain, base
     ):
         class Holder(base):
             id = Identifier(identifier=True)
-            first: "Buyer | None" = ValueObject(Address)
-            second: "Unknown | None" = ValueObject(Address)  # noqa: F821 - the name under test
+            first: "Buyer | None" = ValueObjectField(Address)
+            second: "Unknown | None" = ValueObjectField(Address)  # noqa: F821 - the name under test
 
         test_domain.register(Holder)
 
-        @test_domain.aggregate
-        class Buyer(BaseAggregate):
+        class Buyer(Aggregate):
             name: str | None = None
+
+        test_domain.register(Buyer)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -1005,16 +1055,18 @@ class TestQuotedNamesBesideAValueObjectField:
         assert "Field `first` of `Holder` names the aggregate `Buyer`" in str(exc.value)
 
     def test_field_of_an_unregistered_base_names_the_base(self, test_domain):
-        class Movement(BaseEvent):
-            thing: "Thing | None" = ValueObject(Address)
+        class Movement(Event):
+            thing: "Thing | None" = ValueObjectField(Address)
 
-        @test_domain.event(part_of=Order)
-        class Shipped(Movement):
+        class Shipped(Movement, Event, part_of=Order):
             note: str | None = None
 
-        @test_domain.entity(part_of=Order)
-        class Thing(BaseEntity):
+        test_domain.register(Shipped)
+
+        class Thing(Entity, part_of=Order):
             label: str | None = None
+
+        test_domain.register(Thing)
 
         test_domain.register(Order)
         with pytest.raises(IncorrectUsageError) as exc:
@@ -1072,12 +1124,13 @@ class TestQuotedNamesBesideAValueObjectField:
         holder = _declare_any(kind, annotation)
         _register(test_domain, kind, holder)
 
-        @test_domain.aggregate
-        class Buyer(BaseAggregate):
+        class Buyer(Aggregate):
             class Kind(Enum):
                 RETAIL = "retail"
 
             name: str | None = None
+
+        test_domain.register(Buyer)
 
         test_domain.init(traverse=False)
 
@@ -1089,7 +1142,7 @@ class TestQuotedNamesBesideAValueObjectField:
         holder = _declare_any(kind, "Buyer | None")
         _register(test_domain, kind, holder)
         for module in ("retail", "wholesale"):
-            test_domain.register(_buyer(BaseAggregate, module))
+            test_domain.register(_buyer(Aggregate, module))
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -1117,16 +1170,18 @@ class TestQuotedNamesBesideAValueObjectField:
 
         test_domain.init(traverse=False)
 
-        assert isinstance(declared_fields(holder)["item"], ValueObject)
+        assert isinstance(declared_fields(holder)["item"], ValueObjectField)
 
     def test_process_manager_names_an_aggregate_declared_later(self, test_domain):
-        @test_domain.process_manager(stream_categories=["fulfillment"])
-        class Fulfillment(BaseProcessManager):
-            buyer: "Buyer | None" = ValueObject(Address)
+        class Fulfillment(ProcessManager, stream_categories=["fulfillment"]):
+            buyer: "Buyer | None" = ValueObjectField(Address)
 
-        @test_domain.aggregate
-        class Buyer(BaseAggregate):
+        test_domain.register(Fulfillment)
+
+        class Buyer(Aggregate):
             name: str | None = None
+
+        test_domain.register(Buyer)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -1135,13 +1190,15 @@ class TestQuotedNamesBesideAValueObjectField:
         assert "identifier" in str(exc.value)
 
     def test_value_object_declared_later(self, test_domain):
-        @test_domain.command(part_of=Order)
-        class Ship(BaseCommand):
-            place: "Place | None" = ValueObject("Place", required=True)
+        class Ship(Command, part_of=Order):
+            place: "Place | None" = ValueObjectField("Place", required=True)
 
-        @test_domain.value_object
-        class Place(BaseValueObject):
+        test_domain.register(Ship)
+
+        class Place(ValueObject):
             street: str | None = None
+
+        test_domain.register(Place)
 
         test_domain.register(Order)
         test_domain.init(traverse=False)
@@ -1149,9 +1206,10 @@ class TestQuotedNamesBesideAValueObjectField:
         assert Ship(place=Place(street="Main")).place.street == "Main"
 
     def test_entity_names_its_aggregate_beside_a_reference(self, test_domain):
-        @test_domain.entity(part_of=Order)
-        class OrderNote(BaseEntity):
+        class OrderNote(Entity, part_of=Order):
             order: "Order | None" = Reference("Order")
+
+        test_domain.register(OrderNote)
 
         test_domain.register(Order)
         test_domain.init(traverse=False)
@@ -1159,28 +1217,32 @@ class TestQuotedNamesBesideAValueObjectField:
         assert isinstance(declared_fields(OrderNote)["order"], Reference)
 
     def test_aggregate_names_a_child_entity_declared_later(self, test_domain):
-        @test_domain.aggregate
-        class Basket(BaseAggregate):
-            item: "BasketItem | None" = ValueObject(Address)
+        class Basket(Aggregate):
+            item: "BasketItem | None" = ValueObjectField(Address)
 
-        @test_domain.entity(part_of=Basket)
-        class BasketItem(BaseEntity):
+        test_domain.register(Basket)
+
+        class BasketItem(Entity, part_of=Basket):
             sku: str | None = None
+
+        test_domain.register(BasketItem)
 
         test_domain.init(traverse=False)
 
-        assert isinstance(declared_fields(Basket)["item"], ValueObject)
+        assert isinstance(declared_fields(Basket)["item"], ValueObjectField)
 
 
 class TestBindingsOfAQuotedNameBesideAValueObjectField:
     def test_value_object_nested_in_the_aggregate(self, test_domain):
-        @test_domain.aggregate
-        class Shop(BaseAggregate):
-            @test_domain.value_object
-            class Place(BaseValueObject):
+        class Shop(Aggregate):
+            class Place(ValueObject):
                 street: str | None = None
 
-            place: "Shop.Place | None" = ValueObject(Place)
+            test_domain.register(Place)
+
+            place: "Shop.Place | None" = ValueObjectField(Place)
+
+        test_domain.register(Shop)
 
         test_domain.init(traverse=False)
 
@@ -1188,14 +1250,16 @@ class TestBindingsOfAQuotedNameBesideAValueObjectField:
         assert shop.place.street == "Main"
 
     def test_entity_nested_in_a_later_aggregate(self, test_domain):
-        @test_domain.event(part_of=Order)
-        class Shipped(BaseEvent):
-            thing: "Shop.Thing | Unknown | None" = ValueObject(Address)  # noqa: F821 - the name under test
+        class Shipped(Event, part_of=Order):
+            thing: "Shop.Thing | Unknown | None" = ValueObjectField(Address)  # noqa: F821 - the name under test
 
-        @test_domain.aggregate
-        class Shop(BaseAggregate):
-            class Thing(BaseEntity):
+        test_domain.register(Shipped)
+
+        class Shop(Aggregate):
+            class Thing(Entity):
                 label: str | None = None
+
+        test_domain.register(Shop)
 
         test_domain.register(Order)
         test_domain.register(Shop.Thing, part_of=Shop)
@@ -1207,31 +1271,33 @@ class TestBindingsOfAQuotedNameBesideAValueObjectField:
     def test_class_body_binding_at_class_creation(self):
         with pytest.raises(IncorrectUsageError) as exc:
 
-            class Shipped(BaseEvent):
+            class Shipped(Event):
                 Local = Item
-                thing: "Local | None" = ValueObject(Address)
+                thing: "Local | None" = ValueObjectField(Address)
 
         assert "Field `thing` of `Shipped` names the entity `Item`" in str(exc.value)
 
     def test_class_body_binding_at_init(self, test_domain):
-        @test_domain.event(part_of=Order)
-        class Shipped(BaseEvent):
+        class Shipped(Event, part_of=Order):
             Buyer = Address
-            thing: "Buyer | Unknown | None" = ValueObject(Address)  # noqa: F821 - the name under test
+            thing: "Buyer | Unknown | None" = ValueObjectField(Address)  # noqa: F821 - the name under test
+
+        test_domain.register(Shipped)
 
         test_domain.register(Order)
-        test_domain.register(_buyer(BaseAggregate, "retail"))
+        test_domain.register(_buyer(Aggregate, "retail"))
         test_domain.init(traverse=False)
 
         assert Shipped(thing=Address(street="Main")).thing.street == "Main"
 
     def test_field_with_the_name_of_the_class(self, test_domain):
-        @test_domain.event(part_of=Order)
-        class Shipped(BaseEvent):
-            Buyer: "Buyer | None" = ValueObject(Address)
+        class Shipped(Event, part_of=Order):
+            Buyer: "Buyer | None" = ValueObjectField(Address)
+
+        test_domain.register(Shipped)
 
         test_domain.register(Order)
-        test_domain.register(_buyer(BaseAggregate, "retail"))
+        test_domain.register(_buyer(Aggregate, "retail"))
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
 
@@ -1246,11 +1312,11 @@ class TestBindingsOfAQuotedNameBesideAValueObjectField:
         monkeypatch.setitem(sys.modules, module.__name__, module)
         event = type(
             "Shipped",
-            (BaseEvent,),
+            (Event,),
             {
                 "__module__": module.__name__,
                 "__annotations__": {"thing": "Renamed | None"},
-                "thing": ValueObject(Address),
+                "thing": ValueObjectField(Address),
             },
         )
         module.Renamed = Item
@@ -1259,7 +1325,7 @@ class TestBindingsOfAQuotedNameBesideAValueObjectField:
         return event
 
     def test_module_binding_made_after_the_class(self, test_domain, shipped):
-        test_domain.register(Item, part_of=Order)
+        test_domain.register(Item)
 
         with pytest.raises(IncorrectUsageError) as exc:
             test_domain.init(traverse=False)
@@ -1278,11 +1344,11 @@ class TestBindingsOfAQuotedNameBesideAValueObjectField:
         monkeypatch.setitem(sys.modules, module.__name__, module)
         fulfillment = type(
             "Fulfillment",
-            (BaseProcessManager,),
+            (ProcessManager,),
             {
                 "__module__": module.__name__,
                 "__annotations__": {"thing": "Renamed | None"},
-                "thing": ValueObject(Address),
+                "thing": ValueObjectField(Address),
             },
         )
         module.Renamed = Item
@@ -1301,14 +1367,14 @@ class TestBindingsOfAQuotedNameBesideAValueObjectField:
         holder = _declare_any("command", f"{name} | Unknown | None")
         _register(test_domain, "command", holder)
         test_domain.register(
-            type(name, (BaseEntity,), {"__module__": "retail", "label": String()}),
+            type(name, (Entity,), {"__module__": "retail", "label": String()}),
             part_of=Order,
         )
         if name == "Thing":
             test_domain.register(
                 type(
                     name,
-                    (BaseValueObject,),
+                    (ValueObject,),
                     {"__module__": "wholesale", "label": String()},
                 )
             )
@@ -1338,8 +1404,8 @@ class RaisingOr:
 def _declare_any(kind: str, annotation) -> type:
     """Create ``Holder`` of ``kind`` with an ``id`` and ``item``, a value object field with ``annotation`` beside it."""
     bases = {
-        "aggregate": BaseAggregate,
-        "entity": BaseEntity,
+        "aggregate": Aggregate,
+        "entity": Entity,
     }
     base = bases[kind] if kind in bases else DATA_BASES[kind][0]
     is_identified = kind in ("aggregate", "entity", "projection")
@@ -1350,7 +1416,7 @@ def _declare_any(kind: str, annotation) -> type:
             "__module__": __name__,
             "__annotations__": {"item": annotation},
             "id": Identifier(identifier=True) if is_identified else Identifier(),
-            "item": ValueObject(Address),
+            "item": ValueObjectField(Address),
         },
     )
 
@@ -1360,12 +1426,13 @@ def _buyer(base: type, module: str) -> type:
 
 
 def _register_buyer_entity_and_aggregate(domain) -> None:
-    @domain.aggregate
-    class Store(BaseAggregate):
+    class Store(Aggregate):
         name: str | None = None
 
-    domain.register(_buyer(BaseEntity, "retail"), part_of=Store)
-    domain.register(_buyer(BaseAggregate, "wholesale"))
+    domain.register(Store)
+
+    domain.register(_buyer(Entity, "retail"), part_of=Store)
+    domain.register(_buyer(Aggregate, "wholesale"))
 
 
 def _register(domain, kind: str, holder: type) -> None:
@@ -1375,16 +1442,17 @@ def _register(domain, kind: str, holder: type) -> None:
         options["part_of"] = Order
     elif kind == "query":
 
-        @domain.projection
-        class Board(BaseProjection):
-            id = Identifier(identifier=True)
+        class Board(Projection):
+            id: str = auto(identifier=True)
+
+        domain.register(Board)
 
         options["part_of"] = Board
     domain.register(holder, **options)
 
 
 def test_string_field_is_unaffected():
-    class Renamed(BaseEvent):
-        name = String()
+    class Renamed(Event):
+        name: str | None = None
 
     assert "name" in declared_fields(Renamed)

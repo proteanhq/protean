@@ -9,19 +9,19 @@ sanitization branch through its own ``field_kind``.
 import pytest
 
 from protean import Domain, ValueObject
-from protean.fields import Text
+from protean.fields import Text, field
 
 
 class RawVO(ValueObject):
-    content = Text()
+    content: str | None = None
 
 
 class CleanVO(ValueObject):
-    content = Text(sanitize=True)
+    content: str | None = field(sanitize=True, default=None)
 
 
 class RawVOWithSanitizeFalse(ValueObject):
-    content = Text(sanitize=False)
+    content: str | None = field(sanitize=False, default=None)
 
 
 def test_sanitization_option_for_text_fields():

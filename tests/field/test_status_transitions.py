@@ -1,3 +1,4 @@
+import datetime
 from enum import Enum
 
 import pytest
@@ -5,8 +6,7 @@ import pytest
 from protean import Aggregate, Entity, Event, ValueObject, atomic_change
 from protean.core.aggregate import apply
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import DateTime, Float, HasMany, Identifier, Status, String
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import auto, field, timestamp
 
 from . import status_line_items as line_items
 
@@ -60,14 +60,12 @@ class ShipStatus(Enum):
 
 
 class OrderWithAmount(Aggregate):
-    status = Status(OrderStatus, default="DRAFT", transitions=TRANSITIONS)
-    amount = Float(default=0.0)
+    status: OrderStatus = field(transitions=TRANSITIONS, default=OrderStatus.DRAFT)
+    amount: float = 0.0
 
 
 class OrderReenteringCancelled(Aggregate):
-    status = Status(
-        OrderStatus,
-        default="DRAFT",
+    status: OrderStatus = field(
         transitions={
             OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
             OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
@@ -75,36 +73,32 @@ class OrderReenteringCancelled(Aggregate):
             OrderStatus.SHIPPED: [OrderStatus.DELIVERED],
             OrderStatus.CANCELLED: [OrderStatus.CANCELLED],
         },
+        default=OrderStatus.DRAFT,
     )
 
 
 class OrderReenteringDraft(Aggregate):
-    status = Status(
-        OrderStatus,
-        default="DRAFT",
+    status: OrderStatus = field(
         transitions={OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.DRAFT]},
+        default=OrderStatus.DRAFT,
     )
 
 
 class Task(Aggregate):
-    status = Status(OrderStatus, transitions=TRANSITIONS)
+    status: OrderStatus | None = field(transitions=TRANSITIONS, default=None)
 
 
 class OrderPlaced(Event, part_of="ESOrderWithStatus"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class OrderShipped(Event, part_of="ESOrderWithStatus"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class ESOrderWithStatus(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
-    status = Status(
-        OrderStatus,
-        default="DRAFT",
-        transitions=TRANSITIONS,
-    )
+    order_id: str = auto(identifier=True)
+    status: OrderStatus = field(transitions=TRANSITIONS, default=OrderStatus.DRAFT)
 
     def place(self):
         self.raise_(OrderPlaced(order_id=self.order_id))
@@ -123,44 +117,40 @@ class ESOrderWithStatus(Aggregate, event_sourced=True):
 
 
 class OrderWithPaymentAndFulfillment(Aggregate):
-    payment = Status(
-        PaymentStatus,
-        default="PENDING",
+    payment: PaymentStatus = field(
         transitions={
             PaymentStatus.PENDING: [PaymentStatus.PAID],
             PaymentStatus.PAID: [PaymentStatus.REFUNDED],
         },
+        default=PaymentStatus.PENDING,
     )
-    fulfillment = Status(
-        FulfillmentStatus,
-        default="UNFULFILLED",
+    fulfillment: FulfillmentStatus = field(
         transitions={
             FulfillmentStatus.UNFULFILLED: [FulfillmentStatus.FULFILLED],
             FulfillmentStatus.FULFILLED: [FulfillmentStatus.RETURNED],
         },
+        default=FulfillmentStatus.UNFULFILLED,
     )
 
 
 class OrderWithPaymentAndShipping(Aggregate):
-    payment = Status(
-        PaymentStatus,
-        default="PENDING",
+    payment: PaymentStatus = field(
         transitions={PaymentStatus.PENDING: [PaymentStatus.PAID]},
+        default=PaymentStatus.PENDING,
     )
-    shipping = Status(
-        ShipStatus,
-        default="WAITING",
+    shipping: ShipStatus = field(
         transitions={ShipStatus.WAITING: [ShipStatus.SHIPPED]},
+        default=ShipStatus.WAITING,
     )
 
 
 class Order(Aggregate):
-    status = Status(OrderStatus, default="DRAFT", transitions=TRANSITIONS)
-    name = String(default="test")
+    status: OrderStatus = field(transitions=TRANSITIONS, default=OrderStatus.DRAFT)
+    name: str = "test"
 
 
 class OrderWithoutTransitions(Aggregate):
-    status = Status(OrderStatus, default="DRAFT")
+    status: OrderStatus = OrderStatus.DRAFT
 
 
 class Memo(Aggregate):
@@ -168,57 +158,67 @@ class Memo(Aggregate):
 
 
 class Address(ValueObject):
-    city = String()
+    city: str | None = None
 
 
 class Customer(Aggregate):
-    address = ValueObjectField(Address)
+    address: Address | None = None
 
 
 class NamedLineItem(Entity, part_of="OrderWithoutStatus"):
-    item_status = Status(ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS)
-    name = String(default="item")
+    item_status: ItemStatus = field(
+        transitions=ITEM_TRANSITIONS, default=ItemStatus.PENDING
+    )
+    name: str = "item"
 
 
 class OrderWithoutStatus(Aggregate):
-    name = String(default="order")
+    name: str = "order"
 
 
 class LineItemWithReviewStatus(Entity, part_of="OrderWithOrderStatus"):
-    item_status = Status(ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS)
-    review_status = Status(ItemStatus, transitions=ITEM_TRANSITIONS)
-    updated_at = DateTime(auto_now=True)
+    item_status: ItemStatus = field(
+        transitions=ITEM_TRANSITIONS, default=ItemStatus.PENDING
+    )
+    review_status: ItemStatus | None = field(transitions=ITEM_TRANSITIONS, default=None)
+    updated_at: datetime.datetime = timestamp(on="save")
 
 
 class OrderRenamed(Event, part_of="OrderWithOrderStatus"):
-    name = String()
+    name: str | None = None
 
 
 class OrderWithOrderStatus(Aggregate):
-    name = String(default="order")
-    order_status = Status(ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS)
-    items = HasMany(LineItemWithReviewStatus)
+    name: str = "order"
+    order_status: ItemStatus = field(
+        transitions=ITEM_TRANSITIONS, default=ItemStatus.PENDING
+    )
+    items: list[LineItemWithReviewStatus] = field(default_factory=list)
 
 
 class ItemOrdered(Event, part_of="ESOrderWithItems"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class ItemReopened(Event, part_of="ESOrderWithItems"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class ItemApproved(Event, part_of="ESOrderWithItems"):
-    order_id = Identifier(required=True)
+    order_id: str
 
 
 class ESLineItem(Entity, part_of="ESOrderWithItems"):
-    item_status = Status(ItemStatus, default="PENDING", transitions=ITEM_TRANSITIONS)
+    item_status: ItemStatus = field(
+        transitions=ITEM_TRANSITIONS, default=ItemStatus.PENDING
+    )
 
 
 class ESOrderWithItems(Aggregate, event_sourced=True):
-    order_id = Identifier(identifier=True)
-    items = HasMany(ESLineItem)
+    order_id: str = auto(identifier=True)
+    items: list[ESLineItem] = field(
+        via="es_order_with_items_order_id", default_factory=list
+    )
 
     def order_item(self):
         self.raise_(ItemOrdered(order_id=self.order_id))
@@ -232,7 +232,7 @@ class ESOrderWithItems(Aggregate, event_sourced=True):
     @apply
     def on_ordered(self, event: ItemOrdered) -> None:
         self.order_id = event.order_id
-        self.add_items(ESLineItem())
+        self.items.append(ESLineItem())
 
     @apply
     def on_approved(self, event: ItemApproved) -> None:
@@ -252,9 +252,10 @@ class TestDirectMutation:
         test_domain.init(traverse=False)
 
     def test_valid_transition(self):
+        """The field holds the Enum member."""
         order = self.Order()
         order.status = "PLACED"
-        assert order.status == "PLACED"
+        assert order.status == OrderStatus.PLACED
 
     def test_invalid_transition_raises(self):
         order = self.Order()
@@ -270,12 +271,13 @@ class TestDirectMutation:
         )
 
     def test_chained_valid_transitions(self):
+        """The field holds the Enum member."""
         order = self.Order()
         order.status = "PLACED"
         order.status = "CONFIRMED"
         order.status = "SHIPPED"
         order.status = "DELIVERED"
-        assert order.status == "DELIVERED"
+        assert order.status == OrderStatus.DELIVERED
 
     def test_terminal_state_blocks_all(self):
         order = self.Order()
@@ -300,6 +302,7 @@ class TestDirectMutation:
         )
 
     def test_same_value_allowed_when_in_own_targets(self, test_domain):
+        """The field holds the Enum member."""
         test_domain.register(OrderReenteringCancelled)
 
         test_domain.init(traverse=False)
@@ -308,7 +311,7 @@ class TestDirectMutation:
         order.status = "CANCELLED"
         # Re-entry allowed because CANCELLED lists itself
         order.status = "CANCELLED"
-        assert order.status == "CANCELLED"
+        assert order.status == OrderStatus.CANCELLED
 
     def test_terminal_state_rejects_self_assignment(self):
         order = self.Order()
@@ -320,6 +323,7 @@ class TestDirectMutation:
         assert "terminal state" in str(exc.value.messages["status"])
 
     def test_none_to_any_allowed(self, test_domain):
+        """The field holds the Enum member."""
         test_domain.register(Task)
 
         test_domain.init(traverse=False)
@@ -328,16 +332,17 @@ class TestDirectMutation:
         task = Task()
         assert task.status is None
         task.status = "DRAFT"
-        assert task.status == "DRAFT"
+        assert task.status == OrderStatus.DRAFT
 
     def test_multiple_allowed_targets(self):
+        """The field holds the Enum member."""
         order_a = self.Order()
         order_a.status = "PLACED"
-        assert order_a.status == "PLACED"
+        assert order_a.status == OrderStatus.PLACED
 
         order_b = self.Order()
         order_b.status = "CANCELLED"
-        assert order_b.status == "CANCELLED"
+        assert order_b.status == OrderStatus.CANCELLED
 
     def test_error_message_format(self):
         order = self.Order()
@@ -362,10 +367,13 @@ class TestDirectMutation:
         assert "CANCELLED" in msg
 
     def test_enum_member_accepted(self):
-        """Setting status with Enum member (not just string) works."""
+        """Setting status with Enum member (not just string) works.
+
+        The field holds the Enum member.
+        """
         order = self.Order()
         order.status = "PLACED"
-        assert order.status == "PLACED"
+        assert order.status == OrderStatus.PLACED
 
 
 class TestAtomicChange:
@@ -377,10 +385,11 @@ class TestAtomicChange:
         test_domain.init(traverse=False)
 
     def test_valid_transition_in_atomic(self):
+        """The field holds the Enum member."""
         order = self.Order()
         with atomic_change(order):
             order.status = "PLACED"
-        assert order.status == "PLACED"
+        assert order.status == OrderStatus.PLACED
 
     def test_invalid_transition_in_atomic(self):
         order = self.Order()
@@ -390,12 +399,13 @@ class TestAtomicChange:
         assert "status" in exc.value.messages
 
     def test_multi_field_changes(self):
+        """The field holds the Enum member."""
         order = self.Order()
         with atomic_change(order):
             order.status = "PLACED"
             order.amount = 100.0
 
-        assert order.status == "PLACED"
+        assert order.status == OrderStatus.PLACED
         assert order.amount == 100.0
 
     def test_start_to_end_checked_not_intermediates(self):
@@ -426,11 +436,12 @@ class TestAtomicChange:
         # because the RuntimeError takes precedence
 
     def test_no_change_no_validation(self):
+        """The field holds the Enum member."""
         order = self.Order()
         with atomic_change(order):
             order.amount = 99.0
 
-        assert order.status == "DRAFT"
+        assert order.status == OrderStatus.DRAFT
         assert order.amount == 99.0
 
     def test_same_value_in_atomic_block(self):
@@ -445,11 +456,13 @@ class TestAtomicChange:
         This is by design: atomic_change validates the overall transition,
         not intermediate steps. The primary guard for self-transitions is
         the per-assignment validation outside atomic_change blocks.
+
+        The field holds the Enum member.
         """
         order = self.Order()
         with atomic_change(order):
             order.status = "DRAFT"
-        assert order.status == "DRAFT"
+        assert order.status == OrderStatus.DRAFT
 
 
 class TestEventSourcedAggregate:
@@ -465,9 +478,10 @@ class TestEventSourcedAggregate:
         test_domain.init(traverse=False)
 
     def test_es_valid_transition_via_raise(self):
+        """The field holds the Enum member."""
         order = self.ESOrder(order_id="order-1")
         order.place()
-        assert order.status == "PLACED"
+        assert order.status == OrderStatus.PLACED
 
     def test_es_invalid_transition_via_raise(self):
         """raise_() wraps @apply in atomic_change, which validates transitions."""
@@ -480,25 +494,30 @@ class TestEventSourcedAggregate:
         assert "status" in exc.value.messages
 
     def test_es_replay_skips_validation(self):
-        """from_events() runs outside atomic_change, so replay skips transition checks."""
+        """from_events() runs outside atomic_change, so replay skips transition checks.
+
+        The field holds the Enum member.
+        """
         order = self.ESOrder(order_id="order-1")
         order.place()
         # PLACED to SHIPPED is not in TRANSITIONS.
         shipped = self.OrderShipped(order_id="order-1")
 
         replayed = self.ESOrder.from_events([*order._events, shipped])
-        assert replayed.status == "SHIPPED"
+        assert replayed.status == OrderStatus.SHIPPED
 
     def test_es_replay_full_lifecycle(self):
+        """The field holds the Enum member."""
         order = self.ESOrder(order_id="order-1")
         order.place()
 
         replayed = self.ESOrder.from_events(order._events)
-        assert replayed.status == "PLACED"
+        assert replayed.status == OrderStatus.PLACED
 
 
 class TestMultipleStatusFields:
     def test_two_independent_status_fields(self, test_domain):
+        """The field holds the Enum member."""
         test_domain.register(OrderWithPaymentAndFulfillment)
 
         test_domain.init(traverse=False)
@@ -506,10 +525,10 @@ class TestMultipleStatusFields:
         order = OrderWithPaymentAndFulfillment()
 
         order.payment = "PAID"
-        assert order.payment == "PAID"
+        assert order.payment == PaymentStatus.PAID
 
         order.fulfillment = "FULFILLED"
-        assert order.fulfillment == "FULFILLED"
+        assert order.fulfillment == FulfillmentStatus.FULFILLED
 
         with pytest.raises(ValidationError) as exc:
             order.payment = "PENDING"  # PAID -> PENDING is invalid
@@ -517,6 +536,7 @@ class TestMultipleStatusFields:
         assert "payment" in exc.value.messages
 
     def test_atomic_captures_all_status_fields(self, test_domain):
+        """The field holds the Enum member."""
         test_domain.register(OrderWithPaymentAndShipping)
 
         test_domain.init(traverse=False)
@@ -526,8 +546,8 @@ class TestMultipleStatusFields:
             order.payment = "PAID"
             order.shipping = "SHIPPED"
 
-        assert order.payment == "PAID"
-        assert order.shipping == "SHIPPED"
+        assert order.payment == PaymentStatus.PAID
+        assert order.shipping == ShipStatus.SHIPPED
 
 
 class TestCanTransitionTo:
@@ -660,16 +680,17 @@ class TestCanTransitionToOnChildEntity:
 
 class TestStatusOnEntity:
     def test_entity_transitions_enforced(self, test_domain):
+        """The field holds the Enum member."""
         test_domain.register(NamedLineItem)
         test_domain.register(OrderWithoutStatus)
 
         test_domain.init(traverse=False)
 
         item = NamedLineItem()
-        assert item.item_status == "PENDING"
+        assert item.item_status == ItemStatus.PENDING
 
         item.item_status = "APPROVED"
-        assert item.item_status == "APPROVED"
+        assert item.item_status == ItemStatus.APPROVED
 
         with pytest.raises(ValidationError):
             item.item_status = "PENDING"  # APPROVED is terminal
@@ -694,6 +715,7 @@ class TestStatusOnEntityInAtomicChange:
         return order
 
     def test_invalid_child_transition_raises_and_restores(self):
+        """The field holds the Enum member."""
         order = self._order_with_item("APPROVED")
         item = order.items[0]
 
@@ -708,9 +730,10 @@ class TestStatusOnEntityInAtomicChange:
                 )
             ]
         }
-        assert item.item_status == "APPROVED"
+        assert item.item_status == ItemStatus.APPROVED
 
     def test_move_not_in_allowed_list_reports_allowed_transitions(self):
+        """The field holds the Enum member."""
         order = self._order_with_item("PENDING")
         item = order.items[0]
 
@@ -725,18 +748,20 @@ class TestStatusOnEntityInAtomicChange:
                 )
             ]
         }
-        assert item.item_status == "PENDING"
+        assert item.item_status == ItemStatus.PENDING
 
     def test_valid_child_transition_passes(self):
+        """The field holds the Enum member."""
         order = self._order_with_item("PENDING")
         item = order.items[0]
 
         with atomic_change(order):
             item.item_status = "APPROVED"
 
-        assert item.item_status == "APPROVED"
+        assert item.item_status == ItemStatus.APPROVED
 
     def test_child_back_at_start_value_passes(self):
+        """The field holds the Enum member."""
         order = self._order_with_item("PENDING")
         item = order.items[0]
 
@@ -744,9 +769,10 @@ class TestStatusOnEntityInAtomicChange:
             item.item_status = "APPROVED"
             item.item_status = "PENDING"
 
-        assert item.item_status == "PENDING"
+        assert item.item_status == ItemStatus.PENDING
 
     def test_child_field_with_no_start_value_passes(self):
+        """The field holds the Enum member."""
         order = self._order_with_item("PENDING")
         item = order.items[0]
         assert item.review_status is None
@@ -754,9 +780,10 @@ class TestStatusOnEntityInAtomicChange:
         with atomic_change(order):
             item.review_status = "ON_HOLD"
 
-        assert item.review_status == "ON_HOLD"
+        assert item.review_status == ItemStatus.ON_HOLD
 
     def test_every_child_loaded_at_entry_is_checked(self):
+        """The field holds the Enum member."""
         order = self.Order(items=[self.LineItem(), self.LineItem()])
         first, second = order.items
         first.item_status = "APPROVED"
@@ -773,22 +800,23 @@ class TestStatusOnEntityInAtomicChange:
                 )
             ]
         }
-        assert first.item_status == "APPROVED"
-        assert second.item_status == "PENDING"
+        assert first.item_status == ItemStatus.APPROVED
+        assert second.item_status == ItemStatus.PENDING
 
     def test_every_child_linked_inside_block_is_checked(self):
+        """The field holds the Enum member."""
         order = self.Order()
         first = self.LineItem(item_status="APPROVED")
         second = self.LineItem()
 
         with pytest.raises(ValidationError) as exc, atomic_change(order):
-            order.add_items([first, second])
+            order.items.extend([first, second])
             first.item_status = "PENDING"
             second.item_status = "APPROVED"
 
         assert "item_status" in exc.value.messages
-        assert first.item_status == "APPROVED"
-        assert second.item_status == "PENDING"
+        assert first.item_status == ItemStatus.APPROVED
+        assert second.item_status == ItemStatus.PENDING
         assert order.items == []
 
     def test_aggregate_is_checked_before_its_children(self):
@@ -814,6 +842,8 @@ class TestStatusOnEntityInAtomicChange:
     def test_aggregate_enricher_moving_child_illegally_raises_on_save(
         self, test_domain
     ):
+        """The field holds the Enum member."""
+
         def reopen_items(aggregate):
             for item in aggregate.items:
                 item.item_status = "PENDING"
@@ -829,33 +859,36 @@ class TestStatusOnEntityInAtomicChange:
         assert exc.value.location == (
             f"aggregate enricher {__name__}.{reopen_items.__qualname__} on OrderWithOrderStatus"
         )
-        assert order.items[0].item_status == "APPROVED"
+        assert order.items[0].item_status == ItemStatus.APPROVED
 
     def test_child_linked_inside_block_is_checked(self):
+        """The field holds the Enum member."""
         order = self.Order()
         item = self.LineItem(item_status="APPROVED")
 
         with pytest.raises(ValidationError) as exc, atomic_change(order):
-            order.add_items(item)
+            order.items.append(item)
             item.item_status = "PENDING"
 
         assert "item_status" in exc.value.messages
-        assert item.item_status == "APPROVED"
+        assert item.item_status == ItemStatus.APPROVED
         assert order.items == []
 
     def test_child_removed_inside_block_is_checked(self):
+        """The field holds the Enum member."""
         order = self._order_with_item("APPROVED")
         item = order.items[0]
 
         with pytest.raises(ValidationError) as exc, atomic_change(order):
             item.item_status = "PENDING"
-            order.remove_items(item)
+            order.items.remove(item)
 
         assert "item_status" in exc.value.messages
-        assert item.item_status == "APPROVED"
+        assert item.item_status == ItemStatus.APPROVED
         assert order.items == [item]
 
     def test_exception_in_block_skips_child_check(self):
+        """The field holds the Enum member."""
         order = self._order_with_item("APPROVED")
         item = order.items[0]
 
@@ -864,21 +897,26 @@ class TestStatusOnEntityInAtomicChange:
             raise RuntimeError("something broke")
 
         # The block body's exception leaves its changes in place.
-        assert item.item_status == "PENDING"
+        assert item.item_status == ItemStatus.PENDING
 
     def test_auto_now_stamp_on_child_save_does_not_raise(self, test_domain):
+        """The field holds the Enum member.
+
+        A `timestamp()` field refuses `None`, so the test ages the stamp and saves.
+        """
         repo = test_domain.repository_for(self.Order)
         order = self._order_with_item("APPROVED")
         repo.add(order)
 
         order = repo.get(order.id)
         order.name = "renamed"
-        order.items[0].updated_at = None
+        stale = datetime.datetime(2020, 1, 1, tzinfo=datetime.UTC)
+        order.items[0].updated_at = stale
         repo.add(order)
 
         got = repo.get(order.id)
-        assert got.items[0].item_status == "APPROVED"
-        assert got.items[0].updated_at is not None
+        assert got.items[0].item_status == ItemStatus.APPROVED
+        assert got.items[0].updated_at > stale
 
 
 class TestStatusOnEntityInEventSourcedAggregate:
@@ -894,14 +932,16 @@ class TestStatusOnEntityInEventSourcedAggregate:
         test_domain.init(traverse=False)
 
     def test_valid_child_transition_in_apply_handler(self):
+        """The field holds the Enum member."""
         order = self.ESOrder(order_id="order-1")
         order.order_item()
         order.approve_item()
 
-        assert order.items[0].item_status == "APPROVED"
+        assert order.items[0].item_status == ItemStatus.APPROVED
         assert len(order._events) == 2
 
     def test_invalid_child_transition_in_apply_handler_raises(self):
+        """The field holds the Enum member."""
         order = self.ESOrder(order_id="order-1")
         order.order_item()
         order.approve_item()
@@ -911,5 +951,5 @@ class TestStatusOnEntityInEventSourcedAggregate:
             order.reopen_item()
 
         assert "item_status" in exc.value.messages
-        assert order.items[0].item_status == "APPROVED"
+        assert order.items[0].item_status == ItemStatus.APPROVED
         assert order._events == events_before

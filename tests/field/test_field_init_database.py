@@ -3,8 +3,7 @@ from uuid import uuid4
 import pytest
 
 from protean import Aggregate, Entity, ValueObject
-from protean.fields import HasMany, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 
 
 def make_ref() -> str:
@@ -23,8 +22,8 @@ class LineItem(Entity):
 
 class Order(Aggregate):
     status: str = field(default="DRAFT", init=False)
-    address = ValueObjectField(Address)
-    items = HasMany(LineItem)
+    address: Address | None = None
+    items: list[LineItem] = field(default_factory=list)
 
 
 @pytest.fixture(autouse=True)

@@ -17,7 +17,7 @@ from protean import (
     value_object_from_entity,
 )
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Identifier, field, timestamp
+from protean.fields import auto, field, timestamp
 from protean.utils.globals import current_domain
 from tests.shared import FrozenClock
 
@@ -184,7 +184,7 @@ class _Owner(Aggregate):
 
 
 class _OwnerView(Projection):
-    owner_id: Identifier(identifier=True)
+    owner_id: str = auto(identifier=True)
 
 
 _OWNER_OPTIONS = {
@@ -248,7 +248,7 @@ class TestCreateOnEveryElement:
 
     def test_a_projection_is_filled(self, test_domain, clock):
         class OrderView(Projection):
-            order_id: Identifier(identifier=True)
+            order_id: str = auto(identifier=True)
             seen_at: datetime.datetime = timestamp(on="create")
 
         _register(test_domain, OrderView)

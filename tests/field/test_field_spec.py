@@ -7,7 +7,7 @@ import pytest
 from protean import Aggregate, ValueObject
 from protean._deprecation import ProteanDeprecationWarning
 from protean.exceptions import ValidationError
-from protean.fields import List, String
+from protean.fields import List, String, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.spec import (
     _UNSET,
@@ -104,7 +104,7 @@ def no_spaces(v):
 
 
 class Validated(Aggregate):
-    code: String(max_length=50, validators=[no_spaces])
+    code: str | None = field(max_length=50, validators=[no_spaces], default=None)
 
 
 class Addr(ValueObject):

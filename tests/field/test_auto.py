@@ -7,7 +7,7 @@ import pytest
 
 from protean import Aggregate, Projection
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Auto, String
+from protean.fields import Auto, String, auto
 from tests.shared import assert_int_is_uuid, assert_str_is_uuid
 
 
@@ -26,21 +26,21 @@ def gen_ids3() -> int:
 
 
 class AutoTest(Aggregate):
-    auto_field: Auto(identifier=True)
+    auto_field: str = auto(identifier=True)
 
 
 class AutoTestWithTwoAutoFields(Aggregate):
-    auto_field1: Auto()
-    auto_field2: Auto()
+    auto_field1: str = auto()
+    auto_field2: str = auto()
 
 
 class AutoTestProjection(Projection):
-    auto_field1: Auto(identifier=True)
+    auto_field1: str = auto(identifier=True)
 
 
 class AutoTestProjectionWithAutoField(Projection):
-    identifier: Auto(identifier=True)
-    auto_field1: Auto()
+    identifier: str = auto(identifier=True)
+    auto_field1: str = auto()
 
 
 class AutoTestWithStringIdentity(Aggregate):
@@ -77,7 +77,7 @@ class AutoTestWithIntegerIdentityFunction(Aggregate):
 
 
 class DefaultIdAggregate(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class UuidAggregate(Aggregate):
@@ -93,7 +93,7 @@ class CoerceAggregate(Aggregate):
 
 
 class RoundTripAggregate(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class UuidRoundTrip(Aggregate):
@@ -101,7 +101,7 @@ class UuidRoundTrip(Aggregate):
 
 
 class EqualityAggregate(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class TestIncrementIsRemoved:

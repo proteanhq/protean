@@ -99,7 +99,7 @@ class Counter(Aggregate):
     name: str
 
 
-class CounterSlot(Entity):
+class CounterSlot(Entity, part_of=Counter):
     opens: time
 
 
@@ -107,11 +107,11 @@ class Window(ValueObject):
     opens: time
 
 
-class OpenCounter(Command):
+class OpenCounter(Command, part_of=Counter):
     opens: time
 
 
-class CounterOpened(Event):
+class CounterOpened(Event, part_of=Counter):
     opens: time
 
 
@@ -151,10 +151,10 @@ class Variants(Aggregate):
 def register(test_domain):
     for aggregate in (Shapes, FieldShapes, Counter, Shop, Variants, FutureSlot):
         test_domain.register(aggregate)
-    test_domain.register(CounterSlot, part_of=Counter)
+    test_domain.register(CounterSlot)
     test_domain.register(Window)
-    test_domain.register(OpenCounter, part_of=Counter)
-    test_domain.register(CounterOpened, part_of=Counter)
+    test_domain.register(OpenCounter)
+    test_domain.register(CounterOpened)
     test_domain.register(CounterBoard)
     test_domain.init(traverse=False)
 
@@ -630,7 +630,7 @@ class TestADefaultThatReplacesAPlainMixins:
             opens: time = field(default=NINE)
             closes: time | None = field(default=None)
             starts: date = field(default=date(2026, 1, 1))
-            label = String(default="own")
+            label: str = "own"
 
         own = (NINE, None, date(2026, 1, 1), "own")
         assert self._held(test_domain, Kiosk) == own
@@ -648,8 +648,8 @@ class TestADefaultThatReplacesAPlainMixins:
     def test_a_field_with_no_default_drops_the_mixins(self, test_domain, mixin):
         class Kiosk(mixin, Aggregate):
             opens: time = field(description="Opening time")
-            starts = Date()
-            label: String()
+            starts: date | None = None
+            label: str | None = None
 
         test_domain.register(Kiosk)
         test_domain.init(traverse=False)
