@@ -285,7 +285,7 @@ class Scope:
             candidates = [
                 statement
                 for statement in self._binders_in(scope).get(name, [])
-                if isinstance(statement, ast.ClassDef)
+                if isinstance(statement, ast.ClassDef) and statement.name == name
             ]
             if candidates:
                 before = [c for c in candidates if c.lineno <= at.lineno]  # type: ignore[attr-defined]
@@ -484,16 +484,36 @@ def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:
         return {node.id}
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         return {(a.asname or a.name).split(".")[0] for a in node.names}
-    if isinstance(node, (*FUNCTIONS[:2], ast.ClassDef)) and node is not function:
-        return {node.name}
+    if isinstance(node, _SCOPES) and node is not function:
+        return _bound_around(node)
     if isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
         return {node.name} if node.name else set()
     if isinstance(node, ast.MatchMapping):
         return {node.rest} if node.rest else set()
-    if isinstance(node, _COMPREHENSIONS):
-        # ``:=`` in a comprehension binds its name in the scope around the comprehension.
-        return {n.target.id for n in ast.walk(node) if isinstance(n, ast.NamedExpr)}
     return set()
+
+
+def _bound_around(node: ast.AST) -> set[str]:
+    """Return the names that the nested scope ``node`` binds in the scope around it."""
+    names = {node.name} if isinstance(node, (*FUNCTIONS[:2], ast.ClassDef)) else set()
+    stack = _run_around(node)
+    while stack:
+        child = stack.pop()
+        if isinstance(child, ast.NamedExpr):
+            names.add(child.target.id)
+        inner = isinstance(child, _SCOPES)
+        stack.extend(_run_around(child) if inner else ast.iter_child_nodes(child))
+    return names
+
+
+def _run_around(node: ast.AST) -> list[ast.AST]:
+    """Return the parts of the nested scope ``node`` whose ``:=`` binds in the scope around it."""
+    if isinstance(node, FUNCTIONS):
+        defaults = [*node.args.defaults, *node.args.kw_defaults]
+        return [*getattr(node, "decorator_list", []), *filter(None, defaults)]
+    if isinstance(node, ast.ClassDef):
+        return [*node.decorator_list, *node.bases, *node.keywords]
+    return list(ast.iter_child_nodes(node))
 
 
 def _imported_paths(node: ast.AST) -> dict[str, str]:
@@ -529,7 +549,7 @@ def _walk_scope(node: ast.AST, *, statements: bool = True) -> Iterator[ast.AST]:
 def _own_bindings(statement: ast.stmt) -> set[str]:
     """Return the names ``statement`` binds itself, leaving out its nested statements."""
     if isinstance(statement, (*FUNCTIONS[:2], ast.ClassDef)):
-        return {statement.name}
+        return _bound_around(statement)
     if isinstance(statement, (ast.Import, ast.ImportFrom)):
         return _bound_names(statement, statement)
     names: set[str] = set()
