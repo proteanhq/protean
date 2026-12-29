@@ -224,7 +224,7 @@ def read_type(
     if not parts:
         text = module.source.segment(expression)
         if isinstance(expression, ast.Subscript) and resolve_from(
-            module, expression.value, {"Literal"}, {"typing"}
+            module, expression.value, {"Literal"}, _TYPING_MODULES
         ):
             return f"Left unchanged: no field takes the type `{text}`. Write `{name}` by hand with the type of its values, such as `str` or `int`, and list the values in `field(choices=[...])`."
         return f"Left unchanged: `{text}` is not the name of a class. Write `{name}: {text}` by hand, and pass the options of the call to `field(...)`."

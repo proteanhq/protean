@@ -11,6 +11,7 @@ from enum import Enum as E
 from typing import NewType, Protocol, TypedDict, runtime_checkable
 
 import pydantic
+import typing_extensions
 from pydantic import (
     AfterValidator,
     BeforeValidator,

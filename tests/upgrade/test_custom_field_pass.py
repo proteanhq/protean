@@ -281,6 +281,10 @@ class TestConverterAndSerializer:
                 'no field takes the type `typing.Literal["a", 1]`. Write `at` by hand',
             ),
             (
+                'typing_extensions.Literal["a"]',
+                'no field takes the type `typing_extensions.Literal["a"]`. Write `at` by hand',
+            ),
+            (
                 "list[str]",
                 "`list[str]` is not the name of a class. Write `at: list[str]` by hand",
             ),

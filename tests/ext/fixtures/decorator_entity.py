@@ -28,7 +28,7 @@ class Located:
 reveal_type(Located.id)  # E: Revealed type is "builtins.str"
 
 
-# At runtime the annotation-only identifier is the only identity, so no ``id``.
+# At runtime the declared identifier is the only identity, so no ``id``.
 @domain.entity
 class Parcel:
     barcode: str = auto(identifier=True)
