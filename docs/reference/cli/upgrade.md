@@ -139,10 +139,13 @@ changes around a rewrite:
 - It writes the class name in place of a deleted call whose result the module
   assigns to another name, such as `Order2 = shop.aggregate(Order)`.
 - It puts blank lines before a `register()` line that it adds after a class: two
-  at module level and one in an indented block, such as a function body.
+  at module level and one in an indented block, such as a function body. The
+  `register()` line of a value object class that it writes follows that line with no
+  blank line between them.
 - It adds blank lines above a [value object class that it writes](#value-objects-made-from-an-entity)
   until there are two. It does the same below a class that replaces a
   `value_object_from_entity()` assignment, unless the file ends there.
+- It moves a comment at the end of such an assignment to the first line of the class.
 
 ## Field declarations
 
@@ -202,8 +205,10 @@ an alias. It removes each field-function import that has no use left and that
 `__all__` does not export. Standard types reuse the module's unconditional
 `datetime`, `decimal`, `typing` and `uuid` bindings that no module-level or
 class-body name rebinds, or the pass adds the needed import. A deleted
-declaration goes with the comment at the end of its line. Other comments and line
-endings outside a rewritten statement stay as they were.
+declaration goes with the comment at the end of its line. The comment at
+the end of a `value_object_from_entity()` assignment moves to the first line of the
+class that replaces the assignment. Other comments and line endings outside a
+rewritten statement stay as they were.
 
 `OLD_FIELD_FUNCTION` shows the exact new statement, or says to delete the line. A
 child's line that the command [deletes](#the-link-of-a-child) needs no new form. Of
@@ -784,7 +789,8 @@ hand:
   collection declared to hold `datetime` values, the old methods read a value with no time
   zone as UTC, and text as a `datetime`. Compare the field with `datetime` objects that have
   a time zone.
-- `get_one_from_<field>` or `filter_<field>` is called in a class body.
+- `get_one_from_<field>` or `filter_<field>` is called in a class body, or in a block of
+  the class body such as `if`. A call inside a method does not count.
 - The rewrite would drop a comment inside the call.
 - The module binds `atomic_change`, `ObjectNotFoundError`, `list`, `next` or `iter` to
   something else, and the new code needs that name.
@@ -1639,9 +1645,9 @@ form is an entry with `level` set to `warning`, `element` set to
 `SYNTAX_ERROR` entry holds the parser's message in `detail`, and an
 `UNREADABLE_PATH` entry holds the operating system's message. The readiness
 findings follow in the same list. A behaviour entry about a rewritten field
-comes after the `OLD_FIELD_FUNCTION` entry of its statement.
-`EVENT_SOURCED_FIELD_NOT_APPLIED` comes after every `OLD_FIELD_FUNCTION` entry of
-its file. The text count excludes
+comes after the `OLD_FIELD_FUNCTION` or `OLD_VALUE_OBJECT_FROM_ENTITY` entry of its
+statement. `EVENT_SOURCED_FIELD_NOT_APPLIED` comes after every entry with one of
+these two codes in its file. The text count excludes
 behaviour findings, and the JSON list includes them. `DEFAULTS_HOOK_REMOVED` has
 `level` set to `info`, and each other behaviour entry has `warning`.
 

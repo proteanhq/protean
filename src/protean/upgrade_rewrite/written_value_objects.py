@@ -75,7 +75,7 @@ class Projection:
 
     name: str
     added: dict[_Key, _WrittenClass] = field(default_factory=dict)
-    # Each class that the site uses, the nested ones included.
+    # The class of the site and the classes nested in it, added here or by an earlier site.
     used: list[_WrittenClass] = field(default_factory=list)
     replaces: ast.Assign | None = None
     receiver: str | None = None
