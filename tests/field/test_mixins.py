@@ -22,9 +22,12 @@ from protean.exceptions import (
     IncorrectUsageError,
     ValidationError,
 )
-from protean.fields import HasMany, String, auto, field, timestamp
+from protean.fields import HasMany, Reference, String, auto, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
 from protean.fields.mixins import NOT_PROVIDED, FieldCacheMixin, FieldDescriptorMixin
+from protean.utils import DomainObjects
+from protean.utils.globals import current_domain
+from protean.utils.reflection import attributes
 from tests.field.mixin_declarations import MisspeltMixin, RatedMixin, Rating
 
 
@@ -410,34 +413,6 @@ class TestFieldCallOnAPlainMixin:
             Counted(note="toolongvalue")
         assert exc.value.messages == _TOO_LONG
 
-    @pytest.mark.filterwarnings("ignore:Field name .element_type. in:UserWarning")
-    @pytest.mark.parametrize(
-        "base",
-        [
-            Aggregate,
-            Entity,
-            Event,
-            Command,
-            ValueObject,
-            Projection,
-            Query,
-            ProcessManager,
-        ],
-        ids=lambda cls: cls.__name__,
-    )
-    def test_a_field_can_be_named_element_type(self, base):
-        class KindMixin:
-            element_type: str = field(max_length=5)
-
-        class FromBody(base):
-            element_type: str = field(max_length=5)
-
-        class FromMixin(KindMixin, base):
-            pass
-
-        assert "element_type" in FromBody.model_fields
-        assert "element_type" in FromMixin.model_fields
-
     def test_a_validator_runs(self, register):
         def refuse_shouting(value):
             if value.isupper():
@@ -783,6 +758,322 @@ class TestWhichDeclarationAnElementTakes:
             element_type: str = "x"
 
         assert Kinded.model_fields["note"].default is vars(NoteMixin)["note"]
+        assert Kinded.model_fields["element_type"].default == "x"
+        assert Kinded(note="yo").element_type == "x"
+
+
+ClassVariable = ClassVar
+
+
+class LabelMixin:
+    element_type: str = "ab"
+
+
+class LimitedLabelMixin:
+    element_type: str = field(max_length=5)
+
+
+class BareLabelMixin:
+    element_type: str
+
+
+class AssignedLabelMixin:
+    element_type = String()
+
+
+class Labelled(BaseModel):
+    element_type: str = "ab"
+
+
+class Category(ValueObject):
+    type: str = "book"
+
+
+class TestAFieldNamedElementType:
+    every_kind = pytest.mark.parametrize(
+        "base",
+        [
+            Aggregate,
+            Entity,
+            Event,
+            Command,
+            ValueObject,
+            Projection,
+            Query,
+            ProcessManager,
+        ],
+        ids=lambda cls: cls.__name__,
+    )
+    in_body = "`Book` declares a field named `element_type`"
+
+    @every_kind
+    def test_a_field_call_in_the_body_raises(self, base):
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(base):
+                element_type: str = field(max_length=5)
+
+    @every_kind
+    def test_a_plain_default_in_the_body_raises(self, base):
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(base):
+                element_type: str = "ab"
+
+    @every_kind
+    @pytest.mark.parametrize(
+        "mixin",
+        [LabelMixin, LimitedLabelMixin, BareLabelMixin, AssignedLabelMixin, Labelled],
+        ids=lambda cls: cls.__name__,
+    )
+    def test_a_field_on_a_mixin_raises(self, base, mixin):
+        with pytest.raises(IncorrectUsageError) as exc:
+
+            class Book(mixin, base):
+                pass
+
+        assert str(exc.value) == (
+            f"`Book` has a base class `{mixin.__name__}` that declares a field "
+            f"named `element_type`. Protean stores the element's kind, such as "
+            f"aggregate or event, in the class attribute `element_type`. Rename "
+            f"the field."
+        )
+
+    @pytest.mark.parametrize("base", [Aggregate, Event])
+    def test_a_mixin_after_the_element_base_raises(self, base):
+        with pytest.raises(IncorrectUsageError, match="a base class `LabelMixin`"):
+
+            class Book(base, LabelMixin):
+                pass
+
+    def test_a_field_on_the_base_of_a_mixin_raises(self):
+        class Middle(LabelMixin):
+            pass
+
+        with pytest.raises(IncorrectUsageError, match="a base class `LabelMixin`"):
+
+            class Book(Middle, Aggregate):
+                pass
+
+    @pytest.mark.parametrize("base", [Aggregate, Event])
+    def test_a_field_on_an_abstract_element_raises(self, base):
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(base, abstract=True):
+                element_type: str = "ab"
+
+    def test_a_class_variable_does_not_hide_the_field_of_a_mixin(self):
+        with pytest.raises(IncorrectUsageError, match="a base class `LabelMixin`"):
+
+            class Book(LabelMixin, Aggregate):
+                element_type: ClassVar[DomainObjects] = DomainObjects.AGGREGATE
+
+    @pytest.mark.parametrize("base", [Aggregate, Command])
+    def test_a_bare_annotation_raises(self, base):
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(base):
+                element_type: str
+
+    @pytest.mark.parametrize("base", [Aggregate, Command])
+    def test_a_field_function_raises(self, base):
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(base):
+                element_type = String()
+
+    @pytest.mark.parametrize("make_field", [String, field])
+    def test_a_field_under_a_class_variable_annotation_raises(self, make_field):
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(Aggregate):
+                element_type: ClassVar = make_field()
+
+    def test_a_quoted_annotation_that_does_not_resolve_raises(self):
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(Aggregate):
+                element_type: "LaterKind"  # noqa: F821
+
+    @pytest.mark.parametrize(
+        "make_field",
+        [lambda: ValueObjectField(Category), lambda: HasMany(Slot)],
+        ids=["ValueObject", "HasMany"],
+    )
+    def test_an_embedded_or_association_field_raises(self, make_field):
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(Aggregate):
+                element_type = make_field()
+
+    def test_a_decorated_plain_class_raises(self, test_domain):
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            @test_domain.aggregate
+            class Book:
+                element_type: str = "ab"
+
+    def test_a_decorated_plain_class_drops_the_field_of_its_mixin(self, test_domain):
+        @test_domain.aggregate
+        class Book(LabelMixin):
+            pass
+
+        assert "element_type" not in Book.model_fields
+        assert Book().element_type == DomainObjects.AGGREGATE
+
+    def test_a_subclass_of_a_class_with_a_link_of_that_name_is_created(
+        self, test_domain
+    ):
+        class Element(Aggregate):
+            type: str = field(identifier=True, max_length=9)
+
+        class Kid(Entity):
+            element = Reference("Element")
+
+        test_domain.register(Element)
+        test_domain.register(Kid, part_of=Element)
+        test_domain.init(traverse=False)
+        assert "element_type" in vars(Kid)
+
+        class Youngest(Kid):
+            pass
+
+        assert "element_type" in attributes(Youngest)
+
+    def test_the_kind_as_a_class_variable_or_plain_value_is_accepted(self, register):
+        class Typed(Aggregate):
+            element_type: ClassVar[DomainObjects] = DomainObjects.AGGREGATE
+
+        class Quoted(Aggregate):
+            element_type: "ClassVar[LaterKind]" = DomainObjects.AGGREGATE  # noqa: F821
+
+        class QuotedAlias(Aggregate):
+            element_type: "ClassVariable[DomainObjects]" = DomainObjects.AGGREGATE
+
+        class Marked(Aggregate):
+            element_type: Annotated[ClassVar[DomainObjects], "kind"] = (
+                DomainObjects.AGGREGATE
+            )
+
+        class BodyAlias(Aggregate):
+            Kind: ClassVar[Any] = ClassVar[DomainObjects]
+            element_type: "Kind" = DomainObjects.AGGREGATE
+
+        class Plain(Aggregate):
+            element_type = DomainObjects.AGGREGATE
+
+        for cls in (Typed, Quoted, QuotedAlias, Marked, BodyAlias, Plain):
+            assert register(cls)().element_type == DomainObjects.AGGREGATE
+            assert "element_type" not in cls.model_fields
+
+    @every_kind
+    def test_a_class_variable_alias_local_to_a_function_is_accepted(self, base):
+        Kind = ClassVar[DomainObjects]
+
+        class Book(base):
+            element_type: "Kind" = base.element_type
+
+        class Novel(Book):
+            pass
+
+        for cls in (Book, Novel):
+            assert cls.element_type == base.element_type
+            assert "element_type" not in cls.model_fields
+
+    @every_kind
+    def test_an_annotated_class_variable_alias_in_the_body_is_accepted(self, base):
+        class Book(base):
+            Kind: ClassVar[Any] = ClassVar[DomainObjects]
+            element_type: "Kind" = base.element_type
+
+        class Novel(Book):
+            pass
+
+        for cls in (Book, Novel):
+            assert cls.element_type == base.element_type
+            assert "element_type" not in cls.model_fields
+
+    def test_an_annotated_name_in_the_body_wins_over_a_local_name(self):
+        Kind = ClassVar[DomainObjects]  # noqa: F841
+
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(Aggregate):
+                Kind: ClassVar[type] = str
+                element_type: "Kind" = "ab"
+
+    def test_an_annotated_class_variable_alias_on_a_plain_mixin_raises(self):
+        class KindMixin:
+            Kind: ClassVar[Any] = ClassVar[DomainObjects]
+            element_type: "Kind" = DomainObjects.AGGREGATE
+
+        with pytest.raises(IncorrectUsageError, match="a base class `KindMixin`"):
+
+            class Book(KindMixin, Aggregate):
+                pass
+
+    def test_a_subclass_where_the_local_alias_is_out_of_reach_raises(self):
+        def make_book():
+            Kind = ClassVar[DomainObjects]
+
+            class Book(Aggregate):
+                element_type: "Kind" = DomainObjects.AGGREGATE
+
+            return Book
+
+        Book = make_book()
+
+        # Pydantic cannot resolve ``Kind`` here, so it would add the field to ``Novel``.
+        with pytest.raises(IncorrectUsageError, match="a base class `Book`"):
+
+            class Novel(Book):
+                pass
+
+    def test_a_local_name_wins_over_the_name_in_the_module(self):
+        ClassVariable = str  # noqa: F841
+
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(Aggregate):
+                element_type: "ClassVariable" = "ab"
+
+    def test_a_name_in_the_class_body_wins_over_a_local_name(self):
+        Kind = ClassVar[DomainObjects]  # noqa: F841
+
+        with pytest.raises(IncorrectUsageError, match=self.in_body):
+
+            class Book(Aggregate):
+                class Kind:
+                    pass
+
+                element_type: "Kind"
+
+    def test_a_local_class_variable_alias_on_a_plain_mixin_raises(self):
+        Kind = ClassVar[DomainObjects]
+
+        class KindMixin:
+            element_type: "Kind" = DomainObjects.AGGREGATE
+
+        with pytest.raises(IncorrectUsageError, match="a base class `KindMixin`"):
+
+            class Book(KindMixin, Aggregate):
+                pass
+
+    def test_a_value_object_may_store_a_column_of_that_name(self, register):
+        class Book(Aggregate):
+            element = ValueObjectField(Category)
+
+        class Novel(Book):
+            pass
+
+        register(Novel)
+        repository = current_domain.repository_for(Novel)
+        novel = Novel(element=Category(type="novel"))
+        repository.add(novel)
+
+        assert "element_type" in attributes(Novel)
+        assert Novel.element_type == DomainObjects.AGGREGATE
+        assert repository.get(novel.id).element == Category(type="novel")
 
 
 class TestRefusedMixinDeclarations:

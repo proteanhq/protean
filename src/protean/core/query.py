@@ -33,6 +33,7 @@ from protean.fields.spec import (
     is_rebuilding,
     refuse_frozen,
     refuse_init_false,
+    refuse_reserved_field_name,
     refuse_save_time_role,
     refuse_transitions,
     resolve_fieldspecs,
@@ -134,6 +135,7 @@ class BaseQuery(
 
     @classmethod
     def _init_query_subclass(cls) -> None:
+        refuse_reserved_field_name(cls)
         _reject_invariants(cls, DomainObjects.QUERY)
         # ``__pydantic_init_subclass__`` fills this in once Pydantic has built
         # ``model_fields``.

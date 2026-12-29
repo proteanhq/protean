@@ -46,6 +46,7 @@ from protean.fields.spec import (
     fill_time_roles,
     is_rebuilding,
     refuse_init_false,
+    refuse_reserved_field_name,
     resolve_fieldspecs,
     time_role_fields,
 )
@@ -230,12 +231,12 @@ class BaseProcessManager(
 
     @classmethod
     def _init_process_manager_subclass(cls) -> None:
+        refuse_reserved_field_name(cls)
         setattr(cls, _FIELDS, {})
 
         adopt_mixin_declarations(cls)
         check_computed_methods(cls)
         for name, value in vars(cls).items():
-            # A field named ``element_type`` hides the attribute on ``cls``.
             refuse_association_field(
                 cls.__name__, DomainObjects.PROCESS_MANAGER, name, value
             )

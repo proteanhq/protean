@@ -63,6 +63,7 @@ from pydantic._internal._decorators import (
     PydanticDescriptorProxy,
     ValidatorDecoratorInfo,
 )
+from pydantic._internal._model_construction import unpack_lenient_weakvaluedict
 from pydantic.fields import FieldInfo
 from pydantic_core import (
     CoreSchema,
@@ -74,7 +75,7 @@ from pydantic_core import (
 from protean.exceptions import ConfigurationError, IncorrectUsageError
 from protean.exceptions import ValidationError as ProteanValidationError
 from protean.fields import ir_mapping
-from protean.fields.association import Association, Reference
+from protean.fields.association import Association, Reference, _ReferenceField
 from protean.fields.base import (
     AWARE_TIME_MESSAGE,
     EMPTY_VALUES,
@@ -2742,13 +2743,22 @@ class _AnnotationReader:
     A name resolves against the class body, then against the class's module.
     The class body leaves out the annotated names, so ``date: date`` reads the
     module's ``date``. A name local to the function that declares the class
-    does not resolve.
+    resolves only when ``enclosing`` holds it, after the class body and before
+    the module.
     """
 
-    def __init__(self, cls: type, own_annots: Mapping[str, Any]) -> None:
+    def __init__(
+        self,
+        cls: type,
+        own_annots: Mapping[str, Any],
+        enclosing: Mapping[str, Any] | None = None,
+    ) -> None:
         module = sys.modules.get(cls.__module__)
         self._globals: dict[str, Any] = dict(vars(module)) if module else {}
-        self._locals = {k: v for k, v in vars(cls).items() if k not in own_annots}
+        self._locals = {
+            **(enclosing or {}),
+            **{k: v for k, v in vars(cls).items() if k not in own_annots},
+        }
 
     def evaluate(self, annotation: Any) -> Any:
         """Return the annotation's value, or ``_UNRESOLVED`` when it does not evaluate."""
@@ -4291,6 +4301,66 @@ def _hide_mixin_values(
             # Pydantic reads a default with ``getattr``, for ``cls`` and for
             # each subclass, so the mixin's value would replace the field's own.
             setattr(cls, name, _NoClassValue())
+
+
+def refuse_reserved_field_name(cls: type) -> None:
+    """Refuse a field named ``element_type`` that ``cls`` or a class in its MRO declares.
+
+    ``cls.element_type`` holds the element's kind. A value that is not a field
+    passes when the name has a ``ClassVar`` annotation or none. A string annotation
+    that does not evaluate passes only when it starts with ``ClassVar[`` or
+    ``Annotated[ClassVar[``, with or without a module prefix. A quoted ``ClassVar``
+    inside an unquoted ``Annotated`` counts as a field. The link that a
+    ``Reference`` stores under the name passes.
+
+    Raises:
+        IncorrectUsageError: ``cls`` or a base declares the field.
+    """
+    # Pydantic resolves an inherited annotation against the function that declares
+    # ``cls`` too.
+    enclosing = unpack_lenient_weakvaluedict(
+        getattr(cls, "__pydantic_parent_namespace__", None)
+    )
+    for held in cls.__mro__:
+        # The later mixin checks do not read ``enclosing``. They take a local
+        # ``ClassVar`` alias on a plain mixin for a field and replace the kind.
+        names = enclosing if issubclass(held, BaseModel) else None
+        if not _declares_field(held, "element_type", names):
+            continue
+        source = "" if held is cls else f"has a base class `{held.__name__}` that "
+        raise IncorrectUsageError(
+            f"`{cls.__name__}` {source}declares a field named `element_type`. "
+            f"Protean stores the element's kind, such as aggregate or event, in "
+            f"the class attribute `element_type`. Rename the field."
+        )
+
+
+def _declares_field(cls: type, name: str, enclosing: Mapping[str, Any] | None) -> bool:
+    """Return whether the body of ``cls`` declares ``name`` as a field.
+
+    A string annotation can use the names in ``enclosing``.
+    """
+    value = vars(cls).get(name)
+    # ``domain.init()`` sets the link of a ``Reference`` with a string target on
+    # the class, and a later subclass finds it there.
+    if isinstance(value, (FieldSpec, FieldBase, _FieldDeclaration)) and not isinstance(
+        value, _ReferenceField
+    ):
+        return True
+    annots = inspect.get_annotations(cls)
+    if name not in annots:
+        return False
+    raw = annots[name]
+    # Pydantic resolves an alias that the class body annotates, such as
+    # ``Kind: ClassVar[Any] = ClassVar[int]``. The later mixin checks do not, and
+    # would replace the kind.
+    hidden = {name: raw} if issubclass(cls, BaseModel) else annots
+    reader = _AnnotationReader(cls, hidden, enclosing)
+    annotation = reader.evaluate(raw)
+    if "__pydantic_fields__" in vars(cls):
+        # On a finished element, a local alias sits quoted inside ``Annotated``.
+        annotation = _resolve_nested(annotation, reader)
+    return not _is_class_variable(annotation, raw)
 
 
 def adopt_mixin_declarations(cls: type) -> None:
