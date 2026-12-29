@@ -113,7 +113,7 @@ _NUMBER = count()
 
 def make_domain(backend: str, *, stream: bool = False, **config: Any) -> Domain:
     """Return an unregistered domain whose store and event store use *backend*."""
-    domain = Domain(name=f"{URLS['domain']}N{next(_NUMBER)}")
+    domain = Domain(URLS["workdir"], name=f"{URLS['domain']}N{next(_NUMBER)}")
     domain.config["command_processing"] = "sync"
     domain.config["event_processing"] = "sync"
     if backend == "memory":
@@ -557,7 +557,7 @@ def any_match(backend: str, n: int) -> tuple[Domain, Operation]:
     axis="rows that match",
     expect="linear",
     backends=DATABASES,
-    needs=lambda n: 1,
+    needs=lambda n: 2,
 )
 def update_matches(backend: str, n: int) -> tuple[Domain, Operation]:
     domain, model = shop_domain(backend)
@@ -991,10 +991,10 @@ def drain(domain: Domain, seen: list[str], expected: int) -> None:
 
 
 def _listener(model: Any, name: str, seen: list[str]) -> type:
-    """Return an event handler class that adds each order id to *seen*."""
+    """Return an event handler class that adds its name and each order id to *seen*."""
 
     def placed(self: Any, event: Any) -> None:
-        seen.append(event.order_id)
+        seen.append(f"{name} {event.order_id}")
 
     return type(name, (EventHandler,), {"placed": handle(model.Placed)(placed)})
 
@@ -1076,7 +1076,7 @@ def engine_by_handlers(backend: str, n: int) -> tuple[Domain, Operation]:
             domain.process(model.Place(name=f"order {i}"))
         seen.clear()
 
-    return domain, Operation(lambda _: Engine(domain, test_mode=True).run(), prepare)
+    return domain, Operation(lambda _: drain(domain, seen, 5 * n), prepare)
 
 
 @scenario(

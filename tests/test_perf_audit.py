@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import functools
 import importlib
+import os
 import sys
+import time
 from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -19,6 +22,8 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 try:
     analyze = importlib.import_module("scripts.perf_audit.analyze")
+    at_rest = importlib.import_module("scripts.perf_audit.at_rest")
+    command = importlib.import_module("scripts.perf_audit.__main__")
     measure = importlib.import_module("scripts.perf_audit.measure")
     report = importlib.import_module("scripts.perf_audit.report")
 finally:
@@ -61,6 +66,10 @@ def _quadratic(n):
 
 def _causes(findings):
     return [finding.cause.split(" ", 1)[1] for finding in findings]
+
+
+def _quadratic_on_one_line(n):
+    return sum([i * j for i in range(n) for j in range(n)])
 
 
 class TestCounting:
@@ -108,6 +117,34 @@ class TestGrowth:
 
         assert _causes(analyze.growth(run, "flat")) == ["_linear"]
         assert analyze.growth(run, "linear") == []
+
+    def test_a_quadratic_loop_on_one_line_is_reported(self):
+        findings = analyze.growth(_run(_quadratic_on_one_line), "linear")
+
+        assert [f.kind for f in findings] == ["grows faster than its input"]
+
+    def test_growth_spread_over_many_functions_is_reported_for_the_operation(self):
+        loop = "(n):\n    for _ in range(n):\n        pass\n"
+        space: dict[str, Any] = {}
+        for i in range(30):
+            exec(compile(f"def part_{i}{loop}", __file__, "exec"), space)
+        parts = [space[f"part_{i}"] for i in range(30)]
+
+        def operation(n):
+            for part in parts:
+                part(n)
+
+        [finding] = analyze.growth(_run(operation), "flat")
+
+        assert finding.cause == "an operation"
+        assert "spread over many functions" in finding.detail
+
+    def test_a_cost_that_starts_at_the_last_size_is_reported(self):
+        findings = analyze.growth(
+            _run(lambda n: _linear(500 if n == 64 else 1)), "flat"
+        )
+
+        assert any(f.detail == "jumps at size 64" for f in findings)
 
     def test_quadratic_cost_is_reported_when_the_operation_should_be_linear(self):
         (finding,) = analyze.growth(_run(_quadratic), "linear")
@@ -186,6 +223,24 @@ class TestDoneTwice:
         trace = measure.trace(partial(_operation, 1), keep_calls=True, by_content=True)
 
         assert measure.done_twice(trace) == []
+
+    def test_a_second_call_that_gives_another_number_is_left_out(self):
+        class Counter:
+            def __init__(self):
+                self.held = 0
+
+            def add(self):
+                total = _linear(50)
+                self.held += 5
+                return self.held + total
+
+        counter = Counter()
+        trace = measure.trace(
+            lambda: [counter.add() for _ in range(3)], keep_calls=True, by_content=True
+        )
+        names = {repeat.code.co_name for repeat in measure.done_twice(trace)}
+
+        assert "add" not in names
 
 
 class TestDeadCaches:
@@ -269,6 +324,74 @@ class TestStatements:
         (finding,) = analyze.over_budget(run, lambda n: 2)
         assert finding.evidence == {"sent": [5, 5, 5, 5], "needed": 2}
 
+    def test_the_budget_leaves_out_what_sqlite_needs_for_any_transaction(self):
+        sent = ("PRAGMA foreign_keys=ON", "BEGIN", "SELECT 1", "COMMIT")
+        run = _io_run(lambda n: [_io(text) for text in sent])
+
+        assert analyze.over_budget(run, lambda n: 1) == []
+
+    @pytest.mark.parametrize(
+        ("statement", "expected"),
+        [
+            (
+                "SELECT a FROM t WHERE b = 1 ORDER BY a LIMIT %(p_1)s::INTEGER",
+                "SELECT a FROM t WHERE b = 1",
+            ),
+            ("SELECT a FROM (SELECT a FROM t ORDER BY a LIMIT 5) WHERE b = 1", None),
+        ],
+    )
+    def test_only_a_final_order_by_is_removed(self, statement, expected):
+        assert analyze._without_order(statement) == (expected or statement)
+
+
+class TestAtRest:
+    def test_the_engine_stops_when_sending_fails(self):
+        stops: list[Any] = []
+        engine = SimpleNamespace(
+            loop=SimpleNamespace(call_soon_threadsafe=stops.append)
+        )
+        seen = at_rest._Seen()
+
+        def send():
+            raise ValueError("no connection")
+
+        at_rest._send_and_stop(engine, seen, send)
+
+        assert len(stops) == 1
+        assert isinstance(seen.error, ValueError)
+
+    def test_lost_messages_and_an_endless_wait_are_reported(self):
+        seen = at_rest._Seen(arrived=17)
+
+        lost, held = at_rest._findings("Engine", "sqlite", seen, 0.0, 5.0)
+
+        assert "17 of 20" in lost.detail
+        assert "did not arrive" in held.detail
+
+
+class TestCommand:
+    def test_a_process_that_ends_early_becomes_a_failed_run(self):
+        result = command.in_own_process(("Load", "sqlite", os._exit, (3,)))
+
+        assert (result["scenario"], result["backend"]) == ("Load", "sqlite")
+        assert "ended before it returned" in result["error"]
+
+    def test_no_further_job_starts_after_an_interrupt(self, monkeypatch):
+        started = []
+
+        def job(number):
+            started.append(number)
+            if number == 0:
+                raise KeyboardInterrupt
+            time.sleep(0.05)
+            return {"scenario": "Load", "backend": "sqlite", "seconds": 0.0}
+
+        monkeypatch.setattr(command, "in_own_process", job)
+
+        with pytest.raises(KeyboardInterrupt):
+            command.run_all(list(range(50)), workers=1)
+        assert len(started) < 10
+
 
 class TestReport:
     def _result(self, detail: str = "sent once per item") -> dict[str, Any]:
@@ -290,18 +413,29 @@ class TestReport:
             "findings": [finding.as_dict()],
         }
 
-    def test_a_cause_the_previous_report_had_is_not_new(self):
-        results = [self._result()]
-        causes = report.summarise(results)
-        known = {(cause["kind"], cause["cause"]) for cause in causes}
+    def _render(self, before, after) -> str:
+        return report.render(
+            report.summarise(after), after, report.compare(before, after)
+        )
 
-        assert "**New**" not in report.render(causes, results, known)
-        assert "**New**" in report.render(causes, results, set())
+    def test_only_a_cause_the_previous_run_did_not_have_is_new(self):
+        clean = self._result() | {"findings": []}
+
+        assert "**New**" not in self._render([self._result()], [self._result()])
+        assert "**New**" in self._render([clean], [self._result()])
 
     def test_a_cause_that_went_away_is_listed_as_gone(self):
-        text = report.render([], [], {("statement per item", "DAO.run")})
+        clean = self._result() | {"findings": []}
 
-        assert "- Gone, statement per item: `DAO.run`" in text
+        text = self._render([self._result()], [clean])
+
+        assert "- Gone, statement per item: `core/dao.py DAO.run`" in text
+
+    @pytest.mark.parametrize(
+        "after", [[], [{"scenario": "Load", "backend": "sqlite", "error": "boom"}]]
+    )
+    def test_a_cause_that_was_not_measured_again_is_not_gone(self, after):
+        assert "- Gone" not in self._render([self._result()], after)
 
     def test_a_scenario_that_could_not_run_shows_its_error(self):
         failed = {"scenario": "Load", "backend": "sqlite", "error": "boom"}
@@ -309,4 +443,5 @@ class TestReport:
         text = report.render(report.summarise([failed]), [failed], None)
 
         assert "## Failed: Load on sqlite" in text
+        assert "**Failed runs: 1.**" in text
         assert "boom" in text

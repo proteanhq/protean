@@ -1,5 +1,8 @@
 """Count the work one operation does: executed lines, repeated calls and I/O.
 
+A line counts each time it starts, and a loop adds one for each round, so a loop
+written on one line grows with its input too.
+
 Every measure here is a count, so two runs of one operation give one answer on
 a busy machine and on an idle one. Work inside C code runs no Python line, so
 the audit also compares CPU time with the line count.
@@ -114,6 +117,7 @@ class _Tracer:
         events = sys.monitoring.events
         return {
             events.LINE: self.on_line,
+            events.JUMP: self.on_jump,
             events.PY_START: self.on_start,
             events.PY_RETURN: self.on_return,
             events.PY_UNWIND: self.on_unwind,
@@ -147,7 +151,14 @@ class _Tracer:
             call = len(self.out.calls) - 1
         stack.append(_Frame(code, call, owner, self.out.lines))
 
+    def on_jump(self, _code: CodeType, start: int, end: int) -> None:
+        if end < start:
+            self.count()
+
     def on_line(self, _code: CodeType, _line: int) -> None:
+        self.count()
+
+    def count(self) -> None:
         self.out.lines += 1
         stack = self.stack()
         if stack and (owner := stack[-1].owner) is not None:
@@ -477,13 +488,15 @@ def done_twice(trace: Trace) -> list[Repeat]:
     """Return the functions that worked on the same input more than once.
 
     The trace needs ``by_content=True``. The lines of the costliest call in each
-    group are left out, since the work has to be done once.
+    group are left out, since the work has to be done once. Two calls that return
+    different plain values did different work.
     """
     groups: dict[Any, list[Call]] = {}
     inside: set[int] = set()
     seen: set[Any] = set()
     for index, call in enumerate(trace.calls):
-        key = (call.code, call.content)
+        answer = _content(call.result) if isinstance(call.result, _ATOMS) else None
+        key = (call.code, call.content, answer)
         if call.parent in inside:
             inside.add(index)
             continue

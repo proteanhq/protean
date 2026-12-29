@@ -11,7 +11,6 @@ from itertools import pairwise
 from typing import Any
 
 from sqlalchemy import text as sql
-from sqlalchemy.exc import DBAPIError
 
 from .measure import IO, Repeat, Trace, where
 
@@ -68,12 +67,15 @@ def power(sizes: list[int], costs: list[float]) -> float:
     """Return the power of the size that the last three costs grow with.
 
     The differences between sizes drop the fixed part of the cost, so
-    ``1000 + n`` still reads as a power of 1. Costs that stop growing give 0.
+    ``1000 + n`` still reads as a power of 1. Costs that stop growing give 0. A
+    cost that starts to grow at the last size gives infinity.
     """
     first = costs[-2] - costs[-3]
     second = costs[-1] - costs[-2]
-    if first <= 0 or second <= 0:
+    if second <= 0:
         return 0.0
+    if first <= 0:
+        return math.inf
     ratio = sizes[-1] / sizes[-2]
     return max(0.0, math.log(second / first, ratio))
 
@@ -81,8 +83,9 @@ def power(sizes: list[int], costs: list[float]) -> float:
 def growth(run: Run, expect: str, *, exact: bool = True) -> list[Finding]:
     """Return the functions whose lines grow faster than the scenario expects.
 
-    With ``exact=False`` the counts vary from run to run, so a small quadratic
-    cost is left out.
+    When the operation grows too fast and no function stands out, the operation
+    itself is the finding. With ``exact=False`` the counts vary from run to run,
+    so a small quadratic cost and a jump at the last size are left out.
     """
     totals = [trace.lines for trace in run.traces]
     added = totals[-1] - totals[0]
@@ -92,21 +95,35 @@ def growth(run: Run, expect: str, *, exact: bool = True) -> list[Finding]:
     kind = "grows with unrelated size" if flat else "grows faster than its input"
     limit = 0.5 if flat else LINEAR_POWER
     found = []
+
+    def degree_of(series: list[int]) -> float:
+        degree = power(run.sizes, [float(value) for value in series])
+        return 0.0 if math.isinf(degree) and not exact else degree
+
     for code in run.traces[-1].by_owner:
         series = [trace.by_owner[code] for trace in run.traces]
-        degree = power(run.sizes, [float(value) for value in series])
+        degree = degree_of(series)
         # A small quadratic cost matters, since it takes over at a larger size.
         steep = exact and degree >= 1.7 and series[-1] >= 4 * run.sizes[-1]
         small = series[-1] - series[0] <= 0.05 * added
         if degree <= limit or (small and not steep):
             continue
-        detail = f"grows as size^{degree:.1f}"
+        detail = _speed(run, degree)
         found.append(
             run.finding(
                 kind, where(code), detail, series[-1] / totals[-1], lines=series
             )
         )
+    if not found and (degree := degree_of(totals)) > limit:
+        detail = f"{_speed(run, degree)}, spread over many functions"
+        found.append(run.finding(kind, run.label, detail, 1.0, lines=totals))
     return found
+
+
+def _speed(run: Run, degree: float) -> str:
+    if math.isinf(degree):
+        return f"jumps at size {run.sizes[-1]}"
+    return f"grows as size^{degree:.1f}"
 
 
 def hidden_growth(run: Run, cpu: list[float]) -> list[Finding]:
@@ -119,7 +136,8 @@ def hidden_growth(run: Run, cpu: list[float]) -> list[Finding]:
     if not rising or per_line[-1] < 2.5 * per_line[0] or cpu[-1] < 1e-4:
         return []
     detail = (
-        "CPU time grows faster than the Python lines, so C code does the extra work"
+        "CPU time grows faster than the lines and loop rounds, so look for work "
+        "inside C code"
     )
     share = 1 - per_line[0] / per_line[-1]
     micros = [round(seconds * 1e6, 1) for seconds in cpu]
@@ -213,7 +231,8 @@ def statements(run: Run) -> list[Finding]:
 
 def over_budget(run: Run, needed: Callable[[int], int]) -> list[Finding]:
     """Return a finding when the operation sends over twice what it needs."""
-    sent, enough = len(run.last), needed(run.sizes[-1])
+    series = [len(_chosen(trace.io)) for trace in run.traces]
+    sent, enough = series[-1], needed(run.sizes[-1])
     if sent <= 2 * enough:
         return []
     return [
@@ -223,14 +242,19 @@ def over_budget(run: Run, needed: Callable[[int], int]) -> list[Finding]:
             f"sends {sent} at size {run.sizes[-1]}, and {enough} would do. "
             f"Most: {_most_sent(run)}",
             1 - enough / sent,
-            sent=[len(t.io) for t in run.traces],
+            sent=series,
             needed=enough,
         )
     ]
 
 
+def _chosen(log: list[IO]) -> list[IO]:
+    """Return the statements without those SQLite needs for any transaction."""
+    return [io for io in log if not io.text.startswith(("PRAGMA", "BEGIN"))]
+
+
 def _most_sent(run: Run) -> str:
-    asked = Counter(_asked(io.owner, io.text) for io in run.last)
+    asked = Counter(_asked(io.owner, io.text) for io in _chosen(run.last))
     return "; ".join(f"{count} {cause}" for cause, count in asked.most_common(4))
 
 
@@ -316,6 +340,8 @@ def index_gaps(run: Run, engine: Any) -> list[Finding]:
 
     With table scans and sorts switched off, the planner uses either only when
     no index fits, so the answer does not depend on how many rows a table has.
+    The filter is checked without the final ORDER BY, because the planner can
+    walk the index of the order and test every row against the filter.
     """
     filtered = {
         (shape(io), io.owner): io
@@ -329,11 +355,13 @@ def index_gaps(run: Run, engine: Any) -> list[Finding]:
         connection.execute(sql("SET enable_seqscan = off"))
         connection.execute(sql("SET enable_sort = off"))
         for (text, owner), io in filtered.items():
-            plan = _plan(connection, io)
-            if scan := next((line for line in plan if "Seq Scan on" in line), None):
+            plan = _plan(connection, io.text, io.raw)
+            unsorted = _plan(connection, _without_order(io.text), io.raw)
+            scans = [line for line in unsorted if "Seq Scan on" in line]
+            if scans:
                 found.append(
                     run.finding(
-                        "no usable index", _asked(owner, text), text, 0.0, plan=scan
+                        "no usable index", _asked(owner, text), text, 0.0, plan=scans[0]
                     )
                 )
             elif "LIMIT" in io.text and any("Sort Key" in line for line in plan):
@@ -346,13 +374,16 @@ def index_gaps(run: Run, engine: Any) -> list[Finding]:
     return found
 
 
-def _plan(connection: Any, io: IO) -> list[str]:
+def _without_order(text: str) -> str:
+    """Return the statement without a final ORDER BY and what follows it."""
+    return re.sub(r" ORDER BY (?:[^()]|%\(\w+\)s)*$", "", text)
+
+
+def _plan(connection: Any, text: str, params: Any) -> list[str]:
     nested = connection.begin_nested()
     try:
-        plan = connection.exec_driver_sql("EXPLAIN " + io.text, io.raw).scalars()
+        plan = connection.exec_driver_sql("EXPLAIN " + text, params).scalars()
         return [line.strip() for line in plan]
-    except DBAPIError:
-        return []
     finally:
         nested.rollback()
 

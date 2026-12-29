@@ -11,7 +11,9 @@ import statistics
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any
 
 from protean import Domain
@@ -36,7 +38,10 @@ class _Seen:
 
     sent: list[float] = field(default_factory=list)
     idle: list[measure.IO] = field(default_factory=list)
-    held_up_ms: float = 0.0
+    arrived: int = 0
+    # None when the message never arrived.
+    held_up_ms: float | None = None
+    error: Exception | None = None
 
 
 class _Arrivals(list):
@@ -58,14 +63,13 @@ class _Arrivals(list):
 
 
 def _send_slowly(
-    engine: Engine,
     domain: Domain,
     model: Any,
     arrivals: _Arrivals,
     log: list[measure.IO],
     seen: _Seen,
 ) -> None:
-    """Wait out the idle time, send the messages, then stop the engine."""
+    """Wait out the idle time, send the messages, then send one that fails."""
     time.sleep(2.0)
     before = len(log)
     time.sleep(IDLE_SECONDS)
@@ -76,19 +80,29 @@ def _send_slowly(
             seen.sent.append(time.perf_counter())
             time.sleep(GAP_SECONDS)
         time.sleep(1.0)
-        handled = len(arrivals.times)
+        handled = seen.arrived = len(arrivals.times)
         arrivals.refuse_next = True
         domain.process(model.Place(name="this one fails"))
         time.sleep(GAP_SECONDS)
         domain.process(model.Place(name="behind it"))
         start = time.perf_counter()
-        while (
-            len(arrivals.times) == handled
-            and time.perf_counter() - start < GIVE_UP_SECONDS
-        ):
+        while time.perf_counter() - start < GIVE_UP_SECONDS:
+            if len(arrivals.times) > handled:
+                seen.held_up_ms = 1000 * (arrivals.times[-1] - start)
+                return
             time.sleep(0.005)
-        seen.held_up_ms = 1000 * (time.perf_counter() - start)
-    engine.loop.call_soon_threadsafe(lambda: engine.loop.create_task(engine.shutdown()))
+
+
+def _send_and_stop(engine: Engine, seen: _Seen, send: Callable[[], None]) -> None:
+    """Call *send*, then stop the engine, also after an error."""
+    try:
+        send()
+    except Exception as error:  # noqa: BLE001 - raised again in the main thread
+        seen.error = error
+    finally:
+        engine.loop.call_soon_threadsafe(
+            lambda: engine.loop.create_task(engine.shutdown())
+        )
 
 
 def run(backend: str, label: str, *, stream: bool) -> dict[str, Any]:
@@ -100,12 +114,13 @@ def run(backend: str, label: str, *, stream: bool) -> dict[str, Any]:
     seen = _Seen()
     with domain.domain_context(), measure.observe_io(log):
         engine = Engine(domain)
-        sender = threading.Thread(
-            target=_send_slowly, args=(engine, domain, model, arrivals, log, seen)
-        )
+        send = partial(_send_slowly, domain, model, arrivals, log, seen)
+        sender = threading.Thread(target=_send_and_stop, args=(engine, seen, send))
         sender.start()
         engine.run()
         sender.join()
+    if seen.error:
+        raise seen.error
     waits = [
         1000 * (end - start)
         for start, end in zip(seen.sent, arrivals.times, strict=False)
@@ -146,25 +161,43 @@ def _findings(
                 {"rate": rate, "owners": owners},
             )
         )
-    if delivery is None or delivery > SLOW_DELIVERY_MS:
-        took = "never arrived" if delivery is None else f"took {delivery:.0f} ms"
+    if seen.arrived < MESSAGES:
+        found.append(
+            Finding(
+                "items missing",
+                label,
+                f"handles {seen.arrived} of {MESSAGES} messages within a second",
+                label,
+                backend,
+                1.0,
+                {"arrived": seen.arrived},
+            )
+        )
+    if delivery is not None and delivery > SLOW_DELIVERY_MS:
         found.append(
             Finding(
                 "slow at low load",
                 label,
-                f"a message sent to an idle engine {took} (median of {MESSAGES})",
+                f"a message sent to an idle engine took {delivery:.0f} ms "
+                f"(median of {MESSAGES})",
                 label,
                 backend,
                 0.0,
                 {"delivery_ms": delivery},
             )
         )
-    if seen.held_up_ms > HELD_UP_MS:
+    held = seen.held_up_ms
+    if held is None or held > HELD_UP_MS:
+        wait = (
+            f"did not arrive within {GIVE_UP_SECONDS:.0f} s"
+            if held is None
+            else f"waits {held / 1000:.1f} s"
+        )
         found.append(
             Finding(
                 "held up by a failure",
                 label,
-                f"a message behind a failing one waits {seen.held_up_ms / 1000:.1f} s",
+                f"a message behind a failing one {wait}",
                 label,
                 backend,
                 0.0,

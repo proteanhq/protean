@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass
 from typing import Any
 
 SECTIONS = {
@@ -65,6 +66,38 @@ def summarise(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     )
 
 
+@dataclass
+class Changes:
+    """The kinds and causes that differ in the runs that two reports share."""
+
+    new: set[tuple[str, str]]
+    gone: set[tuple[str, str]]
+    runs: int
+
+
+def compare(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> Changes:
+    """Return what changed between two lists of results.
+
+    Only the runs that finished in both count, so a scenario that failed or was
+    left out does not make its causes look fixed.
+    """
+
+    def finished(results: list[dict[str, Any]]) -> dict[tuple[str, str], Any]:
+        return {(r["scenario"], r["backend"]): r for r in results if "error" not in r}
+
+    old, new = finished(before), finished(after)
+    shared = old.keys() & new.keys()
+
+    def causes(runs: dict[tuple[str, str], Any]) -> set[tuple[str, str]]:
+        return {
+            (finding["kind"], _name(finding["cause"]))
+            for run in shared
+            for finding in runs[run]["findings"]
+        }
+
+    return Changes(causes(new) - causes(old), causes(old) - causes(new), len(shared))
+
+
 def _name(cause: str) -> str:
     """Return the cause without its line number, which moves with every edit."""
     head, _, rest = cause.partition(":")
@@ -75,17 +108,19 @@ def _name(cause: str) -> str:
 def render(
     causes: list[dict[str, Any]],
     results: list[dict[str, Any]],
-    known: set[tuple[str, str]] | None,
+    changes: Changes | None,
 ) -> str:
-    """Return the report. *known* holds the causes of the previous report."""
+    """Return the report. *changes* compares it with the previous one."""
     failed = [result for result in results if "error" in result]
     out = ["# Performance audit", ""]
     out += [f"{len(results) - len(failed)} runs, {len(causes)} causes.", ""]
-    if known is not None:
-        out += _changes(causes, known)
+    if failed:
+        out += [f"**Failed runs: {len(failed)}.** The errors are at the end.", ""]
+    if changes:
+        out += _changes(changes)
     out += _start_here(causes)
     for kind, title in SECTIONS.items():
-        rows = [_cause_row(cause, known) for cause in causes if cause["kind"] == kind]
+        rows = [_cause_row(cause, changes) for cause in causes if cause["kind"] == kind]
         if rows:
             out += [f"## {title}", "", *_CAUSE_HEAD, *rows[:ROWS], ""]
         if len(rows) > ROWS:
@@ -129,7 +164,8 @@ def _start_here(causes: list[dict[str, Any]]) -> list[str]:
 def _rest_table(results: list[dict[str, Any]]) -> list[str]:
     rows = [
         f"| {result['scenario']} | {result['backend']} | {result['rate']:.1f} "
-        f"| {result['delivery_ms'] or 0:.1f} | {result['held_up_ms'] / 1000:.1f} |"
+        f"| {_number(result['delivery_ms'])} "
+        f"| {_number(result['held_up_ms'], 1000)} |"
         for result in results
         if "rate" in result
     ]
@@ -140,20 +176,23 @@ def _rest_table(results: list[dict[str, Any]]) -> list[str]:
     return ["## Engine at rest", "", *head, *rows, ""] if rows else []
 
 
-def _changes(causes: list[dict[str, Any]], known: set[tuple[str, str]]) -> list[str]:
-    now = {(cause["kind"], cause["cause"]) for cause in causes}
-    gone = sorted(known - now)
+def _number(value: float | None, divisor: int = 1) -> str:
+    return "never" if value is None else f"{value / divisor:.1f}"
+
+
+def _changes(changes: Changes) -> list[str]:
+    counts = f"{len(changes.new)} new, {len(changes.gone)} gone"
     lines = [
-        f"Since the previous report: {len(now - known)} new, {len(gone)} gone.",
+        f"In the {changes.runs} runs that the previous report also has: {counts}.",
         "",
     ]
-    lines += [f"- Gone, {kind}: `{cause}`" for kind, cause in gone]
-    return [*lines, ""] if gone else lines
+    lines += [f"- Gone, {kind}: `{cause}`" for kind, cause in sorted(changes.gone)]
+    return [*lines, ""] if changes.gone else lines
 
 
-def _cause_row(cause: dict[str, Any], known: set[tuple[str, str]] | None) -> str:
+def _cause_row(cause: dict[str, Any], changes: Changes | None) -> str:
     worst = cause["worst"]
-    is_new = known is not None and (cause["kind"], cause["cause"]) not in known
+    is_new = changes is not None and (cause["kind"], cause["cause"]) in changes.new
     mark = "**New** " if is_new else ""
     share = f"{cause['worst_share']:.0%}" if cause["worst_share"] else ""
     detail = worst["detail"].replace("|", "\\|")

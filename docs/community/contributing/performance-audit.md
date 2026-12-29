@@ -16,24 +16,28 @@ make perf-audit ARGS="--backend memory --backend sqlite"
 make perf-audit ARGS="--jobs 8"
 ```
 
-Each process creates its own PostgreSQL database and drops it afterwards. In
-Redis it deletes only the keys it made. The report goes to
-`.perf-audit/report.md` and `.perf-audit/report.json`. When an earlier report
-exists, the new one marks each new cause and lists the causes that are gone.
+Use servers that hold only development data. Each process creates a PostgreSQL
+database named `perf_audit_` and its process number, and drops it afterwards. A
+process that is killed leaves its database behind. In Redis, each process deletes
+the keys whose name holds `perf`, `audit` and its process number in that order.
+
+The report goes to `.perf-audit/report.md` and `.perf-audit/report.json`. When an
+earlier report exists, the new one compares the runs that finished in both. It
+marks each new cause and lists the causes that are gone.
 
 ## How it measures
 
 The audit counts work, because a count is the same on a busy machine and on an
-idle one. For each operation it counts the Python lines executed, the calls
-made, and the statements and Redis commands sent. The cost of a library call
-goes to the Protean function that made it.
+idle one. For each operation it counts the Python lines executed, the rounds of
+each loop, the calls made, and the statements and Redis commands sent. The cost
+of a library call goes to the Protean function that made it.
 
-Each operation runs at four sizes: 8, 16, 32 and 64. The size can be the number
-of children, of rows stored, of events in a stream, or of handlers that have
-nothing to do with the operation. The audit compares the four counts to see how
-the cost grows. Two checks use time: CPU time that
-the line count does not explain is slow work inside C code, and elapsed time that
-is not CPU time is a sleep or a lock.
+Each operation runs at four sizes, and most use 8, 16, 32 and 64. The size can
+be the number of children, of rows stored, of events in a stream, or of handlers
+that have nothing to do with the operation. The audit compares the four counts
+to see how the cost grows. Two checks use time: CPU time that the line count
+does not explain is slow work inside C code, and elapsed time that is not CPU
+time is a sleep or a lock.
 
 ## Reading the report
 
@@ -43,11 +47,12 @@ kind, with the operation where it costs most.
 | Kind | What it means |
 |---|---|
 | Items missing | The operation covers fewer than 150 items when it is given 150, and raises no error. |
-| Over its statement budget | The operation sends over twice the statements that a hand-written version would. |
+| Over its statement budget | The operation sends over twice the statements that a hand-written version would. `PRAGMA` and `BEGIN` are left out. |
 | Grows with something unrelated | The cost should stay flat and does not, such as a load that slows down as other rows are added. |
 | Grows faster than its input | The cost should be linear and is higher, such as quadratic. |
+| Time growth inside C code | CPU time grows faster than the counts, so C code such as a sort or a copy may do the extra work. |
 | Repeated work | A call gives the same result in every operation, so the result could be worked out once per class or per domain. |
-| Done twice | One operation calls a function again with the same input. |
+| Done twice | One operation calls a function again with the same input. A call that returns another number or string is left out. |
 | Cache never read | Every call adds an entry to a cache and none finds one. |
 | Statement per item | One statement is sent for each item where one for all could do. |
 | Duplicate statement | The same select is sent again with the same values. |

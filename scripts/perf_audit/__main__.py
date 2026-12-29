@@ -17,8 +17,8 @@ what they do. It reports:
 - **Left behind.** Objects that stay in memory after the operation ends.
 
 The counts do not depend on the speed or the load of the machine. The report
-goes to ``.perf-audit/report.md`` and ``.perf-audit/report.json``. It marks each
-cause that the previous report did not have. The audit changes no framework
+goes to ``.perf-audit/report.md`` and ``.perf-audit/report.json``. It lists the
+causes that are new or gone in the runs that the previous report also has. The audit changes no framework
 code and exits 0 whatever it finds. It exits 1 when a scenario could not run.
 """
 
@@ -29,18 +29,27 @@ import json
 import multiprocessing
 import os
 import sys
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from collections.abc import Callable
+from concurrent.futures import (
+    ProcessPoolExecutor,
+    ThreadPoolExecutor,
+    as_completed,
+)
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from typing import Any
 
-from .report import render, summarise
+from .report import compare, render, summarise
 from .run import run, run_at_rest
 from .scenarios import SCENARIOS, URLS
 
 OUT = Path(__file__).resolve().parents[2] / ".perf-audit"
 
 
-def main() -> int:
+Job = tuple[str, str, Callable[..., dict[str, Any]], tuple[Any, ...]]
+
+
+def _arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="perf-audit", description=__doc__.split("\n")[0]
     )
@@ -52,56 +61,99 @@ def main() -> int:
     parser.add_argument("--postgresql", default=URLS["postgresql"])
     parser.add_argument("--redis", default=URLS["redis"])
     parser.add_argument("--out", type=Path, default=OUT)
-    args = parser.parse_args()
+    return parser.parse_args()
 
+
+def _jobs(args: argparse.Namespace) -> list[Job]:
+    """Return the name, the backend, the function and its arguments of each run."""
     backends = args.backend or ["memory", "sqlite", "postgresql"]
-    work = [
-        (index, backend)
-        for index, spec in enumerate(SCENARIOS)
-        for backend in spec.backends
-        if backend in backends
-        and (
-            not args.only or args.only.lower() in f"{spec.name}, by {spec.axis}".lower()
-        )
-    ]
     urls = {"postgresql": args.postgresql, "redis": args.redis}
-    results: list[dict[str, Any]] = []
-    # A fixed seed gives sets one order, so two runs execute the same lines.
-    os.environ["PYTHONHASHSEED"] = "0"
-    context = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(args.jobs, context, max_tasks_per_child=1) as pool:
-        futures = [pool.submit(run, index, backend, urls) for index, backend in work]
-        if not args.only:
-            futures += [
-                pool.submit(run_at_rest, backend, stream, urls)
-                for backend, stream in (
-                    ("sqlite", False),
-                    ("postgresql", False),
-                    ("postgresql", True),
-                )
+    jobs: list[Job] = []
+    for index, spec in enumerate(SCENARIOS):
+        name = f"{spec.name}, by {spec.axis}"
+        if not args.only or args.only.lower() in name.lower():
+            jobs += [
+                (name, backend, run, (index, backend, urls))
+                for backend in spec.backends
                 if backend in backends
             ]
-        for done, future in enumerate(as_completed(futures), 1):
-            result = future.result()
-            results.append(result)
-            state = "could not run" if "error" in result else f"{result['seconds']}s"
-            print(
-                f"[{done}/{len(futures)}] {result['scenario']} on {result['backend']}: {state}",
-                file=sys.stderr,
+    if not args.only:
+        jobs += [
+            ("Engine at rest", backend, run_at_rest, (backend, stream, urls))
+            for backend, stream in (
+                ("sqlite", False),
+                ("postgresql", False),
+                ("postgresql", True),
             )
+            if backend in backends
+        ]
+    return jobs
 
-    results.sort(key=lambda result: (result["scenario"], result["backend"]))
-    args.out.mkdir(exist_ok=True)
-    data = args.out / "report.json"
-    previous = json.loads(data.read_text())["causes"] if data.exists() else None
+
+def in_own_process(job: Job) -> dict[str, Any]:
+    """Return the result of *job*, or an error when its process ends early."""
+    name, backend, function, arguments = job
+    context = multiprocessing.get_context("spawn")
+    try:
+        with ProcessPoolExecutor(1, context) as pool:
+            return pool.submit(function, *arguments).result()
+    except BrokenProcessPool:
+        error = (
+            "The process ended before it returned a result. It may have left a "
+            "database whose name starts with perf_audit_."
+        )
+        return {"scenario": name, "backend": backend, "error": error, "seconds": 0.0}
+
+
+def run_all(jobs: list[Job], workers: int) -> list[dict[str, Any]]:
+    """Run the *jobs*, each in a process of its own, and return the results.
+
+    After Ctrl-C, no further job starts, and the running ones clean up first.
+    """
+    results = []
+    with ThreadPoolExecutor(workers) as pool:
+        futures = [pool.submit(in_own_process, job) for job in jobs]
+        try:
+            for done, future in enumerate(as_completed(futures), 1):
+                result = future.result()
+                results.append(result)
+                state = (
+                    "could not run" if "error" in result else f"{result['seconds']}s"
+                )
+                print(
+                    f"[{done}/{len(futures)}] {result['scenario']} on "
+                    f"{result['backend']}: {state}",
+                    file=sys.stderr,
+                )
+        except KeyboardInterrupt:
+            pool.shutdown(cancel_futures=True)
+            raise
+    return sorted(results, key=lambda result: (result["scenario"], result["backend"]))
+
+
+def _write(results: list[dict[str, Any]], out: Path) -> Path:
+    """Write both report files to *out* and return the path of the readable one."""
+    out.mkdir(parents=True, exist_ok=True)
+    data, readable = out / "report.json", out / "report.md"
+    changes = None
+    if data.exists():
+        changes = compare(json.loads(data.read_text())["results"], results)
     causes = summarise(results)
-    known = (
-        {(cause["kind"], cause["cause"]) for cause in previous} if previous else None
-    )
     data.write_text(json.dumps({"causes": causes, "results": results}, indent=1))
-    report = args.out / "report.md"
-    report.write_text(render(causes, results, known))
-    print(report)
+    readable.write_text(render(causes, results, changes))
+    return readable
+
+
+def main() -> int:
+    args = _arguments()
+    # A fixed seed gives sets one order, so two runs execute the same lines.
+    os.environ["PYTHONHASHSEED"] = "0"
+    try:
+        results = run_all(_jobs(args), args.jobs)
+    except KeyboardInterrupt:
+        print("Stopped. The previous report is unchanged.", file=sys.stderr)
+        return 130
+    print(_write(results, args.out))
     return 1 if any("error" in result for result in results) else 0
 
 
