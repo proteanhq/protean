@@ -133,7 +133,12 @@ class _Tracer:
         call = above.call if above else None
         if self.keep_calls and mine:
             local = sys._getframe(1).f_locals
-            count = code.co_argcount + code.co_kwonlyargcount
+            count = (
+                code.co_argcount
+                + code.co_kwonlyargcount
+                + bool(code.co_flags & inspect.CO_VARARGS)
+                + bool(code.co_flags & inspect.CO_VARKEYWORDS)
+            )
             args = tuple(local.get(name) for name in code.co_varnames[:count])
             content = tuple(map(_content, args)) if self.by_content else None
             self.out.calls.append(

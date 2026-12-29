@@ -7,6 +7,7 @@ import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field
+from itertools import pairwise
 from typing import Any
 
 from sqlalchemy import text as sql
@@ -113,7 +114,9 @@ def hidden_growth(run: Run, cpu: list[float]) -> list[Finding]:
     per_line = [
         seconds / trace.lines for seconds, trace in zip(cpu, run.traces, strict=True)
     ]
-    if per_line[-1] < 1.8 * per_line[0] or cpu[-1] < 1e-4:
+    # Other work on the machine can double a time, so one high value is not enough.
+    rising = all(low < high for low, high in pairwise(per_line))
+    if not rising or per_line[-1] < 2.5 * per_line[0] or cpu[-1] < 1e-4:
         return []
     detail = (
         "CPU time grows faster than the Python lines, so C code does the extra work"

@@ -29,6 +29,7 @@ from protean import (
     ProcessManager,
     Projection,
     Projector,
+    Q,
     UnitOfWork,
     ValueObject,
     current_domain,
@@ -36,7 +37,7 @@ from protean import (
     invariant,
     on,
 )
-from protean.core.aggregate import apply
+from protean.core.aggregate import apply, atomic_change
 from protean.fields import Float, HasMany, Identifier, Integer, String
 from protean.fields import ValueObject as ValueObjectField
 from protean.server import Engine
@@ -340,6 +341,35 @@ def add_children(backend: str, n: int) -> tuple[Domain, Operation]:
     return domain, Operation(run, model.make, handled=int)
 
 
+@scenario("Add children in one atomic change", axis="children", expect="linear")
+def add_children_together(backend: str, n: int) -> tuple[Domain, Operation]:
+    domain, model = shop_domain(backend)
+
+    def run(order: Any) -> int:
+        with atomic_change(order):
+            for i in range(n):
+                order.add_items(model.Item(sku=f"s{i}", quantity=i + 1, price=1.0))
+        return len(order.items)
+
+    return domain, Operation(run, model.make, handled=int)
+
+
+@scenario("Extend a list field", axis="values added", expect="linear")
+def extend_list(backend: str, n: int) -> tuple[Domain, Operation]:
+    Tagged = from_source(
+        "class Tagged(Aggregate):\n    tags: List(content_type=str)\n"
+    )["Tagged"]
+    domain = make_domain(backend)
+    ready(domain, Tagged)
+
+    def run(tagged: Any) -> int:
+        for i in range(n):
+            tagged.tags += [f"tag {i}"]
+        return len(tagged.tags)
+
+    return domain, Operation(run, lambda: Tagged(tags=[]), handled=int)
+
+
 @scenario("Append to a list field", axis="values already there", expect="flat")
 def append_to_list(backend: str, n: int) -> tuple[Domain, Operation]:
     Tagged = from_source(
@@ -536,6 +566,42 @@ def update_matches(backend: str, n: int) -> tuple[Domain, Operation]:
     return domain, Operation(
         lambda _: repo.query.filter(status="open").update(total=5.0), handled=int
     )
+
+
+@scenario(
+    "Ask whether a repository holds a match",
+    axis="rows that match",
+    expect="flat",
+    backends=DATABASES,
+    needs=lambda n: 1,
+)
+def exists(backend: str, n: int) -> tuple[Domain, Operation]:
+    domain, model = shop_domain(backend)
+    repo = domain.repository_for(model.Order)
+    _add_open_orders(domain, model, n)
+    return domain, Operation(lambda _: repo.exists(Q(status="open")))
+
+
+@scenario(
+    "Load one aggregate twice in a unit of work",
+    axis="children",
+    expect="linear",
+    backends=DATABASES,
+    needs=lambda n: 3,
+)
+def load_twice(backend: str, n: int) -> tuple[Domain, Operation]:
+    domain, model = shop_domain(backend)
+    repo = domain.repository_for(model.Order)
+    with domain.domain_context():
+        order = model.make(n)
+        repo.add(order)
+
+    def run(_: Any) -> None:
+        with UnitOfWork():
+            repo.get(order.id)
+            repo.get(order.id)
+
+    return domain, Operation(run)
 
 
 def _add_open_orders(domain: Domain, model: Any, n: int) -> None:
@@ -908,14 +974,20 @@ def append_event(backend: str, n: int) -> tuple[Domain, Operation]:
 
 
 def drain(domain: Domain, seen: list[str], expected: int) -> None:
-    """Run the engine until *seen* holds every message, or a run adds none.
+    """Run the engine until *seen* holds every message.
 
     Test mode stops after about a second, which can be before the last message.
+
+    Raises:
+        RuntimeError: Five runs in a row handled no further message.
     """
-    before = -1
-    while before < len(set(seen)) < expected:
-        before = len(set(seen))
+    idle, handled = 0, 0
+    while handled < expected:
         Engine(domain, test_mode=True).run()
+        idle = 0 if len(set(seen)) > handled else idle + 1
+        handled = len(set(seen))
+        if idle == 5:
+            raise RuntimeError(f"handled {handled} of {expected} messages")
 
 
 def _listener(model: Any, name: str, seen: list[str]) -> type:

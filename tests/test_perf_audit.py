@@ -119,6 +119,7 @@ class TestGrowth:
         run = _run(_constant)
 
         assert analyze.hidden_growth(run, [0.001] * 4) == []
+        assert analyze.hidden_growth(run, [0.001, 0.001, 0.001, 0.004]) == []
         (finding,) = analyze.hidden_growth(run, [0.001, 0.002, 0.004, 0.008])
         assert finding.kind == "c-code growth"
 
