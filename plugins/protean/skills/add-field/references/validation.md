@@ -7,8 +7,8 @@ for each layer.
 
 ### Built-in Field Parameters
 
-`field()` takes `default`, `default_factory`, `unique`, `choices` and `validators` for a
-simple type. A field with no default is required.
+The `field()` options for a simple type include `default`, `default_factory`, `unique`,
+`choices` and `validators`. A field with no default is required.
 
 ### Type-Specific Parameters
 

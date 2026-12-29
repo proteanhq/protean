@@ -81,7 +81,7 @@ class Product(Aggregate):
 
 **Common field validation parameters**:
 - **Every field**: `validators`
-- **Every field that holds no child entity and is not the identifier**: `default`. A list, a set or a dict takes `default_factory` instead
+- **Every field that holds no child entity and is not the identifier**: `default`. A default value that is a list, a set or a dict needs `default_factory`
 - **Every field that holds no child entity**: `default_factory`
 - **Every field that holds no child entity and no dict**: `unique`
 - **One optional child entity**: `default=None`

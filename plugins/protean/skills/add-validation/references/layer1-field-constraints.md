@@ -4,16 +4,19 @@ Field constraints validate each field's value when it is assigned, in `__init__`
 
 ## Available Constraints
 
-A field with no default is required, and a required `list`, `set` or `dict` must not be empty.
-`| None = None` makes a field optional. A `str` field with no `| None` refuses an empty string,
-with or without a default.
+A field with no default is required. `| None = None` makes a field optional.
+
+Two kinds of field refuse an empty value unless they pass `min_length=0`:
+
+- A required `list`, `set` or `dict`
+- A `str` with no `| None`, with or without a default
 
 ### Fields that hold no child entity
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `default` | any | Value the field takes when none is passed |
-| `default_factory` | callable | Called to make the value when none is passed. A list, a set or a dict needs it |
+| `default_factory` | callable | Called to make the value when none is passed. A default value that is a list, a set or a dict needs it |
 | `choices` | list | Value must be one of the listed values. A `list`, `set` or `dict` field does not take it. To allow the members of an Enum class only, annotate the field with the class |
 | `validators` | list | Custom validator callables (see [custom-validator](../../custom-validator/SKILL.md)) |
 

@@ -2,7 +2,7 @@
 
 Usage:
     building = Building.build(building_id="BLD-001", name="Tower A", floors=4)
-    # Building.build sets status to "DONE" for a 4-floor building.
+    # Building.build sets status to BuildingStatus.DONE for a 4-floor building.
 """
 
 from decimal import Decimal
