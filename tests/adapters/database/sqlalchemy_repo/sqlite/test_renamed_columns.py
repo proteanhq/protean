@@ -514,6 +514,28 @@ class TestWhenATypedColumnForALinkIsChecked:
         assert "ref_code" in columns
         assert "product_sku" in columns
 
+    @pytest.mark.parametrize("name", ["product_id", "product_sku"])
+    def test_an_annotated_via_beside_a_descriptor_refuses_the_default_names(
+        self, test_domain, name
+    ):
+        class Product(Aggregate):
+            sku: str = field(identifier=True, max_length=20)
+            parts = HasMany("Part", via="ref_code")
+            spare: "Part | None" = field(default=None, via="spare_code")
+
+        class Part(Entity, part_of=Product):
+            ref_code: str | None = field(max_length=20, default=None)
+
+        test_domain.register(Product)
+        test_domain.register(Part)
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            test_domain.register(_part_model(Part, **{name: sa.Column(sa.String(40))}))
+            test_domain.init(traverse=False)
+
+        assert f"declares `{name}`" in str(exc.value)
+        assert "through: `ref_code`, `spare_code`." in str(exc.value)
+
     @pytest.mark.no_test_domain
     def test_a_valid_model_passes_a_second_init_and_a_second_domain(self):
         Person, Worker = _person_and_worker(second={})

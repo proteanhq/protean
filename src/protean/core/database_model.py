@@ -858,7 +858,7 @@ def _refuse_replaced_link_columns(model_cls: type[BaseDatabaseModel]) -> None:
     """Refuse a column declared under the default name of a link that ``via`` names.
 
     Only a ``via`` on a parent field built from an annotation counts. A rename
-    is left to the other checks. The links of the target must already be wired.
+    that the model's adapter reads is left to the other checks. The links of the target must already be wired.
 
     Raises:
         IncorrectUsageError: The model declares the default name, and its
