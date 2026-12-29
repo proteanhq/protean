@@ -258,6 +258,35 @@ def test_an_unsettled_option_moves_when_the_domain_makes_another_call_unneeded(
     assert "register(" not in result.after["app.py"]
 
 
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("def test_records(test_domain):\n{0}{1}", "def test_records(test_domain):\n"),
+        (
+            "def test_records(test_domain):\n    if test_domain:\n        pass\n"
+            + "    else:\n    {0}    {1}",
+            "    else:\n    ",
+        ),
+    ],
+    ids=["function", "else_block"],
+)
+def test_a_block_that_loses_every_call_keeps_a_body(tmp_path, before, after):
+    calls = [
+        f"    test_domain.register({name}, abstract=True)\n"
+        for name in ("Record", "Entry")
+    ]
+    result = _upgrade(
+        tmp_path,
+        RECORD + RECORD.replace("Record", "Entry") + before.format(*calls),
+    )
+
+    text = result.after["shop.py"]
+    assert result.exit_code == 0, result.output
+    assert "class Record(Aggregate, abstract=True):" in text
+    assert "class Entry(Aggregate, abstract=True):" in text
+    assert text.endswith(f"{after}    pass\n")
+
+
 def test_the_listed_fix_says_an_abstract_class_leaves_the_registry(tmp_path):
     call = "test_domain.register(Record, abstract=True)"
     text = f"{RECORD}def test_record(test_domain):\n    {call}\n"

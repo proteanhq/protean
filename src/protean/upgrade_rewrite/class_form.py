@@ -189,6 +189,8 @@ class _Rewriter:
         self.moves = moves.module(self.source) if moves is not None else ModuleMoves()
         # The lines the pass adds after a line of the source, by line number.
         self.insertions: dict[int, list[str]] = {}
+        # The statements whose lines the pass deletes.
+        self.deleted: set[ast.stmt] = set()
 
     def run(self) -> tuple[list[Edit], list[OldForm], ImportChanges]:
         forms = collect(self.scope)
@@ -875,20 +877,25 @@ class _Rewriter:
         return self.source.start(node), self.source.end(node)
 
     def _delete(self, statement: ast.stmt) -> Edit:
-        """Return the edit that deletes ``statement``, with its lines when it fills them."""
-        if self._sole_statement(statement) or not self.source.fills_lines(statement):
+        """Return the edit that deletes ``statement``, with its lines when it fills them.
+
+        The last statement left in a block becomes ``pass``.
+        """
+        if self._last_left(statement) or not self.source.fills_lines(statement):
             return Edit(*self._span(statement), "pass")
+        self.deleted.add(statement)
         end_lineno = statement.end_lineno or statement.lineno
         return self.source.delete_lines(statement.lineno, end_lineno)
 
-    def _sole_statement(self, statement: ast.stmt) -> bool:
+    def _last_left(self, statement: ast.stmt) -> bool:
+        """Return whether the pass deletes every other statement in the block of ``statement``."""
         parent = self.source.parents.get(statement)
         if parent is None or isinstance(parent, ast.Module):
             return False
         for name in ("body", "orelse", "finalbody"):
             block = getattr(parent, name, None)
             if isinstance(block, list) and statement in block:
-                return len(block) == 1
+                return all(s is statement or s in self.deleted for s in block)
         return False
 
     # --- final edits and follow-on findings ------------------------------
