@@ -1371,6 +1371,50 @@ class TestPreCheckEventsRollBack:
         assert repository.get(machine.id).label == "final"
         assert len(self._stored(test_domain)) == 1
 
+    def test_repeat_save_in_one_unit_of_work_keeps_its_event(
+        self, machine, test_domain
+    ):
+        """The second save in a unit of work leaves the version as it is."""
+
+        def save_and_refuse(machine):
+            _touch_and_raise_event(machine)
+            repository.add(machine)
+            raise ValidationError({"_entity": ["Refused"]})
+
+        repository = test_domain.repository_for(Machine)
+        with UnitOfWork():
+            machine.speed = 1
+            repository.add(machine)
+            pending_after.append(save_and_refuse)
+            with pytest.raises(ValidationError):
+                machine.label = "fine"
+
+        assert pending_after == []
+        assert repository.get(machine.id).touched == 1
+        assert len(self._stored(test_domain)) == 1
+
+    def test_save_that_rolls_back_in_the_post_check_drops_its_event(
+        self, machine, test_domain, monkeypatch
+    ):
+        def refuse_children(aggregate):
+            raise ValidationError({"_entity": ["Refused"]})
+
+        def raise_event_and_save(machine):
+            machine.raise_(Touched(touched=1))
+            repository.add(machine)
+
+        repository = test_domain.repository_for(Machine)
+        monkeypatch.setattr(repository, "_sync_children", refuse_children)
+        before = _state_of(machine)
+        pending_after.append(raise_event_and_save)
+
+        with pytest.raises(ValidationError, match="Refused"):
+            machine.label = "fine"
+
+        assert pending_after == []
+        assert _state_of(machine) == before
+        assert self._stored(test_domain) == []
+
 
 class TestStatusCheckOfABlock:
     """The status check of a block compares with the block's own snapshots only."""

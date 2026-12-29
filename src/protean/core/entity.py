@@ -507,6 +507,7 @@ class _WriteUndo:
             and not target._disable_invariant_checks
             else None
         )
+        self._save_count = target._state.save_count
 
     def add(self, snapshots: list[_EntitySnapshot]) -> None:
         """Add each of ``snapshots`` whose entity has no earlier snapshot here."""
@@ -514,7 +515,10 @@ class _WriteUndo:
 
     @contextmanager
     def collect_changes(self) -> Iterator[None]:
-        """Add the state of each entity that a nested write in the block changes.
+        """Add the state of each entity that a nested write to the target changes.
+
+        A nested write to an entity below the target counts. A write to another
+        aggregate does not.
 
         With the invariant checks of the target off, as in event replay, no
         invariant runs in the block, so it collects nothing.
@@ -536,9 +540,9 @@ class _WriteUndo:
                 yield
         except BaseException:
             mark = self._event_mark
-            # A ``post`` invariant can save the aggregate. The save moves the
-            # version and stores the events, so the mark no longer applies.
-            if mark is not None and self._target._version == mark[1]:
+            # A ``post`` invariant can save the aggregate. The events then belong to
+            # that save, and dropping them would leave its row without them.
+            if mark is not None and self._target._state.save_count == self._save_count:
                 self._target._rewind_events(mark)
             raise
 
@@ -562,6 +566,9 @@ class _EntityState:
         # failed before it raised the fact event. The changed flag cannot carry
         # this, because a rollback keeps that flag as an edit made after the save.
         self.fact_event_due = False
+        # The saves that wrote the row. A repeat save in one Unit of Work leaves the
+        # version of an aggregate as it is, so the version cannot show such a save.
+        self.save_count = 0
 
     @property
     def is_new(self) -> bool:
@@ -612,6 +619,7 @@ class _EntityState:
         other._changed = self._changed
         other._destroyed = self._destroyed
         other.fact_event_due = self.fact_event_due
+        other.save_count = self.save_count
         cache = self.fields_cache
         assert isinstance(cache, dict)
         # ``_restore_entities`` writes into a cached list in place, so the copy
@@ -761,9 +769,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     # association change inside a block adds the children it links, so the
     # block can undo the link when it fails.
     _atomic_snapshots: list[list["_EntitySnapshot"]] = PrivateAttr(default_factory=list)
-    # One snapshot list per write that is running invariants which can change the
-    # aggregate. They stay apart from the blocks, because a block also reads its
-    # snapshots as the starting status of each entity.
+    # One snapshot list per open write. A write is open while its ``pre`` invariants
+    # run. A ``HasOne`` assignment, an ``add_<name>`` call and a ``remove_<name>``
+    # call are open until they return. The lists stay apart from the blocks, because
+    # a block also reads its snapshots as the starting status of each entity.
     _open_writes: list[list["_EntitySnapshot"]] = PrivateAttr(default_factory=list)
     # Set True only for the duration of an ``@apply`` handler during event
     # replay (by ``BaseAggregate._apply``). While set, ``__setattr__`` drops an
@@ -1351,7 +1360,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         invariants. Any other entity that has never joined an aggregate runs its
         child field checks. When one of them fails, the field's children and
         pending changes go back to what they were before the call. So does
-        everything that a write inside those checks changed.
+        each entity of the same aggregate that a write inside those checks changed.
         """
         self._refuse_child_change(name)
         target = self._root if self._root is not None else self
@@ -2407,7 +2416,7 @@ def check_before(target: BaseEntity) -> None:
 def _check_before_write(target: BaseEntity) -> _WriteUndo:
     """Run ``check_before`` and return what undoes the changes of the invariants.
 
-    When one of them raises, their changes are undone.
+    When one of them raises, their changes to the aggregate of ``target`` are undone.
     """
     undo = _WriteUndo(target)
     with undo.on_failure(), undo.collect_changes():
@@ -2524,8 +2533,8 @@ def _precheck_model_field(
     """Run the checks before a model field write and snapshot ``entity``.
 
     Returns the entity whose invariants guard the write (the aggregate root,
-    or ``entity`` itself) and what undoes the write and the changes of the
-    ``pre`` invariants.
+    or ``entity`` itself) and what undoes the write and the changes that the
+    ``pre`` invariants made to the same aggregate.
     """
     id_field_name = getattr(entity.__class__, _ID_FIELD_NAME, None)
     if name == id_field_name:
@@ -2549,8 +2558,8 @@ def _set_descriptor_field(
 ) -> None:
     """Write a descriptor field through the descriptor protocol, with checks.
 
-    The write, and what the ``pre`` invariants changed, is undone when the write
-    or the post-check raises. Assigning a ``HasMany`` field the list it holds
+    The write, and what the ``pre`` invariants changed in the same aggregate, is
+    undone when the write or the post-check raises. Assigning a ``HasMany`` field the list it holds
     changes nothing, so ``items += [item]`` records one add.
     """
     refuse_frozen_child_change(entity, name)

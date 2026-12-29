@@ -98,6 +98,7 @@ class _StateUndo:
     def __init__(self) -> None:
         # Holding each object keeps it alive, so its ``id()`` is not reused.
         self._flags: dict[int, tuple[str, Any, tuple[bool, bool, bool, bool]]] = {}
+        self._save_counts: dict[int, tuple[str, Any, int]] = {}
         self._trackers: dict[
             tuple[int, str], tuple[str, Any, list[HasManyChanges | HasOneChanges]]
         ] = {}
@@ -112,6 +113,9 @@ class _StateUndo:
         kept true when a save in this transaction deleted ``entity`` before.
         """
         state = entity.state_
+        self._save_counts.setdefault(
+            id(entity), (provider_name, entity, state.save_count)
+        )
         _, _, (new, changed, destroyed, due) = self._flags.setdefault(
             id(entity),
             (
@@ -160,6 +164,11 @@ class _StateUndo:
             for key, record in self._flags.items()
             if record[0] != provider_name
         }
+        self._save_counts = {
+            key: record
+            for key, record in self._save_counts.items()
+            if record[0] != provider_name
+        }
         self._trackers = {
             key: record
             for key, record in self._trackers.items()
@@ -197,6 +206,9 @@ class _StateUndo:
                 ) and not new
                 state._new, state._destroyed = new, destroyed
                 state.fact_event_due = due
+        for provider_name, entity, save_count in self._save_counts.values():
+            if undone(provider_name):
+                entity.state_.save_count = save_count
 
     def _restore_trackers(self, undone: Callable[[str], bool]) -> None:
         # Every tracker is merged before one is settled, because settling a tracker

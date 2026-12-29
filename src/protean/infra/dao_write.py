@@ -380,6 +380,7 @@ def _save(dao: DAO, entity_obj: Any, *, apply_hooks: bool, if_absent: bool) -> A
 def _mark_written(dao: DAO, entity_obj: Any) -> None:
     """Mark ``entity_obj`` saved once its row is written."""
     entity_obj.state_.mark_saved()
+    entity_obj.state_.save_count += 1
 
     # A standalone write is already committed, so match what a reload
     # would give. Under a UoW the commit advances ``_next_version``
