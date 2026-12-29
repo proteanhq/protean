@@ -6,6 +6,7 @@ import ast
 import builtins
 
 from protean.upgrade_rewrite.class_form import ModuleContext
+from protean.upgrade_rewrite.field_names import resolve_field, resolve_new
 from protean.upgrade_rewrite.field_types import (
     EnumInfo,
     EnumResolver,
@@ -47,7 +48,7 @@ _VALUE_PATHS = {
 }
 
 
-# The methods that `_only_read` accepts on a map or a list of targets. Each one changes
+# The methods that `_reads` accepts on a map or a list of targets. Each one changes
 # nothing and returns none of the lists in the map.
 _READING_METHODS = {"count", "index", "keys"}
 
@@ -79,8 +80,8 @@ def _is_literal(expression: ast.expr) -> bool:
 class DefaultSorter:
     """Classify the default and the states of one field without evaluating application expressions.
 
-    ``statement`` declares the field. A name that a function around it binds is
-    not the module's name.
+    ``statement`` declares the field. A name that its class body or a function
+    around it binds is not the module's name.
     """
 
     def __init__(self, module: ModuleContext, statement: ast.stmt) -> None:
@@ -286,36 +287,75 @@ class DefaultSorter:
         return held if self._only_read(expression.id) else None
 
     def _only_read(self, name: str) -> bool:
-        """Return whether no statement changes ``name`` or its items through that name.
+        """Return whether each use of ``name`` in the module leaves its object and items unchanged.
 
-        An assignment or a deletion of an item returns ``False``, as does any
-        method outside ``_READING_METHODS`` on ``name`` or on an item. A change
-        through another name for the same object is not found.
+        A use through another name that the module gives the object counts too. A
+        use that the source does not prove, such as an argument of a function,
+        returns ``False``. A change in another module, or through an attribute of
+        the class that holds the name, is not found.
         """
-        parents = self.module.source.parents
-        for node in ast.walk(self.module.source.tree):
-            if not (isinstance(node, ast.Name) and node.id == name):
-                continue
-            used: ast.AST = node
-            parent = parents.get(used)
-            while isinstance(parent, ast.Subscript) and parent.value is used:
-                if not isinstance(parent.ctx, ast.Load):
+        names = [name]
+        for each in names:
+            for node in ast.walk(self.module.source.tree):
+                if not (isinstance(node, ast.Name) and node.id == each):
+                    continue
+                aliases = self._aliases(node)
+                if aliases is None:
                     return False
-                used, parent = parent, parents.get(parent)
-            if isinstance(parent, ast.Attribute) and parent.attr not in (
-                _READING_METHODS
-            ):
-                return False
+                names.extend(alias for alias in aliases if alias not in names)
         return True
+
+    def _aliases(self, name: ast.Name) -> list[str] | None:
+        """Return the names that this use gives the object, or ``None`` when it can change the object."""
+        parents = self.module.source.parents
+        used: ast.AST = name
+        parent = parents[used]
+        if not isinstance(name.ctx, ast.Load):
+            return None if isinstance(parent, ast.AugAssign) else []
+        targets: list[ast.expr] = []
+        while _passes_on(used, parent):
+            if isinstance(parent, ast.NamedExpr):
+                targets.append(parent.target)
+            used, parent = parent, parents[parent]
+        if isinstance(parent, ast.Assign):
+            targets.extend(parent.targets)
+        elif isinstance(parent, ast.AnnAssign):
+            targets.append(parent.target)
+        elif not self._reads(used, parent):
+            return None
+        names = [target.id for target in targets if isinstance(target, ast.Name)]
+        return names if len(names) == len(targets) else None
+
+    def _reads(self, used: ast.AST, parent: ast.AST) -> bool:
+        """Return whether ``parent`` reads ``used`` and keeps no reference to it or to a list in it."""
+        if isinstance(parent, ast.Attribute):
+            return parent.attr in _READING_METHODS
+        if isinstance(parent, (ast.For, ast.AsyncFor, ast.comprehension)):
+            return parent.iter is used
+        if isinstance(parent, ast.keyword):
+            call = self.module.source.parents[parent]
+            return (
+                parent.arg == "transitions"
+                and isinstance(call, ast.Call)
+                and bool(
+                    resolve_field(self.module, call.func)
+                    or resolve_new(self.module, call.func)
+                )
+            )
+        return isinstance(parent, (ast.Compare, ast.Starred))
 
     def _assigned_to(self, name: ast.Name) -> ast.expr | None:
         """Return the expression that one module-level statement gives ``name``."""
         return None if self._hidden(name) else self.assigned.get(name.id)
 
     def _hidden(self, expression: ast.expr) -> bool:
-        """Return whether a function around the field binds the first name of a dotted name."""
+        """Return whether the class body or a function around the field binds the first name of a dotted name."""
         parts = _dotted(expression)
-        return bool(parts) and self.module.scope.is_local(parts[0], self.statement)
+        scope = self.module.scope
+        return bool(parts) and (
+            scope.is_local(parts[0], self.statement)
+            or scope.class_around_binds(parts[0], self.statement)
+        )
 
     def is_none(self, expression: ast.expr) -> bool:
         """Return whether an expression is a literal ``None`` or names one."""
@@ -358,6 +398,15 @@ class DefaultSorter:
         if path in _VALUE_PATHS:
             return False
         return None
+
+
+def _passes_on(used: ast.AST, parent: ast.AST) -> bool:
+    """Return whether the value of ``parent`` is ``used``, an item of it, or a dict that holds it."""
+    if isinstance(parent, ast.Subscript):
+        return parent.value is used and isinstance(parent.ctx, ast.Load)
+    if isinstance(parent, ast.Dict):
+        return used in parent.values
+    return isinstance(parent, ast.NamedExpr)
 
 
 def _shared_mutable_names(

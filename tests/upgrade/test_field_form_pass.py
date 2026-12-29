@@ -914,6 +914,16 @@ class Order(""",
         'CHANGED[OrderStatus.DRAFT].append("DRAFT")',
         'CHANGED.get(OrderStatus.DRAFT).append("DRAFT")',
         'for targets in CHANGED.values(): targets.append("DRAFT")',
+        'list.append(CHANGED[OrderStatus.DRAFT], "DRAFT")',
+        'dict.update(CHANGED, {"DRAFT": []})',
+        'dict(transitions=CHANGED)["transitions"].clear()',
+        'alias = CHANGED\nalias[OrderStatus.DRAFT].append("DRAFT")',
+        'targets = CHANGED[OrderStatus.DRAFT]\ntargets += ["DRAFT"]',
+        'held = {"moves": CHANGED}\nheld["moves"].clear()',
+        "(alias := CHANGED).keys()\nalias.clear()",
+        "OrderStatus.moves = CHANGED",
+        "for targets in [CHANGED]: targets.clear()",
+        "def moves(): return CHANGED",
     ],
 )
 def test_a_map_changed_through_its_name_keeps_the_old_call(
@@ -934,6 +944,37 @@ def test_a_map_changed_through_its_name_keeps_the_old_call(
 
     assert result.exit_code == 1, result.stdout
     assert f"status = Status(OrderStatus, transitions={transitions}" in path.read_text()
+
+
+@pytest.mark.parametrize(
+    "read",
+    [
+        "def can_move(old, new): return new in MOVES[old]",
+        "for state in MOVES: print(state)",
+        "STATES = [*MOVES, *DONE]",
+        "STATES = {state.name for state in MOVES.keys()}",
+        "alias: dict = MOVES\nassert OrderStatus.DRAFT in alias",
+        (
+            "class Other(BaseAggregate):\n"
+            "    status = Status(OrderStatus, transitions={**MOVES})"
+        ),
+    ],
+)
+def test_a_map_that_the_module_only_reads_is_kept(tmp_path, read):
+    path = _case(tmp_path, "status_map_values.py")
+    path.write_text(
+        path.read_text()
+        .replace('{"DRAFT": ["PLACED"]}', "MOVES")
+        .replace("\n\nclass Order(", f"\n{read}\n\n\nclass Order(")
+    )
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    assert (
+        "status: OrderStatus = field(transitions=MOVES, default=OrderStatus.DRAFT)"
+    ) in path.read_text()
+    runpy.run_path(str(path))
 
 
 @pytest.mark.parametrize(
@@ -1002,14 +1043,64 @@ def build(STATE):
     class Order(BaseAggregate):
         status = String(default=STATE)
 """,
+    "class body": """
+STATE = "DRAFT"
+
+
+class Order(BaseAggregate):
+    STATE: ClassVar[str] = "PLACED"
+    status = Status(OrderStatus, transitions={STATE: ["DRAFT"]})
+""",
+    "class body in a function": """
+STATE = "DRAFT"
+
+
+def build():
+    class Order(BaseAggregate):
+        STATE: ClassVar[str] = "PLACED"
+        status = Status(OrderStatus, transitions={STATE: ["DRAFT"]})
+""",
+    "plain default in a class body": """
+STATE = "DRAFT"
+
+
+def build():
+    class Order(BaseAggregate):
+        STATE: ClassVar[str] = "PLACED"
+        status = String(default=STATE)
+""",
 }
+
+
+def test_a_field_named_as_its_default_function_is_rewritten(tmp_path):
+    path = _case(tmp_path, "status_map_values.py")
+    head = path.read_text().partition("\n\nclass Order(")[0]
+    path.write_text(
+        head.replace("import Status", "import Date")
+        + """
+from datetime import date
+
+
+def build():
+    class Order(BaseAggregate):
+        date = Date(default=date)
+"""
+    )
+
+    result = _upgrade(path)
+
+    assert "field(default_factory=date)" in path.read_text(), result.stdout
 
 
 @pytest.mark.parametrize("name", LOCAL_NAMES)
 def test_a_name_bound_around_the_field_is_not_the_module_name(tmp_path, name):
     path = _case(tmp_path, "status_map_values.py")
     head = path.read_text().partition("\n\nclass Order(")[0]
-    source = head.replace("import Status", "import Status, String") + LOCAL_NAMES[name]
+    source = (
+        "from typing import ClassVar\n"
+        + head.replace("import Status", "import Status, String")
+        + LOCAL_NAMES[name]
+    )
     path.write_text(source)
     (statement,) = [line for line in source.splitlines() if "status = S" in line]
 

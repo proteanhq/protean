@@ -209,9 +209,13 @@ all of these are true:
   meets the binding rule for a named default. The pass leaves the call unchanged when
   the class body binds the name or an import provides it.
 - Each state that the assigned map or list holds is a member.
-- No statement changes the map or the list through that name. A call of `get()`,
-  `items()`, `values()` or `copy()` on the name counts as a change, because the code
-  can edit the lists it returns.
+- Each use of the name in the module only reads the map or the list. These uses count
+  as reads: a comparison such as `state in MOVES[current]`, a `for` loop over the name,
+  a call of `keys()`, `index()` or `count()`, and the `transitions` of a field. When the
+  module assigns the map or the list to a second name, the same rule covers that name.
+  Any other use counts as a change. Two examples are passing the map to a function and
+  calling `get()`, `items()`, `values()` or `copy()`, because the code can then edit its
+  lists.
 
 The pass leaves a call with any other map unchanged.
 
