@@ -146,6 +146,7 @@ def _scan(project: Project) -> list[FileResult]:
         edits = [*import_edits(parsed.source, changes), *edits]
         result.forms.extend(model_notes(module))
         if edits:
+            edits = parsed.source.keep_lines_before_insertions(edits)
             result.rewritten = parsed.source.apply(edits)
             _check_compiles(result)
         results.append(result)

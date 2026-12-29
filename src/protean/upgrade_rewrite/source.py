@@ -209,6 +209,32 @@ class SourceFile:
                 first -= 1
         return Edit(self.line_start(first), self.line_start(end_lineno + 1), "")
 
+    def keep_lines_before_insertions(self, edits: list[Edit]) -> list[Edit]:
+        """Return ``edits`` with each deletion cut back to start at an insertion inside it.
+
+        Only an insertion of text at the start of a line counts, and only a
+        deletion with blank text alone before that insertion is cut back. A
+        deletion that holds several insertions is cut back to the first one. The
+        blank lines before the insertion then stay.
+        """
+        inserts = [
+            edit.start
+            for edit in edits
+            if edit.start == edit.end
+            and edit.text
+            and self.line_start(self.lineno_of(edit.start)) == edit.start
+        ]
+        kept: list[Edit] = []
+        for edit in edits:
+            if not edit.text:
+                first = min(
+                    (i for i in inserts if edit.start < i < edit.end), default=None
+                )
+                if first is not None and not self.text[edit.start : first].strip():
+                    edit = Edit(first, edit.end, "")
+            kept.append(edit)
+        return kept
+
     def statement_lines(self, node: ast.stmt) -> tuple[int, int]:
         """Return the offsets of the whole lines that statement ``node`` spans."""
         return self.line_start(node.lineno), self.line_start(node.end_lineno + 1)  # type: ignore[operator]
@@ -220,6 +246,8 @@ class SourceFile:
             ValueError: When edits overlap.
         """
         end = len(self.text) if end is None else end
+        # An insertion sorts before a deletion that starts at the same offset, so
+        # the two apply in turn and do not overlap.
         inside = sorted(
             (e for e in edits if start <= e.start and e.end <= end),
             key=lambda e: (e.start, e.end),
