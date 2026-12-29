@@ -950,7 +950,7 @@ class TestMovedNames:
     ):
         result = self._run(
             tmp_path,
-            ("names", "import uuid", f"import uuid\n{line}"),
+            ("names", "from decimal import", f"{line}\nfrom decimal import"),
             ("names", "mode: str", f"mode: {name}"),
         )
 
