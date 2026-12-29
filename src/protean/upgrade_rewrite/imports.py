@@ -82,7 +82,8 @@ class ImportChanges:
             for name, asname in aliases
         }
         roots = {module.split(".")[0] for module in self.plain}
-        return {**names, **self.aliased, **{root: root for root in roots}}
+        renamed = {name: module for module, name in self.aliased.items()}
+        return {**names, **renamed, **{root: root for root in roots}}
 
     def extend(self, other: ImportChanges) -> None:
         """Merge another pass's changes into these changes."""

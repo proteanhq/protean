@@ -1,4 +1,4 @@
-"""Entities whose defaults are another constant with the name ``LIMIT``."""
+"""Two entities that read the ``LIMIT`` of this module, and one that extends ``Sized``."""
 
 from boxes import Shelf, Sized, d
 
