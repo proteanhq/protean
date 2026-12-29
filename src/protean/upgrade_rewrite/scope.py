@@ -256,16 +256,22 @@ class Scope:
             if isinstance(statement, FUNCTIONS[:2]):
                 yield statement
             elif isinstance(statement, ast.ImportFrom):
-                file = self.project.resolve_import(
-                    self.source.path, statement.module, statement.level
-                )
-                if file is None:
-                    continue
-                for alias in statement.names:
-                    if alias.name == "*":
-                        yield from self._functions_in(file, name, seen)
-                    elif (alias.asname or alias.name) == name:
-                        yield from self._functions_in(file, alias.name, seen)
+                yield from self._functions_imported(statement, name, seen)
+
+    def _functions_imported(
+        self, statement: ast.ImportFrom, name: str, seen: set[tuple[SourceFile, str]]
+    ) -> Iterator[Function]:
+        """Yield each project function that ``statement`` binds to ``name``."""
+        file = self.project.resolve_import(
+            self.source.path, statement.module, statement.level
+        )
+        if file is None:
+            return
+        for alias in statement.names:
+            if alias.name == "*":
+                yield from self._functions_in(file, name, seen)
+            elif (alias.asname or alias.name) == name:
+                yield from self._functions_in(file, alias.name, seen)
 
     def _functions_in(
         self, file: Path, name: str, seen: set[tuple[SourceFile, str]]
@@ -552,8 +558,11 @@ def load_project(target: Path) -> Project:
     """Read the project around ``target`` and settle the folder of each domain.
 
     A domain that any module calls ``init(traverse=False)`` on has no folder. The
-    same holds for a domain that a module passes to a project function that makes
-    this call on the parameter, or that passes the parameter on to such a function.
+    same holds for a domain that a module passes to a module-level project function
+    that makes this call on the parameter, or that passes the parameter on to such a
+    function. ``Scope.called_functions`` finds the function, and ``Scope.parameter``
+    finds the parameter. A method is not followed, and neither is a parameter that
+    the function assigns again.
     """
     project = read_project(target)
     for domain in _initialized_without_traverse(project):

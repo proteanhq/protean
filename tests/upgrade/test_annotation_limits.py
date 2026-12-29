@@ -213,19 +213,13 @@ def test_an_enum_that_shows_no_value_of_another_type_is_written(tmp_path, enum):
 
 
 def test_the_values_of_an_enum_are_read_in_its_own_module(tmp_path):
-    (tmp_path / "moments.py").write_text(
-        "from datetime import datetime as moment\nfrom enum import Enum\n\n\n"
-        "class Moments(Enum):\n    NOON = moment(2026, 1, 1, 12)\n"
+    shutil.copy(SOURCES / "moments.py", tmp_path)
+
+    case = _rewritten(tmp_path, "meeting.py")
+
+    _assert_left(
+        case, "at = DateTime(choices=Moments)", "and `Moments` has other values"
     )
-    declaration = "at = String(choices=Moments)"
-    (tmp_path / "pyproject.toml").touch()
-    path = tmp_path / "old.py"
-    path.write_text(f"from moments import Moments\n{OLD_MODULE}    {declaration}\n")
-
-    result = upgrade(path)
-
-    assert f"    {declaration}" in path.read_text().splitlines()
-    assert "and `Moments` has other values" in result.stdout
 
 
 @pytest.mark.parametrize("case", ["options", "enums"])

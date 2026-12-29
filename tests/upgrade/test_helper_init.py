@@ -64,22 +64,13 @@ def test_a_domain_that_a_function_initializes_without_traversal_has_no_folder(
         "setup.start()",
         "setup.missing(shop)",
         "def run(begin):\n    begin(shop)",
+        pytest.param("from .one import start\nstart(shop)", id="import cycle"),
     ],
 )
 def test_a_domain_that_no_function_shows_to_skip_traversal_keeps_its_folder(
     tmp_path, call
 ):
     assert _status(_tree(tmp_path, call)) is FolderStatus.OWN
-
-
-def test_modules_that_import_a_function_from_each_other_do_not_stop_the_command(
-    tmp_path,
-):
-    folder = _tree(tmp_path, "from .one import start\nstart(shop)")
-    (folder / "one.py").write_text("from .two import start\n")
-    (folder / "two.py").write_text("from .one import start\n")
-
-    assert _status(folder) is FolderStatus.OWN
 
 
 @pytest.mark.parametrize(
