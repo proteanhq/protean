@@ -7118,31 +7118,67 @@ add others.</p>
   <code>ValueObjectFromEntity</code>. Choose
   <code>dict[str, Any]</code> or a shared value-object type by hand.</li>
 <li>The source cannot resolve an Enum or sort a default.</li>
-<li>The source does not show that each state in <code>transitions</code> is a member of the Enum,
+<li>An Enum has <code>Enum</code> as its only base, and one of these holds. A field takes no such
+  Enum. Change the values, then run the command again.<ul>
+<li>The literal values are not all <code>str</code> or all <code>int</code>, such as <code>0.5</code>, or <code>"a"</code> beside
+  <code>1</code>.</li>
+<li>A value calls <code>datetime.date</code>, <code>datetime.datetime</code>, <code>datetime.time</code>,
+  <code>datetime.timedelta</code>, <code>decimal.Decimal</code> or <code>uuid.UUID</code>, such as
+  <code>datetime(2026, 1, 1)</code>.</li>
+</ul>
+</li>
+</ul>
+<p>The pass reads only a value that the class body assigns to one name, as in <code>A = 0.5</code>.
+  It skips <code>A = B = 0.5</code> and <code>A, B = 0.5, 1.5</code>. It does not check a value that makes any
+  other call, such as <code>float("inf")</code> or <code>frozenset({1})</code>. This rule does not cover an
+  Enum with a method that assigns <code>_value_</code>. When <code>Enum</code> is the only base and this rule
+  does not apply, the Enum does not stop the rewrite. The rewritten class raises an error
+  when the values are not all <code>str</code> or all <code>int</code>.
+- An Enum with members has two bases, one of the types below and then <code>Enum</code>, as in
+  <code>class Rate(float, Enum)</code>, and none of its methods assigns <code>_value_</code>. Its values are not
+  text or whole numbers. Change the Enum, then run the command again. The types are <code>bytes</code>,
+  <code>complex</code>, <code>float</code>, <code>frozenset</code>, <code>tuple</code>, <code>datetime.date</code>, <code>datetime.datetime</code>,
+  <code>datetime.time</code>, <code>datetime.timedelta</code>, <code>decimal.Decimal</code> and <code>uuid.UUID</code>. The pass
+  rewrites a field whose Enum has another type there, such as <code>bytearray</code>. The class
+  raises an error when that type gives values other than text or whole numbers.
+- The call sets a length, a numeric bound, <code>pattern</code>, <code>precision</code>, <code>scale</code> or <code>sanitize</code>,
+  and the new annotation does not take that option. Examples are <code>Integer(max_length=5)</code>,
+  <code>DateTime(sanitize=True)</code> and <code>String(choices=Channel, pattern="x")</code>. Remove the option,
+  then run the command again. When the pass rewrites a <code>Status(E)</code> call or a call that
+  passes an Enum to <code>choices=</code>, it drops <code>max_length</code>, <code>min_length</code> and <code>sanitize</code>. It
+  leaves a <code>Custom(E)</code> call that sets one of them. This rule does not cover an option set
+  to <code>None</code>.
+- A <code>List</code> or <code>Dict</code> call sets <code>choices</code>. Write the annotation by hand with an Enum as
+  the type of each item, as in <code>list[Channel]</code>. When the values are neither text nor
+  whole numbers, write a shared field type, such as
+  <code>type Rate = Annotated[Decimal, field(choices=[Decimal("0.5")])]</code>, and use it as in
+  <code>list[Rate]</code>.
+- A list or tuple of <code>choices</code> is empty, or holds a literal of another type than the
+  field, as in <code>Float(choices=[1, 2])</code>. Change <code>choices</code>, then run the command again.
+- The source does not show that each state in <code>transitions</code> is a member of the Enum,
   or a comment sits inside a state that the pass would rewrite. Write the map in the
-  call with members, then run the command again.</li>
-<li>The field has no Enum, its default breaks a limit of the same call, and the source
+  call with members, then run the command again.
+- The field has no Enum, its default breaks a limit of the same call, and the source
   shows both values, as in <code>Integer(min_value=1, default=0)</code>. The pass compares a number with <code>min_value</code>,
   <code>max_value</code>, <code>greater_than</code> and <code>less_than</code>, and a text with <code>min_length</code> and
   <code>max_length</code>. It compares a text or a number with a list or tuple of <code>choices</code> that
   is not an Enum. <code>field()</code> refuses such a default. Change one of the two, then run
-  the command again.</li>
-<li>A required <code>String</code>, <code>Text</code> or <code>Identifier</code> has the default <code>""</code>, which the old
-  field refuses. Remove <code>default=</code> or <code>required=True</code>.</li>
-<li><code>error_messages</code> is not a readable dictionary with string-literal keys, or a
-  key has no check on the rewritten field.</li>
-<li>A <code>String</code>, a <code>Text</code>, or an <code>Identifier</code> without <code>identifier=True</code> has no
+  the command again.
+- A required <code>String</code>, <code>Text</code> or <code>Identifier</code> has the default <code>""</code>, which the old
+  field refuses. Remove <code>default=</code> or <code>required=True</code>.
+- <code>error_messages</code> is not a readable dictionary with string-literal keys, or a
+  key has no check on the rewritten field.
+- A <code>String</code>, a <code>Text</code>, or an <code>Identifier</code> without <code>identifier=True</code> has no
   maximum, and it has <code>unique=True</code>, is a key column of an <code>Index</code>, or has an
   <code>indexes</code> value the pass cannot read. A field that the SQL of an <code>Index.from_sql(...)</code>
   names stays too, on the element or on its database model. Add <code>field(max_length=..., unique=True)</code> after
   choosing the length. The same rule covers an <code>Auto</code> without <code>identifier=True</code>
-  on a <code>string</code> domain, which takes <code>auto(max_length=..., unique=True)</code>.</li>
-<li>Another binding in the class body, a function around the class or the module
+  on a <code>string</code> domain, which takes <code>auto(max_length=..., unique=True)</code>.
+- Another binding in the class body, a function around the class or the module
   already owns the name the new statement would need for <code>field()</code>, <code>auto()</code> or
-  <code>timestamp()</code>.</li>
-<li>The class, a function around it or the module rebinds a builtin name that the
-  new statement needs, such as <code>str</code> or <code>list</code>.</li>
-</ul>
+  <code>timestamp()</code>.
+- The class, a function around it or the module rebinds a builtin name that the
+  new statement needs, such as <code>str</code> or <code>list</code>.</p>
 <h2 id="identifiers-and-time-roles">Identifiers and time roles</h2>
 <p>The field pass rewrites <code>Auto</code> and <code>Identifier</code> by the element kind of the
 class. It reads the kind from a decorator, a call such as
@@ -8064,8 +8100,11 @@ findings needs. One case under <code>CUSTOM_OPTION_MISSING</code> needs no chang
   store.</li>
 <li>A bound, such as <code>min_value</code>, does not fit the return type of the serializer.</li>
 <li>An Enum has no members, or has values that are not all <code>str</code> or all <code>int</code>. The
-  command <a href="#custom-fields-left-unchanged">leaves one such case unchanged</a> and rewrites
-  the others, such as an Enum with computed values or with a <code>__new__</code> method.</li>
+  command <a href="#custom-fields-left-unchanged">leaves an Enum unchanged</a> when one of the two
+  Enum rules under <a href="#field-declarations">field declarations</a> covers it. It rewrites the
+  others, such as an Enum with no members, one that extends another Enum of the project,
+  one with a method that assigns <code>_value_</code>, or one whose values come from a call that the
+  rules do not name, such as <code>float("inf")</code> or a call of a project function.</li>
 <li>The converter or the serializer is an <code>async def</code> or a generator function.</li>
 <li>No field takes the type, and the source does not show it, as with a <code>TypedDict</code> from
   another package. The finding <code>CUSTOM_OPTION_MISSING</code> does not name this cause.</li>
@@ -8111,8 +8150,9 @@ specific to <code>Custom</code>:</p>
 <li>The first argument is a name from <code>pydantic</code>, such as <code>HttpUrl</code>. No field takes one,
   with or without a converter. Write a type that a field takes, such as <code>str</code>, and
   check the value with <code>validators=[...]</code>.</li>
-<li>The first argument is a project class whose only base is <code>Enum</code>, with no <code>__new__</code>
-  method, and with literal values that are not all <code>str</code> or all <code>int</code>.</li>
+<li>The first argument is an Enum that one of the two Enum rules under
+  <a href="#field-declarations">field declarations</a> covers, such as one with the value <code>0.5</code> or
+  one declared as <code>class Rate(float, Enum)</code>.</li>
 <li>The first argument is a <code>Literal</code>, such as <code>Literal["web", "phone"]</code>, or an alias of
   one. No field takes one. The form to write depends on the values, and <code>None</code> does not
   count as a value:<ul>
@@ -8500,6 +8540,31 @@ package's <code>__init__.py</code>. The command follows a name that a module imp
 another module and binds again, such as <code>shop</code> in <code>from shop.core import shop</code>.
 With no <code>pyproject.toml</code> at or above <code>&lt;path&gt;</code>, the folder of <code>&lt;path&gt;</code> is the
 project root.</p>
+<p>The command counts a call of <code>init(traverse=False)</code> on a domain when it can trace the name
+in that call to the domain file. The command traces a name that the
+module binds to <code>Domain(...)</code> at module level, and a name that a module-level import states,
+as in <code>from shop.domain import shop</code>. It also traces a dotted name that starts at an
+imported module, such as <code>domain.shop</code>.</p>
+<p>The command also counts a call that passes a domain it can trace this way to a project
+function, when that function calls <code>init(traverse=False)</code> on the parameter. The function
+can pass the parameter on to another such function. The command follows a function
+that a module-level <code>def</code> declares and that the calling module declares or imports at
+module level. For a function, a star import counts, and so does an import inside <code>try</code>. When
+several statements bind the name of the function, the command follows each one.</p>
+<p>The command does not trace a domain through these names:</p>
+<ul>
+<li>A name that a function binds, as when <code>main()</code> runs <code>from shop.domain import shop</code> and
+  then calls <code>shop.init(traverse=False)</code> or <code>setup(shop)</code></li>
+<li>A name that a star import brings, as in <code>from shop.domain import *</code></li>
+<li>A name that a module imports from another module, when that module gets it from a star
+  import or from an import inside <code>try</code></li>
+<li>A second name for the domain, as in <code>store = shop</code></li>
+</ul>
+<p>It does not follow a method, a function that another function imports, or a parameter that
+the function assigns again, as in <code>domain = domain or shop</code>.</p>
+<p>When the command does not trace the domain or the function, it takes the domain to own its
+folder, and deletes the <code>register()</code> calls that the folder makes redundant. Import the
+domain by name at module level before the run, or restore those calls after it.</p>
 <p>A call or decorator on a receiver that traces to no domain file is an old form
 only when the receiver can still name a domain. A name that <code>import x</code> binds
 cannot, as in <code>atexit.register(Cleanup)</code>. A name that a module-level statement

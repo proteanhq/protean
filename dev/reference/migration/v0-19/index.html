@@ -10011,13 +10011,13 @@ upgrade. Then look up each error you meet in the change tables.</p>
 </tr>
 <tr>
 <td><strong id="protean-upgrade-rewrites-decorators-and-register-options"><code>protean upgrade</code> rewrites decorators and <code>register()</code> options</strong></td>
-<td><code>protean upgrade &lt;path&gt;</code> rewrites a domain decorator as a base class. It moves the options of a decorator or a <code>register()</code> call to the class statement. When it moves <code>abstract=True</code> from a <code>register(Order, abstract=True)</code> call, it deletes the call. It lists a decorator or call that passes <code>internal</code>, <code>auto_generated</code> or <code>framework</code>, and leaves it unchanged. It also lists and leaves an abstract class that another call registers with no options, when the rewritten class would raise.</td>
-<td>Change by hand each <a href="../../cli/upgrade/#forms-the-rewrite-leaves-unchanged">form that the command leaves</a>.</td>
+<td><code>protean upgrade &lt;path&gt;</code> rewrites a domain decorator as a base class. It moves the options of a decorator or a <code>register()</code> call to the class statement. When it moves <code>abstract=True</code> from a <code>register(Order, abstract=True)</code> call, it deletes the call. It lists a decorator or call that passes <code>internal</code>, <code>auto_generated</code> or <code>framework</code>, and leaves it unchanged. It also lists and leaves an abstract class that another call registers with no options, when the rewritten class would raise. It deletes the <code>register()</code> calls that a domain's folder makes redundant. It keeps them for a domain that a module calls <code>init(traverse=False)</code> on, or passes to a module-level project function that makes this call on the parameter, when the source shows which domain and function the call names.</td>
+<td>Change by hand each <a href="../../cli/upgrade/#forms-the-rewrite-leaves-unchanged">form that the command leaves</a>. Restore the deleted <code>register()</code> calls of a domain when the command <a href="../../cli/upgrade/#where-each-class-gets-its-domain">does not trace</a> its <code>init(traverse=False)</code> call.</td>
 </tr>
 <tr>
 <td><strong id="protean-upgrade-rewrites-field-functions"><code>protean upgrade</code> rewrites field functions</strong></td>
-<td><code>protean upgrade &lt;path&gt;</code> rewrites a field function in a class body as an annotation, with <code>field()</code>, <code>auto()</code> or <code>timestamp()</code> where needed. It leaves some calls unchanged, such as <code>Auto(increment=True)</code>. <code>protean upgrade --check &lt;path&gt;</code> reports each field function as <code>OLD_FIELD_FUNCTION</code>, <code>INCREMENT_REMOVED</code> or <code>IDENTIFIER_NEEDS_MAX_LENGTH</code>. It reports a call that is or holds a <code>ValueObjectFromEntity</code> as <code>OLD_VALUE_OBJECT_FROM_ENTITY</code>. A <code>ValueObject</code>, <code>HasMany</code> or <code>HasOne</code> becomes an annotation that names the class. A <code>Reference</code> to another aggregate becomes a field that holds the identifier. A <code>Custom</code> field becomes <a href="#custom-becomes-fieldconverter-serializer"><code>field(converter=..., serializer=...)</code></a>.</td>
-<td>Review the <a href="../../cli/upgrade/#output">behaviour findings</a> after a rewrite. Replace each use of a removed <a href="../../cli/upgrade/#references-to-another-aggregate"><code>Reference</code> attribute</a> with the new field. Add <code>field(max_length=...)</code> to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.</td>
+<td><code>protean upgrade &lt;path&gt;</code> rewrites a field function in a class body as an annotation, with <code>field()</code>, <code>auto()</code> or <code>timestamp()</code> where needed. It leaves some calls unchanged, such as <code>Auto(increment=True)</code>. It also leaves a call with a length, bound, text option or <code>choices</code> that the new annotation refuses, such as <code>Integer(max_length=5)</code> or <code>List(choices=["a"])</code>. On <code>Status</code> and on a field with an Enum in <code>choices</code>, it drops <code>max_length</code>, <code>min_length</code> and <code>sanitize</code> and reports the drop. <code>protean upgrade --check &lt;path&gt;</code> reports each field function as <code>OLD_FIELD_FUNCTION</code>, <code>INCREMENT_REMOVED</code> or <code>IDENTIFIER_NEEDS_MAX_LENGTH</code>. It reports a call that is or holds a <code>ValueObjectFromEntity</code> as <code>OLD_VALUE_OBJECT_FROM_ENTITY</code>. A <code>ValueObject</code>, <code>HasMany</code> or <code>HasOne</code> becomes an annotation that names the class. A <code>Reference</code> to another aggregate becomes a field that holds the identifier. A <code>Custom</code> field becomes <a href="#custom-becomes-fieldconverter-serializer"><code>field(converter=..., serializer=...)</code></a>.</td>
+<td>Change by hand each <a href="../../cli/upgrade/#field-declarations">field call that the command leaves</a>. Review the <a href="../../cli/upgrade/#output">behaviour findings</a> after a rewrite. Replace each use of a removed <a href="../../cli/upgrade/#references-to-another-aggregate"><code>Reference</code> attribute</a> with the new field. Add <code>field(max_length=...)</code> to keep a length limit. The stored column keeps its 255-character bound until a migration widens it.</td>
 </tr>
 <tr>
 <td><strong id="protean-upgrade-moves-stored-names-to-database-models"><code>protean upgrade</code> moves stored names to database models</strong></td>
@@ -14252,9 +14252,9 @@ its base class comes from another package. The finding at the field then says so
 Remove <code>converter=</code> and <code>serializer=</code> from a field over such a type.</p>
 <p>No finding reports a named serializer function that has no return annotation, or has
 one that Protean cannot store. The same holds for a bound, such as <code>min_value</code>, that
-does not fit the return type, and for an Enum with computed values, or with a
-<code>__new__</code> method, whose values are not all <code>str</code> or all <code>int</code>. The class raises in
-each case.</p>
+does not fit the return type. No finding reports an Enum whose values are not all <code>str</code>
+or all <code>int</code> when a call such as <code>float("inf")</code> or a project function gives the values,
+or when a method of the Enum assigns <code>_value_</code>. The class raises in each case.</p>
 <p><strong>The converter runs on fewer values.</strong> Protean calls it only with a value that is
 neither <code>None</code> nor an instance of the class. Protean 0.18 called the <code>PlainValidator</code>
 function with an instance too, and with <code>None</code> when the field was required. Move a
@@ -14269,8 +14269,10 @@ check of an instance into <code>validators=[...]</code>.</p>
 <li><code>Custom(list[str])</code> or another type that is not the name of a class</li>
 <li><code>Custom</code> over an entity, an aggregate or a class that extends <code>TypedDict</code></li>
 <li><code>Custom</code> over a name from <code>typing</code> or <code>pydantic</code>, such as <code>HttpUrl</code></li>
-<li><code>Custom</code> over a class whose only base is <code>Enum</code>, with no <code>__new__</code> method, and with
-  literal values that are not all <code>str</code> or all <code>int</code></li>
+<li><code>Custom</code> over a plain <code>Enum</code> whose literal values are not all <code>str</code> or all <code>int</code>,
+  such as <code>0.5</code>, or <code>"a"</code> beside <code>1</code>, or with a value that calls a class such as
+  <code>datetime</code> or <code>Decimal</code>. An Enum declared as <code>class Rate(float, Enum)</code>
+  stays too. The command rewrites both when a method of the Enum assigns <code>_value_</code></li>
 <li>a <code>Custom</code> call outside a class field statement, such as in a function that returns
   the field</li>
 </ul>
