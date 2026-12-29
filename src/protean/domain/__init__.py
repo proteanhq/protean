@@ -401,6 +401,13 @@ class Domain:
         # The classes registered after ``init()``, which wait for the next one.
         self._pending_init: list[type] = []
 
+        # The child entities that hold every link their parents' fields give
+        # them. An aggregate or an entity that the application registers empties
+        # the set, because its fields can add a link to any child in its
+        # cluster. ``close()`` empties it too, because it takes the links off the
+        # classes. The classes Protean registers itself leave the set as it is.
+        self._wired_entities: set[type] = set()
+
         # The classes that a later class of the same element type and
         # qualified name replaced in the registry.
         self._replaced_classes: weakref.WeakSet[type] = weakref.WeakSet()
@@ -642,6 +649,9 @@ class Domain:
         # A child's link takes its name from the parent's field, so every
         # parent field is built and resolved first.
         wire_child_links(self)
+        self._wired_entities = {
+            record.cls for record in self.registry.entities.values()
+        }
 
         # A repository registered before its aggregate was marked event
         # sourced passed the check at registration, and a string ``part_of``
@@ -653,8 +663,10 @@ class Domain:
         self._check_database_models_target_databases()
 
         # A model whose target names a value object by a string waited for
-        # the value object to resolve above. A model registered earlier was
-        # checked before ``wire_child_links`` named its target's links.
+        # the value object to resolve above. A model of an entity that
+        # declares a name the entity lacked waited for ``wire_child_links``
+        # to add the links. Any other model is already checked, and is checked
+        # again because ``wire_child_links`` can rename its target's links.
         self._register_deferred_stored_names()
 
         self._assign_aggregate_clusters()
@@ -1117,6 +1129,7 @@ class Domain:
             self._release_held(element_cls, holding)
         for event_cls in self._mapped_external:
             self._release_mapped(event_cls)
+        self._wired_entities.clear()
 
         self._held = {
             element_cls: holding
@@ -1452,6 +1465,7 @@ class Domain:
         )
         if not framework:
             self._record_sharer(new_cls)
+            self._forget_wired_entities(element_type)
         self._hold(new_cls, wait=not framework)
 
         if has_fields(new_cls):
@@ -1462,6 +1476,11 @@ class Domain:
         )
 
         return cast("type[_T]", new_cls)
+
+    def _forget_wired_entities(self, element_type: DomainObjects) -> None:
+        """Empty ``_wired_entities`` when an element of ``element_type`` can add links to a child."""
+        if element_type in (DomainObjects.AGGREGATE, DomainObjects.ENTITY):
+            self._wired_entities.clear()
 
     def _options_with_class_keywords(
         self, element_cls: type, opts: dict[str, Any]
@@ -1576,10 +1595,13 @@ class Domain:
                 check_target_takes_database_model(model_cls, location="Domain.init")
 
     def _register_deferred_stored_names(self) -> None:
-        """Read the renames of each model that registration deferred, and recheck the others."""
+        """Check and read the renames of each model whose checks waited, and recheck the others.
+
+        The links of every child entity must already be wired.
+        """
         for models in self._database_models.values():
             for model_cls in models.values():
-                check_fields_and_register_stored_names(model_cls)
+                check_fields_and_register_stored_names(model_cls, links_wired=True)
         # A query before ``init()`` kept names that a later step renamed.
         forget_query_names()
 

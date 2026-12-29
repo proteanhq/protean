@@ -6,7 +6,7 @@ from sqlalchemy import orm
 
 from protean import Aggregate, DatabaseModel, Domain, Entity, ValueObject
 from protean.exceptions import ConfigurationError
-from protean.fields import Auto, HasMany, Reference, String
+from protean.fields import Auto, HasMany, Reference, String, field
 from protean.fields import ValueObject as ValueObjectField
 from tests.shared import provider_adapter
 
@@ -206,6 +206,69 @@ class TestARenamedValueObjectAttributeAndLink:
         assert loaded.shipping_address == Address(city="Pune")
         assert [item.sku for item in loaded.items] == ["A1"]
         assert loaded.items[0].order_id == order.id
+
+
+@pytest.mark.sqlite
+@pytest.mark.parametrize("by_name", [False, True], ids=["class", "string"])
+class TestALinkThatInitAdds:
+    """The model declares a link that ``domain.init()`` gives the child."""
+
+    @staticmethod
+    def _create(domain, by_name, *, with_backup=True, **declared):
+        class Worker(Entity):
+            name: str
+
+        class Person(Aggregate):
+            lead: Worker | None = field(default=None, via="chief_id")
+            if with_backup:
+                backup: Worker | None = field(default=None, via="lead_id")
+
+        WorkerModel = type(
+            "WorkerModel",
+            (DatabaseModel,),
+            declared,
+            part_of="Worker" if by_name else Worker,
+            database_type="sqlite",
+            schema_name="linked_workers",
+        )
+        domain.register(Person)
+        domain.register(Worker, part_of=Person)
+        domain.register(WorkerModel)
+        inspector = _create_tables(domain, Person, Worker)
+        return Person, Worker, _columns(inspector, "linked_workers")
+
+    def test_each_child_loads_in_its_own_field(self, test_domain, by_name):
+        Person, Worker, columns = self._create(
+            test_domain, by_name, lead_id=sa.Column("lead_ref")
+        )
+        assert "lead_ref" in columns
+        assert "lead_id" not in columns
+
+        person = Person(lead=Worker(name="Ann"), backup=Worker(name="Bo"))
+        test_domain.repository_for(Person).add(person)
+        loaded = test_domain.repository_for(Person).get(person.id)
+
+        assert loaded.lead.name == "Ann"
+        assert loaded.backup.name == "Bo"
+
+    def test_a_renamed_only_link_loads_its_child(self, test_domain, by_name):
+        Person, Worker, columns = self._create(
+            test_domain, by_name, with_backup=False, chief_id=sa.Column("chief_ref")
+        )
+        assert "chief_ref" in columns
+        assert "chief_id" not in columns
+
+        person = Person(lead=Worker(name="Ann"))
+        test_domain.repository_for(Person).add(person)
+
+        assert test_domain.repository_for(Person).get(person.id).lead.name == "Ann"
+
+    def test_a_type_only_column_sets_the_type_of_the_link(self, test_domain, by_name):
+        _, _, columns = self._create(
+            test_domain, by_name, lead_id=sa.Column(sa.String(40))
+        )
+
+        assert str(columns["lead_id"]["type"]) == "VARCHAR(40)"
 
 
 @pytest.mark.sqlite
