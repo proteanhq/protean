@@ -15,7 +15,7 @@ from protean import (
     Projector,
     handle,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -23,15 +23,15 @@ _LOGGER = "protean.domain.validation"
 
 
 class Order(Aggregate):
-    status = String(default="PLACED")
+    status: str = "PLACED"
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class MistypedEventHandler(
@@ -60,7 +60,7 @@ class MistypedProcessManager(
     stream_categories=["order"],
     subscription_config={"dlq_retention": 24},
 ):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def on_order_placed(self, event: OrderPlaced) -> None:

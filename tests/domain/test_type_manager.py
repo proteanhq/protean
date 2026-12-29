@@ -4,19 +4,18 @@ import pytest
 
 from protean import Aggregate, Command, Event, Upcaster
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Integer, String
 
 
 class Account(Aggregate, event_sourced=True):
-    name: String(required=True)
+    name: str
 
 
 class CreateAccount(Command, part_of=Account):
-    name: String(required=True)
+    name: str
 
 
 class AccountCreated(Event, part_of=Account):
-    name: String(required=True)
+    name: str
 
 
 class UpcastAccountCreated(
@@ -30,57 +29,57 @@ class UpcastAccountCreated(
 
 
 class ExternalEvent(Event):
-    data: String()
+    data: str | None = None
 
 
 class V2Event(Event, part_of=Account):
     __version__ = 2
-    value: String()
+    value: str | None = None
 
 
 class DeactivateAccount(Command, part_of=Account):
-    account_id: String(required=True)
+    account_id: str
 
 
 class AccountDeactivated(Event, part_of=Account):
-    account_id: String(required=True)
+    account_id: str
 
 
 class SomeCommand(Command):
-    value: String()
+    value: str | None = None
 
 
 class Order(Aggregate, fact_events=True):
-    item: String(required=True)
+    item: str
 
 
 class SimpleAggregate(Aggregate):
-    value: String()
+    value: str | None = None
 
 
 class Product(Aggregate, fact_events=True):
-    name: String(required=True)
-    sku: String(required=True)
+    name: str
+    sku: str
 
 
 class Shipment(Aggregate, fact_events=True):
-    tracking_number: String()
+    tracking_number: str | None = None
 
 
 class Invoice(Aggregate):
-    amount: Integer()
+    amount: int | None = None
 
 
 class InvoiceCreated(Event, part_of=Invoice):
-    amount: Integer()
+    amount: int | None = None
 
 
 class Ticket(Aggregate):
-    title: String()
+    title: str | None = None
 
 
 class TicketOpened(Event, part_of=Ticket):
-    title: String()
+    title: str | None = None
 
 
 class TestSetAndRecordTypes:

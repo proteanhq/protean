@@ -10,13 +10,19 @@ from collections import defaultdict
 
 import pytest
 
-from protean.core.aggregate import BaseAggregate
-from protean.core.database_model import BaseDatabaseModel
-from protean.core.projection import BaseProjection
-from protean.core.value_object import BaseValueObject
+from protean import (
+    Aggregate,
+    DatabaseModel,
+    Entity,
+    Event,
+    Projection,
+    Projector,
+    ValueObject,
+)
 from protean.domain import _forget_pending_resolutions
 from protean.exceptions import ConfigurationError, NotSupportedError, ValidationError
-from protean.fields import HasMany, Identifier, List, String, ValueObject
+from protean.fields import HasMany, List, auto, field
+from protean.fields import ValueObject as ValueObjectField
 from protean.utils import fqn
 from tests.domain import test_folder_assignment as folder_assignment
 
@@ -103,21 +109,21 @@ class TestClassStatements:
 def _register_replaced_pair(domain) -> tuple[type, type]:
     @domain.aggregate
     class Order:
-        items = HasMany("LineItem")
+        items: list["LineItem"] = field(default_factory=list)
 
     @domain.entity(part_of="Order")
     class LineItem:
-        sku = String()
+        sku: str | None = None
 
     first_order, first_item = Order, LineItem
 
     @domain.aggregate
     class Order:
-        items = HasMany("LineItem")
+        items: list["LineItem"] = field(default_factory=list)
 
     @domain.entity(part_of=Order)
     class LineItem:
-        sku = String()
+        sku: str | None = None
 
     assert (first_order, first_item) != (Order, LineItem)
     return Order, LineItem
@@ -143,7 +149,7 @@ class TestDecoratedClasses:
     def test_the_replacing_aggregate_refuses_the_replaced_entity(self, test_domain):
         @test_domain.entity(part_of="Order")
         class LineItem:
-            sku = String()
+            sku: str | None = None
 
         first_item = LineItem
         order_cls, item_cls = _register_replaced_pair(test_domain)
@@ -193,11 +199,11 @@ class TestDecoratedClasses:
     ):
         @test_domain.aggregate
         class Order:
-            address = ValueObject("Missing")
+            address = ValueObjectField("Missing")
 
         @test_domain.aggregate
         class Order:  # noqa: F811
-            name = String()
+            name: str | None = None
 
         test_domain.init(traverse=False)
 
@@ -206,15 +212,15 @@ class TestDecoratedClasses:
     def test_a_part_of_only_the_replaced_class_named_is_not_checked(self, test_domain):
         @test_domain.aggregate
         class Order:
-            name = String()
+            name: str | None = None
 
         @test_domain.entity(part_of="Missing")
         class LineItem:
-            sku = String()
+            sku: str | None = None
 
         @test_domain.entity(part_of=Order)
         class LineItem:  # noqa: F811
-            sku = String()
+            sku: str | None = None
 
         test_domain.init(traverse=False)
 
@@ -223,9 +229,10 @@ class TestDecoratedClasses:
 
 class TestUnresolvedReferences:
     def test_a_class_nothing_replaced_still_raises(self, test_domain):
-        @test_domain.aggregate
-        class Order:
+        class Order(Aggregate):
             gone = HasMany("Removed")
+
+        test_domain.register(Order)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -233,13 +240,15 @@ class TestUnresolvedReferences:
         assert "`Order.gone` references `Removed`" in str(exc.value)
 
     def test_the_replacing_class_s_own_reference_still_raises(self, test_domain):
-        @test_domain.aggregate
-        class Order:
+        class Order(Aggregate):
             gone = HasMany("Removed")
 
-        @test_domain.aggregate
-        class Order:  # noqa: F811
+        test_domain.register(Order)
+
+        class Order(Aggregate):
             gone = HasMany("Removed")
+
+        test_domain.register(Order)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -279,13 +288,15 @@ class TestForgetPendingResolutions:
 
 class TestOtherEntryTypes:
     def test_a_list_of_value_objects_only_the_replaced_class_named(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            addresses = List(content_type=ValueObject("Missing"))
+        class Order(Aggregate):
+            addresses = List(content_type=ValueObjectField("Missing"))
 
-        @test_domain.aggregate
-        class Order:  # noqa: F811
-            name = String()
+        test_domain.register(Order)
+
+        class Order(Aggregate):
+            name: str | None = None
+
+        test_domain.register(Order)
 
         test_domain.init(traverse=False)
 
@@ -297,9 +308,10 @@ class TestOtherEntryTypes:
     def test_a_part_of_only_the_replaced_reader_named(
         self, test_domain, element, records
     ):
-        @test_domain.projection
-        class Board(BaseProjection):
-            id = Identifier(identifier=True)
+        class Board(Projection):
+            id: str = auto(identifier=True)
+
+        test_domain.register(Board)
 
         register = getattr(test_domain, element)
 
@@ -317,37 +329,43 @@ class TestOtherEntryTypes:
         assert held[fqn(Reader)].cls is Reader
 
     def test_an_annotation_a_failed_init_recorded(self, test_domain):
-        @test_domain.aggregate
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             note: "Ghost | None" = None  # noqa: F821
+
+        test_domain.register(Order)
 
         with pytest.raises(ConfigurationError):
             test_domain.init(traverse=False)
 
-        @test_domain.aggregate
-        class Order(BaseAggregate):  # noqa: F811
+        class Order(Aggregate):
             note: str | None = None
+
+        test_domain.register(Order)
 
         test_domain.init(traverse=False)
 
         assert test_domain.registry.aggregates[fqn(Order)].cls is Order
 
     def test_a_same_named_class_of_another_type_keeps_its_reference(self, test_domain):
-        @test_domain.aggregate
-        class Cart:
-            name = String()
+        class Cart(Aggregate):
+            name: str | None = None
 
-        @test_domain.entity(part_of=Cart)
-        class Order:
-            address = ValueObject("Addr")
+        test_domain.register(Cart)
 
-        @test_domain.aggregate
-        class Order:  # noqa: F811
-            name = String()
+        class Order(Entity, part_of=Cart):
+            address = ValueObjectField("Addr")
 
-        @test_domain.aggregate
-        class Order:  # noqa: F811
-            name = String()
+        test_domain.register(Order)
+
+        class Order(Aggregate):
+            name: str | None = None
+
+        test_domain.register(Order)
+
+        class Order(Aggregate):
+            name: str | None = None
+
+        test_domain.register(Order)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -365,19 +383,22 @@ def _replaced_message(*details: str) -> str:
 
 class TestReferencesToAReplacedClass:
     def test_a_field_that_names_the_replaced_class_raises(self, test_domain):
-        @test_domain.entity(part_of="Order")
-        class LineItem:
-            sku = String()
+        class LineItem(Entity, part_of="Order"):
+            sku: str | None = None
+
+        test_domain.register(LineItem)
 
         first_item = LineItem
 
-        @test_domain.aggregate
-        class Order:
-            items = HasMany(first_item)
+        class Order(Aggregate):
+            items: list[first_item] = field(default_factory=list)
 
-        @test_domain.entity(part_of=Order)
-        class LineItem:
-            sku = String()
+        test_domain.register(Order)
+
+        class LineItem(Entity, part_of=Order):
+            sku: str | None = None
+
+        test_domain.register(LineItem)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -388,19 +409,22 @@ class TestReferencesToAReplacedClass:
         assert test_domain.registry.entities[fqn(LineItem)].cls is LineItem
 
     def test_an_annotation_that_names_the_replaced_class_raises(self, test_domain):
-        @test_domain.entity(part_of="Order")
-        class LineItem:
-            sku = String()
+        class LineItem(Entity, part_of="Order"):
+            sku: str | None = None
+
+        test_domain.register(LineItem)
 
         first_item = LineItem
 
-        @test_domain.aggregate
-        class Order:
+        class Order(Aggregate):
             items: list[first_item]
 
-        @test_domain.entity(part_of=Order)
-        class LineItem:
-            sku = String()
+        test_domain.register(Order)
+
+        class LineItem(Entity, part_of=Order):
+            sku: str | None = None
+
+        test_domain.register(LineItem)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -412,22 +436,25 @@ class TestReferencesToAReplacedClass:
     def test_a_string_annotation_that_names_the_replaced_class_raises(
         self, test_domain, monkeypatch
     ):
-        @test_domain.entity(part_of="Order")
-        class LineItem:
-            sku = String()
+        class LineItem(Entity, part_of="Order"):
+            sku: str | None = None
 
-        @test_domain.aggregate
-        class Order:
+        test_domain.register(LineItem)
+
+        class Order(Aggregate):
             items: "list[OriginalItem]"  # noqa: F821
+
+        test_domain.register(Order)
 
         # The module binds the name after the class statement, and the
         # annotation resolves it from the module at ``init()``.
         monkeypatch.setitem(globals(), "OriginalItem", LineItem)
         first_item = LineItem
 
-        @test_domain.entity(part_of=Order)
-        class LineItem:
-            sku = String()
+        class LineItem(Entity, part_of=Order):
+            sku: str | None = None
+
+        test_domain.register(LineItem)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -437,24 +464,28 @@ class TestReferencesToAReplacedClass:
         }
 
     def test_a_part_of_that_names_the_replaced_entity_raises(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            items = HasMany("LineItem")
+        class Order(Aggregate):
+            items: list["LineItem"] = field(default_factory=list)
 
-        @test_domain.entity(part_of="Order")
-        class LineItem:
-            sku = String()
-            notes = HasMany("Note")
+        test_domain.register(Order)
+
+        class LineItem(Entity, part_of="Order"):
+            sku: str | None = None
+            notes: list["Note"] = field(default_factory=list)
+
+        test_domain.register(LineItem)
 
         first_item = LineItem
 
-        @test_domain.entity(part_of=first_item)
-        class Note:
-            text = String()
+        class Note(Entity, part_of=first_item):
+            text: str | None = None
 
-        @test_domain.entity(part_of="Order")
-        class LineItem:
-            sku = String()
+        test_domain.register(Note)
+
+        class LineItem(Entity, part_of="Order"):
+            sku: str | None = None
+
+        test_domain.register(LineItem)
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -469,23 +500,27 @@ class TestReferencesToAReplacedClass:
 
 class TestReferencesThatKeepTheReplacedClass:
     def test_a_database_model_keeps_the_replaced_entity(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            items = HasMany("LineItem")
+        class Order(Aggregate):
+            items: list["LineItem"] = field(default_factory=list)
 
-        @test_domain.entity(part_of="Order")
-        class LineItem:
-            sku = String()
+        test_domain.register(Order)
+
+        class LineItem(Entity, part_of="Order"):
+            sku: str | None = None
+
+        test_domain.register(LineItem)
 
         first_item = LineItem
 
-        @test_domain.database_model(part_of=first_item)
-        class LineItemModel(BaseDatabaseModel):
+        class LineItemModel(DatabaseModel, part_of=first_item):
             pass
 
-        @test_domain.entity(part_of="Order")
-        class LineItem:
-            sku = String()
+        test_domain.register(LineItemModel)
+
+        class LineItem(Entity, part_of="Order"):
+            sku: str | None = None
+
+        test_domain.register(LineItem)
 
         test_domain.init(traverse=False)
 
@@ -493,19 +528,22 @@ class TestReferencesThatKeepTheReplacedClass:
         assert test_domain.registry.entities[fqn(LineItem)].cls is LineItem
 
     def test_a_value_object_annotation_keeps_the_replaced_class(self, test_domain):
-        @test_domain.value_object
-        class Address(BaseValueObject):
+        class Address(ValueObject):
             city: str | None = None
+
+        test_domain.register(Address)
 
         first_address = Address
 
-        @test_domain.aggregate
-        class Order(BaseAggregate):
+        class Order(Aggregate):
             addresses: list[first_address] | None = None
 
-        @test_domain.value_object
-        class Address(BaseValueObject):
+        test_domain.register(Order)
+
+        class Address(ValueObject):
             city: str | None = None
+
+        test_domain.register(Address)
 
         test_domain.init(traverse=False)
 
@@ -515,19 +553,22 @@ class TestReferencesThatKeepTheReplacedClass:
         assert test_domain.registry.value_objects[fqn(Address)].cls is Address
 
     def test_an_option_keeps_the_replaced_aggregate(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            name = String()
+        class Order(Aggregate):
+            name: str | None = None
+
+        test_domain.register(Order)
 
         first_order = Order
 
-        @test_domain.event(part_of=first_order)
-        class Placed:
-            name = String()
+        class Placed(Event, part_of=first_order):
+            name: str | None = None
 
-        @test_domain.aggregate
-        class Order:
-            name = String()
+        test_domain.register(Placed)
+
+        class Order(Aggregate):
+            name: str | None = None
+
+        test_domain.register(Order)
 
         test_domain.init(traverse=False)
 
@@ -535,23 +576,31 @@ class TestReferencesThatKeepTheReplacedClass:
         assert test_domain.registry.aggregates[fqn(Order)].cls is Order
 
     def test_a_list_option_keeps_the_replaced_aggregate(self, test_domain):
-        @test_domain.aggregate
-        class Order:
-            name = String()
+        class Order(Aggregate):
+            name: str | None = None
+
+        test_domain.register(Order)
 
         first_order = Order
 
-        @test_domain.projection
-        class Summary(BaseProjection):
-            id = Identifier(identifier=True)
+        class Summary(Projection):
+            id: str = auto(identifier=True)
 
-        @test_domain.projector(projector_for=Summary, aggregates=[first_order])
-        class SummaryProjector:
+        test_domain.register(Summary)
+
+        class SummaryProjector(
+            Projector,
+            projector_for=Summary,
+            aggregates=[first_order],
+        ):
             pass
 
-        @test_domain.aggregate
-        class Order:
-            name = String()
+        test_domain.register(SummaryProjector)
+
+        class Order(Aggregate):
+            name: str | None = None
+
+        test_domain.register(Order)
 
         test_domain.init(traverse=False)
 
@@ -563,18 +612,18 @@ class TestReplacementAfterInit:
     def test_a_replacement_after_init_raises_at_the_next_init(self, test_domain):
         @test_domain.aggregate
         class Order:
-            items = HasMany("LineItem")
+            items: list["LineItem"] = field(default_factory=list)
 
         @test_domain.entity(part_of="Order")
         class LineItem:
-            sku = String()
+            sku: str | None = None
 
         first_item = LineItem
         test_domain.init(traverse=False)
 
         @test_domain.entity(part_of="Order")
         class LineItem:
-            sku = String()
+            sku: str | None = None
 
         with pytest.raises(ConfigurationError) as exc:
             test_domain.init(traverse=False)
@@ -586,17 +635,17 @@ class TestReplacementAfterInit:
     def test_a_class_registered_again_is_no_longer_replaced(self, test_domain):
         @test_domain.entity(part_of="Order")
         class LineItem:
-            sku = String()
+            sku: str | None = None
 
         first_item = LineItem
 
         @test_domain.aggregate
         class Order:
-            items = HasMany(first_item)
+            items: list[first_item] = field(default_factory=list)
 
         @test_domain.entity(part_of=Order)
         class LineItem:
-            sku = String()
+            sku: str | None = None
 
         test_domain.register(first_item, part_of="Order")
 
@@ -607,13 +656,13 @@ class TestReplacementAfterInit:
     def test_a_replaced_aggregate_with_fact_events_passes_init(self, test_domain):
         @test_domain.aggregate(fact_events=True)
         class Order:
-            name = String()
+            name: str | None = None
 
         test_domain.init(traverse=False)
 
         @test_domain.aggregate(fact_events=True)
         class Order:  # noqa: F811
-            name = String()
+            name: str | None = None
 
         test_domain.init(traverse=False)
 

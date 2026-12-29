@@ -12,7 +12,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.infra.event_store import EventStore
 from protean.utils import DomainObjects
 
@@ -27,16 +27,16 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class Book(Aggregate):
-    id = Identifier(identifier=True)
-    title = String()
+    id: str = auto(identifier=True)
+    title: str | None = None
 
 
 class Summary(Projection):
-    id = Identifier(identifier=True)
+    id: str = auto(identifier=True)
 
 
 class Cached(Projection, cache="default"):
-    id = Identifier(identifier=True)
+    id: str = auto(identifier=True)
 
 
 class BookModelA(DatabaseModel, part_of=Book):
@@ -54,7 +54,7 @@ class BookModelC(DatabaseModel, part_of=Book):
 class Ghost(Aggregate):
     """An aggregate that no domain registers."""
 
-    id = Identifier(identifier=True)
+    id: str = auto(identifier=True)
 
 
 @pytest.fixture
@@ -90,7 +90,8 @@ class TestConfigElementLookup:
             (Aggregate,),
             {
                 "__module__": "mod_a",
-                "__annotations__": {"id": Identifier(identifier=True)},
+                "__annotations__": {"id": str},
+                "id": field(identifier=True, max_length=255),
             },
         )
         a2 = type(
@@ -98,7 +99,8 @@ class TestConfigElementLookup:
             (Aggregate,),
             {
                 "__module__": "mod_b",
-                "__annotations__": {"id": Identifier(identifier=True)},
+                "__annotations__": {"id": str},
+                "id": field(identifier=True, max_length=255),
             },
         )
         d.register(a1)

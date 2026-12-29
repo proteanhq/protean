@@ -1,3 +1,5 @@
+import datetime
+
 import pytest
 
 from protean import Aggregate, Entity
@@ -7,7 +9,7 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
-from protean.fields import DateTime, HasMany, HasOne, Reference, String, Text
+from protean.fields import HasMany, HasOne, Reference, field
 from protean.utils import _fully_qualified_name
 from protean.utils.reflection import declared_fields
 
@@ -15,33 +17,33 @@ from .elements import UserAggregate, UserEntity, UserFoo, UserVO
 
 
 class Post(Aggregate):
-    content: Text(required=True)
+    content: str
     comments = HasMany("Comment")
 
 
 class Comment(Entity, part_of=Post):
-    content: Text()
-    added_on: DateTime()
+    content: str | None = None
+    added_on: datetime.datetime | None = None
 
     post = Reference("Post")
 
 
 class UnresolvedComment(Entity, part_of=Post):
-    content: Text()
-    added_on: DateTime()
+    content: str | None = None
+    added_on: datetime.datetime | None = None
 
     post = Reference("Post")
     foo = Reference("Foo")
 
 
 class Account(Aggregate):
-    email: String(required=True, max_length=255, unique=True, identifier=True)
+    email: str = field(identifier=True, max_length=255, unique=True)
     author = HasOne("Author")
 
 
 class Author(Entity, part_of=Account):
-    first_name: String(required=True, max_length=25)
-    last_name: String(max_length=25)
+    first_name: str = field(max_length=25)
+    last_name: str | None = field(max_length=25, default=None)
     account = Reference("Account")
 
 
@@ -129,13 +131,12 @@ class TestElementRegistration:
     def test_that_an_improperly_subclassed_element_cannot_be_registered(
         self, test_domain
     ):
-        from protean.fields import String
 
         class Foo:
             pass
 
         class Bar(Foo):
-            foo: String(max_length=50)
+            foo: str | None = None
 
         with pytest.raises(NotSupportedError) as exc:
             test_domain.register(Bar)
@@ -147,7 +148,7 @@ class TestElementRegistration:
         with pytest.raises(ConfigurationError) as exc:
 
             class Foo(Aggregate, foo="bar"):
-                foo: String(max_length=50)
+                foo: str | None = field(max_length=50, default=None)
 
         assert exc.value.args[0].startswith("Unknown class keyword(s) on `Foo`: `foo`.")
 
@@ -158,13 +159,11 @@ class TestDomainAnnotations:
     def test_that_only_recognized_element_types_can_be_registered(self, test_domain):
         from enum import Enum
 
-        from protean.fields import String
-
         class DummyElement(Enum):
             FOO = "FOO"
 
         class FooBar:
-            foo: String(max_length=50)
+            foo: str | None = None
 
         with pytest.raises(IncorrectUsageError):
             test_domain._register_element(DummyElement.FOO, FooBar, part_of="foo")

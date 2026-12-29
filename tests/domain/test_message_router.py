@@ -1,3 +1,5 @@
+import datetime
+
 import pytest
 
 from protean import (
@@ -15,49 +17,49 @@ from protean.core.projector import on
 from protean.domain import Domain
 from protean.domain.routing import MessageRouter
 from protean.exceptions import ConfigurationError
-from protean.fields import DateTime, Identifier, String
+from protean.fields import auto
 from protean.utils.mixins import handle
 
 
 class User(Aggregate, event_sourced=True):
-    email = String()
-    name = String()
-    password_hash = String()
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class Email(Aggregate, event_sourced=True):
-    email = String()
-    sent_at = DateTime()
+    email: str | None = None
+    sent_at: datetime.datetime | None = None
 
 
 class Registered(Event, part_of=User):
-    id = Identifier()
-    email = String()
-    name = String()
-    password_hash = String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class Activated(Event, part_of=User):
-    id = Identifier()
-    activated_at = DateTime()
+    id: str | None = None
+    activated_at: datetime.datetime | None = None
 
 
 class Sent(Event, part_of=Email):
-    email = String()
-    sent_at = DateTime()
+    email: str | None = None
+    sent_at: datetime.datetime | None = None
 
 
 class Register(Command, part_of=User):
-    id = Identifier()
-    email = String()
+    id: str | None = None
+    email: str | None = None
 
 
 class Activate(Command, part_of=User):
-    id = Identifier()
+    id: str | None = None
 
 
 class UnknownCommand(Command):
-    foo = String()
+    foo: str | None = None
 
 
 class UserEventHandler(EventHandler, part_of=User):
@@ -101,13 +103,13 @@ class UserCommandHandler(CommandHandler, part_of=User):
 
 
 class UserReport(Projection):
-    id = Identifier(identifier=True)
-    email = String()
+    id: str = auto(identifier=True)
+    email: str | None = None
 
 
 class EmailReport(Projection):
-    id = Identifier(identifier=True)
-    email = String()
+    id: str = auto(identifier=True)
+    email: str | None = None
 
 
 class UserReportProjector(Projector, projector_for=UserReport, aggregates=[User]):
@@ -117,7 +119,7 @@ class UserReportProjector(Projector, projector_for=UserReport, aggregates=[User]
 
 
 class OnboardingPM(ProcessManager, stream_categories=["test::user"]):
-    user_id = Identifier()
+    user_id: str | None = None
 
     @handle(Registered, start=True, correlate="id")
     def on_registered(self, event: Registered) -> None:
@@ -125,7 +127,7 @@ class OnboardingPM(ProcessManager, stream_categories=["test::user"]):
 
 
 class ExternalRegistered(Event):
-    foo = String()
+    foo: str | None = None
 
 
 class ExternalHandler(EventHandler, part_of=Email):

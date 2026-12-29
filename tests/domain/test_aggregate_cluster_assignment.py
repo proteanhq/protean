@@ -1,30 +1,30 @@
 import pytest
 
 from protean import Aggregate, Command, Entity, Event
-from protean.fields import HasMany, HasOne, Identifier, Integer, String
+from protean.fields import auto, field
 
 
 class University(Aggregate):
-    name: String(max_length=50)
-    departments = HasMany("Department")
+    name: str | None = field(max_length=50, default=None)
+    departments: list["Department"] = field(default_factory=list)
 
 
 class CloseDepartment(Command, part_of=University):
-    department_id: Integer()
+    department_id: int | None = None
 
 
 class DepartmentClosed(Event, part_of=University):
-    department_id: Integer()
+    department_id: int | None = None
 
 
 class Department(Entity, part_of=University):
-    name: String(max_length=50)
-    dean = HasOne("Dean")
+    name: str | None = field(max_length=50, default=None)
+    dean: "Dean | None" = None
 
 
 class Dean(Entity, part_of=Department):
-    name: String(max_length=50)
-    age: Integer(min_value=21)
+    name: str | None = field(max_length=50, default=None)
+    age: int | None = field(min_value=21, default=None)
 
 
 class TestAggregateClusterAssignment:
@@ -50,22 +50,22 @@ class TestAggregateClusterAssignment:
 
 
 class User(Aggregate, event_sourced=True):
-    id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    id: str = auto(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Register(Command, part_of=User):
-    user_id: Identifier(identifier=True)
-    email: String()
-    name: String()
+    user_id: str = field(identifier=True)
+    email: str | None = None
+    name: str | None = None
 
 
 class Registered(Event, part_of=User):
-    id: Identifier()
-    email: String()
-    name: String()
-    password_hash: String()
+    id: str | None = None
+    email: str | None = None
+    name: str | None = None
+    password_hash: str | None = None
 
 
 class TestEventSourcedAggregateClusterAssignment:

@@ -4,13 +4,13 @@ from protean import Aggregate
 from protean.domain import Domain
 from protean.domain.config import Config2, _default_config
 from protean.exceptions import ConfigurationError
-from protean.fields import Auto
+from protean.fields import auto
 from protean.server.outbox_processor import OutboxProcessor
 from protean.server.subscription.stream_subscription import StreamSubscription
 
 
 class AutoTest(Aggregate):
-    auto_field: Auto(identifier=True)
+    auto_field: str = auto(identifier=True, max_length=255)
 
 
 def test_invalid_identity_strategy():

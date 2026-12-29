@@ -12,7 +12,7 @@ import pytest
 from protean import Aggregate, Entity, Projection, Projector, ValueObject
 from protean.domain.validation import _reference_text
 from protean.exceptions import ConfigurationError, NotSupportedError
-from protean.fields import HasMany, Identifier, List, String
+from protean.fields import HasMany, List, field
 from protean.fields import ValueObject as ValueObjectField
 from protean.utils import DomainObjects
 from protean.utils.reflection import fields
@@ -21,9 +21,19 @@ AMBIGUOUS = "CONFIG_AMBIGUOUS_ELEMENT_NAME"
 
 
 def _cls(
-    name: str, module: str, base: type, options: dict | None = None, **attrs
+    name: str,
+    module: str,
+    base: type,
+    options: dict | None = None,
+    annotations: dict[str, object] | None = None,
+    **attrs,
 ) -> type:
-    namespace = {"__module__": module, "__qualname__": name, **attrs}
+    namespace = {
+        "__module__": module,
+        "__qualname__": name,
+        "__annotations__": annotations or {},
+        **attrs,
+    }
     return type(name, (base,), namespace, **(options or {}))
 
 
@@ -33,20 +43,38 @@ def _shop(test_domain, billing_ref: str = "Line", shipping_ref: str = "Line"):
         _cls("Invoice", "shop.billing", Aggregate, lines=HasMany(billing_ref))
     )
     billing_line = test_domain.register(
-        _cls("Line", "shop.billing", Entity, {"part_of": invoice}, amount=String())
+        _cls(
+            "Line",
+            "shop.billing",
+            Entity,
+            {"part_of": invoice},
+            annotations={"amount": str | None},
+            amount=None,
+        )
     )
     parcel = test_domain.register(
         _cls("Parcel", "shop.shipping", Aggregate, lines=HasMany(shipping_ref))
     )
     shipping_line = test_domain.register(
-        _cls("Line", "shop.shipping", Entity, {"part_of": parcel}, weight=String())
+        _cls(
+            "Line",
+            "shop.shipping",
+            Entity,
+            {"part_of": parcel},
+            annotations={"weight": str | None},
+            weight=None,
+        )
     )
     return invoice, billing_line, parcel, shipping_line
 
 
 def _two_geos(test_domain) -> None:
-    test_domain.register(_cls("Geo", "geo.north", ValueObject, lat=String()))
-    test_domain.register(_cls("Geo", "geo.south", ValueObject, lng=String()))
+    test_domain.register(
+        _cls("Geo", "geo.north", ValueObject, annotations={"lat": str | None}, lat=None)
+    )
+    test_domain.register(
+        _cls("Geo", "geo.south", ValueObject, annotations={"lng": str | None}, lng=None)
+    )
 
 
 def test_has_many_naming_two_entities_raises_the_ambiguous_code(test_domain):
@@ -81,7 +109,14 @@ def test_one_entity_with_the_name_resolves(test_domain):
         _cls("Invoice", "shop.billing", Aggregate, lines=HasMany("Line"))
     )
     line = test_domain.register(
-        _cls("Line", "shop.billing", Entity, {"part_of": invoice}, amount=String())
+        _cls(
+            "Line",
+            "shop.billing",
+            Entity,
+            {"part_of": invoice},
+            annotations={"amount": str | None},
+            amount=None,
+        )
     )
 
     test_domain.init(traverse=False)
@@ -136,7 +171,9 @@ def test_check_then_init_lists_an_ambiguous_value_object_name_once(test_domain):
 def test_value_object_name_found_in_the_defining_module_is_still_ambiguous(
     test_domain, monkeypatch
 ):
-    north_geo = _cls("Geo", "geo.north", ValueObject, lat=String())
+    north_geo = _cls(
+        "Geo", "geo.north", ValueObject, annotations={"lat": str | None}, lat=None
+    )
     module = types.ModuleType("geo.north")
     module.Geo = north_geo
     monkeypatch.setitem(sys.modules, "geo.north", module)
@@ -144,7 +181,9 @@ def test_value_object_name_found_in_the_defining_module_is_still_ambiguous(
         _cls("Address", "geo.north", ValueObject, geo=ValueObjectField("Geo"))
     )
     test_domain.register(north_geo)
-    test_domain.register(_cls("Geo", "geo.south", ValueObject, lng=String()))
+    test_domain.register(
+        _cls("Geo", "geo.south", ValueObject, annotations={"lng": str | None}, lng=None)
+    )
 
     with pytest.raises(ConfigurationError) as exc:
         test_domain.init(traverse=False)
@@ -211,10 +250,23 @@ def test_value_object_list_on_an_aggregate_raises_the_ambiguous_code(test_domain
 def test_part_of_naming_two_aggregates_raises_the_ambiguous_code(test_domain):
     for module in ("mod_a", "mod_b"):
         test_domain.register(
-            _cls("Dup", module, Aggregate, id=Identifier(identifier=True))
+            _cls(
+                "Dup",
+                module,
+                Aggregate,
+                annotations={"id": str},
+                id=field(identifier=True, max_length=255),
+            )
         )
     test_domain.register(
-        _cls("Part", "mod_c", Entity, {"part_of": "Dup"}, label=String())
+        _cls(
+            "Part",
+            "mod_c",
+            Entity,
+            {"part_of": "Dup"},
+            annotations={"label": str | None},
+            label=None,
+        )
     )
 
     with pytest.raises(ConfigurationError) as exc:
@@ -229,10 +281,18 @@ def test_part_of_naming_two_aggregates_raises_the_ambiguous_code(test_domain):
 def test_projector_for_naming_two_projections_raises_the_ambiguous_code(
     test_domain,
 ):
-    owner = test_domain.register(_cls("Owner", "views", Aggregate, label=String()))
+    owner = test_domain.register(
+        _cls("Owner", "views", Aggregate, annotations={"label": str | None}, label=None)
+    )
     for module in ("views.a", "views.b"):
         test_domain.register(
-            _cls("Board", module, Projection, key=Identifier(identifier=True))
+            _cls(
+                "Board",
+                module,
+                Projection,
+                annotations={"key": str},
+                key=field(identifier=True, max_length=255),
+            )
         )
     test_domain.register(
         _cls(
@@ -283,7 +343,13 @@ class TestFetchElementClsFromRegistry:
     def _register_dups(self, test_domain) -> list[type]:
         return [
             test_domain.register(
-                _cls("Dup", module, Aggregate, id=Identifier(identifier=True))
+                _cls(
+                    "Dup",
+                    module,
+                    Aggregate,
+                    annotations={"id": str},
+                    id=field(identifier=True, max_length=255),
+                )
             )
             for module in ("mod_a", "mod_b")
         ]

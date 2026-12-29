@@ -25,7 +25,7 @@ from protean import (
     QueryHandler,
 )
 from protean.core.projector import on
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 from protean.utils.mixins import handle, read
 
@@ -33,26 +33,26 @@ calls: defaultdict[str, list[str]] = defaultdict(list)
 
 
 class Order(Aggregate):
-    customer = String()
+    customer: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
-    customer = String()
+    order_id: str = field(identifier=True)
+    customer: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier()
-    customer = String()
+    order_id: str | None = None
+    customer: str | None = None
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
-    customer = String()
+    order_id: str = auto(identifier=True)
+    customer: str | None = None
 
 
 class GetOrderSummary(Query, part_of=OrderSummary):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderCommands(CommandHandler, part_of=Order):
@@ -74,7 +74,7 @@ class OrderSummaryProjector(Projector, projector_for=OrderSummary, aggregates=[O
 
 
 class Fulfillment(ProcessManager):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def placed(self, event: OrderPlaced) -> None:

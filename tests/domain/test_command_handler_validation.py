@@ -1,23 +1,23 @@
 import logging
 
 from protean import Aggregate, Command, CommandHandler
-from protean.fields import Identifier, String
+from protean.fields import auto
 from protean.utils.mixins import handle
 
 
 class Order(Aggregate):
-    order_id: Identifier(identifier=True)
-    customer: String()
+    order_id: str = auto(identifier=True)
+    customer: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier()
-    customer: String()
+    order_id: str | None = None
+    customer: str | None = None
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id: Identifier()
-    reason: String()
+    order_id: str | None = None
+    reason: str | None = None
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):

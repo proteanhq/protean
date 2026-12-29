@@ -6,7 +6,6 @@ import pytest
 
 from protean import Aggregate, Domain, Event
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Identifier, String
 from protean.utils.class_form import EXTERNAL_EVENT, HELD_BY
 
 # The folder fixtures copy a package tree and close the domains they build.
@@ -20,19 +19,19 @@ pytestmark = pytest.mark.no_test_domain
 
 
 class Order(Aggregate, stream_category="orders"):
-    name = String()
+    name: str | None = None
 
 
 class Placed(Event, part_of=Order):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class Invoice(Aggregate):
-    number = String()
+    number: str | None = None
 
 
 class Shipped(Event):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 @pytest.fixture
@@ -214,7 +213,7 @@ class TestADecoratedClass:
 
         @alpha.aggregate
         class Basket:
-            name = String()
+            name: str | None = None
 
         alpha.init(traverse=False)
         alpha.close()
@@ -238,7 +237,7 @@ class TestADecoratedClass:
 
         @alpha.aggregate(stream_category="baskets")
         class Basket:
-            name = String()
+            name: str | None = None
 
         alpha.init(traverse=False)
         alpha.close()

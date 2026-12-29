@@ -2,24 +2,23 @@ import pytest
 
 from protean import Aggregate, Event
 from protean.exceptions import ConfigurationError
-from protean.fields import String
 from protean.utils import DomainObjects, fqn
 
 
 class StatusA(Aggregate):
-    label: String()
+    label: str | None = None
 
 
 class StatusB(Aggregate):
-    label: String()
+    label: str | None = None
 
 
 class Notification(Aggregate):
-    message: String()
+    message: str | None = None
 
 
 class NotificationEvent(Event, part_of=Notification):
-    message: String()
+    message: str | None = None
 
 
 # Lookup by a shared class name raises, because returning the first match would

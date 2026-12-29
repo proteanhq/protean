@@ -7,7 +7,7 @@ import pytest
 from protean import Aggregate
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError
-from protean.fields import Auto, auto
+from protean.fields import auto
 
 
 class SampleAggregate(Aggregate):
@@ -15,7 +15,7 @@ class SampleAggregate(Aggregate):
 
 
 class SampleAggregateWithAutoField(Aggregate):
-    aggregate_id: Auto(identifier=True)
+    aggregate_id: str = auto(identifier=True, max_length=255)
 
 
 def gen_ids(prefix="id"):

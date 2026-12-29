@@ -4,23 +4,23 @@ import pytest
 
 from protean import Projection, Query, QueryHandler
 from protean.exceptions import IncorrectUsageError
-from protean.fields import Float, Identifier, String
+from protean.fields import auto, field
 from protean.utils.mixins import read
 
 
 class OrderSummary(Projection):
-    order_id: Identifier(identifier=True)
-    customer_name: String(max_length=100)
-    status: String(max_length=20)
-    total_amount: Float()
+    order_id: str = auto(identifier=True)
+    customer_name: str | None = field(max_length=100, default=None)
+    status: str | None = field(max_length=20, default=None)
+    total_amount: float | None = None
 
 
 class GetOrdersByCustomer(Query, part_of=OrderSummary):
-    customer_id: Identifier(required=True)
+    customer_id: str
 
 
 class GetOrderById(Query, part_of=OrderSummary):
-    order_id: Identifier(required=True)
+    order_id: str
 
 
 class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
@@ -45,16 +45,16 @@ class OrderSummaryQueryHandler(QueryHandler, part_of=OrderSummary):
 
 
 class OrphanQuery(Query):
-    value: String()
+    value: str | None = None
 
 
 class ProductCatalog(Projection):
-    product_id: Identifier(identifier=True)
-    name: String(max_length=200)
+    product_id: str = auto(identifier=True)
+    name: str | None = field(max_length=200, default=None)
 
 
 class SearchProducts(Query, part_of=ProductCatalog):
-    keyword: String(required=True)
+    keyword: str
 
 
 class TestQueryProcessorDispatch:

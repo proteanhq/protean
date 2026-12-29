@@ -24,26 +24,26 @@ from protean import (
     Projector,
 )
 from protean.core.projector import on
-from protean.fields import Identifier, String
+from protean.fields import auto, field
 from protean.utils.mixins import handle
 
 pytestmark = pytest.mark.no_test_domain
 
 
 class Order(Aggregate):
-    customer = String()
+    customer: str | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id = Identifier(identifier=True)
+    order_id: str = field(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class OrderSummary(Projection):
-    order_id = Identifier(identifier=True)
+    order_id: str = auto(identifier=True)
 
 
 class OrderCommands(CommandHandler, part_of=Order):
@@ -79,7 +79,7 @@ class OrderSummaryProjectorWithAuditCategory(
 
 
 class Fulfillment(ProcessManager, aggregates=[Order]):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def placed(self, event: OrderPlaced) -> None: ...
@@ -88,25 +88,25 @@ class Fulfillment(ProcessManager, aggregates=[Order]):
 class FulfillmentWithAuditCategory(
     ProcessManager, aggregates=[Order], stream_categories=["audit"]
 ):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def placed(self, event: OrderPlaced) -> None: ...
 
 
 class FulfillmentWithoutAggregates(ProcessManager):
-    order_id = Identifier()
+    order_id: str | None = None
 
     @handle(OrderPlaced, start=True, correlate="order_id")
     def placed(self, event: OrderPlaced) -> None: ...
 
 
 class SalesOrder(Aggregate, stream_category="sales"):
-    customer = String()
+    customer: str | None = None
 
 
 class SalesOrderPlaced(Event, part_of=SalesOrder):
-    order_id = Identifier()
+    order_id: str | None = None
 
 
 class SalesAuditEvents(EventHandler, part_of=SalesOrder, stream_category="audit"):

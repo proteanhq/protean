@@ -18,25 +18,25 @@ from protean import (
 )
 from protean.domain import Domain
 from protean.exceptions import ConfigurationError, IncorrectUsageError
-from protean.fields import HasMany, HasOne, Identifier, String
+from protean.fields import auto, field
 from protean.utils import fqn
 from protean.utils.mixins import handle, read
 
 
 class Account(Aggregate):
-    name: String(required=True)
+    name: str
 
 
 class AccountEntity(Entity, part_of=Account):
-    label: String()
+    label: str | None = None
 
 
 class AccountCreatedForAccount(Event, part_of=Account):
-    name: String(required=True)
+    name: str
 
 
 class CreateAccount(Command, part_of=Account):
-    name: String(required=True)
+    name: str
 
 
 class Handler(CommandHandler, part_of=Account):
@@ -46,27 +46,27 @@ class Handler(CommandHandler, part_of=Account):
 
 
 class ESAggregate(Aggregate, event_sourced=True):
-    name: String()
+    name: str | None = None
 
 
 class AccountCreated(Event, part_of=ESAggregate):
-    name: String(required=True)
+    name: str
 
 
 class SomeEvent(Event, part_of=ESAggregate):
-    data: String()
+    data: str | None = None
 
 
 class CreateAccountForESAggregate(Command, part_of=ESAggregate):
-    name: String(required=True)
+    name: str
 
 
 class AccountCreatedWithApply(Event, part_of="ESAggregateWithApply"):
-    name: String(required=True)
+    name: str
 
 
 class ESAggregateWithApply(Aggregate, event_sourced=True):
-    name: String()
+    name: str | None = None
 
     @apply
     def on_created(self, event: AccountCreatedWithApply) -> None:
@@ -74,8 +74,8 @@ class ESAggregateWithApply(Aggregate, event_sourced=True):
 
 
 class Parent(Aggregate):
-    name: String()
-    children = HasMany("NonExistentChild")
+    name: str | None = None
+    children: list["NonExistentChild"] = field(default_factory=list)  # noqa: F821
 
 
 class Dummy(Aggregate):
@@ -83,55 +83,55 @@ class Dummy(Aggregate):
 
 
 class Order(Aggregate):
-    name: String()
-    detail = HasOne("OrderDetail")
+    name: str | None = None
+    detail: "OrderDetail | None" = None
 
 
 class OrderDetail(Entity, part_of=Order):
-    info: String()
+    info: str | None = None
 
 
 class Catalog(Aggregate):
-    name: String()
-    items = HasMany("CatalogItem")
+    name: str | None = None
+    items: list["CatalogItem"] = field(default_factory=list)
 
 
 class CatalogItem(Entity, part_of=Catalog):
-    sku: String()
+    sku: str | None = None
 
 
 class Warehouse(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class Shelf(Entity, part_of=Warehouse):
-    label: String()
+    label: str | None = None
 
 
 class Store(Aggregate):
-    name: String()
-    shelf = HasOne("Shelf")
+    name: str | None = None
+    shelf: "Shelf | None" = None
 
 
 class Dept(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class Worker(Entity, part_of=Dept):
-    name: String()
+    name: str | None = None
 
 
 class Project(Aggregate):
-    name: String()
-    workers = HasMany("Worker")
+    name: str | None = None
+    workers: list["Worker"] = field(default_factory=list)
 
 
 class SharedEvent(Event, part_of="AggA"):
-    data: String()
+    data: str | None = None
 
 
 class AggA(Aggregate, event_sourced=True):
-    name: String()
+    name: str | None = None
 
     @apply
     def on_shared(self, event: SharedEvent) -> None:
@@ -139,7 +139,7 @@ class AggA(Aggregate, event_sourced=True):
 
 
 class AggB(Aggregate, event_sourced=True):
-    name: String()
+    name: str | None = None
 
     @apply
     def on_shared(self, event: SharedEvent) -> None:
@@ -147,17 +147,17 @@ class AggB(Aggregate, event_sourced=True):
 
 
 class DeptOnPrimaryDatabase(Aggregate, database="primary"):
-    name: String()
-    dean = HasOne("Dean")
+    name: str | None = None
+    dean: "Dean | None" = None
 
 
 class Dean(Entity, part_of=DeptOnPrimaryDatabase):
-    name: String()
+    name: str | None = None
 
 
 class UserProjection(Projection):
-    user_id: Identifier(identifier=True)
-    name: String()
+    user_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class UserProjector(Projector, projector_for=UserProjection, aggregates=[Account]):
@@ -167,8 +167,8 @@ class UserProjector(Projector, projector_for=UserProjection, aggregates=[Account
 
 
 class GhostProjection(Projection):
-    ghost_id: Identifier(identifier=True)
-    name: String()
+    ghost_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class BadProjector(Projector, projector_for=GhostProjection, aggregates=[Account]):
@@ -176,30 +176,30 @@ class BadProjector(Projector, projector_for=GhostProjection, aggregates=[Account
 
 
 class ItemProjection(Projection):
-    item_id: Identifier(identifier=True)
-    name: String()
+    item_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class FindItems(Query, part_of=ItemProjection):
-    keyword: String()
+    keyword: str | None = None
 
 
 class MissingProjection(Projection):
-    proj_id: Identifier(identifier=True)
-    name: String()
+    proj_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class SearchItems(Query, part_of=MissingProjection):
-    keyword: String()
+    keyword: str | None = None
 
 
 class ReportProjection(Projection):
-    report_id: Identifier(identifier=True)
-    title: String()
+    report_id: str = auto(identifier=True)
+    title: str | None = None
 
 
 class GetReport(Query, part_of=ReportProjection):
-    report_id: Identifier()
+    report_id: str | None = None
 
 
 class ReportQueryHandler(QueryHandler, part_of=ReportProjection):
@@ -209,12 +209,12 @@ class ReportQueryHandler(QueryHandler, part_of=ReportProjection):
 
 
 class AbsentProjection(Projection):
-    absent_id: Identifier(identifier=True)
-    name: String()
+    absent_id: str = auto(identifier=True)
+    name: str | None = None
 
 
 class FetchData(Query, part_of=AbsentProjection):
-    data_id: Identifier()
+    data_id: str | None = None
 
 
 class DataQueryHandler(QueryHandler, part_of=AbsentProjection):
@@ -224,11 +224,11 @@ class DataQueryHandler(QueryHandler, part_of=AbsentProjection):
 
 
 class OrderWithPublishedEvent(Aggregate):
-    name: String()
+    name: str | None = None
 
 
 class OrderShipped(Event, part_of=OrderWithPublishedEvent, published=True):
-    order_id: String()
+    order_id: str | None = None
 
 
 class TestCheckUnresolvedReferences:

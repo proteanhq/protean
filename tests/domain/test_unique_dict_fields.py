@@ -6,8 +6,7 @@ import pytest
 
 from protean import Aggregate, Domain, Entity, Index, Projection, Q, ValueObject
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import Dict, HasMany, Identifier, List, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import Dict, auto, field
 
 
 class Hours:
@@ -38,7 +37,7 @@ def register_aggregate(domain, annotation, default=None, **options):
 
 def register_entity(domain, annotation, default=None, **options):
     class Mall(Aggregate):
-        shops = HasMany("Shop")
+        shops: list["Shop"] = field(default_factory=list)
 
     class Shop(Entity, part_of=Mall, **options):
         name: str = field(max_length=50)
@@ -53,7 +52,7 @@ def register_entity(domain, annotation, default=None, **options):
 
 def register_projection(domain, annotation, default=None, **options):
     class Shop(Projection, **options):
-        shop_id: Identifier(identifier=True)
+        shop_id: str = auto(identifier=True)
         name: str = field(max_length=50)
         opens: annotation
         if default is not None:
@@ -308,11 +307,14 @@ class TestAnAcceptedDict:
 class TestAFieldOutsideTheRule:
     @pytest.mark.parametrize(
         "declared",
-        [List(unique=True), Dict(identifier=True)],
+        [
+            (list[str] | None, field(default=None, unique=True)),
+            (Dict(identifier=True),),
+        ],
         ids=["unique list", "dict identifier"],
     )
     def test_init_accepts_it(self, test_domain, declared):
-        Shop = register_aggregate(test_domain, declared)
+        Shop = register_aggregate(test_domain, *declared)
 
         test_domain.init(traverse=False)
 
@@ -364,7 +366,7 @@ class TestAFieldOutsideTheRule:
     def test_an_index_on_a_value_object_that_embeds_itself(self, test_domain):
         class Node(ValueObject):
             code: str = field(max_length=5)
-            parent = ValueObjectField("Node")
+            parent: "Node | None" = None
 
         class Shop(Aggregate, indexes=[Index("node__parent", unique=True)]):
             node: Node
@@ -375,8 +377,7 @@ class TestAFieldOutsideTheRule:
         assert test_domain.check(traverse=False)["errors"] == []
 
     def test_a_unique_dict_on_an_abstract_aggregate_alone(self, test_domain):
-        @test_domain.aggregate(abstract=True)
-        class Venue:
+        class Venue(Aggregate, abstract=True):
             opens: dict[str, int] | None = field(default=None, unique=True)
 
         test_domain.init(traverse=False)
@@ -416,7 +417,7 @@ class TestAnEventSourcedElement:
         self, test_domain
     ):
         class Mall(Aggregate, event_sourced=True):
-            shops = HasMany("Shop")
+            shops: list["Shop"] = field(default_factory=list)
 
         class Shop(Entity, part_of=Mall):
             opens: dict[str, int] | None = field(default=None, unique=True)
@@ -433,7 +434,7 @@ class TestAnEventSourcedElement:
         self, test_domain, declared
     ):
         class Mall(Aggregate, event_sourced=True):
-            shops = HasMany("Shop")
+            shops: list["Shop"] = field(default_factory=list)
 
         indexes = [Index("opens", unique=True)] if declared == "index" else []
 
