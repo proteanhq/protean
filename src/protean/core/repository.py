@@ -233,7 +233,8 @@ class BaseRepository(Element, OptionsMixin):
 
         Raises:
             IncorrectUsageError: The aggregate is inside an open
-                ``atomic_change`` block. No row is written.
+                ``atomic_change`` block, or a write to it is running its
+                ``pre`` invariants. No row is written.
             ValidationError: A new object in a ``HasOne`` field has the identity of
                 the stored child, and an invariant fails without the stored
                 entities that the save deletes. No row is written.

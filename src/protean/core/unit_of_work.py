@@ -682,7 +682,8 @@ class UnitOfWork:
             BaseException: The exception that failed a nested UnitOfWork, when
                 one did. The transaction is rolled back first.
             IncorrectUsageError: An aggregate saved in this transaction is
-                inside an open ``atomic_change`` block, or an event-sourced
+                inside an open ``atomic_change`` block, or a write to it is
+                running its ``pre`` invariants. Also raised when an event-sourced
                 aggregate's events would be appended to a store that commits on
                 its own connection while another database write ran in this
                 transaction, or beside a state-based aggregate's events. No

@@ -27,6 +27,7 @@ from protean.core._replay import (
 )
 from protean.core.entity import (
     BaseEntity,
+    _add_to_open_writes,
     _ApplyRun,
     _bind_association_methods,
     _bind_reference_shadows,
@@ -868,6 +869,7 @@ class BaseAggregate(BaseEntity):
             "_events": [],
             "_disable_invariant_checks": True,  # Replay runs without checks.
             "_atomic_snapshots": [],
+            "_open_writes": [],
             "_replaying": False,  # ``_apply`` sets it for each event.
             "_invariants": defaultdict(dict),
         }
@@ -1407,7 +1409,7 @@ class atomic_change:
         # A plain, value object or ``Reference`` assignment in the block takes no
         # snapshot. When a ``pre`` invariant opens the block, the write that runs
         # the invariant needs these to undo it.
-        self.aggregate._add_to_open_blocks(self._entity_snapshots)
+        _add_to_open_writes(self.aggregate, self._entity_snapshots)
         self.aggregate._atomic_snapshots.append(self._entity_snapshots)
         self._event_mark = self.aggregate._event_mark()
         # An enclosing block, such as the one around an ``@apply`` handler
@@ -1534,19 +1536,26 @@ def _check_status_transition(
 
 
 class _SaveInsideAtomicChangeError(IncorrectUsageError):
-    """A save, or a ``UnitOfWork`` commit, of an aggregate that has a snapshot list open."""
+    """A save, or a ``UnitOfWork`` commit, of an aggregate inside an open ``atomic_change`` block or write."""
 
 
 def _reject_save_inside_atomic_change(entity_obj: Any) -> None:
-    """Raise ``IncorrectUsageError`` when ``entity_obj``'s aggregate has a snapshot list open.
+    """Raise ``IncorrectUsageError`` when ``entity_obj``'s aggregate is inside an open ``atomic_change`` block or write.
 
-    An open ``atomic_change`` block holds one. So does a write while its ``pre``
-    invariants run, and an ``add_<name>`` or ``remove_<name>`` call until it returns.
+    A write is open while its ``pre`` invariants run. A ``HasOne`` assignment, an
+    ``add_<name>`` call and a ``remove_<name>`` call are open until they return.
 
     A projection, or an entity saved on its own, has no aggregate, so it passes.
     """
     root = getattr(entity_obj, "_root", None) or entity_obj
-    if isinstance(root, BaseAggregate) and root._atomic_snapshots:
+    if not isinstance(root, BaseAggregate):
+        return
+    if root._open_writes:
+        raise _SaveInsideAtomicChangeError(
+            f"`{type(root).__name__}` cannot be saved inside an invariant that a "
+            "change to it runs. Save it after the change."
+        )
+    if root._atomic_snapshots:
         raise _SaveInsideAtomicChangeError(
             f"`{type(root).__name__}` cannot be saved inside an open "
             "`atomic_change` block. Save it after the block exits."

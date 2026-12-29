@@ -82,12 +82,18 @@ When `withdraw()` is called, the flow is:
    its previous value and the account's changed flag goes back to what it was before the
    assignment.
 
-The rollback undoes only the assignment that failed. If a method changes two
-fields and the second change breaks a post-invariant, the first change stays.
-A `pre` invariant can change fields and associations of the aggregate when an
-assignment runs it. If that assignment then fails, those changes are undone too,
-including a field the invariant deleted with `del`.
-An event that the `pre` invariant raised stays on the aggregate.
+If a method changes two fields and the second change breaks a post-invariant, the
+first change stays.
+
+A `pre` invariant can itself change the aggregate. When the assignment, or the
+`add_<field>()`, `remove_<field>()` or list call that ran it, then fails, Protean
+undoes those changes too. They include a field the invariant deleted with `del`.
+Protean also discards the events raised on the aggregate during the failed write.
+Two kinds of change stay:
+
+- A change that the invariant made to another aggregate.
+- A change that the invariant made when an `atomic_change` block started. Protean
+  runs the `pre` invariants before the block takes its copy of the aggregate.
 
 Rollback applies to every kind of field, on the aggregate and on its child
 entities: plain fields, `ValueObject` fields with their embedded attributes,
