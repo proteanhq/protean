@@ -68,6 +68,13 @@ verify-specs:
 test-audit:
 	uv run python scripts/test_audit.py
 
+# Rank hidden costs: work that grows with something unrelated, statements sent once
+# per item, missing indexes, dropped items and busy idle engines. Needs PostgreSQL
+# and Redis. Writes only under .perf-audit/ and uses its own temporary database. See
+# docs/community/contributing/performance-audit.md.
+perf-audit:
+	uv run python -m scripts.perf_audit $(ARGS)
+
 # Build the maps that `protean test --affected <base>` reads: the functions each
 # core test ran and the files it opened. Runs the core suite once under coverage and
 # keeps its output in .test-map/. Needs a clean working tree. See

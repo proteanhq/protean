@@ -42,6 +42,7 @@ htmlcov/
 .coverage
 .coverage.*
 .test-audit/
+.perf-audit/
 .test-map/
 .cache
 nosetests.xml
