@@ -364,6 +364,13 @@ To convert a column that Protean 0.18 created, see the [0.19 migration guide](ht
 
 An `exact` filter on the field takes a set, a list or a tuple. An `in` filter takes a list of them, such as `[{"a", "b"}, {"c"}]`. Both ignore the order of the items in each collection and repeated items. Elasticsearch [refuses both lookups](https://docs.proteanhq.com/dev/reference/adapters/database/elasticsearch/#limitations) on a set field.
 
+`update_all()` and `claim()` also take a list or a tuple for a set field. They store its items in the same sorted order, and store equal items once. Each item must have the field's item type, with two exceptions:
+
+- A `time`, `datetime` or `uuid.UUID` item can be given as text. A `Custom(set[uuid.UUID])` field takes `uuid.UUID` items only.
+- An Enum member can be given as its value.
+
+`update_all()` and `claim()` do not convert any other item, such as the text `"2024-01-01"` for a `set[date]` field. The stored list can then hold one value twice or in another order, and an `exact` filter can miss the row.
+
 A JSON column holds each item in its [JSON form](https://docs.proteanhq.com/dev/reference/fields/simple-fields/#json-forms). A `time` or `timedelta` item is therefore stored as ISO 8601 text on SQLite, MySQL, MariaDB and SQL Server, and loads back as a `time` or `timedelta`.
 
 ## `Dict`

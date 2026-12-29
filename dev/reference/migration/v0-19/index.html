@@ -9691,6 +9691,11 @@ upgrade. Then look up each error you meet in the change tables.</p>
 <td>Remove the custom column type, or make it take the <a href="../../fields/simple-fields/#json-forms">JSON forms</a>.</td>
 </tr>
 <tr>
+<td><strong id="a-custom-set-field-refuses-a-list-item-that-json-cannot-hold">A <code>Custom</code> set field refuses a list item that JSON cannot hold</strong></td>
+<td><code>update_all()</code> and <code>claim()</code> raise <code>ValueError</code> when a list or a tuple given for a <code>Custom</code> set field, such as <code>Custom(set[Any])</code>, holds NaN or infinity. They raise <code>TypeError</code> when an item is of a type that JSON cannot hold. A save and a <code>set</code> value raise the same errors.</td>
+<td>Remove the item from the list before the call, or replace it with a value that JSON can hold.</td>
+</tr>
+<tr>
 <td><strong id="a-database-class-names-its-model-class">A database class names its model class</strong></td>
 <td><code>databases.get()</code> raises <code>ConfigurationError</code> for a database class that sets no <code>database_model_class</code>, and the domain cannot use it. A class that subclasses a built-in database class inherits the attribute.</td>
 <td>Set <code>database_model_class</code> to the model class of the adapter, such as <code>MemoryModel</code> for a class that delegates to <code>MemoryDatabase</code>.</td>

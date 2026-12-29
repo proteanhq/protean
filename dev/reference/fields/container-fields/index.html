@@ -6621,6 +6621,17 @@ takes a list of them, such as <code>[{"a", "b"}, {"c"}]</code>. Both ignore the 
 the items in each collection and repeated items. Elasticsearch
 <a href="../../adapters/database/elasticsearch/#limitations">refuses both lookups</a> on a
 set field.</p>
+<p><code>update_all()</code> and <code>claim()</code> also take a list or a tuple for a set field. They
+store its items in the same sorted order, and store equal items once. Each item
+must have the field's item type, with two exceptions:</p>
+<ul>
+<li>A <code>time</code>, <code>datetime</code> or <code>uuid.UUID</code> item can be given as text. A
+  <code>Custom(set[uuid.UUID])</code> field takes <code>uuid.UUID</code> items only.</li>
+<li>An Enum member can be given as its value.</li>
+</ul>
+<p><code>update_all()</code> and <code>claim()</code> do not convert any other item, such as the text
+<code>"2024-01-01"</code> for a <code>set[date]</code> field. The stored list can then hold one value
+twice or in another order, and an <code>exact</code> filter can miss the row.</p>
 <p>A JSON column holds each item in its <a href="../simple-fields/#json-forms">JSON form</a>.
 A <code>time</code> or <code>timedelta</code> item is therefore stored as ISO 8601 text on SQLite,
 MySQL, MariaDB and SQL Server, and loads back as a <code>time</code> or <code>timedelta</code>.</p>
