@@ -732,10 +732,21 @@ class in the project.
 `add_<field>` updated a child that the list already held, and `append` refuses such a
 child. The command therefore rewrites `add_<field>` only when the source shows that each
 child is new. The argument, or the name it reads, must be a call of the child class or of a
-class that extends it. No earlier code may store the child, give it another name, yield it
-or pass it to a call. No earlier code may call a method on the child with an argument that
-reads the object of the `add_<field>` call, as in `item.join(order)`. The command does not
-look inside any other method that the code calls on the child.
+class that extends it.
+
+Earlier code may do these things with the child:
+
+- read or set an attribute, or call a method
+- compare it, or test it in a condition
+- format it in an f-string
+- pass it to a builtin that only reads it, such as `print`
+- return it from the function that makes the `add_<field>` call
+
+The command leaves the `add_<field>` call unchanged after any other use, such as code that
+stores the child, gives it another name, yields it or matches it with `match`. The command
+also leaves the call unchanged when earlier code passes the object to a method of the
+child. It looks for the text before `.add_<field>` in the arguments, as in
+`item.join(order)`. The command does not look inside the methods of the child.
 
 An aggregate can list the name of a removed field in
 [`reserved`](../domain-elements/element-bases.md#aggregate). The command rewrites `add_<name>`
@@ -764,12 +775,11 @@ hand:
 - The source shows one class for the object, and only a class that extends it has the
   child list.
 - `add_<field>` gets a value that the source does not show to be a new child.
-- `add_<field>` gets a child that earlier code stored, gave another name, yielded or passed
-  to a call. A call of a builtin that only reads the child, such as `print(item)`, does not
-  count.
+- `add_<field>` gets a child that earlier code can have stored, given another name, yielded
+  or passed to a call.
 - `add_<field>` gets a child, and earlier code calls a method on that child with an argument
-  that reads the object, such as `item.join(order)` or `item.join(order.items)`. The method
-  can put the child in the list.
+  that contains the object, such as `item.join(order)` or `item.join(order.items)`. The
+  method can put the child in the list.
 - `add_<field>` gets a child that a loop can add more than once, or a list that names one
   child twice.
 - `add_<field>` or `remove_<field>` gets a keyword argument, an unpacked argument or a

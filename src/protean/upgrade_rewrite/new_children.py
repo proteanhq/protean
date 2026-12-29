@@ -18,26 +18,21 @@ _LOOPS = (
     ast.DictComp,
     ast.GeneratorExp,
 )
-# The expressions whose value can be, or can hold, the child inside them.
-_HOLDERS = (
-    ast.List,
-    ast.Tuple,
-    ast.Set,
-    ast.Dict,
-    ast.Starred,
-    ast.keyword,
-    ast.ListComp,
-    ast.SetComp,
-    ast.DictComp,
-    ast.GeneratorExp,
-    ast.BinOp,
-    ast.BoolOp,
-    ast.IfExp,
+# The expressions that pass the child on to the code around them.
+_HOLDERS = (ast.List, ast.Tuple, ast.Dict, ast.BoolOp, ast.IfExp)
+# The code that reads a value inside it and gives it to nothing else.
+_READING = (
+    ast.Compare,
+    ast.If,
+    ast.While,
+    ast.Assert,
+    ast.Expr,
+    ast.FormattedValue,
+    ast.match_case,
 )
-# The builtins that read their argument and keep no reference to it.
+# The builtins whose result cannot be, or hold, one of their arguments.
 _READERS = {
     "bool",
-    "getattr",
     "hasattr",
     "hash",
     "id",
@@ -110,10 +105,13 @@ class NewChildren:
         if loops and not (always and self._loops(last.node)[-len(loops) :] == loops):
             return f"the loop can add `{name.id}` more than once, and `append` refuses a child already in the list."
         since = self.source.start((last if always else before[0]).node)
-        reads = list(self._reads(name, since))
-        if any(map(self._named_twice, before)) or any(map(self._keeps, reads)):
-            return f"earlier code stores `{name.id}`, gives it another name, yields it or passes it to a call. A list can therefore hold it already, and `append` refuses such a child."
-        if any(self._receives(each, owner) for each in reads):
+        uses: list[ast.Name | ast.NamedExpr] = [
+            *self._walruses(before),
+            *self._reads(name, since),
+        ]
+        if any(map(self._named_twice, before)) or not all(map(self._only_read, uses)):
+            return f"earlier code can store `{name.id}`, give it another name, yield it or pass it to a call. A list can therefore hold it already, and `append` refuses such a child."
+        if any(self._receives(each, owner) for each in uses):
             return f"earlier code calls a method on `{name.id}` and passes it a value read from `{ast.unparse(owner)}`. The method can put `{name.id}` in the list, and `append` refuses a child already in the list."
         return None
 
@@ -161,44 +159,53 @@ class NewChildren:
             ):
                 yield node
 
-    def _receives(self, child: ast.Name, owner: ast.expr) -> bool:
-        """Return whether a method called on ``child`` gets an argument that reads ``owner``."""
-        if not isinstance(owner, ast.Name):
-            return False
+    def _walruses(self, bindings: list[NameBinding]) -> Iterator[ast.NamedExpr]:
+        """Yield each ``:=`` expression among ``bindings``, whose value is the child."""
+        for binding in bindings:
+            parent = self.source.parents[binding.node]
+            if isinstance(parent, ast.NamedExpr):
+                yield parent
+
+    def _receives(self, child: ast.expr, owner: ast.expr) -> bool:
+        """Return whether a method called on ``child`` gets an argument that contains ``owner``."""
         node: ast.AST = child
         parent = self.source.parents[node]
         while isinstance(parent, ast.Attribute) or (
             isinstance(parent, ast.Call) and node is parent.func
         ):
-            if isinstance(parent, ast.Call) and _reads_name(parent, owner.id):
+            if isinstance(parent, ast.Call) and _passes(parent, owner):
                 return True
             node, parent = parent, self.source.parents[parent]
         return False
 
     def _named_twice(self, binding: NameBinding) -> bool:
-        """Return whether the statement of ``binding`` puts the child in a second place too."""
+        """Return whether the statement of ``binding`` gives the child a second target."""
         parent = self.source.parents[binding.node]
-        if isinstance(parent, ast.Assign):
-            return len(parent.targets) > 1
-        return isinstance(parent, ast.NamedExpr) and self._keeps(parent)
+        return isinstance(parent, ast.Assign) and len(parent.targets) > 1
 
-    def _keeps(self, use: ast.expr) -> bool:
-        """Return whether the code around ``use`` stores, renames or yields the child, or passes it to a call."""
+    def _only_read(self, use: ast.Name | ast.NamedExpr) -> bool:
+        """Return whether the code around ``use`` cannot store, rename, yield or pass on the child."""
         held: ast.AST = use
         node = self.source.parents[use]
         while isinstance(node, _HOLDERS):
             if isinstance(node, ast.IfExp) and held is node.test:
-                return False
+                return True
             held, node = node, self.source.parents[node]
-        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
-            return held is node.value
-        if isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
-            return held is node.iter
+        if isinstance(node, ast.Attribute):
+            return held is use
         if isinstance(node, ast.Call):
-            return held is not node.func and not self._only_reads(node)
-        return isinstance(node, (ast.Yield, ast.YieldFrom))
+            return held in node.args and self._calls_reader(node)
+        if isinstance(node, ast.comprehension):
+            return held in node.ifs
+        if isinstance(node, ast.UnaryOp):
+            return isinstance(node.op, ast.Not)
+        if isinstance(node, ast.Return):
+            # A nested function can return the child to code that runs before the call.
+            name = use.target if isinstance(use, ast.NamedExpr) else use
+            return self.tracer.home(name) is not None
+        return isinstance(node, _READING)
 
-    def _only_reads(self, call: ast.Call) -> bool:
+    def _calls_reader(self, call: ast.Call) -> bool:
         """Return whether ``call`` runs a builtin that keeps no reference to its argument."""
         func = call.func
         return (
@@ -208,11 +215,11 @@ class NewChildren:
         )
 
 
-def _reads_name(call: ast.Call, name: str) -> bool:
-    """Return whether an argument of ``call`` reads ``name``."""
-    arguments = [*call.args, *(keyword.value for keyword in call.keywords)]
+def _passes(call: ast.Call, owner: ast.expr) -> bool:
+    """Return whether an argument of ``call`` contains the expression ``owner``."""
+    wanted = ast.dump(owner)
     return any(
-        isinstance(node, ast.Name) and node.id == name
-        for argument in arguments
+        ast.dump(node) == wanted
+        for argument in (*call.args, *call.keywords)
         for node in ast.walk(argument)
     )

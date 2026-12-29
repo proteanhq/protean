@@ -118,13 +118,13 @@ class TestAdd:
             pytest.param(
                 "item = OrderItem()\norder.items.append(item)\norder.add_items(item)",
                 "order.add_items(item)",
-                "earlier code stores `item`",
+                "earlier code can store `item`",
                 id="added-before",
             ),
             pytest.param(
                 "item = OrderItem()\nother = Order(items=[item])\norder.add_items(item)",
                 "order.add_items(item)",
-                "earlier code stores `item`",
+                "earlier code can store `item`",
                 id="passed-to-a-constructor",
             ),
             pytest.param(
@@ -154,56 +154,75 @@ class TestAdd:
             pytest.param(
                 "item = OrderItem()\nkept = item\norder.add_items(item)",
                 "order.add_items(item)",
-                "earlier code stores `item`",
+                "earlier code can store `item`",
                 id="assigned-to-another-name",
             ),
             pytest.param(
                 "kept = item = OrderItem()\norder.add_items(item)",
                 "order.add_items(item)",
-                "earlier code stores `item`",
+                "earlier code can store `item`",
                 id="two-names-in-one-statement",
             ),
             pytest.param(
                 "obj.put(item := OrderItem())\norder.add_items(item)",
                 "order.add_items(item)",
-                "earlier code stores `item`",
+                "earlier code can store `item`",
                 id="named-inside-a-call",
             ),
             pytest.param(
                 "item = OrderItem()\norder.items = order.items + [item]\norder.add_items(item)",
                 "order.add_items(item)",
-                "earlier code stores `item`",
+                "earlier code can store `item`",
                 id="joined-to-a-list",
             ),
             pytest.param(
                 "item = OrderItem()\nkept = item if a else b\norder.add_items(item)",
                 "order.add_items(item)",
-                "earlier code stores `item`",
+                "earlier code can store `item`",
                 id="one-outcome-of-a-condition",
             ),
             pytest.param(
                 "item = OrderItem()\nfor each in [item]:\n    obj.put(each)\norder.add_items(item)",
                 "order.add_items(item)",
-                "earlier code stores `item`",
+                "earlier code can store `item`",
                 id="looped-over",
             ),
             pytest.param(
                 "item = OrderItem()\nyield item\norder.add_items(item)",
                 "order.add_items(item)",
-                "yields it",
+                "yield it",
                 id="yielded",
             ),
             pytest.param(
                 "item = OrderItem()\nobj.put(item)\norder.add_items(item)",
                 "order.add_items(item)",
-                "passes it to a call",
+                "pass it to a call",
                 id="passed-to-a-method",
             ),
             pytest.param(
                 "print = obj.put\nitem = OrderItem()\nprint(item)\norder.add_items(item)",
                 "order.add_items(item)",
-                "passes it to a call",
+                "pass it to a call",
                 id="passed-to-a-function-with-the-name-of-a-builtin",
+            ),
+            *(
+                pytest.param(
+                    f"item = OrderItem()\n{use}\norder.add_items(item)",
+                    "order.add_items(item)",
+                    "earlier code can store `item`",
+                    id=name,
+                )
+                for name, use in {
+                    "captured-by-a-match": "match item:\n    case other:\n        pass",
+                    "returned-by-getattr": 'other = getattr(None, "x", item)',
+                    "taken-from-a-list": "other = [item][0]",
+                    "copied-with-its-list": "other = [item].copy()",
+                    "bound-by-with": "with item as other:\n    pass",
+                    "used-as-a-key": "a[item] = 1",
+                    "returned-by-a-lambda": "a.append((lambda: item)())",
+                    "returned-by-a-function": "def make():\n    return item\na.append(make())",
+                    "either-of-two": "(item or a).join(order)",
+                }.items()
             ),
             pytest.param(
                 "order.add_items(*wanted)",
@@ -224,6 +243,11 @@ class TestAdd:
             "item.check()\n"
             "print(item)\n"
             "kept = 1 if item else 2\n"
+            "assert item != a and not isinstance(item, Part)\n"
+            "text = f'{item}'\n"
+            "item.sku = [each for each in b if item]\n"
+            "if item and a:\n"
+            "    return [item]\n"
             "order.add_items(item)"
         )
 
@@ -238,6 +262,7 @@ class TestAdd:
             "item.join(order=order)",
             "item.join_list(order.items)",
             'item.rename("B").join(order)',
+            '(item := OrderItem(sku="A")).join(order)',
         ],
     )
     def test_a_child_whose_method_gets_the_order_is_reported(self, tmp_path, use):
@@ -263,6 +288,21 @@ with d.domain_context():
         reason = _left(_joined(tmp_path, code), line)
 
         assert "calls a method on `item`" in reason
+
+    def test_a_child_whose_method_gets_the_loaded_order_is_reported(self, tmp_path):
+        loaded = "d.repository_for(Order).get(a)"
+        code = f"item = OrderItem()\nitem.join({loaded})\n{loaded}.add_items(item)"
+
+        reason = _left(_joined(tmp_path, code), f"{loaded}.add_items(item)")
+
+        assert f"a value read from `{loaded}`" in reason
+
+    def test_a_child_whose_method_gets_another_loaded_order_is_appended(self, tmp_path):
+        loaded = "d.repository_for(Order).get(a)"
+        code = "item = OrderItem()\nitem.join(d.repository_for(Order).get(b))"
+        result = _joined(tmp_path, f"{code}\n{loaded}.add_items(item)")
+
+        _rewritten(result, f"{loaded}.add_items(item)", f"{loaded}.items.append(item)")
 
     def test_a_child_whose_method_gets_self_is_reported(self, tmp_path):
         code = "item = OrderItem()\nitem.join(self)\nself.add_items(item)"
