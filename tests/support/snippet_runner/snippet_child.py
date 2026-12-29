@@ -27,6 +27,8 @@ keeps start-up logging and the blocks' own output out of it.
 """
 
 import builtins
+import datetime
+import decimal
 import json
 import os
 import signal
@@ -34,6 +36,7 @@ import sys
 import tempfile
 import threading
 import types
+from typing import Any
 
 import protean
 import protean.fields
@@ -106,6 +109,9 @@ def new_module(index, segment, page_path):
     # The class form imports the field under this alias, the one ``protean
     # upgrade`` writes, so that ``ValueObject`` stays the element base.
     namespace["ValueObjectField"] = protean.fields.ValueObject
+    # ``protean upgrade`` writes these names in annotations and adds each import
+    # at the top of the file, outside the section a page includes.
+    namespace.update({"Any": Any, "datetime": datetime, "decimal": decimal})
     return namespace
 
 

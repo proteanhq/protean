@@ -194,25 +194,28 @@ def test_blocks_under_a_tab_and_an_admonition_are_dedented():
 
 def test_a_named_section_includes_its_lines_without_markers(bases):
     assert read_include("shop.py:model", bases) == (
-        "class Order(Aggregate):\n    name = String()"
+        "class Order(Aggregate):\n    name: str | None = None"
     )
 
 
 def test_a_whole_file_include_drops_the_section_markers(bases):
     assert read_include("shop.py", bases) == (
-        "from protean import Aggregate\nfrom protean.fields import String\n\n\n"
-        "class Order(Aggregate):\n    name = String()\n\n\nVALUE = 2"
+        "from protean import Aggregate\n\n\n"
+        "class Order(Aggregate):\n    name: str | None = None\n\n\nVALUE = 2"
     )
 
 
 def test_a_line_range_counts_from_one_and_drops_the_section_markers(bases):
-    # Lines 7 to 12 hold the field, the end marker, two blank lines, the
+    # Lines 6 to 11 hold the field, the end marker, two blank lines, the
     # start marker and VALUE.
-    assert read_include("shop.py:7:12", bases) == "    name = String()\n\n\nVALUE = 2"
+    assert (
+        read_include("shop.py:6:11", bases)
+        == "    name: str | None = None\n\n\nVALUE = 2"
+    )
 
 
 def test_a_line_range_past_the_end_stops_at_the_last_line(bases):
-    assert read_include("shop.py:12:40", bases) == "VALUE = 2"
+    assert read_include("shop.py:11:40", bases) == "VALUE = 2"
 
 
 def test_the_second_base_path_is_searched(bases):
@@ -232,11 +235,11 @@ def test_the_second_base_path_is_searched(bases):
         ),
         (
             "shop.py:20:30",
-            "include 'shop.py:20:30' asks for lines 20 to 30, but shop.py has 13 lines",
+            "include 'shop.py:20:30' asks for lines 20 to 30, but shop.py has 12 lines",
         ),
         (
             "shop.py:0:2",
-            "include 'shop.py:0:2' asks for lines 0 to 2, but shop.py has 13 lines",
+            "include 'shop.py:0:2' asks for lines 0 to 2, but shop.py has 12 lines",
         ),
         ("../outside.py", "no file '../outside.py' under docs_src, examples"),
     ],
@@ -383,7 +386,7 @@ def test_a_page_runs_includes_and_inline_blocks_in_one_namespace(tmp_path, bases
         "```\n"
         "```python\n"
         "class OrderPlaced(Event, part_of=Order):\n"
-        "    name = String()\n"
+        "    name: str | None = None\n"
         "```\n"
         "```python\n"
         "assert OrderPlaced.meta_.part_of is Order\n"
@@ -519,7 +522,7 @@ def test_a_page_that_binds_its_own_domain_has_it_initialized(tmp_path, bases):
         "```python\n"
         "domain = Domain(name='Mine')\n"
         "class Happened(Event, part_of='Missing'):\n"
-        "    x = String()\n"
+        "    x: str | None = None\n"
         "```\n",
     )
     failure = _run(tmp_path, [page], bases)[0]["failure"]
@@ -547,15 +550,43 @@ def test_a_domain_whose_folder_holds_a_class_is_initialized(tmp_path, bases):
     )
 
 
+def test_a_block_uses_the_names_the_upgrade_command_imports(tmp_path, bases):
+    page = _write(
+        tmp_path,
+        "```python\n"
+        "class Payment(Aggregate):\n"
+        "    paid_at: datetime.datetime | None = None\n"
+        "    amount: decimal.Decimal | None = field(\n"
+        "        precision=9, scale=2, default=None\n"
+        "    )\n"
+        "    details: dict[str, Any] = field(default_factory=dict)\n"
+        "```\n",
+    )
+    assert _run(tmp_path, [page], bases)[0]["failure"] is None
+
+
+def test_a_block_that_uses_an_unimported_name_fails(tmp_path, bases):
+    page = _write(
+        tmp_path,
+        "```python\n"
+        "class Payment(Aggregate):\n"
+        "    reference: UUID | None = None\n"
+        "```\n",
+    )
+    assert _run(tmp_path, [page], bases)[0]["failure"] == (
+        "line 2: NameError: name 'UUID' is not defined"
+    )
+
+
 def test_value_object_field_names_the_field_and_value_object_the_base(tmp_path, bases):
     page = _write(
         tmp_path,
         "```python\n"
         "class Address(ValueObject):\n"
-        "    city = String()\n"
+        "    city: str | None = None\n"
         "\n"
         "class Customer(Aggregate):\n"
-        "    address = ValueObjectField(Address)\n"
+        "    address: Address | None = None\n"
         "```\n"
         "\n"
         "```python\n"
@@ -594,7 +625,7 @@ def test_two_pages_in_one_folder_each_declare_and_build_an_order(tmp_path, bases
     source = (
         "```python\n"
         "class Order(Aggregate):\n"
-        "    name = String()\n"
+        "    name: str | None = None\n"
         "\n"
         "domain.init()\n"
         "with domain.domain_context():\n"
@@ -619,7 +650,7 @@ def test_a_class_on_a_page_with_no_domain_joins_the_prelude_domain(tmp_path, bas
         "import os\n"
         "assert domain.root_path == os.path.dirname(__file__)\n"
         "class Order(Aggregate):\n"
-        "    name = String()\n"
+        "    name: str | None = None\n"
         "```\n",
     )
 
@@ -637,7 +668,7 @@ def test_a_class_after_a_domain_block_joins_that_domain(tmp_path, bases):
         "```\n"
         "```python\n"
         "class Order(Aggregate):\n"
-        "    name = String()\n"
+        "    name: str | None = None\n"
         "```\n",
     )
 
@@ -653,12 +684,12 @@ def test_each_domain_block_owns_the_order_it_declares(tmp_path, bases):
         "```python\n"
         "shop = Domain(name='Shop')\n"
         "class Order(Aggregate):\n"
-        "    name = String()\n"
+        "    name: str | None = None\n"
         "```\n"
         "```python\n"
         "billing = Domain(name='Billing')\n"
         "class Order(Aggregate):\n"
-        "    total = Integer()\n"
+        "    total: int | None = None\n"
         "```\n",
     )
 
@@ -679,7 +710,7 @@ def test_a_block_with_no_domain_joins_the_latest_domain(tmp_path, bases):
         "```python\nbilling = Domain(name='Billing')\n```\n"
         "```python\n"
         "class Invoice(Aggregate):\n"
-        "    total = Integer()\n"
+        "    total: int | None = None\n"
         "```\n",
     )
 
@@ -694,12 +725,12 @@ def test_classes_before_the_first_domain_block_join_the_prelude(tmp_path, bases)
         tmp_path,
         "```python\n"
         "class Order(Aggregate):\n"
-        "    name = String()\n"
+        "    name: str | None = None\n"
         "```\n"
         "```python\n"
         "shop = Domain(name='Shop')\n"
         "class Customer(Aggregate):\n"
-        "    name = String()\n"
+        "    name: str | None = None\n"
         "```\n",
     )
 

@@ -17,8 +17,9 @@ an earlier block or name an element a later block defines (``part_of="Order"``).
 The namespace is a module whose file name lies in an empty temporary folder.
 It starts with a prelude: the field types from ``protean.fields``, the public
 names from ``protean``, which win where both hold a name such as
-``ValueObject``, the ``ValueObject`` field as ``ValueObjectField``, and
-``domain``, a ``Domain`` rooted at that folder.
+``ValueObject``, the ``ValueObject`` field as ``ValueObjectField``,
+``typing.Any``, the ``datetime`` and ``decimal`` modules, and ``domain``, a
+``Domain`` rooted at that folder.
 
 A block that builds a ``Domain`` (:func:`builds_domain`) starts a new module
 in a new empty folder, with the same names and no ``domain``. That block and
