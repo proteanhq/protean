@@ -278,7 +278,7 @@ class DefaultSorter:
     def _unedited(self, expression: ast.expr) -> ast.expr | None:
         """Return the display that a name or a ``:=`` holds, whose own source must stay as it is."""
         if isinstance(expression, ast.NamedExpr):
-            return expression.value
+            return expression.value if self._only_read(expression.target.id) else None
         if not isinstance(expression, ast.Name):
             return None
         held = self._assigned_to(expression)
@@ -306,11 +306,15 @@ class DefaultSorter:
         return True
 
     def _aliases(self, name: ast.Name) -> list[str] | None:
-        """Return the names that this use gives the object, or ``None`` when it can change the object."""
+        """Return the names that this use gives the object, or ``None`` when it can change the object.
+
+        A statement that assigns ``name`` gives the object its other targets too.
+        """
         parents = self.module.source.parents
         used: ast.AST = name
         parent = parents[used]
-        if not isinstance(name.ctx, ast.Load):
+        assigns = isinstance(parent, (ast.Assign, ast.NamedExpr))
+        if not isinstance(name.ctx, ast.Load) and not assigns:
             return None if isinstance(parent, ast.AugAssign) else []
         targets: list[ast.expr] = []
         while _passes_on(used, parent):

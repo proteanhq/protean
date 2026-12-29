@@ -905,6 +905,18 @@ class Order(""",
     ) in result.stdout
 
 
+MEMBER_STATES = "OrderStatus.DRAFT: [OrderStatus.PLACED]"
+
+
+def _named_map_case(tmp_path: Path, declared: str, after: str) -> Path:
+    """Return a module whose field takes the map that ``declared`` assigns to ``MOVES``."""
+    path = _case(tmp_path, "status_map_values.py")
+    source = path.read_text().replace('{"DRAFT": ["PLACED"]}', "MOVES")
+    (old,) = [line for line in source.splitlines() if line.startswith("MOVES = ")]
+    path.write_text(source.replace(old, f"{declared}\n{after}"))
+    return path
+
+
 @pytest.mark.parametrize(
     "transitions", ["CHANGED", "{OrderStatus.DRAFT: CHANGED[OrderStatus.DRAFT]}"]
 )
@@ -944,6 +956,55 @@ def test_a_map_changed_through_its_name_keeps_the_old_call(
 
     assert result.exit_code == 1, result.stdout
     assert f"status = Status(OrderStatus, transitions={transitions}" in path.read_text()
+
+
+@pytest.mark.parametrize(
+    ("declared", "change"),
+    [
+        ("MOVES = OTHER = {STATES}", 'OTHER[OrderStatus.DRAFT] = ["DRAFT"]'),
+        ("OTHER = MOVES = {STATES}", "OTHER.clear()"),
+        ("MOVES = OTHER = {STATES}", "alias = OTHER\nalias.clear()"),
+        ("MOVES = OrderStatus.moves = {STATES}", "OrderStatus.moves.clear()"),
+        ("MOVES = (OTHER := {STATES})", "OTHER.clear()"),
+        (
+            "MOVES = {OrderStatus.DRAFT: (OTHER := [OrderStatus.PLACED])}",
+            'OTHER.append("DRAFT")',
+        ),
+    ],
+)
+def test_a_map_changed_through_another_name_of_its_statement_keeps_the_old_call(
+    tmp_path, declared, change
+):
+    path = _named_map_case(
+        tmp_path, declared.replace("STATES", MEMBER_STATES), f"{change}\n"
+    )
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 1, result.stdout
+    assert "status = Status(OrderStatus, transitions=MOVES" in path.read_text()
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [
+        "MOVES = OTHER = {STATES}",
+        "MOVES = (OTHER := {STATES})",
+        "MOVES = {OrderStatus.DRAFT: (OTHER := [OrderStatus.PLACED])}",
+    ],
+)
+def test_a_map_only_read_through_each_name_of_its_statement_is_kept(tmp_path, declared):
+    path = _named_map_case(
+        tmp_path,
+        declared.replace("STATES", MEMBER_STATES),
+        "assert len([*OTHER]) == 1\n",
+    )
+
+    result = _upgrade(path)
+
+    assert result.exit_code == 0, result.stdout
+    assert "status: OrderStatus = field(transitions=MOVES," in path.read_text()
+    runpy.run_path(str(path))
 
 
 @pytest.mark.parametrize(
