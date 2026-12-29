@@ -642,7 +642,7 @@ def _distinct(elements: list[ast.expr]) -> list[ast.expr]:
 
 
 def _is_plain(value: ast.expr) -> bool:
-    """Return whether ``value`` is a literal, a name or an attribute read."""
+    """Return whether ``value`` is a literal, a name or a dotted name."""
     if dotted(value):
         return True
     try:

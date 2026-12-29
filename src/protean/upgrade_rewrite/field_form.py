@@ -1557,7 +1557,7 @@ class _ReferenceStatement(_ElementStatement):
             if "validators" in self.by_name
             else ""
         )
-        return f"Use `{self.name}`. The `{old}` attribute and the `{old}` constructor keyword are removed: pass the identifier, and load the `{target.name}` from its repository.{checked} A fact event of this class, and a value object made from it, now holds `{self.name}` too. To state which aggregate the field names, declare `type {target.name}Id = {annotation}` and annotate both fields with it."
+        return f"Use `{self.name}`. The `{old}` attribute and the `{old}` constructor keyword are removed: pass the identifier, and load the `{target.name}` from its repository.{checked} A fact event of this class now holds `{self.name}` too, and so does a value object from a `value_object_from_entity()` call that stays. A value object class that this command writes leaves it out. To state which aggregate the field names, declare `type {target.name}Id = {annotation}` and annotate both fields with it."
 
 
 class _CustomStatement(_Statement):

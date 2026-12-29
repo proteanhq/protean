@@ -122,8 +122,8 @@ class Order(AuditMixin, Aggregate, stream_category="orders"):
   use of the field is left and `__all__` does not list the name, the command
   removes the import.
 
-The command keeps every other line of the file byte for byte, apart from these
-changes:
+The command keeps the text outside each rewrite byte for byte, except for these
+changes around a rewrite:
 
 - It removes the blank lines before a deleted call when a blank line or the
   end of the file follows the call.
@@ -214,10 +214,11 @@ add others.
 
 The pass leaves the call unchanged and explains the manual fix in these cases:
 
-- The call sits outside a class field statement. A `ValueObject`, `HasMany`,
-  `HasOne` or `Reference` there needs an annotation on each class that declares
-  the field. A `Custom` call there needs an annotation with `field(...)` on each of
-  those classes. Any other field call there needs a shared field type.
+- The call sits outside a class field statement. A `ValueObject`,
+  `ValueObjectFromEntity`, `HasMany`, `HasOne` or `Reference` there needs an
+  annotation on each class that declares the field. A `Custom` call there needs an
+  annotation with `field(...)` on each of those classes. Any other field call there
+  needs a shared field type.
 - The statement holds more than one field call.
 - A quoted annotation holds the only field call of the statement, such as
   `name: "String(max_length=50)"` or `name: "String(max_length=50)" = None`. Remove the
@@ -566,8 +567,10 @@ declare `type CustomerId = str`, and annotate both fields with it.
 A fact event copies the plain fields of its aggregate, and leaves out a
 `Reference` with its link. The fact event of a rewritten class therefore gains the
 new field. With `required=True` on the old `Reference`, a stored fact event with no
-such field raises when Protean builds it. A value object from
-`value_object_from_entity()` gains the field too.
+such field raises when Protean builds it. A value object from a
+`value_object_from_entity()` call that stays in the code gains the field too. A
+[value object class that the command writes](#value-objects-made-from-an-entity)
+leaves the field out.
 
 ### Associations and references left unchanged
 
@@ -726,11 +729,12 @@ child. The command therefore rewrites `add_<field>` only when the source shows t
 child is new: the argument, or the name it reads, is a call of the child class or of a
 class that extends it.
 
-An event-sourced aggregate can list the name of a removed field in
+An aggregate can list the name of a removed field in
 [`reserved`](../domain-elements/element-bases.md#aggregate). The command rewrites `add_<name>`
-and `remove_<name>` on `self` for such a name too. Replay ignores each of these calls, so
-the argument of `add_<name>` can be any value, and several removals need no
-`atomic_change`.
+and `remove_<name>` on `self` for such a name too, on a state-stored aggregate as well as
+an event-sourced one. Replay of an event-sourced aggregate ignores the old call and the new
+one. Outside replay, both raise. The argument of `add_<name>` can therefore be any value,
+and several removals need no `atomic_change`.
 
 Two behaviour findings accompany the rewrite. `CHILD_LOOKUP_RETURNS_FIRST` marks each
 rewritten `get_one_from_<field>`, which raised `TooManyObjectsError` when several children
@@ -741,7 +745,8 @@ finding.
 
 ### Child method calls left unchanged
 
-`OLD_CHILD_METHOD` lists each of these calls with the code to write by hand:
+`OLD_CHILD_METHOD` lists each of these calls with the reason and the change to make by
+hand:
 
 - The source does not show one class for the object. The command lists the call when a
   class that the module declares or imports, or a class that the object can have, has a
@@ -756,7 +761,10 @@ finding.
   child twice.
 - `add_<field>` or `remove_<field>` gets a keyword argument, an unpacked argument or a
   number of arguments other than one.
-- `remove_<field>` gets a name or an expression that holds a list, or an empty list.
+- `remove_<field>` gets an empty list, or a value that the source shows to be a list, such
+  as a slice, a `list(...)` call or a parameter annotated `list[OrderItem]`. The command
+  rewrites the call when the source does not show the type of the value, and the new
+  `remove` raises `ValueError` for a list.
 - `remove_<field>` gets several children, and one of these conditions holds:
     - The call is part of a larger statement or shares its line.
     - The object is not a plain name, or it is an entity inside an aggregate.
@@ -766,8 +774,10 @@ finding.
   its own.
 - `get_one_from_<field>` or `filter_<field>` gets a positional argument or `**`, or a value
   other than a literal, a name or a dotted name such as `command.sku`.
-- `get_one_from_<field>` or `filter_<field>` compares a collection field that can hold
-  `datetime` values. The old methods converted these values to UTC.
+- `get_one_from_<field>` or `filter_<field>` compares a collection field whose declared
+  type names `datetime`, or a type that the command does not know, such as a shared type.
+  A quoted annotation counts as a type that the command does not know. The old methods
+  converted each `datetime` to UTC in a collection declared to hold them.
 - `get_one_from_<field>` or `filter_<field>` is called in a class body.
 - The rewrite would drop a comment inside the call.
 - The module binds `atomic_change` or `ObjectNotFoundError` to something else, and the new

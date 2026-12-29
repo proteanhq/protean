@@ -311,7 +311,11 @@ class FieldCopier:
     def _fills(
         self, module: ModuleContext, annotation: ast.AST, at: ast.stmt, depth: int = 0
     ) -> bool:
-        """Return whether a shared type in ``annotation`` generates or identifies the value."""
+        """Return whether ``annotation``, or a shared type it names, sets a role.
+
+        A role is a call of ``auto()`` or ``timestamp()``, or an ``identifier``
+        or ``unique`` argument other than ``False``.
+        """
         for node in ast.walk(annotation):
             if isinstance(node, ast.Call) and _sets_role(node):
                 return True

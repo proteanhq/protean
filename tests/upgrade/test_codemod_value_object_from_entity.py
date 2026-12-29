@@ -142,6 +142,26 @@ class TestOneModule:
             CODE: f"{REWRITTEN}\nThe rewrite adds the class `OrderItemValueObject` to this module. {LIMITS}"
         }
 
+    def test_the_class_leaves_out_the_field_that_replaces_a_reference(self, tmp_path):
+        result = _swapped(
+            tmp_path,
+            ("    HasMany,\n", "    HasMany,\n    Reference,\n"),
+            (
+                "    sku = String(",
+                "    product = Reference(Product)\n    sku = String(",
+            ),
+            (
+                "class Order(Aggregate, domain=d):",
+                "class Product(Aggregate, domain=d):\n    pass\n\n\nclass Order(Aggregate, domain=d):",
+            ),
+        )
+
+        assert result.has("product_id: str | None = None")
+        written = _class(result, "OrderItemValueObject")
+        assert not any(line.startswith("product") for line in written)
+        fix = result.at("product = ")["REFERENCE_ATTRIBUTE_REMOVED"]
+        assert "A value object class that this command writes leaves it out." in fix
+
     def test_check_finds_no_field_that_differs_from_the_entity(self, tmp_path):
         result = _shop(tmp_path)
         assert _written(tmp_path)["codes"] == []
