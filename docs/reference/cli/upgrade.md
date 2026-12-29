@@ -875,9 +875,13 @@ The written class can also refuse an empty value that the generated class accept
 `""` for `String(default="USD")` or `[]` for a required `List`. The finding
 `FIELD_REFUSES_EMPTY` at the rewritten line names each such field of the class.
 
-`OrderItem.from_value_object(...)` accepts the written class, and the command leaves each
-call of it. After the rewrite, a change to the entity's fields needs the same change in
-the written class. The `protean check` rule
+The command leaves each call of `OrderItem.from_value_object(...)`. After the rewrite, the
+call raises `ValidationError` when the written class holds `None` for an `auto()` field of
+the entity that is neither the identifier nor unique. Give the field a value when you build
+the value object. The generated class filled the field itself.
+
+After the rewrite, a change to the entity's fields needs the same change in the written
+class. The `protean check` rule
 [`VALUE_OBJECT_ENTITY_MISMATCH`](../../concepts/protean-check/rules/value-object-entity-mismatch.md)
 compares the two where a method of a registered element calls `from_value_object()`. For an
 entity with a `HasMany` or `HasOne` field, the rule reports that field right after the

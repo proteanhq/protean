@@ -392,6 +392,25 @@ class TestFields:
             f"{LIMITS} `code` no longer generates a value when none is given."
         )
 
+    def test_from_value_object_needs_a_value_for_a_field_that_was_generated(
+        self, tmp_path
+    ):
+        text = _text(entity="code = Auto()").replace(
+            "    HasMany,\n", "    Auto,\n    HasMany,\n"
+        )
+        run(tmp_path, {"shop.py": text}, STRING)
+        before = tmp_path / "before"
+        before.mkdir()
+        (before / "shop.py").write_text(text)
+
+        old, new = (
+            json.loads(python("convert_generated_code.py", tree))
+            for tree in (before, tmp_path / "project")
+        )
+
+        assert old == {"absent": "converted", "given": "converted"}
+        assert new == {"absent": ["code"], "given": "converted"}
+
     def test_a_generated_field_of_a_nested_class_is_named_with_it(self, tmp_path):
         found = _catalog(tmp_path).at("lines = List(", "commands.py")
 
