@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from protean.upgrade_rewrite.identity import IdentitySettings, identity_settings
-from protean.upgrade_rewrite.project import Project
+from protean.upgrade_rewrite.scope import load_project
 from tests.support.upgrade_roles import (
     INTEGER,
     ROLES,
@@ -20,12 +20,6 @@ from tests.support.upgrade_roles import (
 )
 
 SECTION = "[tool.protean]\n"
-
-
-def _empty_project(root: Path) -> Project:
-    project = Project(root, [])
-    project.settle_domains()
-    return project
 
 
 def _add(folder: Path, *modules: str) -> Path:
@@ -121,16 +115,16 @@ class TestConfigFile:
     def test_one_read_for_each_run(self, tmp_path):
         path = tmp_path / "domain.toml"
         path.write_text(INTEGER)
-        found = _empty_project(tmp_path)
+        found = load_project(tmp_path)
         assert found.config(path) == {"identity_type": "integer"}
         path.write_text(UUID)
         assert found.config(path) == {"identity_type": "integer"}
-        assert _empty_project(tmp_path).config(path) == {"identity_type": "uuid"}
+        assert load_project(tmp_path).config(path) == {"identity_type": "uuid"}
 
     def test_settings_come_from_the_first_read(self, tmp_path):
         path = tmp_path / "domain.toml"
         path.write_text(INTEGER)
-        found = _empty_project(tmp_path)
+        found = load_project(tmp_path)
         first = identity_settings(found, tmp_path / "order.py")
         path.write_text(UUID)
         second = identity_settings(found, tmp_path / "invoice.py")

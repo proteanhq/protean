@@ -102,8 +102,8 @@ class Project:
     _imports: dict[tuple[Path | None, str | None, int], Path | None] = field(
         default_factory=dict
     )
-    # The folder list that ``_folders_around`` returns for each folder.
-    _reach: dict[Path, list[Path]] = field(default_factory=dict)
+    # Whether each folder ends the walk up from a file to its domain.
+    _outermost: dict[Path, bool] = field(default_factory=dict)
     # The domains by file and name. ``None`` until first read.
     _by_name: dict[tuple[Path, str], DomainInfo] | None = None
     # The domains that own a folder, by folder. ``settle_domains`` builds it once
@@ -172,21 +172,19 @@ class Project:
         A skipped folder or a folder with a config file puts the folders above it
         outside, as ``domain.init()`` does. The list also stops at the project root.
         """
-        climbed: list[Path] = []
-        folder: Path | None = directory
-        while folder is not None and folder not in self._reach:
-            climbed.append(folder)
-            last = (
-                folder == self.root
-                or folder.parent == folder
-                or _skipped(folder)
-                or folders.holds_config(folder)
+        around: list[Path] = []
+        for folder in (directory, *directory.parents):
+            around.append(folder)
+            if self._is_outermost(folder):
+                break
+        return around
+
+    def _is_outermost(self, folder: Path) -> bool:
+        if folder not in self._outermost:
+            self._outermost[folder] = (
+                folder == self.root or _skipped(folder) or folders.holds_config(folder)
             )
-            folder = None if last else folder.parent
-        above = self._reach[folder] if folder is not None else []
-        for each in reversed(climbed):
-            above = self._reach[each] = [each, *above]
-        return self._reach[directory]
+        return self._outermost[folder]
 
     def resolve_import(
         self, module_file: Path, module: str | None, level: int
@@ -258,11 +256,14 @@ class Project:
         Call it after the status of each domain is final. ``folder_domains`` and
         ``unowned_domains`` raise ``RuntimeError`` before it runs.
         """
-        mark_shared(self.domains)
         self._owners = defaultdict(list)
         for info in self.domains:
             if info.status in (FolderStatus.OWN, FolderStatus.SHARED):
                 self._owners[info.folder].append(info)
+        for infos in self._owners.values():
+            if len(infos) > 1:
+                for info in infos:
+                    info.status = FolderStatus.SHARED
 
     def _settled_owners(self) -> dict[Path, list[DomainInfo]]:
         if self._owners is None:
@@ -400,18 +401,6 @@ def _domains_in(source: SourceFile) -> list[DomainInfo]:
             status = FolderStatus.OWN
         found.append(DomainInfo(source.path.resolve(), name, status, call))
     return found
-
-
-def mark_shared(found: list[DomainInfo]) -> None:
-    """Mark the domains whose files share one folder as ``SHARED``."""
-    by_folder: dict[Path, list[DomainInfo]] = defaultdict(list)
-    for info in found:
-        if info.status is FolderStatus.OWN:
-            by_folder[info.folder].append(info)
-    for infos in by_folder.values():
-        if len(infos) > 1:
-            for info in infos:
-                info.status = FolderStatus.SHARED
 
 
 _DOMAIN_MODULES = ("protean", "protean.domain")
