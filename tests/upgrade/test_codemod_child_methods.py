@@ -685,6 +685,26 @@ with d.domain_context():
             "            self.items.remove(first)\n"
         ) in result.after["shop.py"]
 
+    def test_a_repeated_attribute_of_self_is_removed_once(self, tmp_path):
+        result = _shop(tmp_path, method="self.remove_items([self.head, self.head])")
+
+        assert result.has("self.items.remove(self.head)")
+        assert result.after["shop.py"].count(".remove(") == 1
+
+    @pytest.mark.parametrize(
+        ("code", "method"),
+        [
+            ("order.remove_items([obj.next, obj.next])", "pass"),
+            ("pass", "self.remove_items([self.take, self.take])"),
+        ],
+    )
+    def test_a_repeated_attribute_that_can_change_is_reported(
+        self, tmp_path, code, method
+    ):
+        line = method if code == "pass" else code
+
+        assert "no plain name" in _left(_shop(tmp_path, code, method), line)
+
     def test_several_children_of_an_entity_are_reported(self, tmp_path):
         code = "item = OrderItem()\nitem.remove_parts([a, b])"
 
@@ -1286,6 +1306,10 @@ class TestReservedNames:
                 "a = self.remove_notes([event.a, event.b])",
                 "one `remove` for each child",
             ),
+            (
+                "self.remove_notes([event.a, event.a])",
+                "each read can give another child",
+            ),
         ],
     )
     def test_other_calls_on_a_reserved_name_are_reported(self, tmp_path, line, reason):
@@ -1311,7 +1335,7 @@ class TestReservedNames:
         )
         _unlisted(result, "self.add_tags(event.tag)")
         assert (
-            "        self.notes.remove(event.first)\n"
+            "        self.notes.remove(first)\n"
             "        self.notes.remove(event.second)\n"
         ) in result.after["shop.py"]
         assert result.after["shop.py"].count(".remove(") == 2

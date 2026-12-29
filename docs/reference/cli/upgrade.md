@@ -803,7 +803,9 @@ hand:
     - The call is part of a larger statement, shares its line or has parentheses around it.
     - The object is not a plain name, or it is an entity inside an aggregate.
     - A child in the list is something other than a name or a `self` attribute that is
-      no method or property.
+      no method or property. The command removes a repeated child of these two kinds once.
+      It leaves `order.remove_items([obj.next, obj.next])` unchanged, because each read
+      of `obj.next` can give another child.
     - The call is inside a `with atomic_change(...)` block or a method with `@apply`, which
       can hold back the invariant checks until it ends.
 - `get_one_from_<field>` is anything other than the value of `<name> = ...` on lines of

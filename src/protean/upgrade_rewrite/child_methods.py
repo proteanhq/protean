@@ -302,7 +302,7 @@ class _ChildCalls:
             if self._gives_list(argument, site.name):
                 return f"`{self._text(argument)}` can be a list or another collection, and `remove` takes one child. Write one `{children}.remove(...)` for each child, inside `with atomic_change(<aggregate>)` when it checks an invariant on the list."
             return self._whole(site, [self._renamed(site, "remove")], raises)
-        elements = _distinct(argument.elts)
+        elements = self._distinct(argument.elts)
         if not elements:
             return "the list is empty, so the call removes no child. Delete it."
         if len(elements) > 1 and self._defers_checks(site.call):
@@ -391,6 +391,14 @@ class _ChildCalls:
             for each in lineage
             for statement in each.cls.body
         )
+
+    def _distinct(self, elements: list[ast.expr]) -> list[ast.expr]:
+        """Return ``elements`` without each repeat that is sure to give the same child."""
+        found: dict[object, ast.expr] = {}
+        for each in elements:
+            key = tuple(dotted(each)) if self._reads_once(each) else each
+            found.setdefault(key, each)
+        return list(found.values())
 
     def _in_turn(
         self,
@@ -767,12 +775,15 @@ class _ChildCalls:
             if not argument.elts:
                 return self._cleared(site)
             return self._whole(site, [self._renamed(site, "extend")])
-        elements = _distinct(argument.elts)
+        elements = self._distinct(argument.elts)
         if not elements:
             return "the list is empty, so the call removes no child. Delete it."
         by_hand = f"Write `{children}.remove(...)` for each child."
         if any(isinstance(each, ast.Starred) for each in elements):
             return f"the source does not show which children `*` unpacks. {by_hand}"
+        paths = [tuple(dotted(each)) for each in elements if dotted(each)]
+        if len(set(paths)) < len(paths):
+            return f"the list names one attribute twice, and each read can give another child. {by_hand}"
         if len(elements) > 1 and not self._stands_alone(site.call):
             return f"one `remove` for each child needs a statement on lines of its own, with no parentheses around it. {by_hand}"
         if self._holds_comment(site):
@@ -818,14 +829,6 @@ def _only_argument(call: ast.Call) -> ast.expr | None:
     if len(call.args) != 1 or call.keywords or isinstance(call.args[0], ast.Starred):
         return None
     return call.args[0]
-
-
-def _distinct(elements: list[ast.expr]) -> list[ast.expr]:
-    """Return ``elements`` with each repeated name or attribute left out."""
-    found: dict[object, ast.expr] = {}
-    for each in elements:
-        found.setdefault(tuple(dotted(each)) or each, each)
-    return list(found.values())
 
 
 def _is_plain(value: ast.expr) -> bool:

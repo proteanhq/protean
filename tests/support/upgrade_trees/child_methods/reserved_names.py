@@ -14,4 +14,5 @@ class Ticket(Base, domain=d):
     def change(self, event):
         self.add_notes(event.note)
         self.add_tags(event.tag)
-        self.remove_notes([event.first, event.second, event.first])
+        first = event.first
+        self.remove_notes([first, event.second, first])
