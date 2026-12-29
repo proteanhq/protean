@@ -214,7 +214,7 @@ ______________________________________________________________________
 ## auto
 
 ```
-auto(*, max_length: int | None = None, min_length: int | None = None, min_value: float | Decimal | None = None, max_value: float | Decimal | None = None, greater_than: float | Decimal | None = None, less_than: float | Decimal | None = None, precision: int | None = None, scale: int | None = None, pattern: str | None = None, choices: list[Any] | None = None, unique: bool = False, identifier: bool = False, sanitize: bool | None = None, validators: Iterable[Callable[..., Any]] = (), description: str = '', deprecated: str | dict[str, Any] | None = None, renamed_from: str | list[str] | tuple[str, ...] | None = None, init: bool = True, frozen: bool = False, error_messages: dict[str, str] | None = None, transitions: Mapping[Any, Sequence[Any]] | None = None) -> Any
+auto(*, max_length: int | None = None, min_length: int | None = None, min_value: float | Decimal | None = None, max_value: float | Decimal | None = None, greater_than: float | Decimal | None = None, less_than: float | Decimal | None = None, precision: int | None = None, scale: int | None = None, pattern: str | None = None, choices: list[Any] | None = None, unique: bool = False, identifier: bool = False, sanitize: bool | None = None, validators: Iterable[Callable[..., Any]] = (), description: str = '', deprecated: str | dict[str, Any] | None = None, renamed_from: str | list[str] | tuple[str, ...] | None = None, init: bool = True, frozen: bool = False, error_messages: ErrorMessages | None = None, transitions: Mapping[Any, Sequence[Any]] | None = None) -> Any
 ```
 
 Declare a field whose value comes from the domain's identity settings.
@@ -243,7 +243,7 @@ def auto(  # type: ignore[misc]
     renamed_from: str | list[str] | tuple[str, ...] | None = None,
     init: bool = True,
     frozen: bool = False,
-    error_messages: dict[str, str] | None = None,
+    error_messages: ErrorMessages | None = None,
     transitions: Mapping[Any, Sequence[Any]] | None = None,
 ) -> Any:
     """Declare a field whose value comes from the domain's identity settings."""

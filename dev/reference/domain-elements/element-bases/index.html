@@ -6954,7 +6954,7 @@ wrong type, on handlers, services, repositories, database models, subscribers
 and upcasters. On aggregates, entities, value objects, commands, events,
 queries, projections and process managers, only mypy with the Protean plugin
 reports them. These bases declare a typed <code>__init_subclass__</code> for type
-checkers. Pydantic's metaclass on these bases takes any keyword in its
+checkers. The metaclass of these bases takes any keyword in its
 <code>__new__</code>, and pyright reads that signature first. mypy checks class keywords
 only on a class whose metaclass is <code>type</code> or <code>ABCMeta</code>. The
 <a href="../../type-checking/#class-keywords">type-checking reference</a> lists what

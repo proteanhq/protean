@@ -72,7 +72,7 @@ For an explanation of *why* Protean works as it does, see [Concepts](https://doc
 
   ______________________________________________________________________
 
-  Mypy plugin setup and configuration.
+  What pyright and mypy check, and the optional mypy plugin.
 
   [Type Checking](https://docs.proteanhq.com/dev/reference/type-checking/index.md)
 

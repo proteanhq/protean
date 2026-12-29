@@ -221,6 +221,8 @@ A string that names a class declared later in the module does not evaluate when 
 
 ### IDE type checkers and `FieldSpec`
 
+A checker reads an annotated field, such as `name: str = field(max_length=50)`, with no plugin or setting. `dataclass_transform` tells a checker to build the constructor from the class's annotations and `field()` calls. The metaclass of the Pydantic element kinds carries it, and the base class that aggregates and entities share carries its own. pyright reads the one on the metaclass for every kind. mypy reads the one on the base class for aggregates and entities, and the one on the metaclass for the other kinds.
+
 Because annotation-style fields place a `FieldSpec` instance (a function call like `String(max_length=100)`) in the annotation position, static type checkers that validate annotation forms may flag them. Pyright and Pylance, for example, report `reportInvalidTypeForm` errors since a FieldSpec is not a type in the traditional sense. It is a compile-time descriptor that the metaclass resolves before Pydantic ever sees the class.
 
 To suppress these errors, add a `pyrightconfig.json` at the project root:
@@ -233,7 +235,7 @@ To suppress these errors, add a `pyrightconfig.json` at the project root:
 
 Projects scaffolded with `protean new` include this file automatically. If you are adding Protean to an existing project and your IDE shows type errors on field annotations, this is likely the fix.
 
-For **mypy** users, Protean ships a mypy plugin that resolves FieldSpec return types to their underlying Python types (`String → str`, `Integer → int`, etc.). Enable it in `pyproject.toml`:
+For **mypy** users, Protean ships an optional mypy plugin that resolves FieldSpec return types to their underlying Python types (`String → str`, `Integer → int`, etc.). Enable it in `pyproject.toml`:
 
 ```
 [tool.mypy]

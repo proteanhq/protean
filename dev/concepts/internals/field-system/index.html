@@ -4306,6 +4306,13 @@ Protean leaves a bare annotation with such a name to Pydantic, and holds a
 name, builds each held <code>field()</code> call and rebuilds the class. It raises
 <code>ConfigurationError</code> when no class has the name.</p>
 <h3 id="ide-type-checkers-and-fieldspec">IDE type checkers and <code>FieldSpec</code></h3>
+<p>A checker reads an annotated field, such as <code>name: str = field(max_length=50)</code>,
+with no plugin or setting. <code>dataclass_transform</code> tells a checker to build the
+constructor from the class's annotations and <code>field()</code> calls. The metaclass of the
+Pydantic element kinds carries it, and the base class that aggregates and entities
+share carries its own. pyright reads the one on the metaclass for every kind. mypy
+reads the one on the base class for aggregates and entities, and the one on the
+metaclass for the other kinds.</p>
 <p>Because annotation-style fields place a <code>FieldSpec</code> instance (a function call
 like <code>String(max_length=100)</code>) in the annotation position, static type checkers
 that validate annotation forms may flag them. Pyright and Pylance, for example,
@@ -4320,7 +4327,7 @@ before Pydantic ever sees the class.</p>
 <p>Projects scaffolded with <code>protean new</code> include this file automatically. If
 you are adding Protean to an existing project and your IDE shows type errors
 on field annotations, this is likely the fix.</p>
-<p>For <strong>mypy</strong> users, Protean ships a mypy plugin that resolves FieldSpec
+<p>For <strong>mypy</strong> users, Protean ships an optional mypy plugin that resolves FieldSpec
 return types to their underlying Python types (<code>String → str</code>,
 <code>Integer → int</code>, etc.). Enable it in <code>pyproject.toml</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="k">[tool.mypy]</span>
