@@ -434,8 +434,8 @@ def _is_generated(cls: type, name: str, field: ResolvedField) -> bool:
         # A value object made from an entity gives each identity field ``None``.
         return owner is cls or not _has_plain_default(field)
     specs: Mapping[str, FieldSpec] = getattr(owner, "__protean_field_meta__", {})
-    # A subclass can assign a plain default to an inherited ``auto`` field. The
-    # inherited spec then stays on the subclass.
+    # When ``owner`` is the source of a copied class, its spec does not hold a
+    # plain default that a subclass of the copy assigns.
     return _is_auto_field(specs.get(name)) and not _has_plain_default(field)
 
 

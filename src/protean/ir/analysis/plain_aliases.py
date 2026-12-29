@@ -522,7 +522,8 @@ def _value_in(node: ast.ClassDef, field_name: str) -> ast.expr | None:
 def _sets_field_function(klass: type, field_name: str) -> bool:
     """Return whether the class assigns a field function, such as ``String()``, to the name.
 
-    A plain default gives ``False``, because it keeps the inherited annotation.
+    A class for which ``replaces_only_default`` is true can also give ``True``,
+    because it holds its own copy of the inherited spec.
     """
     if isinstance(vars(klass).get(field_name), (FieldBase, FieldSpec)):
         return True
