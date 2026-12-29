@@ -724,7 +724,9 @@ The command reads the class of the object from these places:
 - `self` in a method of the class
 - a parameter or a variable with the class as its annotation
 - a name bound to a call of the class, as in `order = Order()`
-- `repository_for(Order).get(...)`, bound to a name or used directly
+- `repository_for(Order).get(...)`, bound to a name or used directly. When the source shows
+  that `repository_for` is called on an object that is not a domain, the command leaves
+  the call.
 
 Every binding of a name must give the same class. The child list can come from a base
 class in the project.

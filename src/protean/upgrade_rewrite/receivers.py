@@ -304,7 +304,11 @@ class ReceiverTracer:
         return node
 
     def _loaded(self, expression: ast.expr) -> _Classes:
-        """Return the class ``C`` of ``repository_for(C).get(...)``."""
+        """Return the class ``C`` of ``repository_for(C).get(...)``.
+
+        An object that ``repository_for`` is called on must be able to name a
+        domain, as :meth:`Scope.may_be_domain` decides.
+        """
         if not isinstance(expression, ast.Call):
             return [None]
         func = expression.func
@@ -314,6 +318,10 @@ class ReceiverTracer:
             or not isinstance(source, ast.Call)
             or _called_name(source) != "repository_for"
             or len(source.args) != 1
+            or (
+                isinstance(source.func, ast.Attribute)
+                and not self.scope.may_be_domain(source.func.value, source)
+            )
         ):
             return [None]
         return [self.catalog.shapes.named(self.module, source.args[0], expression)]

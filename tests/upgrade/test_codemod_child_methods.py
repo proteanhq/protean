@@ -1138,6 +1138,13 @@ class TestReceivers:
 
         assert _left(_shop(tmp_path, line), line).startswith(UNTRACED)
 
+    def test_a_lookup_on_an_object_that_is_no_domain_gives_no_class(self, tmp_path):
+        line = "store.repository_for(Order).get(a).remove_items(a)"
+        end = "\n\nclass Store:\n    pass\n\n\nstore = Store()\n"
+        text = case(CASES / "shop.py", code=line, method="pass") + end
+
+        assert _left(run(tmp_path, {"shop.py": text}), line).startswith(UNTRACED)
+
     @pytest.mark.parametrize(
         ("line", "new"),
         [
