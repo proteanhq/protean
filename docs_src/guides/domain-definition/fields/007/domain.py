@@ -16,7 +16,9 @@ class EmailDomainValidator:
 
 
 class Employee(Aggregate):
-    email: str | None = field(validators=[EmailDomainValidator("mydomain.com")], default=None)
+    email: str | None = field(
+        validators=[EmailDomainValidator("mydomain.com")], default=None
+    )
 
 
 # --8<-- [end:aggregate]

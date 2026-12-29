@@ -103,13 +103,13 @@ class Account(Aggregate, event_sourced=True):
         self.account_id = event.account_id
         self.holder_name = event.holder_name
         self.email = event.email
-        self.verification_status = VerificationStatus.UNVERIFIED.value
+        self.verification_status = VerificationStatus.UNVERIFIED
         self.daily_transaction_limit = 1000.00
         self.status = "active"
 
     @apply
     def on_identity_verified(self, event: IdentityVerified) -> None:
-        self.verification_status = VerificationStatus.VERIFIED.value
+        self.verification_status = VerificationStatus.VERIFIED
         self.verification_level = event.verification_level
         self.verified_at = event.verified_at
         self.verified_by = event.verified_by
@@ -121,7 +121,7 @@ class Account(Aggregate, event_sourced=True):
     @apply
     def on_suspended(self, event: AccountSuspended) -> None:
         self.status = "suspended"
-        self.verification_status = VerificationStatus.SUSPENDED.value
+        self.verification_status = VerificationStatus.SUSPENDED
         self.suspended_at = event.suspended_at
         self.suspension_reason = event.reason
 
@@ -169,7 +169,7 @@ def inspect_account_at_version_1() -> None:
 
     # State at version 1: just verified, limit still at default
     account_v1 = repo.get("acct-1001", at_version=1)
-    assert account_v1.verification_status == "verified"
+    assert account_v1.verification_status is VerificationStatus.VERIFIED
     assert account_v1.daily_transaction_limit == 1000.00
     assert account_v1.status == "active"
     assert account_v1._version == 1
@@ -184,7 +184,7 @@ def account_at_quarter_end(quarter_end: datetime) -> Account:
     repo = current_domain.repository_for(Account)
     account_at_quarter = repo.get("acct-1001", as_of=quarter_end)
 
-    print(f"Verification: {account_at_quarter.verification_status}")
+    print(f"Verification: {account_at_quarter.verification_status.value}")
     print(f"Limit: {account_at_quarter.daily_transaction_limit}")
     print(f"Version at that time: {account_at_quarter._version}")
     return account_at_quarter

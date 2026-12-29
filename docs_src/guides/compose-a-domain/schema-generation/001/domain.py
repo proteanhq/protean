@@ -18,7 +18,7 @@ class Order(Aggregate):
 
 class OrderPlaced(Event, part_of=Order):
     order_id: str
-    customer_name: str
+    customer_name: str = field(max_length=255)
     total: float
 
 

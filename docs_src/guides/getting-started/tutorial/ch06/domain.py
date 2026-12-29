@@ -12,7 +12,7 @@ from protean import (
     ValueObject,
     handle,
 )
-from protean.fields import Identifier, field
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain()
@@ -73,11 +73,11 @@ class Order(Aggregate):
     items: list["OrderItem"] = field(default_factory=list)
 
     def confirm(self):
-        self.status = OrderStatus.CONFIRMED.value
+        self.status = OrderStatus.CONFIRMED
         self.raise_(OrderConfirmed(order_id=self.id, customer_name=self.customer_name))
 
     def ship(self):
-        self.status = OrderStatus.SHIPPED.value
+        self.status = OrderStatus.SHIPPED
         self.raise_(OrderShipped(order_id=self.id, customer_name=self.customer_name))
 
 
@@ -183,7 +183,7 @@ class ShipOrder(Command, part_of=Order):
 # --8<-- [start:book_command_handler]
 class BookCommandHandler(CommandHandler, part_of=Book):
     @handle(AddBook)
-    def add_book(self, command: AddBook) -> Identifier:
+    def add_book(self, command: AddBook) -> str:
         book = Book(
             title=command.title,
             author=command.author,
@@ -202,7 +202,7 @@ class BookCommandHandler(CommandHandler, part_of=Book):
 # --8<-- [start:order_command_handler]
 class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
-    def place_order(self, command: PlaceOrder) -> Identifier:
+    def place_order(self, command: PlaceOrder) -> str:
         order = Order(
             customer_name=command.customer_name,
             items=[
@@ -279,7 +279,7 @@ if __name__ == "__main__":
 
         # Verify final state
         order = current_domain.repository_for(Order).get(order_id)
-        assert order.status == "SHIPPED"
+        assert order.status is OrderStatus.SHIPPED
         assert len(order.items) == 1
 
         print("\nAll checks passed!")

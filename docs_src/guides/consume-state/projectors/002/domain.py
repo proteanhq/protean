@@ -1,7 +1,7 @@
 # --8<-- [start:elements]
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import String, auto
+from protean.fields import auto, field
 
 domain = Domain(name="Shop")
 
@@ -50,7 +50,7 @@ class CustomerOrderSummary(Projection):
 
 
 class SystemMetrics(Projection):
-    name: String(identifier=True)
+    name: str = field(identifier=True, max_length=50)
     customers: int = 0
     orders: int = 0
 

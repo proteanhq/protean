@@ -10,7 +10,7 @@ from protean import (
     handle,
 )
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, List, auto, field
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 
@@ -130,7 +130,7 @@ domain.register(InventoryRepository)
 
 class Customer(Aggregate):
     name: str = field(max_length=100)
-    order_history = List(content_type=Identifier)
+    order_history: list[str] = field(default_factory=list)
 
     def record_order(self, order_id):
         self.order_history = [*self.order_history, order_id]

@@ -24,8 +24,8 @@ with domain.domain_context():
     post = Post(title="New Post")
 
     # Add comments
-    post.add_comments(Comment(content="First comment", author="alice"))
-    post.add_comments(
+    post.comments.append(Comment(content="First comment", author="alice"))
+    post.comments.extend(
         [
             Comment(content="Second comment", author="bob"),
             Comment(content="Third comment", author="alice"),
@@ -33,18 +33,18 @@ with domain.domain_context():
     )
 
     # Query within the collection
-    alice_comments = post.filter_comments(author="alice")
-    bob_comment = post.get_one_from_comments(author="bob")
+    alice_comments = [comment for comment in post.comments if comment.author == "alice"]
+    bob_comment = next(comment for comment in post.comments if comment.author == "bob")
 
     # Remove
-    post.remove_comments(bob_comment)
+    post.comments.remove(bob_comment)
 # --8<-- [end:helpers]
 
 # --8<-- [start:navigation]
 with domain.domain_context():
     # From parent to child
     post = Post(title="My Post")
-    post.add_comments(Comment(content="Great post!", author="alice"))
+    post.comments.append(Comment(content="Great post!", author="alice"))
     comments = post.comments  # List of Comment objects
 
     # From child to parent

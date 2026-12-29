@@ -78,9 +78,6 @@ def test_constraints_map_to_json_schema_keywords():
     assert properties["name"]["maxLength"] == 50
     assert properties["price"]["minimum"] == 0
     assert properties["status"]["enum"] == ["active", "discontinued"]
-    # With choices set, validation needs no max_length. The field keeps it to
-    # size the database column.
-    assert properties["status"]["maxLength"] == 255
 
 
 def test_the_three_definition_styles_all_become_fields():

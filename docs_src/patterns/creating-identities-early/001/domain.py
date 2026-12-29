@@ -19,7 +19,7 @@ class Order(Aggregate):
 
 # --8<-- [start:command]
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = field(identifier=True)
+    order_id: str = auto(identifier=True)
     customer_id: str | None = None
     items: list[Any] = field(default_factory=list)
     total: float | None = None

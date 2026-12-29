@@ -2,7 +2,8 @@
 from datetime import date
 
 from protean import Aggregate, Domain, Entity, Event
-from protean.fields import Date, field
+from protean.exceptions import ObjectNotFoundError
+from protean.fields import field
 
 domain = Domain()
 
@@ -13,20 +14,23 @@ class Patron(Aggregate):
     holds: list["Hold"] = field(default_factory=list)
 
     def cancel_hold(self, hold_id):
-        self.get_one_from_holds(id=hold_id).cancel_hold()
+        hold = next((hold for hold in self.holds if hold.id == hold_id), None)
+        if hold is None:
+            raise ObjectNotFoundError(f"No hold with id {hold_id}")
+        hold.cancel_hold()
 
 
 class HoldCanceled(Event, part_of="Patron"):
     hold_id: str
     book_id: str
     patron_id: str
-    canceled_on: Date(default=date.today())
+    canceled_on: date = field(default_factory=date.today)
 
 
 class Hold(Entity, part_of="Patron"):
     book_id: str
     status: str = field(choices=["ACTIVE", "EXPIRED", "CANCELLED"], default="ACTIVE")
-    placed_on: Date(default=date.today())
+    placed_on: date = field(default_factory=date.today)
 
     def cancel_hold(self):
         self.status = "CANCELLED"

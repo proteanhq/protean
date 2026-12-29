@@ -39,7 +39,7 @@ from protean.exceptions import (
     TransactionError,
     ValidationError,
 )
-from protean.fields import Auto, Float, Identifier, String, auto, field
+from protean.fields import Float, auto, field
 from protean.infra import EventStore
 from protean.port.event_store import EventStorePort
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
@@ -365,7 +365,7 @@ def _cancelled(module: str, field: str, part_of: type, name: str = "Cancelled") 
         name,
         (Event,),
         {"part_of": part_of},
-        lambda ns: ns.update({"__module__": module, field: Identifier(required=True)}),
+        lambda ns: ns.update({"__module__": module, "__annotations__": {field: str}}),
     )
 
 
@@ -517,7 +517,7 @@ def _unique_field_on_an_event_sourced_aggregate() -> None:
     domain = _domain()
 
     class Customer(Aggregate, event_sourced=True):
-        email = String(unique=True)
+        email: str | None = field(max_length=255, unique=True, default=None)
 
     try:
         domain.register(Customer)
@@ -558,7 +558,7 @@ def _is_event_sourced_option() -> None:
 
 def _caching_a_projection_with_no_identifier() -> None:
     class CartSummary(Projection, cache="default"):
-        cart_id = Auto(identifier=True, default=None)
+        cart_id: str | None = field(identifier=True, max_length=255, default=None)
 
     domain = _domain()
     domain.register(CartSummary)

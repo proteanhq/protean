@@ -1,11 +1,11 @@
-import datetime
-
 from protean import Aggregate, Domain
 
 domain = Domain(name="Publishing")
 
 
 # --8<-- [start:auto_now]
+import datetime
+
 from protean.fields import field, timestamp
 
 

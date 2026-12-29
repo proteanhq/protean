@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+import datetime
 from typing import Any
 
 from protean import Aggregate, Domain, Entity, Event
@@ -18,7 +18,7 @@ class OrderPlaced(Event, part_of="Order"):
     customer_email: str
     items: list[Any]
     total: float
-    placed_at: datetime
+    placed_at: datetime.datetime
 
 
 # --8<-- [start:combined]
@@ -29,11 +29,11 @@ class Order(Aggregate, fact_events=True):
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
     status: str = "draft"
     total: float = 0.0
-    placed_at: datetime | None = None
+    placed_at: datetime.datetime | None = None
 
     def place(self):
         self.status = "placed"
-        self.placed_at = datetime.now(UTC)
+        self.placed_at = datetime.datetime.now(datetime.UTC)
         # Delta event with specific operation semantics
         self.raise_(
             OrderPlaced(

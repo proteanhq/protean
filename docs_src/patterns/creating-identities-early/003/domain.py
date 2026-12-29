@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain
-from protean.fields import Auto
+from protean.fields import field
 
 domain = Domain(name="CreatingIdentitiesEarlyMeasurements")
 
@@ -12,12 +12,7 @@ def gen_epoch_id():
 
 
 class Measurement(Aggregate):
-    measurement_id: Auto(
-        identifier=True,
-        identity_strategy="function",
-        identity_function=gen_epoch_id,
-        identity_type="integer",
-    )
+    measurement_id: int = field(identifier=True, default_factory=gen_epoch_id)
     value: float | None = None
 
 

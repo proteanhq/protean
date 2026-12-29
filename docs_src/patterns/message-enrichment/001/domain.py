@@ -63,7 +63,9 @@ class Order(Aggregate):
     total: float = 0.0
 
     def add_item(self, product_id: str, quantity: int, price: float) -> None:
-        self.items.append(OrderItem(product_id=product_id, quantity=quantity, price=price))
+        self.items.append(
+            OrderItem(product_id=product_id, quantity=quantity, price=price)
+        )
 
     def place(self) -> None:
         """Place the order and emit a domain event."""

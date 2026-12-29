@@ -15,9 +15,6 @@ domain = Domain(name="Ordering")
 
 
 # --8<-- [start:derive]
-from protean import value_object_from_entity
-
-
 class Order(Aggregate):
     customer_id: str
     items: list["OrderItem"] = field(default_factory=list)
@@ -30,23 +27,8 @@ class OrderItem(Entity, part_of=Order):
     internal_notes: str | None = field(max_length=500, default=None)
 
 
-# Auto-generate a VO mirroring OrderItem's fields
-OrderItemVO = value_object_from_entity(OrderItem)
-# --8<-- [end:derive]
-
-# --8<-- [start:custom]
-OrderItemVO = value_object_from_entity(
-    OrderItem,
-    name="OrderItemPayload",
-    exclude={"internal_notes"},
-)
-# --8<-- [end:custom]
-
-
-# --8<-- [start:command]
-
-
-class OrderItemValueObject(ValueObject):
+# A VO mirroring OrderItem's fields
+class OrderItemVO(ValueObject):
     id: str | None = None
     product_name: str | None = field(max_length=100, default=None)
     quantity: int | None = None
@@ -54,9 +36,24 @@ class OrderItemValueObject(ValueObject):
     internal_notes: str | None = field(max_length=500, default=None)
 
 
+# --8<-- [end:derive]
+
+
+# --8<-- [start:custom]
+class OrderItemPayload(ValueObject):
+    id: str | None = None
+    product_name: str | None = field(max_length=100, default=None)
+    quantity: int | None = None
+    unit_price: decimal.Decimal | None = field(precision=19, scale=4, default=None)
+
+
+# --8<-- [end:custom]
+
+
+# --8<-- [start:command]
 class PlaceOrder(Command, part_of=Order):
     customer_id: str
-    items: list[OrderItemValueObject] = field(default_factory=list)
+    items: list[OrderItemVO] = field(default_factory=list)
 
 
 # --8<-- [end:command]

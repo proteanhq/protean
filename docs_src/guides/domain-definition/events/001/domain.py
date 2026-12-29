@@ -27,7 +27,7 @@ class User(Aggregate):
     status: UserStatus | None = None
 
     def activate(self) -> None:
-        self.status = UserStatus.ACTIVE.value
+        self.status = UserStatus.ACTIVE
         self.raise_(UserActivated(user_id=self.id))
 
     def change_name(self, name: str) -> None:

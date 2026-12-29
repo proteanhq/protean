@@ -32,9 +32,9 @@ class Order(Aggregate):
     shipped_at: datetime.datetime | None = None
 
     TERMINAL_STATES: ClassVar[set[str]] = {
-        OrderStatus.DELIVERED.value,
-        OrderStatus.CANCELLED.value,
-        OrderStatus.REFUNDED.value,
+        OrderStatus.DELIVERED,
+        OrderStatus.CANCELLED,
+        OrderStatus.REFUNDED,
     }
 
     @invariant.pre
@@ -42,13 +42,17 @@ class Order(Aggregate):
         """Safety net: no mutations allowed on orders in terminal states."""
         if self.status in self.TERMINAL_STATES:
             raise ValidationError(
-                {"status": [f"Order in '{self.status}' status cannot be modified"]}
+                {
+                    "status": [
+                        f"Order in '{self.status.value}' status cannot be modified"
+                    ]
+                }
             )
 
     @invariant.post
     def shipped_order_must_have_tracking(self):
         """A shipped order must always have a tracking number."""
-        if self.status == OrderStatus.SHIPPED.value and not self.tracking_number:
+        if self.status == OrderStatus.SHIPPED and not self.tracking_number:
             raise ValidationError(
                 {"tracking_number": ["Shipped orders must have a tracking number"]}
             )
@@ -56,7 +60,7 @@ class Order(Aggregate):
     @invariant.post
     def shipped_order_must_have_timestamp(self):
         """A shipped order must always have a shipped_at timestamp."""
-        if self.status == OrderStatus.SHIPPED.value and not self.shipped_at:
+        if self.status == OrderStatus.SHIPPED and not self.shipped_at:
             raise ValidationError(
                 {"shipped_at": ["Shipped orders must have a shipped_at timestamp"]}
             )

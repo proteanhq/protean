@@ -51,10 +51,8 @@ def test_reading_identity_is_an_integer_value():
     with example.domain.domain_context():
         reading = example.Reading(value="42")
 
-    # The Auto field stores identities as strings, so the integer arrives in
-    # its string form. It is all digits, not a hyphenated UUID.
-    assert re.fullmatch(r"\d+", reading.reading_id)
-    assert int(reading.reading_id) > 0
+    assert type(reading.reading_id) is int
+    assert reading.reading_id > 0
 
 
 def test_domain_identity_function_gives_epoch_millisecond_ids():

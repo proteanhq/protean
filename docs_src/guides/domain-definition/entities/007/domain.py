@@ -39,16 +39,15 @@ class PlaceOrderHandler(CommandHandler, part_of=Order):
 
 # --8<-- [end:place_order]
 
-domain.init()
 
 # --8<-- [start:conversion]
-
-
 class OrderItemData(ValueObject):
     id: str | None = None
     product_name: str | None = field(max_length=100, default=None)
     quantity: int | None = None
 
+
+domain.init()
 
 with domain.domain_context():
     data = OrderItemData(product_name="Widget", quantity=2)

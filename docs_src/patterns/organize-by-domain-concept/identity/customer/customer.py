@@ -1,8 +1,8 @@
 # --8<-- [start:customer]
-from protean.exceptions import ObjectNotFoundError
 from identity import domain
 
 from protean import Aggregate, Entity
+from protean.exceptions import ObjectNotFoundError
 from protean.fields import field
 
 
@@ -31,7 +31,8 @@ class Customer(Aggregate):
             self.default_address_id = None
 
     def set_default_address(self, address_id):
-        self.get_one_from_addresses(id=address_id)
+        if not any(address.id == address_id for address in self.addresses):
+            raise ObjectNotFoundError("No linked entities matching criteria found")
         self.default_address_id = address_id
 
 

@@ -70,7 +70,8 @@ class Inventory(Aggregate):
     title: str = field(max_length=200)
     quantity: int = 0
     reserved_order_ids: list[str] = field(default_factory=list)
-    reserved_quantities: dict[str, Any] | list[Any] = field(default_factory=dict)  # order id -> copies held for that order
+    # order id -> copies held for that order
+    reserved_quantities: dict[str, Any] | list[Any] = field(default_factory=dict)
     released_order_ids: list[str] = field(default_factory=list)
 
     def reserve(self, order_id: str, amount: int):

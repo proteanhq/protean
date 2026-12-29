@@ -2,7 +2,7 @@ import pytest
 
 from protean import Aggregate, Domain, Index, Q
 from protean.exceptions import IncorrectUsageError
-from protean.fields import String
+from protean.fields import field
 from protean.utils.outbox import OUTBOX_INDEXES
 from tests.docs.support import load_example
 
@@ -106,7 +106,7 @@ class TestIndexValidation:
         domain = Domain(name="UnknownIndexField")
 
         class Outbox(Aggregate, indexes=[Index("status", "priority")]):
-            status = String()
+            status: str | None = field(max_length=20, default=None)
 
         domain.register(Outbox)
 
@@ -119,7 +119,7 @@ class TestIndexValidation:
         domain = Domain(name="BadDescField")
 
         class Ticket(Aggregate, indexes=[Index("status", desc=("created_at",))]):
-            status = String()
+            status: str | None = field(max_length=20, default=None)
             created_at: str | None = None
 
         domain.register(Ticket)

@@ -3,7 +3,7 @@ from typing import Any
 
 from protean import Aggregate, Domain
 from protean.exceptions import ValidationError
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
@@ -19,7 +19,11 @@ class EmailDomainValidator:
 
 
 class Employee(Aggregate):
-    email: String(identifier=True, validators=[EmailDomainValidator("mydomain.com")])
+    email: str = field(
+        identifier=True,
+        max_length=255,
+        validators=[EmailDomainValidator("mydomain.com")],
+    )
 
 
 # --8<-- [end:full]

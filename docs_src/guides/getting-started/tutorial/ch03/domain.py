@@ -95,7 +95,7 @@ if __name__ == "__main__":
         )
 
         print(f"Order for: {order.customer_name}")
-        print(f"Status: {order.status}")
+        print(f"Status: {order.status.value}")
         print(f"Ship to: {order.shipping_address.city}, {order.shipping_address.state}")
         print(f"Items ({len(order.items)}):")
         for item in order.items:
@@ -113,7 +113,7 @@ if __name__ == "__main__":
 
         # --8<-- [start:add_items]
         # Add another item to the order
-        saved_order.add_items(
+        saved_order.items.append(
             OrderItem(
                 book_title="Sapiens",
                 quantity=1,

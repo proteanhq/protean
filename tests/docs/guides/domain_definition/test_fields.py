@@ -150,9 +150,9 @@ def test_post_owns_its_comments():
 
     with example.domain.domain_context():
         post = example.Post(title="Hello")
-        post.add_comments(example.Comment(content="Nice post"))
+        post.comments.append(example.Comment(content="Nice post"))
 
-    assert list(declared_fields(example.Post)) == ["title", "id", "comments"]
+    assert list(declared_fields(example.Post)) == ["title", "comments", "id"]
     assert len(post.comments) == 1
     assert post.comments[0].content == "Nice post"
     # The Reference back to Post adds a post_id shadow field on Comment.
@@ -187,9 +187,6 @@ def test_money_rejects_a_negative_amount():
 def test_person_name_is_persisted_as_full_name():
     example = load_example("guides/domain-definition/fields/010/domain.py")
 
-    assert "full_name" in attributes(example.Person)
-    assert "name" not in attributes(example.Person)
-
     with example.domain.domain_context():
         repo = example.domain.repository_for(example.Person)
         person = example.Person(name="Jane Doe", email="jane@example.com")
@@ -197,6 +194,7 @@ def test_person_name_is_persisted_as_full_name():
         loaded = repo.get(person.id)
 
     assert loaded.name == "Jane Doe"
+    assert repo._database_model.stored_names()["name"] == "full_name"
 
 
 def test_customer_and_supplier_share_the_email_type():

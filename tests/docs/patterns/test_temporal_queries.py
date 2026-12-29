@@ -53,7 +53,7 @@ def test_current_state_is_the_last_event(repo):
 
     assert account._version == 4
     assert account.status == "suspended"
-    assert account.verification_status == "suspended"
+    assert account.verification_status.value == "suspended"
     assert account.suspension_reason == "Suspicious activity"
     assert account.daily_transaction_limit == 100_000.00
     assert account._is_temporal is False
@@ -63,7 +63,7 @@ def test_at_version_1_is_verified_with_the_default_limit(repo):
     account = repo.get("acct-1001", at_version=1)
 
     assert account._version == 1
-    assert account.verification_status == "verified"
+    assert account.verification_status.value == "verified"
     assert account.verification_level == "full"
     assert account.daily_transaction_limit == 1000.00
     assert account.status == "active"
@@ -92,7 +92,7 @@ def test_each_version_shows_the_state_after_that_event(repo, version, limit, sta
 
     assert account._version == version
     assert account.daily_transaction_limit == limit
-    assert account.verification_status == status
+    assert account.verification_status.value == status
 
 
 def test_at_version_past_the_latest_is_not_found(repo):
@@ -104,7 +104,7 @@ def test_as_of_a_write_time_includes_that_event(example, write_times):
     account = example.account_at_quarter_end(write_times[1])
 
     assert account._version == 1
-    assert account.verification_status == "verified"
+    assert account.verification_status.value == "verified"
     assert account.daily_transaction_limit == 1000.00
     assert account._is_temporal is True
 
@@ -169,7 +169,7 @@ def test_audit_service_reads_as_of_a_time(example, write_times):
     )
 
     assert account._version == 0
-    assert account.verification_status == "unverified"
+    assert account.verification_status.value == "unverified"
 
 
 def test_compare_lists_only_the_fields_that_changed(example):

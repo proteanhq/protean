@@ -1,5 +1,5 @@
 from protean import Aggregate, Domain, Event, EventHandler, Repository, handle
-from protean.fields import String, field
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="Hubspot")
@@ -8,7 +8,7 @@ domain.config["event_processing"] = "sync"
 
 # --8<-- [start:aggregate]
 class Client(Aggregate):
-    hubspot_id: String(required=True, unique=True)
+    hubspot_id: str = field(max_length=255, unique=True)
     name: str | None = field(max_length=200, default=None)
     contacts: list[str] = field(default_factory=list)
 

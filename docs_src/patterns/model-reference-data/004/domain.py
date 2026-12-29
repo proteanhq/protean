@@ -1,7 +1,7 @@
 # --8<-- [start:imports]
 from protean import Aggregate, Domain, Event, Projection, Projector, current_domain
 from protean.core.projector import on
-from protean.fields import String, field
+from protean.fields import field
 
 # --8<-- [end:imports]
 
@@ -43,7 +43,7 @@ class Currency(Aggregate):
 
 # --8<-- [start:projector]
 class CurrencyOption(Projection, cache="catalog"):
-    code: String(identifier=True)
+    code: str = field(identifier=True, max_length=3)
     name: str
     symbol: str | None = field(max_length=4, default=None)
 

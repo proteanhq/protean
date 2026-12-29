@@ -23,7 +23,7 @@ class OrderItem(Entity, part_of=Order):
 
 def add_large_item(order):
     item = OrderItem(product_name="Widget", quantity=50)  # Runs the field checks
-    order.add_items(item)  # Runs the invariant, which raises
+    order.items.append(item)  # Runs the invariant, which raises
 
 
 # --8<-- [end:attach]

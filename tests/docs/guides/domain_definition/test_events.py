@@ -22,7 +22,7 @@ def test_user_raises_activated_and_renamed_events():
         user.activate()
         user.change_name("John Doe Jr.")
 
-    assert user.status == "ACTIVE"
+    assert user.status is example.UserStatus.ACTIVE
     assert [type(event) for event in user._events] == [
         example.UserActivated,
         example.UserRenamed,

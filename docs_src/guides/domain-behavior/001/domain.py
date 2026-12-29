@@ -30,7 +30,7 @@ class Order(Aggregate):
     @invariant.post
     def order_date_must_be_within_the_last_30_days_if_status_is_pending(self):
         if (
-            self.status == OrderStatus.PENDING.value
+            self.status == OrderStatus.PENDING
             and not date.today() - timedelta(days=30) <= self.order_date <= date.today()
         ):
             raise ValidationError(
@@ -83,7 +83,7 @@ from protean import atomic_change
 def add_third_item(order):
     with atomic_change(order):
         order.total_amount = 120.0
-        order.add_items(
+        order.items.append(
             OrderItem(product_id="3", quantity=2, price=10.0, subtotal=20.0)
         )
 

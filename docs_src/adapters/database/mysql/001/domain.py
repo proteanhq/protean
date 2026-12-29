@@ -17,7 +17,8 @@ domain.config["databases"]["default"] = {
 class User(Aggregate):
     email: str | None = field(max_length=255, unique=True, default=None)  # fine
     bio: str | None = field(max_length=4000, default=None)  # fine, not a key column
-    token: str | None = field(max_length=1000, unique=True, default=None)  # raises: past the key limit
+    # raises: past the key limit
+    token: str | None = field(max_length=1000, unique=True, default=None)
 
 
 # --8<-- [end:key_columns]
@@ -26,7 +27,8 @@ class User(Aggregate):
 # --8<-- [start:composite_index]
 class Document(Aggregate, indexes=[Index("tenant", "slug")]):
     tenant: str | None = field(max_length=500, default=None)  # 2000 bytes
-    slug: str | None = field(max_length=500, default=None)  # 2000 bytes, and 4000 together: raises
+    # 2000 bytes, and 4000 together: raises
+    slug: str | None = field(max_length=500, default=None)
 
 
 # --8<-- [end:composite_index]

@@ -1,5 +1,5 @@
 from protean import Aggregate, ApplicationService, Domain, current_domain, use_case
-from protean.fields import Identifier, field
+from protean.fields import field
 
 domain = Domain(name="Auth")
 
@@ -20,20 +20,20 @@ class User(Aggregate):
 # --8<-- [start:service]
 class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         user = User.register(email, name)
         current_domain.repository_for(User).add(user)
         return user.id  # Return the new entity's identifier
 
     @use_case
-    def activate_user(self, user_id: Identifier) -> None:
+    def activate_user(self, user_id: str) -> None:
         user = current_domain.repository_for(User).get(user_id)
         user.activate()
         current_domain.repository_for(User).add(user)
         # No return value needed for mutative operations
 
     @use_case
-    def get_user(self, user_id: Identifier) -> User:
+    def get_user(self, user_id: str) -> User:
         return current_domain.repository_for(User).get(user_id)
 
 

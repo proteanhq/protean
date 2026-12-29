@@ -11,8 +11,10 @@ class Order(Aggregate):
 
 class OrderPlaced(Event, part_of=Order):
     order_id: str = field(identifier=True)
-    customer_name: str | None = field(renamed_from="name", default=None)  # single old name
-    total: float | None = field(renamed_from=["amount", "sum"], default=None)  # or a list of aliases
+    # single old name
+    customer_name: str | None = field(renamed_from="name", default=None)
+    # or a list of aliases
+    total: float | None = field(renamed_from=["amount", "sum"], default=None)
 
 
 # --8<-- [end:renamed_from]

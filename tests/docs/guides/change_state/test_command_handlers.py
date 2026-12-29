@@ -98,7 +98,7 @@ def test_publish_article_command_publishes_the_draft(publishing):
     publishing.publishing.process(command, asynchronous=False)
 
     refreshed = repo.get("1")
-    assert refreshed.status == "PUBLISHED"
+    assert refreshed.status.value == "PUBLISHED"
     assert refreshed.published_at == command.published_at
 
 

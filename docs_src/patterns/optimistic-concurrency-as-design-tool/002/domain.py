@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+import datetime
 
 from protean import (
     Aggregate,
@@ -31,7 +31,7 @@ class SeatReservation(Aggregate):
     seat_number: str
     status: str = "available"
     reserved_by: str | None = None
-    reserved_at: datetime | None = None
+    reserved_at: datetime.datetime | None = None
 
     def reserve(self, customer_id: str) -> None:
         """Reserve this seat for a customer."""
@@ -40,7 +40,7 @@ class SeatReservation(Aggregate):
 
         self.status = "reserved"
         self.reserved_by = customer_id
-        self.reserved_at = datetime.now(UTC)
+        self.reserved_at = datetime.datetime.now(datetime.UTC)
 
         self.raise_(
             SeatReserved(

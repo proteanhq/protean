@@ -20,7 +20,7 @@ class Product(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=50)]
     price: Annotated[float, Field(ge=0, default=0.0)]
     status: Annotated[
-        Literal["active", "discontinued"], Field(default="active", max_length=255)
+        Literal["active", "discontinued"], Field(default="active", min_length=1)
     ]
 
 

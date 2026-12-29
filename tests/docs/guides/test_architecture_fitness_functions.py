@@ -1,7 +1,7 @@
 import pytest
 
 from protean import Aggregate, Domain, Index
-from protean.fields import String, Text
+from protean.fields import Text, field
 from protean.ir.builder import IRBuilder
 from protean.utils import fqn
 from tests.docs.support import load_example
@@ -42,8 +42,15 @@ def test_the_same_note_without_suppress_checks_is_flagged():
 
 def _ir_with_rule(rule_path: str, aggregate_name: str) -> tuple[dict, type]:
     domain = Domain(name="Naming", config={"lint": {"rules": [rule_path]}})
-    aggregate = type(aggregate_name, (), {"name": String(max_length=50)})
-    aggregate = domain.aggregate(aggregate)
+    aggregate = type(
+        aggregate_name,
+        (Aggregate,),
+        {
+            "__annotations__": {"name": str | None},
+            "name": field(max_length=50, default=None),
+        },
+    )
+    domain.register(aggregate)
     domain.init(traverse=False)
     with domain.domain_context():
         return IRBuilder(domain).build(), aggregate

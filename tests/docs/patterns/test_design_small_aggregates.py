@@ -1,7 +1,8 @@
 import pytest
 
 from protean.exceptions import IncorrectUsageError, ValidationError
-from protean.fields import HasMany, HasOne, ValueObject
+from protean.fields import HasMany, HasOne
+from protean.utils import DomainObjects
 from protean.utils.reflection import declared_fields
 from tests.docs.support import load_example
 
@@ -14,13 +15,8 @@ def _context(example):
     return domain.domain_context()
 
 
-def _field_kinds(cls):
-    # A plain field reports its kind ("identifier", "auto", ...). An
-    # association or value object field reports its class name.
-    return {
-        name: getattr(field, "field_kind", type(field).__name__)
-        for name, field in declared_fields(cls).items()
-    }
+def _annotation(cls, name):
+    return cls.model_fields[name].annotation
 
 
 def _no_cross_aggregate_associations(cls):
@@ -35,9 +31,9 @@ def _no_cross_aggregate_associations(cls):
 def test_order_refers_to_customer_by_identity():
     example = load_example("patterns/design-small-aggregates/001/domain.py")
     with _context(example):
-        fields = _field_kinds(example.Order)
+        fields = declared_fields(example.Order)
         assert set(fields) == {"order_id", "customer_id", "items", "status", "total"}
-        assert fields["customer_id"] == "identifier"
+        assert _annotation(example.Order, "customer_id") is str
         assert "customer" not in fields
         _no_cross_aggregate_associations(example.Order)
 
@@ -110,9 +106,8 @@ def test_handler_refuses_customer_with_suspended_credit():
 def test_snapshot_is_a_value_object_and_does_not_follow_later_edits():
     example = load_example("patterns/design-small-aggregates/002/domain.py")
     with _context(example):
-        fields = declared_fields(example.Order)
-        assert isinstance(fields["customer"], ValueObject)
-        assert fields["customer"].value_object_cls is example.CustomerSnapshot
+        assert _annotation(example.Order, "customer") == example.CustomerSnapshot | None
+        assert example.CustomerSnapshot.element_type is DomainObjects.VALUE_OBJECT
         _no_cross_aggregate_associations(example.Order)
 
         snapshot = example.CustomerSnapshot(
@@ -137,9 +132,8 @@ def test_each_aggregate_refers_to_others_by_identifier(cls_name, references):
     example = load_example("patterns/design-small-aggregates/003/domain.py")
     with _context(example):
         cls = getattr(example, cls_name)
-        fields = _field_kinds(cls)
         for name in references:
-            assert fields[name] == "identifier"
+            assert _annotation(cls, name) is str
             assert declared_fields(cls)[name].required is True
         _no_cross_aggregate_associations(cls)
 
@@ -176,9 +170,11 @@ def test_item_quantity_must_be_at_least_one():
 def test_total_and_shipping_address_are_value_objects():
     example = load_example("patterns/design-small-aggregates/005/domain.py")
     with _context(example):
-        fields = declared_fields(example.Order)
-        assert fields["total"].value_object_cls is example.Money
-        assert fields["shipping_address"].value_object_cls is example.ShippingAddress
+        assert _annotation(example.Order, "total") == example.Money | None
+        address = _annotation(example.Order, "shipping_address")
+        assert address == example.ShippingAddress | None
+        assert example.Money.element_type is DomainObjects.VALUE_OBJECT
+        assert example.ShippingAddress.element_type is DomainObjects.VALUE_OBJECT
         _no_cross_aggregate_associations(example.Order)
 
         order = example.Order(
@@ -403,9 +399,8 @@ def test_split_aggregates_have_the_fields_the_page_shows(cls_name, expected):
 def test_split_aggregates_refer_to_each_other_by_identifier(cls_name, references):
     example = load_example("patterns/design-small-aggregates/008/domain.py")
     with _context(example):
-        fields = _field_kinds(getattr(example, cls_name))
         for name in references:
-            assert fields[name] == "identifier"
+            assert _annotation(getattr(example, cls_name), name) in (str, str | None)
 
 
 def test_project_no_longer_holds_team_tasks_or_time_entries():
@@ -488,7 +483,7 @@ def test_progress_is_unchanged_for_a_project_with_no_tasks():
 def test_correct_order_holds_only_a_customer_identifier():
     example = load_example("patterns/design-small-aggregates/009/domain.py")
     with _context(example):
-        fields = _field_kinds(example.Order)
-        assert fields["customer_id"] == "identifier"
+        fields = declared_fields(example.Order)
+        assert _annotation(example.Order, "customer_id") is str
         assert "customer" not in fields
         _no_cross_aggregate_associations(example.Order)

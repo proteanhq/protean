@@ -148,21 +148,21 @@ def test_datetime_defaults_to_an_aware_now_and_rejects_text():
     assert "created_at" in exc.value.messages
 
 
-def test_auto_now_fields_are_stamped_on_save():
+def test_timestamp_fields_are_set_when_built_and_updated_at_on_save():
     example = load_example(
         "guides/domain-definition/fields/simple-fields/010/domain.py"
     )
 
     with example.domain.domain_context():
         article = example.Article(title="Draft")
-        assert article.created_at is None
-        assert article.updated_at is None
+        assert article.created_at is not None
+        assert article.updated_at is not None
+        built_at = article.created_at
 
         repo = example.domain.repository_for(example.Article)
         repo.add(article)
         saved = repo.get(article.id)
-        assert saved.created_at is not None
-        assert saved.updated_at is not None
+        assert saved.created_at == built_at
         first_created, first_updated = saved.created_at, saved.updated_at
 
         saved.title = "Final"
@@ -201,7 +201,7 @@ def test_identifier_user_id_is_the_identity():
     assert user.subscribed is False
 
 
-def test_identifier_stores_a_string_under_integer_identity_type():
+def test_auto_field_holds_an_int_under_integer_identity_type():
     example = load_example(
         "guides/domain-definition/fields/simple-fields/008/domain.py"
     )
@@ -210,7 +210,7 @@ def test_identifier_stores_a_string_under_integer_identity_type():
         user = example.User(user_id=1, name="John Doe")
 
     assert user.to_dict() == {
-        "user_id": "1",
+        "user_id": 1,
         "name": "John Doe",
         "subscribed": False,
         "_version": -1,
@@ -234,8 +234,8 @@ def test_status_defaults_to_draft_and_rejects_an_unknown_value():
             order.status = "LOST"
         fresh = example.Order()
 
-    assert fresh.status == "DRAFT"
-    assert order.status == "SHIPPED"
+    assert fresh.status is example.OrderStatus.DRAFT
+    assert order.status is example.OrderStatus.SHIPPED
     assert "status" in exc.value.messages
 
 
@@ -269,7 +269,7 @@ def test_can_transition_to_reports_without_raising():
         "guides/domain-definition/fields/simple-fields/012/domain.py"
     )
 
-    assert example.order.status == "PLACED"
+    assert example.order.status is example.OrderStatus.PLACED
     assert (
         example.order.can_transition_to("status", example.OrderStatus.SHIPPED) is False
     )

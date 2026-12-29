@@ -49,7 +49,7 @@ class Order(Aggregate):
         return totals
 
     def confirm(self):
-        self.status = OrderStatus.CONFIRMED.value
+        self.status = OrderStatus.CONFIRMED
         self.raise_(
             OrderConfirmed(
                 order_id=self.id,
@@ -125,7 +125,7 @@ class OrderPlacementService(DomainService, part_of=[Order, Inventory]):
 
     @invariant.post
     def order_should_be_confirmed(self):
-        if self.order.status != OrderStatus.CONFIRMED.value:
+        if self.order.status != OrderStatus.CONFIRMED:
             raise ValidationError({"_service": ["Order was not confirmed"]})
 
     @invariant.post

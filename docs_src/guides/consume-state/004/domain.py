@@ -13,7 +13,9 @@ domain.config["message_processing"] = "sync"
 class Order(Aggregate):
     customer_email: str = field(max_length=255)
     total_amount: float
-    status: str = field(choices=["PENDING", "PAID", "SHIPPED", "CANCELLED"], default="PENDING")
+    status: str = field(
+        choices=["PENDING", "PAID", "SHIPPED", "CANCELLED"], default="PENDING"
+    )
 
     def mark_paid(self):
         self.status = "PAID"

@@ -10,8 +10,7 @@ from myapp.models import (
 )
 from protean import Command, CommandHandler, handle
 from protean.exceptions import ValidationError
-from protean.fields import List, field
-from protean.fields import ValueObject as ValueObjectField
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 
@@ -50,7 +49,7 @@ domain.register(AddBook)
 
 class PlaceOrder(Command, part_of=Order):
     customer_id: str
-    items = List(content_type=ValueObjectField(OrderItemVO))
+    items: list[OrderItemVO] = field(default_factory=list)
 
 
 domain.register(PlaceOrder)

@@ -15,7 +15,7 @@ from protean.exceptions import (
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import HasOne, field
+from protean.fields import field
 from protean.utils.reflection import attributes, declared_fields
 from tests.docs.support import load_example
 
@@ -246,16 +246,16 @@ class TestCommonErrors:
 
         domain.register(Post)
 
-        class Comment(Entity, part_of=Post):
-            content: str | None = None
-            author = HasOne(Author)
-
-        domain.register(Comment)
-
         with pytest.raises(
             IncorrectUsageError,
-            match="Field `author` in `Comment` is not linked to an Entity class",
+            match="Field `author` of `Comment` names the aggregate `Author`",
         ):
+
+            class Comment(Entity, part_of=Post):
+                content: str | None = None
+                author: Author | None = None
+
+            domain.register(Comment)
             domain.init(traverse=False)
 
     def test_a_missing_required_field_raises_validation_error(self):
@@ -315,7 +315,7 @@ class TestCommonErrors:
                 comment.flag()
 
 
-def test_a_plain_mixin_contributes_no_fields():
+def test_a_plain_mixin_contributes_its_annotated_fields():
     domain = Domain(name="Publishing")
 
     class Tagged:
@@ -333,5 +333,4 @@ def test_a_plain_mixin_contributes_no_fields():
 
     domain.init(traverse=False)
 
-    assert "tag" not in declared_fields(Comment)
-    assert "content" in declared_fields(Comment)
+    assert {"tag", "content"} <= set(declared_fields(Comment))

@@ -24,16 +24,13 @@ class Customer(Aggregate):
 
 
 # --8<-- [start:reference]
-from protean.fields import Reference
-
-
 class Order(Aggregate):
     placed_by: str | None = field(max_length=100, default=None)
+    items: list["LineItem"] = field(default_factory=list)
 
 
 class LineItem(Entity, part_of="Order"):
     description: str | None = field(max_length=200, default=None)
-    order = Reference("Order")
 
 
 # --8<-- [end:reference]

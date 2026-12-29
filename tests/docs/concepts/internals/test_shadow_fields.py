@@ -42,18 +42,19 @@ def test_reference_becomes_an_id_shadow_field():
         assert "order" not in fields
 
 
-def test_referenced_as_renames_the_shadow_fields():
+def test_a_database_model_renames_the_stored_columns():
     example = load_example("concepts/internals/shadow-fields/002/domain.py")
     with _context(example):
-        line_item_fields = attributes(example.LineItem)
-        assert "order_number" in line_item_fields
-        assert "order_id" not in line_item_fields
+        assert "order_id" in attributes(example.LineItem)
+        line_item_names = example.LineItemMemoryModel.stored_names()
+        assert line_item_names["order_id"] == "order_number"
 
-        supplier_fields = attributes(example.Supplier)
-        assert {"addr_street", "addr_city"} <= set(supplier_fields)
-        assert not {"billing_address_street", "billing_address_city"} & set(
-            supplier_fields
+        assert {"billing_address_street", "billing_address_city"} <= set(
+            attributes(example.Supplier)
         )
+        supplier_names = example.SupplierMemoryModel.stored_names()
+        assert supplier_names["billing_address__street"] == "addr_street"
+        assert supplier_names["billing_address__city"] == "addr_city"
 
         supplier = example.Supplier(
             name="Acme",
@@ -61,18 +62,20 @@ def test_referenced_as_renames_the_shadow_fields():
         )
         assert supplier.billing_address.city == "Oslo"
 
-        # A renamed column name raises with the value object message. The
-        # default name is no column, so it raises as an unknown field.
+        # The keyword of a value object column raises with the value object
+        # message. A stored name is no field, so it raises as an unknown field.
         with pytest.raises(ValidationError) as exc:
-            example.Supplier(name="Acme", addr_street="1 Dock")
+            example.Supplier(name="Acme", billing_address_street="1 Dock")
         assert exc.value.messages == {
-            "addr_street": ["Pass billing_address=SupplierAddress(...) instead"]
+            "billing_address_street": [
+                "Pass billing_address=SupplierAddress(...) instead"
+            ]
         }
 
         with pytest.raises(ValidationError) as exc:
-            example.Supplier(name="Acme", billing_address_street="1 Dock")
-        assert list(exc.value.messages) == ["billing_address_street"]
-        assert exc.value.messages["billing_address_street"] != [
+            example.Supplier(name="Acme", addr_street="1 Dock")
+        assert list(exc.value.messages) == ["addr_street"]
+        assert exc.value.messages["addr_street"] != [
             "Pass billing_address=SupplierAddress(...) instead"
         ]
 

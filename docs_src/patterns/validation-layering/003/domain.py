@@ -60,7 +60,6 @@ class DateRange(ValueObject):
 from datetime import UTC, datetime
 
 
-
 class OrderItem(Entity, part_of="Order"):
     product_id: str
     quantity: int = field(min_value=1)

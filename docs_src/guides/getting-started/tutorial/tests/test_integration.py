@@ -1,6 +1,6 @@
 # --8<-- [start:full]
 from bookshelf.commands import AddBook
-from bookshelf.models import Money, Order, OrderItem
+from bookshelf.models import Money, Order, OrderItem, OrderStatus
 
 from protean.utils.globals import current_domain
 
@@ -24,7 +24,7 @@ def test_full_order_flow():
     current_domain.repository_for(Order).add(order)
 
     saved = current_domain.repository_for(Order).get(order.id)
-    assert saved.status == "CONFIRMED"
+    assert saved.status is OrderStatus.CONFIRMED
 
 
 # --8<-- [end:full]

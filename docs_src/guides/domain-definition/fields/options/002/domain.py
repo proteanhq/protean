@@ -1,12 +1,12 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain
-from protean.fields import String
+from protean.fields import field
 
 domain = Domain()
 
 
 class Person(Aggregate):
-    email: String(identifier=True)
+    email: str = field(identifier=True, max_length=255)
     name: str
 
 

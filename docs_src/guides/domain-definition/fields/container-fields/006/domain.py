@@ -14,7 +14,8 @@ class Address(ValueObject):
 
 class Customer(Aggregate):
     name: str | None = field(max_length=50, default=None)
-    addresses: dict[str, Address] = field(default_factory=dict)  # {"home": Address(...), ...}
+    # {"home": Address(...), ...}
+    addresses: dict[str, Address] = field(default_factory=dict)
 
 
 # --8<-- [end:dict_of_value_objects]

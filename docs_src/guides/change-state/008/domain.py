@@ -7,7 +7,7 @@ from protean import (
     current_domain,
     use_case,
 )
-from protean.fields import Identifier, field
+from protean.fields import field
 
 auth = Domain(name="Auth")
 
@@ -36,14 +36,14 @@ class Registered(Event, part_of=User):
 
 class UserApplicationServices(ApplicationService, part_of=User):
     @use_case
-    def register_user(self, email: str, name: str) -> Identifier:
+    def register_user(self, email: str, name: str) -> str:
         user = User.register(email, name)
         current_domain.repository_for(User).add(user)
 
         return user.id
 
     @use_case
-    def activate_user(self, user_id: Identifier) -> None:
+    def activate_user(self, user_id: str) -> None:
         user = current_domain.repository_for(User).get(user_id)
         user.activate()
         current_domain.repository_for(User).add(user)

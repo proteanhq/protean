@@ -7,7 +7,8 @@ domain = Domain(name="ValidationLayeringDiscountPolicy")
 
 
 class Order(Aggregate):
-    discount_percent: float | None = field(min_value=0.0, max_value=100.0, default=None)  # Physical range
+    # Physical range
+    discount_percent: float | None = field(min_value=0.0, max_value=100.0, default=None)
 
     @invariant.post
     def discount_within_policy(self):

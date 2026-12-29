@@ -1,7 +1,7 @@
 # --8<-- [start:full]
 from protean import Aggregate, Domain, Event, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Identifier
+from protean.fields import field
 
 banking = Domain()
 
@@ -13,7 +13,7 @@ class AccountWithdrawn(Event, part_of="Account"):
 
 # --8<-- [start:account]
 class Account(Aggregate):
-    account_number: Identifier(required=True, unique=True)
+    account_number: str = field(max_length=50, unique=True)
     balance: float | None = None
     overdraft_limit: float = 0.0
 

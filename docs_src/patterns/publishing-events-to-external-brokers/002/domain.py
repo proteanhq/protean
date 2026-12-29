@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+import datetime
 
 from protean import Aggregate, Domain, Event
 from protean.fields import auto, field
@@ -19,7 +19,7 @@ class Order(Aggregate):
         self.raise_(
             OrderShipped(
                 order_id=self.order_id,
-                shipped_at=datetime.now(UTC),
+                shipped_at=datetime.datetime.now(datetime.UTC),
                 tracking_number=tracking_number,
             )
         )
@@ -31,7 +31,7 @@ class Order(Aggregate):
 # --8<-- [start:events]
 class OrderShipped(Event, part_of=Order, published=True):
     order_id: str
-    shipped_at: datetime
+    shipped_at: datetime.datetime
     tracking_number: str | None = field(max_length=50, default=None)
 
 

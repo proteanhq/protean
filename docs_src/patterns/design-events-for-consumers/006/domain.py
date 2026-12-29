@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+import datetime
 from typing import Any
 
 from protean import Aggregate, Command, CommandHandler, Domain, Entity, Event, handle
@@ -21,7 +21,7 @@ class OrderPlaced(Event, part_of="Order"):
     customer_email: str
     items: list[Any]
     total: float
-    placed_at: datetime
+    placed_at: datetime.datetime
 
 
 # --8<-- [start:place]
@@ -49,7 +49,7 @@ class Order(Aggregate):
                 customer_email=customer_email,
                 items=[item.to_dict() for item in self.items],
                 total=self.total,
-                placed_at=datetime.now(UTC),
+                placed_at=datetime.datetime.now(datetime.UTC),
             )
         )
 

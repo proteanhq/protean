@@ -1,5 +1,5 @@
 # --8<-- [start:notification_imports]
-from datetime import UTC, datetime
+import datetime
 from typing import Any
 
 # --8<-- [end:notification_imports]
@@ -30,7 +30,7 @@ class OrderPlaced(Event, part_of=Order):
     customer_name: str | None = None
     total: float
     items: list[dict[str, Any]] = field(default_factory=list)
-    placed_at: datetime | None = None
+    placed_at: datetime.datetime | None = None
 
 
 # --8<-- [start:loyalty]
@@ -43,7 +43,9 @@ class PointTransaction(Entity, part_of="CustomerLoyalty"):
 class CustomerLoyalty(Aggregate):
     customer_id: str = auto(identifier=True)
     points: int = 0
-    point_transactions: list[PointTransaction] = field(via="customer_loyalty_customer_id", default_factory=list)
+    point_transactions: list[PointTransaction] = field(
+        via="customer_loyalty_customer_id", default_factory=list
+    )
 
     def award_points(self, order_id: str, amount: int) -> None:
         """Award loyalty points for an order, idempotently."""
@@ -93,7 +95,9 @@ class Reservation(Entity, part_of="Inventory"):
 class Inventory(Aggregate):
     product_id: str = auto(identifier=True)
     available_quantity: int = 0
-    reservations: list[Reservation] = field(via="inventory_product_id", default_factory=list)
+    reservations: list[Reservation] = field(
+        via="inventory_product_id", default_factory=list
+    )
 
     def reserve(self, order_id: str, quantity: int) -> None:
         """Reserve inventory for an order, idempotently."""
@@ -154,11 +158,11 @@ class Notification(Aggregate):
     type: str
     source_event_id: str
     status: str = "pending"
-    sent_at: datetime | None = None
+    sent_at: datetime.datetime | None = None
 
     def mark_sent(self) -> None:
         self.status = "sent"
-        self.sent_at = datetime.now(UTC)
+        self.sent_at = datetime.datetime.now(datetime.UTC)
 
 
 class NotificationRepository(Repository, part_of=Notification):

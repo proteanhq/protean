@@ -103,14 +103,14 @@ if __name__ == "__main__":
             price=Money(amount=12.99),
             description="A story of the mysteriously wealthy Jay Gatsby.",
             page_count=180,
-            genre=Genre.FICTION.value,
+            genre=Genre.FICTION,
             tags=["classic", "american", "jazz-age"],
         )
         repo.add(gatsby)
 
         print(f"Book: {gatsby.title}")
         print(f"Price: ${gatsby.price.amount} {gatsby.price.currency}")
-        print(f"Genre: {gatsby.genre}, Pages: {gatsby.page_count}")
+        print(f"Genre: {gatsby.genre.value}, Pages: {gatsby.page_count}")
         print(f"Tags: {gatsby.tags}")
 
         # Value objects are equal by value, not identity

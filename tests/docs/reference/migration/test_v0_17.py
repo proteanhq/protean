@@ -1,6 +1,6 @@
 import pytest
 
-from protean import Aggregate, Domain, Event, ValueObject
+from protean import Aggregate, Domain, ValueObject
 from protean.exceptions import (
     ConfigurationError,
     ObjectNotFoundError,
@@ -78,9 +78,9 @@ def test_is_event_sourced_raises_after_its_removal_in_0_19():
 
     with pytest.raises(ConfigurationError, match="`is_event_sourced` is now"):
 
-        class Account(Aggregate, event_sourced=True): ...
+        class Account: ...
 
-        domain.register(Account)
+        domain.aggregate(is_event_sourced=True)(Account)
 
 
 def test_passing_is_fact_event_raises_configuration_error():
@@ -96,10 +96,10 @@ def test_passing_is_fact_event_raises_configuration_error():
         match="`is_fact_event` are set by the framework and cannot be provided",
     ):
 
-        class OrderPlaced(Event, part_of=Order, is_fact_event=True):
+        class OrderPlaced:
             customer: str | None = None
 
-        domain.register(OrderPlaced)
+        domain.event(part_of=Order, is_fact_event=True)(OrderPlaced)
 
 
 def test_the_event_handler_calls_the_application_notification_service():

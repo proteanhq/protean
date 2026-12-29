@@ -1,6 +1,6 @@
 # --8<-- [start:full]
 from protean import Aggregate, Command, CommandHandler, Domain, ValueObject, handle
-from protean.fields import Identifier, field
+from protean.fields import field
 from protean.utils.globals import current_domain
 
 domain = Domain()
@@ -37,7 +37,7 @@ class AddBook(Command, part_of=Book):
 # --8<-- [start:handler]
 class BookCommandHandler(CommandHandler, part_of=Book):
     @handle(AddBook)
-    def add_book(self, command: AddBook) -> Identifier:
+    def add_book(self, command: AddBook) -> str:
         book = Book(
             title=command.title,
             author=command.author,

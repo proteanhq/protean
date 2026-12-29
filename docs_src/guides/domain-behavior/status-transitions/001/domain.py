@@ -7,7 +7,6 @@ domain = Domain()
 from enum import Enum
 
 
-
 class OrderStatus(Enum):
     DRAFT = "DRAFT"
     PLACED = "PLACED"

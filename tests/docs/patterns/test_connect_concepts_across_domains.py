@@ -93,7 +93,7 @@ def test_the_sales_customer_defaults_to_the_standard_segment():
         repo.add(customer)
 
         stored = repo.get(customer.customer_id)
-        assert (stored.name, stored.email, stored.segment) == (
+        assert (stored.name, stored.email, stored.segment.value) == (
             "Ada",
             "ada@example.com",
             "STANDARD",
@@ -101,7 +101,7 @@ def test_the_sales_customer_defaults_to_the_standard_segment():
         assert (
             example.Customer(
                 name="Ada", email="ada@example.com", segment="PREMIUM"
-            ).segment
+            ).segment.value
             == "PREMIUM"
         )
 
@@ -144,7 +144,7 @@ def test_fact_events_carry_the_whole_customer():
         [message] = sales.event_store.read(stream)
         fact = message.to_domain_object()
         assert type(fact).__name__ == "CustomerFactEvent"
-        assert (fact.customer_id, fact.name, fact.email, fact.segment) == (
+        assert (fact.customer_id, fact.name, fact.email, fact.segment.value) == (
             customer.customer_id,
             "Jane Doe",
             "jane@example.com",

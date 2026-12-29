@@ -80,11 +80,11 @@ class Order(Aggregate):
         )
 
     def confirm(self):
-        self.status = OrderStatus.CONFIRMED.value
+        self.status = OrderStatus.CONFIRMED
         self.raise_(OrderConfirmed(order_id=self.id, customer_name=self.customer_name))
 
     def ship(self):
-        self.status = OrderStatus.SHIPPED.value
+        self.status = OrderStatus.SHIPPED
         self.raise_(OrderShipped(order_id=self.id, customer_name=self.customer_name))
 
     @invariant.post
@@ -96,7 +96,7 @@ class Order(Aggregate):
 
     @invariant.pre
     def cannot_modify_shipped_order(self):
-        if self.status == OrderStatus.SHIPPED.value:
+        if self.status == OrderStatus.SHIPPED:
             raise ValidationError(
                 {"_entity": ["Cannot modify an order that has been shipped"]}
             )

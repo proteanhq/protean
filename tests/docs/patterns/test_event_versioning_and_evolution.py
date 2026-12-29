@@ -48,7 +48,7 @@ def test_an_event_without_the_new_field_still_constructs_in_the_problem_example(
     example = load_example("patterns/event-versioning-and-evolution/001/domain.py")
     with _context(example):
         event = example.OrderPlaced(
-            order_id="o1", customer_id="c1", items=[], total=1.0
+            order_id="o1", customer_id="c1", items=["sku-1"], total=1.0
         )
 
     assert event.discount_code is None
@@ -106,11 +106,13 @@ def new_type():
 
 
 def test_the_fulfillment_handler_subscribes_to_both_order_events(new_type):
-    v1 = new_type.OrderPlaced(order_id="o1", customer_id="c1", items=[], total=1.0)
+    v1 = new_type.OrderPlaced(
+        order_id="o1", customer_id="c1", items=["sku-1"], total=1.0
+    )
     v2 = new_type.OrderPlacedV2(
         order_id="o1",
         customer_id="c1",
-        line_items=[],
+        line_items=["sku-1"],
         subtotal=1.0,
         tax=0.0,
         total=1.0,
@@ -231,7 +233,7 @@ def test_the_tolerant_reader_fills_defaults_for_what_the_event_lacks(
     example = load_example("patterns/event-versioning-and-evolution/009/domain.py")
     with _context(example):
         event = example.OrderPlaced(
-            order_id="o1", customer_id="c1", items=[], total=12.0, **discount
+            order_id="o1", customer_id="c1", items=["sku-1"], total=12.0, **discount
         )
         assert example.AnalyticsEventHandler in example.domain.handlers_for(event)
         example.AnalyticsEventHandler._handle(event)

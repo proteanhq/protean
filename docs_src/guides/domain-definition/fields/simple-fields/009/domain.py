@@ -10,7 +10,9 @@ from protean.fields import field
 
 
 class Product(Aggregate):
-    price: decimal.Decimal | None = field(precision=19, scale=4, min_value=0, default=None)
+    price: decimal.Decimal | None = field(
+        precision=19, scale=4, min_value=0, default=None
+    )
 
 
 # --8<-- [end:decimal]

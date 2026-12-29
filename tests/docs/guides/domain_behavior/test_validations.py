@@ -55,7 +55,7 @@ def test_an_assignment_is_checked_and_does_not_take_effect(accounts):
         account.account_type = "CHECKING"
 
     assert exc.value.messages == {"account_type": [NOT_A_CHOICE]}
-    assert account.account_type == "SAVINGS"
+    assert account.account_type.value == "SAVINGS"
 
 
 def test_a_missing_required_field_fails(accounts):

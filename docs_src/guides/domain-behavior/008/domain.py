@@ -49,7 +49,7 @@ class Order(Aggregate):
         return totals
 
     def confirm(self):
-        self.status = OrderStatus.CONFIRMED.value
+        self.status = OrderStatus.CONFIRMED
         self.raise_(
             OrderConfirmed(
                 order_id=self.id,

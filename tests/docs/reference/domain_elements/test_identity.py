@@ -21,14 +21,6 @@ class Person(Aggregate):
     name: str | None = field(max_length=50, default=None)
 
 
-class WithAuto(Aggregate):
-    ref: str = auto(identifier=True)
-
-
-class WithIdentifier(Aggregate):
-    ref: str = auto(identifier=True)
-
-
 class AutoStr(Aggregate):
     ref: str = auto(identifier=True)
 
@@ -65,17 +57,11 @@ def make_domain():
     [
         ("string", Person, str, str),
         ("string", AutoStr, str, str),
-        ("string", WithAuto, str, str),
-        ("string", WithIdentifier, str, str),
         ("integer", Person, int, int),
         ("integer", AutoInt, int, int),
-        ("integer", WithAuto, str, str),
-        ("integer", WithIdentifier, str, str),
         ("uuid", Person, uuid.UUID, str),
         ("uuid", AutoUUID, uuid.UUID, str),
         ("uuid", AutoStr, str, str),
-        ("uuid", WithAuto, str, str),
-        ("uuid", WithIdentifier, str, str),
     ],
 )
 def test_the_python_value_and_the_written_form_of_a_generated_identity(
@@ -225,7 +211,7 @@ def test_two_identifier_fields_are_rejected():
 
 def test_a_function_on_an_auto_field_does_not_satisfy_the_domain_strategy():
     class Order(Aggregate):
-        order_id: str = auto(identifier=True)
+        order_id: str = auto(identifier=True, max_length=36)
 
     domain = Domain(name="Orders", config={"identity_strategy": "function"})
     try:
@@ -238,9 +224,13 @@ def test_a_function_on_an_auto_field_does_not_satisfy_the_domain_strategy():
 
 def test_an_auto_field_without_any_function_raises_when_it_generates(make_domain):
     class Order(Aggregate):
-        order_id = Auto(identifier=True, identity_strategy="function")
+        order_id: str = auto(identifier=True)
 
-    with make_domain("string", Order).domain_context():
+    domain = make_domain("string", Order)
+    # init() refuses this strategy with no function, so set it after init().
+    domain.config["identity_strategy"] = "function"
+
+    with domain.domain_context():
         assert Order(order_id="A-1").order_id == "A-1"
         with pytest.raises(ConfigurationError, match="Identity function is invalid"):
             Order()

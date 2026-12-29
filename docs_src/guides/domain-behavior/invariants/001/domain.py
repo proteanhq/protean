@@ -1,13 +1,13 @@
 # --8<-- [start:account]
 from protean import Aggregate, Domain, invariant
 from protean.exceptions import ValidationError
-from protean.fields import Identifier, field
+from protean.fields import field
 
 domain = Domain()
 
 
 class Account(Aggregate):
-    account_number: Identifier(required=True, unique=True)
+    account_number: str = field(max_length=50, unique=True)
     balance: float = 0.0
     status: str = field(choices=["ACTIVE", "FROZEN"], default="ACTIVE")
 

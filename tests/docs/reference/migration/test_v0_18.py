@@ -367,7 +367,7 @@ class TestRawIndexDialect:
         domain = Domain(name="Messaging")
 
         class Outbox(Aggregate):
-            data = String()
+            data: str | None = None
 
         domain.register(Outbox)
 

@@ -8,7 +8,8 @@ domain = Domain(name="app")
 class Order(Aggregate, indexes=[Index("status"), Index("reference")]):
     order_id: str = auto(identifier=True)
     status: str | None = field(max_length=20, default=None)
-    reference: str | None = field(max_length=40, default=None)  # now indexed -> no finding
+    # now indexed -> no finding
+    reference: str | None = field(max_length=40, default=None)
 
 
 # --8<-- [end:compliant]

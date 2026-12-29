@@ -18,10 +18,13 @@ class OrderPlaced(Event, part_of="Order"):
 
 
 class Order(Aggregate, event_sourced=True):
-    status: OrderStatus = field(transitions={
+    status: OrderStatus = field(
+        transitions={
             OrderStatus.DRAFT: [OrderStatus.PLACED],
             OrderStatus.PLACED: [OrderStatus.CONFIRMED],
-        }, default=OrderStatus.DRAFT)
+        },
+        default=OrderStatus.DRAFT,
+    )
 
     def place(self):
         self.raise_(OrderPlaced(order_id=self.id))

@@ -17,12 +17,15 @@ class OrderStatus(Enum):
 
 # --8<-- [start:transitions]
 class Order(Aggregate):
-    status: OrderStatus = field(transitions={
+    status: OrderStatus = field(
+        transitions={
             OrderStatus.DRAFT: [OrderStatus.PLACED, OrderStatus.CANCELLED],
             OrderStatus.PLACED: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
             OrderStatus.CONFIRMED: [OrderStatus.SHIPPED],
             OrderStatus.SHIPPED: [OrderStatus.DELIVERED],
-        }, default=OrderStatus.DRAFT)
+        },
+        default=OrderStatus.DRAFT,
+    )
     amount: float | None = None
 
 

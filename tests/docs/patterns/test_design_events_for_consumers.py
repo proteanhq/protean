@@ -132,10 +132,13 @@ def test_event_carries_an_identifier_for_each_aggregate_it_refers_to():
             "customer_id",
             "shipping_address_id",
         }
-        assert all(
-            fields[name].field_kind == "identifier"
-            for name in _fields(example.OrderPlaced)
-        )
+        annotations = {
+            name: info.annotation
+            for name, info in example.OrderPlaced.model_fields.items()
+        }
+        assert annotations["order_id"] is str
+        assert annotations["customer_id"] is str
+        assert annotations["shipping_address_id"] == str | None
         assert fields["shipping_address_id"].required is False
 
 
