@@ -1,0 +1,21 @@
+{
+  "Customer": {
+    "model": "CustomerModel",
+    "names": {
+      "name": "name",
+      "id": "id"
+    },
+    "schema_name": "customer",
+    "sql": []
+  },
+  "Contact": {
+    "model": "ContactSqliteModel",
+    "names": {
+      "phone": "phone_number",
+      "id": "id",
+      "customer_id": "customer_id"
+    },
+    "schema_name": "contact",
+    "sql": []
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "Customer": {
+    "model": "CustomerSqliteModel",
+    "names": {
+      "name": "full_name",
+      "id": "id"
+    },
+    "schema_name": "crm_customers",
+    "sql": []
+  }
+}

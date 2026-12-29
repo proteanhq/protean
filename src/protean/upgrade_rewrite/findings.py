@@ -41,6 +41,12 @@ DICT_FOR_OBJECT = "DICT_FOR_OBJECT"
 STORED_NAME_QUERY_KEY = "STORED_NAME_QUERY_KEY"
 ASSOCIATION_NAME_QUERY_KEY = "ASSOCIATION_NAME_QUERY_KEY"
 EVENT_SOURCED_FIELD_NOT_APPLIED = "EVENT_SOURCED_FIELD_NOT_APPLIED"
+OLD_REFERENCED_AS = "OLD_REFERENCED_AS"
+OLD_ELEMENT_SCHEMA_NAME = "OLD_ELEMENT_SCHEMA_NAME"
+OLD_ELEMENT_RAW_INDEX = "OLD_ELEMENT_RAW_INDEX"
+MODEL_RENAME_NEEDS_DATABASE_TYPE = "MODEL_RENAME_NEEDS_DATABASE_TYPE"
+MODEL_STRING_ATTRIBUTE_RENAMES = "MODEL_STRING_ATTRIBUTE_RENAMES"
+DATABASE_MODEL_CLASS_MISSING = "DATABASE_MODEL_CLASS_MISSING"
 SYNTAX_ERROR = "SYNTAX_ERROR"
 UNREADABLE_PATH = "UNREADABLE_PATH"
 
@@ -86,6 +92,14 @@ TITLES = {
     EVENT_SOURCED_FIELD_NOT_APPLIED: (
         "Field that no event sets on an event-sourced aggregate"
     ),
+    OLD_REFERENCED_AS: "Stored name declared on a field",
+    OLD_ELEMENT_SCHEMA_NAME: "Table name declared on a domain element",
+    OLD_ELEMENT_RAW_INDEX: "Raw SQL index declared on a domain element",
+    MODEL_RENAME_NEEDS_DATABASE_TYPE: "Rename declared on a model with no database type",
+    MODEL_STRING_ATTRIBUTE_RENAMES: (
+        "String attribute on a database model now renames a field"
+    ),
+    DATABASE_MODEL_CLASS_MISSING: "Database class names no model class",
     SYNTAX_ERROR: "File that Python cannot parse",
     UNREADABLE_PATH: "File or folder that the command cannot read",
 }

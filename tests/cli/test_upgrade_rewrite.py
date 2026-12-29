@@ -955,7 +955,7 @@ class TestEdges:
             "    Aggregate,\n"
             "    domain=domain,\n"
             '    stream_category="typed_orders",\n'
-            '    schema_name="typed_order_aggregates",\n'
+            '    suppress_checks=["AGGREGATE_TOO_LARGE"],\n'
             "):\n"
             "    pass\n"
         )

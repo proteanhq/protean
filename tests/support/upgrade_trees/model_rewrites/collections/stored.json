@@ -1,0 +1,15 @@
+{
+  "Customer": {
+    "model": "CustomerSqliteModel",
+    "names": {
+      "tags": "labels",
+      "meta": "extra",
+      "offices": "branches",
+      "home__city": "home_city",
+      "home__lines": "street_lines",
+      "id": "id"
+    },
+    "schema_name": "customer",
+    "sql": []
+  }
+}

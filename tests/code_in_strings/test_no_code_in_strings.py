@@ -185,6 +185,10 @@ EXEMPT: dict[str, str] = {
     "tests/upgrade/test_computed_field_pass.py::ELEMENTS": _COMPUTED_FIELD_INPUT,
     "tests/upgrade/test_computed_field_pass.py::"
     "test_a_method_named_computed_field_from_another_module_is_silent#1": _COMPUTED_FIELD_INPUT,
+    "tests/upgrade/test_database_adapter.py::DOMAIN": (
+        "parse-only: load_project reads the Domain(...) call from domain.py with "
+        "ast, and never imports it"
+    ),
 }
 
 # Files whose code strings stay strings, keyed by path, with the reason.

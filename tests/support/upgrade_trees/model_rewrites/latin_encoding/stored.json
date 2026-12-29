@@ -1,0 +1,12 @@
+{
+  "Customer": {
+    "model": "CustomerSqliteModel",
+    "names": {
+      "name": "\u6f22",
+      "mood": "mood_\ud83d\ude00",
+      "id": "id"
+    },
+    "schema_name": "crm_\u6f22",
+    "sql": []
+  }
+}

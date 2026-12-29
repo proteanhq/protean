@@ -1,0 +1,23 @@
+{
+  "Customer": {
+    "model": "CustomerSqliteModel",
+    "names": {
+      "shipping_address__street": "shipping_address_street",
+      "shipping_address__city": "town",
+      "id": "id"
+    },
+    "schema_name": "customer",
+    "sql": []
+  },
+  "Supplier": {
+    "model": "SupplierSqliteModel",
+    "names": {
+      "name": "name",
+      "shipping_address__street": "shipping_address_street",
+      "shipping_address__city": "town",
+      "id": "id"
+    },
+    "schema_name": "supplier",
+    "sql": []
+  }
+}

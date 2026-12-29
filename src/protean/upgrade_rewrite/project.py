@@ -19,6 +19,8 @@ from protean.utils import folders
 
 if TYPE_CHECKING:
     from protean.upgrade_rewrite.associations import Links
+    from protean.upgrade_rewrite.config_writes import ConfigWrite
+    from protean.upgrade_rewrite.database_models import Moves
     from protean.upgrade_rewrite.field_catalog import CatalogField, FieldCatalog
     from protean.upgrade_rewrite.forms import Form
 
@@ -69,6 +71,8 @@ class Project:
     domains: list[DomainInfo] = field(default_factory=list)
     # The folders under the target that the walk cannot read.
     unreadable: list[tuple[Path, OSError]] = field(default_factory=list)
+    # The folders of the whole project that the walk cannot read.
+    unlisted: list[tuple[Path, OSError]] = field(default_factory=list)
     # Each file of the project that parses.
     sources: list[SourceFile] = field(default_factory=list)
     # The calls on a class of another module, by the file and name of that class.
@@ -80,7 +84,14 @@ class Project:
     catalog: FieldCatalog | None = None
     # The fields that no event sets, by file. ``None`` until ``report_rules`` reads them.
     unapplied: dict[Path, list[CatalogField]] | None = None
+    # The database models the stored names move to. ``None`` until ``database_models`` plans them.
+    moves: Moves | None = None
+    # The statements that change the config of a domain. ``None`` until ``config_writes`` reads them.
+    config_writes: list[ConfigWrite] | None = None
+    # The files whose rewritten text would not parse, so no model may move there.
+    blocked: set[Path] = field(default_factory=set)
     _parsed: dict[Path, ParseResult] = field(default_factory=dict)
+    _unparsed: dict[Path, str | None] | None = None
     _configs: dict[Path, dict[str, Any] | None] = field(default_factory=dict)
 
     def parse(self, path: Path) -> ParseResult:
@@ -92,6 +103,15 @@ class Project:
             except (SyntaxError, OSError) as exc:
                 self._parsed[path] = ParseResult(None, exc)
         return self._parsed[path]
+
+    def unparsed(self) -> dict[Path, str | None]:
+        """Return the text of each file that Python cannot parse, or ``None`` for a file or folder that does not read."""
+        if self._unparsed is None:
+            failed = [path for path, each in self._parsed.items() if each.error]
+            self._unparsed = {path: _text(path) for path in failed}
+            folders_left = [*self.unreadable, *self.unlisted]
+            self._unparsed.update((folder, None) for folder, _ in folders_left)
+        return self._unparsed
 
     def config(self, path: Path) -> dict[str, Any] | None:
         """Return the TOML tables of ``path``, reading it once.
@@ -231,6 +251,13 @@ class Project:
         return None
 
 
+def _text(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+
 def _contains(root: Path, directory: Path) -> bool:
     """Return whether the folder of a domain rooted at ``root`` holds ``directory``.
 
@@ -313,7 +340,7 @@ def read_project(target: Path) -> Project:
     unreadable: list[tuple[Path, OSError]] = []
     project = Project(root=root, targets=python_files(target, unreadable))
     project.unreadable = unreadable
-    for path in python_files(root):
+    for path in python_files(root, project.unlisted):
         source = project.parse(path).source
         if source is not None:
             project.sources.append(source)

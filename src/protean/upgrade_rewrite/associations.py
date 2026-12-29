@@ -761,7 +761,7 @@ class Links:
             return named_identity(module, type_, call.cls) is not None
         if not isinstance(statement, ast.AnnAssign):
             return False
-        named = _plain_annotation(statement.annotation)
+        named = plain_annotation(statement.annotation)
         return (
             named is not None and self.classes.resolve(module, named, statement) is None
         )
@@ -815,7 +815,7 @@ class Links:
         return None
 
 
-def _plain_annotation(annotation: ast.expr) -> ast.expr | None:
+def plain_annotation(annotation: ast.expr) -> ast.expr | None:
     """Return the one type that an annotation such as ``str | None`` allows, or ``None`` for another shape."""
     inner: ast.expr | None
     if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
@@ -829,7 +829,7 @@ def _plain_annotation(annotation: ast.expr) -> ast.expr | None:
         return (
             annotation if parts and parts[-1].lower() not in _NO_PLAIN_TYPES else None
         )
-    return _plain_annotation(inner) if inner is not None else None
+    return plain_annotation(inner) if inner is not None else None
 
 
 def _besides_none(union: ast.BinOp) -> ast.expr | None:

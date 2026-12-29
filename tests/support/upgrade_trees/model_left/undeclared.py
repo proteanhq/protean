@@ -1,4 +1,7 @@
+from protean import Domain
 from protean.fields import String
+
+d = Domain()
 
 
 class Order:

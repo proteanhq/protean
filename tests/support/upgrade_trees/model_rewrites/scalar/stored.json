@@ -1,0 +1,12 @@
+{
+  "Customer": {
+    "model": "CustomerSqliteModel",
+    "names": {
+      "name": "full_name",
+      "email": "email",
+      "id": "id"
+    },
+    "schema_name": "customer",
+    "sql": []
+  }
+}

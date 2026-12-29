@@ -16,6 +16,8 @@
   the parent, also in the new form, when a field of the parent now adds that link
 - a method with Pydantic's `@computed_field`, which the command
   [reports and leaves unchanged](#computed-fields)
+- a [stored name, table name or SQL index](#database-models) on an element:
+  `referenced_as`, `schema_name` or an `Index.from_sql(...)` entry
 
 The command reads the source and imports none of it, so it runs on code that
 no longer loads.
@@ -132,8 +134,8 @@ changes:
   writes `pass` in place of the first one.
 - It writes the class name in place of a deleted call whose result the module
   assigns to another name, such as `Order2 = shop.aggregate(Order)`.
-- It puts blank lines before an added `register()` line: two at module level
-  and one in an indented block, such as a function body.
+- It puts blank lines before a `register()` line that it adds after a class: two
+  at module level and one in an indented block, such as a function body.
 
 ## Field declarations
 
@@ -220,9 +222,8 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
 - A conditional import binds the field function.
 - The call unpacks arguments, passes too many positional arguments, repeats an
   argument, or declares both `default=` and a non-`None` `default_factory=`.
-- The call uses `referenced_as`. The rules in
-  [Value objects, children and references](#value-objects-children-and-references)
-  cover it on `HasMany`, `HasOne` and `Reference`.
+- The call uses `referenced_as`, and the command
+  [leaves the stored name](#stored-names-table-names-and-indexes-left-unchanged).
 - The call uses an option that `field()` does not declare. The rules in
   [Identifiers and time roles](#identifiers-and-time-roles) cover `auto_now` and
   `auto_now_add`, and cover `increment`, `identity_strategy`, `identity_type` and
@@ -247,7 +248,8 @@ The pass leaves the call unchanged and explains the manual fix in these cases:
   key has no check on the rewritten field.
 - A `String`, a `Text`, or an `Identifier` without `identifier=True` has no
   maximum, and it has `unique=True`, is a key column of an `Index`, or has an
-  `indexes` value the pass cannot read. Add `field(max_length=..., unique=True)` after
+  `indexes` value the pass cannot read. A field that the SQL of an `Index.from_sql(...)`
+  names stays too, on the element or on its database model. Add `field(max_length=..., unique=True)` after
   choosing the length. The same rule covers an `Auto` without `identifier=True`
   on a `string` domain, which takes `auto(max_length=..., unique=True)`.
 - Another binding in the class body, a function around the class or the module
@@ -353,8 +355,9 @@ reads a domain file only from the folder of `<path>` and the folders below. To u
 a `config=` in another domain file, pass the folder that holds that file.
 
 The section that `PROTEAN_ENV` names applies in a dictionary and in a config file.
-In a config file, the command replaces `${VAR}` in the two identity values only.
-When such a variable is unset and has no default, the run stops with an error
+In a config file, the command replaces `${VAR}` in the two identity values, and in
+the `provider` of a database that [a stored name needs](#the-adapter-of-each-element).
+When a variable in an identity value is unset and has no default, the run stops with an error
 before it writes a file.
 
 ### Identifiers and time fields left unchanged
@@ -635,7 +638,7 @@ such field raises when Protean builds it. A value object from
 - An `Index` names a `Reference` to another aggregate, or the command cannot read
   the `indexes`. A name in `include=` or `where=` counts too. The command reads the
   indexes of the class that holds the `Reference`, and those of each project class
-  that extends it.
+  that extends it. It also reads the SQL indexes of their database models.
 - A `Reference` to another aggregate sets `choices`, `renamed_from`, or a `default`
   other than `None`.
 - A `Reference` that becomes a `str` has `unique=True`, or its link is a key
@@ -816,6 +819,277 @@ report a call such as `total = computed_field(property(...))` either. Python
 raises `IncorrectUsageError` when it creates a class with one of these forms. See
 [Replace `@computed_field` with `@computed`](../migration/v0-19.md#replace-computed_field-with-computed).
 
+## Database models
+
+An element of this release takes no `schema_name` and no `Index.from_sql(...)`. The
+field functions, such as `String`, accept `referenced_as`, and `field()` refuses it. The
+command moves `schema_name`, `Index.from_sql(...)` and the `referenced_as` of a field
+function to a
+[database model](../../guides/change-state/database-models.md) of the element:
+
+| Old form | New form on the database model |
+|----------|-------------------------------|
+| `referenced_as="full_name"` in a field function, such as `String(...)` | `name = sa.Column("full_name")` or `name = "full_name"`, by [adapter](#the-adapter-of-each-element) |
+| `schema_name="crm_customers"` on an aggregate, entity or projection | The same option on the model |
+| `Index.from_sql(...)` in the `indexes` of an aggregate, entity or projection | The same entry in the `indexes` of the model |
+
+This domain stores its elements in PostgreSQL:
+
+```python
+# fragment
+# Before
+@shop.value_object
+class Address:
+    city = String(max_length=50, referenced_as="town")
+
+
+@shop.aggregate(
+    schema_name="crm_customers",
+    indexes=[
+        Index("name"),
+        Index.from_sql(
+            "postgresql", "CREATE INDEX ix_name ON crm_customers (lower(full_name))"
+        ),
+    ],
+)
+class Customer:
+    name = String(max_length=50, referenced_as="full_name")
+    home = ValueObject(Address)
+
+
+# After
+import sqlalchemy as sa
+
+
+class Address(ValueObject):
+    city: str | None = field(max_length=50, default=None)
+
+
+class Customer(Aggregate, indexes=[
+        Index("name"),
+    ]):
+    name: str | None = field(max_length=50, default=None)
+    home: Address | None = None
+
+
+class CustomerModel(DatabaseModel, part_of=Customer, schema_name="crm_customers"):
+    pass
+
+
+class CustomerPostgresqlModel(
+    DatabaseModel,
+    part_of=Customer,
+    database_type="postgresql",
+    schema_name="crm_customers",
+    indexes=[
+        Index.from_sql(
+            "postgresql", "CREATE INDEX ix_name ON crm_customers (lower(full_name))"
+        ),
+    ],
+):
+    home_city = sa.Column("town")
+    name = sa.Column("full_name")
+```
+
+These rules decide what each model gets:
+
+- **Stored name:** It goes to the model for the element's database, and to each
+  existing model that sets a `database_type`. A stored name equal to the default
+  one is dropped.
+- **Stored name in a value object:** Each aggregate, entity and projection that
+  embeds the value object gets `<field>_<attribute>`, such as `home_city`. The
+  value object moves all of its places or none.
+- **Stored name on an inherited field:** Each concrete element that inherits the
+  field gets the rename.
+- **Table name:** It goes to each existing model that states no `schema_name`. When
+  every existing model sets a `database_type`, or none exists, the command also
+  writes a model with no `database_type`. A model that states its own `schema_name`
+  keeps it.
+- **SQL index:** It goes to the model for its dialect when the element has or gains
+  one. Otherwise it goes to the model with no `database_type`. A `mariadb` index
+  goes to a `mysql` model.
+
+The command drops `referenced_as` with no model entry where no database stores the
+field under that name. These are the fields of commands, events, queries and process
+managers, and a `ValueObject(...)` call. They are also the fields of a value object that no
+aggregate, entity or projection holds in a field of its own. The finding for a value
+object that none of them holds names the folder that the command read. An element stores a
+`List(...)` or `Dict(...)` of value objects as one value, and it stores a value object
+nested in another value object as one value. The rules in
+[Value objects, children and references](#value-objects-children-and-references)
+cover `referenced_as` on `HasMany`, `HasOne` and `Reference`.
+
+### New and existing models
+
+When the element has a model for the database type, the command adds the text to
+that model. Otherwise it writes a new model after the element. The new model is
+called `<Element>Model` with no `database_type`, and `<Element><Adapter>Model` with
+one, such as `CustomerPostgresqlModel`. A new model with a `database_type` copies
+the `schema_name` and the matching SQL indexes of the model with none, because
+Protean reads only the model with the type once it exists.
+
+An event-sourced aggregate gets a model by the same rules, although no database table
+stores its fields.
+
+A new model states `domain=` or gets a `register()` line where its element does, by
+the rules in [Where each class gets its domain](#where-each-class-gets-its-domain).
+
+!!! warning "A `register()` call in another module"
+
+    A module can register an element that another module declares, as a test
+    module does with `test_domain.register(Customer)`. The command adds no line for
+    the new models there. Register each new model beside that call.
+
+### The adapter of each element
+
+| `provider` | Rename |
+|------------|--------|
+| `postgresql`, `mysql`, `mssql`, `sqlite` | `name = sa.Column("full_name")` |
+| `memory`, `elasticsearch` | `name = "full_name"` |
+
+When the module imports the `sqlalchemy` package at module level, outside every block
+such as `if` or `try`, the command uses the name from that import. A module with
+`import sqlalchemy` gets `name = sqlalchemy.Column("full_name")`. A module whose only
+import of the package is in an `if`, `try` or other block at module level keeps the
+stored name on the field. In every other module, a rename for an SQL database adds
+`import sqlalchemy as sa`. An import inside a function does not count.
+
+A stored name needs the adapter. A table name or an SQL index moves without it. The
+command reads the `provider` of the element's `database` from the source. An
+entity takes the `database` of its aggregate. A `config=` dict literal in the
+`Domain(...)` call replaces the config file. A project with no config file uses
+`memory`. The command applies the section that `PROTEAN_ENV` names, and replaces
+`${VAR}` in `provider` with the value of the variable. Run the command with the
+environment of the deployment when the config depends on it.
+
+### Stored names, table names and indexes left unchanged
+
+A form that stays gets a finding with the reason and the text to write by hand.
+The command leaves a stored name in every place when one place cannot take it.
+
+The value is not readable:
+
+- `referenced_as` or `schema_name` is not a string literal, or `indexes` is not a
+  list or tuple literal.
+- `indexes` unpacks another list with `*`.
+- An entry of `indexes` leads to an `Index.from_sql(...)` call without being one, such as
+  a name bound to the call.
+- An entry of `indexes` calls `from_sql` on something other than the `Index` that the
+  module imports from Protean.
+- The SQL index names no dialect that Protean supports, or uses a name that the
+  model cannot read.
+- The SQL index uses a name whose value can change before Python runs the model, such
+  as a `DDL` constant that the module assigns again after the element.
+
+The command does not know the form of a stored name:
+
+- The `provider`, or the `database_type` of an existing model, is an adapter outside
+  the table.
+- The config names no readable provider.
+- `config` is not a dict literal, or the `Domain(...)` call unpacks arguments that
+  can hold `config`.
+- A variable in `provider` is unset and has no default.
+- Another environment section of the config names another provider for the database.
+- A statement can change the provider after the `Domain(...)` call, such as
+  `shop.config["databases"]["default"] = {...}` in a test fixture.
+- The domains that can hold the element configure the database differently.
+- The `database` option is not a string literal.
+- The source does not settle the aggregate of an entity.
+
+The element cannot take a model:
+
+- The element is abstract, or the source does not settle whether it is.
+- The element is a projection that sets `cache`. A cache takes no database model, so
+  remove the option.
+- The element is declared inside another class, or the module binds its name twice.
+- The class statement unpacks its options with `**`.
+- Another module sets the `schema_name` or `indexes` of the element. That option stays.
+- The rewrite leaves the class in its old form, or the class is in a file outside
+  `<path>`.
+- The rewritten file of the class would not parse.
+- A file or folder that the command cannot read or parse can hold a database model of
+  the element.
+- The source does not settle which element an existing database model belongs to, as in
+  `part_of=find_element()`.
+- The source does not settle whether the application registers an existing database
+  model.
+- The source does not show which domain registers the element, or the call that
+  registers it shares its line with other code.
+
+The field cannot lose its stored name:
+
+- The field pass leaves the field call.
+- The field is in a file that the command does not write, because the file is outside
+  `<path>` or its rewritten text would not parse.
+- A `Reference`, `HasMany` or `HasOne` that stays in its old form reads the stored
+  name of the identifier.
+- No element that extends the class stores the field, or the value object field that
+  holds it.
+- The class declares the field more than once, or an element takes the field from more
+  than one class.
+- A file or folder that the command cannot read or parse can use the class.
+- The source does not settle which class a value object field names.
+- The source uses the value object in a way that can give a field its type, such as
+  `make_field(Address)`. The finding quotes the type of the field, or names the file and
+  line of the use.
+- A `ValueObject(...)` call embeds the value object, and the source does not settle
+  which field holds it, as in `prices = [ValueObject(Price)]` at module level.
+- A field can take the value object through another name, such as
+  `home = ValueObject(Home)` after `Home = Address`. Write the class itself in the
+  field, then run the command again.
+- The database refuses the stored name, such as one that starts with `-`.
+- Another field of the element has the same stored name. The command counts each
+  assignment in the class body as a field, except one annotated with `ClassVar`.
+
+A database model of the element cannot take the text:
+
+- The `database_type` of an existing model is not a string literal.
+- An existing model is in a file outside `<path>`, stays in its old form, or is in a
+  file whose rewritten text would not parse.
+- The `schema_name` of the element stays, and a new model needs it.
+- The `indexes` of a model that needs a SQL index is not `None`, a list literal or a
+  tuple literal.
+- A new model has to copy the `schema_name` of the model with no `database_type`, and
+  that option is not `None` or a string literal.
+- A new model has to copy the `indexes` of the model with no `database_type`, and that
+  option is not `None`, a list literal or a tuple literal.
+- An entry of those `indexes` is not an `Index.from_sql(...)` call, such as a name.
+- A new model has to copy the `indexes` of the model with no `database_type`, and an
+  SQL index there names no dialect that Protean supports.
+- The model unpacks its options with `**`, or another module sets them.
+- Two models of the element have one database type.
+- The model already declares the attribute.
+- Every database model already has an attribute with the name of the field.
+- Two fields of the element would have one name on the model, such as a `home_city` field
+  and the `city` of an embedded `home`.
+- The model with no `database_type`, or a class it extends, sets an attribute or a
+  method that a new model would hide.
+- The module already binds the name of the new model, or another new model takes that
+  name.
+- The module binds `DatabaseModel`, `Index` or the name it uses for SQLAlchemy, such as
+  `sa`, to something else.
+- The module imports `DatabaseModel`, `Index` or `sa` in a module-level block such as
+  `if` or `try`, or below the place of the model.
+- A renamed field has the name that the module uses for SQLAlchemy, such as `sa`. The
+  field hides SQLAlchemy in the model.
+
+### Models to review
+
+The command also reports a database model or database class that this release
+reads differently. These are [behaviour findings](#output), and the source stays
+as it was:
+
+- A model with no `database_type` that declares `name = sa.Column("full_name")`,
+  `name = mapped_column("full_name")` or `name = "full_name"`.
+- A `memory` or `elasticsearch` model that declares `name = "full_name"`. A second run
+  also reports a model that the first run wrote. Keep a line that is meant as a
+  rename.
+- A class that lists the 0.18 base class for database adapters as a base and sets no
+  `database_model_class`. See
+  [A database class names its model class](../migration/v0-19.md#a-database-class-names-its-model-class).
+
+The command does not list a rename on a model with `abstract=True`.
+
 ## Where each class gets its domain
 
 A decorated class states its domain only where the folder rule cannot give one:
@@ -897,6 +1171,10 @@ it was:
 - A file or folder that the command cannot read.
 - The forms of a file whose rewritten text Python could not parse. The command
   checks each rewritten file before it writes it.
+
+When the command cannot write one of the changed files, it exits `2`. It puts back the
+old text of each file it had written, and the message names the file. The message also
+names each file whose old text the command could not put back.
 
 ## Old forms the command only reports
 
@@ -1120,6 +1398,9 @@ behaviour findings, and the JSON list includes them. `DEFAULTS_HOOK_REMOVED` has
 | `CUSTOM_VALUE_OBJECT_EMBEDDED` | Value object field now stored embedded | Move the values from the one column that Protean 0.18 wrote to one column for each field of the value object. On a SQL database, the old column holds a pickled dictionary. |
 | `DEFAULTS_HOOK_REMOVED` | `defaults` method that Protean no longer calls | Write a named factory method. |
 | `EVENT_SOURCED_FIELD_NOT_APPLIED` | Field that no event sets on an event-sourced aggregate | Carry the field on the creation event, and assign it in the `@apply` method of that event. |
+| `MODEL_RENAME_NEEDS_DATABASE_TYPE` | Rename declared on a model with no database type | Set `database_type` on the model. |
+| `MODEL_STRING_ATTRIBUTE_RENAMES` | String attribute on a database model now renames a field | Delete the line when it was not meant as a rename. |
+| `DATABASE_MODEL_CLASS_MISSING` | Database class names no model class | Set `database_model_class` to the model class of the adapter. |
 
 When the domain given with `--domain` fails to load, to initialize or to run
 its checks and the tree holds an old form or a file that does not read or
@@ -1139,6 +1420,9 @@ none, the note says that Python must be able to read and parse each listed file.
 | `OLD_REGISTER_DATABASE_MODEL` | Database model registered with the removed `register_database_model()` |
 | `OLD_FIELD_FUNCTION` | Field declared with a legacy field function |
 | `OLD_COMPUTED_FIELD` | Computed value declared with Pydantic's `@computed_field` |
+| `OLD_REFERENCED_AS` | Stored name declared on a field |
+| `OLD_ELEMENT_SCHEMA_NAME` | Table name declared on a domain element |
+| `OLD_ELEMENT_RAW_INDEX` | Raw SQL index declared on a domain element |
 | `FIELD_LENGTH_LIMIT_DROPPED` | String field loses the limit of 255 characters |
 | `FIELD_REFUSES_EMPTY` | Field now refuses an empty value |
 | `FIELD_HOLDS_ENUM_MEMBER` | Field now holds the Enum member |
@@ -1164,6 +1448,9 @@ none, the note says that Python must be able to read and parse each listed file.
 | `STORED_NAME_QUERY_KEY` | Stored name used as a query key |
 | `ASSOCIATION_NAME_QUERY_KEY` | Link queried by its association name |
 | `EVENT_SOURCED_FIELD_NOT_APPLIED` | Field that no event sets on an event-sourced aggregate |
+| `MODEL_RENAME_NEEDS_DATABASE_TYPE` | Rename declared on a model with no database type |
+| `MODEL_STRING_ATTRIBUTE_RENAMES` | String attribute on a database model now renames a field |
+| `DATABASE_MODEL_CLASS_MISSING` | Database class names no model class |
 | `SYNTAX_ERROR` | File that Python cannot parse |
 | `UNREADABLE_PATH` | File or folder that the command cannot read |
 
@@ -1173,7 +1460,7 @@ none, the note says that Python must be able to read and parse each listed file.
 |-----------|---------|
 | `0` | Nothing left to change: no old form, no form left unchanged, and only behaviour findings and advisory (`info`) readiness findings. |
 | `1` | An old form under `--check`, a form the rewrite left unchanged, a `SYNTAX_ERROR` or `UNREADABLE_PATH` line, or a `warning` readiness finding, including `CHECK_FAILED`. |
-| `2` | A usage or environment error: a missing path, a path that is neither a folder nor a `.py` file, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form and every file reads and parses. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
+| `2` | A usage or environment error: a missing path, a path that is neither a folder nor a `.py` file, a file that the rewrite cannot write, an option outside its mode, a bad `--format`, a bad `--pinned-version`, an unknown option, or a domain that fails to load, to initialize or to run outside a single check when the tree holds no old form and every file reads and parses. A check that fails on its own reports `CHECK_FAILED` and exits `1`. The message goes to stderr, and stdout stays empty, including under `--format json`. |
 
 Behaviour findings do not add to either old-form count and do not change the
 exit code by themselves.

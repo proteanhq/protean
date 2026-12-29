@@ -20,7 +20,7 @@ from protean.upgrade_rewrite.field_names import (
     element_expression,
 )
 from protean.upgrade_rewrite.field_values import FieldValue, Other
-from protean.upgrade_rewrite.scope import class_bindings, dotted
+from protean.upgrade_rewrite.scope import class_bindings, dotted, is_class_variable
 
 # The element kinds whose classes declare fields.
 FIELD_HOLDERS = {
@@ -229,8 +229,7 @@ class FieldCatalog:
     ) -> CatalogField | None:
         """Return the field that an annotation declares, or ``None`` for a ``ClassVar``."""
         annotation = statement.annotation
-        head = annotation.value if isinstance(annotation, ast.Subscript) else annotation
-        if dotted(head)[-1:] == ["ClassVar"]:
+        if is_class_variable(annotation):
             return None
         shape = self.shapes.read(ref.module, annotation, statement)
         role, target = self._role(shape)

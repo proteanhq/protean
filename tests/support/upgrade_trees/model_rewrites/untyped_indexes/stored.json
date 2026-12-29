@@ -1,0 +1,22 @@
+{
+  "Customer": {
+    "model": "CustomerSqliteModel",
+    "names": {
+      "name": "full_name",
+      "id": "id"
+    },
+    "schema_name": "customer",
+    "sql": [
+      "CREATE INDEX a ON customer (full_name)"
+    ]
+  },
+  "Supplier": {
+    "model": "SupplierSqliteModel",
+    "names": {
+      "name": "company",
+      "id": "id"
+    },
+    "schema_name": "supplier",
+    "sql": []
+  }
+}

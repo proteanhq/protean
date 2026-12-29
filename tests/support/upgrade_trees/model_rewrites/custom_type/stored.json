@@ -1,0 +1,12 @@
+{
+  "Product": {
+    "model": "ProductSqliteModel",
+    "names": {
+      "price": "cost",
+      "brand": "colour",
+      "id": "id"
+    },
+    "schema_name": "product",
+    "sql": []
+  }
+}

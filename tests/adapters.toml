@@ -244,6 +244,7 @@ paths = [
     "tests/aggregate/test_container_tracking_persistence.py",
     "tests/value_object/test_vo_annotation_embedding.py",
     "tests/docs/guides/getting_started/test_es_tutorial_operations.py",
+    "tests/upgrade/test_database_model_pass.py",
 ]
 markers = ["sqlite"]
 conformance = ["event_store:sql", "database:sqlite"]
@@ -267,6 +268,7 @@ paths = [
     "docs_src/adapters/database/mssql/",
     "tests/docs/reference/adapters/database/test_mssql.py",
     "tests/docs/reference/migration/test_v0_19.py",
+    "tests/upgrade/test_database_model_pass.py",
 ]
 markers = ["mssql"]
 conformance = ["database:mssql"]
@@ -290,6 +292,7 @@ paths = [
     "tests/support/migrations.py",
     "docs_src/adapters/database/mysql/",
     "tests/docs/reference/adapters/database/test_mysql.py",
+    "tests/upgrade/test_database_model_pass.py",
 ]
 markers = ["mysql"]
 conformance = ["database:mysql", "database:mariadb"]
@@ -324,6 +327,7 @@ paths = [
     "tests/docs/guides/compose_a_domain/test_production_configuration.py",
     "docs_src/guides/multi-domain-applications/catalogue.toml",
     "tests/docs/guides/test_multi_domain_applications.py",
+    "tests/upgrade/test_database_model_pass.py",
 ]
 markers = ["elasticsearch"]
 conformance = ["database:elasticsearch"]

@@ -1,0 +1,13 @@
+{
+  "Customer": {
+    "model": "CustomerSqliteModel",
+    "names": {
+      "name": "kind",
+      "title": "home_label",
+      "home__city": "home_city",
+      "id": "id"
+    },
+    "schema_name": "customer",
+    "sql": []
+  }
+}

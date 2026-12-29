@@ -17,13 +17,28 @@ from typing import Protocol
 from protean.upgrade_rewrite.class_form import ClassFormPass, ModuleContext
 from protean.upgrade_rewrite.computed_fields import ComputedFieldPass
 from protean.upgrade_rewrite.field_form import FieldFormPass
-from protean.upgrade_rewrite.findings import OldForm, syntax_error, unreadable
+from protean.upgrade_rewrite.findings import (
+    OldForm,
+    display_path,
+    syntax_error,
+    unreadable,
+)
 from protean.upgrade_rewrite.imports import ImportChanges, import_edits
+from protean.upgrade_rewrite.model_report import model_notes
+from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.report_rules import ReportPass
 from protean.upgrade_rewrite.scope import load_project
 from protean.upgrade_rewrite.source import Edit, SourceFile, write_source
 
-__all__ = ["PASSES", "FileResult", "OldForm", "RewritePass", "scan", "write"]
+__all__ = [
+    "PASSES",
+    "FileResult",
+    "OldForm",
+    "RewritePass",
+    "WriteError",
+    "scan",
+    "write",
+]
 
 
 class RewritePass(Protocol):
@@ -52,6 +67,8 @@ class FileResult:
     source: SourceFile | None
     forms: list[OldForm] = field(default_factory=list)
     rewritten: str | None = None
+    # The rewritten text did not parse.
+    broken: bool = False
 
     @property
     def changed(self) -> bool:
@@ -73,9 +90,22 @@ def scan(target: Path) -> list[FileResult]:
     A file that Python cannot parse gives one ``SYNTAX_ERROR`` finding and no
     rewritten text. A file or folder that the command cannot read gives one
     ``UNREADABLE_PATH`` finding. When the rewritten text would not parse, the
-    file keeps its text and each of its old forms is listed as left.
+    file keeps its text and each of its old forms is listed as left. A stored name
+    that would move into or out of such a file also stays where it is.
     """
-    project = load_project(target)
+    blocked: set[Path] = set()
+    while True:
+        project = load_project(target)
+        project.blocked = set(blocked)
+        results = _scan(project)
+        failed = {result.path for result in results if result.broken} - blocked
+        if not failed or project.moves is None:
+            return results
+        blocked |= failed
+
+
+def _scan(project: Project) -> list[FileResult]:
+    """Run the passes once over each target file of ``project``."""
     results = [
         FileResult(folder, None, [unreadable(folder, exc, folder=True)])
         for folder, exc in project.unreadable
@@ -100,6 +130,7 @@ def scan(target: Path) -> list[FileResult]:
             result.forms.extend(forms)
             changes.extend(pass_changes)
         edits.extend(import_edits(parsed.source, changes))
+        result.forms.extend(model_notes(module))
         if edits:
             result.rewritten = parsed.source.apply(edits)
             _check_parses(result)
@@ -117,6 +148,7 @@ def _check_parses(result: FileResult) -> None:
             f"({exc.msg}, line {exc.lineno}). Rewrite this form by hand."
         )
         result.rewritten = None
+        result.broken = True
         result.forms = [
             form
             if form.left or form.unwritten
@@ -128,12 +160,54 @@ def _check_parses(result: FileResult) -> None:
         ]
 
 
+class WriteError(Exception):
+    """A file that the command cannot write, with the state it left the project in."""
+
+
 def write(results: list[FileResult]) -> list[FileResult]:
-    """Write each changed file and return the results of the files written."""
-    written = []
-    for result in results:
-        if result.changed:
-            assert result.source is not None and result.rewritten is not None
+    """Write each changed file and return the results of the files written.
+
+    Raises:
+        WriteError: The command cannot write one of the files. Every file then has
+            its old text, except each one that the message names.
+    """
+    changed = [result for result in results if result.changed]
+    for result in changed:
+        assert result.source is not None and result.rewritten is not None
+        try:
+            result.rewritten.encode(result.source.encoding)
+            with result.path.open("r+b"):
+                pass
+        except (OSError, UnicodeEncodeError) as exc:
+            raise WriteError(_unwritten(result, exc, [])) from exc
+    old: list[tuple[Path, bytes]] = []
+    for result in changed:
+        assert result.source is not None and result.rewritten is not None
+        try:
+            old.append((result.path, result.path.read_bytes()))
             write_source(result.source, result.rewritten)
-            written.append(result)
-    return written
+        except OSError as exc:
+            raise WriteError(_unwritten(result, exc, _restore(old))) from exc
+    return changed
+
+
+def _restore(old: list[tuple[Path, bytes]]) -> list[Path]:
+    """Write the old bytes back and return each file that does not take them."""
+    failed = []
+    for path, content in old:
+        try:
+            path.write_bytes(content)
+        except OSError:
+            failed.append(path)
+    return failed
+
+
+def _unwritten(
+    result: FileResult, error: OSError | UnicodeEncodeError, changed: list[Path]
+) -> str:
+    kept = "The project keeps its old text."
+    if changed:
+        names = ", ".join(display_path(path) for path in changed)
+        kept = f"Restore these files before you run the command again: {names}."
+    reason = (error.strerror if isinstance(error, OSError) else None) or error
+    return f"Cannot write {display_path(result.path)}: {reason}. {kept}"

@@ -1,0 +1,12 @@
+{
+  "Customer": {
+    "model": "CustomerModel",
+    "names": {
+      "name": "name",
+      "home__city": "home_city",
+      "id": "id"
+    },
+    "schema_name": "customer",
+    "sql": []
+  }
+}

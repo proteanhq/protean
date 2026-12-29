@@ -3,12 +3,29 @@
 from __future__ import annotations
 
 import ast
+import re
 from collections.abc import Iterable
+from dataclasses import dataclass
 
+from protean.core.index import Index
 from protean.upgrade_rewrite.class_form import ModuleContext
 from protean.upgrade_rewrite.classes import ClassRef, ProjectClasses
 from protean.upgrade_rewrite.field_types import single_top_level_bindings
-from protean.upgrade_rewrite.scope import dotted
+from protean.upgrade_rewrite.scope import class_bindings, dotted
+
+# The dotted paths that reach ``Index.from_sql``.
+_RAW_PATHS = frozenset({"protean.Index.from_sql", f"{Index.__module__}.Index.from_sql"})
+
+
+@dataclass(frozen=True)
+class _Sought:
+    """The field that a search of the indexes looks for."""
+
+    name: str
+    # The names that raw SQL can give the column.
+    columns: frozenset[str]
+    # Leave out the ``include`` and ``where`` of an index.
+    keys_only: bool
 
 
 def indexed(
@@ -16,14 +33,38 @@ def indexed(
 ) -> bool | None:
     """Return whether an index names the field ``name``, or ``None`` when one may.
 
-    The indexes of ``holder`` and of each project class that extends it count.
-    With ``keys_only=False``, so do the ``include`` and ``where`` of an index.
+    The indexes of ``holder`` and of each project class that extends it count, and so
+    do the raw indexes of their database models. With ``keys_only=False``, so do the ``include`` and ``where`` of an index.
     """
+    family = [holder, *classes.descendants(holder)]
+    models = [model for ref in family for model in classes.models(ref)]
+    sought = _Sought(name, frozenset({name, *_stored_name(holder, name)}), keys_only)
     return _any_mention(
-        _index_mentions(module, trusted, value, name, frozenset(), keys_only)
-        for each in [holder, *classes.descendants(holder)]
+        _index_mentions(module, trusted, value, sought, frozenset())
+        for each in [*family, *models]
         for module, trusted, value in _index_values(classes, each)
     )
+
+
+def _stored_name(holder: ClassRef, name: str) -> Iterable[str]:
+    """Yield the literal ``referenced_as`` of the field ``name``."""
+    for statement, names in class_bindings(holder.cls):
+        value = getattr(statement, "value", None)
+        if name in names and isinstance(value, ast.Call):
+            stated = {k.arg: k.value for k in value.keywords}.get("referenced_as")
+            if isinstance(stated, ast.Constant) and isinstance(stated.value, str):
+                yield stated.value
+
+
+def _sql_mentions(call: ast.Call, names: frozenset[str]) -> bool | None:
+    """Return ``False`` when the literal SQL of ``call`` holds none of ``names``, else ``None``."""
+    texts = [*call.args, *(keyword.value for keyword in call.keywords)]
+    if not all(isinstance(t, ast.Constant) and isinstance(t.value, str) for t in texts):
+        return None
+    words = "|".join(map(re.escape, sorted(names)))
+    pattern = re.compile(rf"\b(?:{words})\b", re.IGNORECASE)
+    held = any(pattern.search(ast.literal_eval(text)) for text in texts)
+    return None if held else False
 
 
 def _index_values(
@@ -38,6 +79,32 @@ def _index_values(
     found.extend((ref.module, value) for value in _meta_indexes(ref.cls))
     for module, value in found:
         yield module, single_top_level_bindings(module.source), value
+
+
+def index_entries(
+    module: ModuleContext, value: ast.expr
+) -> tuple[ast.expr, list[ast.expr] | None]:
+    """Return the expression an ``indexes`` option holds, and its entries.
+
+    A module name bound once gives the value it holds. The entries are ``None``
+    when the expression is not a list or tuple literal, or when it unpacks one.
+    """
+    if isinstance(value, ast.Name):
+        trusted = single_top_level_bindings(module.source)
+        value = _index_binding(module, trusted, value.id) or value
+    if not isinstance(value, (ast.List, ast.Tuple)) or any(
+        isinstance(entry, ast.Starred) for entry in value.elts
+    ):
+        return value, None
+    return value, value.elts
+
+
+def is_raw(module: ModuleContext, entry: ast.expr) -> bool:
+    """Return whether ``entry`` calls ``from_sql`` on the ``Index`` that ``module`` imports from Protean."""
+    return (
+        isinstance(entry, ast.Call)
+        and module.scope.import_path(entry.func, entry) in _RAW_PATHS
+    )
 
 
 def _meta_indexes(cls: ast.ClassDef) -> list[ast.expr]:
@@ -73,27 +140,28 @@ def _index_mentions(
     module: ModuleContext,
     trusted: set[str],
     expression: ast.expr,
-    field_name: str,
+    sought: _Sought,
     seen: frozenset[str],
-    keys_only: bool,
 ) -> bool | None:
-    """Return whether an ``indexes`` value names ``field_name``, or ``None`` when it may."""
+    """Return whether an ``indexes`` value names the field, or ``None`` when it may."""
     if isinstance(expression, ast.Name):
         if expression.id in seen:
             return None
         value = _index_binding(module, trusted, expression.id)
         if value is None:
             return None
-        return _index_mentions(
-            module, trusted, value, field_name, seen | {expression.id}, keys_only
-        )
+        return _index_mentions(module, trusted, value, sought, seen | {expression.id})
     if isinstance(expression, (ast.List, ast.Tuple, ast.Set)):
         return _any_mention(
-            _index_mentions(module, trusted, element, field_name, seen, keys_only)
+            _index_mentions(module, trusted, element, sought, seen)
             for element in expression.elts
         )
+    if isinstance(expression, ast.Constant) and expression.value is None:
+        return False
+    if isinstance(expression, ast.Call) and is_raw(module, expression):
+        return _sql_mentions(expression, sought.columns)
     if isinstance(expression, ast.Call) and _name(expression.func) == "Index":
-        return _index_call_mentions(expression, field_name, keys_only)
+        return _index_call_mentions(expression, sought.name, sought.keys_only)
     return None
 
 

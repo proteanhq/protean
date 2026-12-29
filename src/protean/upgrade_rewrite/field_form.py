@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import ast
 import builtins
-import json
 import tokenize
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -30,6 +29,7 @@ from protean.upgrade_rewrite.custom_fields import (
     stores_other_than_text,
     takes_one_value,
 )
+from protean.upgrade_rewrite.database_models import Moves
 from protean.upgrade_rewrite.field_defaults import DefaultSorter
 from protean.upgrade_rewrite.field_names import (
     ELEMENT_FIELDS,
@@ -76,6 +76,7 @@ from protean.upgrade_rewrite.identifier_length import length_fix, new_identifier
 from protean.upgrade_rewrite.identity import identity_settings
 from protean.upgrade_rewrite.imports import ImportChanges
 from protean.upgrade_rewrite.indexes import indexed
+from protean.upgrade_rewrite.model_text import quoted
 from protean.upgrade_rewrite.project import Project
 from protean.upgrade_rewrite.scope import dotted
 from protean.upgrade_rewrite.source import Edit
@@ -136,7 +137,6 @@ CHECK_OPTIONS = {
     "transitions",
     "unique",
 }
-LEAVE_OPTIONS = {"referenced_as"}
 STRUCTURAL_OPTIONS = {"enum_cls", "content_type", "value_type"}
 IDENTITY_OPTIONS = {"identity_function", "identity_strategy", "identity_type"}
 # Options that choose a role when true and have no effect when false.
@@ -176,7 +176,11 @@ class FieldFormPass:
         self, module: ModuleContext
     ) -> tuple[list[Edit], list[OldForm], ImportChanges]:
         """Return statement edits, findings and import changes for one module."""
-        return _Rewriter(module, project_links(module.project)).run()
+        project = module.project
+        links = project_links(project)
+        if project.moves is None:
+            project.moves = Moves(project, links, _local_reason)
+        return _Rewriter(module, links, project.moves).run()
 
 
 def project_links(project: Project) -> Links:
@@ -192,9 +196,12 @@ def _local_reason(links: Links, module: ModuleContext, site: FieldCall) -> str |
 
 
 class _Rewriter:
-    def __init__(self, module: ModuleContext, links: Links) -> None:
+    def __init__(
+        self, module: ModuleContext, links: Links, moves: Moves | None = None
+    ) -> None:
         self.module = module
         self.links = links
+        self.moves = moves
         self.source = module.source
         self.changes = ImportChanges()
         self.edits: list[Edit] = []
@@ -233,15 +240,18 @@ class _Rewriter:
     def _rewrite_site(self, site: FieldCall) -> None:
         """Rewrite one call, or list it as left unchanged."""
         result = self.statement(site)
+        kept = self._kept_name(site)
         left = result.reason
         if result.code == codes.OLD_FIELD_FUNCTION:
-            left = self.links.left(site.statement) or left
+            left = self.links.left(site.statement) or left or kept
         if left or result.text is None:
             reason = left or "Left unchanged: rewrite this field by hand."
             # Several ``Custom`` calls outside a field can share one long statement.
             outside = site.kind == "Custom" and site.target is None
             place = site.call if outside else site.statement
             self._form(place, result.code, reason, left=True)
+            if kept is not None:
+                self._form(place, codes.OLD_REFERENCED_AS, kept, left=True)
             return
         if result.uses is not None and self._needs_import(result.uses):
             self.needed.add(result.uses)
@@ -255,8 +265,18 @@ class _Rewriter:
         )
         self.changes.extend(result.changes)
         self._form(site.statement, codes.OLD_FIELD_FUNCTION, result.text)
+        moved = self.moves.fix(site.statement) if self.moves is not None else None
+        if moved is not None:
+            self._form(site.statement, codes.OLD_REFERENCED_AS, moved)
         for code, fix in result.behaviours:
             self._form(site.statement, code, fix, behaviour=True)
+
+    def _kept_name(self, site: FieldCall) -> str | None:
+        """Return why the call of ``site`` keeps its ``referenced_as``, or ``None``."""
+        arguments = bound_arguments(site.kind, site.call) or {}
+        if self.moves is None or "referenced_as" not in arguments:
+            return None
+        return self.moves.left(site.statement)
 
     def statement(self, site: FieldCall) -> _Result:
         """Return the new statement of ``site``, or the reason its own module gives to leave it."""
@@ -581,10 +601,6 @@ class _Statement:
 
     def _refused_option(self, present: set[str]) -> str | None:
         """Return why an argument that the new form does not take stops the rewrite."""
-        forbidden = present & LEAVE_OPTIONS
-        if forbidden:
-            name = min(forbidden)
-            return f"Left unchanged: `{name}` needs its own rewrite. Write the new field statement by hand."
         unknown = present - ALLOWED_OPTIONS - STRUCTURAL_OPTIONS
         if self.kind == "Auto":
             unknown -= IDENTITY_OPTIONS | {"increment"}
@@ -1055,6 +1071,8 @@ class _Statement:
             "value_type",
             "to_cls",
             "value_object_cls",
+            # ``Moves`` writes the stored name in a database model.
+            "referenced_as",
             *IDENTITY_OPTIONS,
         }:
             return None, [], None
@@ -1281,6 +1299,8 @@ class _ElementStatement(_Statement):
 class _ValueObjectStatement(_ElementStatement):
     """``address = ValueObject(Address)`` as ``address: Address | None = None``."""
 
+    options_taken = _EMBEDDED_OPTIONS | {"referenced_as"}
+
     @override
     def _set_annotation(self) -> str | None:
         name, reason = self._element_name(self.site.kind, self.site.call)
@@ -1315,7 +1335,7 @@ class _AssociationStatement(_ElementStatement):
         association = self.links.association(self.site.statement)
         via = self.links.via(association) if association is not None else None
         if via is not None:
-            self.trailing.append(f"via={json.dumps(via, ensure_ascii=False)}")
+            self.trailing.append(f"via={quoted(via, self.source.encoding)}")
         return None
 
     @override
@@ -1507,7 +1527,7 @@ class _CustomStatement(_Statement):
         }
         if "choices" in set_options:
             return "Left unchanged: `Custom` takes no `choices`. Remove it, or use an Enum as the type, then run the command again."
-        unknown = present - ALLOWED_OPTIONS - LEAVE_OPTIONS
+        unknown = present - ALLOWED_OPTIONS
         if self.type.value_object:
             unknown |= set_options - _EMBEDDED_OPTIONS - _ANNOTATED_OPTIONS
         unknown |= {name for name in set_options if not self.type.takes(name)}

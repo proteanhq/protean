@@ -279,12 +279,16 @@ class Scope:
         That scope is the innermost function around ``at`` that binds ``name``,
         or the module.
         """
-        home = next(
+        home = self.home(name, at)
+        body = home.body if isinstance(home.body, list) else []  # type: ignore[attr-defined]
+        return [s for s in _statements(body) if name in _own_bindings(s)]
+
+    def home(self, name: str, at: ast.AST) -> ast.AST:
+        """Return the innermost function around ``at`` that binds ``name``, or the module."""
+        return next(
             (f for f in self.enclosing_functions(at) if name in self._bound_in(f)),
             self.source.tree,
         )
-        body = home.body if isinstance(home.body, list) else []  # type: ignore[attr-defined]
-        return [s for s in _statements(body) if name in _own_bindings(s)]
 
     def import_path(self, expression: ast.expr, at: ast.AST) -> str | None:
         """Return the dotted path that ``expression`` reaches through an absolute import, as read at ``at``.
@@ -369,6 +373,14 @@ def dotted(node: ast.expr) -> list[str]:
         return []
     parts.append(node.id)
     return parts[::-1]
+
+
+def last_name(expression: ast.expr | None) -> str:
+    """Return the class name that a dotted name or a string ends in, or an empty string."""
+    if isinstance(expression, ast.Constant) and isinstance(expression.value, str):
+        return expression.value.rpartition(".")[2]
+    parts = dotted(expression) if expression is not None else []
+    return parts[-1] if parts else ""
 
 
 def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:
@@ -461,3 +473,23 @@ def load_project(target: Path) -> Project:
 def class_bindings(cls: ast.ClassDef) -> list[tuple[ast.stmt, set[str]]]:
     """Return each statement of the class body, nested blocks included, with the names it binds."""
     return [(s, _own_bindings(s)) for s in _statements(cls.body)]
+
+
+def is_class_variable(annotation: ast.expr) -> bool:
+    """Return whether ``annotation`` is ``ClassVar``, with or without a type."""
+    head = annotation.value if isinstance(annotation, ast.Subscript) else annotation
+    return dotted(head)[-1:] == ["ClassVar"]
+
+
+def assigned_names(cls: ast.ClassDef) -> set[str]:
+    """Return the names that assignments in the class body bind, except a ``ClassVar``."""
+    return {
+        name
+        for statement, names in class_bindings(cls)
+        if isinstance(statement, ast.Assign)
+        or (
+            isinstance(statement, ast.AnnAssign)
+            and not is_class_variable(statement.annotation)
+        )
+        for name in names
+    }
