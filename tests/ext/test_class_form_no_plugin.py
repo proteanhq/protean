@@ -245,7 +245,8 @@ class TestDataclassTransform:
         ],
     )
     def test_every_base_shares_the_metaclass(self, base: type) -> None:
-        assert type(base) is type(BaseValueObject)
+        # The metaclass of entities is a subclass, and it inherits the transform.
+        assert isinstance(base, type(BaseValueObject))
 
     def test_entity_lists_its_associations_too(self) -> None:
         transform = BaseEntity.__dict__["__dataclass_transform__"]

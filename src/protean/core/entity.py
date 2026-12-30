@@ -102,7 +102,13 @@ from protean.fields.spec import (
     resolve_fieldspecs,
     time_role_fields,
 )
-from protean.fields.tempdata import AssociationCache, HasManyChanges, HasOneChanges
+from protean.fields.tempdata import (
+    AssociationCache,
+    HasManyChanges,
+    HasOneChanges,
+    record_row_changes,
+    stored_children,
+)
 from protean.fields.tracked import bind, bind_fields, is_set, is_tracked
 from protean.integrations.logging import (
     SECURITY_EVENT_INVARIANT_FAILED,
@@ -463,6 +469,172 @@ def _undo_on_failure(snapshots: list[_EntitySnapshot]) -> Iterator[None]:
         raise
 
 
+class _SuppliedChild(NamedTuple):
+    """What a constructor call knew of one supplied child before it changed the child."""
+
+    snapshot: _EntitySnapshot
+    # A save that wrote a row after the capture has a higher number.
+    save_number: int
+    # Whether the ``@apply`` run in progress had already stamped the child.
+    stamped: bool
+
+
+class _SuppliedChildren:
+    """The children passed to one constructor call, with what undoes a failed call."""
+
+    def __init__(self) -> None:
+        self._captured: dict[int, _SuppliedChild] = {}
+        self._newly_joined: list[BaseEntity] = []
+
+    def capture(self, association_values: Mapping[str, Any]) -> None:
+        """Keep the state of each child in ``association_values`` and of every child loaded below it.
+
+        A child captured earlier in the call keeps its first state. Pass all the
+        values before the first is assigned. An assignment overwrites the links of
+        its children, and one child can be in two values.
+        """
+        children = [
+            child
+            for value in association_values.values()
+            for child in _association_items(value)
+        ]
+        run = _apply_run.get()
+        save_number = next(_save_numbers)
+        for entity in _loaded_trees(children):
+            if id(entity) not in self._captured:
+                self._captured[id(entity)] = _SuppliedChild(
+                    _snapshot_entity(entity),
+                    save_number,
+                    stamped=run is not None and id(entity) in run.stamped,
+                )
+
+    def mark_joined(self, aggregate: "BaseEntity") -> None:
+        """Mark every loaded child of ``aggregate`` as joined.
+
+        The aggregate becomes the root of its children only after its
+        construction ends. The mark makes a child that an invariant or a
+        ``model_post_init`` override changes before that point run its own
+        invariants.
+        """
+        for entity in _loaded_trees([aggregate]):
+            if entity is not aggregate and not entity._has_joined:
+                entity._has_joined = True
+                self._newly_joined.append(entity)
+
+    @contextmanager
+    def undo_on_failure(self) -> Iterator[None]:
+        """Undo the constructor call when the block raises, then re-raise.
+
+        The captured children take back their state, and the children that
+        ``mark_joined`` marked lose the mark. A captured child whose
+        ``on="save"`` fields were first set in an ``@apply`` handler after its
+        capture takes the event time again on its next assignment.
+        """
+        try:
+            yield
+        except BaseException:
+            for child in self._newly_joined:
+                child._has_joined = False
+            self._restore_captured()
+            self._forget_new_stamps()
+            raise
+
+    def _restore_captured(self) -> None:
+        """Restore the captured children, and record what the next save has to write.
+
+        A save during the call can store or delete children that the restored
+        fields do not agree with.
+        """
+        captured = list(self._captured.values())
+        # The flags and trackers show which rows exist only until the restore.
+        rows = [_stored_in_loaded_fields(each.snapshot) for each in captured]
+        _restore_entities([_keep_save(each) for each in captured])
+        for each, stored in zip(captured, rows, strict=True):
+            expected = _stored_in_loaded_fields(each.snapshot)
+            for name, children in stored.items():
+                record_row_changes(
+                    each.snapshot.entity,
+                    name,
+                    expected[name],
+                    children,
+                    since=each.save_number,
+                )
+
+    def _forget_new_stamps(self) -> None:
+        """Drop each captured child from the ``@apply`` run that stamped it after its capture."""
+        run = _apply_run.get()
+        if run is not None:
+            for key, each in self._captured.items():
+                if not each.stamped:
+                    run.stamped.pop(key, None)
+
+
+def _keep_save(captured: _SuppliedChild) -> _EntitySnapshot:
+    """Return the snapshot of ``captured``, with what a later save or delete of its row fixed.
+
+    An entity that a save wrote is marked stored and changed. The row can hold
+    the link to the refused parent, so the next save has to write it again. The
+    entity also keeps its identifier, which can be first assigned during the call.
+    An entity whose row a save deleted stays marked deleted, and the next save
+    of its parent inserts it.
+    """
+    snapshot = captured.snapshot
+    entity = snapshot.entity
+    state = entity._state
+    if state.last_save > captured.save_number:
+        id_name = getattr(type(entity), _ID_FIELD_NAME)
+        snapshot = snapshot._replace(
+            flags=(False, True, False),
+            values={**snapshot.values, id_name: getattr(entity, id_name)},
+            fields_set=snapshot.fields_set | {id_name},
+        )
+    if state._destroyed:
+        return snapshot._replace(flags=(False, False, True))
+    return snapshot
+
+
+def _stored_in_loaded_fields(snapshot: _EntitySnapshot) -> dict[str, dict[Any, Any]]:
+    """Return the children stored now under each association field that ``snapshot`` holds loaded."""
+    return {
+        name: stored_children(snapshot.entity, name)
+        for name in association_fields(snapshot.entity)
+        if name in snapshot.cache
+    }
+
+
+# The children passed to the constructor call in progress.
+_supplied_children: ContextVar[_SuppliedChildren | None] = ContextVar(
+    "_supplied_children", default=None
+)
+
+
+class _EntityMetaclass(ElementModelMetaclass):
+    """The metaclass of aggregates and entities."""
+
+    # A type checker reads the constructor keywords from the class, and a
+    # ``__call__`` it can see would replace them.
+    if not TYPE_CHECKING:
+
+        def __call__(cls, *args: Any, **kwargs: Any) -> Any:
+            """Build an entity, and restore the children passed to it when the call raises.
+
+            The call includes an ``__init__`` override. A child passed as the
+            keyword of its ``HasOne`` or ``HasMany`` field takes back the links and
+            field values it had before the override ran. A child that the override
+            receives under another name takes back those it had when the override
+            passed it to ``super().__init__()``. A child saved during the call keeps
+            the identifier it was saved with.
+            """
+            children = _SuppliedChildren()
+            children.capture(_split_association_values(cls, kwargs)[1])
+            token = _supplied_children.set(children)
+            try:
+                with children.undo_on_failure():
+                    return super().__call__(*args, **kwargs)
+            finally:
+                _supplied_children.reset(token)
+
+
 @contextmanager
 def _checks_off(target: Any) -> Iterator[None]:
     """Run the block with the invariant checks of ``target`` off.
@@ -659,7 +831,7 @@ class _EntityState:
     kw_only_default=True,
     field_specifiers=(FieldSpec, HasMany, HasOne, Reference, ValueObject, field),
 )
-class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetaclass):
+class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
     """Base class for entities, domain objects with a unique identity inside an aggregate.
 
     Entities are mutable. Two entities are equal when they have the same
@@ -779,9 +951,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     # Set True when an aggregate takes this entity. ``_root`` alone cannot tell:
     # it is ``None`` while an aggregate that takes the entity is constructed.
     _has_joined: bool = PrivateAttr(default=False)
-    # The children this aggregate marked as joined during its construction, kept
-    # until the constructor returns so that a failure can undo the marks.
-    _children_marked: list["BaseEntity"] = PrivateAttr(default_factory=list)
     _temp_cache: AssociationCache = PrivateAttr(default_factory=AssociationCache)
     _events: list[Any] = PrivateAttr(default_factory=list)
     _disable_invariant_checks: bool = PrivateAttr(default=False)
@@ -1007,6 +1176,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 "owner": owner,
                 "root": root,
                 "_version": _version_value,
+                "children": _supplied_children.get(),
             }
         )
         _init_context.stack = stack
@@ -1113,6 +1283,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         descriptor_kwargs: dict[str, Any] = ctx["descriptor_kwargs"]
         shadow_kwargs: dict[str, Any] = ctx["shadow_kwargs"]
 
+        # ``model_construct()`` calls neither the class nor ``__init__``, so the
+        # context then holds no ``children``.
+        children: _SuppliedChildren = ctx.get("children") or _SuppliedChildren()
+
         _apply_hierarchy(self, ctx)
 
         _write_shadow_values(self, shadow_kwargs)
@@ -1131,9 +1305,10 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         )
         _assign_descriptor_values(self, field_values, failures)
         # A ``HasMany`` or ``HasOne`` setter links the given children to this
-        # entity. The setters run only after every field value passes. A failed
-        # construction then leaves the caller's children unchanged.
+        # entity. The setters run only after every field value passes. This capture
+        # adds the children that an ``__init__`` override or a validator supplied.
         if not failures:
+            children.capture(association_values)
             _assign_descriptor_values(self, association_values, failures)
         _raise_descriptor_failures(self, failures, descriptor_kwargs, shadow_kwargs)
 
@@ -1142,7 +1317,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         _init_reference_shadows(self)
         _attach_association_methods(self)
         if _unchecked_cls.get() is not type(self):
-            _raise_post_init_invariants(self)
+            _raise_post_init_invariants(self, children)
 
         bind_fields(self)
         self._initialized = True
@@ -2354,33 +2529,6 @@ def _raise_child_rule_errors(entity: BaseEntity) -> None:
         raise ValidationError(errors, location=type(entity).__qualname__)
 
 
-def _mark_children_joined(aggregate: BaseEntity) -> None:
-    """Mark every loaded child of ``aggregate`` as joined.
-
-    The aggregate becomes the root of its children only after its
-    construction ends. The mark makes a child that an invariant or a
-    ``model_post_init`` override changes before that point run its own
-    invariants.
-    """
-    for entity in _loaded_trees([aggregate]):
-        if entity is not aggregate and not entity._has_joined:
-            entity._has_joined = True
-            aggregate._children_marked.append(entity)
-
-
-@contextmanager
-def _undo_joins_on_failure(aggregate: BaseEntity) -> Iterator[None]:
-    """Undo the marks of ``_mark_children_joined`` when the block raises, then re-raise."""
-    try:
-        yield
-    except BaseException:
-        # A failed field check raises before the private attributes exist.
-        for child in getattr(aggregate, "_children_marked", ()):
-            child._has_joined = False
-        raise
-    aggregate._children_marked.clear()
-
-
 # The entity class that ``rebuild_without_invariants`` is constructing.
 _unchecked_cls: ContextVar[type[Any] | None] = ContextVar(
     "_unchecked_cls", default=None
@@ -2400,7 +2548,9 @@ def rebuild_without_invariants[T](element_cls: type[T], values: Mapping[str, Any
         _unchecked_cls.reset(token)
 
 
-def _raise_post_init_invariants(entity: BaseEntity) -> None:
+def _raise_post_init_invariants(
+    entity: BaseEntity, children: _SuppliedChildren
+) -> None:
     """Run the checks that follow construction and raise their errors.
 
     An aggregate runs its post invariants and those of its children. A child
@@ -2409,7 +2559,7 @@ def _raise_post_init_invariants(entity: BaseEntity) -> None:
     if entity.element_type != DomainObjects.AGGREGATE:
         _raise_child_rule_errors(entity)
         return
-    _mark_children_joined(entity)
+    children.mark_joined(entity)
     raise_post_invariants(entity)
 
 

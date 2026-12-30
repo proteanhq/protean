@@ -40,7 +40,6 @@ from protean.core.entity import (
     _snapshot_entity,
     _snapshot_entity_trees,
     _stamp_mark,
-    _undo_joins_on_failure,
     applying,
 )
 from protean.core.event import BaseEvent
@@ -494,8 +493,7 @@ class BaseAggregate(BaseEntity):
         if version is None:
             version = -1
 
-        with _undo_joins_on_failure(self):
-            super().__init__(**kwargs)
+        super().__init__(**kwargs)
 
         self._version = version
 
@@ -872,7 +870,6 @@ class BaseAggregate(BaseEntity):
             "_root": None,
             "_owner": None,
             "_has_joined": False,
-            "_children_marked": [],
             "_temp_cache": AssociationCache(),
             "_events": [],
             "_disable_invariant_checks": True,  # Replay runs without checks.
