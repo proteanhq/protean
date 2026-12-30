@@ -11,6 +11,7 @@ from protean import (
     Aggregate,
     Entity,
     Event,
+    UnitOfWork,
     ValueObject,
     apply,
     atomic_change,
@@ -33,6 +34,8 @@ class Badge(ValueObject):
 
 # What ``Order.model_post_init`` saves or adds, set by the test that needs it.
 saved_on_init = []
+# The changes ``Order.model_post_init`` makes before it saves.
+changes_before_save = []
 added_on_init = []
 # The line whose time ``Box.model_post_init`` assigns.
 retimes_on_init = []
@@ -67,6 +70,8 @@ with pytest.warns(RemovedInProtean021Warning):
             if self.on_init == "interrupt":
                 raise KeyboardInterrupt
             if self.on_init == "save":
+                for change in changes_before_save:
+                    change()
                 current_domain.repository_for(Order).add(saved_on_init[0])
                 raise ValidationError({"on_init": ["refused"]})
             if self.on_init == "change":
@@ -88,6 +93,7 @@ class OrderItem(Entity, part_of=Order):
     quantity: int = 1
     tags: list[str] = field(default_factory=list)
     parts: list["Part"] = field(default_factory=list)
+    seal: "Seal | None" = None
 
     def model_post_init(self, context):
         super().model_post_init(context)
@@ -102,6 +108,10 @@ class OrderItem(Entity, part_of=Order):
 
 class Part(Entity, part_of=OrderItem):
     name: str | None = None
+
+
+class Seal(Entity, part_of=OrderItem):
+    text: str | None = None
 
 
 class Label(Entity, part_of=Order):
@@ -176,6 +186,10 @@ class LineRetimed(Event, part_of="Cart"):
     cart_id: str = field(identifier=True)
 
 
+class LineRepacked(Event, part_of="Cart"):
+    cart_id: str = field(identifier=True)
+
+
 class Cart(Aggregate, event_sourced=True):
     boxes: list["Box"] = field(default_factory=list)
 
@@ -194,12 +208,24 @@ class Cart(Aggregate, event_sourced=True):
             Box(fail=True, retimes=held, lines=[Line()])
         held.note = "retimed"
 
+    @apply
+    def line_repacked(self, event: LineRepacked):
+        self.id = event.cart_id
+        line = Line()
+        with contextlib.suppress(ValidationError):
+            Box(fail=True, repacks=line)
+        line.note = "repacked"
+        self.boxes.append(Box(lines=[line]))
+
 
 class Box(Entity, part_of=Cart):
     fail: bool = False
     lines: list["Line"] = field(default_factory=list)
 
-    def __init__(self, *, retimes=None, **values):
+    def __init__(self, *, retimes=None, repacks=None, **values):
+        if repacks is not None:
+            repacks.updated_at = T0
+            values["lines"] = [repacks]
         if retimes is not None:
             retimes_on_init.append(retimes)
         super().__init__(**values)
@@ -225,6 +251,7 @@ def register_elements(test_domain):
         Order,
         OrderItem,
         Part,
+        Seal,
         Label,
         Basket,
         Fruit,
@@ -234,6 +261,7 @@ def register_elements(test_domain):
         Line,
         LineAdded,
         LineRetimed,
+        LineRepacked,
         Shipment,
         Pallet,
         PalletBox,
@@ -242,6 +270,7 @@ def register_elements(test_domain):
     test_domain.init(traverse=False)
     yield
     saved_on_init.clear()
+    changes_before_save.clear()
     added_on_init.clear()
     retimes_on_init.clear()
 
@@ -530,6 +559,139 @@ def test_children_saved_during_the_failed_call_can_be_saved_again(test_domain):
     assert [each.name for each in loaded.items[0].parts] == ["nut"]
 
 
+class TestASaveDuringTheFailedCall:
+    """The next save of the order stores the children that its items hold after the failure."""
+
+    @pytest.fixture(params=[False, True], ids=["new", "stored"])
+    def stored(self, request):
+        """Whether the order is saved before the failed call."""
+        return request.param
+
+    @pytest.fixture
+    def fail_after_save(self, test_domain, stored):
+        def fail(first, *changes, items=None):
+            if stored:
+                test_domain.repository_for(Order).add(first)
+            saved_on_init.append(first)
+            changes_before_save.extend(changes)
+            _refuse(
+                "on_init", badge=Badge(), on_init="save", items=items or first.items
+            )
+
+        return fail
+
+    @staticmethod
+    def _save_and_load(test_domain, first):
+        repository = test_domain.repository_for(Order)
+        repository.add(first)
+        return repository.get(first.id)
+
+    def test_an_added_part_is_deleted(self, test_domain, fail_after_save):
+        item = OrderItem(parts=[Part(name="bolt")])
+        first = _order(items=[item])
+
+        fail_after_save(first, lambda: item.parts.append(Part(name="nut")))
+
+        assert [part.name for part in item.parts] == ["bolt"]
+        loaded = self._save_and_load(test_domain, first)
+        assert [part.name for part in loaded.items[0].parts] == ["bolt"]
+        assert len(test_domain.repository_for(Part)._dao.query.all().items) == 1
+
+    def test_a_removed_part_is_stored_again(self, test_domain, fail_after_save):
+        item = OrderItem(parts=[Part(name="bolt"), Part(name="nut")])
+        first = _order(items=[item])
+
+        fail_after_save(first, lambda: item.parts.pop())
+
+        assert [part.name for part in item.parts] == ["bolt", "nut"]
+        loaded = self._save_and_load(test_domain, first)
+        assert {part.name for part in loaded.items[0].parts} == {"bolt", "nut"}
+
+    def test_a_replaced_part_is_stored_again(self, test_domain, fail_after_save):
+        part = Part(name="bolt")
+        item = OrderItem(parts=[part])
+        first = _order(items=[item])
+
+        fail_after_save(
+            first,
+            lambda: item.parts.remove(part),
+            lambda: item.parts.append(Part(id=part.id, name="nut")),
+        )
+
+        assert item.parts[0] is part
+        loaded = self._save_and_load(test_domain, first)
+        assert [each.name for each in loaded.items[0].parts] == ["bolt"]
+
+    def test_a_part_moved_to_another_item_moves_back(
+        self, test_domain, fail_after_save
+    ):
+        part = Part(name="bolt")
+        item, other = OrderItem(parts=[part]), OrderItem()
+        first = _order(items=[item, other])
+
+        fail_after_save(
+            first, lambda: item.parts.remove(part), lambda: other.parts.append(part)
+        )
+
+        loaded = self._save_and_load(test_domain, first)
+        by_id = {each.id: [p.name for p in each.parts] for each in loaded.items}
+        assert by_id == {item.id: ["bolt"], other.id: []}
+
+    @pytest.mark.parametrize("before", ["old", None])
+    @pytest.mark.parametrize("during", ["refused", None])
+    def test_a_replaced_seal_is_stored_again(
+        self, test_domain, fail_after_save, before, during
+    ):
+        item = OrderItem(seal=Seal(text=before) if before else None)
+        first = _order(items=[item])
+
+        fail_after_save(
+            first,
+            lambda: setattr(item, "seal", Seal(text=during) if during else None),
+        )
+
+        loaded = self._save_and_load(test_domain, first)
+        seal = loaded.items[0].seal
+        assert (seal and seal.text) == before
+        stored = test_domain.repository_for(Seal)._dao.query.all().items
+        assert [each.text for each in stored] == ([before] if before else [])
+
+    def test_children_saved_and_then_deleted_are_stored_again(
+        self, test_domain, fail_after_save
+    ):
+        item = OrderItem(parts=[Part(name="bolt")], seal=Seal(text="old"))
+        first = _order(items=[item])
+
+        def save_changed_children():
+            item.parts[0].name = "changed"
+            item.seal.text = "changed"
+            test_domain.repository_for(Order).add(first)
+
+        fail_after_save(
+            first,
+            save_changed_children,
+            lambda: item.parts.clear(),
+            lambda: setattr(item, "seal", None),
+        )
+
+        loaded = self._save_and_load(test_domain, first)
+        assert [part.name for part in loaded.items[0].parts] == ["bolt"]
+        assert loaded.items[0].seal.text == "old"
+
+    def test_a_rolled_back_save_leaves_the_part_to_be_stored(
+        self, test_domain, fail_after_save
+    ):
+        item = OrderItem(parts=[Part(name="bolt")])
+        first = _order(items=[item])
+
+        with pytest.raises(KeyError), UnitOfWork():
+            fail_after_save(first, lambda: item.parts.append(Part(name="nut")))
+            raise KeyError("undo")
+
+        loaded = self._save_and_load(test_domain, first)
+        assert [part.name for part in loaded.items[0].parts] == ["bolt"]
+
+
 def test_a_part_stays_with_its_item_when_another_item_fails():
     part = Part()
     held_item = OrderItem(parts=[part])
@@ -680,6 +842,19 @@ def test_a_handler_keeps_the_time_a_failed_constructor_assigned_to_another_line(
 
     line = cart.boxes[0].lines[0]
     assert line.note == "retimed"
+    assert line.updated_at == T0
+
+
+def test_a_handler_keeps_the_time_an_override_assigned_before_it_passed_the_line_on(
+    test_domain,
+):
+    test_domain.clock = FrozenClock(T1)
+    cart = Cart._create_new()
+
+    cart.raise_(LineRepacked(cart_id=cart.id))
+
+    line = cart.boxes[0].lines[0]
+    assert line.note == "repacked"
     assert line.updated_at == T0
 
 

@@ -203,6 +203,69 @@ def stored_children(entity: Any, field_name: str) -> dict[Any, Any]:
     }
 
 
+def record_row_changes(
+    entity: Any,
+    field_name: str,
+    expected: dict[Any, Any],
+    rows: dict[Any, Any],
+    *,
+    since: int,
+) -> None:
+    """Record on one loaded field what the next save writes to make its rows match its children.
+
+    ``expected`` holds the stored children that the tracker of the field assumes,
+    and ``rows`` holds those that storage has. Both come from ``stored_children``.
+    A child that no save after the number ``since`` wrote keeps its record.
+    """
+    held = entity.state_.fields_cache[field_name]
+    if not isinstance(held, list):
+        if _any_saved([held, *expected.values(), *rows.values()], since):
+            changes = entity._temp_cache.setdefault(field_name, HasOneChanges())
+            _record_has_one_row(changes, held, next(iter(rows.values()), None))
+        return
+
+    changes = entity._temp_cache.setdefault(field_name, HasManyChanges())
+    changes.rekey()
+    held_by_key = {child_key(child): child for child in held}
+    for key in {**expected, **rows, **held_by_key}:
+        row, child = rows.get(key), held_by_key.get(key)
+        if _any_saved([row, child, expected.get(key)], since):
+            _record_has_many_row(changes, key, child, row)
+
+
+def _any_saved(children: list[Any], since: int) -> bool:
+    """Return whether a save after the number ``since`` wrote one of ``children``."""
+    return any(
+        child is not None and child.state_.last_save > since for child in children
+    )
+
+
+def _record_has_many_row(
+    changes: HasManyChanges, key: Any, child: Any, row: Any
+) -> None:
+    """Record the change under ``key`` from the stored child ``row`` to the held ``child``. Either can be ``None``."""
+    for tracked in (changes.added, changes.updated, changes.removed):
+        tracked.pop(key, None)
+    if row is not None and row is not child:
+        changes.removed[key] = row
+    if child is not None:
+        # A child with a row that is not under this field was moved to another
+        # parent, and an update moves the row back.
+        keeps_row = row is child or (row is None and has_row(child))
+        (changes.updated if keeps_row else changes.added)[key] = child
+
+
+def _record_has_one_row(changes: HasOneChanges, child: Any, row: Any) -> None:
+    """Record the change from the stored child ``row`` to the held ``child``. Either can be ``None``."""
+    changes.old_value = row if row is not child else None
+    if child is None:
+        changes.change = "DELETED" if row is not None else None
+    elif row is None and not has_row(child):
+        changes.change = "ADDED"
+    else:
+        changes.change = "UPDATED"
+
+
 def given_children(entity: Any, field_name: str) -> list[Any]:
     """Return the children of a field that a pending change records as added or updated.
 

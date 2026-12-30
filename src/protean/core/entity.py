@@ -102,7 +102,13 @@ from protean.fields.spec import (
     resolve_fieldspecs,
     time_role_fields,
 )
-from protean.fields.tempdata import AssociationCache, HasManyChanges, HasOneChanges
+from protean.fields.tempdata import (
+    AssociationCache,
+    HasManyChanges,
+    HasOneChanges,
+    record_row_changes,
+    stored_children,
+)
 from protean.fields.tracked import bind, bind_fields, is_set, is_tracked
 from protean.integrations.logging import (
     SECURITY_EVENT_INVARIANT_FAILED,
@@ -220,17 +226,6 @@ def _rewind_stamps(mark: tuple[_ApplyRun, dict[int, Any]] | None) -> None:
         run, stamped = mark
         run.stamped.clear()
         run.stamped.update(stamped)
-
-
-def _forget_new_stamps(
-    mark: tuple[_ApplyRun, dict[int, Any]] | None, entities: list[Any]
-) -> None:
-    """Drop from the run in ``mark`` each of ``entities`` stamped since ``_stamp_mark``."""
-    if mark is not None:
-        run, stamped = mark
-        for entity in entities:
-            if id(entity) not in stamped:
-                run.stamped.pop(id(entity), None)
 
 
 # The element and field name the save path fills: an ``auto_now_add`` stamp on
@@ -474,14 +469,22 @@ def _undo_on_failure(snapshots: list[_EntitySnapshot]) -> Iterator[None]:
         raise
 
 
+class _SuppliedChild(NamedTuple):
+    """What a constructor call knew of one supplied child before it changed the child."""
+
+    snapshot: _EntitySnapshot
+    # A save that wrote a row after the capture has a higher number.
+    save_number: int
+    # Whether the ``@apply`` run in progress had already stamped the child.
+    stamped: bool
+
+
 class _SuppliedChildren:
     """The children passed to one constructor call, with what undoes a failed call."""
 
     def __init__(self) -> None:
-        self._snapshots: list[_EntitySnapshot] = []
-        self._last_saves: dict[int, int] = {}
+        self._captured: dict[int, _SuppliedChild] = {}
         self._newly_joined: list[BaseEntity] = []
-        self._stamps = _stamp_mark()
 
     def capture(self, association_values: Mapping[str, Any]) -> None:
         """Keep the state of each child in ``association_values`` and of every child loaded below it.
@@ -495,10 +498,15 @@ class _SuppliedChildren:
             for value in association_values.values()
             for child in _association_items(value)
         ]
+        run = _apply_run.get()
+        save_number = next(_save_numbers)
         for entity in _loaded_trees(children):
-            if id(entity) not in self._last_saves:
-                self._last_saves[id(entity)] = entity._state.last_save
-                self._snapshots.append(_snapshot_entity(entity))
+            if id(entity) not in self._captured:
+                self._captured[id(entity)] = _SuppliedChild(
+                    _snapshot_entity(entity),
+                    save_number,
+                    stamped=run is not None and id(entity) in run.stamped,
+                )
 
     def mark_joined(self, aggregate: "BaseEntity") -> None:
         """Mark every loaded child of ``aggregate`` as joined.
@@ -519,32 +527,72 @@ class _SuppliedChildren:
 
         The captured children take back their state, and the children that
         ``mark_joined`` marked lose the mark. A captured child whose
-        ``on="save"`` fields the block set in an ``@apply`` handler takes the event
-        time again on its next assignment.
+        ``on="save"`` fields were first set in an ``@apply`` handler after its
+        capture takes the event time again on its next assignment.
         """
         try:
             yield
         except BaseException:
             for child in self._newly_joined:
                 child._has_joined = False
-            _restore_entities([self._keep_save(each) for each in self._snapshots])
-            _forget_new_stamps(
-                self._stamps, [snapshot.entity for snapshot in self._snapshots]
-            )
+            self._restore_captured()
+            self._forget_new_stamps()
             raise
 
-    def _keep_save(self, snapshot: _EntitySnapshot) -> _EntitySnapshot:
-        """Return ``snapshot``, adjusted when a save wrote the entity after the capture.
+    def _restore_captured(self) -> None:
+        """Restore the captured children, and record what the next save has to write.
 
-        The adjusted snapshot marks the entity stored and changed. The row can hold
-        the link to the refused parent, so the next save has to write it again.
+        A save during the call can store or delete children that the restored
+        fields do not agree with.
         """
-        entity = snapshot.entity
-        if entity._state.last_save <= self._last_saves[id(entity)]:
-            return snapshot
-        return snapshot._replace(
-            flags=(False, True, False), changes=dict(entity._temp_cache)
-        )
+        captured = list(self._captured.values())
+        # The flags and trackers show which rows exist only until the restore.
+        rows = [_stored_in_loaded_fields(each.snapshot) for each in captured]
+        _restore_entities([_keep_save(each) for each in captured])
+        for each, stored in zip(captured, rows, strict=True):
+            expected = _stored_in_loaded_fields(each.snapshot)
+            for name, children in stored.items():
+                record_row_changes(
+                    each.snapshot.entity,
+                    name,
+                    expected[name],
+                    children,
+                    since=each.save_number,
+                )
+
+    def _forget_new_stamps(self) -> None:
+        """Drop each captured child from the ``@apply`` run that stamped it after its capture."""
+        run = _apply_run.get()
+        if run is not None:
+            for key, each in self._captured.items():
+                if not each.stamped:
+                    run.stamped.pop(key, None)
+
+
+def _keep_save(captured: _SuppliedChild) -> _EntitySnapshot:
+    """Return the snapshot of ``captured``, with flags that match the row a later save left.
+
+    An entity that a save wrote is marked stored and changed. The row can hold
+    the link to the refused parent, so the next save has to write it again. An
+    entity whose row a save deleted stays marked deleted, and the next save
+    of its parent inserts it.
+    """
+    snapshot = captured.snapshot
+    state = snapshot.entity._state
+    if state._destroyed:
+        return snapshot._replace(flags=(False, False, True))
+    if state.last_save > captured.save_number:
+        return snapshot._replace(flags=(False, True, False))
+    return snapshot
+
+
+def _stored_in_loaded_fields(snapshot: _EntitySnapshot) -> dict[str, dict[Any, Any]]:
+    """Return the children stored now under each association field that ``snapshot`` holds loaded."""
+    return {
+        name: stored_children(snapshot.entity, name)
+        for name in association_fields(snapshot.entity)
+        if name in snapshot.cache
+    }
 
 
 # The children passed to the constructor call in progress.
