@@ -487,7 +487,8 @@ Write the value as an ISO 8601 duration, the
 
 The rule covers a field with `choices` and each `timedelta` in a list, a set or
 a dict. An `update_all()` that sets the field raises `ValidationError` for such
-text too.
+text too. It runs no Pydantic validator, so it also refuses the text on a field
+whose validator accepts it.
 
 On a field without a `before`, `wrap` or `plain` Pydantic validator, a default
 with two readings raises `IncorrectUsageError`. The
@@ -497,14 +498,16 @@ says when the error comes.
 On a field with one of these validators, Protean creates the class. The validator
 receives the text first, both for a default and for a value you pass. The field
 raises `ValidationError` when a `before` or `wrap` validator passes the text on
-unchanged. A `plain` validator replaces the rule.
+unchanged. A `plain` validator runs in place of the rule when you build or load
+an element or assign to the field.
 
-Python can fail to resolve a name in the annotation while it creates the element
-class. The rule then applies from `domain.init()`. An element that you build
+Python can fail to resolve a name in the annotation, or in the `content_type` of a
+`List`, while it creates the element class. The rule then applies from
+`domain.init()`. An element that you build
 before that call reads such text with the minus on the whole duration.
 
-Two kinds of field skip the rule and read such text with the minus on the whole
-duration:
+On an element class, two kinds of field skip the rule and read such text with the
+minus on the whole duration:
 
 - **A field from a Pydantic model**: The model is not a Protean element.
 - **A late name on a plain mixin**: The mixin annotates the field without
@@ -512,6 +515,9 @@ duration:
   element class.
 
 To apply the rule, declare the field on the element class.
+
+A fact event refuses such text in its copy of the field, even when the field on
+the aggregate skips the rule or has a Pydantic validator that accepts the text.
 
 ## `bool` {#boolean}
 

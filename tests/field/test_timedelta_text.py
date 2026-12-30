@@ -586,18 +586,29 @@ class TestALateNameInAnElement:
         assert exc.value.messages == {"offset": [MESSAGE]}
 
 
+def assert_copies_refuse_the_text(cls):
+    for copy_cls in (cls._fact_event_cls, _value_object_from_entity(cls)):
+        with pytest.raises(ValidationError) as exc:
+            copy_cls(id="b-1", offset=AMBIGUOUS)
+        assert exc.value.messages == {"offset": [MESSAGE]}
+
+
 class TestAFieldThatSkipsTheCheck:
-    def test_a_field_of_a_pydantic_model(self):
-        class Break(OutsideModel, ValueObject):
+    def test_a_field_of_a_pydantic_model(self, test_domain):
+        class Break(OutsideModel, Aggregate, fact_events=True):
             pass
 
+        test_domain.register(Break)
+        test_domain.init(traverse=False)
+
         assert Break(offset=AMBIGUOUS).offset == timedelta(hours=-25)
+        assert_copies_refuse_the_text(Break)
 
     def test_a_late_name_on_a_plain_mixin(self, test_domain, define_late_duration):
         class LateMixin:
             offset: "LateDuration"  # noqa: F821
 
-        class Break(LateMixin, ValueObject):
+        class Break(LateMixin, Aggregate, fact_events=True):
             pass
 
         define_late_duration()
@@ -605,6 +616,7 @@ class TestAFieldThatSkipsTheCheck:
         test_domain.init(traverse=False)
 
         assert Break(offset=AMBIGUOUS).offset == timedelta(hours=-25)
+        assert_copies_refuse_the_text(Break)
 
 
 class TestAFieldWithAPydanticValidator:
@@ -642,6 +654,35 @@ class TestAFieldWithAPydanticValidator:
         Break = self.break_with(mode, lambda cls, value: LATE)
 
         assert Break(**values).offset == LATE
+
+    @pytest.mark.parametrize(
+        ("mode", "validator"),
+        [
+            ("before", lambda cls, value: LATE),
+            ("wrap", lambda cls, value, handler: LATE),
+            ("plain", lambda cls, value: LATE),
+        ],
+    )
+    def test_an_update_and_the_copies_run_no_validator(
+        self, test_domain, mode, validator
+    ):
+        with pytest.warns(RemovedInProtean021Warning):
+
+            class Break(Aggregate, fact_events=True):
+                offset: timedelta
+                read = field_validator("offset", mode=mode)(validator)
+
+        test_domain.register(Break)
+        test_domain.init(traverse=False)
+        repo = test_domain.repository_for(Break)
+        repo.add(Break(id="b-1", offset=AMBIGUOUS))
+
+        with pytest.raises(ValidationError) as exc:
+            repo._dao.update_all(Q(id="b-1"), {"offset": AMBIGUOUS})
+
+        assert exc.value.messages == {"offset": [MESSAGE]}
+        assert repo.get("b-1").offset == LATE
+        assert_copies_refuse_the_text(Break)
 
 
 class TestUpdateAll:
