@@ -240,11 +240,11 @@ Without a guard, the method silently permits impossible transitions.
 ```python
 # fragment
 def ship(self, tracking_number: str) -> None:
-    if self.status != OrderStatus.PAID.value:
+    if self.status != OrderStatus.PAID:
         raise ValidationError(
-            {"status": [f"Cannot ship an order in '{self.status}' status"]}
+            {"status": [f"Cannot ship an order in '{self.status.value}' status"]}
         )
-    self.status = OrderStatus.SHIPPED.value
+    self.status = OrderStatus.SHIPPED
     self.tracking_number = tracking_number
 ```
 

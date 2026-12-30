@@ -72,7 +72,8 @@ entity annotation keeps `order_id`, the `<parent>_id` name.
 | Reference | `{field_name}_{target_id_field}` | `order_id` |
 
 The `ValueObject` and `Reference` field functions take another shadow field name in
-`referenced_as`. An annotated field has no such option.
+`referenced_as`. An annotated field takes no `referenced_as`. For a child entity
+annotation, `via` on the parent's field names the link.
 
 ### Renaming the stored column
 
