@@ -65,7 +65,7 @@ There is a lot happening here. Let's break it down:
   state from events, not from a database row.
 - **`auto(identifier=True)`** makes `account_id` the identifier of an
   `Account`. Protean generates a UUID for it when it creates the aggregate. See
-  [Identity](../../domain-definition/identity.md) for the other ways to declare
+  [Identity](../../guides/domain-definition/identity.md) for the other ways to declare
   an identifier.
 - **`Account.open()`** is a class-level factory method. It calls
   `_create_new()` to create a blank aggregate, then calls `raise_()` to

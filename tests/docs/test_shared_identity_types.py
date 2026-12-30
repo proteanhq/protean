@@ -45,6 +45,7 @@ pytestmark = pytest.mark.no_test_domain
 EXAMPLES_ROOT = REPO_ROOT / "examples"
 QUICKSTART = "reference_app/blog.py"
 SCOPE = ("guides/getting-started/", "patterns/")
+PAGE_SCOPE = ("tutorials/", "patterns/")
 TUTORIAL = "guides/getting-started/tutorial/"
 CHILD_TIMEOUT = 240
 
@@ -351,26 +352,26 @@ def test_the_quickstart_post_id_names_the_post(tmp_path):
 
 
 FIRST_CHAPTERS = [
-    "guides/getting-started/tutorial/01-your-first-aggregate.md",
-    "guides/getting-started/es-tutorial/01-the-faithful-ledger.md",
+    "tutorials/bookshelf/01-your-first-aggregate.md",
+    "tutorials/fidelis/01-the-faithful-ledger.md",
 ]
 
 
 @pytest.mark.parametrize("page", FIRST_CHAPTERS)
 def test_each_first_chapter_links_the_identity_guide(page):
-    assert "](../../domain-definition/identity.md)" in (DOCS / page).read_text()
+    assert "](../../guides/domain-definition/identity.md)" in (DOCS / page).read_text()
 
 
 @pytest.mark.parametrize(
     ("page", "section", "first_use"),
     [
         (
-            "guides/getting-started/tutorial/09-project-structure.md",
+            "tutorials/bookshelf/09-project-structure.md",
             "guides/getting-started/tutorial/bookshelf/identities.py:identities",
             "guides/getting-started/tutorial/bookshelf/models.py:models",
         ),
         (
-            "guides/getting-started/es-tutorial/09-transferring-funds.md",
+            "tutorials/fidelis/09-transferring-funds.md",
             "guides/getting-started/es-tutorial/ch09/domain.py:transfer_identity",
             "guides/getting-started/es-tutorial/ch09/domain.py:transfer_events",
         ),
@@ -400,7 +401,7 @@ def replaced_id_reads(text: str) -> list[str]:
 
 
 def test_no_page_reads_the_replaced_id():
-    pages = [page for scope in SCOPE for page in (DOCS / scope).rglob("*.md")]
+    pages = [page for scope in PAGE_SCOPE for page in (DOCS / scope).rglob("*.md")]
     assert {DOCS / page for page in FIRST_CHAPTERS} <= set(pages)
 
     assert replaced_id_reads("repo.get(book.id)") == ["book.id"]

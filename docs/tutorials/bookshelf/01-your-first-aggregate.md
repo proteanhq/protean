@@ -58,7 +58,7 @@ Notice that:
 - `auto(identifier=True)` makes `book_id` the identifier of a `Book`. Protean
   generates a UUID for it when you create a `Book`. Later chapters that declare a
   `Book` annotate each field that holds its identity with `BookId`. See
-  [Identity](../../domain-definition/identity.md) for the other ways to declare
+  [Identity](../../guides/domain-definition/identity.md) for the other ways to declare
   an identifier.
 
 ## Creating a Book
