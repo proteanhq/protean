@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from protean import Aggregate, Entity, Event
+from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import (
@@ -30,12 +30,22 @@ class Part(Entity, part_of="Item"):
             raise ValidationError({"code": ["must not be blank"]})
 
 
+class Sticker(Entity, part_of="Item"):
+    text: str | None = field(max_length=10, default=None)
+
+
+class Size(ValueObject):
+    width: int | None = None
+
+
 class Item(Entity, part_of="Order"):
     sku: str | None = field(max_length=10, default=None)
     qty: int | None = None
     sealed: bool = False
     tags: list[str] = field(default_factory=list)
     parts: list[Part] = field(default_factory=list)
+    sticker: Sticker | None = None
+    size: Size | None = None
 
     @invariant.pre
     def no_change_once_sealed(self):
@@ -84,11 +94,16 @@ class Seal(Entity, part_of="Box"):
     number: str | None = field(max_length=10, default=None)
 
 
+class Stamp(Entity, part_of="Box"):
+    code: str | None = field(max_length=10, default=None)
+
+
 class Box(Entity, part_of="Parcel"):
     low: int | None = None
     high: int | None = None
     labels: list[Label] = field(default_factory=list)
     seal: Seal | None = None
+    stamps: list[Stamp] = field(default_factory=list, frozen=True)
 
     @invariant.post
     def low_is_at_most_high(self):
@@ -119,11 +134,14 @@ def register_elements(test_domain):
     test_domain.register(Order)
     test_domain.register(Item)
     test_domain.register(Part)
+    test_domain.register(Sticker)
+    test_domain.register(Size)
     test_domain.register(OrderPacked)
     test_domain.register(Parcel)
     test_domain.register(Box)
     test_domain.register(Label)
     test_domain.register(Seal)
+    test_domain.register(Stamp)
     test_domain.register(ParcelOpened)
     test_domain.register(BoxChanged)
     test_domain.init(traverse=False)
@@ -430,6 +448,129 @@ class TestDeepCopy:
         assert copy_.qty == 7
 
 
+@pytest.mark.parametrize("deep", [False, True], ids=["shallow", "deep"])
+class TestUpdateOfAnAssociation:
+    @pytest.fixture
+    def source(self, order):
+        item = order.items[0]
+        item.sticker = Sticker(text="old")
+        for changes in item._temp_cache.values():
+            changes.clear()
+        for entity in (order, item, item.sticker):
+            entity.state_.mark_saved()
+        return item
+
+    @pytest.mark.parametrize(
+        ("name", "value", "advice"),
+        [
+            (
+                "parts",
+                lambda: [Part(code="new")],
+                "assign `parts` or call `add_parts()` on the copy",
+            ),
+            (
+                "sticker",
+                lambda: Sticker(text="new"),
+                "assign `sticker` on the copy",
+            ),
+        ],
+        ids=["has-many", "has-one"],
+    )
+    def test_the_call_raises_and_leaves_the_source_unchanged(
+        self, order, source, deep, name, value, advice
+    ):
+        part, sticker = source.parts[0], source.sticker
+
+        with pytest.raises(IncorrectUsageError) as exc:
+            source.model_copy(update={name: value()}, deep=deep)
+
+        message = str(exc.value)
+        assert f"`Item.{name}`" in message
+        assert f"Remove `{name}` from `update`" in message
+        assert advice in message
+        assert ("add_" in message) is (name == "parts")
+        assert source.parts == [part]
+        assert source.parts[0] is part
+        assert source.sticker is sticker
+        for child in (part, sticker):
+            assert child._root is order
+            assert child._owner is source
+            assert child.state_.is_changed is False
+        assert source._root is order
+        assert source._owner is order
+        assert source.state_.is_changed is False
+        assert source._temp_cache["parts"].added == {}
+        assert source._temp_cache["parts"].removed == {}
+        assert source._temp_cache["sticker"].change is None
+
+    @pytest.mark.parametrize(
+        "update", [None, {}, {"qty": 7}], ids=["none", "empty", "simple-field"]
+    )
+    def test_an_update_without_an_association_keeps_the_children(
+        self, source, deep, update
+    ):
+        copy_ = source.model_copy(update=update, deep=deep)
+
+        assert copy_.qty == (7 if update else 2)
+        assert [part.code for part in copy_.parts] == ["p"]
+        assert copy_.sticker.text == "old"
+        assert (copy_.parts[0] is source.parts[0]) is (not deep)
+
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [("order_id", "other"), ("size", Size(width=3))],
+        ids=["link-field", "value-object"],
+    )
+    def test_an_update_of_another_kind_of_field_sets_the_value(
+        self, source, deep, name, value
+    ):
+        copy_ = source.model_copy(update={name: value}, deep=deep)
+
+        assert getattr(copy_, name) == value
+        assert getattr(source, name) != value
+        assert [part.code for part in copy_.parts] == ["p"]
+
+    def test_an_update_of_a_reference_returns_a_copy(self, order, source, deep):
+        copy_ = source.model_copy(update={"order": order}, deep=deep)
+
+        assert copy_ is not source
+        assert copy_.sku == "s"
+        assert [part.code for part in copy_.parts] == ["p"]
+
+    @pytest.mark.parametrize(
+        "make_item",
+        [
+            lambda source: Item(sku="s", parts=[Part(code="p")]),
+            lambda source: source.model_copy(),
+        ],
+        ids=["new", "shallow-copy"],
+    )
+    @pytest.mark.parametrize(
+        "update", [{"parts": []}, {"sticker": None}], ids=["has-many", "has-one"]
+    )
+    def test_the_call_raises_on_an_entity_with_no_aggregate(
+        self, source, deep, make_item, update
+    ):
+        item = make_item(source)
+        assert item._root is None
+
+        with pytest.raises(IncorrectUsageError, match="cannot change it"):
+            item.model_copy(update=update, deep=deep)
+
+        assert [part.code for part in item.parts] == ["p"]
+
+    def test_the_advice_changes_the_children_of_the_copy(self, source, deep):
+        copy_ = source.model_copy(update={"qty": 7}, deep=deep)
+
+        copy_.add_parts(Part(code="new"))
+        copy_.sticker = Sticker(text="new")
+
+        assert [part.code for part in copy_.parts] == ["p", "new"]
+        assert copy_.sticker.text == "new"
+        assert [part.code for part in source.parts] == ["p"]
+        assert source.sticker.text == "old"
+
+
 class TestEventSourcedChild:
     @pytest.fixture
     def parcel(self):
@@ -494,6 +635,129 @@ class TestEventSourcedChild:
 
         for state in (parcel, Parcel.from_events(parcel._events)):
             assert [(box.low, box.high) for box in state.boxes] == [(10, 20)]
+
+    @pytest.mark.parametrize("deep", [False, True], ids=["shallow", "deep"])
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [("labels", lambda: [Label(text="b")]), ("seal", lambda: Seal(number="1"))],
+        ids=["has-many", "has-one"],
+    )
+    def test_an_update_of_an_association_raises_in_and_outside_apply(
+        self, parcel, name, value, deep
+    ):
+        def copy_box(parcel):
+            parcel.boxes[0].model_copy(update={name: value()}, deep=deep)
+
+        with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
+            copy_box(parcel)
+
+        with pytest.raises(IncorrectUsageError, match=f"assign `{name}`"):
+            self._change_box(parcel, copy_box)
+
+        assert [label.text for label in parcel.boxes[0].labels] == ["a"]
+        assert parcel.boxes[0].seal is None
+
+    @pytest.mark.parametrize("deep", [False, True], ids=["shallow", "deep"])
+    def test_an_update_of_an_association_of_the_aggregate_raises(self, parcel, deep):
+        def copy_parcel(parcel):
+            parcel.model_copy(update={"boxes": []}, deep=deep)
+
+        with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
+            copy_parcel(parcel)
+
+        with pytest.raises(IncorrectUsageError, match="assign `boxes`"):
+            self._change_box(parcel, copy_parcel)
+
+        assert [(box.low, box.high) for box in parcel.boxes] == [(1, 2)]
+
+    def test_an_apply_method_keeps_the_children_of_a_shallow_copy_with_add(
+        self, parcel
+    ):
+        def assign_labels(parcel):
+            copy_ = parcel.boxes[0].model_copy()
+            copy_.labels = [*copy_.labels, Label(text="b")]
+
+        def add_label(parcel):
+            box = parcel.boxes[0]
+            copy_ = box.model_copy()
+            copy_.add_labels(Label(text="b"))
+            parcel.boxes.remove(box)
+            parcel.boxes.append(copy_)
+
+        with pytest.raises(IncorrectUsageError, match="This `Label` belongs to"):
+            self._change_box(parcel, assign_labels)
+
+        self._change_box(parcel, add_label)
+
+        assert [label.text for label in parcel.boxes[0].labels] == ["a", "b"]
+
+    def test_an_apply_method_changes_the_children_of_a_shallow_copy(self, parcel):
+        def replace_box(parcel):
+            box = parcel.boxes[0]
+            copy_ = box.model_copy(update={"low": 0})
+            copy_.labels = [Label(text="b")]
+            copy_.add_labels(Label(text="c"))
+            copy_.seal = Seal(number="1")
+            parcel.boxes.remove(box)
+            parcel.boxes.append(copy_)
+
+        self._change_box(parcel, replace_box)
+
+        (box,) = parcel.boxes
+        assert box.low == 0
+        assert [label.text for label in box.labels] == ["b", "c"]
+        assert box.seal.number == "1"
+
+    def test_an_apply_method_changes_a_frozen_association_of_a_shallow_copy(
+        self, parcel
+    ):
+        def replace_box(parcel):
+            box = parcel.boxes[0]
+            copy_ = box.model_copy()
+            copy_.stamps = [Stamp(code="a")]
+            copy_.add_stamps(Stamp(code="b"))
+            parcel.boxes.remove(box)
+            parcel.boxes.append(copy_)
+
+        self._change_box(parcel, replace_box)
+
+        assert [stamp.code for stamp in parcel.boxes[0].stamps] == ["a", "b"]
+
+    def test_a_copy_refuses_a_change_of_a_frozen_association_outside_apply(
+        self, parcel
+    ):
+        copy_ = parcel.boxes[0].model_copy()
+
+        with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
+            copy_.stamps = [Stamp(code="a")]
+        with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
+            copy_.add_stamps(Stamp(code="a"))
+
+    @pytest.mark.parametrize(
+        "make_change",
+        [
+            lambda parcel: (
+                parcel.boxes[0].model_copy(deep=True).add_labels(Label(text="b"))
+            ),
+            lambda parcel: parcel.model_copy().add_boxes(Box(low=1, high=2)),
+            lambda parcel: parcel.model_copy(deep=True).add_boxes(Box(low=1, high=2)),
+        ],
+        ids=["deep-child", "shallow-aggregate", "deep-aggregate"],
+    )
+    def test_an_apply_method_cannot_change_the_children_of_another_copy(
+        self, parcel, make_change
+    ):
+        with pytest.raises(IncorrectUsageError, match="only an `@apply` method"):
+            self._change_box(parcel, make_change)
+
+    def test_replay_refuses_an_update_of_an_association(self, parcel):
+        self._change_box(parcel, lambda parcel: None)
+        BOX_CHANGE["run"] = lambda parcel: parcel.boxes[0].model_copy(
+            update={"labels": []}
+        )
+
+        with pytest.raises(IncorrectUsageError, match="assign `labels`"):
+            Parcel.from_events(parcel._events)
 
     def test_an_apply_method_cannot_take_the_children_of_a_copy(
         self, parcel, shallow_copy

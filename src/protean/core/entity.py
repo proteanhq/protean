@@ -1766,6 +1766,7 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         for name in update or ():
             if _is_field_name(self, name):
                 refuse_event_sourced_assignment(self, name)
+            _refuse_association_update(self, name)
         if deep and update and self._root is not self:
             # Pydantic builds this copy from ``__copy__``, which leaves out the
             # root and owner. A deep copy keeps a copy of each.
@@ -2299,6 +2300,21 @@ def _attach_association_methods(entity: BaseEntity) -> None:
         getattr(entity, field_name)  # Reading the attribute loads the association.
 
     _bind_association_methods(entity)
+
+
+def _refuse_association_update(entity: BaseEntity, name: str) -> None:
+    """Raise ``IncorrectUsageError`` when ``name`` is a ``HasOne`` or ``HasMany`` field of ``entity``."""
+    association = association_fields(entity).get(name)
+    if association is None:
+        return
+    advice = f"assign `{name}`"
+    if isinstance(association, HasMany):
+        advice += f" or call `add_{name}()`"
+    raise IncorrectUsageError(
+        f"`{type(entity).__name__}.{name}` is a `{type(association).__name__}` "
+        f"field, so `model_copy(update=...)` cannot change it. Remove `{name}` "
+        f"from `update`, then {advice} on the copy."
+    )
 
 
 def _write_copy_update(copied: BaseEntity, update: Mapping[str, Any]) -> None:
