@@ -53,11 +53,11 @@ A break gets one row in the change table of that release's migration guide.
 The row has three cells:
 
 - What changed, in bold, with the row anchor as an attribute-list id.
-- The error or symptom a user sees after upgrading.
+- The error or symptom a user sees after upgrading, and nothing else.
 - The fix.
 
 ```markdown
-| **Choices must match the field's type**{#choices-must-match-the-fields-type} | A choice of another type raises `IncorrectUsageError` when Protean creates the class. | Give each choice the field's type. |
+| **Choices must match the field's type**{#choices-must-match-the-fields-type} | A choice of another type raises `IncorrectUsageError` when Protean creates the class. | Give each choice the field's type. The [`choices` reference](../../reference/fields/arguments.md#choices) lists the declarations Protean refuses. |
 ```
 
 In an anchor that holds `__`, write each underscore as `\_`, as in
@@ -67,7 +67,15 @@ otherwise reads `__` as bold markup and drops the id.
 The row anchor is the fragment's `**Migration:**` link target. A break gets a
 `##` section instead of a row only when the user runs steps against existing
 state, such as converting a column or backfilling data. In that case, link the
-section's heading anchor.
+section's heading anchor. The section states the change and the steps.
+
+Current behaviour, such as an edge case or an interaction with another feature,
+goes on the reference page that owns the topic. Update that page in the same PR,
+and link it from the row or section. A row or section with no current behaviour
+to state, such as a removal, needs no link.
+
+These rules cover every new row and section in the 0.19 guide and in every later
+guide. They also cover a new section for a later 0.18.x release.
 
 The `**Migration:**` line belongs to the fragment, not to the shipped entry. At
 assembly it becomes a link in the release's `### Upgrade Notes` block, and the
