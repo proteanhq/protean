@@ -120,7 +120,7 @@ aggregate. Each Protean field type is mapped to an appropriate
 | `uuid.UUID` | `keyword` | Holds the lowercase hyphenated text |
 | `int` | `integer` | |
 | `float` | `float` | |
-| `Decimal` | `keyword` | Holds the exact value as text, with no trailing zeros after the point and no exponent, such as `1.1` for `1.10` |
+| `Decimal` | `keyword` | Holds the exact value as text, with no trailing zeros after the point and no exponent, such as `1.1` for `1.10`. A range filter or a sort raises `IncorrectUsageError` unless a custom model maps the field to a numeric type |
 | `bool` | `boolean` | |
 | `datetime.datetime` | `date` | |
 | `datetime.date` | `date` | |
@@ -176,10 +176,17 @@ a JSON object. A `Decimal` in that object keeps the text of `str()`, such as
 
 - Filters and `update_all()` use a `str` as you wrote it, so
   `filter(amount="1.50")` misses the stored `1.5`. Pass a `Decimal`.
-- `gt`, `gte`, `lt`, `lte` and `order_by` compare the text, so `10` sorts before
-  `9`. To compare numbers, map the field to `Double` in a
-  [custom model](#custom-elasticsearch-model). A `Double` field stores, loads
+- `gt`, `gte`, `lt`, `lte` and a sort raise `IncorrectUsageError` on a `Decimal`
+  field, because Elasticsearch compares the stored text and puts `10` before
+  `9`. The sort can come from `order_by()` or `delete_top()`. To compare numbers, map the field to
+  a numeric type, such as `Double()`, in a
+  [custom model](#custom-elasticsearch-model). A `Double()` field stores, loads
   and compares about 16 significant digits.
+- A projection can name a `Decimal` field in its `order_by` option. Without the
+  numeric mapping, `get()`, a query and the save of a new record then raise
+  `IncorrectUsageError`.
+- On a list or set of `Decimal`, `gt`, `gte`, `lt` and `lte` raise no error.
+  They compare text, unless the index maps the items to `float`.
 - `startswith` and the other text lookups read the stored text, so
   `startswith=Decimal("1.0")` finds every text that starts with `1`.
 - By default, Elasticsearch gives the items of a list or set of `Decimal` a

@@ -366,18 +366,22 @@ unsupported lookup fails loudly and never silently returns wrong results.
 | `exact` / `iexact`| ✅     | ✅ (partial)       | ✅ (partial)  |
 | `contains` / `icontains` | ✅ | ✅            | ✅            |
 | `startswith` / `endswith`| ✅ | ✅            | ✅            |
-| `gt` / `gte` / `lt` / `lte` | ✅ | ✅         | ✅            |
+| `gt` / `gte` / `lt` / `lte` | ✅ | ✅         | ✅ (partial)  |
 | `in`              | ✅     | ✅ (partial)       | ✅ (partial)  |
 | `isnull`          | ✅     | ✅                | ✅            |
 | `any` (array)     | ✅     | ✅ (native array) | ✅            |
 | `overlap` (array) | ✅     | ✅ (native array) | ✅            |
 | `F()` column ref  | ✅     | ✅                | ❌            |
 
-*Partial* applies to `exact` and `in`. Elasticsearch raises
-`NotImplementedError` for both on a list or set field, and PostgreSQL raises it
-on a field stored as `JSON`. The paragraphs below state the exceptions.
+*Partial* marks a lookup that raises an error on some fields. For `exact` and
+`in`, Elasticsearch raises `NotImplementedError` on a list or set field, and
+PostgreSQL raises it on a field stored as `JSON`. The paragraphs below state the
+exceptions. For `gt`, `gte`, `lt` and `lte`, Elasticsearch raises
+`IncorrectUsageError` on a `Decimal` field, because it stores the value as text.
+A [custom model](../../reference/adapters/database/elasticsearch.md#custom-elasticsearch-model)
+that maps the field to a numeric type removes this limit.
 
-On a scalar field, the twelve lookups above `any` work on every adapter. The
+On any other scalar field, the twelve lookups above `any` work on every adapter. The
 cross-adapter conformance suites exercise them under `tests/conformance/database/` and
 `tests/repository/`. The array lookups `any` and `overlap` match documents
 whose array field shares an element with the given values. SQLAlchemy maps them
