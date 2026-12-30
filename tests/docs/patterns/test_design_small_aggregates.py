@@ -57,8 +57,12 @@ def test_command_carries_the_customer_data():
             "items",
         }
         with pytest.raises(ValidationError) as exc:
-            example.PlaceOrder(order_id="o1", customer_id="c1", items=[])
-        assert set(exc.value.messages) >= {"customer_name", "customer_email"}
+            example.PlaceOrder(
+                order_id="o1",
+                customer_id="c1",
+                items=[{"product_id": "p1", "quantity": 2}],
+            )
+        assert set(exc.value.messages) == {"customer_name", "customer_email"}
 
 
 def _place(example, customer_id):

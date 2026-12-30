@@ -104,7 +104,9 @@ def test_via_stores_the_product_sku_in_reviewed_sku():
 
     review = product.reviews[0]
     assert review.reviewed_sku == "LAMP-01"
+    assert review.to_dict() == {"content": "Bright", "rating": 5, "id": review.id}
     assert "product_sku" not in attributes(example.Review)
+    assert "product_id" not in attributes(example.Review)
 
 
 def test_via_replaces_the_default_foreign_key():

@@ -98,10 +98,13 @@ def test_the_consumer_class_rejects_fields_it_does_not_declare():
     )
     with _context(example), pytest.raises(ValidationError) as exc:
         example.ExternalOrderPlaced(
-            order_id="ord-1", customer_id="cust-1", items=[], total=75.0
+            order_id="ord-1",
+            customer_id="cust-1",
+            items=[{"product_id": "prod-1"}],
+            total=75.0,
         )
 
-    assert "total" in exc.value.messages
+    assert set(exc.value.messages) == {"total"}
 
 
 def test_the_shared_kernel_event_works_once_a_domain_registers_it():

@@ -28,6 +28,7 @@ from protean import (
     ValueObject,
     on,
 )
+from protean import fields as field_functions
 from protean._deprecation import RemovedInProtean021Warning
 from protean.adapters.database.sqlalchemy import render_index_ddl
 from protean.core.entity import invariant
@@ -558,7 +559,7 @@ def _is_event_sourced_option() -> None:
 
 def _caching_a_projection_with_no_identifier() -> None:
     class CartSummary(Projection, cache="default"):
-        cart_id: str | None = field(identifier=True, max_length=255, default=None)
+        cart_id = field_functions.Auto(identifier=True, default=None)
 
     domain = _domain()
     domain.register(CartSummary)

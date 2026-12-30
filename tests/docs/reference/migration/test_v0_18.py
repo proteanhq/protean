@@ -285,8 +285,8 @@ class TestReservedFieldName:
             @apply
             def item_added(self, event: ItemAdded):
                 self.order_id = event.order_id
-                seen["add"] = self.items.append(OrderItem(name=event.name))
-                seen["remove"] = self.items.remove(OrderItem(name=event.name))
+                seen["add"] = self.add_items(OrderItem(name=event.name))
+                seen["remove"] = self.remove_items(OrderItem(name=event.name))
                 for reader in ("get_one_from_items", "filter_items"):
                     try:
                         getattr(self, reader)(name=event.name)
