@@ -87,6 +87,7 @@ from protean.fields.base import (
     normalize_field_renamed_from,
 )
 from protean.fields.conversion import Conversion, callable_name
+from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.embedded import _RefusesDict, holds_value_object, refuse_dicts
 from protean.fields.legal_types import (
     _is_json_dict,
@@ -515,6 +516,18 @@ def _has_item_floor(spec: FieldSpec) -> bool:
         and (origin is list or origin is set)
         and get_args(spec.python_type) == (str,)
     )
+
+
+@dataclass(eq=False)
+class _LateTimeCheck:
+    """Field metadata that marks a type that is or holds a string or a ``type`` statement that does not evaluate at class creation.
+
+    ``Domain.init()`` replaces it with the check for an aware ``time`` when the
+    resolved type is or holds a ``time``. ``replaced_default`` is the plain
+    value that replaced the default of an inherited field.
+    """
+
+    replaced_default: Any = _UNSET
 
 
 @dataclass(frozen=True)
@@ -1050,6 +1063,12 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     # as equal.
     if naive_time_reader := _naive_time_reader(spec.python_type):
         validators.append(BeforeValidator(naive_time_reader))
+    elif not isinstance(spec.content_type, ValueObjectField) and (
+        _holds_string(spec.python_type) or _holds_unresolved_alias(spec.python_type)
+    ):
+        # The string of a ``ValueObject("<name>")`` names a registered value
+        # object, and in the class's namespace it can name something else.
+        validators.append(_LateTimeCheck())
 
     # Before, not after: Pydantic's lax mode has already turned a bool into
     # ``1`` or ``1.0`` by the time an after-validator sees it.
@@ -2178,11 +2197,8 @@ def _bare_type(python_type: Any, seen: tuple[TypeAliasType, ...] = ()) -> Any:
     if isinstance(tp, NewType):
         return _bare_type(tp.__supertype__, seen)
     if isinstance(tp, TypeAliasType) and tp not in seen:
-        try:
-            value = tp.__value__
-        except Exception:  # noqa: BLE001 - the value is user code, such as a name declared later
-            return tp
-        return _bare_type(value, (*seen, tp))
+        value = _alias_value(tp)
+        return tp if value is _UNRESOLVED else _bare_type(value, (*seen, tp))
     return tp
 
 
@@ -2889,6 +2905,11 @@ _LATE_MIXIN_FIELDS = "__protean_late_mixin_fields__"
 # that mixin, when the annotation holds a name that did not resolve.
 _ADOPTED_FROM = "__protean_adopted_from__"
 
+# The class attribute that holds the Pydantic validator the class had when
+# ``Domain.init()`` added the ``time`` check to a field. A rebuild replaces the
+# validator.
+_UNCHECKED_VALIDATOR = "__protean_unchecked_validator__"
+
 # Class attribute that maps each inherited field that takes only another default on
 # the class to the class whose body holds that default. An entry in the class's own
 # annotations for one of these names is no declaration of the field.
@@ -3589,27 +3610,87 @@ def _holds_type_statement(annotation: Any) -> bool:
 
 
 def add_naive_time_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) -> bool:
-    """Add the check for an aware ``time`` to the plain annotations of ``cls`` that did not resolve at class creation.
+    """Add the check for an aware ``time`` to the fields of ``cls`` whose type did not resolve at class creation.
 
-    An annotation that does not resolve in ``namespace`` is left as it is. The
-    caller rebuilds the model when the function returns ``True``, which means
-    that a field got the check.
+    The type is a plain annotation, or the item type of a ``List``. A type that
+    still does not resolve in ``namespace`` is left as it is. The caller rebuilds
+    the model when the function returns ``True``, which means that a field got
+    the check in this call, or in an earlier call with no rebuild after it.
 
     Raises:
-        IncorrectUsageError: The field's default fails the field's validation.
+        IncorrectUsageError: The default of a plain annotation, or a plain value
+            that replaces the default of an inherited ``List``, fails the
+            field's validation. No field of ``cls`` gets the check. The
+            function does not validate the default of a field with a ``before``,
+            ``wrap`` or ``plain`` Pydantic validator.
     """
     reader = _NamespaceReader(namespace)
-    added = False
-    for name, info in list(cls.__pydantic_fields__.items()):
-        if not _is_unresolved_field(cls, name) or naive_time_validator(info):
+    checked: dict[str, FieldInfo] = {}
+    for name, info in cls.__pydantic_fields__.items():
+        if naive_time_validator(info):
+            continue
+        late_check = _late_time_check(info)
+        if late_check is None and not _is_unresolved_field(cls, name):
             continue
         annotation = _resolve_strings(info.annotation, reader)
-        if read := _naive_time_reader(annotation):
-            cls.__pydantic_fields__[name] = _time_checked_field(
-                cls, name, info, annotation, read
+        read = _naive_time_reader(annotation)
+        if read is None:
+            continue
+        if late_check is None:
+            checked[name] = _time_checked_field(cls, name, info, annotation, read)
+        else:
+            checked[name] = _time_checked_list(
+                cls, name, info, annotation, read, late_check
             )
-            added = True
-    return added
+    validator = vars(cls).get("__pydantic_validator__")
+    if checked:
+        cls.__pydantic_fields__.update(checked)
+        setattr(cls, _UNCHECKED_VALIDATOR, validator)
+    # An error in another class can end ``Domain.init()`` before the rebuild, and
+    # the model then still has the validator that lacks the check.
+    return validator is not None and vars(cls).get(_UNCHECKED_VALIDATOR) is validator
+
+
+def _late_time_check(info: FieldInfo) -> _LateTimeCheck | None:
+    # On some Pydantic versions, a field with a replaced default also holds the
+    # base's marker, after its own.
+    return next(
+        (item for item in info.metadata if isinstance(item, _LateTimeCheck)), None
+    )
+
+
+def _time_checked_list(
+    cls: type[BaseModel],
+    name: str,
+    info: FieldInfo,
+    annotation: Any,
+    read: Callable[[Any], Any],
+    late_check: _LateTimeCheck,
+) -> FieldInfo:
+    """Return a copy of ``info`` with the check in place of its ``_LateTimeCheck``."""
+    metadata = [
+        BeforeValidator(read) if item is late_check else item
+        for item in info.metadata
+        if item is late_check or not isinstance(item, _LateTimeCheck)
+    ]
+    if late_check.replaced_default is not _UNSET:
+        _check_late_default(
+            cls,
+            name,
+            late_check.replaced_default,
+            Annotated[annotation, *metadata],
+            _type_name(annotation),
+        )
+    # A ``FieldInfo`` built from the annotation loses the options of the ``List``,
+    # such as its description and default factory.
+    checked_info = copy.copy(info)
+    checked_info.annotation = annotation
+    # A subclass's ``FieldInfo`` can share the metadata list.
+    checked_info.metadata = metadata
+    # Pydantic builds an incomplete field again from its first annotation, which
+    # has no check.
+    checked_info._complete = True
+    return checked_info
 
 
 def _time_checked_field(
@@ -3624,7 +3705,14 @@ def _time_checked_field(
     checked: Any = Annotated[annotation, *info.metadata, BeforeValidator(read)]
     if default is PydanticUndefined:
         return FieldInfo.from_annotation(checked)
-    declared = _DeclaredDefault(name, default, checked, _type_name(annotation))
+    _check_late_default(cls, name, default, checked, _type_name(annotation))
+    return FieldInfo.from_annotated_attribute(checked, default)
+
+
+def _check_late_default(
+    cls: type[BaseModel], name: str, default: Any, checked: Any, type_name: str
+) -> None:
+    declared = _DeclaredDefault(name, default, checked, type_name)
     _check_default(
         _skip_type_check(declared, _fields_with_input_validators(cls)),
         cls.model_config,
@@ -3632,7 +3720,6 @@ def _time_checked_field(
         # copies one that comes from a base.
         allow_mutable=True,
     )
-    return FieldInfo.from_annotated_attribute(checked, default)
 
 
 def _is_unresolved_field(cls: type, name: str) -> bool:
@@ -5072,19 +5159,29 @@ def _replace_inherited_default(
         replaced.deferred[name] = _declaration_with_default(declaration, inherited)
     replaced.holders[name] = inherited.holder
     field_info = _info_with_default(info, spec, inherited.value)
+    metadata = _metadata_with_default(info, inherited.value)
     if _holds_string(info.annotation) or name in getattr(
         base, "__value_object_names__", {}
     ):
         # ``Domain.init()`` resolves the name in the base's annotation, and
         # reads the options from the class attribute.
-        field_info.metadata = list(info.metadata)
+        field_info.metadata = metadata
         setattr(cls, name, field_info)
         return
     # Pydantic would read the default from a base's value.
     _hide_base_value(cls, name, include_annotated=True)
-    replaced.annotations[name] = Annotated[info.annotation, field_info, *info.metadata]
+    replaced.annotations[name] = Annotated[info.annotation, field_info, *metadata]
     if _is_unresolved_field(base, name):
         replaced.unresolved.add(name)
+
+
+def _metadata_with_default(info: FieldInfo, value: Any) -> list[Any]:
+    """Return the metadata of ``info``, with ``value`` as the default that a ``_LateTimeCheck`` in it checks."""
+    late_check = _LateTimeCheck(_UNSET if value is Ellipsis else value)
+    return [
+        late_check if isinstance(item, _LateTimeCheck) else item
+        for item in info.metadata
+    ]
 
 
 def _with_status_value(
@@ -6315,7 +6412,10 @@ def resolve_fieldspecs(
     builds a spec. So does a collection of ``bytes | None``,
     ``datetime | None`` or ``time | None``. A bare annotation with a name that
     does not resolve here goes to Pydantic, and
-    ``Domain.init()`` adds the ``time`` check to it. Any other legal annotation
+    ``Domain.init()`` adds the ``time`` check to it. ``Domain.init()`` also adds
+    the check to a ``List`` whose ``content_type`` is or holds a string or a
+    ``type`` statement that does not evaluate here, when the resolved type is or
+    holds a ``time``. Any other legal annotation
     goes to Pydantic as written. So do a name that starts
     with ``_``, a ``ClassVar``, a name whose class attribute is a descriptor, and
     every bare annotation of a class the framework builds, such as a fact event.
@@ -7066,6 +7166,28 @@ def _read_values(read: Callable[[Any], Any], v: Any) -> Any:
     return values if isinstance(v, dict) else types.MappingProxyType(values)
 
 
+def _alias_value(alias: TypeAliasType) -> Any:
+    """Return the value of a ``type`` statement, or ``_UNRESOLVED`` when it does not evaluate."""
+    try:
+        return alias.__value__
+    except Exception:  # noqa: BLE001 - the value is user code, such as a name declared later
+        return _UNRESOLVED
+
+
+def _holds_unresolved_alias(
+    python_type: Any, seen: tuple[TypeAliasType, ...] = ()
+) -> bool:
+    """Return whether the type is or holds a ``type`` statement whose value does not evaluate."""
+    if isinstance(python_type, TypeAliasType):
+        if python_type in seen:
+            return False
+        value = _alias_value(python_type)
+        return value is _UNRESOLVED or _holds_unresolved_alias(
+            value, (*seen, python_type)
+        )
+    return any(_holds_unresolved_alias(arg, seen) for arg in get_args(python_type))
+
+
 def _naive_time_reader(
     python_type: Any, seen: tuple[TypeAliasType, ...] = ()
 ) -> Callable[[Any], Any] | None:
@@ -7080,11 +7202,8 @@ def _naive_time_reader(
         # A type that refers to itself, as JSON does, has no end to unwrap.
         if tp in seen:
             return None
-        try:
-            value = tp.__value__
-        except Exception:  # noqa: BLE001 - the value is user code, such as a name declared later
-            return None
-        return _naive_time_reader(value, (*seen, tp))
+        value = _alias_value(tp)
+        return None if value is _UNRESOLVED else _naive_time_reader(value, (*seen, tp))
     if get_origin(tp) is Annotated:
         return _naive_time_reader(get_args(tp)[0], seen)
     if tp is _dt.time:
