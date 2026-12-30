@@ -36,6 +36,23 @@ def test_declared_field_that_matches_a_column_raises(test_domain):
     )
 
 
+def test_declared_field_before_the_value_object_field_raises(test_domain):
+    class Order(Aggregate):
+        shipping_address_city: str | None = field(max_length=50, default=None)
+        shipping_address: Address | None = None
+
+    test_domain.register(Address)
+    test_domain.register(Order)
+
+    with pytest.raises(IncorrectUsageError) as exc:
+        test_domain.init(traverse=False)
+
+    assert str(exc.value) == (
+        "Fields `shipping_address_city` and `shipping_address` of `Order` both"
+        " store a column named `shipping_address_city`. Rename one of the fields."
+    )
+
+
 def test_value_object_field_named_by_a_string_clash_raises(test_domain):
     class Order(Aggregate):
         shipping_address: "Address | None" = None

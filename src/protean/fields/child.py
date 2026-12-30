@@ -1000,7 +1000,7 @@ def _check_descriptor_link(
         held = reference.get_attribute_name()
         if fname != parent_object or held != link:
             fix = f"Remove `{child.__name__}.{fname}`"
-            if descriptor.via:
+            if descriptor.via and link not in getattr(child, _FIELDS, {}):
                 fix += f", and declare `{link}` as a field of `{child.__name__}`"
             raise IncorrectUsageError(
                 f"Field `{name}` of `{owner.__name__}` cannot link to "

@@ -33,6 +33,15 @@ def refuse_unknown_options(owner: str, options: Mapping[str, Any]) -> None:
         )
 
 
+def _refuse_assignment(_field: Any, value: Any) -> None:
+    refuse_referenced_as({"referenced_as": value})
+
+
+#: The class attribute ``referenced_as`` of a field. Setting it on an instance
+#: raises the ``TypeError`` of ``refuse_referenced_as``.
+REMOVED_REFERENCED_AS = property(fset=_refuse_assignment)
+
+
 class FieldCacheMixin:
     """Read and write a field's value in the owning entity's ``state_.fields_cache``."""
 
@@ -74,6 +83,7 @@ class FieldDescriptorMixin:
     field_name: str | None
     attribute_name: str | None
     _entity_cls: type
+    referenced_as = REMOVED_REFERENCED_AS
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         # ``__set_name__`` sets both names when the entity class adds the field.

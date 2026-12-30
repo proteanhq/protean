@@ -1034,6 +1034,28 @@ class Crate(Entity, part_of=Depot):
     lent_ref: str | None = None
 
 
+class TestEmptyVia:
+    @pytest.mark.parametrize("via", ["", None])
+    def test_an_empty_via_keeps_the_default_link(self, test_domain, via):
+        class School(Aggregate):
+            name: str | None = None
+            pupils = HasMany("Pupil", via=via)
+
+        class Pupil(Entity, part_of=School):
+            name: str | None = None
+            school_id: str | None = None
+
+        test_domain.register(School)
+        test_domain.register(Pupil)
+        test_domain.init(traverse=False)
+
+        school = School(name="Hill")
+        school.pupils.append(Pupil(name="Ada"))
+
+        assert School.__dict__["pupils"]._linked_attribute(School) == "school_id"
+        assert school.pupils[0].school_id == school.id
+
+
 class TestLinkWithADefault:
     @pytest.fixture(autouse=True)
     def register_elements(self, test_domain):

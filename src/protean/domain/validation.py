@@ -863,6 +863,7 @@ class DomainValidator:
             for record in registry._elements[element_type].values():
                 _refuse_stored_column_clash(record.cls)
                 _refuse_query_name_clash(record.cls)
+                _refuse_dashed_stored_name(record.cls)
 
     def _validate_unique_type_names(self) -> None:
         self._domain._type_manager.validate_unique_type_names()
@@ -1185,4 +1186,20 @@ def _refuse_query_name_clash(element_cls: type) -> None:
                 f"Fields `{other}` and `{names.field}` of "
                 f"`{element_cls.__name__}` both take the query name "
                 f"`{query_name}`. Rename one of the fields."
+            )
+
+
+def _refuse_dashed_stored_name(element_cls: type) -> None:
+    """Raise when a stored name of ``element_cls`` starts with ``-``.
+
+    Raises:
+        IncorrectUsageError: Naming the stored name and the attribute.
+    """
+    for query_name, names in stored_name_pairs(element_cls):
+        if names.attribute.startswith("-"):
+            raise IncorrectUsageError(
+                f"`{query_name}` of `{element_cls.__name__}` stores under "
+                f"`{names.attribute}`. A leading `-` in a sort key means "
+                f"descending order, so give it a stored name that starts with "
+                f"another character."
             )

@@ -101,7 +101,11 @@ from protean.fields.legal_types import (
     refuse_association_field,
     refuse_pydantic_default,
 )
-from protean.fields.mixins import refuse_referenced_as, refuse_unknown_options
+from protean.fields.mixins import (
+    REMOVED_REFERENCED_AS,
+    refuse_referenced_as,
+    refuse_unknown_options,
+)
 from protean.fields.naive_time import naive_time_validator, read_naive_time
 from protean.fields.tracked import is_dict, is_list, is_set
 from protean.fields.validators import PatternValidator
@@ -268,6 +272,8 @@ class FieldSpec:
     # into no default. This records the declared ``None`` for
     # ``_check_frozen_init_false``.
     _none_default: bool
+
+    referenced_as = REMOVED_REFERENCED_AS
 
     def __init__(
         self,
@@ -1928,13 +1934,13 @@ def timestamp(
             ``timestamp()`` call. Every check ``field()`` runs on its
             keywords applies too.
     """
+    refuse_referenced_as(refused)
     for keyword in _TIME_ROLE_REFUSED:
         if keyword in refused:
             raise TypeError(
                 f"timestamp() got `{keyword}`. The time role fills the value "
                 f"from the domain clock, so the field takes no `{keyword}`."
             )
-    refuse_referenced_as(refused)
     if refused:
         raise TypeError(
             f"timestamp() got an unexpected keyword argument `{next(iter(refused))}`."

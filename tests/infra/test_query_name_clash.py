@@ -106,3 +106,21 @@ def test_a_dash_inside_a_stored_name_is_kept(test_domain):
     test_domain.register(ParcelModel)
 
     assert _query_names(test_domain, Parcel)["code"] == "c-1"
+
+
+def test_a_link_stored_under_a_leading_dash_raises(test_domain):
+    class DashedReference(Reference):
+        def get_attribute_name(self):
+            return "-c"
+
+    class Carrier(Aggregate):
+        name: str | None = None
+
+    class Parcel(Aggregate):
+        carrier = DashedReference(Carrier)
+
+    assert _refusal(test_domain, Carrier, Parcel) == (
+        "`carrier_id` of `Parcel` stores under `-c`. A leading `-` in a sort key "
+        "means descending order, so give it a stored name that starts with another "
+        "character."
+    )

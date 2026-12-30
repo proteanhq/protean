@@ -503,13 +503,10 @@ class _StoredName:
     """The name ``attributes()`` returns, which is the stored name."""
 
     default: str
-    """The stored name that counts as not renamed."""
+    """The stored name when neither ``via`` nor a database model gives another."""
 
     field: str
     """The name of the field of ``part_of`` that holds the attribute."""
-
-    generated_link: bool = False
-    """Whether Protean added both the attribute and the ``Reference`` that holds it."""
 
 
 def unresolved_value_objects(part_of: Any) -> dict[str, str]:
@@ -554,13 +551,11 @@ def stored_name_pairs(part_of: Any) -> list[tuple[str, _StoredName]]:
         if attr_name == "_version":
             continue
         field = attr_obj.field_name or attr_name
-        generated_link = False
         if attr_name in columns:
             key, default, field = columns[attr_name]
         elif isinstance(attr_obj, _ReferenceField):
             reference = attr_obj.reference
             field = reference.field_name or attr_name
-            generated_link = reference._auto_generated
             key = default = reference.link_key(attr_name)
         else:
             key = default = attr_name
@@ -568,7 +563,6 @@ def stored_name_pairs(part_of: Any) -> list[tuple[str, _StoredName]]:
             attribute=attr_name,
             default=default,
             field=field,
-            generated_link=generated_link,
         )
         pairs.append((key, names))
     return pairs
@@ -983,8 +977,7 @@ def _check_rename_conflicts(
                 f"`{stored}`, and the adapter stores `_version` under that "
                 f"name. Give `{key}` another stored name."
             )
-        renames_via_name = entry.generated_link and entry.default not in declared
-        if entry.attribute != entry.default and not renames_via_name:
+        if entry.attribute != entry.default and entry.default in declared:
             raise IncorrectUsageError(
                 f"Database Model `{model_cls.__name__}` renames `{key}` to "
                 f"`{stored}`, and `{key}` already stores as `{entry.attribute}` "

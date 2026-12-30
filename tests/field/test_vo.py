@@ -134,6 +134,14 @@ class TestValueObjectField:
 
         assert user.address is None
 
+    def test_columns_with_no_field_name_take_the_inner_names(self):
+        columns = ValueObjectField(Address).embedded_fields
+
+        assert {name: column.attribute_name for name, column in columns.items()} == {
+            "street": "street",
+            "city": "city",
+        }
+
     def test_value_object_field_resolve_to_cls_constructs_embedded_fields(
         self, test_domain
     ):

@@ -29,6 +29,7 @@ from protean.fields.conversion import (
     find_item_conversion,
     stored_annotation,
 )
+from protean.fields.mixins import REMOVED_REFERENCED_AS, refuse_referenced_as
 from protean.utils import IdentityStrategy, IdentityType, _to_identity_form
 from protean.utils.class_form import FRAMEWORK_BUILT, HELD_BY
 from protean.utils.reflection import _FIELDS
@@ -60,6 +61,7 @@ class ResolvedField:
 
     # Whether a ``@computed`` method gives the field its value.
     computed: bool = False
+    referenced_as = REMOVED_REFERENCED_AS
 
     def __init__(
         self, field_name: str, field_info: Any, python_type: TypeForm[Any] | None
@@ -88,6 +90,7 @@ class ResolvedField:
         )
 
         extra = _schema_extra(field_info)
+        refuse_referenced_as(extra)
         self.identifier = extra.get("identifier", False)
         self.unique = extra.get("unique", False)
         self.sanitize = extra.get("sanitize", False)

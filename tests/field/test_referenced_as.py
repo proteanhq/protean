@@ -1,6 +1,8 @@
 """Every field constructor refuses the removed `referenced_as` keyword."""
 
 import pytest
+from pydantic import BaseModel
+from pydantic import Field as PydanticField
 
 from protean import Aggregate, ValueObject
 from protean.fields import (
@@ -16,6 +18,8 @@ from protean.fields import (
     timestamp,
 )
 from protean.fields import ValueObject as ValueObjectField
+from protean.fields.base import Field
+from protean.utils.reflection import declared_fields
 
 REMOVED = (
     "`referenced_as` is removed. Deleting it alone changes the stored name "
@@ -43,6 +47,8 @@ CONSTRUCTORS = {
     "HasOne": lambda **options: HasOne("Customer", **options),
     "HasMany": lambda **options: HasMany("Customer", **options),
 }
+
+ANNOTATION_FUNCTIONS = {"field", "auto", "timestamp"}
 
 
 def test_the_body_of_an_aggregate_raises():
@@ -78,14 +84,79 @@ def test_an_unknown_keyword_is_named(constructor):
     with pytest.raises(TypeError) as exc:
         CONSTRUCTORS[constructor](colour="red")
 
-    assert str(exc.value).endswith("got an unexpected keyword argument 'colour'")
+    assert (
+        str(exc.value) == f"{constructor}() got an unexpected keyword argument 'colour'"
+    )
 
 
-def test_field_names_itself_for_an_unknown_keyword():
+@pytest.mark.parametrize("constructor", ["field", "FieldSpec", "ValueObject"])
+def test_an_unknown_keyword_before_it_keeps_the_message(constructor):
     with pytest.raises(TypeError) as exc:
-        field(colour="red")
+        CONSTRUCTORS[constructor](colour="red", referenced_as="full_name")
 
-    assert str(exc.value) == "field() got an unexpected keyword argument 'colour'"
+    assert str(exc.value) == REMOVED
+
+
+def test_a_timestamp_with_a_default_keeps_the_message():
+    with pytest.raises(TypeError) as exc:
+        timestamp(on="create", default=1, referenced_as="full_name")
+
+    assert str(exc.value) == REMOVED
+
+
+def test_a_field_inherited_from_a_pydantic_model_raises():
+    class Named(BaseModel):
+        name: str = PydanticField(json_schema_extra={"referenced_as": "full_name"})
+
+    with pytest.raises(TypeError) as exc:
+
+        class User(Named, Aggregate):
+            pass
+
+    assert str(exc.value) == REMOVED
+
+
+# The annotation functions build a declaration that takes no new attribute.
+@pytest.mark.parametrize("constructor", sorted({*CONSTRUCTORS} - ANNOTATION_FUNCTIONS))
+def test_setting_it_on_a_field_raises(constructor):
+    built = CONSTRUCTORS[constructor]()
+
+    with pytest.raises(TypeError) as exc:
+        built.referenced_as = "full_name"
+
+    assert str(exc.value) == REMOVED
+
+
+def test_setting_it_on_a_bound_field_raises():
+    with pytest.raises(TypeError) as exc:
+        declared_fields(Address)["city"].referenced_as = "town"
+
+    assert str(exc.value) == REMOVED
+
+
+def test_a_field_subclass_that_sets_it_raises():
+    class LegacyReference(Reference):
+        def __init__(self, to_cls, **options):
+            super().__init__(to_cls, **options)
+            self.referenced_as = "full_name"
+
+    with pytest.raises(TypeError) as exc:
+        LegacyReference("Customer")
+
+    assert str(exc.value) == REMOVED
+
+
+def test_a_field_subclass_takes_keywords_only():
+    class Tag(Field):
+        def _cast_to_type(self, value):
+            return value
+
+        def as_dict(self, value):
+            return value
+
+    assert Tag(description="A label").description == "A label"
+    with pytest.raises(TypeError, match="positional argument"):
+        Tag("A label")
 
 
 def test_a_value_object_field_takes_one_positional_argument():
