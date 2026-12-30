@@ -304,11 +304,11 @@ class Scope:
         and no other statement binds the name between the two. When ``at`` is in a
         loop that starts below ``cls``, no statement of that loop may bind the name
         either. The ``registrations`` of ``cls`` do not count, because a statement
-        such as ``Order = domain.aggregate(Order)`` keeps the class. A function that
-        binds the name through ``global`` or ``nonlocal`` can run at any time, so the
-        answer is then no.
+        such as ``Order = domain.aggregate(Order)`` keeps the class. The answer is
+        no when a nested scope binds the name in the scope around it, and when the
+        class body around ``at`` binds the name.
         """
-        if cls.name in self._bound_from_inside:
+        if cls.name in self._bound_from_inside or self.class_around_binds(cls.name, at):
             return False
         # A star import can bind any name, so one below the class counts.
         stars = [s for s in self.bindings("*", at) if _start(s) > _start(cls)]
@@ -336,15 +336,25 @@ class Scope:
 
     @cached_property
     def _bound_from_inside(self) -> set[str]:
-        """Return the names that functions bind through ``global`` or ``nonlocal``."""
-        return {
-            name
-            for node in ast.walk(self.source.tree)
-            if isinstance(node, (ast.Global, ast.Nonlocal))
-            for function in self.enclosing_functions(node)[:1]
-            for name in node.names
-            if name in self._binders_in(function)
-        }
+        """Return the names that a nested scope binds in a scope around it.
+
+        A function or class body does so through ``global`` or ``nonlocal``, and a
+        generator expression through ``:=``. A function or a generator can run long
+        after its place in the source, so source order says nothing about these.
+        """
+        names: set[str] = set()
+        for node in ast.walk(self.source.tree):
+            if isinstance(node, ast.GeneratorExp):
+                names |= _bound_around(node)
+            elif isinstance(node, (ast.Global, ast.Nonlocal)):
+                scope = self._scope_around(node)
+                if scope is not None:
+                    names.update(n for n in node.names if n in self._binders_in(scope))
+        return names
+
+    def _scope_around(self, node: ast.AST) -> ast.AST | None:
+        """Return the innermost nested scope that holds ``node``, or ``None`` at module level."""
+        return next((p for p in self._parents(node) if isinstance(p, _SCOPES)), None)
 
     def _parents(self, node: ast.AST) -> Iterator[ast.AST]:
         """Yield the nodes that hold ``node``, innermost first."""
@@ -386,12 +396,10 @@ class Scope:
 
     def class_around_binds(self, name: str, at: ast.AST) -> bool:
         """Return whether the class body that holds ``at`` binds ``name`` in a statement other than ``at``."""
-        current = self.source.parents.get(at)
-        while current is not None and not isinstance(current, _SCOPES):
-            current = self.source.parents.get(current)
-        return isinstance(current, ast.ClassDef) and any(
+        scope = self._scope_around(at)
+        return isinstance(scope, ast.ClassDef) and any(
             name in names
-            for statement, names in class_bindings(current)
+            for statement, names in class_bindings(scope)
             if statement is not at
         )
 

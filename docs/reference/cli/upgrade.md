@@ -1553,9 +1553,10 @@ it was:
   call is in a loop that starts below the class, no statement of that loop may bind the
   name either. An assignment such as `Order = domain.aggregate(Order)`, which registers
   the class, does not count as another binding. The command always leaves the call when a
-  function binds the name through `global` or `nonlocal`. A `register()` call with no
-  options is listed only in a domain's folder and outside a `with pytest.raises(...)`
-  block.
+  function or a class body binds the name through `global` or `nonlocal`, when a generator
+  expression binds it with `:=`, or when the call is in a class body that binds the name
+  in another statement. A `register()` call with no options is listed only in a domain's
+  folder and outside a `with pytest.raises(...)` block.
 - A call whose options name a value that the class statement cannot read, such
   as a name the module binds after the class, or a name local to the function
   that holds the call.
