@@ -2,7 +2,7 @@
 
 import functools
 import numbers
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from datetime import time
 from enum import Enum
 from typing import Any
@@ -77,13 +77,20 @@ def _number_error() -> PydanticCustomError:
 
 def naive_time_validator(info: FieldInfo) -> BeforeValidator | None:
     """Return the validator in a field's metadata that refuses an aware ``time``, if any."""
+    return validator_that_applies(info, read_naive_time)
+
+
+def validator_that_applies(
+    info: FieldInfo, reader: Callable[[Any], Any]
+) -> BeforeValidator | None:
+    """Return the before-validator in a field's metadata that applies ``reader`` to the value or to each item, if any."""
     for item in info.metadata:
         if isinstance(item, BeforeValidator):
             read: Any = item.func
-            # Each collection around the ``time`` wraps the reader once.
+            # Each collection around the value wraps the reader once.
             while isinstance(read, functools.partial) and read.args:
                 read = read.args[0]
-            if read is read_naive_time:
+            if read is reader:
                 return item
     return None
 

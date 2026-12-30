@@ -32,7 +32,10 @@ COLUMNS = {
 
 NO_LATE_NAME = "No late name"
 LATE_TYPE = "A late `type` statement with no `field()`"
-OTHER_CHECKED = "Another late name, on a field that uses `field()` or holds a `time`"
+OTHER_CHECKED = (
+    "Another late name, on a field that uses `field()` or holds a `time` or a "
+    "`timedelta`"
+)
 OTHER = "Another late name, on any other field"
 
 # Each entry holds the row of the table, the annotation, whether the names in it come
@@ -43,16 +46,20 @@ FIELDS = [
     (NO_LATE_NAME, "Count", False, False, "many"),
     (NO_LATE_NAME, "Count", False, True, "many"),
     (NO_LATE_NAME, "PlainTime", False, False, "x"),
+    (NO_LATE_NAME, "PlainDuration", False, False, "x"),
     (LATE_TYPE, "Count", True, False, "many"),
     (LATE_TYPE, "Count", True, True, "many"),
     (LATE_TYPE, "Name | None", True, False, 5),
     (LATE_TYPE, "Opens", True, False, "x"),
+    (LATE_TYPE, "Grace", True, False, "x"),
     (LATE_TYPE, "Place | None", True, False, 5),
     (LATE_TYPE, "list[Count]", True, False, 5),
     (OTHER_CHECKED, "LateInt", True, True, "many"),
     (OTHER_CHECKED, "Geo | None", True, True, 5),
     (OTHER_CHECKED, "PlainTime", True, False, "x"),
     (OTHER_CHECKED, "list[PlainTime]", True, False, 5),
+    (OTHER_CHECKED, "PlainDuration", True, False, "x"),
+    (OTHER_CHECKED, "list[PlainDuration]", True, False, 5),
     (OTHER, "LateInt", True, False, "many"),
     (OTHER, "Geo | None", True, False, 5),
     (OTHER, "list[LateInt]", True, False, 5),

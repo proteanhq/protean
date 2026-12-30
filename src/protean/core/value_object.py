@@ -61,10 +61,11 @@ from protean.fields.spec import (
     _FieldDeclaration,
     _isoformat_reader,
     _item_floor,
-    _late_time_check,
-    _LateTimeCheck,
+    _late_value_check,
+    _LateValueCheck,
     _literal_reader,
     _status_items_refuse_text,
+    _timedelta_reader,
     adopt_mixin_declarations,
     check_annotations_beside,
     fill_time_roles,
@@ -1071,7 +1072,7 @@ def _copied_metadata(
 def _copied_readers(
     entity_cls: type[Any], key: str, value: ResolvedField, finfo: FieldInfo
 ) -> list[Any]:
-    """Return the text readers, UTC validators and time reader that the copy of ``value`` takes."""
+    """Return the text readers, UTC validators, time reader and ``timedelta`` check that the copy of ``value`` takes."""
     # Without the text readers, the base64 text of the source's ``to_dict()``
     # reads as UTF-8 bytes, Pydantic refuses datetime text with seconds in the
     # offset, and the ``Literal`` of a ``choices`` field refuses the text of a
@@ -1092,7 +1093,9 @@ def _copied_readers(
         readers.append(BeforeValidator(literal_reader))
     if time_validator := naive_time_validator(finfo):
         readers.append(time_validator)
-    elif late_check := _late_time_check(finfo):
+    elif timedelta_reader := _timedelta_reader(finfo.annotation):
+        readers.append(BeforeValidator(timedelta_reader))
+    elif late_check := _late_value_check(finfo):
         readers.append(late_check)
     return readers
 
@@ -1133,10 +1136,10 @@ def _make_identity_fields_optional(
         ):
             metadata = getattr(annotations[key], "__metadata__", ())
             annotations[key] = annotations[key] | None
-            if any(isinstance(item, _LateTimeCheck) for item in metadata):
+            if any(isinstance(item, _LateValueCheck) for item in metadata):
                 # ``Domain.init()`` reads the marker from the field, and not from
                 # a member of the union.
-                annotations[key] = Annotated[annotations[key], _LateTimeCheck()]
+                annotations[key] = Annotated[annotations[key], _LateValueCheck()]
             # A bare ``None`` would discard the marker that
             # ``_project_resolved_field`` carried over.
             namespace[key] = PydanticField(

@@ -65,7 +65,7 @@ from protean.fields.resolved import ResolvedField
 from protean.fields.spec import (
     _UNRESOLVED,
     _NamespaceReader,
-    add_naive_time_checks,
+    add_late_value_checks,
     annotations_beside,
     associated_field_message,
     build_deferred_field,
@@ -299,7 +299,7 @@ class ElementResolver:
             for cls in discovered:
                 bindings[cls] = self._bind_value_object_names(cls)
                 self._build_late_shared_fields(cls, lookup)
-                checked = add_naive_time_checks(cls, lookup.namespace(cls))
+                checked = add_late_value_checks(cls, lookup.namespace(cls))
                 if _build_deferred_fields(cls, lookup) or checked:
                     built.add(cls)
 
@@ -429,7 +429,7 @@ class ElementResolver:
             _build_resolved_annotation(cls, fname, raw, namespace)
             resolved_any = True
         if (
-            add_naive_time_checks(cls, namespace)
+            add_late_value_checks(cls, namespace)
             or resolved_any
             or waits_for_rebuild(cls)
         ):

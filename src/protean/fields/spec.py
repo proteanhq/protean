@@ -106,7 +106,7 @@ from protean.fields.mixins import (
     refuse_referenced_as,
     refuse_unknown_options,
 )
-from protean.fields.naive_time import naive_time_validator, read_naive_time
+from protean.fields.naive_time import read_naive_time, validator_that_applies
 from protean.fields.tracked import is_dict, is_list, is_set
 from protean.fields.validators import PatternValidator
 from protean.ir.diagnostics import DiagnosticCode
@@ -518,12 +518,12 @@ def _has_item_floor(spec: FieldSpec) -> bool:
 
 
 @dataclass(eq=False)
-class _LateTimeCheck:
+class _LateValueCheck:
     """Field metadata that marks a type that is or holds a string or a ``type`` statement that does not evaluate at class creation.
 
-    ``Domain.init()`` replaces it with the check for an aware ``time`` when the
-    resolved type is or holds a ``time``. ``replaced_default`` is the plain
-    value that replaced the default of an inherited field.
+    ``Domain.init()`` replaces it with the check of a ``time`` or a
+    ``timedelta`` when the resolved type is or holds one. ``replaced_default``
+    is the plain value that replaced the default of an inherited field.
     """
 
     replaced_default: Any = _UNSET
@@ -1060,12 +1060,14 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     # as equal.
     if naive_time_reader := _naive_time_reader(spec.python_type):
         validators.append(BeforeValidator(naive_time_reader))
+    elif timedelta_reader := _timedelta_reader(spec.python_type):
+        validators.append(BeforeValidator(timedelta_reader))
     elif not isinstance(spec.content_type, ValueObjectField) and (
         _holds_string(spec.python_type) or _holds_unresolved_alias(spec.python_type)
     ):
         # The string of a ``ValueObject("<name>")`` names a registered value
         # object, and in the class's namespace it can name something else.
-        validators.append(_LateTimeCheck())
+        validators.append(_LateValueCheck())
 
     # Before, not after: Pydantic's lax mode has already turned a bool into
     # ``1`` or ``1.0`` by the time an after-validator sees it.
@@ -2864,10 +2866,12 @@ _FACTORY_TYPES: tuple[type, ...] = (
     decimal.Decimal,
     _dt.date,
     _dt.datetime,
-    # No factory declares ``bytes`` or ``time``. The spec carries the reader of
-    # each: base64 text for ``bytes``, naive values only for ``time``.
+    # No factory declares ``bytes``, ``time`` or ``timedelta``. The spec carries
+    # the reader of each: base64 text for ``bytes``, naive values only for
+    # ``time``, and text with one reading for ``timedelta``.
     bytes,
     _dt.time,
+    _dt.timedelta,
 )
 
 _ASSOCIATED_ELEMENTS = (DomainObjects.ENTITY, DomainObjects.AGGREGATE)
@@ -2906,8 +2910,8 @@ _LATE_MIXIN_FIELDS = "__protean_late_mixin_fields__"
 _ADOPTED_FROM = "__protean_adopted_from__"
 
 # The class attribute that holds the Pydantic validator the class had when
-# ``Domain.init()`` added the ``time`` check to a field. A rebuild replaces the
-# validator.
+# ``Domain.init()`` added the check of a ``time`` or a ``timedelta`` to a field. A
+# rebuild replaces the validator.
 _UNCHECKED_VALIDATOR = "__protean_unchecked_validator__"
 
 # Class attribute that maps each inherited field that takes only another default on
@@ -3021,13 +3025,14 @@ def _has_factory_type(annotation: Any) -> bool:
 
 
 def _is_factory_item(item: Any) -> bool:
-    # A ``bytes | None``, ``datetime | None`` or ``time | None`` item builds a
-    # spec so that it gets its type's reader. Other optional items stay with
-    # Pydantic.
+    # A ``bytes | None``, ``datetime | None``, ``time | None`` or
+    # ``timedelta | None`` item builds a spec so that it gets its type's reader.
+    # Other optional items stay with Pydantic.
     return item in _FACTORY_TYPES or _split_optional(item)[0] in (
         bytes,
         _dt.datetime,
         _dt.time,
+        _dt.timedelta,
     )
 
 
@@ -3609,8 +3614,8 @@ def _holds_type_statement(annotation: Any) -> bool:
     return any(map(_holds_type_statement, get_args(annotation)))
 
 
-def add_naive_time_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) -> bool:
-    """Add the check for an aware ``time`` to the fields of ``cls`` whose type did not resolve at class creation.
+def add_late_value_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) -> bool:
+    """Add the checks of a ``time`` and a ``timedelta`` to the fields of ``cls`` whose type did not resolve at class creation.
 
     The type is a plain annotation, or the item type of a ``List``. A type that
     still does not resolve in ``namespace`` is left as it is. The caller rebuilds
@@ -3627,19 +3632,21 @@ def add_naive_time_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) ->
     reader = _NamespaceReader(namespace)
     checked: dict[str, FieldInfo] = {}
     for name, info in cls.__pydantic_fields__.items():
-        if naive_time_validator(info):
+        if validator_that_applies(info, read_naive_time) or validator_that_applies(
+            info, _refuse_ambiguous_timedelta
+        ):
             continue
-        late_check = _late_time_check(info)
+        late_check = _late_value_check(info)
         if late_check is None and not _is_unresolved_field(cls, name):
             continue
         annotation = _resolve_strings(info.annotation, reader)
-        read = _naive_time_reader(annotation)
+        read = _naive_time_reader(annotation) or _timedelta_reader(annotation)
         if read is None:
             continue
         if late_check is None:
-            checked[name] = _time_checked_field(cls, name, info, annotation, read)
+            checked[name] = _value_checked_field(cls, name, info, annotation, read)
         else:
-            checked[name] = _time_checked_list(
+            checked[name] = _value_checked_list(
                 cls, name, info, annotation, read, late_check
             )
     validator = vars(cls).get("__pydantic_validator__")
@@ -3651,27 +3658,27 @@ def add_naive_time_checks(cls: type[BaseModel], namespace: Mapping[str, Any]) ->
     return validator is not None and vars(cls).get(_UNCHECKED_VALIDATOR) is validator
 
 
-def _late_time_check(info: FieldInfo) -> _LateTimeCheck | None:
+def _late_value_check(info: FieldInfo) -> _LateValueCheck | None:
     # On some Pydantic versions, a field with a replaced default also holds the
     # base's marker, after its own.
     return next(
-        (item for item in info.metadata if isinstance(item, _LateTimeCheck)), None
+        (item for item in info.metadata if isinstance(item, _LateValueCheck)), None
     )
 
 
-def _time_checked_list(
+def _value_checked_list(
     cls: type[BaseModel],
     name: str,
     info: FieldInfo,
     annotation: Any,
     read: Callable[[Any], Any],
-    late_check: _LateTimeCheck,
+    late_check: _LateValueCheck,
 ) -> FieldInfo:
-    """Return a copy of ``info`` with the check in place of its ``_LateTimeCheck``."""
+    """Return a copy of ``info`` with the check in place of its ``_LateValueCheck``."""
     metadata = [
         BeforeValidator(read) if item is late_check else item
         for item in info.metadata
-        if item is late_check or not isinstance(item, _LateTimeCheck)
+        if item is late_check or not isinstance(item, _LateValueCheck)
     ]
     if late_check.replaced_default is not _UNSET:
         _check_late_default(
@@ -3693,7 +3700,7 @@ def _time_checked_list(
     return checked_info
 
 
-def _time_checked_field(
+def _value_checked_field(
     cls: type[BaseModel],
     name: str,
     info: FieldInfo,
@@ -5176,10 +5183,10 @@ def _replace_inherited_default(
 
 
 def _metadata_with_default(info: FieldInfo, value: Any) -> list[Any]:
-    """Return the metadata of ``info``, with ``value`` as the default that a ``_LateTimeCheck`` in it checks."""
-    late_check = _LateTimeCheck(_UNSET if value is Ellipsis else value)
+    """Return the metadata of ``info``, with ``value`` as the default that a ``_LateValueCheck`` in it checks."""
+    late_check = _LateValueCheck(_UNSET if value is Ellipsis else value)
     return [
-        late_check if isinstance(item, _LateTimeCheck) else item
+        late_check if isinstance(item, _LateValueCheck) else item
         for item in info.metadata
     ]
 
@@ -6699,6 +6706,17 @@ def _free_form_json_checks(
             yield name, json_check
 
 
+def _timedelta_checks(
+    evaluated: Mapping[str, Any],
+) -> Iterator[tuple[str, BeforeValidator]]:
+    """Yield each annotation that holds a ``timedelta``, with its check."""
+    for name, annotation in evaluated.items():
+        if name.startswith("_"):
+            continue
+        if read := _timedelta_reader(annotation):
+            yield name, BeforeValidator(read)
+
+
 def _names_that_refuse_dicts(
     raw: Mapping[str, Any],
     evaluated: Mapping[str, Any],
@@ -6725,11 +6743,12 @@ def _add_mixin_checks(
 ) -> None:
     """Add the checks of a bare annotation to the fields ``cls`` takes from plain mixins.
 
-    A free-form JSON field gets the JSON content check. A field that holds a
-    value object gets the check that refuses a dict. A field that the mixin
-    declares with a field function gets no check. Neither does a ``field()`` on a
-    mixin that a Pydantic base already holds, nor a name in ``body_names``, the
-    names that ``cls`` already holds.
+    A free-form JSON field gets the JSON content check. A ``timedelta`` field gets
+    the check that refuses text with two readings. A field that holds a value
+    object gets the check that refuses a dict. A field that the mixin declares
+    with a field function gets no check. Neither does a ``field()`` on a mixin
+    that a Pydantic base already holds, nor a name in ``body_names``, the names
+    that ``cls`` already holds.
     """
     for mixin, mixin_annots in _plain_base_annotations(cls, own_annots):
         reader = _AnnotationReader(mixin, mixin_annots)
@@ -6737,7 +6756,10 @@ def _add_mixin_checks(
             name: _resolve_nested(reader.evaluate(raw), reader)
             for name, raw in mixin_annots.items()
         }
-        checks: dict[str, Any] = dict(_free_form_json_checks(evaluated, {}))
+        checks: dict[str, Any] = {
+            **dict(_free_form_json_checks(evaluated, {})),
+            **dict(_timedelta_checks(evaluated)),
+        }
         for name in _names_that_refuse_dicts(mixin_annots, evaluated, {}):
             checks[name] = _RefusesDict()
         for name, check in checks.items():
@@ -6966,6 +6988,53 @@ def _read_on_any_model(
     return read(v)
 
 
+_TIMEDELTA_ADAPTER: TypeAdapter[_dt.timedelta] = TypeAdapter(_dt.timedelta)
+
+_NEGATIVE_DAY_COUNT = re.compile(rb"-([0-9]+) *d", re.IGNORECASE)
+
+
+def _refuse_ambiguous_timedelta(v: Any) -> Any:
+    """Return ``v``, unless it is text with a negative day count and a time part other than zero.
+
+    Raises:
+        PydanticCustomError: ``v`` is such text, as ``-1 day, 1:00:00`` is.
+    """
+    if not isinstance(v, (str, bytes)):
+        return v
+    text = v.encode(errors="replace") if isinstance(v, str) else v
+    match = _NEGATIVE_DAY_COUNT.match(text)
+    if match is None:
+        return v
+    # Pydantic raises ``OverflowError`` for a duration outside the range of
+    # ``timedelta``. Its own check of the field reports both errors.
+    try:
+        read = _TIMEDELTA_ADAPTER.validate_python(v)
+    except (PydanticValidationError, OverflowError):
+        return v
+    days = int(match[1])
+    # ``str()`` puts the minus on the day count only, and Pydantic puts it on the
+    # whole duration. The two agree on a zero day count or a zero time part.
+    if days == 0 or read == _dt.timedelta(days=-days):
+        return v
+    raise PydanticCustomError(
+        "timedelta_ambiguous_text",
+        "Text with a negative day count and a time has two readings. Write the "
+        "value as an ISO 8601 duration, such as `-PT23H`",
+    )
+
+
+def _read_timedelta_choice(v: Any, info: ValidationInfo) -> Any:
+    """Return the duration that the text ``v`` spells, or ``v`` when it spells none or the model is strict.
+
+    Raises:
+        PydanticCustomError: The model is not strict, and ``v`` is text with two
+            readings.
+    """
+    if _is_strict(info):
+        return v
+    return _read_text(_TIMEDELTA_ADAPTER, _refuse_ambiguous_timedelta(v))
+
+
 def _is_strict(info: ValidationInfo) -> bool:
     return bool(info.config and info.config.get("strict"))
 
@@ -7087,9 +7156,7 @@ _CHOICE_READERS: dict[type, _ChoiceReader] = {
     float: functools.partial(_read_text_unless_strict, TypeAdapter(float)),
     bool: functools.partial(_read_text_unless_strict, TypeAdapter(bool)),
     _dt.date: functools.partial(_read_text_unless_strict, TypeAdapter(_dt.date)),
-    _dt.timedelta: functools.partial(
-        _read_text_unless_strict, TypeAdapter(_dt.timedelta)
-    ),
+    _dt.timedelta: _read_timedelta_choice,
     decimal.Decimal: functools.partial(
         _read_text_unless_strict, TypeAdapter(decimal.Decimal)
     ),
@@ -7188,13 +7255,28 @@ def _holds_unresolved_alias(
     return any(_holds_unresolved_alias(arg, seen) for arg in get_args(python_type))
 
 
-def _naive_time_reader(
-    python_type: Any, seen: tuple[TypeAliasType, ...] = ()
-) -> Callable[[Any], Any] | None:
-    """Return the reader that refuses an aware ``time``, or ``None`` for a type with no ``time``.
+def _naive_time_reader(python_type: Any) -> Callable[[Any], Any] | None:
+    """Return the reader that refuses an aware ``time``, or ``None`` for a type with no ``time``."""
+    return _reader_through_aliases(python_type, _dt.time, read_naive_time)
 
-    The types are ``time``, and a ``list``, ``set`` or ``dict`` whose items or
-    values are one of these types, each with or without ``| None``. A ``type``
+
+def _timedelta_reader(python_type: Any) -> Callable[[Any], Any] | None:
+    """Return the reader that refuses text with two readings, or ``None`` for a type with no ``timedelta``."""
+    return _reader_through_aliases(
+        python_type, _dt.timedelta, _refuse_ambiguous_timedelta
+    )
+
+
+def _reader_through_aliases(
+    python_type: Any,
+    value_type: type,
+    read: Callable[[Any], Any],
+    seen: tuple[TypeAliasType, ...] = (),
+) -> Callable[[Any], Any] | None:
+    """Return ``read`` in the form that fits where ``python_type`` holds ``value_type``, or ``None`` when it holds none.
+
+    The types are ``value_type``, and a ``list``, ``set`` or ``dict`` whose items
+    or values are one of these types, each with or without ``| None``. A ``type``
     statement or ``Annotated[...]`` around one of them is unwrapped.
     """
     tp = _split_optional(python_type)[0]
@@ -7203,12 +7285,16 @@ def _naive_time_reader(
         if tp in seen:
             return None
         value = _alias_value(tp)
-        return None if value is _UNRESOLVED else _naive_time_reader(value, (*seen, tp))
+        if value is _UNRESOLVED:
+            return None
+        return _reader_through_aliases(value, value_type, read, (*seen, tp))
     if get_origin(tp) is Annotated:
-        return _naive_time_reader(get_args(tp)[0], seen)
-    if tp is _dt.time:
-        return read_naive_time
-    return _container_reader(tp, functools.partial(_naive_time_reader, seen=seen))
+        return _reader_through_aliases(get_args(tp)[0], value_type, read, seen)
+    if tp is value_type:
+        return read
+    return _container_reader(
+        tp, lambda item: _reader_through_aliases(item, value_type, read, seen)
+    )
 
 
 def _reject_bool(v: Any) -> Any:
