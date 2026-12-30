@@ -370,11 +370,6 @@ applies these rules:
   [refuses an empty value](../../guides/migration/v0-19.md#a-str-or-collection-field-refuses-an-empty-value),
   so correct stored empty values first. Then regenerate the baseline to clear
   these entries.
-- When the domain registered a value object that 0.18 built from an entity, the
-  older IR records the `id` of that value object as a `String`. When the class that
-  replaces the value object annotates `id` as an `int` or a `uuid.UUID`, the newer IR
-  records an `Integer` or a `UUID`. The field then reports a breaking
-  `field_type_changed`.
 - An older IR records a field annotated with an `Enum` of `int` values as a
   `String`, and the newer IR records it as an `Integer`. So the unchanged field
   reports a breaking `field_type_changed` and no `field_check_tightened`.
