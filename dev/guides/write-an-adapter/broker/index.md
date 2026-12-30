@@ -32,7 +32,7 @@ Sub-protocols of `BrokerPort` add members for optional behaviours:
 
 The constructor takes `(name, domain, config)`, where `name` is the broker's name in the domain configuration and `config` is its `[brokers.<name>]` table. The Protocol's constructor does not store them, so the adapter sets `name`, `domain` and `config` itself. Store a copy of `config`: `Domain.init()` builds a new broker only when the configuration differs from the one the adapter holds.
 
-The [`BrokerPort` reference](https://docs.proteanhq.com/dev/api/ports/broker/index.md) lists each member's signature and what it returns or raises. [Partitioning](https://docs.proteanhq.com/dev/reference/adapters/broker/partitioning/index.md) describes the partitioned stream consumer.
+The [`BrokerPort` reference](https://docs.proteanhq.com/dev/reference/api/ports/broker/index.md) lists each member's signature and what it returns or raises. [Partitioning](https://docs.proteanhq.com/dev/reference/adapters/broker/partitioning/index.md) describes the partitioned stream consumer.
 
 ## Declare capabilities
 

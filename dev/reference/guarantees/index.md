@@ -183,7 +183,7 @@ When a Unit of Work commits, it writes one outbox row for the internal broker fo
 
 Rows are claimed by priority first, so a later message with a higher priority can overtake an earlier one. Within a priority, rows are claimed by `created_at` (when the Unit of Work built the row, just before the commit) and then by the event's position in its commit. One aggregate's events are therefore published in commit order.
 
-The outbox can still publish events out of that order in four cases: a retried row, a second worker, host clocks that disagree or step back, and the `DATETIME` rounding (about 3 ms) of a SQL Server outbox table created before 0.19 and [not converted](https://docs.proteanhq.com/dev/reference/migration/v0-19/#sql-server-stores-datetime-as-datetime2). End-to-end FIFO through the outbox is therefore not promised.
+The outbox can still publish events out of that order in four cases: a retried row, a second worker, host clocks that disagree or step back, and the `DATETIME` rounding (about 3 ms) of a SQL Server outbox table created before 0.19 and [not converted](https://docs.proteanhq.com/dev/guides/migration/v0-19/#sql-server-stores-datetime-as-datetime2). End-to-end FIFO through the outbox is therefore not promised.
 
 A category partitioned with [`sequential_by`](https://docs.proteanhq.com/dev/reference/server/sequential-by/#how-the-outbox-keeps-a-key-in-order) keeps a key's rows in write order for each target broker and priority lane. That is commit order for one aggregate instance, but not always across several instances that share a key. A later row is claimed only when every earlier row of its key is published, discarded, or claimed in the same call. An earlier row that is in flight or failed holds the key. An abandoned row halts the key until an operator retries or discards the row (`protean outbox retry` or `protean outbox discard`).
 
@@ -250,6 +250,6 @@ ______________________________________________________________________
 
 ## Related reading
 
-- [Applicability charter](https://docs.proteanhq.com/dev/reference/applicability/index.md): Whether Protean fits your system at all, before you weigh this contract.
+- [Applicability charter](https://docs.proteanhq.com/dev/overview/applicability/index.md): Whether Protean fits your system at all, before you weigh this contract.
 - [Versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/index.md): A weakened guarantee here is a breaking change; this is how such changes are handled.
 - [Stable surface](https://docs.proteanhq.com/dev/reference/stable-surface/index.md): What the compatibility contract covers, tier by tier.

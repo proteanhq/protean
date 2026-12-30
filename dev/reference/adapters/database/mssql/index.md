@@ -120,9 +120,9 @@ A list, set or dict of `Decimal` values is stored as `NVARCHAR(max)` and needs n
 
 SQL Server's `DATETIME` rounds to increments of about 3 milliseconds: the last digit of the milliseconds becomes 0, 3 or 7, so `.125` is stored as `.127`. Protean writes microsecond-precision timestamps, so two values written less than 3 ms apart could read back equal, and a value read back could differ from the one written. `DATETIME2` keeps 100-nanosecond steps, so every `datetime` column Protean generates uses it. A `datetime.timedelta` field also uses `DATETIME2`, which holds the duration as an offset from 1970-01-01.
 
-A table created before 0.19 keeps its `DATETIME` columns, because Protean does not change an existing table. See [SQL Server stores `datetime` as `DATETIME2`](https://docs.proteanhq.com/dev/reference/migration/v0-19/#sql-server-stores-datetime-as-datetime2) for the statements that convert them.
+A table created before 0.19 keeps its `DATETIME` columns, because Protean does not change an existing table. See [SQL Server stores `datetime` as `DATETIME2`](https://docs.proteanhq.com/dev/guides/migration/v0-19/#sql-server-stores-datetime-as-datetime2) for the statements that convert them.
 
-Because a `DATETIME2` column holds no UTC offset, Protean converts each value to UTC on write and in filter comparisons. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A filter value in any offset then matches the same instant. Rows written before 0.18.1 hold the wall-clock time they were saved with; see [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/dev/reference/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) to convert them.
+Because a `DATETIME2` column holds no UTC offset, Protean converts each value to UTC on write and in filter comparisons. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A filter value in any offset then matches the same instant. Rows written before 0.18.1 hold the wall-clock time they were saved with; see [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/dev/guides/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) to convert them.
 
 ## SQLAlchemy model
 

@@ -26,7 +26,7 @@ Two sub-protocols add members for optional behaviours:
 
 The constructor takes `(name, domain, config)`, where `name` is the cache's name in the domain configuration and `config` is its `[caches.<name>]` table. The Protocol's constructor does not store them, so the adapter sets `name`, `domain` and `config` itself.
 
-The [`CachePort` reference](https://docs.proteanhq.com/dev/api/ports/cache/index.md) lists each member's signature and what it returns or raises.
+The [`CachePort` reference](https://docs.proteanhq.com/dev/reference/api/ports/cache/index.md) lists each member's signature and what it returns or raises.
 
 ## Declare capabilities
 

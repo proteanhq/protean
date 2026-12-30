@@ -22,7 +22,7 @@ Import it from `protean.integrations.pytest`:
 from protean.integrations.pytest import DomainFixture
 ```
 
-[`DomainFixture`](https://docs.proteanhq.com/dev/api/testing/#domainfixture) has three methods: `setup()`, `teardown()` and `domain_context()`. The API page describes each one.
+[`DomainFixture`](https://docs.proteanhq.com/dev/reference/api/testing/#domainfixture) has three methods: `setup()`, `teardown()` and `domain_context()`. The API page describes each one.
 
 `teardown()` drops the tables of the configured database
 

@@ -49,7 +49,7 @@ Protean checks a rebuilt aggregate once, after the last event. The check covers 
 
 A bulk run skips each aggregate that fails. It logs one warning with the aggregate name, the identifier and the error, and leaves the aggregate out of the count. It also skips an aggregate whose invariant raises an error other than `ValidationError`, and the warning then holds the traceback.
 
-To fix an aggregate whose events leave a required field unset, see [the migration guide](https://docs.proteanhq.com/dev/reference/migration/v0-19/#an-event-sourced-rebuild-checks-the-state-after-the-last-event).
+To fix an aggregate whose events leave a required field unset, see [the migration guide](https://docs.proteanhq.com/dev/guides/migration/v0-19/#an-event-sourced-rebuild-checks-the-state-after-the-last-event).
 
 ______________________________________________________________________
 

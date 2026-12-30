@@ -14,7 +14,7 @@ You can combine the choices in one domain. Application services and command hand
 
 New to Protean
 
-Start with an aggregate, then add commands and command handlers. The [quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md) and the [tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md) follow that order. Add projections when reads need their own model. The DDD path calls the aggregate from application services and suits an application that needs no commands. The [Architecture Decision](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md) page helps you choose a path for each aggregate.
+Start with an aggregate, then add commands and command handlers. The [quickstart](https://docs.proteanhq.com/dev/tutorials/quickstart/index.md) and the [tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md) follow that order. Add projections when reads need their own model. The DDD path calls the aggregate from application services and suits an application that needs no commands. The [Architecture Decision](https://docs.proteanhq.com/dev/concepts/architecture/architecture-decision/index.md) page helps you choose a path for each aggregate.
 
 ## What a pathway gives you
 

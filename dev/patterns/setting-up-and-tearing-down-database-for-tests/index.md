@@ -68,7 +68,7 @@ ______________________________________________________________________
 
 Protean provides `DomainFixture` (from `protean.integrations.pytest`) that encapsulates the pattern described above. `DomainFixture` initializes the domain, creates the schema, and drops the schema. After each test it clears the data in the database providers, the brokers and the event store. Caches keep their data.
 
-[`DomainFixture`](https://docs.proteanhq.com/dev/api/testing/#domainfixture) in the API reference describes each method. `teardown()` drops the tables of whatever database the test configuration names, so read [the warning in the fixtures guide](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#domainfixture) before you point it at a database.
+[`DomainFixture`](https://docs.proteanhq.com/dev/reference/api/testing/#domainfixture) in the API reference describes each method. `teardown()` drops the tables of whatever database the test configuration names, so read [the warning in the fixtures guide](https://docs.proteanhq.com/dev/guides/testing/fixtures-and-patterns/#domainfixture) before you point it at a database.
 
 ______________________________________________________________________
 

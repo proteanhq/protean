@@ -39,7 +39,7 @@ Markers are tags for filtering with `-m`; they do not change test behavior on th
 
 ## Domain fixtures
 
-The plugin defines no domain fixture. Application tests build the domain lifecycle with [`DomainFixture`](https://docs.proteanhq.com/dev/api/testing/#domainfixture). The `test_domain` fixture of the deprecated `adapter_conformance` plugin is described in [Adapter Conformance Testing](https://docs.proteanhq.com/dev/reference/testing/conformance/#pytest-plugin).
+The plugin defines no domain fixture. Application tests build the domain lifecycle with [`DomainFixture`](https://docs.proteanhq.com/dev/reference/api/testing/#domainfixture). The `test_domain` fixture of the deprecated `adapter_conformance` plugin is described in [Adapter Conformance Testing](https://docs.proteanhq.com/dev/reference/testing/conformance/#pytest-plugin).
 
 ## Query-shape assertions
 
@@ -89,4 +89,4 @@ The context manager makes no assertion of its own. A test makes a custom one on 
 
 ## Framework development
 
-Protean's contributors use the `protean test` CLI command to run Protean's own test suite across adapter configurations. It is not intended for user applications. See [Testing Protean](https://docs.proteanhq.com/dev/community/contributing/testing/index.md) for details.
+Protean's contributors use the `protean test` CLI command to run Protean's own test suite across adapter configurations. It is not intended for user applications. See [Testing Protean](https://docs.proteanhq.com/dev/project/contributing/testing/index.md) for details.

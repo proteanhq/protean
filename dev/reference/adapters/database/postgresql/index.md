@@ -97,7 +97,7 @@ PostgreSQL supports **16 of the 17 capability flags**. It does not declare `SIMU
 
 ## Timestamps
 
-A `datetime` field maps to a `timestamp without time zone` column, which holds no UTC offset. Protean converts each value to UTC for writes and filter comparisons, whatever the session time zone. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A row written before 0.19 from an aware value, in a session outside UTC, holds that zone's local time. A row written from a naive value holds that value unchanged. [`datetime` fields hold UTC-aware values](https://docs.proteanhq.com/dev/reference/migration/v0-19/#datetime-fields-hold-utc-aware-values) shows how to convert the affected rows.
+A `datetime` field maps to a `timestamp without time zone` column, which holds no UTC offset. Protean converts each value to UTC for writes and filter comparisons, whatever the session time zone. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A row written before 0.19 from an aware value, in a session outside UTC, holds that zone's local time. A row written from a naive value holds that value unchanged. [`datetime` fields hold UTC-aware values](https://docs.proteanhq.com/dev/guides/migration/v0-19/#datetime-fields-hold-utc-aware-values) shows how to convert the affected rows.
 
 ## Indexes
 

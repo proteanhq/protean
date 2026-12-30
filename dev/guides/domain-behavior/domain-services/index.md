@@ -150,7 +150,7 @@ For detailed guidance, see the [Application Service vs Command Handler](https://
 
 The example `OrderPlacementService` checks inventory stock and confirms an order. The typical workflow of a Domain Service is below:
 
-The handler loads the necessary aggregates through repositories, invokes the domain service to perform the cross-aggregate operation, and then persists only the primary aggregate. `OrderConfirmed` carries the ordered items. An event handler in the order's cluster reacts to `OrderConfirmed` and issues a command to each inventory. The inventory's command handler reserves the stock in its own transaction. [Chapter 13 of the tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/13-domain-services/index.md) builds the whole flow, including the event handler and the inventory command.
+The handler loads the necessary aggregates through repositories, invokes the domain service to perform the cross-aggregate operation, and then persists only the primary aggregate. `OrderConfirmed` carries the ordered items. An event handler in the order's cluster reacts to `OrderConfirmed` and issues a command to each inventory. The inventory's command handler reserves the stock in its own transaction. [Chapter 13 of the tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/13-domain-services/index.md) builds the whole flow, including the event handler and the inventory command.
 
 ### Handler Integration Example
 

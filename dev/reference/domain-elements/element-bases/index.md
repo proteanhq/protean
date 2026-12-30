@@ -135,7 +135,7 @@ Boolean element options are bare predicates (`event_sourced`, `fact_events`, `ab
 
 Removed: `is_event_sourced`
 
-0.19.0 removed the `is_event_sourced` alias. Passing `is_event_sourced` raises `ConfigurationError`, so use `event_sourced`. See [Migrating to 0.19](https://docs.proteanhq.com/dev/reference/migration/v0-19/#apis-deprecated-for-removal-in-0190-are-removed).
+0.19.0 removed the `is_event_sourced` alias. Passing `is_event_sourced` raises `ConfigurationError`, so use `event_sourced`. See [Migrating to 0.19](https://docs.proteanhq.com/dev/guides/migration/v0-19/#apis-deprecated-for-removal-in-0190-are-removed).
 
 Guide: [Aggregates](https://docs.proteanhq.com/dev/guides/domain-definition/aggregates/index.md) · [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md)
 

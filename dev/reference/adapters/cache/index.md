@@ -192,7 +192,7 @@ Some methods need a capability the adapter may not declare. On a cache without i
 
 ### Writing a cache adapter
 
-An adapter implements the `CachePort` protocol from `protean.port.cache`. An adapter that declares `TTL` also subclasses `CacheTTLPort`, and one that declares `PATTERN_MATCH` also subclasses `CachePatternPort`. The [cache port API reference](https://docs.proteanhq.com/dev/api/ports/cache/index.md) lists the members of each, and [Write a Cache Adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/cache/index.md) walks through a complete adapter.
+An adapter implements the `CachePort` protocol from `protean.port.cache`. An adapter that declares `TTL` also subclasses `CacheTTLPort`, and one that declares `PATTERN_MATCH` also subclasses `CachePatternPort`. The [cache port API reference](https://docs.proteanhq.com/dev/reference/api/ports/cache/index.md) lists the members of each, and [Write a Cache Adapter](https://docs.proteanhq.com/dev/guides/write-an-adapter/cache/index.md) walks through a complete adapter.
 
 ## Operating guidance
 

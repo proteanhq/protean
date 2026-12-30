@@ -43,8 +43,8 @@ Note
 
 **Developing Protean:** These commands are for contributors working on Protean itself, not for end-user application projects. `protean test` and `protean test test-adapter` drive the framework's own pytest suite and hardcode framework-repo paths; their `--help` output is labelled `[Framework development]`.
 
-| Command                                                                                               |                                           |
-| ----------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| [`protean docs`](https://docs.proteanhq.com/dev/reference/cli/project/docs/index.md)                  | Documentation helpers                     |
-| [`protean test`](https://docs.proteanhq.com/dev/community/contributing/testing/index.md)              | Framework test runner                     |
-| [`protean test test-adapter`](https://docs.proteanhq.com/dev/community/contributing/testing/index.md) | Adapter conformance runner for every port |
+| Command                                                                                             |                                           |
+| --------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| [`protean docs`](https://docs.proteanhq.com/dev/reference/cli/project/docs/index.md)                | Documentation helpers                     |
+| [`protean test`](https://docs.proteanhq.com/dev/project/contributing/testing/index.md)              | Framework test runner                     |
+| [`protean test test-adapter`](https://docs.proteanhq.com/dev/project/contributing/testing/index.md) | Adapter conformance runner for every port |

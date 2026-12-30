@@ -30,4 +30,4 @@ When the language evolves, the code must evolve with it. Refactoring code to mat
 
 - [Bounded Contexts](https://docs.proteanhq.com/dev/concepts/foundations/bounded-contexts/index.md): How language scope is defined
 - [Analysis Model](https://docs.proteanhq.com/dev/concepts/foundations/analysis-model/index.md): How the language becomes a model
-- [Glossary](https://docs.proteanhq.com/dev/glossary/index.md): Protean-specific terms and definitions
+- [Glossary](https://docs.proteanhq.com/dev/reference/glossary/index.md): Protean-specific terms and definitions

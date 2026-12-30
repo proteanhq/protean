@@ -661,7 +661,7 @@ class PlaceOrderHandler(CommandHandler, part_of=Order):
 Value object `OrderItemPayload` does not declare field `gift_note` of `OrderItem`. `ordering.PlaceOrderHandler.place, line 44` converts `OrderItemPayload` to `OrderItem`.
 ```
 
-Add `gift_note: str | None = None` to `OrderItemPayload` to clear the finding. [`VALUE_OBJECT_ENTITY_MISMATCH`](https://docs.proteanhq.com/dev/concepts/protean-check/rules/value-object-entity-mismatch/index.md) lists the options the rule compares and the calls it reads.
+Add `gift_note: str | None = None` to `OrderItemPayload` to clear the finding. [`VALUE_OBJECT_ENTITY_MISMATCH`](https://docs.proteanhq.com/dev/reference/check-rules/value-object-entity-mismatch/index.md) lists the options the rule compares and the calls it reads.
 
 ### Fact events
 

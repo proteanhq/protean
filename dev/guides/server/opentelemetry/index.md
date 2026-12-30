@@ -401,4 +401,4 @@ ______________________________________________________________________
 - [Monitoring](https://docs.proteanhq.com/dev/guides/server/monitoring/index.md): Observatory setup, key metrics, alerting
 - [FastAPI Integration](https://docs.proteanhq.com/dev/guides/fastapi/index.md): Domain context middleware and exception handlers
 - [Engine Architecture](https://docs.proteanhq.com/dev/concepts/async-processing/engine/index.md): How the engine manages subscriptions and lifecycle
-- [Adding telemetry](https://docs.proteanhq.com/dev/community/contributing/telemetry/index.md): Conventions for a contributor who adds a span or a metric
+- [Adding telemetry](https://docs.proteanhq.com/dev/project/contributing/telemetry/index.md): Conventions for a contributor who adds a span or a metric

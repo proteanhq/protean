@@ -640,4 +640,4 @@ def initiate_payment(order_id):
 
 ## API Reference
 
-[Testing DSL](https://docs.proteanhq.com/dev/api/testing/index.md) documents `given()`, `AggregateResult`, `EventLog` and the other result objects.
+[Testing DSL](https://docs.proteanhq.com/dev/reference/api/testing/index.md) documents `given()`, `AggregateResult`, `EventLog` and the other result objects.

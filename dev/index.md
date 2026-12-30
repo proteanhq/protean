@@ -6,7 +6,7 @@ Protean is an opinionated Python framework for building event-driven application
 
 Each aggregate can use CQRS or event sourcing on its own, so you add them where you need them.
 
-[Quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md) [Why Protean?](https://docs.proteanhq.com/dev/why-protean/index.md) [How Do I...?](https://docs.proteanhq.com/dev/how-do-i/index.md)
+[Quickstart](https://docs.proteanhq.com/dev/tutorials/quickstart/index.md) [Why Protean?](https://docs.proteanhq.com/dev/overview/why-protean/index.md) [How Do I...?](https://docs.proteanhq.com/dev/guides/how-do-i/index.md)
 
 ______________________________________________________________________
 
@@ -66,7 +66,7 @@ class PostCommandHandler(CommandHandler, part_of=Post):  # (6)!
 1. **Command handler**: Receives the command, creates the aggregate and saves it.
 1. **Repository**: Adds and loads aggregates on whichever database the domain is configured with.
 
-The [quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md) builds this domain, adds an event handler and a read-optimized projection, and runs it in memory.
+The [quickstart](https://docs.proteanhq.com/dev/tutorials/quickstart/index.md) builds this domain, adds an event handler and a read-optimized projection, and runs it in memory.
 
 ______________________________________________________________________
 
@@ -76,16 +76,16 @@ ______________________________________________________________________
 
   ______________________________________________________________________
 
-  1. [Install Protean](https://docs.proteanhq.com/dev/guides/getting-started/installation/index.md).
-  1. Save and load a first aggregate in [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md).
-  1. Build a domain with commands and handlers in the [quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md).
-  1. Work through the [Bookshelf tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md).
+  1. [Install Protean](https://docs.proteanhq.com/dev/tutorials/installation/index.md).
+  1. Save and load a first aggregate in [Hello, Protean!](https://docs.proteanhq.com/dev/tutorials/hello/index.md).
+  1. Build a domain with commands and handlers in the [quickstart](https://docs.proteanhq.com/dev/tutorials/quickstart/index.md).
+  1. Work through the [Bookshelf tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md).
 
 - **Coming from another framework**
 
   ______________________________________________________________________
 
-  [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md) sets Protean beside FastAPI with SQLAlchemy, Django, the `eventsourcing` library, KurrentDB, Axon and Marten. [Choose a path](https://docs.proteanhq.com/dev/guides/pathways/index.md) lists the Protean elements that Domain-Driven Design, CQRS and event sourcing each use.
+  [Comparisons](https://docs.proteanhq.com/dev/overview/comparisons/index.md) sets Protean beside FastAPI with SQLAlchemy, Django, the `eventsourcing` library, KurrentDB, Axon and Marten. [Choose a path](https://docs.proteanhq.com/dev/guides/pathways/index.md) lists the Protean elements that Domain-Driven Design, CQRS and event sourcing each use.
 
 - **Using an AI assistant**
 
@@ -97,11 +97,11 @@ ______________________________________________________________________
 
 ## Is Protean ready for my project?
 
-Protean is under the [Apache License 2.0](https://github.com/proteanhq/protean/blob/main/LICENSE). It is pre-1.0 and has [one maintainer](https://docs.proteanhq.com/dev/community/#maintenance-and-support).
+Protean is under the [Apache License 2.0](https://github.com/proteanhq/protean/blob/main/LICENSE). It is pre-1.0 and has [one maintainer](https://docs.proteanhq.com/dev/project/#maintenance-and-support).
 
 A deprecated Stable API keeps working, with a warning, for at least two minor releases: an API deprecated in 0.N still works in 0.N+1 and is removed in 0.N+2 at the earliest. The warning names the release that removes it. A security fix may remove an API sooner. Before 1.0, a minor release may also change a Stable API without a deprecation period, and a patch release may carry a defect fix that changes documented behavior. The migration guide for that minor lists each change. The [versioning policy](https://docs.proteanhq.com/dev/reference/versioning-policy/index.md) states the full contract. The [stable surface](https://docs.proteanhq.com/dev/reference/stable-surface/index.md) lists the names it covers.
 
-The [applicability charter](https://docs.proteanhq.com/dev/reference/applicability/index.md) describes the systems Protean is built for and the systems it does not suit.
+The [applicability charter](https://docs.proteanhq.com/dev/overview/applicability/index.md) describes the systems Protean is built for and the systems it does not suit.
 
 ______________________________________________________________________
 
@@ -109,21 +109,21 @@ ______________________________________________________________________
 
 - **Guarantees**: The [guarantees reference](https://docs.proteanhq.com/dev/reference/guarantees/index.md) states what Protean promises for each store, with the known exceptions.
 - **Model-checked protocols**: Four protocols have TLA+ specifications in the repository. [How the guarantees are checked](https://docs.proteanhq.com/dev/reference/guarantees/#how-the-guarantees-are-checked) names them and says what the model checker covers.
-- **CI database matrix**: The [test matrix](https://docs.proteanhq.com/dev/community/quality/#test-matrix) lists the databases, brokers and Python versions that CI runs, and when.
-- **Coverage floor**: The [pipeline steps](https://docs.proteanhq.com/dev/community/quality/#pipeline-steps) give the coverage that CI requires of each pull request and of `main`.
+- **CI database matrix**: The [test matrix](https://docs.proteanhq.com/dev/overview/quality/#test-matrix) lists the databases, brokers and Python versions that CI runs, and when.
+- **Coverage floor**: The [pipeline steps](https://docs.proteanhq.com/dev/overview/quality/#pipeline-steps) give the coverage that CI requires of each pull request and of `main`.
 
 ______________________________________________________________________
 
 ## Documentation map
 
-- [Getting started](https://docs.proteanhq.com/dev/guides/getting-started/installation/index.md): Installation, [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md), the [quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md), the [Bookshelf tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md), and the [Fidelis tutorial](https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/index.md), which builds an event-sourced banking ledger.
+- [Getting started](https://docs.proteanhq.com/dev/tutorials/installation/index.md): Installation, [Hello, Protean!](https://docs.proteanhq.com/dev/tutorials/hello/index.md), the [quickstart](https://docs.proteanhq.com/dev/tutorials/quickstart/index.md), the [Bookshelf tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md), and the [Fidelis tutorial](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md), which builds an event-sourced banking ledger.
 - [Guides](https://docs.proteanhq.com/dev/guides/index.md): How to define a domain, add business rules, change state through commands and handlers, react to events, and run in production.
-- [How Do I...?](https://docs.proteanhq.com/dev/how-do-i/index.md): A task index that links each task to its guide.
+- [How Do I...?](https://docs.proteanhq.com/dev/guides/how-do-i/index.md): A task index that links each task to its guide.
 - [Testing](https://docs.proteanhq.com/dev/guides/testing/index.md): Pytest fixtures, from in-memory domain model tests to integration tests against real databases.
 - [Concepts](https://docs.proteanhq.com/dev/concepts/index.md): The [philosophy](https://docs.proteanhq.com/dev/concepts/philosophy/index.md), Domain-Driven Design, CQRS, event sourcing, and the building blocks Protean is made of.
 - [Patterns & recipes](https://docs.proteanhq.com/dev/patterns/index.md): Recurring designs and their trade-offs, such as aggregate sizing, idempotent handlers and event versioning.
 - [Reference](https://docs.proteanhq.com/dev/reference/index.md): [Configuration](https://docs.proteanhq.com/dev/reference/configuration/index.md) in `domain.toml`, [adapters](https://docs.proteanhq.com/dev/reference/adapters/index.md), the [server](https://docs.proteanhq.com/dev/reference/server/index.md), the [CLI](https://docs.proteanhq.com/dev/reference/cli/index.md) and fields.
-- [Migration guides](https://docs.proteanhq.com/dev/reference/migration/index.md): The required changes and behaviour differences in each release.
-- [Glossary](https://docs.proteanhq.com/dev/glossary/index.md): The terms these pages use.
-- [Contents](https://docs.proteanhq.com/dev/contents/index.md): Every page, with a one-line description.
-- [Community](https://docs.proteanhq.com/dev/community/index.md): Where to ask questions, report a problem, or contribute.
+- [Migration guides](https://docs.proteanhq.com/dev/guides/migration/index.md): The required changes and behaviour differences in each release.
+- [Glossary](https://docs.proteanhq.com/dev/reference/glossary/index.md): The terms these pages use.
+- [Contents](https://docs.proteanhq.com/dev/overview/contents/index.md): Most pages, with a one-line description.
+- [Community](https://docs.proteanhq.com/dev/project/index.md): Where to ask questions, report a problem, or contribute.

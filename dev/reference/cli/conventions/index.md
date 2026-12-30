@@ -98,4 +98,4 @@ This also covers your own domain code. While the command imports, initializes or
 
 - [`protean check`](https://docs.proteanhq.com/dev/reference/cli/check/index.md): The exemplar command.
 - [`protean verify`](https://docs.proteanhq.com/dev/reference/cli/verify/index.md): Init, check, and tests in one verdict.
-- [Migrating to 0.18](https://docs.proteanhq.com/dev/reference/migration/v0-18/index.md): The shape and exit-code changes.
+- [Migrating to 0.18](https://docs.proteanhq.com/dev/guides/migration/v0-18/index.md): The shape and exit-code changes.

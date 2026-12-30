@@ -208,7 +208,7 @@ The 3072-byte index key limit above is the `DYNAMIC` and `COMPRESSED` figure. Un
 
 MySQL's `DATETIME` carries zero fractional-second digits unless the column says otherwise, and drops microseconds on write without an error. Protean writes microsecond-precision timestamps, so every `datetime` field maps to `DATETIME(6)`. A `datetime.time` field maps to `TIME(6)` for the same reason. A `datetime.timedelta` field maps to `DATETIME(6)`, which holds the duration as an offset from 1970-01-01.
 
-A `datetime` column holds no UTC offset, so Protean converts each value to UTC before it writes the value or compares it in a filter. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A filter value in any offset then matches the same instant. Rows written before 0.18.1 hold the wall-clock time they were saved with; see [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/dev/reference/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) to convert them.
+A `datetime` column holds no UTC offset, so Protean converts each value to UTC before it writes the value or compares it in a filter. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A filter value in any offset then matches the same instant. Rows written before 0.18.1 hold the wall-clock time they were saved with; see [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/dev/guides/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) to convert them.
 
 ## Indexes
 

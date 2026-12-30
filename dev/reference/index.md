@@ -98,7 +98,7 @@ For an explanation of *why* Protean works as it does, see [Concepts](https://doc
 
   Version migration guides.
 
-  [Migration guides](https://docs.proteanhq.com/dev/reference/migration/index.md)
+  [Migration guides](https://docs.proteanhq.com/dev/guides/migration/index.md)
 
 - **Python API Reference**
 
@@ -106,7 +106,7 @@ For an explanation of *why* Protean works as it does, see [Concepts](https://doc
 
   Auto-generated class signatures, method parameters, and return types from source code.
 
-  [API Reference](https://docs.proteanhq.com/dev/api/index.md)
+  [API Reference](https://docs.proteanhq.com/dev/reference/api/index.md)
 
 - **Applicability Charter**
 
@@ -114,7 +114,7 @@ For an explanation of *why* Protean works as it does, see [Concepts](https://doc
 
   Which systems Protean fits and which it does not. Each case states the reason.
 
-  [Applicability Charter](https://docs.proteanhq.com/dev/reference/applicability/index.md)
+  [Applicability Charter](https://docs.proteanhq.com/dev/overview/applicability/index.md)
 
 - **Guarantees**
 
@@ -146,4 +146,4 @@ For an explanation of *why* Protean works as it does, see [Concepts](https://doc
 
   Protean's security posture: input handling, field sanitization defaults, persistence, secrets in configuration, the network services it ships, and what is left to the operator.
 
-  [Security Considerations](https://docs.proteanhq.com/dev/reference/security/index.md)
+  [Security Considerations](https://docs.proteanhq.com/dev/overview/security/index.md)

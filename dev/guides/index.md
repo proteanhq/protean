@@ -2,7 +2,7 @@
 
 Goal-oriented guides for building applications with Protean. Each guide covers a specific task with practical code examples.
 
-If you haven't already, start with [Hello, Protean!](https://docs.proteanhq.com/dev/guides/getting-started/hello/index.md) for a short first example. Then work through the [Tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md) to build a complete application from scratch. These guides cover each topic in more detail and serve as a reference you'll return to as your application grows.
+If you haven't already, start with [Hello, Protean!](https://docs.proteanhq.com/dev/tutorials/hello/index.md) for a short first example. Then work through the [Tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md) to build a complete application from scratch. These guides cover each topic in more detail and serve as a reference you'll return to as your application grows.
 
 ## Choose Your Path
 
@@ -68,9 +68,9 @@ Protean supports three architectural approaches: **DDD**, **CQRS**, and **Event 
 
 Want to see a complete application instead of isolated snippets?
 
-- [Reference application](https://github.com/proteanhq/protean/tree/main/examples/reference_app): the blog domain from the [Quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md), running behind a FastAPI app.
+- [Reference application](https://github.com/proteanhq/protean/tree/main/examples/reference_app): the blog domain from the [Quickstart](https://docs.proteanhq.com/dev/tutorials/quickstart/index.md), running behind a FastAPI app.
 - [ShopStream](https://github.com/proteanhq/shopstream): a larger, multi-context example built with Protean.
 
 ## How Do I...?
 
-For the full task index, see [How Do I...?](https://docs.proteanhq.com/dev/how-do-i/index.md).
+For the full task index, see [How Do I...?](https://docs.proteanhq.com/dev/guides/how-do-i/index.md).

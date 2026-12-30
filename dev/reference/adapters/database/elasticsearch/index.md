@@ -140,7 +140,7 @@ A value object inside a list, a set, a dict or another value object is stored as
 - `update_all()` raises `DatabaseError` for a `Decimal` that is `NaN` or infinite.
 - In a `Decimal` field, or a list, set or dict of `Decimal`, a save and `update_all()` raise `DatabaseError` for a value whose text is longer than 32766 characters, such as `1E+40000`. A filter raises it for the same value. A value object stored as a JSON object accepts the value and holds the text `1E+40000`.
 
-Documents saved before 0.19 hold JSON numbers. [Save them again](https://docs.proteanhq.com/dev/reference/migration/v0-19/#elasticsearch-stores-a-decimal-as-exact-text) so that filters find them.
+Documents saved before 0.19 hold JSON numbers. [Save them again](https://docs.proteanhq.com/dev/guides/migration/v0-19/#elasticsearch-stores-a-decimal-as-exact-text) so that filters find them.
 
 Existing indexes
 
@@ -148,9 +148,9 @@ An index that already maps a string field as `keyword` keeps that mapping. Elast
 
 Until then, every lookup on such a field except `isnull` reads `<field>.keyword`, which the old index lacks. These lookups return no rows and raise no error. A `filter` that sorts on the field drops the sort. `delete_top` with the field as its sort key raises `DatabaseError`.
 
-An existing index does not get the `wildcard` sub-field of a list or set field either. Until you recreate the index and reindex the data, `contains` can miss an item, and a save can fail. See [the 0.19 migration guide](https://docs.proteanhq.com/dev/reference/migration/v0-19/#contains-on-a-list-field-takes-a-list).
+An existing index does not get the `wildcard` sub-field of a list or set field either. Until you recreate the index and reindex the data, `contains` can miss an item, and a save can fail. See [the 0.19 migration guide](https://docs.proteanhq.com/dev/guides/migration/v0-19/#contains-on-a-list-field-takes-a-list).
 
-For an index with a `timedelta` or set field that Protean 0.18 created, see the [0.19 migration guide](https://docs.proteanhq.com/dev/reference/migration/v0-19/#time-timedelta-and-set-fields-get-columns-of-their-own-type).
+For an index with a `timedelta` or set field that Protean 0.18 created, see the [0.19 migration guide](https://docs.proteanhq.com/dev/guides/migration/v0-19/#time-timedelta-and-set-fields-get-columns-of-their-own-type).
 
 If you need full-text search with analyzers, define a custom Elasticsearch Model (see below).
 

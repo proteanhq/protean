@@ -49,7 +49,7 @@ All three stages run under the environment `--env` names. Before it imports the 
 
 A malformed command line (an unknown flag, a missing option value) is rejected by the argument parser **before** `verify` runs and also exits `2`. That is Click's convention, which the usage class here matches. The table above applies once `verify` itself starts running.
 
-(These codes shifted up by one from an earlier unreleased set so that `2` is reserved for usage; see the [v0.18 migration note](https://docs.proteanhq.com/dev/reference/migration/v0-18/#check-and-verify-machine-output-changed-shape-and-exit-codes).)
+(These codes shifted up by one from an earlier unreleased set so that `2` is reserved for usage; see the [v0.18 migration note](https://docs.proteanhq.com/dev/guides/migration/v0-18/#check-and-verify-machine-output-changed-shape-and-exit-codes).)
 
 The check stage honours `[lint].level` (default `"warn"`), the **same** severity floor [`protean check`](https://docs.proteanhq.com/dev/reference/cli/check/index.md) uses: `"error"` gates on errors only, `"warn"` also gates on warnings, `"info"` gates on any finding. A malformed `[lint]` block (a bad `suppressions` count, a non-table `[lint]`, an invalid `level`) gates as a check failure too. `verify` validates the `[lint]` block the way `check` does. Check and tests both run even when check fails. The `--json` envelope therefore carries every stage's result. The exit code follows the precedence above.
 

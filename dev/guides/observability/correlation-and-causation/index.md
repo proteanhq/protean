@@ -246,7 +246,7 @@ def traverse(some_message, command_message):
     return chain, effects, direct, root
 ```
 
-`trace_causation()` and `trace_effects()` take a `Message` or a message ID string, such as `"myapp::order-abc123-0.1"`. `trace_causation()` returns the root command first and the message you passed last. `trace_effects()` orders the effects by `global_position` and leaves out the message you passed. `build_causation_tree()` returns the root [`CausationNode`](https://docs.proteanhq.com/dev/api/ports/event-store/#causationnode), or `None` when no message has that correlation ID.
+`trace_causation()` and `trace_effects()` take a `Message` or a message ID string, such as `"myapp::order-abc123-0.1"`. `trace_causation()` returns the root command first and the message you passed last. `trace_effects()` orders the effects by `global_position` and leaves out the message you passed. `build_causation_tree()` returns the root [`CausationNode`](https://docs.proteanhq.com/dev/reference/api/ports/event-store/#causationnode), or `None` when no message has that correlation ID.
 
 To get the whole chain in causal order, call `domain.correlation_trace()`. It wraps `build_causation_tree()` and flattens the tree into a depth-first, pre-order list (each parent appears before its effects):
 

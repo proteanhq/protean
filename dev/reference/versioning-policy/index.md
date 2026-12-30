@@ -61,7 +61,7 @@ One exception applies. When an API exposes a security vulnerability, the fix may
 
 If you skip releases, read each migration guide
 
-The warnings reach you only if you run the versions that emit them. Going from 1.3 to 1.5 still shows you the warning for an API that 1.6 removes. Going from 1.3 to 1.6 can miss it. Each [migration guide](https://docs.proteanhq.com/dev/reference/migration/index.md) lists what its release deprecates and removes.
+The warnings reach you only if you run the versions that emit them. Going from 1.3 to 1.5 still shows you the warning for an API that 1.6 removes. Going from 1.3 to 1.6 can miss it. Each [migration guide](https://docs.proteanhq.com/dev/guides/migration/index.md) lists what its release deprecates and removes.
 
 ### How this compares to SQLAlchemy
 
@@ -135,4 +135,4 @@ ______________________________________________________________________
 
 - [Stable surface](https://docs.proteanhq.com/dev/reference/stable-surface/index.md): What is covered by the contract, tier by tier.
 - [Consistency & delivery guarantees](https://docs.proteanhq.com/dev/reference/guarantees/index.md): The behavioral contract per port and adapter.
-- [Migration guides](https://docs.proteanhq.com/dev/reference/migration/index.md): Version-specific upgrade steps.
+- [Migration guides](https://docs.proteanhq.com/dev/guides/migration/index.md): Version-specific upgrade steps.

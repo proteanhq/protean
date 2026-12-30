@@ -54,7 +54,7 @@ You don't need to decide your final architecture on day one. In early stages of 
 
 Protean is designed for **progressive evolution**:
 
-- **Start with an aggregate, then commands and handlers**: The [quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md) and the [tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md) follow this order. An application that needs no commands can call its aggregates from application services instead.
+- **Start with an aggregate, then commands and handlers**: The [quickstart](https://docs.proteanhq.com/dev/tutorials/quickstart/index.md) and the [tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md) follow this order. An application that needs no commands can call its aggregates from application services instead.
 - **Add projections when reads need their own model**: Introduce projections and projectors for specific aggregates.
 - **Adopt Event Sourcing where it matters**: For aggregates that need full audit trails, temporal queries, or complex state transitions.
 

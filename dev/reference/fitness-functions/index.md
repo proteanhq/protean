@@ -161,7 +161,7 @@ The rule reads the class and never the method bodies. A `model_post_init` overri
 
 The check reads `==`, `!=`, `in` and `not in` tests of `self.<field>` in an element's own methods. The other operand is a text or `int` literal, a `<Enum>.<MEMBER>.value` expression, or a list, tuple or set literal of those.
 
-See the [ENUM_COMPARED_WITH_RAW_VALUE reference](https://docs.proteanhq.com/dev/concepts/protean-check/rules/enum-compared-with-raw-value/index.md) for the exact scope and the cases the check skips.
+See the [ENUM_COMPARED_WITH_RAW_VALUE reference](https://docs.proteanhq.com/dev/reference/check-rules/enum-compared-with-raw-value/index.md) for the exact scope and the cases the check skips.
 
 ### PLAIN_ALIAS_FIELD_TYPE
 
@@ -252,7 +252,7 @@ The check reports nothing for an alias of an Enum, a value object, an entity or 
 
 The check reports one finding for each field that is missing or differs. It skips the `id` that Protean adds, an `auto()` field and a `timestamp()` field, among others.
 
-See the [VALUE_OBJECT_ENTITY_MISMATCH reference](https://docs.proteanhq.com/dev/concepts/protean-check/rules/value-object-entity-mismatch/index.md) for the options it compares and the calls it reads.
+See the [VALUE_OBJECT_ENTITY_MISMATCH reference](https://docs.proteanhq.com/dev/reference/check-rules/value-object-entity-mismatch/index.md) for the options it compares and the calls it reads.
 
 ### AGGREGATE_TOO_LARGE
 
@@ -349,7 +349,7 @@ Off by default. Enable with `[lint].check_adapter_calls = true`. It is gated sep
 
 **Fix.** Remove the `protean.adapters` call from the domain method. Depend on domain-layer abstractions and let the adapter be wired through the domain's provider configuration instead.
 
-See the [ADAPTER_CALL_IN_DOMAIN reference](https://docs.proteanhq.com/dev/concepts/protean-check/rules/adapter-call-from-domain/index.md) for the exact scope and the receivers it resolves.
+See the [ADAPTER_CALL_IN_DOMAIN reference](https://docs.proteanhq.com/dev/reference/check-rules/adapter-call-from-domain/index.md) for the exact scope and the receivers it resolves.
 
 ______________________________________________________________________
 
@@ -651,7 +651,7 @@ The rule reads one method body at a time and reports only calls it can resolve s
 
 **Fix.** Give the field a bounded length (`field(max_length=N)`) sized to its domain, or remove it from the index if it does not need to be indexed. A `bytes` field takes no `max_length`, so remove it from the index or declare a sized column for it in a custom database model.
 
-See the [UNBOUNDED_INDEXED_STRING reference](https://docs.proteanhq.com/dev/concepts/protean-check/rules/unbounded-indexed-string/index.md) for the exact scope, limits, and per-engine behaviour.
+See the [UNBOUNDED_INDEXED_STRING reference](https://docs.proteanhq.com/dev/reference/check-rules/unbounded-indexed-string/index.md) for the exact scope, limits, and per-engine behaviour.
 
 ### UNINDEXED_FILTER_PATH
 
@@ -666,7 +666,7 @@ See the [UNBOUNDED_INDEXED_STRING reference](https://docs.proteanhq.com/dev/conc
 
 A field counts as covered when it is the aggregate's identifier, carries a single-column `unique` constraint, or leads a declared index. Target resolution is conservative: the builder skips a receiver it cannot resolve to an aggregate and does not guess. An unresolved query is therefore a silent miss instead of a false positive.
 
-See the [UNINDEXED_FILTER_PATH reference](https://docs.proteanhq.com/dev/concepts/protean-check/rules/unindexed-filter-path/index.md) for the recognized query surfaces and the resolution rules.
+See the [UNINDEXED_FILTER_PATH reference](https://docs.proteanhq.com/dev/reference/check-rules/unindexed-filter-path/index.md) for the recognized query surfaces and the resolution rules.
 
 ### LOW_POOL_SIZE
 
@@ -700,7 +700,7 @@ ______________________________________________________________________
 
 ## Deprecation
 
-Rules that report elements and fields scheduled for removal. See the [v0.17 migration guide](https://docs.proteanhq.com/dev/reference/migration/v0-17/index.md) for the deprecation timeline.
+Rules that report elements and fields scheduled for removal. See the [v0.17 migration guide](https://docs.proteanhq.com/dev/guides/migration/v0-17/index.md) for the deprecation timeline.
 
 Deprecation coverage is a release gate
 

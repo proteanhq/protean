@@ -90,7 +90,7 @@ ______________________________________________________________________
 
 Related how-to guides
 
-Procedural guides for testing and infrastructure are in the **Guides** section:
+Procedural guides for testing and infrastructure are in the [How-to guides](https://docs.proteanhq.com/dev/guides/index.md):
 
 - [Testing Guide](https://docs.proteanhq.com/dev/guides/testing/index.md): Overview of Protean's testing strategy and tools.
 - [Using Priority Lanes](https://docs.proteanhq.com/dev/guides/server/using-priority-lanes/index.md): Enable and configure priority lanes for background workloads.

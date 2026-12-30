@@ -2,7 +2,7 @@
 
 Uses the shared domain model
 
-This path adds commands, command handlers and projections to the aggregates, entities and value objects that every path shares. The [quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md) and the [tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md) follow this path: they start with an aggregate, then add commands and handlers.
+This path adds commands, command handlers and projections to the aggregates, entities and value objects that every path shares. The [quickstart](https://docs.proteanhq.com/dev/tutorials/quickstart/index.md) and the [tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md) follow this path: they start with an aggregate, then add commands and handlers.
 
 ## Overview
 

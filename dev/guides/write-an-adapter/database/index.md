@@ -57,7 +57,7 @@ A criteria key can carry a lookup, such as `full_name__contains`. Split it with 
 
 Each lookup class subclasses `LookupPort`. Its constructor sets `source`, `target` and `database_model_cls`. Its `lookup_name` is the name a filter uses after `__`. The provider class subclasses `RegisterLookupMixin`, from `protean.utils.query`, before the Port. The mixin implements `get_lookup` and `get_lookups`. Its `register_lookup` class method registers a lookup class on the provider. Every provider registers the [required lookups](https://docs.proteanhq.com/dev/reference/adapters/database/#required-lookups). The database registry raises `ConfigurationError` for a provider class that lacks one of them.
 
-The [`DatabasePort` reference](https://docs.proteanhq.com/dev/api/ports/database/index.md) lists each member's signature and what it returns or raises, for the four Ports and their sub-protocols.
+The [`DatabasePort` reference](https://docs.proteanhq.com/dev/reference/api/ports/database/index.md) lists each member's signature and what it returns or raises, for the four Ports and their sub-protocols.
 
 ## Declare capabilities
 

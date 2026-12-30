@@ -58,4 +58,4 @@ Raise, propagate, and handle domain exceptions, from aggregate invariants throug
 
 See also
 
-For design guidance and trade-offs, see the [Patterns & Recipes](https://docs.proteanhq.com/dev/patterns/index.md) section, particularly [Encapsulate State Changes](https://docs.proteanhq.com/dev/patterns/encapsulate-state-changes/index.md), [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md), and [Thin Handlers, Rich Domain](https://docs.proteanhq.com/dev/patterns/thin-handlers-rich-domain/index.md).
+For design guidance and trade-offs, see the [Patterns](https://docs.proteanhq.com/dev/patterns/index.md) section, particularly [Encapsulate State Changes](https://docs.proteanhq.com/dev/patterns/encapsulate-state-changes/index.md), [Validation Layering](https://docs.proteanhq.com/dev/patterns/validation-layering/index.md), and [Thin Handlers, Rich Domain](https://docs.proteanhq.com/dev/patterns/thin-handlers-rich-domain/index.md).

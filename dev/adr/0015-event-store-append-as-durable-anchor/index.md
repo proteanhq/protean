@@ -75,4 +75,4 @@ Negative:
 
 ## References
 
-- In 0.19 the event store's `append` moved to the `EventStore` service, so the call in Context is now `current_domain.event_store.append(event)`. See the [0.19 migration guide](https://docs.proteanhq.com/dev/reference/migration/v0-19/#eventstore-moved-to-proteaninfra).
+- In 0.19 the event store's `append` moved to the `EventStore` service, so the call in Context is now `current_domain.event_store.append(event)`. See the [0.19 migration guide](https://docs.proteanhq.com/dev/guides/migration/v0-19/#eventstore-moved-to-proteaninfra).

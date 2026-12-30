@@ -23,7 +23,7 @@ The adapter implements these members:
 
 The constructor takes `(name, domain, config)`, where `config` is the `[event_store]` table from the domain configuration. The Protocol's constructor does not store them, so the adapter sets `name`, `domain` and `config` itself.
 
-The [`EventStorePort` reference](https://docs.proteanhq.com/dev/api/ports/event-store/index.md) lists each member's signature and what it returns or raises.
+The [`EventStorePort` reference](https://docs.proteanhq.com/dev/reference/api/ports/event-store/index.md) lists each member's signature and what it returns or raises.
 
 ## Declare capabilities
 

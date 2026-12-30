@@ -804,7 +804,7 @@ record.name = "X"   # NotSupportedError: Records are read-only
 
 Because a `Record` is not an entity, `only()` cannot be combined with the entity-loading operations `update()` and `delete()`; both raise `NotSupportedError`. `count()` works with `only()`, because a projection makes no difference to a count. `raw()` ignores any projection and always returns full entities.
 
-Calling `only()` again replaces the projection (projections do not compose); calling it with no arguments clears the projection and restores full-entity loading. See the [QuerySet API reference](https://docs.proteanhq.com/dev/api/queryset/index.md) for every attribute and method of `Record`.
+Calling `only()` again replaces the projection (projections do not compose); calling it with no arguments clears the projection and restores full-entity loading. See the [QuerySet API reference](https://docs.proteanhq.com/dev/reference/api/queryset/index.md) for every attribute and method of `Record`.
 
 ## Bulk operations
 
@@ -814,7 +814,7 @@ QuerySets provide methods for updating and deleting multiple records at once.
 
 Deprecated in 0.18.0, removed in 0.20.0
 
-`update()` patches fields straight onto the store, so the change never goes through a behaviour method on the aggregate. As a result, the events that change should raise never fire. Calling it emits a `RemovedInProtean020Warning`. Load each match, invoke a behaviour method on it, and persist it with `repository.add()`. See the [migration note](https://docs.proteanhq.com/dev/reference/migration/v0-18/#daoupdate-and-querysetupdate-are-deprecated).
+`update()` patches fields straight onto the store, so the change never goes through a behaviour method on the aggregate. As a result, the events that change should raise never fire. Calling it emits a `RemovedInProtean020Warning`. Load each match, invoke a behaviour method on it, and persist it with `repository.add()`. See the [migration note](https://docs.proteanhq.com/dev/guides/migration/v0-18/#daoupdate-and-querysetupdate-are-deprecated).
 
 Updates each matching object individually: it loads every entity and triggers callbacks and validations:
 
@@ -836,7 +836,7 @@ Returns the number of objects deleted.
 
 ## ResultSet
 
-The `.all()` method returns a `ResultSet` instance. This class prevents DAO-specific data structures from leaking into the domain layer. [`ResultSet`](https://docs.proteanhq.com/dev/api/queryset/#resultset) in the API reference lists its attributes, properties and methods.
+The `.all()` method returns a `ResultSet` instance. This class prevents DAO-specific data structures from leaking into the domain layer. [`ResultSet`](https://docs.proteanhq.com/dev/reference/api/queryset/#resultset) in the API reference lists its attributes, properties and methods.
 
 ```
 In [1]: result = repository.query.all()

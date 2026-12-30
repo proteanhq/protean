@@ -325,5 +325,5 @@ ______________________________________________________________________
 
 **The tutorials build complete applications.** If you want to see each approach in a complete application context:
 
-- [CQRS Tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md): 22 chapters building a bookshelf app with commands, command handlers and projections
-- [Event Sourcing Tutorial](https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/index.md): 22 chapters building a banking app with full event sourcing
+- [CQRS Tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md): 22 chapters building a bookshelf app with commands, command handlers and projections
+- [Event Sourcing Tutorial](https://docs.proteanhq.com/dev/tutorials/fidelis/index.md): 22 chapters building a banking app with full event sourcing

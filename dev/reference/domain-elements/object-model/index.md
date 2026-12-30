@@ -191,7 +191,7 @@ assert copy.to_dict() == data
 
 Rebuild mode takes the value of each field from the dict, `init=False` fields included. It ignores the value of a [`@computed` field](https://docs.proteanhq.com/dev/reference/fields/defining-fields/#computed-fields), which the method computes on each read. A string field with [`sanitize=True`](https://docs.proteanhq.com/dev/reference/fields/arguments/#sanitize) sanitizes the stored text too. Rebuild mode also builds each nested dict in rebuild mode. The `post` invariants run as in create mode. No `pre` invariant runs. The field checks run, with these exceptions:
 
-- **Length of a UUID identifier:** The [36-character limit](https://docs.proteanhq.com/dev/reference/migration/v0-19/#an-identifier-stored-as-uuid-text-holds-36-characters) on an identifier with no `max_length` does not apply.
+- **Length of a UUID identifier:** The [36-character limit](https://docs.proteanhq.com/dev/guides/migration/v0-19/#an-identifier-stored-as-uuid-text-holds-36-characters) on an identifier with no `max_length` does not apply.
 - **Time field that no event has set:** Rebuild mode accepts a stored `None` in a `timestamp()` field of an event-sourced aggregate or its entity. It also accepts one in the copy of any `timestamp()` field in a fact event or in a value object class made by `value_object_from_entity()`.
 
 The object differs from its source, or the build raises, in these cases:

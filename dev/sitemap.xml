@@ -9,22 +9,6 @@
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/contents/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/glossary/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/how-do-i/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/why-protean/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
          <loc>https://docs.proteanhq.com/dev/adr/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
@@ -249,159 +233,7 @@
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/api/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/aggregate/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/database-model/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/domain/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/entity/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/event-processing/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/eventing/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/exceptions/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/handlers/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/messages/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/processing/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/queryset/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/read-models/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/repository/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/services/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/testing/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/unit-of-work/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/value-object/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/fields/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/fields/association/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/fields/containers/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/fields/embedded/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/fields/simple/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/fields/spec/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/ports/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/ports/broker/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/ports/cache/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/ports/database/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/api/ports/event-store/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/community/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/community/quality/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/community/contributing/changelog/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/community/contributing/docstrings/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/community/contributing/mutation-testing/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/community/contributing/setup/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/community/contributing/telemetry/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/community/contributing/testing/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
          <loc>https://docs.proteanhq.com/dev/concepts/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/concepts/comparisons/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
@@ -601,26 +433,6 @@
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/concepts/protean-check/rules/adapter-call-from-domain/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/concepts/protean-check/rules/enum-compared-with-raw-value/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/concepts/protean-check/rules/unbounded-indexed-string/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/concepts/protean-check/rules/unindexed-filter-path/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/concepts/protean-check/rules/value-object-entity-mismatch/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
          <loc>https://docs.proteanhq.com/dev/guides/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
@@ -641,7 +453,15 @@
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
+         <loc>https://docs.proteanhq.com/dev/guides/how-do-i/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
          <loc>https://docs.proteanhq.com/dev/guides/multi-domain-applications/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/guides/troubleshooting/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
@@ -853,199 +673,27 @@
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/hello/</loc>
+         <loc>https://docs.proteanhq.com/dev/guides/migration/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/installation/</loc>
+         <loc>https://docs.proteanhq.com/dev/guides/migration/v0-15/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/quickstart/</loc>
+         <loc>https://docs.proteanhq.com/dev/guides/migration/v0-16/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/</loc>
+         <loc>https://docs.proteanhq.com/dev/guides/migration/v0-17/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/01-the-faithful-ledger/</loc>
+         <loc>https://docs.proteanhq.com/dev/guides/migration/v0-18/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/02-deposits-and-withdrawals/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/03-commands-and-pipeline/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/04-business-rules/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/05-testing-the-ledger/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/06-account-dashboard/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/07-reacting-to-events/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/08-going-async/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/09-transferring-funds/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/10-entities-inside-aggregates/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/11-event-upcasting/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/12-snapshots/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/13-temporal-queries/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/14-connecting-outside-world/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/15-fact-events/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/16-message-tracing/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/17-dead-letter-queues/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/18-monitoring-health/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/19-priority-lanes/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/20-rebuilding-projections/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/21-event-store-database/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/es-tutorial/22-the-full-picture/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/01-your-first-aggregate/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/02-fields-and-value-objects/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/03-entities-and-associations/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/04-business-rules/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/05-commands/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/06-events-and-reactions/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/07-projections/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/08-persistence/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/09-project-structure/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/10-api/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/11-testing/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/12-going-async/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/13-domain-services/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/14-subscribers/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/15-fact-events/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/16-message-tracing/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/17-dead-letter-queues/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/18-monitoring/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/19-priority-lanes/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/20-process-managers/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/21-query-patterns/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/guides/getting-started/tutorial/22-full-picture/</loc>
+         <loc>https://docs.proteanhq.com/dev/guides/migration/v0-19/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
@@ -1170,6 +818,30 @@
     </url>
     <url>
          <loc>https://docs.proteanhq.com/dev/guides/write-an-adapter/event-store/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/overview/applicability/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/overview/comparisons/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/overview/contents/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/overview/quality/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/overview/security/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/overview/why-protean/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
@@ -1349,11 +1021,35 @@
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/reference/</loc>
+         <loc>https://docs.proteanhq.com/dev/project/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/reference/applicability/</loc>
+         <loc>https://docs.proteanhq.com/dev/project/contributing/changelog/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/project/contributing/docstrings/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/project/contributing/mutation-testing/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/project/contributing/setup/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/project/contributing/telemetry/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/project/contributing/testing/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
@@ -1362,6 +1058,10 @@
     </url>
     <url>
          <loc>https://docs.proteanhq.com/dev/reference/fitness-functions/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/glossary/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
@@ -1381,15 +1081,7 @@
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/reference/security/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
          <loc>https://docs.proteanhq.com/dev/reference/stable-surface/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/reference/troubleshooting/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
@@ -1466,6 +1158,142 @@
     </url>
     <url>
          <loc>https://docs.proteanhq.com/dev/reference/adapters/eventstore/sql/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/aggregate/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/database-model/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/domain/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/entity/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/event-processing/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/eventing/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/exceptions/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/handlers/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/messages/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/processing/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/queryset/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/read-models/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/repository/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/services/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/testing/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/unit-of-work/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/value-object/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/fields/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/fields/association/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/fields/containers/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/fields/embedded/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/fields/simple/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/fields/spec/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/ports/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/ports/broker/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/ports/cache/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/ports/database/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/api/ports/event-store/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/check-rules/adapter-call-from-domain/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/check-rules/enum-compared-with-raw-value/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/check-rules/unbounded-indexed-string/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/check-rules/unindexed-filter-path/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/reference/check-rules/value-object-entity-mismatch/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
@@ -1649,30 +1477,6 @@
          <lastmod>2026-12-30</lastmod>
     </url>
     <url>
-         <loc>https://docs.proteanhq.com/dev/reference/migration/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/reference/migration/v0-15/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/reference/migration/v0-16/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/reference/migration/v0-17/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/reference/migration/v0-18/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
-         <loc>https://docs.proteanhq.com/dev/reference/migration/v0-19/</loc>
-         <lastmod>2026-12-30</lastmod>
-    </url>
-    <url>
          <loc>https://docs.proteanhq.com/dev/reference/server/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
@@ -1714,6 +1518,202 @@
     </url>
     <url>
          <loc>https://docs.proteanhq.com/dev/reference/type-checking/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/hello/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/installation/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/quickstart/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/01-your-first-aggregate/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/02-fields-and-value-objects/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/03-entities-and-associations/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/04-business-rules/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/05-commands/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/06-events-and-reactions/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/07-projections/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/08-persistence/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/09-project-structure/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/10-api/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/11-testing/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/12-going-async/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/13-domain-services/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/14-subscribers/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/15-fact-events/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/16-message-tracing/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/17-dead-letter-queues/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/18-monitoring/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/19-priority-lanes/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/20-process-managers/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/21-query-patterns/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/bookshelf/22-full-picture/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/01-the-faithful-ledger/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/02-deposits-and-withdrawals/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/03-commands-and-pipeline/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/04-business-rules/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/05-testing-the-ledger/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/06-account-dashboard/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/07-reacting-to-events/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/08-going-async/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/09-transferring-funds/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/10-entities-inside-aggregates/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/11-event-upcasting/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/12-snapshots/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/13-temporal-queries/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/14-connecting-outside-world/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/15-fact-events/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/16-message-tracing/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/17-dead-letter-queues/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/18-monitoring-health/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/19-priority-lanes/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/20-rebuilding-projections/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/21-event-store-database/</loc>
+         <lastmod>2026-12-30</lastmod>
+    </url>
+    <url>
+         <loc>https://docs.proteanhq.com/dev/tutorials/fidelis/22-the-full-picture/</loc>
          <lastmod>2026-12-30</lastmod>
     </url>
 </urlset>

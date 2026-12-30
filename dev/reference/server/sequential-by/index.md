@@ -137,7 +137,7 @@ An earlier row that is pending, in flight, failed or abandoned holds the later r
 
 The halt is scoped to one group. Rows for other keys, for the other priority lane, and for other target brokers keep publishing, and so do rows without a partition key. The outbox applies the halt before routing. So the halt holds on every broker, including one that does not advertise `STREAM_PARTITIONING`.
 
-The hold-back follows the order in which rows were written, which matches commit order for one aggregate instance. When the key is a field that several aggregate instances carry (many orders with one `client_id`), nothing orders their commits against each other. A row written earlier can commit later, after a later row of the same key has already published. Rows written before 0.19 have no stream category and are never held unless you fill the column; see the [0.19 migration notes](https://docs.proteanhq.com/dev/reference/migration/v0-19/#outbox-rows-wait-for-their-partition-keys-earlier-rows).
+The hold-back follows the order in which rows were written, which matches commit order for one aggregate instance. When the key is a field that several aggregate instances carry (many orders with one `client_id`), nothing orders their commits against each other. A row written earlier can commit later, after a later row of the same key has already published. Rows written before 0.19 have no stream category and are never held unless you fill the column; see the [0.19 migration notes](https://docs.proteanhq.com/dev/guides/migration/v0-19/#outbox-rows-wait-for-their-partition-keys-earlier-rows).
 
 ## How the consumer enforces ordering
 

@@ -2,7 +2,7 @@
 
 When to use this path
 
-This path suits an application that needs no commands: application services call the aggregates directly. If you are new to Protean, start with an aggregate, then commands and handlers, in the order the [quickstart](https://docs.proteanhq.com/dev/guides/getting-started/quickstart/index.md) and the [tutorial](https://docs.proteanhq.com/dev/guides/getting-started/tutorial/index.md) follow. The [CQRS path](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md) covers commands and handlers.
+This path suits an application that needs no commands: application services call the aggregates directly. If you are new to Protean, start with an aggregate, then commands and handlers, in the order the [quickstart](https://docs.proteanhq.com/dev/tutorials/quickstart/index.md) and the [tutorial](https://docs.proteanhq.com/dev/tutorials/bookshelf/index.md) follow. The [CQRS path](https://docs.proteanhq.com/dev/guides/pathways/cqrs/index.md) covers commands and handlers.
 
 ## Overview
 

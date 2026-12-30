@@ -184,7 +184,7 @@ ______________________________________________________________________
 
 ## Configuration
 
-The [`Aggregate`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#aggregate) reference lists each option the class statement accepts. [Removing a field from an event-sourced aggregate](https://docs.proteanhq.com/dev/reference/migration/v0-18/#removing-a-field-from-an-event-sourced-aggregate-needs-reserved) covers `reserved`.
+The [`Aggregate`](https://docs.proteanhq.com/dev/reference/domain-elements/element-bases/#aggregate) reference lists each option the class statement accepts. [Removing a field from an event-sourced aggregate](https://docs.proteanhq.com/dev/guides/migration/v0-18/#removing-a-field-from-an-event-sourced-aggregate-needs-reserved) covers `reserved`.
 
 ### `abstract`
 

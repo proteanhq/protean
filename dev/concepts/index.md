@@ -18,7 +18,7 @@ For factual lookup of specific options, see [Reference](https://docs.proteanhq.c
 
   How Protean compares with FastAPI and SQLAlchemy, Django, the `eventsourcing` library, KurrentDB, Axon Framework and Marten.
 
-  [Comparisons](https://docs.proteanhq.com/dev/concepts/comparisons/index.md)
+  [Comparisons](https://docs.proteanhq.com/dev/overview/comparisons/index.md)
 
 - **Foundations**
 

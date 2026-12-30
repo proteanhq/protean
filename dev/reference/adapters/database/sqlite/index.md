@@ -71,7 +71,7 @@ The SQLite provider supports the following capabilities:
 
 ## Timestamps
 
-A `datetime` field maps to a `DATETIME` column, which SQLite stores as text. A `datetime` column holds no UTC offset, so Protean converts each value to UTC for writes and filter comparisons. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A filter value in any offset then matches the same instant. Rows written before 0.18.1 hold the wall-clock time they were saved with; see [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/dev/reference/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) to convert them.
+A `datetime` field maps to a `DATETIME` column, which SQLite stores as text. A `datetime` column holds no UTC offset, so Protean converts each value to UTC for writes and filter comparisons. Protean reads a naive value as UTC. A load returns a UTC-aware `datetime`. A filter value in any offset then matches the same instant. Rows written before 0.18.1 hold the wall-clock time they were saved with; see [Datetimes are compared and stored as UTC](https://docs.proteanhq.com/dev/guides/migration/v0-18/#datetimes-are-compared-and-stored-as-utc) to convert them.
 
 ## Decimals
 
@@ -101,7 +101,7 @@ A tool such as the `sqlite3` shell opens a connection without the collation. It 
 
 ### Existing tables
 
-A table created before 0.19 keeps its `NUMERIC` column until you [convert it](https://docs.proteanhq.com/dev/reference/migration/v0-19/#sqlite-stores-a-decimal-as-exact-text).
+A table created before 0.19 keeps its `NUMERIC` column until you [convert it](https://docs.proteanhq.com/dev/guides/migration/v0-19/#sqlite-stores-a-decimal-as-exact-text).
 
 ## Indexes
 
