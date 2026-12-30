@@ -600,9 +600,8 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
         try:
             reference_obj = self.get_cached_value(instance)
         except KeyError:
-            # Items given through ``__set__`` or a list call wait in ``_temp_cache``.
-            # Reading them there saves a database round trip after ``add()`` clears
-            # the cache.
+            # Children that an assignment or a list call adds wait in ``_temp_cache``.
+            # Reading them there saves a database round trip.
             temp = instance._temp_cache.get(self.field_name)
             added = temp.added if isinstance(temp, HasManyChanges) else {}
             if added:

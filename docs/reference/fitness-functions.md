@@ -92,7 +92,7 @@ inside one. It reports a method that changes a field of its own class through
 - It assigns the field: `self.balance = amount`.
 - It augments the field: `self.balance += amount`.
 - It deletes the field: `del self.nickname`.
-- It calls a method that changes a list or dict field in place:
+- It calls a method that changes a `List` or `Dict` field in place:
   `self.tags.append(tag)` or `self.meta.update(values)`. The methods are
   `append`, `extend`, `insert`, `pop`, `remove`, `clear`, `sort`, `reverse`,
   `update`, `setdefault` and `popitem`.
@@ -129,6 +129,8 @@ writes in the method's own body. It does not report these writes:
   aggregate method, or through an alias bound with `:=`.
 - A write to an attribute of a value that `self` holds, such as
   `self.rows[0].label = "x"`.
+- A list call on a field of child entities, such as `self.entries.append(entry)`.
+  Outside an `@apply` method, the call raises `IncorrectUsageError`.
 - A write in a nested function or a lambda.
 - A write through `setattr`.
 - A write in an inherited method.

@@ -88,7 +88,8 @@ first change stays.
 A `pre` invariant can itself change the aggregate. When the assignment or the list
 call that ran it then fails, Protean undoes those changes too. It also undoes what
 a `post` invariant changed during a failed list call or a failed assignment to a
-single child field. These changes include a field the invariant deleted with `del`.
+child list field or a single child field. These changes include a field the
+invariant deleted with `del`.
 Protean also discards the events raised on the aggregate during the failed write.
 The events stay when a `post` invariant saved the aggregate in that write and the
 save was not rolled back before the write failed.

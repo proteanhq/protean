@@ -25,7 +25,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Rename a field of a [saved element](#stored-names) and keep its stored name | Safe (`field_renamed`), unless a row below rates another change to the field as breaking |
 | Change the stored name of a saved element's field, by a rename or in its database model | **Breaking** (`stored_name_changed`) |
 | Change the table name of a saved element | **Breaking** (`stored_name_changed`) |
-| Rename an entity field, except one declared with the `ValueObject` function, when another aggregate, entity, value object, command, event or projection holds an unregistered [value object built from the entity](#value-objects-built-from-an-entity) | **Breaking** (`field_removed`) on the element that holds the value object, with or without `renamed_from` |
+| Rename an entity field, except one declared with the `ValueObject` function, when a fact event holds an unregistered [value object built from the entity](#value-objects-built-from-an-entity) | **Breaking** (`field_removed`) on the fact event, with or without `renamed_from` |
 | Rename a field *and* change its type | **Breaking** (`field_type_changed`) |
 | Change field type | **Breaking** |
 | Raise a `Decimal` field's `precision`, same `scale`, or remove the `precision` of a field that has no `scale` in an IR built before Protean 0.19 | Safe (`field_precision_widened`) |
@@ -77,11 +77,9 @@ numbers, and the check does not report it.
 Protean builds a value object from each child entity for a fact event. It also
 builds one for a fact event field that holds a value object with a
 [`@computed`](../fields/defining-fields.md#computed-fields) method. When the domain does not register
-that value object, the IR records its fields on the field that holds it. The
-report then rates a change to those fields on the element that holds the field,
-under a path such as `items.quantity`. That element is an aggregate, an entity, a
-value object, a command, an event or a projection. The report rates no field of a
-query or a process manager. A required field added to `Item` is a
+that value object, the IR records its fields on the fact event field that holds it.
+The report then rates a change to those fields on the fact event, under a path such
+as `items.quantity`. A required field added to `Item` is a
 breaking `required_field_added` for `items.<field>` on the fact event, and one on
 the `Item` entity.
 
@@ -89,11 +87,10 @@ The built value object drops `renamed_from` and `deprecated` from each entity fi
 except one declared with the `ValueObject` function. Any other field renamed on the entity
 with `renamed_from` is a removed field and an added field there, and the removal is breaking.
 
-When a field gets another value object class, and at least one of the two classes
-is such an unregistered value object, the report compares the fields of the two
-classes on the same six kinds of element. It does so for a list, set or dict too.
-A field that only the old class has is a breaking `field_removed`, such as
-`address.zip` on a command.
+When a fact event field gets another value object class, and at least one of the two
+classes is such an unregistered value object, the report compares the fields of the
+two classes. It does so for a list, set or dict too. A field that only the old class
+has is a breaking `field_removed`, such as `address.zip` on the fact event.
 
 The report compares these fields only when both IRs record them. An IR from
 Protean 0.18 does not.
