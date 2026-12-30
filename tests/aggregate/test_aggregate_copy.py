@@ -5,7 +5,7 @@ import copy
 import pytest
 from pydantic import ValidationError as PydanticValidationError
 
-from protean import Aggregate, Entity, Event
+from protean import Aggregate, Entity, Event, ValueObject
 from protean.core.aggregate import apply, atomic_change
 from protean.core.entity import invariant
 from protean.exceptions import IncorrectUsageError, ValidationError
@@ -33,12 +33,17 @@ class Stamp(Entity, part_of="Box"):
     code: str | None = field(max_length=20, default=None)
 
 
+class Size(ValueObject):
+    width: int | None = None
+
+
 class Box(Aggregate):
     name: str | None = field(max_length=20, default=None)
     tags: list[str] = field(default_factory=list)
     items: list[Item] = field(default_factory=list)
     stamps: list[Stamp] = field(default_factory=list)
     label: Label | None = None
+    size: Size | None = None
 
     @invariant.post
     def no_x(self):
@@ -77,6 +82,7 @@ def register_elements(test_domain):
     test_domain.register(Label)
     test_domain.register(Slip)
     test_domain.register(Stamp)
+    test_domain.register(Size)
     test_domain.register(BoxPacked)
     test_domain.register(Account)
     test_domain.register(AccountOpened)
@@ -627,6 +633,7 @@ class TestUpdateOfAnAssociation:
 
         message = str(exc.value)
         assert f"`Box.{name}`" in message
+        assert f"Remove `{name}` from `update`" in message
         assert advice in message
         assert ("add_" in message) is (name == "items")
         assert len(source.items) == 1
@@ -695,6 +702,13 @@ class TestUpdateOfAnAssociation:
         assert copy_.label.text == "fragile"
         assert (copy_.items[0] is source.items[0]) is (not deep)
 
+    def test_an_update_of_a_value_object_sets_the_value(self, source, deep):
+        copy_ = source.model_copy(update={"size": Size(width=3)}, deep=deep)
+
+        assert copy_.size == Size(width=3)
+        assert source.size is None
+        assert _skus(copy_) == ["first"]
+
     def test_the_advice_changes_the_children_of_the_copy(self, source, deep):
         copy_ = source.model_copy(update={"name": "b"}, deep=deep)
 
@@ -731,6 +745,62 @@ class TestUpdateOfAnAssociation:
             purchase.model_copy(update={"lines": []}, deep=deep)
         with pytest.raises(IncorrectUsageError, match="`Purchase.note`"):
             purchase.model_copy(update={"note": None}, deep=deep)
+
+    def test_the_call_raises_for_an_association_of_an_abstract_base(
+        self, test_domain, deep
+    ):
+        class Document(Aggregate, abstract=True):
+            pages = HasMany("Page")
+
+        class Invoice(Document):
+            number: str | None = None
+
+        class Page(Entity, part_of=Invoice):
+            text: str | None = None
+
+        test_domain.register(Invoice)
+        test_domain.register(Page)
+        test_domain.init(traverse=False)
+        invoice = Invoice(pages=[Page(text="old")])
+
+        with pytest.raises(IncorrectUsageError, match="`Invoice.pages`"):
+            invoice.model_copy(update={"pages": []}, deep=deep)
+
+        assert [page.text for page in invoice.pages] == ["old"]
+
+
+class TestAssignmentOfExistingChildren:
+    def test_a_deep_copy_takes_a_list_of_its_own_children(self, source):
+        copy_ = copy.deepcopy(source)
+
+        with pytest.raises(IncorrectUsageError, match="as another object"):
+            copy_.items = [*source.items, Item(sku="second")]
+
+        copy_.items = [*copy_.items, Item(sku="second")]
+
+        assert _skus(copy_) == ["first", "second"]
+        assert _skus(source) == ["first"]
+        assert source.items[0]._root is source
+
+    @pytest.mark.parametrize("deep", [False, True], ids=["shallow", "deep"])
+    def test_a_copy_refuses_a_change_of_a_frozen_association(self, test_domain, deep):
+        class Receipt(Aggregate):
+            rows: list["Row"] = field(default_factory=list, frozen=True)
+
+        class Row(Entity, part_of=Receipt):
+            text: str | None = None
+
+        test_domain.register(Receipt)
+        test_domain.register(Row)
+        test_domain.init(traverse=False)
+        copy_ = Receipt(rows=[Row(text="old")]).model_copy(deep=deep)
+
+        with pytest.raises(ValidationError, match="is frozen"):
+            copy_.rows = [Row(text="new")]
+        with pytest.raises(ValidationError, match="is frozen"):
+            copy_.add_rows(Row(text="new"))
+
+        assert [row.text for row in copy_.rows] == ["old"]
 
 
 class TestAtomicChange:
