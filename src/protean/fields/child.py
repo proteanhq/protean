@@ -47,6 +47,7 @@ from protean.fields.spec import (
     _type_name,
     associated_field_message,
     holds_forward_reference,
+    mark_built_at_init,
 )
 from protean.utils import DomainObjects, _normalize_deprecated, fqn
 from protean.utils.reflection import _FIELDS, _ID_FIELD_NAME, attributes
@@ -679,6 +680,7 @@ def replace_with_child_field(
         cls.__protean_field_meta__ = meta
     install_child_field(cls, name, descriptor)
     getattr(cls, _FIELDS)[name] = descriptor
+    mark_built_at_init(cls, name)
     descriptor._resolve_to_cls(domain, descriptor.to_cls, cls)  # type: ignore[arg-type]
     check_child_clashes(cls, name, descriptor)
 

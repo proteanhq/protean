@@ -8,6 +8,7 @@ import datetime as _dt
 import decimal
 import functools
 import inspect
+import itertools
 import json
 import math
 import operator
@@ -115,6 +116,9 @@ from protean.utils import (
 from protean.utils.class_form import FRAMEWORK_BUILT, MixinDeclaration
 from protean.utils.container import Element
 from protean.utils.globals import _domain_now, current_domain
+
+if sys.version_info >= (3, 14):  # pragma: no branch
+    import annotationlib
 
 
 @final
@@ -2874,7 +2878,7 @@ _LATE_DECLARATIONS = "__protean_late_declarations__"
 # ``Domain.init()`` when the class was created.
 _WAITING_FIELDS = "__protean_waiting_fields__"
 
-# The class attribute that names the fields whose spec ``Domain.init()`` installed.
+# The class attribute that names the fields that ``Domain.init()`` built.
 _BUILT_AT_INIT = "__protean_built_at_init__"
 
 # The class attribute that holds each plain mixin annotation that did not resolve when
@@ -3540,13 +3544,19 @@ def _install_spec(cls: type, name: str, spec: FieldSpec, resolved: Any) -> None:
     pydantic_fields = getattr(cls, "__pydantic_fields__", None)
     if pydantic_fields is not None:
         pydantic_fields[name] = FieldInfo.from_annotation(resolved)
+    existing: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
+    setattr(cls, "__protean_field_meta__", {**existing, name: spec})
+    mark_built_at_init(cls, name)
+
+
+def mark_built_at_init(cls: type, name: str) -> None:
+    """Record that ``Domain.init()`` built the field ``name`` of ``cls``, so ``waits_for_rebuild(cls)`` is true until Pydantic rebuilds the model."""
+    if hasattr(cls, "__pydantic_fields__"):
         # A later ``Domain.init()`` rebuilds the class when this one raises first.
         setattr(cls, "__pydantic_complete__", False)
         # Pydantic reuses a stored schema when it rebuilds an incomplete class.
         if "__pydantic_core_schema__" in vars(cls):
             delattr(cls, "__pydantic_core_schema__")
-    existing: Mapping[str, FieldSpec] = getattr(cls, "__protean_field_meta__", {})
-    setattr(cls, "__protean_field_meta__", {**existing, name: spec})
     setattr(cls, _BUILT_AT_INIT, _built_at_init(cls) | {name})
 
 
@@ -3556,7 +3566,7 @@ def _built_at_init(cls: type) -> frozenset[str]:
 
 
 def waits_for_rebuild(cls: type[BaseModel]) -> bool:
-    """Return whether ``Domain.init()`` installed a spec on ``cls`` and Pydantic has not rebuilt it since."""
+    """Return whether ``Domain.init()`` built a field of ``cls`` and Pydantic has not rebuilt the model since."""
     return bool(_built_at_init(cls)) and not cls.__pydantic_complete__
 
 
@@ -4196,16 +4206,56 @@ def _check_late_outside_fields(
         )
         if issubclass(source, Element) or not issubclass(source, BaseModel):
             continue
-        # Pydantic already resolved the type of a field declared below its ``type``
-        # statement, and the field keeps that type.
-        if not _holds_string(source.model_fields[name].annotation):
+        annotation = source.model_fields[name].annotation
+        if _holds_string(annotation):
+            annotation = _resolve_strings(
+                inspect.get_annotations(source)[name],
+                _NamespaceReader(namespace_of(source, source)),
+            )
+        # A field declared below its ``type`` statement keeps the type that Pydantic
+        # resolved. A rebuild or a first instance resolves a late one the same way.
+        elif _resolved_at_creation(source, name):
             continue
-        annotation = _resolve_strings(
-            inspect.get_annotations(source)[name],
-            _NamespaceReader(namespace_of(source, source)),
-        )
         if _holds_type_statement(annotation):
             check_annotation(source.__name__, name, annotation)
+
+
+def _resolved_at_creation(source: type[BaseModel], name: str) -> bool:
+    """Return whether the annotation of the field ``name`` in the body of ``source`` evaluates with the names bound before ``source``."""
+    if sys.version_info >= (3, 14) and source.__annotate__:
+        # Python evaluates the annotations on access, so only their text shows
+        # the names they use.
+        raw = annotationlib.get_annotations(source, format=annotationlib.Format.STRING)[
+            name
+        ]
+    else:
+        raw = inspect.get_annotations(source)[name]
+    resolved = _resolve_strings(raw, _NamespaceReader(_names_bound_before(source)))
+    return resolved is not _UNRESOLVED
+
+
+def _names_bound_before(source: type[BaseModel]) -> dict[str, Any]:
+    """Return the names that Pydantic had for the annotations of ``source`` when Python created it."""
+    module = sys.modules.get(source.__module__)
+    names = dict(vars(module)) if module else {}
+    # A module's namespace keeps the order in which its names were first bound. The
+    # outermost class is bound after its body runs. A class in a function is not
+    # bound in the module, so the order says nothing about it.
+    outermost = source.__qualname__.partition(".")[0]
+    if "<locals>" not in source.__qualname__ and outermost in names:
+        names = dict(
+            itertools.takewhile(lambda item: item[0] != outermost, names.items())
+        )
+    # Pydantic stores the names of the enclosing function when it creates the class.
+    enclosing = unpack_lenient_weakvaluedict(source.__pydantic_parent_namespace__)
+    own_annots = inspect.get_annotations(source)
+    return {
+        **names,
+        **(enclosing or {}),
+        source.__name__: source,
+        **{param.__name__: param for param in source.__type_params__},
+        **{key: held for key, held in vars(source).items() if key not in own_annots},
+    }
 
 
 def expand_late_shared_type(

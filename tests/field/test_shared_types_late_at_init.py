@@ -29,6 +29,7 @@ from protean.fields import HasMany, HasOne, String, field, timestamp
 from protean.fields import ValueObject as Embedded
 from protean.utils.reflection import id_field
 
+from . import outside_model_in_a_function
 from .late_shared_types import add_class, build_module, info_of, spec_of, without_module
 
 OPTIONAL_WINDOW = {"window": ("Window | None", None)}
@@ -309,6 +310,28 @@ def test_a_late_child_entity_type_gives_a_child_field(owner, x, kind):
     assert built[0] == built[1]
 
 
+@pytest.mark.parametrize("complete_first", [False, True])
+@pytest.mark.parametrize("owner", AGGREGATES)
+@pytest.mark.parametrize("annotation", ["Piece | None", "list[Piece]"])
+def test_an_aggregate_with_a_late_child_type_builds_an_instance(
+    owner, annotation, complete_first
+):
+    late = declare(True, owner, {"x": (annotation,)})
+    if complete_first:
+        late.Slot.model_rebuild()
+    domain = Domain(name="Late")
+    domain.register(late.Slot)
+    domain.register(late.Part, part_of=late.Slot)
+    domain.init(traverse=False)
+
+    part = late.Part(label="a")
+    with domain.domain_context():
+        slot = late.Slot(x=[part] if annotation.startswith("list") else part)
+        held = slot.x[0] if annotation.startswith("list") else slot.x
+
+    assert held.label == "a"
+
+
 @pytest.mark.parametrize("owner", AGGREGATES)
 @pytest.mark.parametrize(
     "x", [("list[Piece] | None", None), ("Pieces",), ("Piece | None", lambda: field())]
@@ -442,6 +465,72 @@ def test_a_model_outside_protean_keeps_an_early_shared_type_and_refuses_a_late_o
 
     with pytest.raises(IncorrectUsageError, match="Field `x` of `Outside`"):
         initialize(build_module("late_module", add_classes, late=True))
+
+
+def rebuild(outside):
+    outside.model_rebuild()
+
+
+def instantiate(outside):
+    outside(x=1)
+
+
+@pytest.mark.parametrize("complete", [rebuild, instantiate])
+@pytest.mark.parametrize("subclass_first", [False, True])
+@pytest.mark.parametrize("owner", AGGREGATES)
+def test_a_completed_model_outside_protean_still_refuses_a_late_shared_type(
+    owner, subclass_first, complete
+):
+    def add_outside(module):
+        add_window(module)
+        add_class(module, "Outside", BaseModel, {"x": ("Count | None", None)})
+        if subclass_first:
+            add_slot(module)
+
+    def add_slot(module):
+        fields = {"label": ("str", "a"), **OWNERS[owner][1]}
+        add_class(module, "Slot", (module.Outside, Aggregate), fields)
+
+    def finish(late):
+        module = build_module(module_name(late), add_outside, late=late)
+        complete(module.Outside)
+        if not subclass_first:
+            add_slot(module)
+        return module
+
+    initialize(finish(False))
+
+    with pytest.raises(IncorrectUsageError, match="Field `x` of `Outside`"):
+        initialize(finish(True))
+
+
+def test_a_model_in_a_function_refuses_only_a_shared_type_declared_after_it():
+    initialize(outside_model_in_a_function.early())
+    initialize(outside_model_in_a_function.early_in_the_module())
+
+    with pytest.raises(IncorrectUsageError, match="Field `x` of `Outside`"):
+        initialize(outside_model_in_a_function.late())
+
+
+@pytest.mark.skipif(
+    sys.version_info < (3, 14), reason="Python evaluates the annotations at once"
+)
+def test_a_model_with_lazy_annotations_refuses_only_a_late_shared_type():
+    from . import outside_model_with_lazy_annotations as models
+
+    module = ModuleType("lazy_module")
+    sys.modules["lazy_module"] = module
+    fields = {"label": ("str", "a")}
+    add_class(module, "Slot", (models.EarlyOutside, Aggregate), fields)
+    initialize(module)
+
+    add_class(module, "Slot", (models.LateOutside, Aggregate), fields)
+    with pytest.raises(IncorrectUsageError, match="Field `x` of `LateOutside`"):
+        initialize(module)
+
+
+def test_a_generic_model_outside_protean_keeps_an_early_shared_type():
+    initialize(outside_model_in_a_function.early_generic())
 
 
 def test_a_field_function_keeps_its_own_type():
