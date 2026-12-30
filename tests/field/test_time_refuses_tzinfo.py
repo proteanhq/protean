@@ -929,6 +929,29 @@ class TestAListOfATypeStatementThatResolvesAtInit:
             TopShelf()
         assert exc.value.messages == {"slots": [MESSAGE]}
 
+    @pytest.mark.parametrize("from_function", [False, True])
+    @pytest.mark.parametrize("named_by_text", [False, True])
+    def test_an_aware_default_in_the_list_call(
+        self, test_domain, named_by_text, from_function
+    ):
+        type Slots = Unready
+        aware = [time(9, tzinfo=UTC)]
+
+        class Shelf(Aggregate):
+            slots = List(
+                content_type="time" if named_by_text else Slots,
+                default=(lambda: aware) if from_function else aware,
+            )
+
+        Unready = time
+        test_domain.register(Shelf)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            Shelf()
+        assert exc.value.messages == {"slots": [MESSAGE]}
+        assert Shelf(slots=[NINE]).slots == [NINE]
+
     def test_a_value_object_built_before_init(self, test_domain):
         type Slots = Unready
 
