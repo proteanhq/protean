@@ -21,7 +21,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Remove field from any persisted element | **Breaking** |
 | Remove a field deprecated past its removal version | Safe (expected removal), unless it moves an event's Protobuf field number (see the `field_number_changed` row) |
 | Remove a field from an event-sourced aggregate that declares the name `reserved` | Safe (`reserved`) |
-| Rename a field of a command, an event, a value object, or an event-sourced aggregate and its entities via [`renamed_from`](../fields/arguments.md#renamed_from), same type | Safe (`field_renamed`), unless the rename also changes the value type of a `List`, `Set` or `Dict` field or a value-object collection, changes a `Decimal` field's precision or scale in a breaking way, makes a field check stricter or adds or changes a validator on any of these elements except a command, stops a field other than the link to a parent, or the items of a collection field, from accepting `None` with no change to its `Decimal` shape (see the rows below), or moves an event's Protobuf field number (see the `field_number_changed` row) |
+| Rename a field of a command, an event, a value object, or an event-sourced aggregate and its entities via [`renamed_from`](../fields/arguments.md#renamed_from), same type | Safe (`field_renamed`), unless the rename also changes the value type of a `List`, `Set` or `Dict` field or a value-object collection, changes a `Decimal` field's precision or scale in a breaking way, makes a field check stricter or adds or changes a validator on any of these elements except a command, stops a field other than one of the kind `reference`, such as the link to a parent, or the items of a collection field, from accepting `None` with no change to its `Decimal` shape (see the rows below), or moves an event's Protobuf field number (see the `field_number_changed` row) |
 | Rename a field of a [saved element](#stored-names) and keep its stored name | Safe (`field_renamed`), unless a row below rates another change to the field as breaking |
 | Change the stored name of a saved element's field, by a rename or in its database model | **Breaking** (`stored_name_changed`) |
 | Change the table name of a saved element | **Breaking** (`stored_name_changed`) |
@@ -34,7 +34,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Change the value type of a `List`, `Set` or `Dict` field or a value-object collection | **Breaking** (`field_type_changed`) |
 | Remove a `List`, `Set` or `Dict` field's value type | **Breaking** (`field_type_changed`) |
 | Make a field, or the items of a collection field, accept `None`, unless the field is `@computed` in the newer IR | Safe (`field_made_nullable`) |
-| Stop a field other than the link to a parent, or the items of a collection field, from accepting `None`, with no change to its type, value type or `Decimal` shape, unless the field is `@computed` in the newer IR | **Breaking** (`field_made_non_nullable`) |
+| Stop a field other than one of the kind `reference`, such as the link to a parent, or the items of a collection field, from accepting `None`, with no change to its type, value type or `Decimal` shape, unless the field is `@computed` in the newer IR | **Breaking** (`field_made_non_nullable`) |
 | Turn a field into a [`@computed`](../fields/defining-fields.md#computed-fields) field of the same type, or change whether a `@computed` field accepts `None` | No nullability entry: the column accepts `None`, and a load ignores the stored value |
 | Make a [field check](#field-checks-validators-and-invariants) stricter: a length, bound, `pattern`, `choices` or `unique` | **Breaking** (`field_check_tightened`) |
 | Make a field check looser, or remove a field's validator | Safe (`field_check_loosened`) |
@@ -104,16 +104,16 @@ Protean 0.18 does not.
 A saved element is an aggregate, an entity of an aggregate, or a projection.
 An aggregate that is event-sourced in either IR, and its entities, are not
 saved elements. A repository reads a saved element by the stored name of each
-field. The stored name is the column in a table or the key in a document. It is
-the name that a
+field. The stored name is the column in a table or the key in a document. A
 [database model](../../guides/change-state/database-models.md#renaming-a-stored-column)
-gives the field, and the field's own name otherwise. The link to a parent is
-stored under the name of the link, such as `order_id`. An attribute of a single
-value object field is stored under the names of the field and the attribute,
-such as `address_city`.
+can give a field its stored name. A field annotated with its type, such as
+`name: str`, is stored under its own name when no database model renames it. The
+link to a parent is stored under the name of the link, such as `order_id`. An
+attribute of a single value object field is stored under the names of the field
+and the attribute, such as `address_city`.
 
-A field that holds child entities, such as `items: list[Item]`, has no stored
-name. A rename of it with `renamed_from` is a safe `field_renamed`.
+An annotated field that holds child entities, such as `items: list[Item]`, has no
+stored name. A rename of that field with `renamed_from` is a safe `field_renamed`.
 
 | Change to a saved element | Classification |
 |---------------------------|----------------|
@@ -204,9 +204,10 @@ also renamed. The verdict then follows the rename. When fields swap names,
 ### Fields that accept `None`
 
 The check compares whether a field accepts `None`, and whether the items of a
-collection field accept `None`. The IR does not record whether the link to a
-parent accepts `None`, so the check reports no `None` change for it. It also
-reports none for a field that is `@computed` in the newer IR.
+collection field accept `None`. The IR does not record whether a field of the kind
+`reference`, such as the link to a parent, accepts `None`. So the check reports no
+`None` change for a field of that kind. It also reports none for a field that is
+`@computed` in the newer IR.
 
 | From | To | Classification |
 |------|----|----------------|
@@ -348,8 +349,9 @@ applies these rules:
   copies the `id` that Protean adds, it compares as the type that the domain's
   `identity_type` gives.
 - A field accepts `None` in the older IR when it is optional and has no default.
-  An identifier, a list of child entities and the link to a parent never do. The check
-  compares the result with the newer IR.
+  An identifier, a list of child entities and a field of the kind
+  `reference`, such as the link to a parent, never do. The check compares the
+  result with the newer IR.
 - The older IR records `note: str` and <code>note: str &#124; None</code> with no
   default the same way, as `required`. The check reads both as refusing `None`. So
   an unchanged <code>note: str &#124; None</code> reports a safe
@@ -387,9 +389,9 @@ applies these rules:
   `Boolean` or `DateTime` field. Regenerate the baseline to clear the entry.
 - An older schema gave every field that is neither required nor an identifier a `null`
   branch and the default `null` in Avro. A newer schema gives a `null` branch only to
-  a field that accepts `None` and to the link to a parent. So an unchanged field such
-  as `count: int = 0`, and an unchanged list of child entities, give the Avro verdict
-  `FORWARD`. Neither is breaking.
+  a field that accepts `None` and to a field of the kind `reference`, such as the
+  link to a parent. So an unchanged field such as `count: int = 0`, and an unchanged
+  list of child entities, give the Avro verdict `FORWARD`. Neither is breaking.
 - Protean 0.18 on Python 3.14 and later recorded the item type of
   <code>tags: list[str &#124; None]</code> as `Union`, and the newer IR records
   `String`. So the unchanged field reports a breaking `field_type_changed`. An item

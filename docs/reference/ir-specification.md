@@ -453,7 +453,7 @@ rules govern field representation:
 | `"value_object_dict"` | A `dict[str, SomeVO]` annotation | Map of keys to embedded value objects |
 | `"has_one"` | A `SomeEntity` annotation | 1:1 child association |
 | `"has_many"` | A `list[SomeEntity]` annotation | 1:N child association |
-| `"reference"` | The link that Protean adds from a child entity to its parent | Back-reference to parent |
+| `"reference"` | The link that Protean adds from a child entity to its parent, or a link that the class declares | Link to another entity or aggregate |
 
 The builder derives the kind from what the field holds. A list over a plain
 type, such as `list[float]`, is a `standard` field of type `List`. Before v0.5.0, the IR also had the kinds `text`, `identifier`,

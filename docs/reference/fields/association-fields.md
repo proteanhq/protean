@@ -216,7 +216,8 @@ such as `order_id`, whatever the parent's identifier field is called. `via` repl
 
 The parent raises `IncorrectUsageError` when the child declares either of these:
 
-- A field named as the link, such as `order_id`. Pass `via` to name the link apart.
+- A field named as the link, such as `order_id`. Remove the field, or rename it
+  when it holds other data.
 - A field named as the parent, such as `order`.
 
 The parent raises when its class is created. For a child named by a string, the

@@ -510,10 +510,10 @@ any member. With a Confluent Schema Registry, list that one file once in the
 #### Optional fields
 
 A field accepts `null` in the generated schemas when the IR marks it `nullable`,
-or when it is the link that Protean adds to a child entity. The link holds
-`None` until the entity is attached to its parent. Every other field refuses
-`null`, including a field with a default such as `count: int = 0`, a list of
-child entities and a list with a `default_factory`.
+or when its IR kind is `reference`, such as the link that Protean adds to a child
+entity. That link holds `None` until the entity is attached to its parent. Every
+other field refuses `null`, including a field with a default such as
+`count: int = 0`, a list of child entities and a list with a `default_factory`.
 
 JSON Schema writes a field that accepts `None` with the `anyOf` pattern:
 
@@ -529,9 +529,9 @@ JSON Schema writes a field that accepts `None` with the `anyOf` pattern:
 ```
 
 The `required` list holds the identifier and each field that the IR marks as required.
-The IR does not mark the link of a child entity, so the list leaves the link out. A
-required field that accepts `None`, such as `maybe: str | None` with no default, is in
-the list and uses the `anyOf` pattern.
+The IR does not mark a field of the kind `reference`, so the list leaves out the
+link of a child entity. A required field that accepts `None`, such as
+`maybe: str | None` with no default, is in the list and uses the `anyOf` pattern.
 
 In Protobuf, a field that accepts `None` takes the `optional` label, unless it is a
 list, set or `dict`. A reader can then tell `None` from an empty string or a zero.
@@ -633,8 +633,9 @@ numbers, so a `Decimal` field's `min_value`, `max_value`, `greater_than` and
 string, for example `"0"`.
 
 A `list[Price]` with `type Price = Annotated[Decimal, field(precision=5, scale=2)]`
-records only the item type `Decimal`. The item's precision and scale are not in
-the IR, so no generated contract carries them. Protean checks both on each item.
+gets the item type `Decimal` in its IR entry. The entry also names the shared type,
+and the IR lists the precision and scale there. No generated contract carries
+the two values for a list item. Protean checks both on each item.
 A fact event does not copy a `Decimal` field's precision and scale from its
 aggregate, so its schema has no `x-precision` or `x-scale` for that field.
 

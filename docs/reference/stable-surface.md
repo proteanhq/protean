@@ -161,8 +161,9 @@ with no rules is an annotation alone:
 --8<-- "reference/stable-surface/001/domain.py:annotation_style"
 ```
 
-Fields also work under PEP 563 (`from __future__ import annotations`). Protean
-evaluates each string annotation against the class's module and the class body.
+A field declared in this form also works under PEP 563
+(`from __future__ import annotations`). Protean evaluates each string annotation
+against the class's module and the class body.
 
 ---
 

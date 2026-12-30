@@ -112,8 +112,8 @@ data, and Protean adds `post` and `post_id`:
 ```
 
 A child that declares `post` or `post_id` itself raises `IncorrectUsageError`.
-Remove the declared field. When the child needs a field named `post_id` for
-another purpose, name the link with [`via`](#the-via-parameter).
+Remove the declared field, or rename it when it holds other data. To give the
+link another name, set [`via`](#the-via-parameter) on the parent's field.
 
 ### Shadow Fields
 
