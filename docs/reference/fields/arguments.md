@@ -259,19 +259,23 @@ the value object field on the aggregate, entity or projection itself with
 Two tickets can share a row or a number. Saving a second ticket with the same
 row and number raises `ValidationError`.
 
-A SQL database holds a `UNIQUE` constraint over the value object's columns, here
-`seat_row` and `seat_number`. A value object with one field gets a unique column.
-A [custom database model](../../guides/change-state/database-models.md) that
-declares this one column without renaming it must set `unique=True` on it.
+A SQL database holds a `UNIQUE` constraint over the columns of the value
+object's fields that are not `@computed`, here `seat_row` and `seat_number`. A
+value object with one such field gets a unique column. A
+[custom database model](../../guides/change-state/database-models.md) that
+declares this one column without renaming it must set `unique=True` on it. A
+value object with no such field gets no constraint, and the repository check
+alone applies.
+
 When two saves of the same value run at once, both can pass the repository's
 check. The database then refuses the second, and the save raises
 `TransactionError`. The memory and Elasticsearch databases have the repository
 check alone.
 
 A concrete aggregate, entity or projection can declare `unique=True` on a value
-object field only when every field of the value object fits in the constraint.
-`domain.init()` raises `IncorrectUsageError`, on every database, when a field of
-the value object:
+object field only when every field of the value object that is not `@computed`
+fits in the constraint. `domain.init()` raises `IncorrectUsageError`, on every
+database, when one of these fields:
 
 - accepts `None`. SQL databases differ on whether two values with an empty column
   are equal. `code: str | None = field(max_length=5, default="a")` accepts `None`
@@ -283,8 +287,7 @@ the value object:
 
 The error names the field and the value object's field. When a value object needs
 such a field, move the fields that identify the value into a value object of their
-own, and declare `unique=True` on that one. The rule and the constraint leave out
-a `@computed` field.
+own, and declare `unique=True` on that one.
 
 The value object field itself can be optional, as in
 `seat: Seat | None = field(unique=True, default=None)`. SQLite, PostgreSQL, MySQL

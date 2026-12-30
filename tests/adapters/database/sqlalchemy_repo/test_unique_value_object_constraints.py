@@ -543,7 +543,7 @@ class TestAKeyTheDatabaseCannotHold:
 
 
 def test_sql_server_does_not_compare_lengths_in_a_unique_value():
-    """A constraint column holds one of two values that differ in trailing zero bytes."""
+    """A filter on a constraint column compares no lengths, and one on a plain column does."""
     domain = new_domain(DigestHolder, SizedDigestModel)
     try:
         provider = provider_for("mssql", domain)

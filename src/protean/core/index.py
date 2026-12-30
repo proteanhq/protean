@@ -499,10 +499,10 @@ def _unique_dict_advice(element_cls: type) -> str:
 def refuse_unindexable_unique_value_objects(element_cls: type) -> None:
     """Raise when a unique value object field of ``element_cls`` holds a value no constraint can cover.
 
-    Each field of the value object must refuse ``None`` and store one plain
-    column, and a ``str`` one needs a ``max_length``, as a plain unique field
-    does. A ``@computed`` field is no part of the unique value and is not
-    checked.
+    Each field of the value object that is not ``@computed`` must refuse
+    ``None`` and store one plain column. One declared by a ``str`` annotation
+    needs a ``max_length``. ``String(max_length=None)`` passes, as it does for a
+    plain unique field.
 
     Call it after the element's string references are resolved, as
     ``Domain.init()`` does.

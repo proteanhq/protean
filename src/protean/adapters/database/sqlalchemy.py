@@ -2083,8 +2083,8 @@ def _check_mysql_index_key_widths(
 ) -> None:
     """Reject a declared ``Index`` whose key cannot fit InnoDB's 3072-byte cap.
 
-    The column-level guard in the model builder sees only a field's own
-    ``identifier`` and ``unique`` flags. Without this check, an index declared
+    The column-level guard in the model builder covers primary key columns,
+    unique columns and the columns of a unique value object. Without this check, an index declared
     through ``Index(...)`` fails at ``create_all()`` with MySQL's ``Specified
     key was too long``, which names no field. Composite indexes are summed,
     since InnoDB caps the whole key.
@@ -2613,7 +2613,8 @@ def _mysql_column_type(
     # both as a BLOB. InnoDB cannot index a BLOB without a prefix length, and
     # a unique constraint on one fails at ``CREATE TABLE`` with error 1170.
     # ``_check_mysql_index_key_widths`` refuses a declared ``Index`` over one.
-    # This check covers ``identifier`` and ``unique`` fields.
+    # This check covers primary key columns, unique columns and the columns of
+    # a unique value object.
     if (
         is_key_column
         and isinstance(sa_type_cls, type)

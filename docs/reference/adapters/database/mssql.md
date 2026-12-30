@@ -108,8 +108,8 @@ declared type of any kind. SQL Server itself refuses a declared `LargeBinary`
 column as a key.
 
 When a value object with several fields is unique, each of its columns is a key
-column, except the column of a `@computed` field. Protean raises `IncorrectUsageError` when one of them has no bounded
-length. This check also reads the type that a custom database model declares.
+column, except the column of a `@computed` field. Protean raises
+`IncorrectUsageError` when one of them has no bounded length. This check also reads the type that a custom database model declares.
 
 SQL Server ignores trailing zero bytes when it compares two binary values, so it
 counts `b"hi"` and `b"hi\x00"` as equal:
