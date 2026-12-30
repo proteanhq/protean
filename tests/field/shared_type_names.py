@@ -23,6 +23,12 @@ class Part(Entity):
     label: str = "part"
 
 
+class Tab(Entity):
+    """Holds the name of the link to an owner called ``Slot``."""
+
+    slot_id: str
+
+
 type Opens = PlainTime
 type Price = Decimal
 type Moment = datetime
@@ -35,6 +41,7 @@ type Inner = PlainTime
 type Outer = Inner
 type Names = list[Name]
 type Piece = Part
+type Linked = Tab
 type Pieces = list[Part]
 type Quoted = list["Geo"]
 type Many[T] = list[T]

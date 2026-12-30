@@ -41,7 +41,10 @@ from protean.exceptions import (
     IncorrectUsageError,
     NotSupportedError,
 )
+from protean.fields.association import Association
 from protean.fields.child import (
+    install_late_child_field,
+    late_child_field,
     names_child_entity,
     refuse_shared_child_type,
     replace_with_child_field,
@@ -446,9 +449,9 @@ class ElementResolver:
         Raises:
             IncorrectUsageError: As ``late_shared_annotations``,
                 ``expand_late_shared_type``, ``late_shared_field`` and
-                ``_build_child_field`` raise.
+                ``late_child_field`` raise.
         """
-        children: dict[str, Any] = {}
+        children: dict[str, Association] = {}
         built: dict[str, tuple[Any, Any]] = {}
         found = late_shared_annotations(cls, lookup.declared_namespace)
         for fname, annotation in found.items():
@@ -460,11 +463,11 @@ class ElementResolver:
                 and _holds_child_fields(cls)
                 and names_child_entity(expanded)
             ):
-                children[fname] = expanded
+                children[fname] = late_child_field(self._domain, cls, fname, expanded)
             else:
                 built[fname] = late_shared_field(cls, fname, expanded, use)
-        for fname, expanded in children.items():
-            self._build_child_field(cls, fname, expanded)
+        for fname, descriptor in children.items():
+            install_late_child_field(cls, fname, descriptor)
         for fname, (spec, resolved) in built.items():
             install_late_shared_field(cls, fname, spec, resolved)
 

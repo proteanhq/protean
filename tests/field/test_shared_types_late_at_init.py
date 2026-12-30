@@ -27,7 +27,8 @@ from protean.exceptions import (
 )
 from protean.fields import HasMany, HasOne, String, field, timestamp
 from protean.fields import ValueObject as Embedded
-from protean.utils.reflection import id_field
+from protean.fields.association import Association
+from protean.utils.reflection import _FIELDS, id_field
 
 from . import outside_model_in_a_function
 from .late_shared_types import add_class, build_module, info_of, spec_of, without_module
@@ -338,6 +339,68 @@ def test_an_aggregate_with_a_late_child_type_builds_an_instance(
 )
 def test_a_late_child_entity_type_in_another_form_raises(owner, x):
     assert init_error(True, owner, *x) == init_error(False, owner, *x)
+
+
+def class_state(cls):
+    return (
+        dict(cls.model_fields),
+        dict(vars(cls)["__annotations__"]),
+        dict(getattr(cls, "__protean_field_meta__", {})),
+        dict(getattr(cls, _FIELDS)),
+        {name for name, value in vars(cls).items() if isinstance(value, Association)},
+        cls.__pydantic_complete__,
+    )
+
+
+@pytest.mark.parametrize("owner", AGGREGATES)
+@pytest.mark.parametrize(
+    "refused",
+    [
+        ("list[Linked]",),
+        ("list[Piece] | None", None),
+        ("Count", "many"),
+    ],
+    ids=["child clash", "child form", "default"],
+)
+def test_a_refused_late_field_leaves_the_class_unchanged(owner, refused):
+    fields = {"first": ("list[Piece]",), "count": ("Count", 5), "refused": refused}
+    late = declare(True, owner, fields)
+    domain = Domain(name="Late")
+    domain.register(late.Slot)
+    domain.register(late.Part, part_of=late.Slot)
+    domain.register(late.Tab, part_of=late.Slot)
+    before = class_state(late.Slot)
+
+    messages = []
+    for _ in range(2):
+        with pytest.raises(IncorrectUsageError) as exc:
+            domain.init(traverse=False)
+        messages.append(str(exc.value))
+        assert class_state(late.Slot) == before
+
+    assert "refused" in messages[0]
+    assert messages[0] == messages[1]
+
+
+@pytest.mark.parametrize("owner", AGGREGATES)
+@pytest.mark.parametrize(
+    ("x", "at_creation"),
+    [
+        (("Names", []), True),
+        (("Count", int), True),
+        (("Count", "many"), False),
+        (("Names", lambda: field(default=["a"])), False),
+        (("Count", lambda: field(default=int)), False),
+    ],
+)
+def test_when_a_refused_default_raises(owner, x, at_creation):
+    if at_creation:
+        with pytest.raises(IncorrectUsageError, match="Field `x` has the"):
+            declare(True, owner, {"x": x})
+        return
+    late = declare(True, owner, {"x": x})
+    with pytest.raises(IncorrectUsageError, match="Field `x` has the"):
+        initialize(late)
 
 
 def add_subclasses(module):
