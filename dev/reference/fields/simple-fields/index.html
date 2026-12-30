@@ -5471,11 +5471,20 @@ a dict.</p>
 <p>A plain value over a field inherited from another Protean element, such as
 <code>opens = time(1)</code>, replaces only the default. The field keeps these checks. The
 value can come from the class body or from a plain mixin.</p>
-<p>A default or a choice with a <code>tzinfo</code> raises <code>IncorrectUsageError</code>. The error comes as Python creates the
-class, or at <code>domain.init()</code> when the annotation holds a name that Python cannot
-resolve while it creates the class. On a field with a <code>before</code>, <code>wrap</code> or <code>plain</code>
-Pydantic validator, Protean skips this check of the default and validates the
-default when you build an instance with it.</p>
+<p>A choice with a <code>tzinfo</code> raises <code>IncorrectUsageError</code>. So does a default with a
+<code>tzinfo</code>, except in the cases below. The error comes as Python creates the class, or at
+<code>domain.init()</code> when the annotation or the <code>content_type</code> of a <code>List</code> holds a name
+that Python cannot resolve while it creates the class.</p>
+<p>In these cases, an aware default raises <code>ValidationError</code> when you build an
+instance with it:</p>
+<ul>
+<li>The default is the <code>default</code> in a <code>List(...)</code> call, or the value that a default
+  function returns.</li>
+<li>The field has a <code>before</code> Pydantic validator that returns the aware <code>time</code>, or a
+  <code>wrap</code> validator that passes it to its handler.</li>
+</ul>
+<p>A <code>plain</code> Pydantic validator replaces the check of the value. The field then keeps
+the value that the validator returns, including an aware <code>time</code>.</p>
 <p>A field that the element takes from a Pydantic model that is not a Protean element
 skips these checks. So does a field that a plain mixin annotates without
 <code>field()</code>. To apply the checks, declare the field on the element class.</p>

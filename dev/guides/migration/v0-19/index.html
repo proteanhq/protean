@@ -14335,9 +14335,18 @@ declare the field on the element class.</p>
   its annotation, a default or choice with a <code>tzinfo</code> raises
   <code>IncorrectUsageError</code>. The error comes as Python creates the class, or at
   <code>domain.init()</code> when the annotation holds a name that Python cannot resolve
-  while it creates the class. On a field with a <code>before</code>, <code>wrap</code> or <code>plain</code> Pydantic
-  validator, Protean skips this check of the default and validates the default
-  when you build an instance with it.</li>
+  while it creates the class. A default skips this check when the field has a
+  <code>before</code>, <code>wrap</code> or <code>plain</code> Pydantic validator. When you build an instance with
+  the default, an aware <code>time</code> that a <code>before</code> validator returns, or that a <code>wrap</code>
+  validator passes to its handler, raises <code>ValidationError</code>. A <code>plain</code> validator
+  replaces the check, so the field keeps the value that the validator returns.</li>
+<li>A <code>List</code> whose <code>content_type</code> names <code>time</code> in a string, such as
+  <code>List(content_type="time")</code>, or in a <code>type</code> statement that Python cannot
+  evaluate while it creates the class, refuses these values after
+  <code>domain.init()</code>. A plain value that breaks the rule
+  and replaces the default of an inherited field of this kind raises
+  <code>IncorrectUsageError</code> at <code>domain.init()</code>. The exception for a field with a
+  Pydantic validator, in the item above, applies to this value too.</li>
 </ul>
 <h3 id="keep-the-time-zone-in-its-own-field">Keep the time zone in its own field</h3>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
