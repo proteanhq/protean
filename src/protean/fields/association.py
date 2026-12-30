@@ -648,14 +648,26 @@ class Association(FieldBase, FieldDescriptorMixin, FieldCacheMixin):
         # The owner is the entity that holds the field. The root is the aggregate
         # at the top of the hierarchy.
         if value is not None:
-            from protean.core.entity import refuse_moving_child  # noqa: PLC0415
+            # Check every item before linking one, so a refused call links none.
+            self.refuse_moving(instance, value)
+            for item in value if isinstance(value, list) else [value]:
+                item._set_root_and_owner(instance._root, instance)
 
-            items = value if isinstance(value, list) else [value]
-            # The constructor undoes nothing, so a refused call must link no item.
+    def refuse_moving(self, instance: Any, value: Any) -> None:
+        """Check that no aggregate object other than that of ``instance`` holds a child in ``value``, and link nothing.
+
+        A value of the wrong type passes, because the setter reports it.
+
+        Raises:
+            IncorrectUsageError: A child in ``value``, or a child below it, belongs
+                to an aggregate object that does not hold ``instance``.
+        """
+        from protean.core.entity import refuse_moving_child  # noqa: PLC0415
+
+        items = value if isinstance(value, list) else [value]
+        if all(isinstance(item, self._target_cls) for item in items):
             for item in items:
                 refuse_moving_child(item, instance)
-            for item in items:
-                item._set_root_and_owner(instance._root, instance)
 
     @override
     def __delete__(self, instance: Any) -> None:
@@ -1369,6 +1381,9 @@ def _replace_children(
             for child in assigned
             if child_key(child) in before and child._owner is not instance
         ]
+        # An open block restores each child it has a snapshot of. The caller takes the
+        # snapshots after this call, so a refused child must raise here.
+        field.refuse_moving(instance, [*added, *moved])
 
         def change() -> None:
             Association.__set__(field, instance, [*added, *moved])

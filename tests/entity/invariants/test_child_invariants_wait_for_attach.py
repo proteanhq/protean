@@ -1,5 +1,6 @@
 """An entity runs its invariants once an aggregate holds it, and its field checks from the start."""
 
+import copy
 from enum import Enum
 from uuid import uuid4
 
@@ -860,6 +861,23 @@ class TestAfterARefusedOrUnattachedConstructor:
 
         assert exc.value.messages == {"volume": ["Must be positive"]}
         assert jar.volume == 1
+
+    @pytest.mark.parametrize("values, messages", REFUSED_CRATES)
+    def test_a_late_failure_keeps_a_copy_of_a_held_child_running_its_invariants(
+        self, values, messages
+    ):
+        jar = Jar()
+        Crate(size=Size(), jars=[jar])
+        copy_ = copy.copy(jar)
+        with pytest.raises(ValidationError) as exc:
+            Crate(jars=[copy_], **values)
+        assert exc.value.messages == messages
+
+        with pytest.raises(ValidationError) as exc:
+            copy_.volume = 0
+
+        assert exc.value.messages == {"volume": ["Must be positive"]}
+        assert copy_.volume == 1
 
     def test_a_held_book_still_runs_its_invariants(self):
         book = Book(pages=3)

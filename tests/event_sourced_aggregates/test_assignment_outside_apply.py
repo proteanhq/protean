@@ -396,8 +396,10 @@ class TestAWriteOutsideApplyRaises:
         assert str(exc.value) == (
             "This `Entry` belongs to an aggregate object (`Ledger`), so it can "
             "only be linked under a parent in that object. A removed child still "
-            "belongs to it. Add the new parent to that object first, or build a "
-            "new `Entry` from the values of this one."
+            "belongs to it. To move the child inside that object, remove it from "
+            "its old parent, and add the new parent to the object before the "
+            "child. For another object, build a new `Entry` from the values of "
+            "this one, and leave out its identity."
         )
         assert entry._root is ledger
 

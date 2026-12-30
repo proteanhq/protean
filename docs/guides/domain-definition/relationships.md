@@ -280,21 +280,32 @@ deployable. For keeping aggregates in sync after state changes, use
 An entity that has joined an aggregate belongs to that aggregate object, also
 after you remove it. Linking the entity under a parent outside that object raises
 `IncorrectUsageError`. The rule covers the constructor, an assignment to a
-child entity field and the list calls. A shallow copy of an
-entity holds the enclosed entities of the original, so adding that copy to another
-aggregate raises too.
+child entity field and the list calls.
 
 Protean compares aggregate objects and ignores their identities. These calls raise:
 
-- Adding an entity to a shallow copy of its aggregate.
-- Loading one aggregate twice, and adding an entity of the first object to the
-  second.
-- Passing an entity to a new parent that has not joined the aggregate. Add the new
-  parent to the aggregate first, and then add the entity to it.
+- Adding an entity to a shallow copy of its aggregate. Assigning the single child
+  of the copy back to it, as in `copy_.note = copy_.note`, raises too. Assigning a
+  child list of the copy back to it changes nothing.
+- Adding a shallow copy of an entity to another aggregate, when the entity holds
+  enclosed entities. The copy holds the same enclosed entities as the original.
+- Adding a deep copy of an entity to another aggregate, from `copy.deepcopy(item)`,
+  `item.model_copy(deep=True)` or `pickle`. The copy belongs to a copy of the
+  original aggregate.
+- Adding an entity of one loaded object to a second loaded object of the same
+  aggregate. When a `UnitOfWork` rolls back, an entity added inside it still belongs
+  to the object loaded inside it. Build a new entity for each attempt.
+- Passing an entity to a new parent that has not joined the aggregate. Remove the
+  entity from its old parent, add the new parent to the aggregate, and then add the
+  entity to the new parent.
+
+Protean does not check an assignment to the entity's
+[parent field](#bidirectional-navigation). Assigning a parent from another aggregate
+there raises nothing, and after a save the entity loads under that parent.
 
 To give the data to another aggregate, remove the entity from the first one. Then
-build a new entity from its values and add that to the second. Build a new entity
-for each enclosed entity too.
+build a new entity from its values, without its identity, and add that to the second.
+Build a new entity for each enclosed entity too.
 
 ## Cascade Behavior
 
@@ -374,7 +385,7 @@ stores the entity under the new parent, with the entities enclosed in it.
 The assignment replaces or clears the entity's link to the old parent, except when the
 new parent is of a different class and uses another link field. An entity that keeps
 the old link can lose its row in the save, or load under both parents. The result
-depends on the order in which the class declares its fields. Set the old link to
+depends on which of the two parents the save reaches first. Set the old link to
 `None` before the save, and the entity keeps its row.
 
 ## Loading Behavior

@@ -90,6 +90,8 @@ class Label(Entity, part_of=Gift):
 
 
 class Tree(Aggregate):
+    # The save reaches ``side`` first.
+    side: "Node | None" = field(default=None, via="side_id")
     top: "Node | None" = field(default=None, via="tree_id")
 
 
@@ -570,10 +572,16 @@ class TestReplacedChildTakenByASibling:
         line.gift = extra
         return replaced
 
+    @pytest.mark.parametrize("taker_holds_a_gift", [True, False])
     @pytest.mark.parametrize("taker_first", [True, False])
-    def test_replaced_child_taken_by_a_sibling_stays(self, taker_first):
+    def test_replaced_child_taken_by_a_sibling_stays(
+        self, taker_first, taker_holds_a_gift
+    ):
         order, first, second = self._lines()
         giver, taker = (second, first) if taker_first else (first, second)
+        if not taker_holds_a_gift:
+            taker.gift = None
+            _save(order)
         n, other = giver.number, taker.number
 
         taker.gift = self._replace_gift(giver)
@@ -598,34 +606,43 @@ class TestReplacedChildTakenByASibling:
         assert _gifts(order) == [("e1", []), ("edited", ["e2"])]
         assert _stored(Label, "name") == ["e1", "e2", "g1"]
 
-    def test_entity_of_the_replaced_child_taken_by_a_sibling_stays(self):
+    @pytest.mark.parametrize("taker_first", [True, False])
+    def test_entity_of_the_replaced_child_taken_by_a_sibling_stays(self, taker_first):
         order, first, second = self._lines()
-        label = first.gift.label
+        giver, taker = (second, first) if taker_first else (first, second)
+        n, other = giver.number, taker.number
+        taker.gift.label = None
+        _save(order)
+        label = giver.gift.label
 
-        first.gift.label = None
-        second.gift.label = label
-        self._replace_gift(first)
+        giver.gift.label = None
+        taker.gift.label = label
+        self._replace_gift(giver)
         _save(order)
 
-        assert _stored(Label, "name") == ["e1", "e2", "g1"]
-        assert _lines(_load(order))[1].gift.label.name == "g1"
+        assert _stored(Label, "name") == sorted(["e1", "e2", f"g{n}"])
+        gifts = {line.number: line.gift for line in _load(order).lines}
+        assert gifts[other].label.name == f"g{n}"
 
 
 class TestMoveToAParentOfAnotherClass:
-    def test_child_stays_when_its_old_link_is_cleared(self):
-        tree = Tree(top=Node(name="x"))
+    @pytest.mark.parametrize(("source", "target"), [("top", "side"), ("side", "top")])
+    def test_child_stays_when_its_old_link_is_cleared(self, source, target):
+        tree = Tree(**{source: Node(name="x"), target: Node(name="y")})
         _save(tree)
         tree = _load(tree)
-        child = tree.top
-        tree.top = Node(name="y")
-        tree.top.inner = child
-        child.tree_id = None
+        child = getattr(tree, source)
 
+        setattr(tree, source, None)
+        getattr(tree, target).inner = child
+        setattr(child, "tree_id" if source == "top" else "side_id", None)
         _save(tree)
 
         assert _stored(Node, "name") == ["x", "y"]
-        top = _load(tree).top
-        assert (top.name, top.inner.name) == ("y", "x")
+        loaded = _load(tree)
+        assert getattr(loaded, source) is None
+        parent = getattr(loaded, target)
+        assert (parent.name, parent.inner.name) == ("y", "x")
 
 
 class TestPromotionOfAnEnclosedChild:

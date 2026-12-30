@@ -1,6 +1,7 @@
 """A state-stored aggregate refuses a child that another aggregate object holds (#3118)."""
 
 import copy
+import pickle
 
 import pytest
 
@@ -36,6 +37,11 @@ class Item(Entity, part_of=Order):
 
 class Part(Entity, part_of=Item):
     code: str = "p"
+    marks: list["Mark"] = field(default_factory=list)
+
+
+class Mark(Entity, part_of=Part):
+    text: str = "m"
 
 
 class Label(Entity, part_of=Item):
@@ -48,7 +54,7 @@ class Note(Entity, part_of=Order):
 
 @pytest.fixture(autouse=True)
 def register_elements(test_domain):
-    for element in (Order, Item, Part, Label, Note):
+    for element in (Order, Item, Part, Mark, Label, Note):
         test_domain.register(element)
     test_domain.init(traverse=False)
 
@@ -81,6 +87,13 @@ HAS_MANY_CALLS = [
 SHALLOW_COPIES = [
     pytest.param(copy.copy, id="copy.copy"),
     pytest.param(lambda element: element.model_copy(), id="model_copy"),
+]
+
+
+DEEP_COPIES = [
+    pytest.param(copy.deepcopy, id="copy.deepcopy"),
+    pytest.param(lambda element: element.model_copy(deep=True), id="model_copy"),
+    pytest.param(lambda element: pickle.loads(pickle.dumps(element)), id="pickle"),
 ]
 
 
@@ -131,6 +144,22 @@ class TestAChildOfAnotherAggregate:
             note.text = "blank"
         assert note.text == "n"
 
+    def test_a_refused_has_one_assignment_keeps_the_child_of_the_target(self, a, b):
+        repository = current_domain.repository_for(Order)
+        own = b.note = Note(text="own")
+        repository.add(b)
+
+        with pytest.raises(IncorrectUsageError, match="This `Note` belongs to"):
+            b.note = a.note
+
+        assert b.note is own
+        assert (own._root, own.order_id) == (b, b.id)
+        changes = b._temp_cache.get("note")
+        assert changes is None or (changes.change, changes.old_value) == (None, None)
+        assert b.state_.is_changed is False
+        repository.add(b)
+        assert repository.get(b.id).note.text == "own"
+
     @pytest.mark.parametrize("link", HAS_MANY_CALLS)
     def test_a_removed_child_is_refused(self, a, b, link):
         item = a.items[0]
@@ -161,6 +190,55 @@ class TestAChildOfAnotherAggregate:
                 b.items.append(item)
 
         assert item._root is a
+        assert [child.sku for child in b.items] == ["own"]
+
+    @pytest.mark.parametrize(
+        "give",
+        [
+            *HAS_MANY_CALLS,
+            pytest.param(
+                lambda order, item: order.add_items(copy.copy(item)), id="shallow copy"
+            ),
+        ],
+    )
+    def test_a_later_rollback_keeps_the_writes_to_a_refused_child(self, a, b, give):
+        first, second = a.items
+
+        with pytest.raises(ValidationError), atomic_change(b):
+            with pytest.raises(IncorrectUsageError):
+                give(b, first)
+            first.qty = 1
+            first.parts[0].code = "new"
+            second.qty = 9
+            b.add_items(Item(qty=11))
+
+        assert (first.qty, second.qty) == (1, 9)
+        assert first.parts[0].code == "new"
+        assert [child.sku for child in b.items] == ["own"]
+
+    def test_a_later_rollback_keeps_the_writes_to_a_refused_has_one_child(self, a, b):
+        note = a.note
+
+        with pytest.raises(ValidationError), atomic_change(b):
+            with pytest.raises(IncorrectUsageError):
+                b.note = note
+            note.text = "edited"
+            b.add_items(Item(qty=11))
+
+        assert note.text == "edited"
+        assert b.note is None
+
+    @pytest.mark.parametrize("deep_copy", DEEP_COPIES)
+    @pytest.mark.parametrize("link", HAS_MANY_CALLS)
+    def test_a_deep_copy_of_a_child_is_refused(self, a, b, deep_copy, link):
+        copy_ = deep_copy(a.items[0])
+
+        with pytest.raises(IncorrectUsageError, match="This `Item` belongs to"):
+            link(b, copy_)
+
+        # The copy belongs to a copy of the aggregate.
+        assert copy_._root not in (None, b)
+        assert copy_._root is not a
         assert [child.sku for child in b.items] == ["own"]
 
     @pytest.mark.parametrize("link", HAS_MANY_CALLS)
@@ -273,7 +351,58 @@ class TestAShallowCopy:
         assert a.items[1]._root is a
 
 
+class TestAHeldChildBelowAnUnattachedOne:
+    @pytest.mark.parametrize("link", HAS_MANY_CALLS)
+    def test_two_levels_down_is_refused(self, a, b, link):
+        mark = Mark()
+        unattached = Item(parts=[Part(marks=[mark])])
+        a.items[1].add_parts(Part(marks=[mark]))
+
+        with pytest.raises(IncorrectUsageError, match="This `Mark` belongs to"):
+            link(b, unattached)
+
+        assert mark._root is a
+        assert (unattached._root, unattached.parts[0]._root) == (None, None)
+        assert [child.sku for child in b.items] == ["own"]
+
+    @pytest.mark.parametrize(
+        "link",
+        [
+            pytest.param(lambda part: Item(parts=[part]), id="constructor"),
+            pytest.param(lambda part: Item().add_parts(part), id="add"),
+        ],
+    )
+    def test_a_parent_with_no_aggregate_refuses_it(self, link):
+        mark = Mark()
+        source = Order(items=[Item(parts=[Part(marks=[mark])])])
+        part = copy.copy(source.items[0].parts[0])
+
+        with pytest.raises(IncorrectUsageError, match="This `Mark` belongs to"):
+            link(part)
+
+        assert mark._root is source
+        assert (part._root, part._owner) == (None, None)
+
+
 class TestAConstructor:
+    def test_a_child_refused_in_a_later_field_leaves_the_earlier_ones(self, a):
+        repository = current_domain.repository_for(Order)
+        repository.add(a)
+        stored = current_domain.repository_for(Item).get(a.items[0].id)
+
+        with pytest.raises(IncorrectUsageError, match="This `Note` belongs to"):
+            Order(items=[stored], note=a.note)
+
+        assert (stored._root, stored._owner) == (None, None)
+        assert stored.order_id == a.id
+        assert stored.state_.is_changed is False
+        stored.sku = "edited"
+        current_domain.repository_for(Item).add(stored)
+        assert sorted(item.sku for item in repository.get(a.id).items) == [
+            "edited",
+            "t",
+        ]
+
     def test_a_child_of_another_aggregate_is_refused(self, a):
         with pytest.raises(IncorrectUsageError, match="This `Item` belongs to"):
             Order(items=[a.items[0]])
@@ -369,6 +498,15 @@ class TestTheseCallsPass:
         b.add_items(item)
 
         assert item._root is b
+
+    @pytest.mark.parametrize("shallow_copy", SHALLOW_COPIES)
+    def test_a_shallow_copy_given_the_list_it_holds(self, a, shallow_copy):
+        copy_ = shallow_copy(a)
+
+        copy_.items = copy_.items
+
+        assert copy_.items == a.items
+        assert {item._root for item in a.items} == {a}
 
     def test_a_deep_copy_given_its_own_children(self, a):
         copy_ = copy.deepcopy(a)
