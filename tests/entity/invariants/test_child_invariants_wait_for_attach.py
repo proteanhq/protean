@@ -866,7 +866,7 @@ class TestAfterARefusedOrUnattachedConstructor:
             book.pages = 0
 
         assert exc.value.messages == {"pages": ["Must be positive"]}
-        assert exc.value.location == "Book"
+        assert exc.value.location == "Shelf"
         assert book.pages == 3
 
     @pytest.mark.parametrize(

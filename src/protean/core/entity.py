@@ -463,6 +463,41 @@ def _undo_on_failure(snapshots: list[_EntitySnapshot]) -> Iterator[None]:
         raise
 
 
+class _SuppliedChildren:
+    """The state of the children passed to one constructor call, kept to undo a failed call."""
+
+    def __init__(self) -> None:
+        self._snapshots: list[_EntitySnapshot] = []
+        self._stamps: tuple[_ApplyRun, dict[int, Any]] | None = None
+
+    def capture(self, association_values: Mapping[str, Any]) -> None:
+        """Keep the state of each child in ``association_values`` and of every child loaded below it.
+
+        Call it before the first of the values is assigned, because one child can
+        be in two of them.
+        """
+        self._snapshots.extend(
+            _snapshot_entity_trees(
+                [
+                    child
+                    for value in association_values.values()
+                    for child in _association_items(value)
+                ]
+            )
+        )
+        self._stamps = _stamp_mark()
+
+    @contextmanager
+    def undo_on_failure(self) -> Iterator[None]:
+        """Restore the captured children when the block raises, then re-raise."""
+        try:
+            with _undo_on_failure(self._snapshots):
+                yield
+        except BaseException:
+            _rewind_stamps(self._stamps)
+            raise
+
+
 @contextmanager
 def _checks_off(target: Any) -> Iterator[None]:
     """Run the block with the invariant checks of ``target`` off.
@@ -779,9 +814,6 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
     # Set True when an aggregate takes this entity. ``_root`` alone cannot tell:
     # it is ``None`` while an aggregate that takes the entity is constructed.
     _has_joined: bool = PrivateAttr(default=False)
-    # The children this aggregate marked as joined during its construction, kept
-    # until the constructor returns so that a failure can undo the marks.
-    _children_marked: list["BaseEntity"] = PrivateAttr(default_factory=list)
     _temp_cache: AssociationCache = PrivateAttr(default_factory=AssociationCache)
     _events: list[Any] = PrivateAttr(default_factory=list)
     _disable_invariant_checks: bool = PrivateAttr(default=False)
@@ -996,7 +1028,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         collected_codes: list[str] = []
 
         # ``model_post_init`` runs inside ``super().__init__()`` and reads the
-        # descriptor and shadow kwargs from this stack.
+        # descriptor and shadow kwargs from this stack. It also fills ``children``.
+        children = _SuppliedChildren()
         stack: list[dict[str, Any]] = getattr(_init_context, "stack", [])
         depth_before_init = len(stack)
         stack.append(
@@ -1007,44 +1040,50 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
                 "owner": owner,
                 "root": root,
                 "_version": _version_value,
+                "children": children,
             }
         )
         _init_context.stack = stack
 
-        try:
-            super().__init__(**values.kwargs)
-        except PydanticValidationError as e:
-            collected_errors, collected_codes = pydantic_errors_and_codes(e, type(self))
-            # ``model_post_init`` did not run, so the descriptor fields were
-            # never validated. Validate them here so every failing field
-            # reports at once.
-            _collect_descriptor_errors(
-                entity_cls, descriptor_kwargs, collected_errors, collected_codes
-            )
-            if not _applying_to(self, root):
-                _collect_identity_overflow(
-                    entity_cls, values.kwargs, collected_errors, collected_codes
+        with children.undo_on_failure():
+            try:
+                super().__init__(**values.kwargs)
+            except PydanticValidationError as e:
+                collected_errors, collected_codes = pydantic_errors_and_codes(
+                    e, type(self)
                 )
-            for name, err in flattened:
-                _merge_validation_error(collected_errors, collected_codes, name, err)
-        finally:
-            # ``model_post_init`` pops this call's entry when init succeeds.
-            # Init can raise before ``model_post_init`` runs: Pydantic field
-            # validation fails, or an abstract class is rejected. The entry then
-            # stays on the stack. The snapshot loader catches such errors in a
-            # loop when it reloads a stale aggregate, and it would leak one
-            # entry per attempt. Truncating to the depth before the push
-            # removes this call's entry on any construction error, and leaves a
-            # parent's entry in place. A pop would remove a parent's entry when
-            # ``model_post_init`` has already popped this one.
-            del stack[depth_before_init:]
+                # ``model_post_init`` did not run, so the descriptor fields were
+                # never validated. Validate them here so every failing field
+                # reports at once.
+                _collect_descriptor_errors(
+                    entity_cls, descriptor_kwargs, collected_errors, collected_codes
+                )
+                if not _applying_to(self, root):
+                    _collect_identity_overflow(
+                        entity_cls, values.kwargs, collected_errors, collected_codes
+                    )
+                for name, err in flattened:
+                    _merge_validation_error(
+                        collected_errors, collected_codes, name, err
+                    )
+            finally:
+                # ``model_post_init`` pops this call's entry when init succeeds.
+                # Init can raise before ``model_post_init`` runs: Pydantic field
+                # validation fails, or an abstract class is rejected. The entry then
+                # stays on the stack. The snapshot loader catches such errors in a
+                # loop when it reloads a stale aggregate, and it would leak one
+                # entry per attempt. Truncating to the depth before the push
+                # removes this call's entry on any construction error, and leaves a
+                # parent's entry in place. A pop would remove a parent's entry when
+                # ``model_post_init`` has already popped this one.
+                del stack[depth_before_init:]
 
-        _add_missing_required_errors(
-            entity_cls, descriptor_kwargs, shadow_kwargs, collected_errors
-        )
+            _add_missing_required_errors(
+                entity_cls, descriptor_kwargs, shadow_kwargs, collected_errors
+            )
 
-        if collected_errors:
-            raise ValidationError(collected_errors, codes=collected_codes)
+            if collected_errors:
+                raise ValidationError(collected_errors, codes=collected_codes)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], *, rebuild: bool = False) -> Self:
@@ -1131,9 +1170,14 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=ElementModelMetacla
         )
         _assign_descriptor_values(self, field_values, failures)
         # A ``HasMany`` or ``HasOne`` setter links the given children to this
-        # entity. The setters run only after every field value passes. A failed
-        # construction then leaves the caller's children unchanged.
+        # entity. The setters run only after every field value passes. Any later
+        # failure makes ``__init__`` restore the children captured here.
         if not failures:
+            # Pydantic can build an instance without ``__init__``, and the context
+            # then holds no ``children``.
+            children: _SuppliedChildren | None = ctx.get("children")
+            if children is not None:
+                children.capture(association_values)
             _assign_descriptor_values(self, association_values, failures)
         _raise_descriptor_failures(self, failures, descriptor_kwargs, shadow_kwargs)
 
@@ -2347,22 +2391,8 @@ def _mark_children_joined(aggregate: BaseEntity) -> None:
     invariants.
     """
     for entity in _loaded_trees([aggregate]):
-        if entity is not aggregate and not entity._has_joined:
+        if entity is not aggregate:
             entity._has_joined = True
-            aggregate._children_marked.append(entity)
-
-
-@contextmanager
-def _undo_joins_on_failure(aggregate: BaseEntity) -> Iterator[None]:
-    """Undo the marks of ``_mark_children_joined`` when the block raises, then re-raise."""
-    try:
-        yield
-    except BaseException:
-        # A failed field check raises before the private attributes exist.
-        for child in getattr(aggregate, "_children_marked", ()):
-            child._has_joined = False
-        raise
-    aggregate._children_marked.clear()
 
 
 # The entity class that ``rebuild_without_invariants`` is constructing.
