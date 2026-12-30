@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 from protean.upgrade_rewrite import findings as codes
@@ -366,11 +367,11 @@ class _Rewriter:
         placement = self.placer.place(form)
         if isinstance(placement, str):
             self._leave_in_folder(form, placement)
-        elif not in_raises(self.source, form.node) and not self._names_its_class(form):
-            self._leave_in_folder(form, left_unsettled_class(form))
         elif self._deletes_plain(plan, form):
             form.placement = placement
             plan.forms.append(form)
+        elif not in_raises(self.source, form.node) and not self._names_its_class(form):
+            self._leave_in_folder(form, left_unsettled_class(form))
 
     def _deletes_plain(self, plan: _Plan, form: Form) -> bool:
         """Return whether the rewrite of ``plan`` deletes a ``register()`` call with no options.
@@ -449,8 +450,13 @@ class _Rewriter:
         if form.is_decorator or cls is None:
             return True
         assert isinstance(form.node, ast.stmt)
-        registrations = [other.node for other in collect(self.scope).by_class[cls]]
-        return self.scope.settles_class(cls, form.node, registrations)
+        return self.scope.settles_class(cls, form.node, self._registrations[cls])
+
+    @cached_property
+    def _registrations(self) -> dict[ast.ClassDef, list[ast.AST]]:
+        """Return the nodes of the old forms that name each class."""
+        by_class = collect(self.scope).by_class
+        return {cls: [form.node for form in forms] for cls, forms in by_class.items()}
 
     def _late_options(self, form: Form) -> list[str]:
         """Return the names in the options of a call that the class statement cannot read."""

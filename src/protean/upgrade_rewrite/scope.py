@@ -26,10 +26,15 @@ if TYPE_CHECKING:
 
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
-_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
-
 # The nodes whose bodies bind names in a scope of their own.
-_SCOPES = (*FUNCTIONS, ast.ClassDef, *_COMPREHENSIONS)
+_SCOPES = (
+    *FUNCTIONS,
+    ast.ClassDef,
+    ast.ListComp,
+    ast.SetComp,
+    ast.DictComp,
+    ast.GeneratorExp,
+)
 
 # The words of a dotted or snake-case name, so that ``test_domain`` holds ``domain``
 # and ``subdomain`` does not.
@@ -62,13 +67,9 @@ class Scope:
 
     def enclosing_functions(self, node: ast.AST) -> list[ast.AST]:
         """Return the functions that hold ``node``, innermost first."""
-        found: list[ast.AST] = []
-        current = self.source.parents.get(node)
-        while current is not None:
-            if isinstance(current, FUNCTIONS):
-                found.append(current)
-            current = self.source.parents.get(current)
-        return found
+        return [
+            parent for parent in self._parents(node) if isinstance(parent, FUNCTIONS)
+        ]
 
     def in_function(self, node: ast.AST) -> bool:
         """Return whether ``node`` sits inside a function."""
@@ -107,7 +108,7 @@ class Scope:
         if function not in self._bindings:
             names = self._parameters(function)
             for node in _walk_scope(function):
-                names.update(_bound_names(node, function))
+                names.update(_bound_names(node))
             self._bindings[function] = names
         return self._bindings[function]
 
@@ -315,21 +316,21 @@ class Scope:
             or _binds_inside(at, cls.name)
         ):
             return False
-        kept = [r for r in registrations if not _binds_inside(r, cls.name)]
+        kept = {cls, *(r for r in registrations if not _binds_inside(r, cls.name))}
         # A star import can bind any name, so one below the class counts.
         stars = [s for s in self.bindings("*", at) if _start(s) > _start(cls)]
         others = [
             statement
             for statement in [*self.bindings(cls.name, at), *stars]
-            if statement is not cls and statement not in kept
+            if statement not in kept
         ]
         if not others:
             return True
         if self.enclosing_functions(cls) != self.enclosing_functions(at):
             return False
-        around = list(self._parents(at))
+        around = [at, *self._parents(at)]
         block = _block_of(self.source.parents[cls], cls)
-        if _start(at) < _start(cls) or not any(n in block for n in (at, *around)):
+        if _start(at) < _start(cls) or not any(n in block for n in around):
             return False
         loops = [
             node
@@ -493,12 +494,12 @@ def _end(statement: ast.stmt) -> tuple[int, int]:
     return statement.end_lineno, statement.end_col_offset
 
 
-def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:
+def _bound_names(node: ast.AST) -> set[str]:
     if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
         return {node.id}
     if isinstance(node, (ast.Import, ast.ImportFrom)):
         return {(a.asname or a.name).split(".")[0] for a in node.names}
-    if isinstance(node, _SCOPES) and node is not function:
+    if isinstance(node, _SCOPES):
         return _bound_around(node)
     if isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
         return {node.name} if node.name else set()
@@ -518,26 +519,20 @@ def _binds_inside(statement: ast.AST, name: str) -> bool:
 def _bound_around(node: ast.AST) -> set[str]:
     """Return the names that the nested scope ``node`` binds in the scope around it."""
     names = {node.name} if isinstance(node, (*FUNCTIONS[:2], ast.ClassDef)) else set()
-    stack = _run_around(node)
+    stack = [node]
     while stack:
-        child = stack.pop()
-        if isinstance(child, ast.NamedExpr):
-            names.add(child.target.id)
-        inner = isinstance(child, _SCOPES)
-        stack.extend(_run_around(child) if inner else ast.iter_child_nodes(child))
+        current = stack.pop()
+        if isinstance(current, ast.NamedExpr):
+            names.add(current.target.id)
+        # The body of a function, a lambda or a class binds in its own scope. A
+        # ``:=`` in a header or in a comprehension binds in the scope around it.
+        parts = (
+            [current.args]
+            if isinstance(current, ast.Lambda)
+            else ast.iter_child_nodes(current)
+        )
+        stack.extend(part for part in parts if not isinstance(part, ast.stmt))
     return names
-
-
-def _run_around(node: ast.AST) -> list[ast.AST]:
-    """Return the parts of the nested scope ``node`` whose ``:=`` binds in the scope around it."""
-    if isinstance(node, FUNCTIONS):
-        decorators = getattr(node, "decorator_list", [])
-        # ``arguments`` holds the defaults and the annotations of the parameters.
-        parts = [*decorators, node.args, getattr(node, "returns", None)]
-        return [part for part in parts if part is not None]
-    if isinstance(node, ast.ClassDef):
-        return [*node.decorator_list, *node.bases, *node.keywords]
-    return list(ast.iter_child_nodes(node))
 
 
 def _imported_paths(node: ast.AST) -> dict[str, str]:
@@ -572,13 +567,9 @@ def _walk_scope(node: ast.AST, *, statements: bool = True) -> Iterator[ast.AST]:
 
 def _own_bindings(statement: ast.stmt) -> set[str]:
     """Return the names ``statement`` binds itself, leaving out its nested statements."""
-    if isinstance(statement, (*FUNCTIONS[:2], ast.ClassDef)):
-        return _bound_around(statement)
-    if isinstance(statement, (ast.Import, ast.ImportFrom)):
-        return _bound_names(statement, statement)
-    names: set[str] = set()
+    names = _bound_names(statement)
     for node in _walk_scope(statement, statements=False):
-        names |= _bound_names(node, statement)
+        names |= _bound_names(node)
     return names
 
 
