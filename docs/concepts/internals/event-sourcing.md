@@ -178,7 +178,7 @@ method takes these steps:
       other fields through `info.data` finds none of them
     - A field with a `list`, `set` or `dict` factory holds a new empty collection
     - Every other field holds `None`
-6. Sets each parent link to `None`
+6. Sets each shadow field that holds another element's identifier to `None`
 7. Sets up the methods of each `list[Child]` field (`add_*`, `remove_*`, etc.)
 8. Discovers invariants from the MRO
 

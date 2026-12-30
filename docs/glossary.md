@@ -331,7 +331,7 @@ A field that Protean adds to store the identifier (the foreign key) of a child e
 
 ### Simple Field
 
-A basic field type for scalar data values. You annotate one with a type such as `str`, `int`, `float`, `bool`, `datetime.date` or `datetime.datetime`. `auto()` declares an identity that Protean generates, and `field(identifier=True)` declares an identity that you supply.
+A basic field type for scalar data values. You annotate one with a type such as `str`, `int`, `float`, `bool`, `datetime.date` or `datetime.datetime`. `auto(identifier=True)` declares an identity that Protean generates, and `field(identifier=True)` declares an identity that you supply.
 
 [Learn more →](reference/fields/simple-fields.md) | **See also**: [Field](#field), [Identity](#identity)
 

@@ -247,9 +247,9 @@ instance.
 A bare `name: str` is a required field that refuses an empty string and sets no
 limit on length. Database adapters read `max_length` to size a column, so they
 give such a field a column type for text of any length, such as `TEXT` on MySQL.
-An identifier, an indexed field and a unique field need a `max_length`. An
-`auto()` identifier on the `uuid` strategy needs none, because its text is a
-36-character UUID.
+On an element that a database stores, an identifier, an indexed field and a
+unique field need a `max_length`. An `auto()` identifier on the `uuid` strategy
+needs none, because its text is a 36-character UUID.
 
 ### A `field()` call with no annotation {#conflict-between-annotation-and-assignment}
 
@@ -293,8 +293,9 @@ A field that holds child entities, such as `items: list[LineItem]` or
 `address: ShippingAddress | None`, is not a data field. It declares a
 relationship between an aggregate and its entities. The metaclass removes the
 field from the class before Pydantic processes it, and sets a descriptor under
-the same name. Protean runs the rules of the field, such as `max_length`, with
-the `@invariant.post` checks.
+the same name. When the annotation names a class that is not defined yet, such as
+`list["LineItem"]`, `domain.init()` replaces the field. Protean runs the rules of
+the field, such as `max_length`, with the `@invariant.post` checks.
 
 This means child entity fields do not appear in JSON Schema output. `to_dict()`
 still includes their values. Protean loads and persists the children with their

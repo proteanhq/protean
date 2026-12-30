@@ -16,7 +16,9 @@ adapters to provide additional context to a field.
 
 A field, such as `name: str` or `name: str = field()`, is required unless it has
 a default or is declared with `auto()` or `timestamp()`. A required field
-refuses a missing or blank value.
+refuses a missing value. A required `str` that accepts no `None` also refuses an
+empty string, and a required `list`, `set` or `dict` refuses an empty collection.
+Setting `min_length=0` allows the empty value.
 [Defining fields](./defining-fields.md#plain-type-style) lists the cases.
 `field()` takes no `required` argument and raises `TypeError` for it.
 

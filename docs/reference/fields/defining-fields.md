@@ -4,7 +4,8 @@
 
 
 You declare a field with a type annotation. `field()` sets its rules and its
-default. `auto()` declares an identifier that Protean generates, and
+default. [`auto()`](simple-fields.md#auto) declares a value that Protean
+generates, and `auto(identifier=True)` makes that value the identifier.
 [`timestamp()`](simple-fields.md#timestamp) declares a time that Protean
 records.
 

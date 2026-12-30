@@ -93,12 +93,12 @@ The parent's field creates the link in the child entity that points back to the 
 
 ### Automatic Reference Creation
 
-Protean names the fields it adds after the aggregate the entity belongs to:
+Protean names the fields it adds after the class in the entity's `part_of`:
 
 ```python
 # fragment
 # After registration, Comment automatically gets:
-# post     # The parent Post object, named after the aggregate
+# post     # The parent Post object, named after the class in `part_of`
 # post_id  # Shadow field that holds the Post's identity
 ```
 

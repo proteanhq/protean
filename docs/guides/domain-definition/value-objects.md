@@ -391,15 +391,16 @@ keys or in sets:
 ```
 
 `hash()` hashes the value of a field whose type hashes by value, such as an
-`int`, a `datetime.date`, a `str` without `choices` or a nested value object.
+`int`, a `datetime.date`, a `str` without `choices`, a `str | None` or a nested
+value object.
 When one of these fields holds an unhashable value, `hash()` raises a
 `TypeError` that names the value object and the field. An instance of a `date`
 subclass that sets `__hash__ = None` is one such value. The cause of the error
 is the original `TypeError`. For a nested value object, the cause is the error
 of the inner value object, and the original `TypeError` is the cause of that
 error. A field of another type, such as a `list`, a `dict` or a `str` with
-`choices`, adds a constant to the hash and raises nothing, even when it holds
-an unhashable value.
+`choices` that accepts no `None`, adds a constant to the hash and raises nothing,
+even when it holds an unhashable value.
 
 ## Projecting Entities into Value Objects
 
