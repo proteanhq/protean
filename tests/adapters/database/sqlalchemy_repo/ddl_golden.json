@@ -464,6 +464,20 @@
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
   },
+  "mariadb/unique_value_objects/UniqueEmail": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE unique_email (\n\temail_address VARCHAR(100) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (email_address), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "version_id_col": "_version"
+    }
+  },
+  "mariadb/unique_value_objects/UniquePhone": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE unique_phone (\n\tphone_country_code VARCHAR(4), \n\tphone_number VARCHAR(15), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (phone_country_code, phone_number)\n)CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "version_id_col": "_version"
+    }
+  },
   "mariadb/value_object_nullability/Invoice": {
     "model": {
       "indexes": [],
@@ -942,6 +956,20 @@
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
   },
+  "mssql/unique_value_objects/UniqueEmail": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE dbo.unique_email (\n\temail_address VARCHAR(100) NOT NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (email_address), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    }
+  },
+  "mssql/unique_value_objects/UniquePhone": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE dbo.unique_phone (\n\tphone_country_code VARCHAR(4) NULL, \n\tphone_number VARCHAR(15) NULL, \n\tid UNIQUEIDENTIFIER NOT NULL, \n\t_version INTEGER NULL, \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (phone_country_code, phone_number)\n)",
+      "version_id_col": "_version"
+    }
+  },
   "mssql/value_object_nullability/Invoice": {
     "model": {
       "indexes": [],
@@ -1415,6 +1443,20 @@
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
+  },
+  "mysql/unique_value_objects/UniqueEmail": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE unique_email (\n\temail_address VARCHAR(100) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (email_address), \n\tUNIQUE (id)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "version_id_col": "_version"
+    }
+  },
+  "mysql/unique_value_objects/UniquePhone": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE unique_phone (\n\tphone_country_code VARCHAR(4), \n\tphone_number VARCHAR(15), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (phone_country_code, phone_number)\n)CHARSET=utf8mb4 COLLATE utf8mb4_0900_as_cs ENGINE=InnoDB ROW_FORMAT=DYNAMIC",
+      "version_id_col": "_version"
+    }
   },
   "mysql/value_object_nullability/Invoice": {
     "model": {
@@ -1893,6 +1935,20 @@
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
+  },
+  "postgresql/unique_value_objects/UniqueEmail": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE public.unique_email (\n\temail_address VARCHAR(100) NOT NULL, \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (email_address), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    }
+  },
+  "postgresql/unique_value_objects/UniquePhone": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE public.unique_phone (\n\tphone_country_code VARCHAR(4), \n\tphone_number VARCHAR(15), \n\tid UUID NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (phone_country_code, phone_number)\n)",
+      "version_id_col": "_version"
+    }
   },
   "postgresql/value_object_nullability/Invoice": {
     "model": {
@@ -2390,6 +2446,20 @@
       "CREATE INDEX ix_sized_keys_id_code ON sized_keys (id, code)",
       "CREATE INDEX ix_sized_keys_address_city ON sized_keys (address_city)"
     ]
+  },
+  "sqlite/unique_value_objects/UniqueEmail": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE unique_email (\n\temail_address VARCHAR(100) NOT NULL, \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (email_address), \n\tUNIQUE (id)\n)",
+      "version_id_col": "_version"
+    }
+  },
+  "sqlite/unique_value_objects/UniquePhone": {
+    "model": {
+      "indexes": [],
+      "table": "CREATE TABLE unique_phone (\n\tphone_country_code VARCHAR(4), \n\tphone_number VARCHAR(15), \n\tid CHAR(32) NOT NULL, \n\t_version INTEGER, \n\tPRIMARY KEY (id), \n\tUNIQUE (id), \n\tUNIQUE (phone_country_code, phone_number)\n)",
+      "version_id_col": "_version"
+    }
   },
   "sqlite/value_object_nullability/Invoice": {
     "model": {

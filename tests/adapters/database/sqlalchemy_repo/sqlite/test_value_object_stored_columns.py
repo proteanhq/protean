@@ -16,12 +16,12 @@ class Address(ValueObject):
 
 
 class Email(ValueObject):
-    address: str | None = field(max_length=254, default=None)
+    address: str = field(max_length=254)
 
 
 class Phone(ValueObject):
-    country_code: str | None = field(max_length=4, default=None)
-    number: str | None = field(max_length=15, default=None)
+    country_code: str = field(max_length=4)
+    number: str = field(max_length=15)
 
 
 class Point(ValueObject):
@@ -57,11 +57,11 @@ class Contact(Aggregate):
 
 
 class Map(Aggregate):
-    pin: Pin | None = field(unique=True, default=None)
+    pin: Pin | None = None
 
 
 class Badge(Aggregate):
-    tag: Tag | None = field(unique=True, default=None)
+    tag: Tag | None = None
 
 
 _ELEMENTS = (Shipment, Account, Member, Contact, Map, Badge)
@@ -142,6 +142,20 @@ class TestRoundTrip:
         assert len(by_billing) == 1
         assert by_billing.first.billing_address == Address(city="Pune")
 
+    def test_a_nested_value_object_loads_back(self, sqlite_domain):
+        repo = sqlite_domain.repository_for(Map)
+        saved = Map(pin=Pin(label="home", point=Point(x=1.0)))
+        repo.add(saved)
+
+        assert repo.get(saved.id).pin == Pin(label="home", point=Point(x=1.0, y=5.0))
+
+    def test_a_dict_field_of_a_value_object_loads_back(self, sqlite_domain):
+        repo = sqlite_domain.repository_for(Badge)
+        badge = Badge(tag=Tag(label="a", meta={"k": 1, "j": 2}))
+        repo.add(badge)
+
+        assert repo.get(badge.id).tag == Tag(label="a", meta={"j": 2, "k": 1})
+
 
 @pytest.mark.sqlite
 class TestUnique:
@@ -171,46 +185,5 @@ class TestUnique:
         repo = sqlite_domain.repository_for(Contact)
         repo.add(Contact(phone=Phone(country_code="91", number="12345")))
         repo.add(Contact(phone=Phone(country_code="44", number="12345")))
-
-        assert len(repo.query.all()) == 2
-
-    def test_value_objects_with_an_empty_column_clash(self, sqlite_domain):
-        repo = sqlite_domain.repository_for(Contact)
-        repo.add(Contact(phone=Phone(number="12345")))
-
-        with pytest.raises(ValidationError) as exc:
-            repo.add(Contact(phone=Phone(number="12345")))
-
-        assert list(exc.value.messages) == ["phone"]
-
-    def test_equal_nested_value_objects_clash(self, sqlite_domain):
-        repo = sqlite_domain.repository_for(Map)
-        repo.add(Map(pin=Pin(label="home", point=Point(x=1.0, y=5.0))))
-
-        with pytest.raises(ValidationError) as exc:
-            repo.add(Map(pin=Pin(label="home", point=Point(x=1.0))))
-
-        assert list(exc.value.messages) == ["pin"]
-
-    def test_different_nested_value_objects_are_distinct(self, sqlite_domain):
-        repo = sqlite_domain.repository_for(Map)
-        repo.add(Map(pin=Pin(label="home", point=Point(x=1.0))))
-        repo.add(Map(pin=Pin(label="home", point=Point(x=2.0))))
-
-        assert len(repo.query.all()) == 2
-
-    def test_equal_dict_values_clash(self, sqlite_domain):
-        repo = sqlite_domain.repository_for(Badge)
-        repo.add(Badge(tag=Tag(label="a", meta={"k": 1, "j": 2})))
-
-        with pytest.raises(ValidationError) as exc:
-            repo.add(Badge(tag=Tag(label="a", meta={"j": 2, "k": 1})))
-
-        assert list(exc.value.messages) == ["tag"]
-
-    def test_different_dict_values_are_distinct(self, sqlite_domain):
-        repo = sqlite_domain.repository_for(Badge)
-        repo.add(Badge(tag=Tag(label="a", meta={"k": 1})))
-        repo.add(Badge(tag=Tag(label="a", meta={"k": 2})))
 
         assert len(repo.query.all()) == 2

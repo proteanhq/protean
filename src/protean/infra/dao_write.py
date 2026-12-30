@@ -34,7 +34,8 @@ The write operations keep these guarantees:
   or ``remove_<field>()`` runs.
 - Uniqueness. A create, through ``create`` or a ``save`` of a new entity,
   checks every unique field that holds a value. It skips a field that is
-  ``None`` or empty. A ``save`` of a persisted entity checks none. A
+  ``None`` or empty. A ``save`` of a persisted entity checks only the
+  unique value object fields. A
   ``save_if_absent`` of a persisted entity checks the keys of the unique
   indexes. The deprecated ``update`` checks the unique fields and leaves
   out the entity's own identifier.
@@ -430,8 +431,9 @@ def _write_update(
         _UniqueKeyTaken: With ``if_absent``, another row holds a unique
             key of the entity.
     """
-    # The database holds no constraint across a value object's columns, so the
-    # check runs on every update, unlike the check of a plain unique field.
+    # The memory and Elasticsearch databases hold no constraint across a value
+    # object's columns, so the check runs on every update, unlike the check of a
+    # plain unique field.
     _validate_unique_value_objects(dao, entity_obj, _own_identifier(dao, entity_obj))
 
     model_obj = dao.database_model_cls.from_entity(entity_obj)

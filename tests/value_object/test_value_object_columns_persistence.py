@@ -30,7 +30,16 @@ class Money(ValueObject):
 
 
 class Phone(ValueObject):
-    country_code: str | None = field(max_length=4, default=None)
+    country_code: str = field(max_length=4)
+    number: str = field(max_length=15)
+
+
+class PlainPhone(Phone):
+    pass
+
+
+class Landline(ValueObject):
+    area_code: str | None = field(max_length=4, default=None)
     number: str | None = field(max_length=15, default=None)
 
 
@@ -48,8 +57,8 @@ class Contact(Aggregate):
     phone: Phone = field(unique=True)
 
 
-class Lead(Aggregate):
-    phone: Phone | None = field(default=None, unique=True)
+class Office(Aggregate):
+    landline: Landline
 
 
 class Tag(ValueObject):
@@ -57,20 +66,12 @@ class Tag(ValueObject):
     meta: dict[str, Any] | None = None
 
 
-class PlainTag(Tag):
-    pass
-
-
 class Badge(Aggregate):
-    tag: Tag | None = field(unique=True, default=None)
-
-
-class Site(Aggregate):
-    address: Address | None = field(unique=True, default=None)
+    tag: Tag | None = None
 
 
 class Card(Aggregate):
-    phone: Phone = field(default_factory=lambda: Phone(country_code="91"))
+    landline: Landline = field(default_factory=lambda: Landline(area_code="20"))
 
 
 @pytest.fixture(autouse=True)
@@ -81,14 +82,15 @@ def register_elements(test_domain):
         Postcode,
         Money,
         Phone,
+        PlainPhone,
+        Landline,
         Order,
         Invoice,
         Contact,
-        Lead,
+        Office,
         Card,
         Tag,
         Badge,
-        Site,
     ):
         test_domain.register(element_cls)
     test_domain.init(traverse=False)
@@ -152,24 +154,31 @@ class TestRoundTrip:
     def test_required_annotation_with_empty_columns_loads_as_an_object(
         self, test_domain
     ):
-        repo = test_domain.repository_for(Contact)
-        contact = Contact(phone=Phone())
-        repo.add(contact)
+        repo = test_domain.repository_for(Office)
+        office = Office(landline=Landline())
+        repo.add(office)
 
-        loaded = repo.get(contact.id)
+        loaded = repo.get(office.id)
 
-        assert loaded.phone == Phone()
+        assert loaded.landline == Landline()
 
     def test_annotation_with_a_default_and_empty_columns_loads_as_an_object(
         self, test_domain
     ):
         repo = test_domain.repository_for(Card)
-        card = Card(phone=Phone())
+        card = Card(landline=Landline())
         repo.add(card)
 
         loaded = repo.get(card.id)
 
-        assert loaded.phone == Phone()
+        assert loaded.landline == Landline()
+
+    def test_a_dict_field_of_a_value_object_round_trips(self, test_domain):
+        repo = test_domain.repository_for(Badge)
+        badge = Badge(tag=Tag(label="a", meta={"k": 1}))
+        repo.add(badge)
+
+        assert repo.get(badge.id).tag == Tag(label="a", meta={"k": 1})
 
 
 @pytest.mark.parametrize("field_name", ["shipping_address", "billing_address"])
@@ -183,31 +192,6 @@ def test_nested_value_object_is_one_column(field_name):
 
 @pytest.mark.basic_storage
 class TestUnique:
-    def test_empty_column_is_distinct_from_a_stored_value(self, test_domain):
-        repo = test_domain.repository_for(Contact)
-        repo.add(Contact(phone=Phone(country_code="91", number="1")))
-        repo.add(Contact(phone=Phone(country_code=None, number="1")))
-
-        assert len(repo.query.all()) == 2
-
-    def test_optional_value_objects_with_every_column_empty_are_not_checked(
-        self, test_domain
-    ):
-        repo = test_domain.repository_for(Lead)
-        repo.add(Lead(phone=Phone()))
-        repo.add(Lead(phone=Phone()))
-
-        assert [lead.phone for lead in repo.query.all()] == [None, None]
-
-    def test_required_value_objects_with_every_column_empty_clash(self, test_domain):
-        repo = test_domain.repository_for(Contact)
-        repo.add(Contact(phone=Phone()))
-
-        with pytest.raises(ValidationError) as exc:
-            repo.add(Contact(phone=Phone()))
-
-        assert list(exc.value.messages) == ["phone"]
-
     def test_update_to_a_stored_value_object_raises(self, test_domain):
         repo = test_domain.repository_for(Contact)
         repo.add(Contact(phone=Phone(country_code="91", number="1")))
@@ -222,36 +206,11 @@ class TestUnique:
         assert list(exc.value.messages) == ["phone"]
         assert repo.get(contact.id).phone == Phone(country_code="91", number="2")
 
-    def test_equal_dict_values_clash(self, test_domain):
-        repo = test_domain.repository_for(Badge)
-        repo.add(Badge(tag=Tag(label="a", meta={"k": 1})))
+    def test_a_value_of_a_subclass_clashes_with_an_equal_one(self, test_domain):
+        repo = test_domain.repository_for(Contact)
+        repo.add(Contact(phone=Phone(country_code="91", number="1")))
 
         with pytest.raises(ValidationError) as exc:
-            repo.add(Badge(tag=Tag(label="a", meta={"k": 1})))
+            repo.add(Contact(phone=PlainPhone(country_code="91", number="1")))
 
-        assert list(exc.value.messages) == ["tag"]
-
-    def test_different_dict_values_are_distinct(self, test_domain):
-        repo = test_domain.repository_for(Badge)
-        repo.add(Badge(tag=Tag(label="a", meta={"k": 1})))
-        repo.add(Badge(tag=Tag(label="a", meta={"k": 2})))
-
-        assert len(repo.query.all()) == 2
-
-    def test_equal_nested_value_objects_clash(self, test_domain):
-        repo = test_domain.repository_for(Site)
-        repo.add(Site(address=_address()))
-
-        with pytest.raises(ValidationError) as exc:
-            repo.add(Site(address=_address()))
-
-        assert list(exc.value.messages) == ["address"]
-
-    def test_equal_subclass_values_with_a_dict_column_clash(self, test_domain):
-        repo = test_domain.repository_for(Badge)
-        repo.add(Badge(tag=PlainTag(label="a", meta={"k": 1})))
-
-        with pytest.raises(ValidationError) as exc:
-            repo.add(Badge(tag=PlainTag(label="a", meta={"k": 1})))
-
-        assert list(exc.value.messages) == ["tag"]
+        assert list(exc.value.messages) == ["phone"]

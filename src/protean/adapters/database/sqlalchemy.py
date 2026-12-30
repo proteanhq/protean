@@ -34,6 +34,7 @@ from sqlalchemy import (
     MetaData,
     Row,
     Table,
+    UniqueConstraint,
     and_,
     case,
     create_engine,
@@ -93,6 +94,7 @@ from protean.fields.embedded import (
     ValueObject,
     _ShadowField,
     embedded_value_object_cls,
+    stored_columns,
 )
 from protean.fields.resolved import (
     ResolvedField,
@@ -143,7 +145,7 @@ from protean.utils.container import Options
 from protean.utils.globals import _domain_context_stack, current_domain, current_uow
 from protean.utils.logging import get_logging_config_value
 from protean.utils.query import F, Q, RegisterLookupMixin, split_lookup_key
-from protean.utils.reflection import attributes, id_field
+from protean.utils.reflection import attributes, id_field, value_object_fields
 
 if TYPE_CHECKING:
     from protean.core.entity import BaseEntity
@@ -2019,46 +2021,59 @@ def _mysql_index_key_width_from_columns(
     json_columns: list[str] = []
     for field_name in index.fields:
         column_type = getattr(column_for(field_name), "type", None)
-
-        if isinstance(column_type, sa_types.JSON):
-            json_columns.append(field_name)
-            continue
-
-        if isinstance(column_type, GUID):
-            # CHAR(32) on MySQL, per ``GUID.load_dialect_impl``.
-            width += 32 * _MYSQL_BYTES_PER_CHAR
-            continue
-
-        # ``Text`` subclasses ``String`` and accepts a length hint, which MySQL
-        # ignores: ``Text(100)`` is still a TEXT column and still needs a
-        # prefix length to be indexed. So the subclass is checked first, and
-        # its ``length`` is not read. A binary column is a BLOB and has the
-        # same problem, with the same error, 1170. ``PickleType`` is named
-        # because it is a ``TypeDecorator`` over ``LargeBinary`` and so is not
-        # an instance of it. MySQL's own BLOB types do not subclass
-        # ``LargeBinary`` either.
-        if isinstance(
-            column_type,
-            (
-                sa_types.Text,
-                sa_types.LargeBinary,
-                sa_types.PickleType,
-                mysql.TINYBLOB,
-                mysql.MEDIUMBLOB,
-                mysql.LONGBLOB,
-            ),
-        ):
-            unbounded.append(field_name)
-            continue
-
-        if not isinstance(column_type, sa_types.String):
-            width += _mysql_fixed_column_key_width(column_type)
-            continue
-        if column_type.length:
-            width += column_type.length * _MYSQL_BYTES_PER_CHAR
-        else:
-            unbounded.append(field_name)
+        width += _mysql_column_key_width(
+            field_name, column_type, unbounded, json_columns
+        )
     return width, unbounded, json_columns
+
+
+def _mysql_column_key_width(
+    name: str,
+    column_type: typing.Any,
+    unbounded: list[str],
+    json_columns: list[str],
+) -> int:
+    """Return the InnoDB key width in bytes of a column of ``column_type``.
+
+    Appends ``name`` to ``unbounded`` for a ``TEXT``, BLOB or unlengthed string
+    column, and to ``json_columns`` for a ``JSON`` one. Such a column gives 0.
+    """
+    if isinstance(column_type, sa_types.JSON):
+        json_columns.append(name)
+        return 0
+
+    if isinstance(column_type, GUID):
+        # CHAR(32) on MySQL, per ``GUID.load_dialect_impl``.
+        return 32 * _MYSQL_BYTES_PER_CHAR
+
+    # ``Text`` subclasses ``String`` and accepts a length hint, which MySQL
+    # ignores: ``Text(100)`` is still a TEXT column and still needs a
+    # prefix length to be indexed. So the subclass is checked first, and
+    # its ``length`` is not read. A binary column is a BLOB and has the
+    # same problem, with the same error, 1170. ``PickleType`` is named
+    # because it is a ``TypeDecorator`` over ``LargeBinary`` and so is not
+    # an instance of it. MySQL's own BLOB types do not subclass
+    # ``LargeBinary`` either.
+    if isinstance(
+        column_type,
+        (
+            sa_types.Text,
+            sa_types.LargeBinary,
+            sa_types.PickleType,
+            mysql.TINYBLOB,
+            mysql.MEDIUMBLOB,
+            mysql.LONGBLOB,
+        ),
+    ):
+        unbounded.append(name)
+        return 0
+
+    if not isinstance(column_type, sa_types.String):
+        return _mysql_fixed_column_key_width(column_type)
+    if column_type.length:
+        return column_type.length * _MYSQL_BYTES_PER_CHAR
+    unbounded.append(name)
+    return 0
 
 
 def _check_mysql_index_key_widths(
@@ -3125,12 +3140,14 @@ def _derived_column_type(
     entity_cls: typing.Any,
     dialect_name: str,
     owner_cls: type,
+    in_composite_key: bool,
 ) -> typing.Any:
     """Return the column type ``dialect_name`` stores ``field_obj`` in.
 
     ``col_args`` holds the ``primary_key``, ``nullable`` and ``unique`` of the
     column. ``owner_cls`` is the class whose field ``field_obj`` is, declared or
-    inherited, which an error names.
+    inherited, which an error names. ``in_composite_key`` makes the column a key
+    column whose own ``unique`` is unset.
 
     Raises:
         IncorrectUsageError: The dialect cannot store the field as a key
@@ -3165,7 +3182,9 @@ def _derived_column_type(
         # column stores the JSON value ``null``.
         type_kwargs.pop("none_as_null", None)
 
-    is_key_column = bool(col_args.get("primary_key") or col_args.get("unique"))
+    is_key_column = bool(
+        in_composite_key or col_args.get("primary_key") or col_args.get("unique")
+    )
 
     _refuse_mssql_unbounded_key(
         sa_type_cls,
@@ -3225,6 +3244,7 @@ def _build_column(
     required: bool,
     declared: Column[typing.Any] | None = None,
     owner_cls: type | None = None,
+    unique_with: Sequence[str] = (),
 ) -> Column[typing.Any]:
     """Build the ``Column`` that stores ``field_obj`` on ``dialect_name``.
 
@@ -3234,6 +3254,9 @@ def _build_column(
     identifier. The type, ``nullable`` and ``unique`` that ``declared`` states
     replace the ones the field would give. ``owner_cls`` is the value object
     class of a value object column, and ``None`` for a field of ``entity_cls``.
+    ``unique_with`` holds the attributes that store the unique value this column
+    is part of. A column that stores the whole value gets ``UNIQUE``, and one of
+    several gets the type of a key column.
 
     Raises:
         IncorrectUsageError: ``declared`` states no type, and the dialect
@@ -3245,7 +3268,7 @@ def _build_column(
         # PostgreSQL, MySQL and SQL Server store a primary key as NOT NULL.
         # SQLite accepts a NULL key unless the column says NOT NULL.
         "nullable": not required and not field_obj.identifier,
-        "unique": field_obj.unique,
+        "unique": field_obj.unique or list(unique_with) == [attribute_name],
     }
     if field_obj.identifier:
         # Left to SQLAlchemy's default, an integer key becomes IDENTITY on SQL
@@ -3267,8 +3290,114 @@ def _build_column(
         entity_cls,
         dialect_name,
         owner_cls or entity_cls,
+        in_composite_key=len(unique_with) > 1,
     )
     return Column(column_type, **col_args)
+
+
+def _unique_value_attributes(field_obj: typing.Any) -> list[str]:
+    """Return the attributes whose columns identify the value of a unique value object field.
+
+    A ``@computed`` attribute is left out, as in the repository's check, because
+    its stored value can come from an older formula. Any other field returns an
+    empty list.
+    """
+    if not field_obj.unique:
+        return []
+    return [
+        column.attribute_name
+        for column in stored_columns(field_obj).values()
+        if column.attribute_name is not None and not column.computed
+    ]
+
+
+def _composite_unique_values(entity_cls: typing.Any) -> dict[str, list[str]]:
+    """Return the attributes of each unique value object field stored in several columns.
+
+    The keys are the field names.
+    """
+    return {
+        name: attribute_names
+        for name, field_obj in value_object_fields(entity_cls).items()
+        if len(attribute_names := _unique_value_attributes(field_obj)) > 1
+    }
+
+
+# The key in a column's ``info`` that marks a column of a composite unique value.
+_IN_UNIQUE_VALUE = "protean_in_unique_value"
+
+
+def _prepare_composite_unique_values(
+    model_cls: typing.Any, deprecate_large_types: bool
+) -> None:
+    """Mark the columns of each composite unique value, and refuse a key the database cannot hold.
+
+    It reads the model's columns, so it covers a type that a custom database
+    model declares.
+
+    Raises:
+        IncorrectUsageError: On MySQL and MariaDB, a column is ``JSON``,
+            ``TEXT`` or a BLOB, or the columns together exceed InnoDB's key cap.
+            On SQL Server, a column has no bounded length.
+    """
+    entity_cls = model_cls.__dict__["meta_"].part_of
+    dialect_name = model_cls.__dict__["engine"].dialect.name
+    for field_name, attribute_names in _composite_unique_values(entity_cls).items():
+        columns = {
+            name: _declared_column(getattr(model_cls, name)) for name in attribute_names
+        }
+        for column in columns.values():
+            column.info[_IN_UNIQUE_VALUE] = True
+
+        width = 0
+        unindexable: list[str] = []
+        if dialect_name in _MYSQL_DIALECTS:
+            width = sum(
+                _mysql_column_key_width(name, column.type, unindexable, unindexable)
+                for name, column in columns.items()
+            )
+        elif dialect_name == "mssql":
+            unindexable = [
+                name
+                for name, column in columns.items()
+                if _is_unbounded_mssql_type(column.type, deprecate_large_types)
+            ]
+
+        subject = (
+            f"The value object field '{field_name}' on '{entity_cls.__name__}' is "
+            f"unique over the columns {', '.join(attribute_names)}"
+        )
+        if unindexable:
+            raise IncorrectUsageError(
+                f"{subject}. The database cannot index "
+                f"{', '.join(unindexable)} in full. Declare a bounded type, such as "
+                f"VARCHAR(n), for each one in the custom database model."
+            )
+        if width > _MYSQL_MAX_INDEX_KEY_BYTES:
+            raise IncorrectUsageError(
+                f"{subject}, which need {width} bytes together. InnoDB caps an "
+                f"index key at {_MYSQL_MAX_INDEX_KEY_BYTES} bytes, which is "
+                f"{_MYSQL_MAX_INDEXED_VARCHAR} utf8mb4 characters if the key is all "
+                f"string. Shorten the max_length of the value object's fields."
+            )
+
+
+def _add_unique_value_constraints(model_cls: typing.Any) -> None:
+    """Add a ``UNIQUE`` constraint over the columns of each composite unique value.
+
+    A constraint that the model declares over the same columns stands in for it.
+    """
+    table = model_cls.__table__
+    declared = [
+        {column.name for column in constraint.columns}
+        for constraint in table.constraints
+        if isinstance(constraint, UniqueConstraint)
+    ]
+    entity_cls = model_cls.__dict__["meta_"].part_of
+    for attribute_names in _composite_unique_values(entity_cls).values():
+        columns = [model_cls.__mapper__.columns[name] for name in attribute_names]
+        if {column.name for column in columns} not in declared:
+            table.append_constraint(UniqueConstraint(*columns))
 
 
 def _map_entity_columns(model_cls: typing.Any) -> None:
@@ -3292,8 +3421,11 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
 
         required = field_obj.required
         owner_cls = None
+        unique_with: list[str] = []
         if isinstance(field_obj, _ShadowField):
             required = field_obj.stored_required
+            if not field_obj.computed:
+                unique_with = _unique_value_attributes(field_obj.owner)
             owner_cls = embedded_value_object_cls(field_obj.owner)
             field_obj = field_obj.field_obj
         if declared is not None:
@@ -3306,6 +3438,7 @@ def _map_entity_columns(model_cls: typing.Any) -> None:
             required,
             declared,
             owner_cls,
+            unique_with,
         )
         if declared is None:
             setattr(model_cls, attribute_name, column)
@@ -3378,11 +3511,12 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
             raw_dialect = engine_dialect.name
             # An unconnected SQL Server dialect holds ``None``, and sets
             # ``True`` on connect to SQL Server 2012 or later.
+            deprecate_large_types = (
+                getattr(engine_dialect, "deprecate_large_types", None) is not False
+            )
+            _prepare_composite_unique_values(cls, deprecate_large_types)
             sa_indexes, raw_indexes = _build_sa_indexes(
-                cls,
-                entity_cls,
-                raw_dialect,
-                getattr(engine_dialect, "deprecate_large_types", None) is not False,
+                cls, entity_cls, raw_dialect, deprecate_large_types
             )
             table_kwargs = _mysql_table_kwargs(
                 raw_dialect, cls.__dict__.get("_type_options") or {}
@@ -3410,9 +3544,10 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
 
         matching = [raw for raw in raw_indexes if raw.dialect == raw_dialect]
 
-        # A generated key column has to join the table after the mapper is
-        # built, so the entity never maps it.
         if "meta_" in cls.__dict__:
+            _add_unique_value_constraints(cls)
+            # A generated key column has to join the table after the mapper is
+            # built, so the entity never maps it.
             _add_null_sort_indexes(cls, {raw.name for raw in matching if raw.name})
 
         for raw in matching:
@@ -6063,7 +6198,9 @@ def _compares_length(column: typing.Any, dialect: typing.Any) -> bool:
     ):
         return False
     return not (
-        getattr(column, "primary_key", False) or getattr(column, "unique", False)
+        getattr(column, "primary_key", False)
+        or getattr(column, "unique", False)
+        or _IN_UNIQUE_VALUE in getattr(column, "info", {})
     )
 
 

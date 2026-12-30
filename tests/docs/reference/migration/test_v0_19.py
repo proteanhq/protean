@@ -50,7 +50,12 @@ from protean.utils.reflection import fields
 from tests.docs.support import load_example
 from tests.shared import MSSQL_URI, POSTGRES_URI, provider_adapter
 from tests.support.anchors import anchors, declared_ids, headings, slug, unfenced_lines
-from tests.support.migrations import execute, fresh_database, make_project
+from tests.support.migrations import (
+    execute,
+    fresh_database,
+    make_project,
+    unique_constraints,
+)
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -1400,6 +1405,9 @@ class TestReplaceAUniqueDict:
 
         # `check` exits with an error when a column or its nullability differs.
         project.run_ok("check")
+        assert unique_constraints(f"sqlite:///{tmp_path / 'shop.db'}", "shop") == {
+            "shop_opens_mon_opens_tue_key": ["opens_mon", "opens_tue"]
+        }
         expected = {"1": {"mon": 9, "tue": 10}}
         if not required:
             expected["2"] = None

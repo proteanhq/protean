@@ -2,7 +2,8 @@
 
 The module also holds the length rule for key columns: a ``str`` field that is
 unique, an identifier or an index key needs a ``max_length``. It also holds
-the rule that refuses uniqueness over a dict field.
+the rules that refuse uniqueness over a dict field, and over a value object
+with a field that a unique constraint cannot cover.
 """
 
 from __future__ import annotations
@@ -16,16 +17,20 @@ from protean.fields.conversion import callable_name
 from protean.fields.embedded import (
     _ShadowField,
     embedded_value_object_cls,
+    stored_columns,
 )
 from protean.fields.resolved import (
     ResolvedField,
+    accepts_none,
     generated_uuid_text_length,
     is_dict_field,
     is_mixin_field,
     is_unbounded_annotated_str,
+    stored_type_members,
 )
 from protean.utils.reflection import (
     declared_fields,
+    value_object_fields,
 )
 
 if TYPE_CHECKING:
@@ -488,6 +493,84 @@ def _unique_dict_advice(element_cls: type) -> str:
         f"Hold the keys that must be unique in a value object with required "
         f"fields, and declare the value object field on `{element_cls.__name__}` "
         f"itself with `unique=True`"
+    )
+
+
+def refuse_unindexable_unique_value_objects(element_cls: type) -> None:
+    """Raise when a unique value object field of ``element_cls`` holds a value no constraint can cover.
+
+    Each field of the value object must refuse ``None`` and store one plain
+    column, and a ``str`` one needs a ``max_length``, as a plain unique field
+    does. A ``@computed`` field is no part of the unique value and is not
+    checked.
+
+    Call it after the element's string references are resolved, as
+    ``Domain.init()`` does.
+
+    Raises:
+        IncorrectUsageError: The value object of a field with ``unique=True``
+            has a field outside the rule. The message names the element, the
+            field and the value object's field.
+    """
+    for name, field_obj in value_object_fields(element_cls).items():
+        if not field_obj.unique:
+            continue
+        for inner_name, column in stored_columns(field_obj).items():
+            if column.computed:
+                continue
+            # A stored column exists only once the value object class resolves.
+            owner = cast(type, embedded_value_object_cls(field_obj))
+            problem = _unique_part_problem(column.field_obj, inner_name, owner)
+            if problem is not None:
+                fault, advice = problem
+                raise IncorrectUsageError(
+                    f"{_element_label(element_cls)} declares the value object "
+                    f"field `{name}` with `unique=True`, and its field "
+                    f"`{owner.__name__}.{inner_name}` {fault}. {advice}"
+                )
+
+
+def _unique_part_problem(
+    inner_obj: Any, inner_name: str, owner: type
+) -> tuple[str, str] | None:
+    """Return what keeps a field of a unique value object out of a constraint, and the advice."""
+    held = _held_structure(inner_obj)
+    if held is not None:
+        return f"holds {held}", (
+            f"A unique constraint needs one plain column for each field. "
+            f"{_identifying_parts_advice(owner)}"
+        )
+    if accepts_none(inner_obj):
+        return "accepts `None`", (
+            f"SQL databases differ on whether two values with an empty column "
+            f"are equal. Make `{inner_name}` required, with no `| None` in its "
+            f"annotation, or with `required=True` in a field function such as "
+            f"`String()`. {_identifying_parts_advice(owner, 'Or move')}"
+        )
+    if is_unbounded_annotated_str(inner_obj, owner):
+        return "is a `str` with no `max_length`", (
+            f"{_KEY_LENGTH_REASON} {_length_advice(inner_obj, owner)}"
+        )
+    return None
+
+
+def _held_structure(inner_obj: Any) -> str | None:
+    if (
+        not isinstance(inner_obj, ResolvedField)
+        or embedded_value_object_cls(inner_obj) is not None
+    ):
+        return "another value object"
+    members = stored_type_members(inner_obj)
+    for collection in (dict, list, set):
+        if collection in members:
+            return f"a {collection.__name__}"
+    return None
+
+
+def _identifying_parts_advice(owner: type, lead: str = "Move") -> str:
+    return (
+        f"{lead} the fields that identify `{owner.__name__}` into a value object "
+        f"of their own, and declare that one with `unique=True`."
     )
 
 

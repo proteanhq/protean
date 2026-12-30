@@ -459,6 +459,15 @@ def stored_type_members(field: ResolvedField) -> list[Any]:
     return [typing.get_origin(member) or member for member in members]
 
 
+def accepts_none(field: ResolvedField) -> bool:
+    """Return ``True`` when ``field``'s annotation, or the type a data store holds it in, includes ``None``.
+
+    ``str | None`` with no default is required and still accepts ``None``.
+    """
+    python_type: Any = field._python_type
+    return type(None) in (*typing.get_args(python_type), *stored_type_members(field))
+
+
 def is_dict_field(field: Any) -> typing.TypeGuard[ResolvedField]:
     """Return ``True`` when ``field`` can hold a dict.
 
