@@ -247,10 +247,17 @@ def _try_claim(
         undo.undo()
         return False
     if versioned:
+        _keep_version_for_rollback(dao, entity, entity._next_version - 1)
         # The next save of ``entity`` expects the claimed version.
         entity._version += 1
         entity._next_version = entity._version + 1
     return True
+
+
+def _keep_version_for_rollback(dao: DAO, aggregate: Any, version: int) -> None:
+    """Let a rollback of the Unit of Work put ``aggregate`` back at ``version``."""
+    if not dao.is_standalone:
+        current_uow._state_undo.record_version(dao.provider.name, aggregate, version)
 
 
 def _claim_held_back(
@@ -461,6 +468,8 @@ def _take_claim(
     """
     held = dao.tracked_instance(loaded)
     if held is None:
+        # The claim added one to the version of the row.
+        _keep_version_for_rollback(dao, loaded, loaded._version - 1)
         return cast(BaseAggregate, dao.track(loaded))
     before.append(
         _HeldBefore(
@@ -471,6 +480,7 @@ def _take_claim(
             held._event_mark(),
         )
     )
+    _keep_version_for_rollback(dao, held, held._next_version - 1)
     # The copy comes from ``held``. ``loaded`` misses the unsaved attributes of
     # a value object that the claim writes in part.
     copy = _claimed_fields(

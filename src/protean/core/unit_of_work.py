@@ -89,7 +89,7 @@ logger = logging.getLogger(__name__)
 
 
 class _StateUndo:
-    """The state that the saves in one transaction changed on the objects they wrote.
+    """The state that the saves and claims in one transaction changed on the objects they wrote.
 
     Records are kept by provider, so a rollback restores only what a
     provider undid. Entities are keyed by object identity: two loaded copies
@@ -100,6 +100,7 @@ class _StateUndo:
         # Holding each object keeps it alive, so its ``id()`` is not reused.
         self._flags: dict[int, tuple[str, Any, tuple[bool, bool, bool, bool]]] = {}
         self._last_saves: dict[int, tuple[str, Any, int]] = {}
+        self._versions: dict[int, tuple[str, Any, int]] = {}
         self._trackers: dict[
             tuple[int, str], tuple[str, Any, list[HasManyChanges | HasOneChanges]]
         ] = {}
@@ -131,6 +132,14 @@ class _StateUndo:
                 entity,
                 (new, True, destroyed, due),
             )
+
+    def record_version(self, provider_name: str, aggregate: Any, version: int) -> None:
+        """Keep the ``version`` that ``aggregate`` had before this transaction.
+
+        A claim calls it, because a claim advances ``_next_version`` before the
+        commit. The first record of an aggregate stays.
+        """
+        self._versions.setdefault(id(aggregate), (provider_name, aggregate, version))
 
     def record_tracker(
         self,
@@ -170,6 +179,11 @@ class _StateUndo:
             for key, record in self._last_saves.items()
             if record[0] != provider_name
         }
+        self._versions = {
+            key: record
+            for key, record in self._versions.items()
+            if record[0] != provider_name
+        }
         self._trackers = {
             key: record
             for key, record in self._trackers.items()
@@ -187,6 +201,11 @@ class _StateUndo:
         """
         self._restore_flags(undone)
         self._restore_trackers(undone)
+
+        for provider_name, aggregate, version in self._versions.values():
+            if undone(provider_name):
+                aggregate._version = version
+                aggregate._next_version = version + 1
 
         for provider_name, entity, field_name, children in self._loaded:
             if undone(provider_name):
@@ -605,8 +624,10 @@ class UnitOfWork:
         """Make each saved aggregate's versions match its store after a rollback.
 
         Where the provider undoes the write, ``_version`` goes back to the
-        version the instance had before this transaction. ``_next_version``
-        only advances on commit, so it is still one past that version.
+        version the instance had before this transaction. A save advances
+        ``_next_version`` only on commit, so it is still one past that version.
+        A claim advances it at once, and ``_StateUndo`` puts back the versions
+        of a claimed aggregate.
 
         A provider without transactions has already kept the write, so its
         aggregates advance as they would on commit.

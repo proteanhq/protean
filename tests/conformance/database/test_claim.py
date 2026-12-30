@@ -986,6 +986,66 @@ class TestClaimInsideAUnitOfWork:
             assert [event.batch_id for event in batch._events] == ["before"]
             assert batch._event_position == position
 
+    @pytest.mark.parametrize(
+        "steps",
+        [
+            ["claim"],
+            ["load", "claim"],
+            ["load", "save", "claim"],
+            ["load", "claim", "save"],
+            ["load", "save", "claim", "save"],
+            ["claim", "save"],
+        ],
+        ids="-".join,
+    )
+    def test_a_rollback_puts_back_the_version_from_before_the_claim(
+        self, test_domain, hold_back, steps
+    ):
+        batches = self._batches(test_domain, "one", "two")
+        version = batches.get("b1")._version
+
+        uow = UnitOfWork()
+        uow.start()
+        try:
+            for step in steps:
+                if step == "load":
+                    batch = batches.get("b1")
+                elif step == "claim":
+                    (batch,) = self._claim(batches, hold_back)
+                else:
+                    batch.seq += 1
+                    batches.add(batch)
+        finally:
+            uow.rollback()
+
+        assert batches.get("b1")._version == version
+        assert (batch._version, batch._next_version) == (version, version + 1)
+
+        batch.seq = 9
+        batches.add(batch)
+
+        stored = batches.get("b1")
+        assert (stored.seq, stored._version) == (9, version + 1)
+
+    def test_a_rollback_of_a_new_claimed_aggregate_lets_it_be_added_again(
+        self, test_domain, hold_back
+    ):
+        batches = test_domain.repository_for(KeyedBatch)
+        parts = [BatchPart(name="one"), BatchPart(name="two")]
+        batch = KeyedBatch(id="b1", key="k1", seq=0, parts=parts)
+
+        uow = UnitOfWork()
+        uow.start()
+        try:
+            batches.add(batch)
+            self._claim(batches, hold_back)
+        finally:
+            uow.rollback()
+
+        assert (batch._version, batch._next_version) == (-1, 0)
+        batches.add(batch)
+        assert batches.get("b1")._version == 0
+
 
 @pytest.mark.requires(DatabaseCapabilities.CRUD)
 @pytest.mark.requires_any(
