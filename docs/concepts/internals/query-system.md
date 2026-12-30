@@ -398,7 +398,8 @@ The table covers these field types:
 
 Elasticsearch raises `DatabaseError` for `iexact`, `contains`, `icontains`,
 `startswith` and `endswith` on a field that maps to `integer`, such as an
-`int` field that is not an identifier.
+`int` field that is not an identifier, when the query loads records. `count()`
+raises the Elasticsearch client's own error instead.
 
 With the default model, the twelve lookups above `any` work on a `str` field on
 every adapter. The
