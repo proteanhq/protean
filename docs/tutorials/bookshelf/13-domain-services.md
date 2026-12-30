@@ -145,7 +145,7 @@ asynchronous processing, the reservation fails in the server instead.
 A real store has to handle that failure. A common way is a compensating step:
 Inventory's command handler catches the error and raises an event such as
 `ReservationFailed`. A handler then reacts to that event by cancelling the
-order. Chapter 20 builds this kind of compensation with a process manager for a
+order. Chapter 16 builds this kind of compensation with a process manager for a
 failed shipment. It does not build compensation for a failed reservation, but
 it describes how to add one.
 

@@ -375,3 +375,27 @@ def test_fulfillment_subscriber_commands_share_the_source_correlation_id():
         "Payments.ReserveInventory.v1",
     ]
     assert {c.metadata.domain.correlation_id for c in commands.values()} == {"ship-42"}
+
+
+def test_the_tree_stops_at_the_event_whose_handler_failed(monkeypatch):
+    example = _shipping_domain()
+
+    def fail(self, event):
+        raise ConnectionError("order service unavailable")
+
+    monkeypatch.setattr(example.OrderEventHandler, "confirm_order", fail)
+    example.domain.init()
+
+    with example.domain.domain_context():
+        example.domain.process(
+            example.PlaceOrder(customer_id="cust-123", items=ITEMS),
+            correlation_id="ext-123",
+        )
+        Engine(example.domain, test_mode=True).run()
+
+        chain = example.domain.correlation_trace("ext-123")
+
+    assert [node.message_type for node in chain] == [
+        "Shipping.PlaceOrder.v1",
+        "Shipping.OrderPlaced.v1",
+    ]

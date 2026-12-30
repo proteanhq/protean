@@ -1,4 +1,4 @@
-# Chapter 21: The Event Store as a Database
+# Chapter 17: The Event Store as a Database
 
 We have been working with events through aggregates, projections, and
 handlers for the entire tutorial. But we have never looked at the event
@@ -235,12 +235,12 @@ problems and analyze your data.
 
 ## Full Source
 
-??? example "fidelis.py after chapter 21"
+??? example "fidelis.py after chapter 17"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch21/domain.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch17/domain.py:full"
     ```
 
 ## Next
 
-[Chapter 22: The Full Picture →](22-the-full-picture.md)
+[Chapter 18: The Full Picture →](18-the-full-picture.md)

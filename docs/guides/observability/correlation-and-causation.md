@@ -250,6 +250,22 @@ protean events trace "ext-123" --flat --domain=myapp
 options and output, and the `--trace` flag that adds both IDs to
 `protean events read` and `protean events search`.
 
+### Find where a chain stopped
+
+A customer placed an order, and the order was never confirmed. Print the tree
+for the correlation ID of the order, and compare it with the full chain:
+
+1. Find the `PlaceOrder` command. If it is missing, the domain stored no
+   command with this correlation ID.
+2. Find the `OrderPlaced` event under `PlaceOrder`. If it is missing, the
+   command handler failed or did not run.
+3. Find the `ConfirmOrder` command under `OrderPlaced`. If it is missing, the
+   event handler that sends it failed or did not run.
+
+When a handler fails, the server log holds its error. A handler appears in the
+tree only through the commands and events it creates. A handler that sends an
+email and creates no message leaves no node.
+
 ---
 
 ## Service boundary handling

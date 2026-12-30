@@ -1,4 +1,4 @@
-# Chapter 22: The Full Picture
+# Chapter 18: The Full Picture
 
 We have built a complete digital banking platform from the ground up.
 In this final chapter, we step back and survey the full architecture,
@@ -13,12 +13,12 @@ and transfers into one unified view?
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch22/domain.py:activity_feed_projection"
+--8<-- "guides/getting-started/es-tutorial/ch18/domain.py:activity_feed_projection"
 ```
 
 ```python
 # fragment
---8<-- "guides/getting-started/es-tutorial/ch22/domain.py:activity_feed_projector"
+--8<-- "guides/getting-started/es-tutorial/ch18/domain.py:activity_feed_projector"
 ```
 
 The key difference is **`aggregates=[Account, Transfer]`**: this projector
@@ -152,7 +152,7 @@ This configuration uses:
        └────────────────────────┘
 ```
 
-## What We Built Across 22 Chapters
+## What We Built Across 18 Chapters
 
 ### Domain Modeling (Part I)
 - Event-sourced aggregates with `@apply` handlers
@@ -174,21 +174,30 @@ This configuration uses:
 - Temporal queries for historical state reconstruction
 - Subscribers as anti-corruption layers
 - Message enrichment for cross-cutting metadata
-
-### Production Operations (Part IV)
 - Fact events for reporting pipelines
-- Correlation and causation tracing for auditing
-- Dead-letter queue management for failure recovery
-- Observatory and Prometheus for monitoring
-- Priority lanes for migration isolation
 
-### Mastery (Part V)
+### Mastery (Part IV)
 - Projection rebuilding from event history
 - Event store exploration and querying
 - Multi-aggregate projections
 - Complete production configuration
 
 ## Continue Learning
+
+### Operating the system
+
+These how-to guides cover the work after the application runs on the server:
+
+- **[Message tracing](../../guides/observability/correlation-and-causation.md)**:
+  Follow a command through every message it caused
+- **[Dead-letter queues](../../guides/server/dead-letter-queues.md)**: Find,
+  fix, and replay the messages a handler could not process
+- **[Monitoring](../../guides/server/monitoring.md)**: Watch subscription lag,
+  dead-letter queues, and projections
+- **[Priority lanes](../../guides/server/using-priority-lanes.md)**: Run a bulk
+  import without delaying production traffic
+
+### Going further
 
 - **[Guides](../../guides/compose-a-domain/index.md)**: Each concept in detail
 - **[Architecture](../../concepts/architecture/event-sourcing.md)**:
@@ -204,8 +213,8 @@ This configuration uses:
 
 ## Full Source
 
-??? example "fidelis.py after chapter 22"
+??? example "fidelis.py after chapter 18"
 
     ```python
-    --8<-- "guides/getting-started/es-tutorial/ch22/domain.py:full"
+    --8<-- "guides/getting-started/es-tutorial/ch18/domain.py:full"
     ```

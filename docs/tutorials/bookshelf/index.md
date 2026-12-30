@@ -23,13 +23,13 @@ API, a PostgreSQL database and background processing.
 - **Async processing** with the Protean server and Redis
 - **Domain services** for cross-aggregate business logic
 - **External integrations** via subscribers
-- **Production operations**: Message tracing, dead-letter queues,
-  monitoring, and priority lanes
+- **Fact events** that feed a reporting projection
+- A **process manager** that coordinates order fulfillment
 
 ## The Tests We Will Write
 
 By the end, we will have these test files. Chapter 11 creates
-the first seven files. Chapters 13, 14 and 20 each add one.
+the first seven files. Chapters 13, 14 and 16 each add one.
 
 | What we build | Chapters | Test file |
 |------|----------|---------------|
@@ -42,15 +42,14 @@ the first seven files. Chapters 13, 14 and 20 each add one.
 | An order from the catalog to confirmation | 11 | `tests/test_integration.py` |
 | The order fulfillment domain service | 13 | `tests/test_domain_services.py` |
 | The subscriber for the distributor's messages | 14 | `tests/test_subscribers.py` |
-| The process manager for order fulfillment | 20 | `tests/test_process_managers.py` |
+| The process manager for order fulfillment | 16 | `tests/test_process_managers.py` |
 
 These tests run in memory. We run the parts from the other chapters by hand:
-PostgreSQL, the background server, fact events, message tracing, dead-letter
-queues, monitoring, priority lanes and the storefront queries.
+PostgreSQL, the background server, fact events and the storefront queries.
 
-## The five parts
+## The four parts
 
-The tutorial has five parts. Read the chapters in order, because each chapter
+The tutorial has four parts. Read the chapters in order, because each chapter
 uses the concepts of the chapters before it.
 
 | Part | Chapters | What We Build |
@@ -58,8 +57,7 @@ uses the concepts of the chapters before it.
 | **I. Building the Domain** | 1–4 | Aggregates, fields, value objects, entities, and business rules |
 | **II. Making It Real** | 5–11 | Commands, events, projections, a real database, project structure, API endpoints, and tests |
 | **III. Growing the System** | 12–15 | Async processing, domain services, external integrations, and fact events |
-| **IV. Production Operations** | 16–19 | Message tracing, dead-letter queues, monitoring, and priority lanes |
-| **V. System Mastery** | 20–22 | Process managers, advanced queries, and the complete architecture |
+| **IV. System Mastery** | 16–18 | Process managers, advanced queries, and the complete architecture |
 
 !!! tip "Full Source"
     In Chapters 1 to 7, each chapter's Full Source is a complete file. Replace

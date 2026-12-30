@@ -78,8 +78,11 @@ Do **not** use fact events for:
   reporting.
 - Understanding of when to use **delta events** vs. **fact events**.
 
-In the next chapter, an auditor asks to trace the complete chain of
-events triggered by a suspicious deposit.
+That completes Part III. We have evolved the system with schema changes
+(upcasting), performance optimization (snapshots), historical queries
+(temporal), external integration (subscribers and enrichers), and reporting
+(fact events). In Part IV, we rebuild projections, query the event store
+directly, and review the full architecture.
 
 ## Full Source
 
@@ -91,4 +94,4 @@ events triggered by a suspicious deposit.
 
 ## Next
 
-[Chapter 16: Following the Trail with Message Tracing →](16-message-tracing.md)
+[Chapter 16: Rebuilding the World →](16-rebuilding-projections.md)

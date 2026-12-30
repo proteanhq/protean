@@ -15,6 +15,15 @@ SSE stream, and Prometheus metrics endpoint:
 --8<-- "guides/server/monitoring/001/domain.py:observatory"
 ```
 
+Or start it from the command line:
+
+```bash
+protean observatory --domain=my_app --port=9000
+```
+
+The [`protean observatory` reference](../../reference/cli/runtime/observatory.md)
+lists every option.
+
 The [endpoint reference](../../reference/server/observability.md#endpoints)
 lists every page, API route and stream, with their parameters. The Observatory
 has no authentication, so read
@@ -42,6 +51,9 @@ Or query the Observatory's REST API:
 curl http://localhost:9000/api/subscriptions
 ```
 
+A stream subscription can read `unknown` before the server has created its
+consumer group. Start the server once before you treat `unknown` as a fault.
+
 For Prometheus alerting, use `protean_subscription_consumer_lag` to detect handlers
 that are falling behind:
 
@@ -61,6 +73,29 @@ groups:
 
 See [`protean subscriptions`](../../reference/cli/runtime/subscriptions.md)
 for full CLI documentation.
+
+## Monitoring dead-letter queues
+
+Alert when a dead-letter queue holds a message:
+
+```yaml
+# prometheus alert rule
+groups:
+  - name: protean
+    rules:
+      - alert: DeadLetterQueueNotEmpty
+        expr: protean_subscription_dlq_depth > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Stream {{ $labels.stream }} has dead-lettered messages"
+```
+
+For a stream subscription, Protean counts the messages per stream. Every
+handler on the stream shows the same count, so one failed message can raise
+several alerts. To find the handler that failed, read the consumer group in
+[`protean dlq list`](./dead-letter-queues.md#discover-failed-messages).
 
 ## Monitoring projection staleness
 

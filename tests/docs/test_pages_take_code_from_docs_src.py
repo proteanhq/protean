@@ -217,11 +217,8 @@ PAGES = (
     "tutorials/bookshelf/12-going-async.md",
     "tutorials/bookshelf/13-domain-services.md",
     "tutorials/bookshelf/14-subscribers.md",
-    "tutorials/bookshelf/16-message-tracing.md",
-    "tutorials/bookshelf/17-dead-letter-queues.md",
-    "tutorials/bookshelf/19-priority-lanes.md",
-    "tutorials/bookshelf/20-process-managers.md",
-    "tutorials/bookshelf/21-query-patterns.md",
+    "tutorials/bookshelf/16-process-managers.md",
+    "tutorials/bookshelf/17-query-patterns.md",
     "tutorials/fidelis/01-the-faithful-ledger.md",
     "tutorials/fidelis/02-deposits-and-withdrawals.md",
     "tutorials/fidelis/03-commands-and-pipeline.md",
@@ -237,10 +234,8 @@ PAGES = (
     "tutorials/fidelis/13-temporal-queries.md",
     "tutorials/fidelis/14-connecting-outside-world.md",
     "tutorials/fidelis/15-fact-events.md",
-    "tutorials/fidelis/16-message-tracing.md",
-    "tutorials/fidelis/19-priority-lanes.md",
-    "tutorials/fidelis/20-rebuilding-projections.md",
-    "tutorials/fidelis/22-the-full-picture.md",
+    "tutorials/fidelis/16-rebuilding-projections.md",
+    "tutorials/fidelis/18-the-full-picture.md",
 )
 
 _SECTION_INCLUDE = re.compile(r'^--8<-- "[^":]+\.py:[A-Za-z_][\w-]*"$')

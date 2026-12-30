@@ -1,13 +1,18 @@
 # --8<-- [start:full]
-"""Chapter 16: Message Tracing
+"""Chapter 16: Rebuilding Projections
 
-Demonstrates how to use correlation IDs and causation trees to trace the flow
-of commands and events through the system.  Every command processed by
-``domain.process()`` can carry an explicit ``correlation_id`` that propagates
-to all downstream events and commands in the causal chain.  The event store
-provides ``build_causation_tree(correlation_id)`` to reconstruct this chain
-programmatically.
+Demonstrates how to rebuild a projection by replaying events from the event
+store through its projectors.  The ``domain.rebuild_projection()`` method
+truncates existing projection data and replays all historical events, applying
+upcasters automatically during replay.
+
+This is useful when:
+- A projector's logic changes and the read model needs to be re-derived
+- A new projection is added and needs to be backfilled from existing events
+- Projection data becomes corrupted or out of sync
 """
+
+import datetime
 
 from protean import (
     Aggregate,
@@ -15,21 +20,22 @@ from protean import (
     CommandHandler,
     Domain,
     Event,
-    EventHandler,
+    Projection,
+    Projector,
     apply,
     handle,
     invariant,
 )
+from protean.core.projector import on
 from protean.exceptions import ValidationError
 from protean.fields import auto, field
-from protean.infra import CausationNode
-from protean.utils.eventing import Message
 from protean.utils.globals import current_domain
+from protean.utils.projection_rebuilder import RebuildResult
 
+# --8<-- [start:domain_setup]
 domain = Domain(name="fidelis")
 
 
-# --8<-- [start:aggregate]
 type AccountId = str
 
 
@@ -118,8 +124,6 @@ class Account(Aggregate, event_sourced=True):
         self.balance -= event.amount
 
 
-# --8<-- [end:aggregate]
-# --8<-- [start:events]
 class OpenAccount(Command, part_of=Account):
     account_number: str
     holder_name: str
@@ -164,110 +168,132 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
         repo.add(account)
 
 
-# --8<-- [end:events]
-# --8<-- [start:compliance_handler]
-class ComplianceAlertHandler(EventHandler, part_of=Account):
-    @handle(DepositMade)
-    def on_large_deposit(self, event: DepositMade):
-        if event.amount >= 10000:
-            print(
-                f"  [COMPLIANCE] Large deposit alert: "
-                f"${event.amount:.2f} into account {event.account_id}"
-            )
+class AccountSummary(Projection):
+    """A read-optimized view of account data for the dashboard."""
 
-    @handle(WithdrawalMade)
-    def on_large_withdrawal(self, event: WithdrawalMade):
-        if event.amount >= 5000:
-            print(
-                f"  [COMPLIANCE] Large withdrawal alert: "
-                f"${event.amount:.2f} from account {event.account_id}"
-            )
+    account_id: AccountId = auto(identifier=True)
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    transaction_count: int = 0
+    last_transaction_at: datetime.datetime | None = None
 
 
-# --8<-- [end:compliance_handler]
+class AccountSummaryProjector(
+    Projector,
+    projector_for=AccountSummary,
+    aggregates=[Account],
+):
+    """Maintains the AccountSummary projection from Account events."""
+
+    @on(AccountOpened)
+    def on_account_opened(self, event: AccountOpened):
+        summary = AccountSummary(
+            account_id=event.account_id,
+            account_number=event.account_number,
+            holder_name=event.holder_name,
+            balance=event.opening_deposit,
+            transaction_count=1,
+            last_transaction_at=event._metadata.headers.time,
+        )
+        current_domain.repository_for(AccountSummary).add(summary)
+
+    @on(DepositMade)
+    def on_deposit_made(self, event: DepositMade):
+        repo = current_domain.repository_for(AccountSummary)
+        summary = repo.get(event.account_id)
+        summary.balance += event.amount
+        summary.transaction_count += 1
+        summary.last_transaction_at = event._metadata.headers.time
+        repo.add(summary)
+
+    @on(WithdrawalMade)
+    def on_withdrawal_made(self, event: WithdrawalMade):
+        repo = current_domain.repository_for(AccountSummary)
+        summary = repo.get(event.account_id)
+        summary.balance -= event.amount
+        summary.transaction_count += 1
+        summary.last_transaction_at = event._metadata.headers.time
+        repo.add(summary)
+
+
+# --8<-- [end:domain_setup]
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
 
-# --8<-- [start:correlated_deposit]
-def make_large_deposit(account_id: str) -> None:
-    domain.process(
-        MakeDeposit(
-            account_id=account_id,
-            amount=15_000.00,
-            reference="DEP-9921",
-        ),
-        correlation_id="audit-trail-dep-9921",
-    )
+# --8<-- [start:rebuild]
+def rebuild_account_summaries() -> RebuildResult:
+    with domain.domain_context():
+        result = domain.rebuild_projection(AccountSummary)
+        print(
+            f"Rebuilt '{result.projection_name}': "
+            f"{result.events_dispatched} events processed, "
+            f"{result.events_skipped} skipped"
+        )
+    return result
 
 
-# --8<-- [end:correlated_deposit]
-# --8<-- [start:programmatic_tracing]
-def trace(
-    message_id: str,
-) -> tuple[list[Message], list[Message], CausationNode | None]:
-    event_store = domain.event_store
-
-    # Walk UP from a message to the root command
-    chain = event_store.trace_causation(message_id)
-
-    # Walk DOWN from a message to all its effects
-    effects = event_store.trace_effects(message_id, recursive=True)
-
-    # Build the full tree for a correlation ID
-    tree = event_store.build_causation_tree("audit-trail-dep-9921")
-
-    return chain, effects, tree
-
-
-# --8<-- [end:programmatic_tracing]
-# --8<-- [start:usage]
+# --8<-- [end:rebuild]
+# --8<-- [start:rebuild_example]
 if __name__ == "__main__":
     # The demo runs its handlers inline, so it needs no server.
     domain.config["event_processing"] = "sync"
     domain.config["command_processing"] = "sync"
     with domain.domain_context():
+        # Build up some history
         account_id = domain.process(
             OpenAccount(
                 account_number="ACC-001",
                 holder_name="Alice Johnson",
-                opening_deposit=5000.00,
+                opening_deposit=1000.00,
             )
         )
-        print(f"Account opened: {account_id}")
+        domain.process(
+            MakeDeposit(
+                account_id=account_id,
+                amount=500.00,
+                reference="paycheck",
+            )
+        )
+        domain.process(
+            MakeWithdrawal(
+                account_id=account_id,
+                amount=200.00,
+                reference="groceries",
+            )
+        )
+        print(f"Account {account_id} created with 3 transactions")
 
-        # The deposit carries the correlation ID the auditor traces
-        make_large_deposit(account_id)
-        print("Deposit of $15,000.00 made")
+        # Verify projection is up to date via the read-only view
+        view = current_domain.view_for(AccountSummary)
+        summary = view.get(account_id)
+        print(
+            f"Before rebuild - Balance: ${summary.balance:.2f}, "
+            f"Transactions: {summary.transaction_count}"
+        )
 
-        # Build the causation tree for the correlation ID
-        tree = domain.event_store.build_causation_tree("audit-trail-dep-9921")
+        # Rebuild the projection from scratch by replaying all events
+        result = rebuild_account_summaries()
 
-        if tree:
-            print("\n=== Causation Tree ===")
-            print(f"Root: {tree.message_type} ({tree.kind})")
-            print(f"  Stream: {tree.stream}")
+        print("\n=== Rebuild Result ===")
+        print(f"Projection: {result.projection_name}")
+        print(f"Projectors processed: {result.projectors_processed}")
+        print(f"Categories processed: {result.categories_processed}")
+        print(f"Events dispatched: {result.events_dispatched}")
+        print(f"Events skipped: {result.events_skipped}")
+        print(f"Success: {result.success}")
 
-            def print_children(node, indent=1):
-                for child in node.children:
-                    prefix = "  " * indent
-                    print(f"{prefix}-> {child.message_type} ({child.kind})")
-                    print(f"{prefix}   Stream: {child.stream}")
-                    print_children(child, indent + 1)
+        # Verify the rebuilt projection matches the original
+        rebuilt_summary = view.get(account_id)
+        print(
+            f"\nAfter rebuild - Balance: ${rebuilt_summary.balance:.2f}, "
+            f"Transactions: {rebuilt_summary.transaction_count}"
+        )
 
-            print_children(tree)
-
-            # Walk up and down from the deposit command
-            chain, effects, _ = trace(tree.message_id)
-            print(f"\nChain to root: {[m.metadata.headers.type for m in chain]}")
-            print(f"Effects: {[m.metadata.headers.type for m in effects]}")
-
-        # Verify final balance
-        repo = current_domain.repository_for(Account)
-        account = repo.get(account_id)
-        print(f"\nFinal balance: ${account.balance:.2f}")
-
-        assert account.balance == 20000.00  # 5000 + 15000
+        assert rebuilt_summary.balance == 1300.00  # 1000 + 500 - 200
+        assert rebuilt_summary.transaction_count == 3
+        assert result.success
         print("\nAll checks passed!")
-# --8<-- [end:usage]
+# --8<-- [end:rebuild_example]
 # --8<-- [end:full]

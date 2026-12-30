@@ -1,11 +1,10 @@
 # --8<-- [start:full]
-"""Chapter 18: Monitoring Health
+"""Chapter 18: The Full Picture
 
-The domain the monitoring commands inspect. Run the script, then:
-
-    protean subscriptions status --domain=fidelis
-    protean server --domain=fidelis
-    protean observatory --domain=fidelis
+Brings together every concept from the Fidelis ES tutorial into a single,
+complete domain: event-sourced aggregates, fact events, projections,
+projectors, command handlers, event handlers, process managers, and a
+production-ready configuration.
 """
 
 import datetime
@@ -17,6 +16,7 @@ from protean import (
     Domain,
     Event,
     EventHandler,
+    ProcessManager,
     Projection,
     Projector,
     apply,
@@ -28,10 +28,13 @@ from protean.exceptions import ValidationError
 from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
-# --8<-- [start:domain_setup]
+# --8<-- [start:full_domain]
 domain = Domain(name="fidelis")
 
 
+# ---------------------------------------------------------------------------
+# Account Aggregate
+# ---------------------------------------------------------------------------
 type AccountId = str
 
 
@@ -42,19 +45,43 @@ class AccountOpened(Event, part_of="Account"):
     opening_deposit: float
 
 
+type TransferId = str
+
+
 class DepositMade(Event, part_of="Account"):
     account_id: AccountId
     amount: float
     reference: str | None = None
+    transfer_id: TransferId | None = None
 
 
 class WithdrawalMade(Event, part_of="Account"):
     account_id: AccountId
     amount: float
     reference: str | None = None
+    transfer_id: TransferId | None = None
 
 
-class Account(Aggregate, event_sourced=True):
+class WithdrawalDeclined(Event, part_of="Account"):
+    account_id: AccountId
+    amount: float
+    transfer_id: TransferId
+    reason: str
+
+
+class DepositDeclined(Event, part_of="Account"):
+    account_id: AccountId
+    amount: float
+    transfer_id: TransferId
+    reason: str
+
+
+class AccountClosed(Event, part_of="Account"):
+    account_id: AccountId
+    reason: str | None = None
+
+
+class Account(Aggregate, event_sourced=True, fact_events=True):
     account_id: AccountId = auto(identifier=True)
     account_number: str = field(max_length=20)
     holder_name: str = field(max_length=100)
@@ -66,6 +93,13 @@ class Account(Aggregate, event_sourced=True):
         if self.balance is not None and self.balance < 0:
             raise ValidationError(
                 {"balance": ["Insufficient funds: balance cannot be negative"]}
+            )
+
+    @invariant.post
+    def closed_account_must_have_zero_balance(self):
+        if self.status == "CLOSED" and self.balance != 0:
+            raise ValidationError(
+                {"status": ["Cannot close account with non-zero balance"]}
             )
 
     @classmethod
@@ -81,25 +115,67 @@ class Account(Aggregate, event_sourced=True):
         )
         return account
 
-    def deposit(self, amount: float, reference: str | None = None) -> None:
+    def deposit(
+        self,
+        amount: float,
+        reference: str | None = None,
+        transfer_id: str | None = None,
+    ) -> None:
         if amount <= 0:
             raise ValidationError({"amount": ["Deposit amount must be positive"]})
+        if self.status == "CLOSED":
+            if transfer_id is None:
+                raise ValidationError({"status": ["Account is closed"]})
+            self.raise_(
+                DepositDeclined(
+                    account_id=str(self.account_id),
+                    amount=amount,
+                    transfer_id=transfer_id,
+                    reason="Account is closed",
+                )
+            )
+            return
         self.raise_(
             DepositMade(
                 account_id=str(self.account_id),
                 amount=amount,
                 reference=reference,
+                transfer_id=transfer_id,
             )
         )
 
-    def withdraw(self, amount: float, reference: str | None = None) -> None:
+    def withdraw(
+        self,
+        amount: float,
+        reference: str | None = None,
+        transfer_id: str | None = None,
+    ) -> None:
         if amount <= 0:
             raise ValidationError({"amount": ["Withdrawal amount must be positive"]})
+        if transfer_id is not None and amount > self.balance:
+            self.raise_(
+                WithdrawalDeclined(
+                    account_id=str(self.account_id),
+                    amount=amount,
+                    transfer_id=transfer_id,
+                    reason="Insufficient funds",
+                )
+            )
+            return
         self.raise_(
             WithdrawalMade(
                 account_id=str(self.account_id),
                 amount=amount,
                 reference=reference,
+                transfer_id=transfer_id,
+            )
+        )
+
+    def close(self, reason: str | None = None) -> None:
+        self.raise_(
+            AccountClosed(
+                account_id=str(self.account_id),
+                reason=reason,
             )
         )
 
@@ -119,6 +195,18 @@ class Account(Aggregate, event_sourced=True):
     def on_withdrawal_made(self, event: WithdrawalMade):
         self.balance -= event.amount
 
+    @apply
+    def on_withdrawal_declined(self, event: WithdrawalDeclined):
+        pass  # A declined withdrawal leaves the balance unchanged
+
+    @apply
+    def on_deposit_declined(self, event: DepositDeclined):
+        pass  # A declined deposit leaves the balance unchanged
+
+    @apply
+    def on_account_closed(self, event: AccountClosed):
+        self.status = "CLOSED"
+
 
 class OpenAccount(Command, part_of=Account):
     account_number: str
@@ -130,12 +218,19 @@ class MakeDeposit(Command, part_of=Account):
     account_id: AccountId
     amount: float
     reference: str | None = None
+    transfer_id: TransferId | None = None
 
 
 class MakeWithdrawal(Command, part_of=Account):
     account_id: AccountId
     amount: float
     reference: str | None = None
+    transfer_id: TransferId | None = None
+
+
+class CloseAccount(Command, part_of=Account):
+    account_id: AccountId
+    reason: str | None = None
 
 
 class AccountCommandHandler(CommandHandler, part_of=Account):
@@ -153,17 +248,150 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
     def handle_make_deposit(self, command: MakeDeposit):
         repo = current_domain.repository_for(Account)
         account = repo.get(command.account_id)
-        account.deposit(command.amount, reference=command.reference)
+        account.deposit(
+            command.amount,
+            reference=command.reference,
+            transfer_id=command.transfer_id,
+        )
         repo.add(account)
 
     @handle(MakeWithdrawal)
     def handle_make_withdrawal(self, command: MakeWithdrawal):
         repo = current_domain.repository_for(Account)
         account = repo.get(command.account_id)
-        account.withdraw(command.amount, reference=command.reference)
+        account.withdraw(
+            command.amount,
+            reference=command.reference,
+            transfer_id=command.transfer_id,
+        )
+        repo.add(account)
+
+    @handle(CloseAccount)
+    def handle_close_account(self, command: CloseAccount):
+        repo = current_domain.repository_for(Account)
+        account = repo.get(command.account_id)
+        account.close(reason=command.reason)
         repo.add(account)
 
 
+# ---------------------------------------------------------------------------
+# Transfer Aggregate
+# ---------------------------------------------------------------------------
+class TransferInitiated(Event, part_of="Transfer"):
+    transfer_id: TransferId
+    source_account_id: AccountId
+    destination_account_id: AccountId
+    amount: float
+
+
+class TransferCompleted(Event, part_of="Transfer"):
+    transfer_id: TransferId
+
+
+class TransferFailed(Event, part_of="Transfer"):
+    transfer_id: TransferId
+    reason: str
+
+
+class Transfer(Aggregate, event_sourced=True):
+    transfer_id: TransferId = auto(identifier=True)
+    source_account_id: AccountId = field(max_length=50)
+    destination_account_id: AccountId = field(max_length=50)
+    amount: float
+    status: str = field(max_length=20, default="INITIATED")
+
+    @classmethod
+    def initiate(
+        cls,
+        source_account_id: str,
+        destination_account_id: str,
+        amount: float,
+    ):
+        if amount <= 0:
+            raise ValidationError({"amount": ["Transfer amount must be positive"]})
+        transfer = cls._create_new()
+        transfer.raise_(
+            TransferInitiated(
+                transfer_id=str(transfer.transfer_id),
+                source_account_id=source_account_id,
+                destination_account_id=destination_account_id,
+                amount=amount,
+            )
+        )
+        return transfer
+
+    def complete(self) -> None:
+        self.raise_(TransferCompleted(transfer_id=str(self.transfer_id)))
+
+    def fail(self, reason: str) -> None:
+        self.raise_(TransferFailed(transfer_id=str(self.transfer_id), reason=reason))
+
+    @apply
+    def on_transfer_initiated(self, event: TransferInitiated):
+        self.transfer_id = event.transfer_id
+        self.source_account_id = event.source_account_id
+        self.destination_account_id = event.destination_account_id
+        self.amount = event.amount
+        self.status = "INITIATED"
+
+    @apply
+    def on_transfer_completed(self, event: TransferCompleted):
+        self.status = "COMPLETED"
+
+    @apply
+    def on_transfer_failed(self, event: TransferFailed):
+        self.status = "FAILED"
+
+
+class InitiateTransfer(Command, part_of=Transfer):
+    source_account_id: AccountId
+    destination_account_id: AccountId
+    amount: float
+
+
+class CompleteTransfer(Command, part_of=Transfer):
+    transfer_id: TransferId
+
+
+class FailTransfer(Command, part_of=Transfer):
+    transfer_id: TransferId
+    reason: str
+
+
+class TransferCommandHandler(CommandHandler, part_of=Transfer):
+    @handle(InitiateTransfer)
+    def handle_initiate_transfer(self, command: InitiateTransfer):
+        # A missing account raises ObjectNotFoundError before any account changes
+        accounts = current_domain.repository_for(Account)
+        accounts.get(command.source_account_id)
+        accounts.get(command.destination_account_id)
+
+        transfer = Transfer.initiate(
+            source_account_id=command.source_account_id,
+            destination_account_id=command.destination_account_id,
+            amount=command.amount,
+        )
+        current_domain.repository_for(Transfer).add(transfer)
+        return str(transfer.transfer_id)
+
+    @handle(CompleteTransfer)
+    def handle_complete_transfer(self, command: CompleteTransfer):
+        repo = current_domain.repository_for(Transfer)
+        transfer = repo.get(command.transfer_id)
+        transfer.complete()
+        repo.add(transfer)
+
+    @handle(FailTransfer)
+    def handle_fail_transfer(self, command: FailTransfer):
+        repo = current_domain.repository_for(Transfer)
+        transfer = repo.get(command.transfer_id)
+        transfer.fail(reason=command.reason)
+        repo.add(transfer)
+
+
+# ---------------------------------------------------------------------------
+# Event Handlers
+# ---------------------------------------------------------------------------
 class ComplianceAlertHandler(EventHandler, part_of=Account):
     @handle(DepositMade)
     def on_large_deposit(self, event: DepositMade):
@@ -173,8 +401,30 @@ class ComplianceAlertHandler(EventHandler, part_of=Account):
                 f"${event.amount:.2f} into account {event.account_id}"
             )
 
+    @handle(WithdrawalMade)
+    def on_large_withdrawal(self, event: WithdrawalMade):
+        if event.amount >= 5000:
+            print(
+                f"  [COMPLIANCE] Large withdrawal alert: "
+                f"${event.amount:.2f} from account {event.account_id}"
+            )
 
+
+class NotificationHandler(EventHandler, part_of=Account):
+    @handle(AccountOpened)
+    def on_account_opened(self, event: AccountOpened):
+        print(
+            f"  [NOTIFICATION] Welcome, {event.holder_name}! "
+            f"Your account {event.account_number} is now active."
+        )
+
+
+# ---------------------------------------------------------------------------
+# AccountSummary Projection (from domain events)
+# ---------------------------------------------------------------------------
 class AccountSummary(Projection):
+    """A read-optimized view of account data built from domain events."""
+
     account_id: AccountId = auto(identifier=True)
     account_number: str = field(max_length=20)
     holder_name: str = field(max_length=100)
@@ -219,30 +469,289 @@ class AccountSummaryProjector(
         repo.add(summary)
 
 
-# --8<-- [end:domain_setup]
+# ---------------------------------------------------------------------------
+# AccountReport Projection (from fact events)
+# ---------------------------------------------------------------------------
+class AccountReport(Projection):
+    """A projection built from fact events -- always reflects the latest
+    aggregate state without incremental calculations."""
+
+    account_id: AccountId = auto(identifier=True)
+    account_number: str = field(max_length=20)
+    holder_name: str = field(max_length=100)
+    balance: float = 0.0
+    status: str = field(max_length=20, default="ACTIVE")
+    last_updated: datetime.datetime | None = None
+
+
+class AccountReportHandler(
+    EventHandler,
+    part_of=Account,
+    stream_category="fidelis::account-fact",
+):
+    """Maintains the AccountReport projection from Account fact events.
+
+    Fact events carry the complete aggregate state, so the handler
+    either creates or fully replaces the projection record on every event.
+    """
+
+    @handle("Fidelis.AccountFactEvent.v1")
+    def on_account_fact_event(self, event):
+        repo = current_domain.repository_for(AccountReport)
+
+        report = repo.get_or_none(event.account_id)
+        if report is None:
+            report = AccountReport(
+                account_id=event.account_id,
+                account_number=event.account_number,
+                holder_name=event.holder_name,
+                balance=event.balance,
+                status=event.status,
+            )
+        else:
+            report.account_number = event.account_number
+            report.holder_name = event.holder_name
+            report.balance = event.balance
+            report.status = event.status
+
+        repo.add(report)
+
+
+# --8<-- [end:full_domain]
+# --8<-- [start:activity_feed_projection]
+class ActivityFeed(Projection):
+    """A cross-aggregate projection that tracks all account activity,
+    including deposits, withdrawals, and completed transfers."""
+
+    entry_id: str = auto(identifier=True, max_length=255)
+    account_id: AccountId = field(max_length=50)
+    entry_type: str = field(max_length=30)
+    amount: float = 0.0
+    description: str | None = field(max_length=255, default=None)
+    timestamp: datetime.datetime | None = None
+
+
+# --8<-- [end:activity_feed_projection]
+# --8<-- [start:activity_feed_projector]
+class ActivityFeedProjector(
+    Projector,
+    projector_for=ActivityFeed,
+    aggregates=[Account, Transfer],
+):
+    """Maintains the ActivityFeed by listening to events from both the
+    Account and Transfer aggregates."""
+
+    @on(DepositMade)
+    def on_deposit_made(self, event: DepositMade):
+        entry = ActivityFeed(
+            entry_id=event._metadata.headers.id,
+            account_id=event.account_id,
+            entry_type="deposit",
+            amount=event.amount,
+            description=f"Deposit: {event.reference or 'no reference'}",
+            timestamp=event._metadata.headers.time,
+        )
+        current_domain.repository_for(ActivityFeed).add(entry)
+
+    @on(WithdrawalMade)
+    def on_withdrawal_made(self, event: WithdrawalMade):
+        entry = ActivityFeed(
+            entry_id=event._metadata.headers.id,
+            account_id=event.account_id,
+            entry_type="withdrawal",
+            amount=event.amount,
+            description=f"Withdrawal: {event.reference or 'no reference'}",
+            timestamp=event._metadata.headers.time,
+        )
+        current_domain.repository_for(ActivityFeed).add(entry)
+
+    @on(TransferCompleted)
+    def on_transfer_completed(self, event: TransferCompleted):
+        entry = ActivityFeed(
+            entry_id=event._metadata.headers.id,
+            account_id=event.transfer_id,
+            entry_type="transfer_completed",
+            amount=0.0,
+            description=f"Transfer {event.transfer_id} completed",
+            timestamp=event._metadata.headers.time,
+        )
+        current_domain.repository_for(ActivityFeed).add(entry)
+
+
+# --8<-- [end:activity_feed_projector]
+# ---------------------------------------------------------------------------
+# Process Manager
+# ---------------------------------------------------------------------------
+class FundsTransferPM(
+    ProcessManager,
+    stream_categories=["fidelis::transfer", "fidelis::account"],
+):
+    transfer_id: TransferId | None = None
+    source_account_id: AccountId | None = None
+    destination_account_id: AccountId | None = None
+    amount: float | None = None
+    status: str = "new"
+
+    @handle(TransferInitiated, start=True, correlate="transfer_id")
+    def on_transfer_initiated(self, event: TransferInitiated) -> None:
+        self.transfer_id = event.transfer_id
+        self.source_account_id = event.source_account_id
+        self.destination_account_id = event.destination_account_id
+        self.amount = event.amount
+        self.status = "withdrawing"
+
+        current_domain.process(
+            MakeWithdrawal(
+                account_id=self.source_account_id,
+                amount=self.amount,
+                reference=f"transfer:{self.transfer_id}",
+                transfer_id=self.transfer_id,
+            )
+        )
+
+    @handle(WithdrawalMade, correlate="transfer_id")
+    def on_withdrawal_made(self, event: WithdrawalMade) -> None:
+        self.status = "depositing"
+
+        current_domain.process(
+            MakeDeposit(
+                account_id=self.destination_account_id,
+                amount=self.amount,
+                reference=f"transfer:{self.transfer_id}",
+                transfer_id=self.transfer_id,
+            )
+        )
+
+    @handle(WithdrawalDeclined, correlate="transfer_id")
+    def on_withdrawal_declined(self, event: WithdrawalDeclined) -> None:
+        self.status = "failing"
+
+        current_domain.process(
+            FailTransfer(transfer_id=self.transfer_id, reason=event.reason)
+        )
+
+    @handle(DepositMade, correlate="transfer_id")
+    def on_deposit_made(self, event: DepositMade) -> None:
+        self.status = "completing"
+
+        current_domain.process(CompleteTransfer(transfer_id=self.transfer_id))
+
+    @handle(DepositDeclined, correlate="transfer_id")
+    def on_deposit_declined(self, event: DepositDeclined) -> None:
+        self.status = "reversing"
+
+        current_domain.process(
+            FailTransfer(transfer_id=self.transfer_id, reason=event.reason)
+        )
+
+    @handle(TransferCompleted, correlate="transfer_id")
+    def on_transfer_completed(self, event: TransferCompleted) -> None:
+        self.status = "completed"
+        self.mark_as_complete()
+
+    @handle(TransferFailed, correlate="transfer_id", end=True)
+    def on_transfer_failed(self, event: TransferFailed) -> None:
+        if self.status == "reversing":
+            # Return the withdrawn amount to the source account. The deposit
+            # carries no transfer_id, so this process manager ignores it.
+            current_domain.process(
+                MakeDeposit(
+                    account_id=self.source_account_id,
+                    amount=self.amount,
+                    reference=f"reversal:{self.transfer_id}",
+                )
+            )
+        self.status = "failed"
+
+
 domain.config["logging"]["level"] = "WARNING"
 domain.init()
 
 
-# --8<-- [start:usage]
 if __name__ == "__main__":
+    # The demo runs its handlers inline, so it needs no server.
+    domain.config["event_processing"] = "sync"
+    domain.config["command_processing"] = "sync"
     with domain.domain_context():
-        # Handle the commands now. The server handles the events.
-        account_id = domain.process(
+        # Open two accounts
+        alice_id = domain.process(
             OpenAccount(
-                account_number="ACC-7742",
+                account_number="ACC-001",
                 holder_name="Alice Johnson",
-                opening_deposit=1000.00,
-            ),
-            asynchronous=False,
-        )
-        print(f"Account opened: {account_id}")
-
-        for amount in (500.00, 12000.00):
-            domain.process(
-                MakeDeposit(account_id=account_id, amount=amount),
-                asynchronous=False,
+                opening_deposit=10000.00,
             )
-            print(f"Deposit of ${amount:.2f} made")
-# --8<-- [end:usage]
+        )
+        bob_id = domain.process(
+            OpenAccount(
+                account_number="ACC-002",
+                holder_name="Bob Smith",
+                opening_deposit=5000.00,
+            )
+        )
+        print(f"Alice's account: {alice_id}")
+        print(f"Bob's account: {bob_id}")
+
+        # Direct deposit into Alice's account
+        domain.process(
+            MakeDeposit(
+                account_id=alice_id,
+                amount=2000.00,
+                reference="bonus",
+            )
+        )
+        print("Alice received $2,000.00 bonus")
+
+        # Verify aggregate state after direct operations
+        account_repo = current_domain.repository_for(Account)
+        alice = account_repo.get(alice_id)
+        bob = account_repo.get(bob_id)
+        print(f"\nAlice's balance: ${alice.balance:.2f}")  # 10000 + 2000 = 12000
+        print(f"Bob's balance: ${bob.balance:.2f}")  # 5000
+
+        # Verify AccountSummary projection via the read-only view
+        alice_summary = current_domain.view_for(AccountSummary).get(alice_id)
+        print(
+            f"\nAlice summary - Balance: ${alice_summary.balance:.2f}, "
+            f"Transactions: {alice_summary.transaction_count}"
+        )
+
+        # Verify fact events exist in the event store
+        fact_stream = f"{Account.meta_.stream_category}-fact-{alice_id}"
+        fact_messages = list(domain.event_store.read_all(fact_stream))
+        print(f"\nFact events for Alice: {len(fact_messages)}")
+        last_fact = fact_messages[-1].to_domain_object()
+        print(
+            f"Alice report  - Balance: ${last_fact.balance:.2f}, "
+            f"Status: {last_fact.status}"
+        )
+
+        # Transfer funds. FundsTransferPM runs the withdrawal, the deposit
+        # and the completion.
+        transfer_id = domain.process(
+            InitiateTransfer(
+                source_account_id=alice_id,
+                destination_account_id=bob_id,
+                amount=3000.00,
+            )
+        )
+        print(f"\nTransfer initiated: {transfer_id}")
+
+        transfer_repo = current_domain.repository_for(Transfer)
+        transfer = transfer_repo.get(transfer_id)
+        print(f"Transfer status: {transfer.status}")
+        alice_after = account_repo.get(alice_id)
+        bob_after = account_repo.get(bob_id)
+        print(f"Alice's balance: ${alice_after.balance:.2f}")  # 12000 - 3000
+        print(f"Bob's balance: ${bob_after.balance:.2f}")  # 5000 + 3000
+
+        assert alice.balance == 12000.00  # 10000 + 2000
+        assert bob.balance == 5000.00
+        assert alice_summary.balance == 12000.00
+        assert alice_summary.transaction_count == 2  # open + deposit
+        assert last_fact.balance == 12000.00
+        assert len(fact_messages) == 2  # one per state change (open + deposit)
+        assert transfer.status == "COMPLETED"
+        assert alice_after.balance == 9000.00
+        assert bob_after.balance == 8000.00
+        print("\nAll checks passed!")
 # --8<-- [end:full]

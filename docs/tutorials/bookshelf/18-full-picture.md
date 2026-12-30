@@ -1,4 +1,4 @@
-# Chapter 22: The Full Picture
+# Chapter 18: The Full Picture
 
 We have built a complete online bookstore from scratch. Let's step back
 and see the full architecture, review what we built, and look at where
@@ -78,23 +78,23 @@ to go from here.
 
 Each step changes one aggregate.
 
-### CLI Commands Used
+### CLI Commands
 
-| Command | Purpose | Chapter |
-|---------|---------|---------|
+| Command | Purpose | Where |
+|---------|---------|-------|
 | `protean shell` | Interactive exploration | 1 |
 | `protean db setup` | Create database tables | 8 |
 | `protean db drop` | Drop database tables | 8 |
 | `protean db truncate` | Clear all data | 8 |
 | `protean server` | Start async processing engine | 12 |
-| `protean events trace` | Trace message causation chains | 16 |
-| `protean dlq list` | List dead-letter queue entries | 17 |
-| `protean dlq inspect` | Inspect a failed message | 17 |
-| `protean dlq replay` | Replay a failed message | 17 |
-| `protean dlq replay-all` | Replay every failed message of a subscription | 17 |
-| `protean dlq purge` | Remove unrecoverable messages | 17 |
-| `protean subscriptions status` | Check handler health | 18 |
-| `protean observatory` | Real-time monitoring dashboard | 18 |
+| `protean events trace` | Trace message causation chains | [Message tracing guide](../../guides/observability/correlation-and-causation.md) |
+| `protean dlq list` | List dead-letter queue entries | [Dead-letter queues guide](../../guides/server/dead-letter-queues.md) |
+| `protean dlq inspect` | Inspect a failed message | [Dead-letter queues guide](../../guides/server/dead-letter-queues.md) |
+| `protean dlq replay` | Replay a failed message | [Dead-letter queues guide](../../guides/server/dead-letter-queues.md) |
+| `protean dlq replay-all` | Replay every failed message of a subscription | [Dead-letter queues guide](../../guides/server/dead-letter-queues.md) |
+| `protean dlq purge` | Remove unrecoverable messages | [Dead-letter queues guide](../../guides/server/dead-letter-queues.md) |
+| `protean subscriptions status` | Check handler health | [Monitoring guide](../../guides/server/monitoring.md) |
+| `protean observatory` | Real-time monitoring dashboard | [Monitoring guide](../../guides/server/monitoring.md) |
 
 ### CQRS Patterns Applied
 
@@ -107,8 +107,6 @@ Each step changes one aggregate.
 | Anti-Corruption Layer | Subscriber translates external data |
 | Domain Services | Check stock across Order and Inventory before confirming an order |
 | Process Manager / Saga | Multi-step fulfillment with compensation |
-| Priority Lanes | Bulk imports without starving production |
-| Dead Letter Queues | Failure recovery with fix-and-replay |
 
 ## Production Configuration Reference
 
@@ -174,11 +172,24 @@ protean observatory --domain bookshelf --port 9000 &
 
 ## Where to Go from Here
 
+### Operating the system
+
+These how-to guides cover the work after the application runs on the server:
+
+- **[Message tracing](../../guides/observability/correlation-and-causation.md)**:
+  Follow a command through every message it caused
+- **[Dead-letter queues](../../guides/server/dead-letter-queues.md)**: Find,
+  fix, and replay the messages a handler could not process
+- **[Monitoring](../../guides/server/monitoring.md)**: Watch subscription lag,
+  dead-letter queues, and projections
+- **[Priority lanes](../../guides/server/using-priority-lanes.md)**: Run a bulk
+  import without delaying production traffic
+
 ### Event Sourcing
 
 Store events as the source of truth instead of snapshots. The
 **[Event Sourcing Tutorial](../fidelis/index.md)** is a
-comprehensive 22-chapter guide that builds a banking platform, covering
+comprehensive 18-chapter guide that builds a banking platform, covering
 temporal queries, snapshots, event upcasting, and more.
 
 ### Going further
@@ -205,10 +216,8 @@ domain can use both. To build with application services, read
 
 ---
 
-You have built and operated a complete production CQRS
-system with Protean. The bookstore handles real traffic asynchronously,
-validates business rules across aggregates, integrates with external
-systems, and has full operational tooling for monitoring, debugging,
-and recovery.
+You have built a complete CQRS system with Protean. The bookstore processes
+events asynchronously, validates business rules across aggregates, and
+integrates with external systems.
 
 ---

@@ -1,4 +1,4 @@
-# Chapter 20: Orchestrating Multi-Step Workflows with Process Managers
+# Chapter 16: Orchestrating Multi-Step Workflows with Process Managers
 
 Order fulfillment in a real bookstore is a multi-step process: confirm
 the order, reserve inventory, arrange shipping. If shipping fails
@@ -29,7 +29,7 @@ First, we need a `Shipment` aggregate to represent shipments. Add it to
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch20/domain.py:shipping"
+--8<-- "guides/getting-started/tutorial/ch16/domain.py:shipping"
 ```
 
 The `create_shipment` method validates the address and raises either
@@ -57,7 +57,7 @@ module, `bookshelf/process_managers.py`, for it:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch20/domain.py:process_manager"
+--8<-- "guides/getting-started/tutorial/ch16/domain.py:process_manager"
 ```
 
 ### Key Concepts
@@ -149,7 +149,7 @@ Add the test to a new file, `tests/test_process_managers.py`:
 
 ```python
 # fragment
---8<-- "guides/getting-started/tutorial/ch20/domain.py:tests"
+--8<-- "guides/getting-started/tutorial/ch16/domain.py:tests"
 ```
 
 Process managers are best tested through integration tests that verify
@@ -174,12 +174,12 @@ building a rich storefront.
 
 ## Full Source
 
-??? example "bookshelf.py after chapter 20"
+??? example "bookshelf.py after chapter 16"
 
     ```python
-    --8<-- "guides/getting-started/tutorial/ch20/domain.py:full"
+    --8<-- "guides/getting-started/tutorial/ch16/domain.py:full"
     ```
 
 ## Next
 
-[Chapter 21: Advanced Query Patterns →](21-query-patterns.md)
+[Chapter 17: Advanced Query Patterns →](17-query-patterns.md)

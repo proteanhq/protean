@@ -108,11 +108,8 @@ on the `DepositMade` event.
 - The **anti-corruption layer** pattern for external integrations.
 - **`metadata.extensions`** for cross-cutting metadata.
 
-That completes Part III. We have evolved the system with schema changes
-(upcasting), performance optimization (snapshots), historical queries
-(temporal), and external integration (subscribers and enrichers). In Part IV,
-we tackle production operations, the daily reality of running an event-sourced
-system.
+In the next chapter, the finance team needs the current state of every account
+in a flat reporting database.
 
 ## Full Source
 

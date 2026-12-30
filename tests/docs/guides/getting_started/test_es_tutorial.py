@@ -58,10 +58,6 @@ ch15 = load_example("guides/getting-started/es-tutorial/ch15/domain.py")
 ch16 = load_example("guides/getting-started/es-tutorial/ch16/domain.py")
 ch17 = load_example("guides/getting-started/es-tutorial/ch17/domain.py")
 ch18 = load_example("guides/getting-started/es-tutorial/ch18/domain.py")
-ch19 = load_example("guides/getting-started/es-tutorial/ch19/domain.py")
-ch20 = load_example("guides/getting-started/es-tutorial/ch20/domain.py")
-ch21 = load_example("guides/getting-started/es-tutorial/ch21/domain.py")
-ch22 = load_example("guides/getting-started/es-tutorial/ch22/domain.py")
 
 # pytest imports this file once, so the chapters above load once and the
 # per-test fixture never closes them. This fixture closes them after the last
@@ -77,7 +73,7 @@ def _close_chapters():
 
 # These chapters have projections. On a real database, the tests create and drop
 # their artifacts.
-_HAS_PROJECTIONS = {ch06, ch08, ch15, ch18, ch20, ch22}
+_HAS_PROJECTIONS = {ch06, ch08, ch15, ch16, ch18}
 
 
 def _cleanup(domain) -> None:
@@ -458,8 +454,7 @@ _SYNC_DEMO_CHAPTERS = [
     "ch14",
     "ch15",
     "ch16",
-    "ch20",
-    "ch22",
+    "ch18",
 ]
 
 
@@ -1120,302 +1115,49 @@ class TestESTutorialCh15(_ESTutorialBase):
 class TestESTutorialCh16(_ESTutorialBase):
     _chapter_mod = ch16
 
-    def test_message_tracing(self):
-        domain = ch16.domain
-        with domain.domain_context():
-            account_id = domain.process(
-                ch16.OpenAccount(
-                    account_number="ACC-001",
-                    holder_name="Alice Johnson",
-                    opening_deposit=5000.00,
-                ),
-                correlation_id="audit-trail-dep-9921",
-            )
-            domain.process(
-                ch16.MakeDeposit(
-                    account_id=account_id,
-                    amount=15000.00,
-                    reference="wire-transfer-001",
-                ),
-                correlation_id="audit-trail-dep-9921",
-            )
-
-            tree = domain.event_store.build_causation_tree("audit-trail-dep-9921")
-            assert tree is not None
-
-            account = domain.repository_for(ch16.Account).get(account_id)
-            assert account.balance == 20000.00
-
-    def test_correlated_deposit_and_tracing(self):
-        domain = ch16.domain
-        with domain.domain_context():
-            account_id = domain.process(
-                ch16.OpenAccount(
-                    account_number="ACC-001",
-                    holder_name="Alice Johnson",
-                    opening_deposit=5000.00,
-                ),
-                correlation_id="audit-trail-dep-9921",
-            )
-            ch16.make_large_deposit(account_id)
-
-            account = domain.repository_for(ch16.Account).get(account_id)
-            assert account.balance == 20000.00
-
-            category = ch16.Account.meta_.stream_category
-            deposits = [
-                message
-                for message in domain.event_store.read(f"{category}-{account_id}")
-                if message.metadata.headers.type.endswith(".DepositMade.v1")
-            ]
-            assert len(deposits) == 1
-            deposit = deposits[0]
-            assert deposit.metadata.domain.correlation_id == "audit-trail-dep-9921"
-
-            chain, effects, tree = ch16.trace(deposit.metadata.headers.id)
-            command_id = chain[0].metadata.headers.id
-            _, command_effects, _ = ch16.trace(command_id)
-
-        assert [m.metadata.headers.type.rsplit(".", 2)[1] for m in chain] == [
-            "MakeDeposit",
-            "DepositMade",
-        ]
-        assert effects == []
-        assert [m.metadata.headers.id for m in command_effects] == [
-            deposit.metadata.headers.id
-        ]
-        assert tree is not None
-        assert tree.message_type.endswith(".OpenAccount.v1")
-        assert [child.message_type.rsplit(".", 2)[1] for child in tree.children] == [
-            "AccountOpened"
-        ]
-
-
-@pytest.mark.no_test_domain
-class TestESTutorialCh17(_ESTutorialBase):
-    _chapter_mod = ch17
-
-    def test_dead_letter_queues(self):
-        domain = ch17.domain
-        with domain.domain_context():
-            # The test covers the chapter's domain setup and touches no dead-letter queue.
-            account_id = domain.process(
-                ch17.OpenAccount(
-                    account_number="ACC-001",
-                    holder_name="Alice Johnson",
-                    opening_deposit=5000.00,
-                )
-            )
-            domain.process(
-                ch17.MakeDeposit(
-                    account_id=account_id,
-                    amount=25000.00,
-                    reference="suspicious-wire",
-                )
-            )
-
-            account = domain.repository_for(ch17.Account).get(account_id)
-            assert account.balance == 30000.00
-
-            stream = f"{ch17.Account.meta_.stream_category}-{account_id}"
-            messages = domain.event_store.read(stream)
-            assert len(messages) == 2
-
-
-@pytest.mark.no_test_domain
-class TestESTutorialCh18(_ESTutorialBase):
-    _chapter_mod = ch18
-
-    def test_monitoring_health(self):
-        domain = ch18.domain
-        with domain.domain_context():
-            # The test checks account and projection state, and no health monitoring.
-            account_id = domain.process(
-                ch18.OpenAccount(
-                    account_number="ACC-001",
-                    holder_name="Alice Johnson",
-                    opening_deposit=2000.00,
-                )
-            )
-            domain.process(
-                ch18.MakeDeposit(
-                    account_id=account_id, amount=500.00, reference="paycheck"
-                )
-            )
-
-            account = domain.repository_for(ch18.Account).get(account_id)
-            assert account.balance == 2500.00
-
-            summary = domain.repository_for(ch18.AccountSummary).get(account_id)
-            assert summary.balance == 2500.00
-            assert summary.transaction_count == 2
-
-
-@pytest.mark.no_test_domain
-class TestESTutorialCh19(_ESTutorialBase):
-    _chapter_mod = ch19
-
-    def test_priority_lanes(self):
-        domain = ch19.domain
-        with domain.domain_context():
-            account_id = domain.process(
-                ch19.OpenAccount(
-                    account_number="ACC-001",
-                    holder_name="Alice Johnson",
-                    opening_deposit=5000.00,
-                )
-            )
-            domain.process(
-                ch19.MakeDeposit(
-                    account_id=account_id, amount=1000.00, reference="paycheck"
-                )
-            )
-
-            migration_deposits = [
-                {"amount": 100.00, "reference": "migration-batch-001"},
-                {"amount": 200.00, "reference": "migration-batch-002"},
-                {"amount": 150.00, "reference": "migration-batch-003"},
-            ]
-            with ch19.processing_priority(ch19.Priority.BULK):
-                for item in migration_deposits:
-                    domain.process(
-                        ch19.MakeDeposit(
-                            account_id=account_id,
-                            amount=item["amount"],
-                            reference=item["reference"],
-                        )
-                    )
-
-            account = domain.repository_for(ch19.Account).get(account_id)
-            assert account.balance == 6450.00  # 5000 + 1000 + 100 + 200 + 150
-
-    @staticmethod
-    def _outbox_priorities(run, tmp_path) -> dict[object, int]:
-        """Run ``run`` on a fresh copy of the chapter with the outbox on.
-
-        Maps the account number of each ``AccountOpened`` and the amount of
-        each ``DepositMade`` to the priority its outbox row carries. With
-        priority lanes on, a row below the threshold of 0 goes to the
-        backfill stream. A fresh copy keeps the outbox off the shared
-        chapter domain.
-        """
-        # The copy sits in its own folder, because the shared chapter domain
-        # has already initialised the chapter's folder.
-        copy = tmp_path / "ch19" / "domain.py"
-        copy.parent.mkdir()
-        shutil.copy(
-            DOCS_SRC / "guides/getting-started/es-tutorial/ch19/domain.py", copy
-        )
-        chapter = load_example("ch19/domain.py", root=tmp_path)
-        domain = chapter.domain
-        domain.config["enable_outbox"] = True
-        domain._initialize()
-        with domain.domain_context():
-            run(chapter)
-            rows = domain._get_outbox_repo("default")._dao.query.all().items
-        return {
-            row.data.get("account_number") or row.data["amount"]: row.priority
-            for row in rows
-        }
-
-    def test_migration_runs_at_bulk_priority(self, tmp_path, capsys):
-        legacy = [
-            {"number": "LEG-001", "name": "Ada Lovelace", "balance": 100.0},
-            {"number": "LEG-002", "name": "Alan Turing", "balance": 250.0},
-        ]
-
-        priorities = self._outbox_priorities(
-            lambda chapter: chapter.migrate_legacy_accounts(legacy), tmp_path
-        )
-
-        assert priorities == {"LEG-001": -100, "LEG-002": -100}
-        assert capsys.readouterr().out.splitlines() == [
-            "Migrated 0 accounts...",
-            "Migration complete: 2 accounts queued.",
-        ]
-
-    def test_innermost_priority_wins(self, tmp_path):
-        def run(chapter):
-            vip_id = chapter.domain.process(
-                chapter.OpenAccount(
-                    account_number="VIP-001",
-                    holder_name="Grace Hopper",
-                    opening_deposit=10.0,
-                )
-            )
-            chapter.migrate_around_a_vip_deposit(vip_id)
-            vip = chapter.domain.repository_for(chapter.Account).get(vip_id)
-            assert vip.balance == 1_000_010.0
-
-        priorities = self._outbox_priorities(run, tmp_path)
-
-        # ``migrate_around_a_vip_deposit`` nests a CRITICAL (100) deposit in a BULK (-100) block.
-        assert priorities == {
-            "VIP-001": 0,
-            "MIGR-001": -100,
-            1_000_000.0: 100,
-            "MIGR-002": -100,
-        }
-
-    def test_per_command_priority(self, tmp_path):
-        def run(chapter):
-            account_id = chapter.open_migrated_account()
-            chapter.domain.process(
-                chapter.MakeDeposit(account_id=account_id, amount=5.0)
-            )
-
-        priorities = self._outbox_priorities(run, tmp_path)
-
-        assert priorities == {"MIGR-001": -100, 5.0: 0}
-
-
-@pytest.mark.no_test_domain
-class TestESTutorialCh20(_ESTutorialBase):
-    _chapter_mod = ch20
-
     def test_rebuilding_projections(self):
-        domain = ch20.domain
+        domain = ch16.domain
         with domain.domain_context():
             account_id = domain.process(
-                ch20.OpenAccount(
+                ch16.OpenAccount(
                     account_number="ACC-001",
                     holder_name="Alice Johnson",
                     opening_deposit=1000.00,
                 )
             )
             domain.process(
-                ch20.MakeDeposit(
+                ch16.MakeDeposit(
                     account_id=account_id, amount=500.00, reference="paycheck"
                 )
             )
             domain.process(
-                ch20.MakeWithdrawal(
+                ch16.MakeWithdrawal(
                     account_id=account_id, amount=200.00, reference="groceries"
                 )
             )
 
-            result = domain.rebuild_projection(ch20.AccountSummary)
+            result = domain.rebuild_projection(ch16.AccountSummary)
             assert result.success
 
-            rebuilt_summary = domain.repository_for(ch20.AccountSummary).get(account_id)
+            rebuilt_summary = domain.repository_for(ch16.AccountSummary).get(account_id)
             assert rebuilt_summary.balance == 1300.00
             assert rebuilt_summary.transaction_count == 3
 
     def test_rebuild_function_replays_every_event(self, capsys):
-        domain = ch20.domain
+        domain = ch16.domain
         with domain.domain_context():
             account_id = domain.process(
-                ch20.OpenAccount(
+                ch16.OpenAccount(
                     account_number="ACC-001",
                     holder_name="Alice Johnson",
                     opening_deposit=1000.00,
                 )
             )
-            domain.process(ch20.MakeDeposit(account_id=account_id, amount=500.00))
-            domain.process(ch20.MakeWithdrawal(account_id=account_id, amount=200.00))
+            domain.process(ch16.MakeDeposit(account_id=account_id, amount=500.00))
+            domain.process(ch16.MakeWithdrawal(account_id=account_id, amount=200.00))
         capsys.readouterr()
 
-        result = ch20.rebuild_account_summaries()
+        result = ch16.rebuild_account_summaries()
 
         assert result.success
         assert (result.events_dispatched, result.events_skipped) == (3, 0)
@@ -1423,36 +1165,36 @@ class TestESTutorialCh20(_ESTutorialBase):
             "Rebuilt 'AccountSummary': 3 events processed, 0 skipped\n"
         )
         with domain.domain_context():
-            summary = domain.repository_for(ch20.AccountSummary).get(account_id)
+            summary = domain.repository_for(ch16.AccountSummary).get(account_id)
             assert summary.balance == 1300.00
 
 
 @pytest.mark.no_test_domain
-class TestESTutorialCh21(_ESTutorialBase):
-    _chapter_mod = ch21
+class TestESTutorialCh17(_ESTutorialBase):
+    _chapter_mod = ch17
 
     def test_event_store_database(self):
-        domain = ch21.domain
+        domain = ch17.domain
         with domain.domain_context():
             account_id = domain.process(
-                ch21.OpenAccount(
+                ch17.OpenAccount(
                     account_number="ACC-001",
                     holder_name="Alice Johnson",
                     opening_deposit=1000.00,
                 )
             )
             domain.process(
-                ch21.MakeDeposit(
+                ch17.MakeDeposit(
                     account_id=account_id, amount=500.00, reference="paycheck"
                 )
             )
             domain.process(
-                ch21.MakeWithdrawal(
+                ch17.MakeWithdrawal(
                     account_id=account_id, amount=200.00, reference="rent"
                 )
             )
 
-            stream = f"{ch21.Account.meta_.stream_category}-{account_id}"
+            stream = f"{ch17.Account.meta_.stream_category}-{account_id}"
             messages = domain.event_store.read(stream)
             assert len(messages) == 3
 
@@ -1460,26 +1202,26 @@ class TestESTutorialCh21(_ESTutorialBase):
             assert hasattr(first_msg, "metadata")
             assert first_msg.metadata.headers.type is not None
 
-            account = domain.repository_for(ch21.Account).get(account_id)
+            account = domain.repository_for(ch17.Account).get(account_id)
             assert account.balance == 1300.00  # 1000 + 500 - 200
 
 
 @pytest.mark.no_test_domain
-class TestESTutorialCh22(_ESTutorialBase):
-    _chapter_mod = ch22
+class TestESTutorialCh18(_ESTutorialBase):
+    _chapter_mod = ch18
 
     def test_the_full_picture(self):
-        domain = ch22.domain
+        domain = ch18.domain
         with domain.domain_context():
             alice_id = domain.process(
-                ch22.OpenAccount(
+                ch18.OpenAccount(
                     account_number="ACC-001",
                     holder_name="Alice Johnson",
                     opening_deposit=10000.00,
                 )
             )
             bob_id = domain.process(
-                ch22.OpenAccount(
+                ch18.OpenAccount(
                     account_number="ACC-002",
                     holder_name="Bob Smith",
                     opening_deposit=5000.00,
@@ -1487,41 +1229,41 @@ class TestESTutorialCh22(_ESTutorialBase):
             )
 
             domain.process(
-                ch22.MakeDeposit(account_id=alice_id, amount=2000.00, reference="bonus")
+                ch18.MakeDeposit(account_id=alice_id, amount=2000.00, reference="bonus")
             )
 
-            account_repo = domain.repository_for(ch22.Account)
+            account_repo = domain.repository_for(ch18.Account)
             alice = account_repo.get(alice_id)
             bob = account_repo.get(bob_id)
             assert alice.balance == 12000.00
             assert bob.balance == 5000.00
 
-            summary_repo = domain.repository_for(ch22.AccountSummary)
+            summary_repo = domain.repository_for(ch18.AccountSummary)
             alice_summary = summary_repo.get(alice_id)
             assert alice_summary.balance == 12000.00
             assert alice_summary.transaction_count == 2
 
-            fact_stream = f"{ch22.Account.meta_.stream_category}-fact-{alice_id}"
+            fact_stream = f"{ch18.Account.meta_.stream_category}-fact-{alice_id}"
             fact_messages = domain.event_store.read(fact_stream)
             assert len(fact_messages) == 2
             last_fact = fact_messages[-1].to_domain_object()
             assert last_fact.balance == 12000.00
 
             transfer_id = domain.process(
-                ch22.InitiateTransfer(
+                ch18.InitiateTransfer(
                     source_account_id=alice_id,
                     destination_account_id=bob_id,
                     amount=3000.00,
                 )
             )
-            transfer = domain.repository_for(ch22.Transfer).get(transfer_id)
+            transfer = domain.repository_for(ch18.Transfer).get(transfer_id)
             assert transfer.status == "COMPLETED"
             assert account_repo.get(alice_id).balance == 9000.00
             assert account_repo.get(bob_id).balance == 8000.00
 
     def _open(self, domain, number: str, opening_deposit: float) -> str:
         return domain.process(
-            ch22.OpenAccount(
+            ch18.OpenAccount(
                 account_number=number,
                 holder_name=number,
                 opening_deposit=opening_deposit,
@@ -1529,49 +1271,49 @@ class TestESTutorialCh22(_ESTutorialBase):
         )
 
     def test_transfer_to_a_closed_account_fails_and_restores_the_source(self):
-        domain = ch22.domain
+        domain = ch18.domain
         with domain.domain_context():
             source_id = self._open(domain, "ACC-001", 1000.00)
             destination_id = self._open(domain, "ACC-002", 0.00)
-            domain.process(ch22.CloseAccount(account_id=destination_id))
+            domain.process(ch18.CloseAccount(account_id=destination_id))
 
             transfer_id = domain.process(
-                ch22.InitiateTransfer(
+                ch18.InitiateTransfer(
                     source_account_id=source_id,
                     destination_account_id=destination_id,
                     amount=300.00,
                 )
             )
 
-            transfer = domain.repository_for(ch22.Transfer).get(transfer_id)
+            transfer = domain.repository_for(ch18.Transfer).get(transfer_id)
             assert transfer.status == "FAILED"
-            account_repo = domain.repository_for(ch22.Account)
+            account_repo = domain.repository_for(ch18.Account)
             assert account_repo.get(source_id).balance == 1000.00
             assert account_repo.get(destination_id).balance == 0.00
 
     def test_transfer_with_insufficient_funds_fails_and_moves_nothing(self):
-        domain = ch22.domain
+        domain = ch18.domain
         with domain.domain_context():
             source_id = self._open(domain, "ACC-001", 100.00)
             destination_id = self._open(domain, "ACC-002", 50.00)
 
             transfer_id = domain.process(
-                ch22.InitiateTransfer(
+                ch18.InitiateTransfer(
                     source_account_id=source_id,
                     destination_account_id=destination_id,
                     amount=300.00,
                 )
             )
 
-            transfer = domain.repository_for(ch22.Transfer).get(transfer_id)
+            transfer = domain.repository_for(ch18.Transfer).get(transfer_id)
             assert transfer.status == "FAILED"
-            account_repo = domain.repository_for(ch22.Account)
+            account_repo = domain.repository_for(ch18.Account)
             assert account_repo.get(source_id).balance == 100.00
             assert account_repo.get(destination_id).balance == 50.00
 
     def _initiate(self, domain, source_id: str, destination_id: str) -> None:
         domain.process(
-            ch22.InitiateTransfer(
+            ch18.InitiateTransfer(
                 source_account_id=source_id,
                 destination_account_id=destination_id,
                 amount=500.00,
@@ -1580,7 +1322,7 @@ class TestESTutorialCh22(_ESTutorialBase):
 
     @pytest.mark.parametrize("missing", ["source", "destination"])
     def test_transfer_naming_a_missing_account_is_rejected(self, missing):
-        domain = ch22.domain
+        domain = ch18.domain
         with domain.domain_context():
             account_id = self._open(domain, "ACC-001", 10000.00)
             ids = {"source": account_id, "destination": account_id}
@@ -1589,34 +1331,34 @@ class TestESTutorialCh22(_ESTutorialBase):
             with pytest.raises(ObjectNotFoundError, match="no-such-account"):
                 self._initiate(domain, ids["source"], ids["destination"])
 
-            account = domain.repository_for(ch22.Account).get(account_id)
+            account = domain.repository_for(ch18.Account).get(account_id)
             assert account.balance == 10000.00
             event_types = _event_types(domain)
             assert "Fidelis.TransferInitiated.v1" not in event_types
             assert "Fidelis.WithdrawalMade.v1" not in event_types
 
     def test_report_follows_the_account(self):
-        domain = ch22.domain
+        domain = ch18.domain
         with domain.domain_context():
             account_id = domain.process(
-                ch22.OpenAccount(
+                ch18.OpenAccount(
                     account_number="ACC-001",
                     holder_name="Alice Johnson",
                     opening_deposit=1000.00,
                 )
             )
-            handler = ch22.AccountReportHandler()
+            handler = ch18.AccountReportHandler()
             handler.on_account_fact_event(
-                latest_fact_event(domain, ch22.Account, account_id)
+                latest_fact_event(domain, ch18.Account, account_id)
             )
-            reports = domain.repository_for(ch22.AccountReport)
+            reports = domain.repository_for(ch18.AccountReport)
             assert reports.get(account_id).balance == 1000.00
 
             domain.process(
-                ch22.MakeDeposit(account_id=account_id, amount=500.00, reference="pay")
+                ch18.MakeDeposit(account_id=account_id, amount=500.00, reference="pay")
             )
             handler.on_account_fact_event(
-                latest_fact_event(domain, ch22.Account, account_id)
+                latest_fact_event(domain, ch18.Account, account_id)
             )
 
             report = reports.get(account_id)
@@ -1628,20 +1370,20 @@ class TestESTutorialCh22(_ESTutorialBase):
             ) == ("ACC-001", "Alice Johnson", 1500.00, "ACTIVE")
 
     def test_report_handler_lets_a_load_failure_propagate(self, monkeypatch):
-        domain = ch22.domain
+        domain = ch18.domain
         with domain.domain_context():
             account_id = domain.process(
-                ch22.OpenAccount(
+                ch18.OpenAccount(
                     account_number="ACC-001",
                     holder_name="Alice Johnson",
                     opening_deposit=1000.00,
                 )
             )
-            fact = latest_fact_event(domain, ch22.Account, account_id)
-            handler = ch22.AccountReportHandler()
+            fact = latest_fact_event(domain, ch18.Account, account_id)
+            handler = ch18.AccountReportHandler()
             handler.on_account_fact_event(fact)
             fail_repository_loads(
-                monkeypatch, domain.repository_for(ch22.AccountReport)
+                monkeypatch, domain.repository_for(ch18.AccountReport)
             )
 
             with pytest.raises(ConnectionError, match="database unavailable"):
