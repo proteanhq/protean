@@ -592,6 +592,74 @@ class TestAssociations:
             )
 
     @pytest.mark.parametrize(
+        ("via", "specials", "index", "named"),
+        [
+            ("order_id", 'HasMany("Special", via="oref")', "order_id", "order_code"),
+            ("order_id", 'HasMany("Special", via="oref")', "order_code", None),
+            ("order_id", None, "order_id", "order_code"),
+            ("order_id", None, "order_code", None),
+            (
+                "order_code",
+                'HasMany("Special", via="order_id")',
+                "order_code",
+                "order_id",
+            ),
+            ("order_code", 'HasMany("Special", via="oref")', "order_code", None),
+            ("order_code", None, "order_code", None),
+        ],
+    )
+    def test_an_index_of_an_extending_class_names_the_link_that_the_class_gets(
+        self, tmp_path, via, specials, index, named
+    ):
+        """``Order`` holds ``Item`` once, and ``Special`` through another link or not at all."""
+        link = f"{via} = String(max_length=5)"
+        text = _case("special_item.py").replace(
+            'items = HasMany("Item")',
+            f'code = String(identifier=True, max_length=5)\n    items = HasMany("Item", via="{via}")',
+        )
+        held = f"    specials = {specials}\n" if specials else ""
+        text = text.replace('    specials = HasMany("Special")\n', held)
+        text = text.replace("order = Reference(Order)", link)
+        text = text.replace(
+            "@d.entity(part_of=Order)\nclass Special",
+            f'@d.entity(part_of=Order, indexes=[Index("{index}")])\nclass Special',
+        ).replace("import Domain", "import Domain, Index")
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert result.has(link) == (named is not None)
+        if named is None:
+            _imports(tmp_path, result.after["shop.py"])
+        else:
+            assert f"Name `{named}` in the index" in result.left(f"{via} = ")
+
+    @pytest.mark.parametrize("index", ["lead_ref", "backup_ref"])
+    def test_an_index_of_an_extending_class_with_two_links_names_either(
+        self, tmp_path, index
+    ):
+        text = _case("special_item.py").replace(
+            'items = HasMany("Item")',
+            'items = HasMany("Item", via="lead_ref")\n    items_too = HasMany("Item", via="backup_ref")',
+        )
+        text = text.replace(
+            'specials = HasMany("Special")',
+            'specials = HasMany("Special", via="lead_ref")\n    specials_too = HasMany("Special", via="backup_ref")',
+        )
+        text = text.replace(
+            "order = Reference(Order)",
+            "lead_ref = String(max_length=5)\n    backup_ref = String(max_length=5)",
+        )
+        text = text.replace(
+            "@d.entity(part_of=Order)\nclass Special",
+            f'@d.entity(part_of=Order, indexes=[Index("{index}")])\nclass Special',
+        ).replace("import Domain", "import Domain, Index")
+
+        result = _run(tmp_path, {"shop.py": text}, STRING)
+
+        assert not result.has(f"{index} = String(max_length=5)")
+        _imports(tmp_path, result.after["shop.py"])
+
+    @pytest.mark.parametrize(
         ("second", "left"),
         [
             ('extras = HasMany("Item")', False),

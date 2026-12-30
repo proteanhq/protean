@@ -396,10 +396,7 @@ class Links:
             return association.via
         if association.call is None:
             return f"{underscore(owner.name)}_id"
-        identifier = self.classes.identifier(owner)
-        if identifier is None:
-            return None
-        return f"{underscore(owner.name)}_{identifier.attribute}"
+        return self._identifier_link(owner)
 
     def via(self, association: Association) -> str | None:
         """Return the ``via`` that keeps the link of an association, or ``None`` when it needs none."""
@@ -690,6 +687,10 @@ class Links:
             association, owner
         ):
             return association.links[owner]
+        return self._identifier_link(owner)
+
+    def _identifier_link(self, owner: ClassRef) -> str | None:
+        """Return ``<parent>_<identifier>``, or ``None`` when the source does not settle the identifier."""
         identifier = self.classes.identifier(owner)
         if identifier is None:
             return None
@@ -800,35 +801,37 @@ class Links:
             extending = self._indexed_below(declaration)
             if extending is None:
                 return None
-            query = self._query_name_on(extending, owner)
+            query = self._query_names_on(extending, owner)[0]
         elif indexed(self.classes, declaration.child, name, keys_only=False) is False:
             return None
         new = query or f"{underscore(owner.name)}_<identifier>"
         return f"Left unchanged: an index names `{name}` or the pass cannot read `indexes`, and an index names the new link `{new}`. Name `{new}` in the index, then run the command again."
 
     def _indexed_below(self, declaration: Declaration) -> ClassRef | None:
-        """Return a class whose index names a link that only the child it extends gets.
+        """Return a class that extends the child, when its index names a link that it does not get.
 
-        A parent that holds the child in several fields can hold the extending
-        class through another link.
+        Its link to the same parent can have another name than the child's link.
         """
         name, owner = declaration.name, declaration.owner
-        if not self._shares_child(declaration.association, owner):
-            return None
         for each in self.classes.descendants(declaration.child):
             if (
-                self._query_name_on(each, owner) != name
+                name not in self._query_names_on(each, owner)
                 and indexed(self.classes, each, name, keys_only=False) is not False
             ):
                 return each
         return None
 
-    def _query_name_on(self, child: ClassRef, owner: ClassRef) -> str | None:
-        """Return the query name of the first link to ``owner`` that a listed field adds to ``child``."""
-        for association in self._associations.values():
-            if association.child == child and owner in association.links:
-                return self._query_name(association, owner)
-        return None
+    def _query_names_on(self, child: ClassRef, owner: ClassRef) -> list[str | None]:
+        """Return the query name of each link to ``owner`` that ``child`` gets.
+
+        A child that no listed field of ``owner`` holds gets ``<parent>_<identifier>``.
+        """
+        names = [
+            self._query_name(association, owner)
+            for association in self._associations.values()
+            if association.child == child and owner in association.links
+        ]
+        return names or [self._identifier_link(owner)]
 
     @staticmethod
     def _plain_reason(declaration: Declaration) -> str | None:

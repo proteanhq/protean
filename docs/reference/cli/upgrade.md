@@ -699,9 +699,9 @@ same run leaves the field out.
   query gives the link. That is the link's own name when the new field has no
   `via=`, or when another field of the parent holds the same child. Otherwise it is
   the parent's class name in snake case, followed by the parent's identifier, such
-  as `book_isbn`. When several fields of the parent hold the child, an index of a
-  class that extends the child still counts in two cases: no field of the parent
-  holds that class, or a query gives the link of that class another name. This rule
+  as `book_isbn`. An index of a class that extends the child still counts when a
+  query gives each link of that class to the parent another name. When no field of
+  the parent holds that class, its link has the name with the identifier. This rule
   does not count a field of the parent that stands in an `if` block, takes its value
   from another name or names a class that the command cannot find.
 - A statement that the rewrite keeps, such as a method, has the name of the link, the
