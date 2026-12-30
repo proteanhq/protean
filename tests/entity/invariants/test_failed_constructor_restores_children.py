@@ -129,15 +129,27 @@ class Card(Entity, part_of=Basket):
 
 
 class Shipment(Aggregate):
+    cap: int = 10
     pallets: list["Pallet"] = field(default_factory=list)
 
-    def __init__(self, *, refuse=False, **values):
+    def __init__(self, *, refuse=False, weigh=False, extra=None, **values):
+        if weigh:
+            values["pallets"][0].weight = 99
+            values["pallets"][0].boxes[0].size = 99
+        if extra is not None:
+            values["pallets"] = [*values["pallets"], extra]
         super().__init__(**values)
         if refuse:
             raise ValidationError({"refuse": ["refused"]})
 
+    @invariant.post
+    def cap_must_be_positive(self):
+        if self.cap <= 0:
+            raise ValidationError({"cap": ["Must be positive"]})
+
 
 class Pallet(Entity, part_of=Shipment):
+    weight: int = 1
     boxes: list["PalletBox"] = field(default_factory=list)
 
     def __init__(self, *, refuse=False, **values):
@@ -391,6 +403,40 @@ class TestAnOverriddenInit:
         assert box._owner is pallet
         test_domain.repository_for(Shipment).add(first)
         assert test_domain.repository_for(Shipment).get(first.id).pallets == [pallet]
+
+    @pytest.mark.parametrize(
+        "values, key",
+        [
+            pytest.param({"cap": 0}, "cap", id="post invariant"),
+            pytest.param({"cap": "many"}, "cap", id="field check"),
+            pytest.param({"refuse": True}, "refuse", id="the override"),
+        ],
+    )
+    def test_a_change_made_before_the_base_constructor_is_undone(self, values, key):
+        box = PalletBox()
+        pallet = Pallet(boxes=[box])
+        first = Shipment(pallets=[pallet])
+
+        with pytest.raises(ValidationError) as exc:
+            Shipment(weigh=True, pallets=[pallet], **values)
+        assert set(exc.value.messages) == {key}
+
+        assert pallet.weight == 1
+        assert box.size == 1
+        assert pallet._root is first
+        assert box._owner is pallet
+
+    def test_a_pallet_the_override_adds_stays_with_its_shipment(self):
+        pallet, extra = Pallet(), Pallet()
+        first = Shipment(pallets=[pallet, extra])
+
+        with pytest.raises(ValidationError) as exc:
+            Shipment(cap=0, extra=extra, pallets=[pallet])
+        assert set(exc.value.messages) == {"cap"}
+
+        for each in (pallet, extra):
+            assert each._root is first
+            assert each.shipment is first
 
     def test_a_held_box_stays_with_its_pallet(self):
         box = PalletBox()

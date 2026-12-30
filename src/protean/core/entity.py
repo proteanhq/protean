@@ -486,20 +486,19 @@ class _SuppliedChildren:
     def capture(self, association_values: Mapping[str, Any]) -> None:
         """Keep the state of each child in ``association_values`` and of every child loaded below it.
 
-        Call it once for all the values, before the first is assigned. An assignment
-        overwrites the links of its children, and one child can be in two values.
+        A child captured earlier in the call keeps its first state. Pass all the
+        values before the first is assigned. An assignment overwrites the links of
+        its children, and one child can be in two values.
         """
-        snapshots = _snapshot_entity_trees(
-            [
-                child
-                for value in association_values.values()
-                for child in _association_items(value)
-            ]
-        )
-        _add_missing_snapshots(self._snapshots, snapshots)
-        for snapshot in snapshots:
-            entity = snapshot.entity
-            self._last_saves.setdefault(id(entity), entity._state.last_save)
+        children = [
+            child
+            for value in association_values.values()
+            for child in _association_items(value)
+        ]
+        for entity in _loaded_trees(children):
+            if id(entity) not in self._last_saves:
+                self._last_saves[id(entity)] = entity._state.last_save
+                self._snapshots.append(_snapshot_entity(entity))
 
     def mark_joined(self, aggregate: "BaseEntity") -> None:
         """Mark every loaded child of ``aggregate`` as joined.
@@ -564,10 +563,12 @@ class _EntityMetaclass(ElementModelMetaclass):
         def __call__(cls, *args: Any, **kwargs: Any) -> Any:
             """Build an entity, and restore the children passed to it when the call raises.
 
-            The call includes an ``__init__`` override, so an error that the override
-            raises after ``super().__init__()`` restores the children too.
+            The call includes an ``__init__`` override. A change that the override
+            makes to a child before ``super().__init__()`` is undone, and so is the
+            link to the new entity when the override raises after it.
             """
             children = _SuppliedChildren()
+            children.capture(_split_association_values(cls, kwargs)[1])
             token = _supplied_children.set(children)
             try:
                 with children.undo_on_failure():
@@ -1246,8 +1247,8 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         )
         _assign_descriptor_values(self, field_values, failures)
         # A ``HasMany`` or ``HasOne`` setter links the given children to this
-        # entity. The setters run only after every field value passes. Any later
-        # failure in the constructor restores the children captured here.
+        # entity. The setters run only after every field value passes. This capture
+        # adds the children that an ``__init__`` override or a validator supplied.
         if not failures:
             children.capture(association_values)
             _assign_descriptor_values(self, association_values, failures)
