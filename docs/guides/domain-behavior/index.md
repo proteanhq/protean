@@ -86,7 +86,7 @@ through command handlers to HTTP responses.
 
 !!! seealso "See also"
     For design guidance and trade-offs, see the
-    [Patterns & Recipes](../../patterns/index.md) section, particularly
+    [Patterns](../../patterns/index.md) section, particularly
     [Encapsulate State Changes](../../patterns/encapsulate-state-changes.md),
     [Validation Layering](../../patterns/validation-layering.md), and [Thin
     Handlers, Rich Domain](../../patterns/thin-handlers-rich-domain.md).

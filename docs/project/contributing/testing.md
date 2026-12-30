@@ -840,6 +840,8 @@ A test already runs some files, such as a test module or a `conftest.py`. When a
 
 Each page you move to `docs_src` gets behaviour tests in `tests/docs`, in one file per page at the page's path. Folder names use underscores, and the file name starts with `test_`: the tests for `docs/guides/change-state/unit-of-work.md` are in `tests/docs/guides/change_state/test_unit_of_work.py`. A test loads an example with `load_example(path)` from `tests/docs/support.py`, then checks what the example does. The `path` is relative to `docs_src`. Pass the path as a string literal.
 
+When a page moves, its `docs_src` folder and its tests stay in their old folders. The examples for `docs/guides/migration/v0-19.md` are in `docs_src/reference/migration/v0-19/`, and its tests are in `tests/docs/reference/migration/test_v0_19.py`.
+
 `tests/docs/test_docs_src_is_tested.py` fails on a `docs_src` file that no test loads. It finds the loaded files by reading the test source for `load_example` and `run_example_tests` calls with a literal path, and for imports of `docs_src` packages. A file no test loads yet goes into its `ALLOWLIST`. That list is strict too: a listed file that a test now loads fails the check until you remove its entry.
 
 Once a page takes all its code from `docs_src`, add it to `PAGES` in `tests/docs/test_pages_take_code_from_docs_src.py`, in sorted order. On a page in `PAGES`, every Python block is either marked `# fragment` or holds only named-section includes, so the page cannot go back to inline code.
