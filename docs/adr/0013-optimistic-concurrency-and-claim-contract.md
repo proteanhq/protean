@@ -389,7 +389,9 @@ Work holds.
   changes to its other attributes.
 - The post-invariants run before the savepoint closes, once the Unit of Work
   holds every claimed instance. A refusal rolls back the savepoint, restores
-  every held instance and stops tracking each aggregate loaded during the claim.
+  every held instance that the claim changed, and stops tracking each aggregate
+  of the same database loaded during the claim. Writes that an invariant made
+  to another database stay, and so do their events.
 - The claim builds an aggregate that the Unit of Work does not hold from its
   row. The Unit of Work then tracks it, so a later load returns the same
   instance.

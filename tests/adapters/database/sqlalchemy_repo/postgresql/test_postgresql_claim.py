@@ -247,9 +247,27 @@ class GuardedClaimJob(Aggregate):
             self.raise_(JobClaimed(job_id=self.id))
 
     @invariant.post
+    def a_claimed_job_with_the_audited_note_saves_an_audit(self):
+        if self.status == "claimed" and self.note == "audited":
+            audits = current_domain.repository_for(JobAudit)
+            audit = audits.get(self.id)
+            audit.claims += 1
+            audit.raise_(ClaimAudited(job_id=self.id))
+            audits.add(audit)
+
+    @invariant.post
     def a_claimed_job_is_not_blocked(self):
         if self.status == "claimed" and self.note == "blocked":
             raise ValidationError({"note": ["is blocked"]})
+
+
+class ClaimAudited(Event, part_of="JobAudit"):
+    job_id: str
+
+
+class JobAudit(Aggregate, database="secondary"):
+    id: str = field(identifier=True, max_length=20)
+    claims: int = 0
 
 
 class GuardedClaimJobModel(
@@ -278,6 +296,9 @@ def jobs(test_domain):
     test_domain.register(GuardedClaimJob)
     test_domain.register(GuardedClaimJobModel)
     test_domain.register(JobClaimed)
+    test_domain.config["databases"]["secondary"] = {"provider": "memory"}
+    test_domain.register(JobAudit)
+    test_domain.register(ClaimAudited)
     test_domain.init(traverse=False)
     repo = test_domain.repository_for(GuardedClaimJob)
     dao = repo._dao
@@ -485,6 +506,27 @@ class TestPostgresClaimInsideAUnitOfWork:
             jobs.add(loaded)
 
         assert _stored(jobs, "b") == ("ready", "mine", version + 1)
+
+    @plain_and_held_back
+    def test_a_refusal_keeps_a_save_that_an_invariant_made_on_another_provider(
+        self, test_domain, jobs, hold_back
+    ):
+        jobs.add(GuardedClaimJob(id="a", seq=0, note="audited"))
+        jobs.add(GuardedClaimJob(id="b", seq=1, note="blocked"))
+        audits = test_domain.repository_for(JobAudit)
+        audits.add(JobAudit(id="a"))
+
+        with UnitOfWork():
+            with pytest.raises(ValidationError) as err:
+                _claim_jobs(jobs, hold_back)
+
+            assert err.value.messages == {"note": ["is blocked"]}
+
+        assert _stored(jobs, "a")[0] == "ready"
+        assert audits.get("a").claims == 1
+        stream = f"{JobAudit.meta_.stream_category}-a"
+        (message,) = test_domain.event_store.read(stream)
+        assert message.data["job_id"] == "a"
 
     @plain_and_held_back
     def test_the_claim_is_one_update_in_one_savepoint(

@@ -489,19 +489,22 @@ class UnitOfWork:
             self._saved.add((provider_name, *key))
 
     @contextmanager
-    def _undo_tracking_on_failure(self) -> Iterator[None]:
-        """Restore the tracked and the saved aggregates when the block raises.
+    def _undo_tracking_on_failure(self, provider_name: str) -> Iterator[None]:
+        """Restore the tracked and the saved aggregates of ``provider_name`` when the block raises.
 
         A later load then reads an aggregate that the block loaded from the
-        store again.
+        store again. Another provider keeps its writes, so its aggregates stay
+        tracked and saved.
         """
-        identity_map = {name: dict(items) for name, items in self._identity_map.items()}
-        saved = set(self._saved)
+        tracked = dict(self._identity_map[provider_name])
+        saved = {key for key in self._saved if key[0] == provider_name}
         try:
             yield
         except BaseException:
-            self._identity_map = defaultdict(dict, identity_map)
-            self._saved = saved
+            self._identity_map[provider_name] = tracked
+            self._saved = saved | {
+                key for key in self._saved if key[0] != provider_name
+            }
             raise
 
     def _record_write(self, provider_name: str, entity_cls: type) -> None:

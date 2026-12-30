@@ -515,7 +515,7 @@ def _claim_in_savepoint(
 
     guarded = stored_criteria & dao._stored_criteria(_held_versions_match(dao))
     with (
-        current_uow._undo_tracking_on_failure(),
+        current_uow._undo_tracking_on_failure(dao.provider.name),
         _undo_held_on_failure() as before,
         savepoint,
     ):
