@@ -395,8 +395,8 @@ adapters but not on Elasticsearch. Full-text (`search`), geospatial, and
 vector-similarity lookups are backend-specific and are not part of the
 portable contract.
 
-A free-form list is a list field that declares no item type, such as `List()`
-or `list[Any]`. On a free-form list, the query layer raises
+A free-form list is a list field that declares no item type, such as
+`list[Any]`. On a free-form list, the query layer raises
 `NotImplementedError` for `any`, `overlap` and `contains` before any adapter
 runs. PostgreSQL stores a free-form list in a `JSON` column. A `JSON` column
 has no equality or ordering operator. On such a field, and on any other field
@@ -459,7 +459,7 @@ the other adapters.
 | Attribute | Domain name | Default stored name |
 |---|---|---|
 | A field | `status` | `status` |
-| A `Reference`, or the link to a parent | `order_id` | `order_id` |
+| The link to a parent | `order_id` | `order_id` |
 | An attribute of a value object | `address__city` | `address_city` |
 
 The link to a parent is `<parent>_id` for any identifier when an annotated

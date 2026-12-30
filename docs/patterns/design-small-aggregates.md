@@ -94,13 +94,18 @@ relationships between them.
 
 ```python
 # fragment
-# Anti-pattern: Customer embedded inside Order
+# Anti-pattern: Customer embedded inside Order as a child entity
+class Customer(Entity, part_of="Order"):
+    name: str
+    email: str
+
+
 class Order(Aggregate):
-    order_id: Auto(identifier=True)
-    customer = HasOne(Customer)        # Embeds the entire Customer aggregate
-    items = HasMany(OrderItem)
-    status: String(default="pending")
-    total: Float(default=0.0)
+    order_id: str = auto(identifier=True)
+    customer: Customer | None = None  # Embeds the entire Customer
+    items: list[OrderItem] = field(default_factory=list)
+    status: str = "pending"
+    total: float = 0.0
 ```
 
 Which gives you:
@@ -284,13 +289,13 @@ Take a project management system with these requirements:
 # fragment
 # Anti-pattern: everything in one aggregate
 class Project(Aggregate):
-    name: String(required=True)
-    description: Text()
-    status: String(default="active")
-    team = HasOne(Team)
-    tasks = HasMany(Task)              # Could be hundreds
-    time_entries = HasMany(TimeEntry)   # Could be thousands
-    progress: Float(default=0.0)
+    name: str
+    description: str | None = None
+    status: str = "active"
+    team: Team | None = None
+    tasks: list[Task] = field(default_factory=list)              # Could be hundreds
+    time_entries: list[TimeEntry] = field(default_factory=list)  # Could be thousands
+    progress: float = 0.0
 ```
 
 Logging a single time entry loads and saves the whole Project, with every task,
@@ -384,17 +389,19 @@ the wrong reason. Boundaries come from **business rules**, not screen layout.
 Put orders and customers on one page tomorrow and the boundaries should
 not move.
 
-### Mistake 2: using HasOne/HasMany across aggregates
+### Mistake 2: embedding one aggregate in another {#mistake-2-using-hasonehasmany-across-aggregates}
 
 ```python
 # fragment
-# Mistake: using association fields for separate aggregates
+# Mistake: annotating a field with another aggregate
 class Order(Aggregate):
-    customer = HasOne(Customer)  # This embeds Customer inside Order
+    customer: Customer | None = None  # Raises IncorrectUsageError
 ```
 
-`HasOne` and `HasMany` are for entities **inside** the aggregate. To point at
-another aggregate, declare a field that holds its identity:
+Protean refuses an aggregate class in a field's annotation. An entity class
+(`Shipment | None`) or a list of one (`list[OrderItem]`) declares children
+**inside** the aggregate. To point at another aggregate, declare a field that
+holds its identity:
 
 ```python
 --8<-- "patterns/design-small-aggregates/009/domain.py:correct"
@@ -413,7 +420,7 @@ agree with each other. Count of fields is not the test. Consistency is.
 | Aspect | Large Aggregates | Small Aggregates |
 |--------|-----------------|-----------------|
 | Boundary criterion | Data relationships | Consistency requirements |
-| Cross-aggregate reference | Embed (HasOne/HasMany) | Identity (`customer_id: str`) |
+| Cross-aggregate reference | Embed (as a child entity) | Identity (`customer_id: str`) |
 | Cross-aggregate changes | Same transaction | Domain events |
 | Loading cost | Entire object graph | Only what's needed |
 | Concurrency | High contention | Low contention |

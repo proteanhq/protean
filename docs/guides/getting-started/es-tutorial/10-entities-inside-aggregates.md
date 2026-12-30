@@ -30,7 +30,7 @@ event for each one:
 ## Connecting Entities to the Aggregate
 
 The `Account` aggregate declares a collection of signatories with a `list[...]`
-annotation, which Protean builds into a `HasMany` field.
+annotation.
 Its `@apply` handlers add entities to that collection and remove them:
 
 ```python

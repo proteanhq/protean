@@ -516,7 +516,7 @@ correctly. Don't waste tests on behavior the framework already ensures:
 
 ```python
 # fragment
-# BAD: Testing that required=True works
+# BAD: Testing that a required field is required
 def test_string_required():
     with pytest.raises(ValidationError):
         User()  # name is required -- Protean already guarantees this

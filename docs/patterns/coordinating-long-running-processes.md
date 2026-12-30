@@ -311,12 +311,13 @@ whether the payment was valid.
 # fragment
 # Anti-pattern: PM caches order details it never needs for routing
 class OrderFulfillmentPM:
-    order_id = Identifier()
-    customer_email = String()       # Not used for state decisions
-    shipping_address = String()     # Not used for state decisions
-    items = List()                  # Not used for state decisions
-    total = Float()                 # Not used for state decisions
-    status = String(default="new")
+    order_id: str | None = None
+    status: str = "new"
+    # Not used for state decisions
+    customer_email: str | None = None
+    shipping_address: str | None = None
+    items: list[Any] = field(default_factory=list)
+    total: float | None = None
 ```
 
 **Fix:** Keep only `order_id`, `payment_id`, `shipment_id`, and `status`.

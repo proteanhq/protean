@@ -235,22 +235,21 @@ instances break when a migration makes one of these changes:
 - It narrows a column type or adds a unique constraint. Rows that the old code
   writes can break the new rule.
 
-To rename a field without a database rename, keep the column name with
-`referenced_as`. See
+To rename a field without a database rename, keep the column name in a
+database model. See
 [Mapping to a different storage name](../domain-definition/fields.md#mapping-to-a-different-storage-name).
 
 For any other incompatible change, use expand-and-contract. It splits one
 change into compatible steps, one deploy for each. To replace a column with a
 new one:
 
-1. Add the new column as an additive change. Declare the new field without
-   `required=True`, or give it a `default=`. A field with a `default=` is not
-   required, even with `required=True`, so either field maps to a nullable
-   column. A field's `default=` applies in Python only, so the column gets no
+1. Add the new column as an additive change. Give the new field a
+   default, such as `None` or `0`. A field with a default maps to a nullable
+   column, even when its type refuses `None`. The default applies in Python only, so the column gets no
    database default.
 2. Deploy code that writes both the old and the new column and still reads the
-   old one. In the same release, declare the old field with `required=False`,
-   so that a later release can stop writing it.
+   old one. In the same release, declare the old field with `| None` and a
+   `None` default, so that a later release can stop writing it.
 3. Once no instance of the release before step 2 runs, backfill the new column
    from the old one, for every row.
 4. Deploy code that reads the new column and still writes both columns.

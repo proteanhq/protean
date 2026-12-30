@@ -135,9 +135,9 @@ One of the most critical decisions in Domain-Driven Design is choosing the right
 # ❌ Bad: Aggregate trying to manage too much
 class Order(Aggregate):
     # ... order fields ...
-    customer_details = HasOne(Customer)      # Should reference by ID
-    inventory_items = HasMany(InventoryItem) # Wrong aggregate boundary
-    payment_processor = HasOne(PaymentGateway) # Infrastructure concern
+    customer_details: Customer | None = None  # Should reference by ID
+    inventory_items: list[InventoryItem] = field(default_factory=list)  # Wrong aggregate boundary
+    payment_processor: PaymentGateway | None = None  # Infrastructure concern
 ```
 
 **Missing Aggregate**

@@ -25,7 +25,7 @@ automatically.
 
 Notice:
 
-- Projections cannot hold association fields such as `HasMany`. This one uses
+- Projections cannot hold child entities. This one uses
   basic field types only, so it maps to a flat database table.
 - **`identifier=True`** marks the projection's primary key.
 - The projection stores exactly the data the dashboard needs.

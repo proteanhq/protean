@@ -506,10 +506,10 @@ Protean, and it skips your adapter.
 
 ## Custom Field Conformance
 
-The same idea applies to custom fields built with
-[`Custom`](../fields/custom-fields.md). Protean ships a reusable check that you
-run against a `Custom` field, so you can prove your field before you depend
-on it.
+The same idea applies to a field over a
+[custom Python type](../fields/custom-fields.md). Protean ships a reusable check that
+you run against a field declared with the `Custom` function, so you can prove your
+field before you depend on it.
 
 ```python
 # fragment

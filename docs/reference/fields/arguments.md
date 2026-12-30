@@ -12,20 +12,13 @@ adapters to provide additional context to a field.
 --8<-- "guides/domain-definition/fields/options/009/domain.py:full"
 ```
 
-## `required`
+## Required fields {#required}
 
-A field-function argument. Field functions such as `String()` and `Integer()`
-take `required`, and `field()` raises `TypeError` for it.
-
-With `required=True`, the field refuses a missing or blank value. A field
-function leaves the field optional unless it sets `required=True` or
-`identifier=True`. An `Auto` field and an `Identifier(identifier=True)` field
-generate their value, so they stay optional.
-
-A field annotated with a Python type, such as `name: str` or
-`name: str = field()`, is required unless it has a default or is declared with
-`auto()`.
-[Plain type style](./defining-fields.md#plain-type-style) lists the cases.
+A field, such as `name: str` or `name: str = field()`, is required unless it has
+a default or is declared with `auto()` or `timestamp()`. A required field
+refuses a missing or blank value.
+[Defining fields](./defining-fields.md#plain-type-style) lists the cases.
+`field()` takes no `required` argument and raises `TypeError` for it.
 
 ```python hl_lines="7"
 --8<-- "guides/domain-definition/fields/options/001/domain.py:full"
@@ -76,14 +69,10 @@ identifier. Declaring `id` without `identifier=True` raises
 `identifier=True`, or rename the field. Commands and events may declare an
 `id` field with no role.
 
-Alternatively, you can use [`Identifier`](./simple-fields.md#identifier) field type for
-primary identifier fields.
-
-Protean generates a value for the added `id`, an `auto()` field, an `Auto`
-field and an `Identifier(identifier=True)` field when the caller passes none.
-An `Auto` or `Identifier` field with a `default` or a `default_factory` takes
-its default instead. Any other identifier field, such as `email` above, is required unless it has a
-`default` or a `default_factory`. The
+Protean generates a value for the added `id` and for an
+[`auto()`](./simple-fields.md#auto) field when the caller passes none. Any other
+identifier field, such as `email` above, is required unless it has a
+`default_factory`. The
 [`identity_strategy`](../configuration/index.md#identity_strategy) setting
 picks how Protean generates the value, and
 [`identity_type`](../configuration/index.md#identity_type) picks its type.
@@ -119,26 +108,21 @@ Registration also raises `IncorrectUsageError` for a `str` identifier with no
 `email` raises `ValidationError`, and so does `Customer._create_new()`.
 `Order` calls `next_order_id` for each new object that gets no `order_id`.
 
-`String(identifier=True)` gets a generated value only from `_create_new()`,
-and a constructor call with no value raises `ValidationError`.
-
-## `default`
+## `default` and `default_factory` {#default}
 
 The default value for the field if no value is provided.
 
-This can be a value or a callable object. If callable, the function will be
-called every time a new object is created.
+`default` takes a value. `default_factory` takes a function of no arguments,
+and Protean calls the function every time it creates an object that gets no
+value for the field.
 
-Protean validates the default, or the callable's result, the same as a value
-the caller passes. A default that the field rejects raises `ValidationError`
-when the object is created. A default that the field can convert is stored
-converted, so `Integer(default="3")` stores `3`.
-
-These rules hold for field functions such as `Integer(...)` and `List(...)`.
-A field declared by its annotation and `field()` takes a value as `default`
-and a function as `default_factory`. Protean checks that default when it
-creates the class. [Defining fields](./defining-fields.md) lists the defaults
-it refuses.
+Protean checks a `default` when it creates the class. A `default` that the
+field rejects raises `IncorrectUsageError`.
+[Defining fields](./defining-fields.md#plain-type-style) lists the defaults
+Protean refuses. Protean validates the function's return value the same as a
+value the caller passes. A return value that the field rejects raises
+`ValidationError` when the object is created. An `int` field stores a default of
+`"3"` as `3`.
 
 ```python hl_lines="16"
 --8<-- "guides/domain-definition/fields/options/003/domain.py:full"
@@ -157,11 +141,9 @@ Out[2]:
 
 ### Mutable object defaults
 
-Protean copies a `list` or `dict` default of a field function for each
-instance, so `List(default=[])` and `Dict(default={})` are safe. The copy is
-shallow: objects nested inside the list or dict are still shared between
-instances. When the default holds mutable objects, wrap it in a callable that
-builds a new one each time.
+A `list`, `dict` or `set` as `default` raises `IncorrectUsageError`. Pass a
+function that builds a new one as `default_factory`. `default_factory=list`
+gives each instance its own empty list.
 
 For example, to give a list field a default list of topics, use a function:
 
@@ -322,10 +304,8 @@ repository saves an aggregate.
 
 ## `choices`
 
-The values a field accepts. A field function such as `String()` takes a list or
-an `Enum` class. `String(choices=BuildingStatus)` accepts the values of the
-`BuildingStatus` members. An annotated field names the Enum as its type and holds
-its members:
+The values a field accepts. A field annotated with an `Enum` class accepts the
+values of its members, and holds the member:
 
 ```python hl_lines="9-11 17"
 --8<-- "guides/domain-definition/fields/options/007/domain.py:full"
@@ -368,12 +348,6 @@ names the field and the first such choice. The check refuses these declarations:
 | `ratio: float = field(choices=[1, 2.5])` | `1`, an `int` |
 | <code>size: str &#124; None = field(choices=["S", None])</code> | `None` |
 | `day: date = field(choices=[datetime(2026, 1, 1)])` | the `datetime` value |
-| `level = String(choices=Priority)`, where `Priority` has the values 1 and 2 | `1`, an `int` |
-
-The check also runs on the field functions and on a field function passed as
-`content_type`, such as `List(content_type=String(choices=Priority))`. It skips
-[`Status`](./simple-fields.md#status), which takes the values of its Enum of any
-type.
 
 On an element that keeps the
 [default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings),
@@ -398,7 +372,8 @@ choice of the field is within that range, the field refuses the large `int`, as 
 number and as text. `field(choices=[1, 10**30])` refuses `10**30`, and
 `field(choices=[10**30, 10**31])` accepts both choices.
 
-A list item, a set item and a dict value follow the same rules. See
+A list item, a set item and a dict value take their choices from an Enum or a
+shared type. See
 [Items with `choices`](./container-fields.md#items-with-choices).
 
 `field()` refuses three more forms of `choices` with `IncorrectUsageError`:
@@ -409,7 +384,7 @@ A list item, a set item and a dict value follow the same rules. See
 - **An empty list:** the field would accept no value.
 
 `choices` also raises `IncorrectUsageError` on a type that no value has
-exactly. `field()`, `List()` and `Dict()` each refuse it:
+exactly:
 
 - **A `list`, `set` or `dict` type, or a union of `list` and `dict` types such
   as `dict[str, Any] | list[Any]`:** annotate the items with an Enum instead, as
@@ -417,16 +392,11 @@ exactly. `field()`, `List()` and `Dict()` each refuse it:
 - **Any other union, such as <code>int &#124; str</code>, `Any`, a `Literal` or
   a `NewType`:** annotate the field with one type, such as `str` or `int`.
 
-## `referenced_as`
+## Stored name
 
-A field-function argument. Field functions such as `String()` take
-`referenced_as`, and `field()` raises `TypeError` for it.
-
-The name of the field as referenced in the database or external systems.
-Defaults to the field's name.
-
-A field declared by annotation takes its stored name from a
-[database model](../../guides/change-state/database-models.md):
+The database stores a field under the field's name. To store it under another
+name, declare the name on a
+[database model](../../guides/change-state/database-models.md#renaming-a-stored-column):
 
 ```python hl_lines="9 12-13"
 --8<-- "guides/domain-definition/fields/options/008/domain.py:full"
@@ -479,8 +449,7 @@ ValidationError: {'email': ['Email does not belong to mydomain.com']}
 A dictionary of texts that replace the default validation messages. Each key
 is the `field()` argument that declares the check, such as `max_length`,
 `min_value`, `pattern` or `choices`. The text under a key replaces the default
-message of that check only. The keys apply to `field()` and to the scalar
-field functions such as `String()` and `Integer()`.
+message of that check only.
 
 ```python hl_lines="8 11"
 --8<-- "guides/domain-definition/fields/options/011/domain.py:full"
@@ -515,7 +484,7 @@ names the one value a text under the key may write in braces.
 | `unique` | `unique=True` or `identifier=True` | none |
 | `frozen` | `frozen=True` | none |
 | `required` | a required check or an empty-value floor | none |
-| `type` | any field | none |
+| `type` | any field except a child entity | none |
 
 On a `str`, `max_length` and `min_length` also cover the length check that
 runs after sanitizing. On a list, a set or a dict, they cover the item or key
@@ -547,14 +516,8 @@ Protean raises `IncorrectUsageError` when the class is created in these cases:
 - A key names a check the field does not declare.
 - A text names a placeholder its key does not take.
 - A text does not format, such as one with an unbalanced brace.
-- The `content_type` of a `List()` declares `error_messages`. Declare the texts
-  on the list field, where `required` and `type` cover its items.
 
 A check without a text under its key keeps its default message.
-
-`ValueObject()`, `ValueObjectList()` and the association fields such as
-`HasMany()` and `Reference()` keep the keys of their error codes, such as
-`invalid` and `invalid_content`. Protean does not check those keys.
 
 ## `renamed_from`
 
@@ -573,7 +536,7 @@ also writes the rename into the IR, so `protean ir diff` reports a safe
 `field_renamed` change instead of a breaking remove + add on a command, an
 event, a value object, or an event-sourced aggregate and its entities. That entry
 is for the element that declares the field. When you rename an entity's field,
-other than a `ValueObject` field, the command also reports a breaking
+other than one that holds a value object, the command also reports a breaking
 `field_removed` on each aggregate, entity, value object, command, event and
 projection that holds an unregistered
 [value object built from the entity](../compatibility/index.md#value-objects-built-from-an-entity).
@@ -586,9 +549,7 @@ element's database models, because the check compares that model with the
 field's default stored name in the other IR.
 A field annotated with
 child entities, such as `items: list[Item]`, has no column, so its rename is safe
-there too. The IR does not record a `renamed_from` passed to `HasOne()` or
-`HasMany()`, so `protean ir diff` reports that rename as a breaking
-`field_removed`. On an event, a
+there too. On an event, a
 rename that moves a Protobuf field number within one `__version__` is also
 reported as a breaking `field_number_changed` change. The generated Avro
 schema carries an `aliases` entry, so an external Avro consumer resolves the
@@ -667,10 +628,8 @@ yet added. On an event-sourced aggregate, a write outside a handler raises
 `IncorrectUsageError` before the frozen check runs. A handler write to a frozen field of another
 aggregate, a projection or a process manager raises too.
 
-A save sets a frozen field that the save owns. An `auto_now_add` field gets
-its stamp on the first save. `auto_now=True` with `frozen=True` raises
-`ValidationError` at class creation, because `auto_now` changes the value on
-every save.
+`timestamp(on="save", frozen=True)` raises `IncorrectUsageError`, because the
+value changes on every save.
 
 Protean builds a process manager from its start event and rebuilds it from
 its stored transitions. The build sets a frozen field to its default and the
@@ -685,7 +644,7 @@ built. Each raises `IncorrectUsageError` at class creation when a field
 declares `frozen=True`. A field with `frozen=True` and `init=False` needs a
 `default` or a `default_factory`. Protean raises `IncorrectUsageError` at
 class creation when it has neither, also when the annotation accepts `None`.
-An `Auto` field generates its value, so it needs neither. On an aggregate, an
+An `auto()` field generates its value, so it needs neither. On an aggregate, an
 entity, a projection or a process manager, a `timestamp(on="create")` field
 needs neither, because its time role supplies the value.
 
@@ -722,10 +681,7 @@ class Product(Aggregate):
 Protean compares the type exactly for each keyword with a listed type, so it
 refuses a subclass of that type. `transitions` fits any Enum class. A `bool`
 field takes no value bound, because `bool` subclasses `int`. An Enum that
-subclasses `str` takes no `max_length`. Protean runs the fit check on `field()` only. The field
-functions, such as `Integer()`, keep their own arguments. A field function
-raises `IncorrectUsageError` for `greater_than` or `less_than` on a type other
-than `int`, `float` or `Decimal`, and for `pattern` outside `String()`.
+subclasses `str` takes no `max_length`.
 
 A child entity field, such as `items: list[OrderItem]`, takes a narrower set
 than the table. A child list takes `min_length`, `max_length`, `validators`,
@@ -736,8 +692,8 @@ its only default is `None`. `via` names the link on the child. Any other
 keyword set to a value other than its default, such as `unique=True`, raises
 `IncorrectUsageError`. See
 [Child entity annotations](association-fields.md#child-entity-annotations).
-`field()` raises `TypeError` for `required`, `referenced_as` and any keyword
-outside this page, such as the Pydantic name `max_digits`.
+`field()` raises `TypeError` for any keyword outside this page, such as the
+Pydantic name `max_digits`.
 
 ### `max_length` and `min_length`
 
@@ -749,16 +705,13 @@ and the error is keyed on `tags`.
 
 A `str` field declared by its annotation with no `| None` also gets
 `min_length=1`, with or without a default. So does a `list`, `set` or `dict`
-field declared by its annotation with no default. A `String()` field gets
-`min_length=1` only when it is required, and a `List()` field gets none.
+field declared by its annotation with no default.
 
 The IR records the counts of a collection field as `max_length` and
 `min_length`. The generated JSON Schema writes them as `maxItems` and `minItems`
-on a `list[...]` annotation or a `List()` field. It writes them as
-`maxProperties` and `minProperties` on a dict. On `Dict()` and the free-form
-union, the JSON Schema types the value as an object, so it carries no count for
-a list value. The IR has no type for a `set` yet, so the IR and
-the JSON Schema leave out the counts of a `set` field.
+on a `list` or a `set`. It writes them as `maxProperties` and `minProperties` on
+a dict. On the free-form union, the JSON Schema types the value as an object, so
+it carries no count for a list value.
 
 Each limit takes an `int` of zero or more, and `min_length` must not be above
 `max_length`. Any other value raises `IncorrectUsageError` when Protean creates
@@ -793,8 +746,8 @@ Schema writes them as `exclusiveMinimum` and `exclusiveMaximum`, except on a
 ### `precision` and `scale`
 
 The total number of digits of a `Decimal` value, and the number of digits after
-the decimal point. Declare both or neither. They behave as they do on
-[`Decimal`](./simple-fields.md#decimal).
+the decimal point. Declare both or neither. See
+[Decimal](./simple-fields.md#decimal) for how a value is checked and stored.
 
 ### `pattern`
 
@@ -809,10 +762,10 @@ In [1]: Product(sku="abc", quantity=1, unit_price=Decimal("9.99"))
 ValidationError: {'sku': ["String should match pattern '[A-Z]{3}-\\d{3}'"]}
 ```
 
-A `None` value skips the check. A `str` field with no `| None`, or a required
-`String()` field, refuses an empty string before the check runs, because it
-also gets `min_length=1`. A `str | None` field, an optional `String()` field
-and a field with `field(min_length=0)` pass an empty string to the check. When
+A `None` value skips the check. A `str` field with no `| None` refuses an empty
+string before the check runs, because it also gets `min_length=1`. A
+`str | None` field and a field with `field(min_length=0)` pass an empty string
+to the check. When
 the field sanitizes its value, the check runs on the sanitized value. A
 `pattern` that is not a string, such as a compiled `re.Pattern`, or that does
 not compile, raises `IncorrectUsageError` when Protean creates the class. So
@@ -831,7 +784,7 @@ Cleans HTML markup in a `str` value: Protean escapes each tag outside its
 allowed list, such as `<script>`, and keeps allowed tags such as `<b>`. Left unset, the domain's
 [`[field_defaults] sanitize`](../configuration/index.md#field_defaults) setting
 decides. `sanitize=False` turns sanitizing off for the field even when the
-domain turns it on. See [`String`](./simple-fields.md#string) for how
+domain turns it on. See [`str`](./simple-fields.md#string) for how
 sanitizing changes length bounds.
 
 ### `transitions`
@@ -839,5 +792,5 @@ sanitizing changes length bounds.
 A map from each state of an Enum field to the states it may move to next. The
 annotation must be an Enum class, alone or with `| None`. Every key and every
 target must be a member of that Enum. See
-[Status](./simple-fields.md#transitions-on-field) for the rules Protean
+[Transitions](./simple-fields.md#transitions-on-field) for the rules Protean
 enforces.

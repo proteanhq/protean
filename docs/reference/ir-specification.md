@@ -284,14 +284,14 @@ inherited `__call__` changes the hash. A bound method, such as
 ### Entity
 
 Entities carry `part_of` (FQN of parent aggregate or entity), their own
-`identity_field`, `fields`, `invariants`, and `options`. Auto-injected
-`Reference` fields appear as regular fields with `"kind": "reference"`.
+`identity_field`, `fields`, `invariants`, and `options`. The
+link that Protean adds to the parent appears as a regular field with `"kind": "reference"`.
 
 ### Value Object
 
 Value objects carry `part_of` (may be `null` for standalone VOs), `fields`, and
-`invariants`. They cannot have `identifier`, `unique`, `HasOne`, `HasMany`, or
-`Reference` fields.
+`invariants`. They cannot have an `identifier` or a `unique` field, and they
+hold no entity.
 
 ### Command
 
@@ -346,24 +346,21 @@ A database model whose stored names differ from the defaults carries a
 `stored_names` map. Each key is a domain name, such as `name` or
 `address__street`, and each value is the stored name. The map holds only the
 names that differ from the defaults, sorted by key, such as
-`{"name": "full_name"}`. A rename in the model or a `referenced_as` can give
-such a name. The key is absent when no stored name differs.
+`{"name": "full_name"}`. A rename in the model gives such a name. The key is
+absent when no stored name differs.
 
 The key and the default name of the link to a parent depend on the parent's
-field that holds the child. When Protean adds the child's `Reference`, its `links`
-map lists each key with the attribute that holds the link
-([Field attributes](#field-attributes)). A `Reference` that the child declares has
-no `links` map. For an `Order` with the identifier `order_code`, and an `Item` that
-declares no `Reference`:
+field that holds the child. The child's generated `reference` entry has a `links`
+map, which lists each key with the attribute that holds the link
+([Field attributes](#field-attributes)). For an `Order` with the identifier
+`order_code`:
 
 | Field of `Order` | Key | Default name |
 |------------------|-----|--------------|
-| `items = HasMany(Item)` | `order_order_code` | `order_order_code` |
-| `items = HasMany(Item, via="parent_ref")`, where `Item` declares `parent_ref` | `parent_ref` | `parent_ref` |
 | `items: list[Item]` | `order_id` | `order_id` |
 | `items: list[Item] = field(via="parent_ref")` | `order_order_code` | `order_order_code` |
 
-The last field stores the link as `parent_ref`, so the model of `Item` records
+The second field stores the link as `parent_ref`, so the model of `Item` records
 `{"order_order_code": "parent_ref"}`. When several fields hold one child through
 separate links, the key and the default name of each link are its own name.
 
@@ -448,19 +445,18 @@ rules govern field representation:
 
 | `kind` | Source | Description |
 |--------|--------|-------------|
-| `"standard"` | A field that holds a plain value or a collection of plain values: `String`, `Text`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`, `DateTime`, `Identifier`, `List` and `Dict` over plain values, `Status`, `Custom`, or an annotation such as `str`, `uuid.UUID` or `set[str]` | Data field. `type` names the value type. A field leaves `type` out when its [shared type](#shared-types) supplies it |
-| `"auto"` | `Auto`, `auto()`, or the `id` that Protean adds | Generated value. `type` names the type of that value: `String`, `Integer` or `UUID` (`Auto` before v0.5.0). A fact event's copy of the field has the kind `standard` and the same `type`. A field leaves `type` out when its [shared type](#shared-types) supplies it |
-| `"value_object"` | `ValueObject(SomeVO)`, or a `SomeVO` annotation | Embedded value object |
-| `"value_object_list"` | `List(content_type=ValueObject(SomeVO))`, or a `list[SomeVO]` annotation. The framework-internal `ValueObjectList` gives the same kind | List of embedded value objects |
+| `"standard"` | A field that holds a plain value or a collection of plain values. Its annotation is a type such as `str` or `uuid.UUID`, a collection such as `set[str]` or `list[float]`, an `Enum`, or a [custom class](fields/custom-fields.md) | Data field. `type` names the value type. A field leaves `type` out when its [shared type](#shared-types) supplies it |
+| `"auto"` | `auto()`, or the `id` that Protean adds | Generated value. `type` names the type of that value: `String`, `Integer` or `UUID` (`Auto` before v0.5.0). A fact event's copy of the field has the kind `standard` and the same `type`. A field leaves `type` out when its [shared type](#shared-types) supplies it |
+| `"value_object"` | A `SomeVO` annotation | Embedded value object |
+| `"value_object_list"` | A `list[SomeVO]` annotation | List of embedded value objects |
 | `"value_object_set"` | A `set[SomeVO]` annotation | Set of embedded value objects |
-| `"value_object_dict"` | `Dict(value_type=ValueObject(SomeVO))`, or a `dict[str, SomeVO]` annotation | Map of keys to embedded value objects |
-| `"has_one"` | `HasOne(SomeEntity)`, or a `SomeEntity` annotation | 1:1 child association |
-| `"has_many"` | `HasMany(SomeEntity)`, or a `list[SomeEntity]` annotation | 1:N child association |
-| `"reference"` | `Reference(SomeAggregate)` | Back-reference to parent |
+| `"value_object_dict"` | A `dict[str, SomeVO]` annotation | Map of keys to embedded value objects |
+| `"has_one"` | A `SomeEntity` annotation | 1:1 child association |
+| `"has_many"` | A `list[SomeEntity]` annotation | 1:N child association |
+| `"reference"` | The link that Protean adds from a child entity to its parent | Back-reference to parent |
 
-The builder derives the kind from what the field holds, so the annotation form
-and the field function give the same kind. A list over a plain type, such as
-`List(content_type=float)`, is a `standard` field of type `List`. Before v0.5.0, the IR also had the kinds `text`, `identifier`,
+The builder derives the kind from what the field holds. A list over a plain
+type, such as `list[float]`, is a `standard` field of type `List`. Before v0.5.0, the IR also had the kinds `text`, `identifier`,
 `list`, `dict`, `status` and `custom`.
 
 ### Field Attributes
@@ -479,20 +475,20 @@ All possible keys (no single field has all of them):
 | `default` | Default value (see serialization rules below) |
 | `description` | Human-readable description |
 | `max_length`, `min_length` | The length bounds of a string, or the item or key count of a `List`, `Set` or `Dict` field or of a value-object collection (counts on `List` and `Dict` added in v0.4.0, on `Set` in v0.5.0). On an aggregate, entity or projection, an identifier that holds generated UUID text and declares no `max_length` records `max_length: 36` (added in v0.5.0). A `has_many` entry records a declared `min_length`, zero included. A child list declared by annotation with no default and no `min_length` records `min_length: 1` |
-| `max_value`, `min_value` | Value bounds. A `decimal.Decimal` bound on a field whose `type` is `Decimal` (a `Decimal` field, a `Custom` field over `decimal.Decimal`, or a field whose `serializer` returns `Decimal`) is written as a decimal string (`"0.01"`). An `Integer` field writes an integral `decimal.Decimal` or numeric-string bound as an integer. Any other `decimal.Decimal` bound, and a numeric-string bound on a `Float` field, is written as a float. An `int` or `float` bound stays a number. A field raises `ValidationError` when it is declared with a NaN or infinite bound, or with a bound that this rule would write as an infinite float or an integer with more digits than Python writes as text |
+| `max_value`, `min_value` | Value bounds. A `decimal.Decimal` bound on a field whose `type` is `Decimal` (a field annotated `decimal.Decimal`, or a field whose `serializer` returns `Decimal`) is written as a decimal string (`"0.01"`). An `Integer` field writes an integral `decimal.Decimal` or numeric-string bound as an integer. Any other `decimal.Decimal` bound, and a numeric-string bound on a `Float` field, is written as a float. An `int` or `float` bound stays a number. A field raises `ValidationError` when it is declared with a NaN or infinite bound, or with a bound that this rule would write as an infinite float or an integer with more digits than Python writes as text |
 | `greater_than`, `less_than` | Exclusive value bounds: the bound itself fails. The builder writes them by the rule for `max_value` and `min_value`, so a `decimal.Decimal` bound on a field whose `type` is `Decimal` is a decimal string (added in v0.4.0) |
-| `pattern` | Regular expression that the whole string value must match, as declared on `field()` or `String()` (added in v0.4.0). It writes no `validators` entry |
+| `pattern` | Regular expression that the whole string value must match, as declared on `field()` (added in v0.4.0). It writes no `validators` entry |
 | `precision`, `scale` | Total digits and digits after the decimal point, on a `Decimal` field that sets them (added in v0.3.0) |
-| `choices` | Allowed values, sorted by value. A `Status` field, a field annotated with an `Enum`, and a field with an `Enum` class as `choices` list the values of the enum, and carry `enum_type`. A field annotated with an `Enum` that also declares a `choices` list gives only the values in that list. A field annotated with an `Enum` takes its `type` from the enum's values. Strings, numbers and booleans keep their type, so an `Integer` field lists integers. A `decimal.Decimal` choice is written as a decimal string, and a date or datetime choice as an ISO 8601 string. Equal values of different types, such as `True` and `1`, sort by type name. When the values cannot all be compared, such as strings mixed with numbers, they sort by type name and then by value |
+| `choices` | Allowed values, sorted by value. A field annotated with an `Enum` lists the values of the enum, and carries `enum_type`. A field annotated with an `Enum` that also declares a `choices` list gives only the values in that list. A field annotated with an `Enum` takes its `type` from the enum's values. Strings, numbers and booleans keep their type, so an `Integer` field lists integers. A `decimal.Decimal` choice is written as a decimal string, and a date or datetime choice as an ISO 8601 string. Equal values of different types, such as `True` and `1`, sort by type name. When the values cannot all be compared, such as strings mixed with numbers, they sort by type name and then by value |
 | `sanitize` | Present only for an explicit `sanitize=True` (declared intent); absent for an unset field, even one sanitized via a domain default |
 | `auto_now` | `true` on a `Date` or `DateTime` field that is set to the current time on every save (added in v0.3.0) |
 | `auto_now_add` | `true` on a `Date` or `DateTime` field that is set to the current time on the save that creates the record (added in v0.3.0) |
 | `timestamp` | `"create"` or `"save"` on a field declared with `timestamp(on=...)`. Such a field carries no `auto_now` or `auto_now_add` key (added in v0.5.0) |
-| `enum_type` | FQN of the `Enum` class the field is annotated with or takes as `choices`. A `choices` list on a field with no `Enum` annotation gives no `enum_type` (added in v0.5.0) |
+| `enum_type` | FQN of the `Enum` class the field is annotated with. A `choices` list on a field with no `Enum` annotation gives no `enum_type` (added in v0.5.0) |
 | `init` | `false` on a field declared with `init=False`. Any other field leaves the key out (added in v0.5.0) |
 | `frozen` | `true` on a field declared with `frozen=True`. Any other field leaves the key out (added in v0.5.0) |
 | `computed` | `true` on a field that a [`@computed`](fields/defining-fields.md#computed-fields) method declares. The entry has no `required` key. Any other field leaves `computed` out, and the schema rejects `false` (added in v0.5.0) |
-| `error_messages` | The `error_messages` the field declares, with its keys as written. A field declared with a descriptor class, such as `ValueObject(...)`, leaves out a message equal to its class default (added in v0.5.0) |
+| `error_messages` | The `error_messages` the field declares, with its keys as written. (added in v0.5.0) |
 | `validators` | One [validator entry](#validator-entries) per callable in `validators=`, in declared order (added in v0.5.0) |
 | `content_type` | IR type of the items of a `List` or `Set` field, or of the values of a typed `Dict` field. An item or value type the IR has no type name for gives its Python name, such as `dict` or `Any`. On a value-object collection, the short name of the value object, with its FQN in `target`. When the item type accepts `None`, `content_type` names it with `None` removed |
 | `content_types` | The sorted IR types of a collection's items or values when they can hold more than one type, such as `["Integer", "String"]` for <code>dict[str, int &#124; str]</code>. Only a field that an element inherits from a Pydantic model outside Protean can have such a type. `content_type` names the first type in the annotation (added in v0.5.0) |
@@ -500,13 +496,13 @@ All possible keys (no single field has all of them):
 | `content_choices`, `content_enum_type` | The sorted values and the FQN of an `Enum` item or value type, such as `list[Size]` or `dict[str, Size]` (added in v0.5.0) |
 | `content_shared_type` | FQN of the [shared type](#shared-types) of a collection's items or values, such as `CustomerId` in `list[CustomerId]`. The key sits beside `content_type` (added in v0.5.0) |
 | `converter`, `serializer` | The names of the two functions that `field(converter=..., serializer=...)` declares on a [custom class](fields/custom-fields.md#converter-and-serializer). A `functools.partial` gives the name of the function it wraps, and a callable object gives the name of its class. The field's `type` is the IR type of the serializer's return annotation (added in v0.5.0) |
-| `transitions` | Map of each value to the values it may change to, on a field declared with `Status(...)` and `transitions` |
+| `transitions` | Map of each value to the values it may change to, on a field declared with `field(transitions=...)` |
 | `auto_generated` | `true` for framework-injected fields |
 | `target` | FQN of the associated element (associations), or of the value object a `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` field holds |
-| `fields` | Map of field name to field entry, for the value object in `target`. A `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` entry carries it when Protean built the value object from an entity or another value object and the domain does not register it. A fact event's child entity fields, its fields that hold a value object with a [`@computed`](fields/defining-fields.md#computed-fields) method and a `ValueObjectFromEntity` field give such entries, and the fields of a grandchild nest inside them. When the field entry has a `shared_type` that holds such a value object, the `shared_types` entry holds the map and the field entry leaves it out. A value object that holds itself has no `fields` on the inner entry. The entry of a registered value object has no `fields` (added in v0.5.0) |
-| `via` | FK field name on the child entity |
+| `fields` | Map of field name to field entry, for the value object in `target`. A `value_object`, `value_object_list`, `value_object_set` or `value_object_dict` entry carries it when Protean built the value object from an entity or another value object and the domain does not register it. A fact event's child entity fields, its fields that hold a value object with a [`@computed`](fields/defining-fields.md#computed-fields) method and a field that holds a class from `value_object_from_entity()` give such entries, and the fields of a grandchild nest inside them. When the field entry has a `shared_type` that holds such a value object, the `shared_types` entry holds the map and the field entry leaves it out. A value object that holds itself has no `fields` on the inner entry. The entry of a registered value object has no `fields` (added in v0.5.0) |
+| `via` | Name of the link on the child entity |
 | `linked_attribute` | Identity field on the reference target |
-| `links` | On a `Reference` that Protean adds to a child entity, a map from the domain name of each link to the attribute of the child that holds it, such as `{"order_id": "order_id"}` (added in v0.5.0) |
+| `links` | On the `reference` entry that Protean adds to a child entity, a map from the domain name of each link to the attribute of the child that holds it, such as `{"order_id": "order_id"}` (added in v0.5.0) |
 
 A `value_object`, value-object collection, `has_one` or `has_many` entry also
 carries `init`, `frozen`, `error_messages`, `validators` and `description`
@@ -573,9 +569,7 @@ Data fields use these type names: `String`, `Integer`, `Float`, `Decimal`,
 Protean adds to an aggregate, an entity or a projection has the type of the
 domain's `identity_type`: `Integer` for `integer`, `String` for `string` and
 `UUID` for `uuid`. The copy of that `id` in a fact event, or in a value object
-built with `value_object_from_entity()`, has the same type. An `Auto()` field has
-the type `String` on every domain. A `Text`, `Identifier` or `Status` field has the type of the value
-it holds, such as `String`. An `Enum` field has the type of its values, so an
+built with `value_object_from_entity()`, has the same type. An `Enum` field has the type of its values, so an
 enum with integer values gives `Integer`. `Decimal` was added in v0.3.0. Earlier versions recorded a `Decimal`
 field as `String`. v0.5.0 added `Time`, `Duration`, `UUID`, `Bytes` and `Set`,
 and removed `Text`, `Identifier`, `Status` and `Auto`.
@@ -936,8 +930,7 @@ A field annotated with a shared type names it in `shared_type`:
   shared type holds `| None`. An Enum field gets no `min_length`
 - A plain assignment (`CustomerId = str`) gives the type no name, so a field
   annotated with it records no `shared_type`
-- A field declared with a field function, such as `String()`, records no
-  `shared_type`. The fields of a fact event record none either
+- The fields of a fact event record no `shared_type`
 - When a subclass assigns an inherited field a plain value with no annotation,
   such as `email = "none"`, the subclass's field records its own `type` and no
   `shared_type`. The field enforces the shared type's options, and its entry

@@ -34,23 +34,23 @@ A command field holds a plain value or a value object. A field whose type
 names an entity or an aggregate raises `IncorrectUsageError` when the class
 statement runs. The check reads unions, type arguments such as `list[Item]`,
 and type aliases. A quoted name raises once it resolves, when the class
-statement runs or at `domain.init()`. A `HasOne`, `HasMany` or `Reference`
-field raises the same error. Declare a value object with the fields the
+statement runs or at `domain.init()`. Declare a value object with the fields the
 command needs, and use it as the type:
 
 ```python
 # fragment
 class OrderLine(ValueObject):
-    sku: String(required=True)
-    quantity: Integer(required=True)
+    sku: str
+    quantity: int
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: Identifier(required=True)
-    lines: List(content_type=OrderLine)
+    order_id: OrderId
+    lines: list[OrderLine]
 ```
 
-`ValueObjectFromEntity` builds such a value object from an entity. See
+`OrderId` is the shared type of the order's identity, such as
+`type OrderId = str`. To carry the data of an entity, see
 [Projecting Entities into Value
 Objects](../domain-definition/value-objects.md#projecting-entities-into-value-objects).
 

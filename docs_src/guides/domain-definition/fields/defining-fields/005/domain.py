@@ -9,6 +9,7 @@ from protean.fields import field
 domain = Domain(name="Catalog")
 
 
+# --8<-- [start:product]
 class Product(Aggregate):
     name: str = field(max_length=50)
     price: float | None = field(min_value=0, default=None)
@@ -16,6 +17,7 @@ class Product(Aggregate):
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
+# --8<-- [end:product]
 # --8<-- [end:full]
 
 domain.init()

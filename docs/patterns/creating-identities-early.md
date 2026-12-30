@@ -375,13 +375,13 @@ database sequence.
 | Async processing | Works, but the caller cannot name the result yet | Works, and the caller has the ID immediately |
 | Supports optimistic UI | No | Yes |
 | Distributed-friendly | No (central sequence) | Yes (UUIDs need no coordination) |
-| Protean default | No | **Yes** (Auto field with UUID) |
+| Protean default | No | **Yes** (`auto(identifier=True)` with UUID) |
 
 Generate the identity where the intent originates, at the caller, and pass it
-in. Protean's `Auto` field takes that value as given, and generates a UUID when
-the aggregate is constructed without one. The command carries the identity, the
-events reference it, and the handler uses it to spot duplicates. Add an
-idempotency key where retries have to be safe.
+in. An `auto(identifier=True)` field takes that value as given, and generates a
+UUID when the aggregate is constructed without one. The command carries the
+identity, the events reference it, and the handler uses it to spot duplicates.
+Add an idempotency key where retries have to be safe.
 
 ---
 
@@ -393,4 +393,4 @@ idempotency key where retries have to be safe.
     **Guides:**
 
     - [Identity](../reference/domain-elements/identity.md): Identity strategies, types, and configuration.
-    - [Fields](../reference/fields/index.md): The Auto and Identifier field types.
+    - [Fields](../reference/fields/index.md): Field annotations, `field()` and `auto()`.

@@ -63,16 +63,16 @@ Shared (contract, not code):
 
 Order domain (publisher):
   class OrderPlaced(Event, part_of=Order):     # Order domain's own class
-      order_id = Identifier(...)
-      customer_id = Identifier(...)
-      items = List(...)
-      total = Float(...)
+      order_id: str
+      customer_id: str
+      items: list[Any]
+      total: float
 
 Fulfillment domain (consumer):
   class ExternalOrderPlaced(Event, part_of=Shipment):  # Fulfillment domain's own class
-      order_id = Identifier(...)
-      customer_id = Identifier(...)
-      items = List(...)
+      order_id: str
+      customer_id: str
+      items: list[Any]
 ```
 
 Both classes read the same JSON structure. The Fulfillment class declares only
@@ -294,14 +294,14 @@ accidental shared kernel, coupling by convenience, not by design.
 # fragment
 # Anti-pattern: sharing events that include internal details
 class OrderPlaced(Event):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float(required=True)
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float
     # Internal implementation details shared with consumers
-    _processing_flags: Dict()
-    _audit_trail: List()
-    _internal_status: String()
+    processing_flags: dict[str, Any] = field(default_factory=dict)
+    audit_trail: list[Any] = field(default_factory=list)
+    internal_status: str | None = None
 ```
 
 Only publish events with fields that consumers should see. Internal details

@@ -257,11 +257,11 @@ Protean provides multiple options for linking an Aggregate to the Entities it en
 
 For comprehensive documentation on relationships, see [Expressing Relationships](./relationships.md).
 
-### `HasOne`
+### One child entity {#hasone}
 
-A HasOne field on an aggregate establishes a has-one relation with a child
-entity. In the example below, `Post` has exactly one `Statistic` record
-associated with it.
+A field annotated with a child entity links the aggregate to one child. In the
+example below, `stats: "Statistic | None" = None` lets a `Post` hold at most one
+`Statistic`.
 
 ```python hl_lines="18 22-24"
 --8<-- "guides/domain-definition/008/domain.py:full"
@@ -275,7 +275,10 @@ In [2]: post.stats = Statistic(likes=10, dislikes=1)
 In [3]: current_domain.repository_for(Post).add(post)
 ```
 
-### `HasMany`
+### A list of child entities {#hasmany}
+
+A field annotated with a list of a child entity links the aggregate to many
+children. `default_factory=list` lets a `Post` start with no comments:
 
 ```python hl_lines="19 27-29"
 --8<-- "guides/domain-definition/008/domain.py:full"
@@ -310,7 +313,7 @@ Out[7]:
 
 ### Bidirectional Relationships
 
-Associations automatically create bidirectional relationships. Child entities get `Reference` fields that point back to their parent aggregate, enabling navigation in both directions:
+Associations automatically create bidirectional relationships. Protean adds two fields to each child entity, the parent object and the parent's identity, enabling navigation in both directions:
 
 ```shell
 # Navigation from parent to child
@@ -328,13 +331,13 @@ In [12]: comment.post_id
 Out[12]: 'e288ee30-e1d5-4fb3-94d8-d8083a6dc9db'
 ```
 
-The `Reference` field (`comment.post`) provides access to the full parent object, while the shadow field (`comment.post_id`) contains the foreign key value.
+`comment.post` provides access to the full parent object, while the shadow field (`comment.post_id`) contains the foreign key value.
 
 ## Common Errors
 
 | Exception | When it occurs |
 |---|---|
-| `ValidationError` | Field validation fails during construction or mutation (e.g. missing `required` field, value exceeds `max_length`). Contains a `messages` dict mapping field names to error lists. |
+| `ValidationError` | Field validation fails during construction or mutation (e.g. missing required field, value exceeds `max_length`). Contains a `messages` dict mapping field names to error lists. |
 | `ValidationError` | An `@invariant.post` or `@invariant.pre` check raises a validation error. |
 | `NotSupportedError` | Trying to instantiate an abstract aggregate directly. |
 | `ConfigurationError` | Raising an event that is not associated with this aggregate (`part_of` mismatch). |

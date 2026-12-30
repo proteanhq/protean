@@ -40,7 +40,7 @@ from protean.exceptions import (
     TransactionError,
     ValidationError,
 )
-from protean.fields import Float, auto, field
+from protean.fields import auto, field
 from protean.infra import EventStore
 from protean.port.event_store import EventStorePort
 from protean.utils.eventing import DomainMeta, Message, MessageHeaders, Metadata
@@ -532,7 +532,8 @@ def _unique_field_on_an_event_sourced_aggregate() -> None:
 
 
 def _infinite_bound() -> None:
-    Float(max_value=float("inf"))
+    class Product(Aggregate):
+        price: float = field(max_value=float("inf"))
 
 
 def _unused_identity_function() -> None:
@@ -1495,6 +1496,19 @@ class TestPageShape:
         "baseeventstore-is-removed-event-store-adapters-implement-eventstoreport",
         "deleting-an-absent-cache-or-provider-raises-keyerror",
         "a-providers-_raw-is-now-raw-on-rawqueryproviderport",
+        "a-loaded-hasone-child-is-unchanged",
+        "adding-or-removing-a-hasmany-child-advances-the-version",
+        "a-custom-set-field-refuses-a-list-item-that-json-cannot-hold",
+        "a-childs-reference-to-its-parent-must-carry-the-parents-name-and-link",
+        "a-hasmany-field-records-changes-to-its-list",
+        "a-child-moved-to-an-occupied-hasone-field-replaces-the-child-there",
+        "a-new-hasone-object-with-the-stored-identity-replaces-the-stored-child",
+        "a-new-hasmany-object-with-a-removed-childs-identity-replaces-the-stored-child",
+        "an-empty-hasone-field-of-an-event-sourced-aggregate-reads-none",
+        "a-status-transition-map-refuses-a-state-outside-its-enum",
+        "a-validators-valueerror-on-a-valueobject-or-reference-field-is-reported-under-the-field-name",
+        "a-reference-field-raises-for-an-object-of-the-wrong-class",
+        "a-dict-passed-as-a-value-object-or-hasone-entity-gets-dotted-error-keys",
     }
 
     def test_each_row_id_is_the_slug_of_its_label(self):

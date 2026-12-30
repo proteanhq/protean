@@ -4,13 +4,14 @@ import uuid
 
 import pytest
 
-from protean import Aggregate, Domain, Event, fields
+from protean import Aggregate, Domain, Event
 from protean.exceptions import (
     ConfigurationError,
     NotSupportedError,
     ValidationError,
 )
-from protean.fields import Auto, Identifier, auto, field
+from protean.fields import auto, field
+from tests.docs.support import load_example
 
 pytestmark = pytest.mark.no_test_domain
 
@@ -19,14 +20,6 @@ TEXT = "9cf4ddc4-2919-4021-bd1a-c8083b5fdda7"
 
 class Person(Aggregate):
     name: str | None = field(max_length=50, default=None)
-
-
-class WithAuto(Aggregate):
-    ref = fields.Auto(identifier=True)
-
-
-class WithIdentifier(Aggregate):
-    ref = fields.Identifier(identifier=True)
 
 
 class AutoStr(Aggregate):
@@ -65,17 +58,11 @@ def make_domain():
     [
         ("string", Person, str, str),
         ("string", AutoStr, str, str),
-        ("string", WithAuto, str, str),
-        ("string", WithIdentifier, str, str),
         ("integer", Person, int, int),
         ("integer", AutoInt, int, int),
-        ("integer", WithAuto, str, str),
-        ("integer", WithIdentifier, str, str),
         ("uuid", Person, uuid.UUID, str),
         ("uuid", AutoUUID, uuid.UUID, str),
         ("uuid", AutoStr, str, str),
-        ("uuid", WithAuto, str, str),
-        ("uuid", WithIdentifier, str, str),
     ],
 )
 def test_the_python_value_and_the_written_form_of_a_generated_identity(
@@ -97,6 +84,17 @@ def test_the_python_value_and_the_written_form_of_a_generated_identity(
         assert int(value) > 0
     else:
         assert uuid.UUID(str(value)).version == 4
+
+
+def test_a_uuid_domain_holds_the_added_id_as_a_uuid_and_writes_text():
+    example = load_example("reference/domain-elements/identity/001/domain.py")
+
+    with example.domain.domain_context():
+        person = example.Person(name="Jane Doe")
+
+    assert isinstance(person.id, uuid.UUID)
+    assert isinstance(person.to_dict()["id"], str)
+    assert person.to_dict()["id"] == str(person.id)
 
 
 @pytest.mark.parametrize(
@@ -166,35 +164,6 @@ def test_an_id_passed_outside_a_domain_context_keeps_its_value(make_domain):
     assert Person(id=TEXT, name="John Doe").id == TEXT
 
 
-def test_a_plain_identifier_holds_none(make_domain):
-    class Order(Aggregate):
-        customer_id = fields.Identifier()
-        supplier_id: str | None = None
-
-    with make_domain("string", Order).domain_context():
-        order = Order()
-        assert order.customer_id is None
-        assert order.supplier_id is None
-
-
-@pytest.mark.parametrize(
-    "arguments", [{"default": "A-1"}, {"default_factory": lambda: "A-1"}]
-)
-@pytest.mark.parametrize("field_type", [Auto, Identifier])
-def test_an_identifier_with_a_default_takes_its_default(
-    make_domain, field_type, arguments
-):
-    class Order(Aggregate):
-        order_id = field_type(identifier=True, **arguments)
-        reference = field_type(**arguments)
-
-    with make_domain("string", Order).domain_context():
-        order = Order()
-
-    assert order.order_id == "A-1"
-    assert order.reference == "A-1"
-
-
 def test_field_generates_a_value_only_through_a_default_factory(make_domain):
     class Customer(Aggregate):
         email: str = field(identifier=True, max_length=254)
@@ -207,9 +176,12 @@ def test_field_generates_a_value_only_through_a_default_factory(make_domain):
     with make_domain("string", Customer, Order).domain_context():
         with pytest.raises(ValidationError) as exc:
             Customer()
+        with pytest.raises(ValidationError) as created:
+            Customer._create_new()
         assert Order().order_id == "A-1"
 
     assert exc.value.messages == {"email": ["is required"]}
+    assert created.value.messages == {"email": ["is required"]}
 
 
 def test_two_identifier_fields_are_rejected():
@@ -226,9 +198,11 @@ def test_two_identifier_fields_are_rejected():
     assert str(exc.value) == str({"_entity": [message]})
 
 
-def test_a_function_on_an_auto_field_does_not_satisfy_the_domain_strategy():
+def test_a_default_factory_does_not_satisfy_the_function_strategy():
     class Order(Aggregate):
-        order_id = fields.Auto(identifier=True, identity_function=lambda: "A-1")
+        order_id: str = field(
+            identifier=True, max_length=20, default_factory=lambda: "A-1"
+        )
 
     domain = Domain(name="Orders", config={"identity_strategy": "function"})
     try:
@@ -239,14 +213,14 @@ def test_a_function_on_an_auto_field_does_not_satisfy_the_domain_strategy():
         domain.close()
 
 
-def test_an_old_auto_field_without_any_function_raises_when_it_generates(make_domain):
-    class Order(Aggregate):
-        order_id = fields.Auto(identifier=True, identity_strategy="function")
-
-    with make_domain("string", Order).domain_context():
-        assert Order(order_id="A-1").order_id == "A-1"
-        with pytest.raises(ConfigurationError, match="Identity function is invalid"):
-            Order()
+def test_an_identity_function_needs_the_function_strategy():
+    domain = Domain(name="Orders", identity_function=lambda: "A-1")
+    try:
+        domain.register(Person)
+        with pytest.raises(ConfigurationError, match="never calls the function"):
+            domain.init(traverse=False)
+    finally:
+        domain.close()
 
 
 def test_an_auto_field_without_any_function_raises_when_it_generates(make_domain):

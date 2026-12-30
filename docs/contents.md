@@ -150,12 +150,12 @@ in detail.
 **Field & Identity Reference**
 
 - [Fields Overview](./reference/fields/index.md): Field types, attributes, options, and functionalities.
-- [Defining Fields](./reference/fields/defining-fields.md): Three styles for declaring fields, and the legal field types.
-- [Simple Fields](./reference/fields/simple-fields.md): String, Text, Integer, Float, Boolean, and other primitives.
+- [Defining Fields](./reference/fields/defining-fields.md): Annotations, `field()` rules, and the legal field types.
+- [Simple Fields](./reference/fields/simple-fields.md): `str`, `int`, `float`, `bool`, and other primitives.
 - [Container Fields](./reference/fields/container-fields.md): Fields that hold and embed value objects.
-- [Association Fields](./reference/fields/association-fields.md): HasOne, HasMany, and Reference fields for relationships.
-- [Common Arguments](./reference/fields/arguments.md): Shared field arguments like `required`, `default`, and `description`.
-- [Custom Fields](./reference/fields/custom-fields.md): Build a field over a Python type that has no built-in factory.
+- [Association Fields](./reference/fields/association-fields.md): Fields that hold child entities, and the link to the parent.
+- [Common Arguments](./reference/fields/arguments.md): Shared field arguments like `default`, `choices`, and `description`.
+- [Custom Fields](./reference/fields/custom-fields.md): Build a field over a Python type that Protean has no rules for.
 - [Identity Reference](./reference/domain-elements/identity.md): Identity strategies, types, generated values and errors.
 - [Indexes Reference](./reference/domain-elements/indexes.md): The `Index` API, options, dialect support matrix, and `Index.from_sql` escape hatch.
 
@@ -504,8 +504,8 @@ Protean supports but does not enforce.
 Design reasoning and internal architecture for contributors and advanced users.
 
 - [Internals Overview](./concepts/internals/index.md): The design reasoning behind Protean's internal architecture.
-- [Field System](./concepts/internals/field-system.md): How FieldSpec translates domain vocabulary to Pydantic, and why three definition styles are supported.
-- [Shadow Fields](./concepts/internals/shadow-fields.md): How ValueObject and Reference fields map to flat database columns through shadow fields.
+- [Field System](./concepts/internals/field-system.md): How FieldSpec translates domain vocabulary to Pydantic, and how a declaration becomes a field.
+- [Shadow Fields](./concepts/internals/shadow-fields.md): How value objects and parent links map to flat database columns through shadow fields.
 - [QuerySet internals](./concepts/internals/query-system.md): How the Repository → QuerySet → DAO service → adapter DAO chain works, Q object expression trees, lookup resolution, and lazy evaluation.
 - [Event Sourcing](./concepts/internals/event-sourcing.md): How `raise_()` invokes `@apply` handlers, aggregate reconstitution, version tracking, and causation chain traversal algorithms.
 - [Event Upcasting](./concepts/internals/event-upcasting.md): How old event payloads are transparently transformed to the current schema during deserialization.

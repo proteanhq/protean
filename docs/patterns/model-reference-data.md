@@ -10,13 +10,14 @@ database-first design often store all of it in one shared table:
 ```python
 # fragment
 class MasterData(Aggregate):
-    master_id: Auto(identifier=True)
-    category: String(required=True)      # "CURRENCY", "ORDER_STATUS", "COUNTRY"
-    code: String(required=True)          # "USD", "SHIPPED", "IN"
-    label: String(required=True)         # "US Dollar", "Shipped", "India"
-    sort_order: Integer(default=0)
-    active: Boolean(default=True)
-    extra: Dict()                        # a grab-bag for the fields that don't fit
+    master_id: int = field(identifier=True)
+    category: str  # "CURRENCY", "ORDER_STATUS", "COUNTRY"
+    code: str      # "USD", "SHIPPED", "IN"
+    label: str     # "US Dollar", "Shipped", "India"
+    sort_order: int = 0
+    active: bool = True
+    # a grab-bag for the fields that don't fit
+    extra: dict[str, Any] = field(default_factory=dict)
 ```
 
 One table, every lookup. It feels economical. Over time, it causes
@@ -81,13 +82,13 @@ Closed & static (known at design time)        Open & dynamic (admin-managed)
   order statuses, units of measure              currencies, countries, tax codes
   ────────────────────────────────             ──────────────────────────────────
   Enumeration value object                      Aggregate keyed by `code`
-  or String(choices=[...])                      + repository + (optional) cache
+  or a str field with choices                   + repository + (optional) cache
   No persistence                                Persisted, queryable, evolvable
 ```
 
 - **Closed and static**: The values are part of the model's vocabulary and
-  rarely change. Encode them in the type system: a `String(choices=[...])`
-  constraint for a bare code, or an **enumeration value object** when the value
+  rarely change. Encode them in the type system: a `str` field with `choices`
+  for a bare code, or an **enumeration value object** when the value
   carries a label or behavior.
 
 - **Open and dynamic**: Operators add and retire values at runtime. Model each
@@ -120,8 +121,9 @@ no identity, exactly what reference data is.
 ### Aggregates keyed by a natural code
 
 Protean aggregates take a single surrogate identity, and that identity can be
-the natural `code` itself via `String(identifier=True)`. Editable reference
-data becomes an ordinary aggregate with an ordinary repository, with no special
+the natural `code` itself, declared as
+`code: str = field(identifier=True, max_length=3)`. Editable reference data
+becomes an ordinary aggregate with an ordinary repository, with no special
 machinery.
 
 ### Custom repositories for "all of a kind"
@@ -263,10 +265,10 @@ the domain model.
 # fragment
 # Anti-pattern: the storage shape becomes a domain concept
 class MasterData(Aggregate):
-    master_id: Auto(identifier=True)
-    category: String()
-    code: String()
-    label: String()
+    master_id: int = field(identifier=True)
+    category: str | None = None
+    code: str | None = None
+    label: str | None = None
 ```
 
 This is the One True Lookup Table, declared as `class MasterData(Aggregate):`.
@@ -279,8 +281,8 @@ and `Country` are. Model the concepts, not the table.
 # fragment
 # Anti-pattern: leaking the storage discriminator into the model
 class Currency(Aggregate):
-    code: String(identifier=True)
-    category: String(default="CURRENCY")   # why does a Currency know this?
+    code: str = field(identifier=True, max_length=3)
+    category: str = "CURRENCY"  # why does a Currency know this?
 ```
 
 A `Currency` is always a currency. A `category` field that exists only to
@@ -321,7 +323,7 @@ its own, and a missing currency is obvious instead of a dangling integer.
 
 - **Trivial flags don't need a type**: A two- or three-value set with no label
   and no behavior (`"draft" | "active" | "archived"`) is well served by a bare
-  `String(choices=[...])`. Promoting it to a value object adds ceremony without
+  `str` field with `choices`. Promoting it to a value object adds ceremony without
   benefit.
 
 - **Static vs. dynamic is a judgement call that can change**: A set that starts
@@ -340,7 +342,7 @@ its own, and a missing currency is obvious instead of a dangling integer.
 
 | Data character | Construct | Persistence | Validity enforced |
 |----------------|-----------|-------------|-------------------|
-| Bare closed code | `String(choices=[...])` | None | Field constraint |
+| Bare closed code | `str` field with `choices` | None | Field constraint |
 | Closed code + label/behavior | Enumeration value object | None | VO invariant, at construction |
 | Editable, queryable | Aggregate keyed by `code` | Own table | Aggregate invariant |
 | Read everywhere, written rarely | Cache-backed projection | Cache/provider | Refreshed by projector |

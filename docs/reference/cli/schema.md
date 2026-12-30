@@ -45,51 +45,47 @@ protean schema generate --domain=my_app.domain --output=build
 
 Either `--domain` or `--ir` is required; they are mutually exclusive.
 
-**Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (unions with
-`null` for fields that accept `None`, and the defaults in the [Avro types and defaults
-table](#optional-fields);
-the `date` logical type for a `date` field, a plain `string` for a `datetime`
-field and for a `String` identity field, the `uuid` logical type for a
-`uuid.UUID` field, and the `decimal` logical type for a `Decimal` field that
-sets a positive `precision` no smaller than its `scale`; a `Dict` of scalar
-values is a map of the value's Avro type; a value object or entity with a file
-of its own is named by fullname, so a reader loads its file first, except inside
-a cycle of elements that refer to each other, where each file nests every record
-of the cycle; a value object that Protean built from an entity or
-another value object and the domain does not register is a nested record, and so is a registered value object
-that [shares its name](#shared-names) in the same file). `--format protobuf` emits proto3
-`{name}.v{version}.proto` messages with `optional`/`repeated` labels,
-`string` for a `date` field, `.google.protobuf.Timestamp` for a `datetime`
-field, `string` for a `Decimal` field,
-`bytes` for a `bytes` field, and a map of the value's Protobuf type for a `Dict`
-of scalar values.
-Protean assigns field numbers deterministically in sorted field-name order, so
-re-generating an *unchanged* schema is byte-identical. Adding or removing a
-field can move the numbers of the fields that sort after it. Renaming a field
-can move its own number and the numbers of the fields between its old and new
-name. `protean ir diff` checks an event's numbers, as
+**Formats.** `--format avro` emits Avro `{name}.v{version}.avsc` records (unions
+with `null` for fields that accept `None`, and the defaults in the
+[Avro types and defaults table](#optional-fields); the `date` logical type for a
+`date` field, a plain `string` for a `datetime` field and for a `str` identity
+field, the `uuid` logical type for a `uuid.UUID` field, and the `decimal`
+logical type for a `Decimal` field that sets a positive `precision` no smaller
+than its `scale`; a `dict` of scalar values is a map of the value's Avro type; a
+value object or entity with a file of its own is named by fullname, so a reader
+loads its file first, except inside a cycle of elements that refer to each
+other, where each file nests every record of the cycle; a value object that
+Protean built from an entity or another value object and the domain does not
+register is a nested record). `--format protobuf` emits proto3
+`{name}.v{version}.proto` messages with `optional`/`repeated` labels, `string`
+for a `date` field, `.google.protobuf.Timestamp` for a `datetime` field,
+`string` for a `Decimal` field, `bytes` for a `bytes` field, and a map of the
+value's Protobuf type for a `dict` of scalar values. Protean assigns field
+numbers deterministically in sorted field-name order, so re-generating an
+*unchanged* schema is byte-identical. Adding or removing a field can move the
+numbers of the fields that sort after it. Renaming a field can move its own
+number and the numbers of the fields between its old and new name.
+`protean ir diff` checks an event's numbers, as
 [Breaking change rules](../compatibility/index.md#breaking-change-rules)
-describes. The Avro and Protobuf formats are compiler
-backends for schema *emission*, and runtime binary encode/decode is out of
-scope.
-Protean does not carry field-level constraints (choices/enums, min/max) into
-either format.
+describes. The Avro and Protobuf formats are compiler backends for schema
+*emission*, and runtime binary encode/decode is out of scope. Protean does not
+carry field-level constraints (choices/enums, min/max) into either format.
 
 **Protobuf imports.** Each value object and entity that the domain registers has
-its own file. A value object that Protean built from an entity or another
-value object and the domain does not register is a nested message in each file that uses it. A registered
-value object that [shares its name](#shared-names) in the same file is that same
-nested message. For any other registered value object or entity outside an import
-cycle, the file imports the type's file by its path under `schemas/`. It names
-the type by its full name with a leading dot, such as `.shared.kernel.Money`.
-The leading dot tells `protoc` to resolve the name from the root package. Compile the files with `-I <output>/schemas`, for example
+its own file. A value object that Protean built from an entity or another value
+object and the domain does not register is a nested message in each file that
+uses it. For a registered value object or entity outside an import cycle, the
+file imports the type's file by its path under `schemas/`. It names the type by
+its full name with a leading dot, such as `.shared.kernel.Money`. The leading
+dot tells `protoc` to resolve the name from the root package. Compile the files
+with `-I <output>/schemas`, for example
 `protoc -I .protean/schemas --descriptor_set_out=out.pb $(find .protean/schemas -name '*.proto')`.
 A value object that belongs to no aggregate cluster, such as one with no
-`part_of` that only projections use, is written to `schemas/value_objects/`,
-and a file that uses it imports it from there. Value objects or entities that
-refer to each other, such as entities that hold each other through `HasOne` or
-`HasMany`, would import each other in a cycle, which `protoc` rejects, so each
-is defined as a nested message inside the file that uses it.
+`part_of` that only projections use, is written to `schemas/value_objects/`, and
+a file that uses it imports it from there. Value objects or entities that refer
+to each other, such as entities that hold each other as child entities, would
+import each other in a cycle, which `protoc` rejects, so each is defined as a
+nested message inside the file that uses it.
 
 The command fails with an error when two elements would be written to the same
 file, for example two value objects with the same class name in one cluster, or
@@ -338,13 +334,12 @@ qualified name:
 }
 ```
 
-A fact event's schema lists the fields of each child entity that a `HasOne` or
-`HasMany` field holds, and the fields of that entity's own children. It leaves
-out the `Reference` fields of a child entity. Protean builds a value object from
+A fact event's schema lists the fields of each child entity that the aggregate
+holds, alone or in a list, and the fields of that entity's own children. It leaves
+out the link from a child entity to its parent. Protean builds a value object from
 each child entity, such as `ItemValueObject` from `Item`. The JSON Schema
 defines it in the event's `$defs`, the Avro schema in a nested record and the
-Protobuf schema in a nested message. A command or event field declared with
-`ValueObjectFromEntity` gets the same definitions.
+Protobuf schema in a nested message.
 
 Protean also builds a value object for a fact event field that holds a value
 object with a [`@computed`](../fields/defining-fields.md#computed-fields) method
@@ -352,16 +347,14 @@ at any depth, such as `MoneyValueObject` from `Money`. It lists each computed
 value as a plain field, and the schemas define it in the same places.
 
 Two entities with one class name give their value objects one fully qualified
-name, such as `abc.ItemValueObject`. So do two copies of one entity, one of them
-with fields left out by `exclude`. When their fields differ and one schema would
+name, such as `abc.ItemValueObject`. When their fields differ and one schema would
 define both, the generator raises `ValueError`. When two written files each
 define one of them, the generator raises nothing. The Avro specification forbids
 two definitions of one name in a schema, so an Avro parser may refuse a schema
-that refers to both files. Give two entities distinct names. Give a copy a name
-of its own with the `name` argument of `value_object_from_entity()`.
+that refers to both files. Give two entities distinct names.
 
-A `Dict` field whose values are a value object, such as
-`Dict(value_type=ValueObject(Address))`, refers to the value object's `$defs`
+A `dict` field whose values are a value object, such as
+`dict[str, Address]`, refers to the value object's `$defs`
 entry from `additionalProperties`:
 
 ```json
@@ -373,14 +366,14 @@ entry from `additionalProperties`:
 }
 ```
 
-A value object that a `Dict` field and a `ValueObject` field both use gets one
-`$defs` entry. The in-memory Avro schema writes the field as a `map` whose
+A value object that a `dict[str, Address]` field and an `Address` field both use
+gets one `$defs` entry. The in-memory Avro schema writes the field as a `map` whose
 `values` is the `Address` record. The in-memory Protobuf schema writes a `map`
-whose value type is the `Address` message. An
-untyped `Dict()` stays a map of untyped values: `{"type": "object"}`,
+whose value type is the `Address` message. A
+`dict[str, Any]` field stays a map of untyped values: `{"type": "object"}`,
 `{"type": "map", "values": "string"}` and `map<string, string>`.
 
-A `Dict` whose values are a scalar type, such as `dict[str, int]`, writes its
+A `dict` whose values are a scalar type, such as `dict[str, int]`, writes its
 value type under `additionalProperties`:
 
 ```json
@@ -394,26 +387,26 @@ value type under `additionalProperties`:
 ```
 
 A dict value gets the same schema as a list item of that type. The Avro and
-Protobuf schemas write a `Dict` whose values are a scalar type as a map of that
+Protobuf schemas write a `dict` whose values are a scalar type as a map of that
 type's Avro or Protobuf type: `dict[str, int]` is
 `{"type": "map", "values": "long"}` in Avro and `map<string, int64>` in Protobuf.
 
-A value object can hold another value object, in a `ValueObject` field, a field
-annotated with the value object class, or a typed `Dict` field. When the
+A value object can hold another value object, in a field annotated with the value
+object class or in a typed `dict` field. When the
 holder is in an aggregate's cluster, the nested value object gets its own
 `$defs` entry, and the holder's field refers to it:
 
 ```python
 # fragment
-from protean.fields import ValueObject as ValueObjectField
+from protean import ValueObject
 
 
 class Geo(ValueObject):
-    lat = Float()
+    lat: float | None = None
 
 
 class PriceBook(ValueObject):
-    geo = ValueObjectField(Geo)
+    geo: Geo | None = None
 ```
 
 ```json
@@ -484,18 +477,22 @@ the file that names its record. These loaders take the files in that order:
 
 ##### Shared names
 
-A registered value object and an unregistered one that Protean built from an
-entity can have the same fully qualified name. An example is a domain that
-registers `value_object_from_entity(Item)` and also declares a
-`ValueObjectFromEntity(Item)` field. When one file uses both and their fields are
-the same, the file defines the type once. Both fields refer to that definition,
-and the file does not refer to the registered value object's own file. When their
-fields differ, the generator raises `ValueError`.
+Two value objects that Protean built can have the same fully qualified name. An
+example is a fact event that holds a `Money` from each of two aggregates, where
+both classes have a [`@computed`](../fields/defining-fields.md#computed-fields)
+method. Protean names both copies `abc.MoneyValueObject`. When their fields are the
+same, the file defines the type once, and both fields refer to that definition.
+When their fields differ, the generator raises `ValueError`.
+
+The same rule covers a value object that Protean built and a registered one with
+its name, such as a class you register from `value_object_from_entity(Item)`. When
+one file holds both, it defines the type and does not refer to the registered
+value object's own file.
 
 ##### Cycles
 
 Value objects or entities that refer to each other form a cycle, such as two
-entities that hold each other through `HasOne` or `HasMany`. A JSON Schema
+entities that hold each other as child entities. A JSON Schema
 `$ref` may form a cycle, so a JSON Schema file in a cycle refers to the other
 files as any other file does.
 
@@ -512,10 +509,11 @@ any member. With a Confluent Schema Registry, list that one file once in the
 
 #### Optional fields
 
-A field accepts `null` in the generated schemas when the IR marks it `nullable`, or
-when it is a `Reference` field. A `Reference` field holds `None` until its entity is
-attached. Every other field refuses `null`, including a field with a default such as
-`count: int = 0`, a `HasMany` field and a list with a `default_factory`.
+A field accepts `null` in the generated schemas when the IR marks it `nullable`,
+or when it is the link that Protean adds to a child entity. The link holds
+`None` until the entity is attached to its parent. Every other field refuses
+`null`, including a field with a default such as `count: int = 0`, a list of
+child entities and a list with a `default_factory`.
 
 JSON Schema writes a field that accepts `None` with the `anyOf` pattern:
 
@@ -531,14 +529,13 @@ JSON Schema writes a field that accepts `None` with the `anyOf` pattern:
 ```
 
 The `required` list holds the identifier and each field that the IR marks as required.
-The IR does not mark a `Reference` field, so `Reference(Order, required=True)` is left
-out of the list, although the constructor refuses to build the element without it. A
+The IR does not mark the link of a child entity, so the list leaves the link out. A
 required field that accepts `None`, such as `maybe: str | None` with no default, is in
 the list and uses the `anyOf` pattern.
 
 In Protobuf, a field that accepts `None` takes the `optional` label, unless it is a
-list, set or `Dict`. A reader can then tell `None` from an empty string or a zero.
-A list or set field takes `repeated` and a `Dict` field is a `map`, and proto3 allows
+list, set or `dict`. A reader can then tell `None` from an empty string or a zero.
+A list or set field takes `repeated` and a `dict` field is a `map`, and proto3 allows
 `optional` on neither. So `None` and an empty collection encode the same.
 
 Avro writes these types and defaults:
@@ -551,24 +548,23 @@ Avro writes these types and defaults:
 | Accepts `None`, with no other static default | <code>note: str &#124; None = None</code> | `["null", <type>]` | `null` |
 | Required, and accepts `None` | <code>maybe: str &#124; None</code> | `["null", <type>]` | None |
 
-Avro requires the default of a union to match its first type, so the default sets
-the order. An Avro reader cannot fill a field that has no default when the data lacks
-it. A callable default is not static. Neither is the generated value of an `auto()` or
-`timestamp()` field.
+Avro requires the default of a union to match its first type, so the default
+sets the order. An Avro reader cannot fill a field that has no default when the
+data lacks it. The value of a `default_factory` is not static. Neither is the
+generated value of an `auto()` or `timestamp()` field.
 
 A static default that the field's Avro type cannot hold counts as no static default.
-`Decimal("1.25")` for a `Decimal` with `scale=1` is one example. The default of a list,
-set, `Dict` or value object counts only when the Avro type of each value inside it can
-hold that value. So `Dict(default={"a": 1})` counts as no static default, because a
-`Dict` with no value type is a map of strings. Inside a value object, the value of a
-field that accepts `None` must match the first type of that field's union.
+The default of a value object counts only when the Avro type of each value inside it can
+hold that value. The value of a field that accepts `None` must match the first type of
+that field's union. So `geo: Geo = Geo(lat=1.0)` counts as no static default, because
+`lat: float | None = None` is written as `["null", "double"]`.
 
 The Avro schema holds a `date` default as the number of days since 1970-01-01, and a
 `datetime` default as the ISO 8601 string in UTC that `to_dict()` writes.
 
 An IR older than schema v0.5.0 does not record which fields accept `None`. From such
 an IR, `protean schema generate --ir` reads a field as one that accepts `None` when it
-is not required, is not an identifier and is not a `HasMany` field.
+is not required, is not an identifier and is not a list of child entities.
 
 When the item type of a list or set is a union with `None`, the JSON Schema under
 `items` has the `null` branch. This is the JSON Schema of a
@@ -586,23 +582,19 @@ When the item type of a list or set is a union with `None`, the JSON Schema unde
 }
 ```
 
-A `Dict` whose value type is a union with `None`, such as
+A `dict` whose value type is a union with `None`, such as
 `dict[str, str | None]` or `dict[str, Address | None]`, gets the `null` branch
 under `additionalProperties`. The schema of a `list[str]`, a `dict[str, str]` or
 a `dict[str, Address]` has no such branch and rejects a `null` item or value.
 
-When the item type of a list or set, or the value type of any `Dict`, is a union with
-`None`, Avro writes it as `["null", <type>]`. A `Dict` of scalar values, such as
+When the item type of a list or set, or the value type of any `dict`, is a union with
+`None`, Avro writes it as `["null", <type>]`. A `dict` of scalar values, such as
 `dict[str, int | None]`, is included. This is the Avro type of a
 `tags: list[str | None]` field:
 
 ```json
 { "type": "array", "items": ["null", "string"] }
 ```
-
-The first type of that union is `null`, so a default of the collection counts as a
-static default only when it is empty or every item in it is `None`. The Avro schema
-leaves out the default of `tags: List(content_type=str | None, default=["x"])`.
 
 Protobuf has no `None` element in a `repeated` field or a `map` value. Protobuf
 generation raises `ValueError` for such a field, and the message names the element and
@@ -640,9 +632,9 @@ numbers, so a `Decimal` field's `min_value`, `max_value`, `greater_than` and
 `less_than` are not written. A numeric `default` is written as a
 string, for example `"0"`.
 
-A `List(content_type=Decimal(precision=5, scale=2))` records only the item type
-`Decimal`. The item's precision and scale are not in the IR, so no generated
-contract carries them, and Protean does not check them on list items either.
+A `list[Price]` with `type Price = Annotated[Decimal, field(precision=5, scale=2)]`
+records only the item type `Decimal`. The item's precision and scale are not in
+the IR, so no generated contract carries them. Protean checks both on each item.
 A fact event does not copy a `Decimal` field's precision and scale from its
 aggregate, so its schema has no `x-precision` or `x-scale` for that field.
 

@@ -10,10 +10,10 @@ decisions that shaped it.
 
 ## Topics
 
-- [Field system](./field-system.md): How Protean's field functions translate
-  domain vocabulary into Pydantic's type system, and why three definition
-  styles are supported.
-- [Shadow fields](./shadow-fields.md): How ValueObject and Reference fields map to
+- [Field system](./field-system.md): How Protean translates an annotation and
+  its `field()` rules into Pydantic's type system, and how a declaration becomes
+  a field.
+- [Shadow fields](./shadow-fields.md): How value objects and parent links map to
   flat database columns through shadow fields, and why shadow fields are not
   part of Pydantic's model fields.
 - [QuerySet internals](./query-system.md): How the Repository → QuerySet → DAO service →

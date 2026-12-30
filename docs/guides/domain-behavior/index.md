@@ -31,7 +31,7 @@ during initialization and on every state change.
 
 ### Status Transitions
 
-Most aggregates are state machines. The `Status` field lets you declare the
+Most aggregates are state machines. An `Enum` field with `transitions` declares the
 allowed state-to-state moves right in the field declaration. Protean raises
 `ValidationError` on any move you did not allow. A state with no outgoing
 transitions is terminal, and `can_transition_to()` lets you check a

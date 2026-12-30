@@ -101,7 +101,7 @@ The PostgreSQL provider supports the following capabilities:
 - :white_check_mark: **SCHEMA_MANAGEMENT**: Create/drop tables and indices
 - :white_check_mark: **CONNECTION_POOLING**: SQLAlchemy connection pool management
 - :white_check_mark: **SCHEMA_MIGRATIONS**: Versioned migrations through Alembic
-- :white_check_mark: **NATIVE_JSON**: PostgreSQL `JSON` column type, for a dict field, a list that declares no item type, such as `List()`, and a list or set whose [serializer](../../fields/custom-fields.md#collections) returns a `dict` or a `list` for each item
+- :white_check_mark: **NATIVE_JSON**: PostgreSQL `JSON` column type, for a dict field, a list that declares no item type, such as `list[Any]`, and a list or set whose [serializer](../../fields/custom-fields.md#collections) returns a `dict` or a `list` for each item
 - :white_check_mark: **NATIVE_ARRAY**: PostgreSQL `ARRAY` column type, for any other list or set, such as `list[str]`
 - :white_check_mark: **NATIVE_CLAIM**: Claims rows in one statement
 - :white_check_mark: **BOUNDED_DELETE**: Deletes up to `limit` rows in one operation, without a separate read of their ids
@@ -113,13 +113,13 @@ PostgreSQL supports **16 of the 17 capability flags**. It does not declare
 
 ## Timestamps
 
-A `DateTime` field maps to a `timestamp without time zone` column, which holds
+A `datetime` field maps to a `timestamp without time zone` column, which holds
 no UTC offset. Protean converts each value to UTC for writes and filter
 comparisons, whatever the session time zone. Protean reads a naive value as
 UTC. A load returns a UTC-aware `datetime`. A row written before 0.19 from an
 aware value, in a session outside UTC, holds that zone's local time. A row
 written from a naive value holds that value unchanged.
-[`DateTime` fields hold UTC-aware values](../../migration/v0-19.md#datetime-fields-hold-utc-aware-values)
+[`datetime` fields hold UTC-aware values](../../migration/v0-19.md#datetime-fields-hold-utc-aware-values)
 shows how to convert the affected rows.
 
 ## Indexes

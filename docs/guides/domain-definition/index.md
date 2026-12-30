@@ -46,7 +46,7 @@ user-supplied keys, or a custom function you write yourself.
 
 ### [Relationships](./relationships.md)
 
-Connect domain elements with `HasOne`, `HasMany`, and `Reference` fields.
+Connect an aggregate to its child entities by naming them in a field's annotation.
 Express one-to-one, one-to-many, and cross-aggregate references.
 
 ### [Events](./events.md)
@@ -58,7 +58,7 @@ synchronously or asynchronously.
 ## Related
 
 - [Fields Reference](../../reference/fields/index.md): All field types,
-  arguments, and definition styles.
+  annotations, and arguments.
 - [Identity Reference](../../reference/domain-elements/identity.md): Every
   configuration option for identity strategies and types.
 - [Choosing Element Types](../../concepts/building-blocks/choosing-element-types.md):

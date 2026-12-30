@@ -3,17 +3,12 @@
 !!! abstract "Applies to: DDD · CQRS · Event Sourcing"
 
 
-## `ValueObject`
+## Value objects {#valueobject}
 
-Represents a field that holds a value object. This field is used to embed a
-Value Object within an entity or within another value object.
+A field annotated with a value object class embeds the value object in an
+entity or in another value object.
 
-**Arguments**
-
-- **`value_object_cls`**: The class of the value object to be embedded, or
-  its name as a string. The domain resolves a name at `domain.init()`.
-
-The example embeds `Balance` in the [annotation form](#annotation-form):
+The example embeds `Balance`:
 
 ```python hl_lines="7-14 18"
 --8<-- "guides/domain-definition/fields/container-fields/003/domain.py:full"
@@ -36,12 +31,11 @@ Out[2]:
  '_version': -1}
 ```
 
-### Annotation form
+### Values, columns and options {#annotation-form}
 
-An annotation that names a value object class also embeds the value object.
 The field holds one nested value and takes an instance. A dict raises
 `ValidationError` that names [`from_dict`](../domain-elements/object-model.md#from_dict).
-Both forms store one column per field of the value object, such as
+The database stores one column per field of the value object, such as
 `shipping_address_city`. Pass and read the value object as a whole:
 
 ```python
@@ -102,67 +96,47 @@ type, such as a module constant, also raises `IncorrectUsageError`:
 Field `stop` of `Order` is annotated `Stop | MAX_STOPS`, which does not evaluate to a type.
 ```
 
-On an aggregate or entity, a quoted name of a registered entity declares a
-`HasOne` or `HasMany` field at `domain.init()`, as
+On an aggregate or entity, a quoted name of a registered entity declares a child
+entity field at `domain.init()`, as
 [Child Entity Annotations](association-fields.md#child-entity-annotations)
 describes. A quoted name of a registered aggregate on an aggregate or entity
 raises `IncorrectUsageError`. A quoted name of a registered entity or aggregate
 on any other element also raises `IncorrectUsageError`. Each raises once the
-name resolves, when the class statement runs or at `domain.init()`. With
-`field()`, `domain.init()` raises `IncorrectUsageError` for an entity name too.
+name resolves, when the class statement runs or at `domain.init()`.
 
-## `ValueObjectFromEntity`
+## A value object that carries an entity's fields {#valueobjectfromentity}
 
-A convenience variant of `ValueObject` that auto-generates its value object
-class from an entity. Instead of manually defining a VO that mirrors an
-entity's fields, this descriptor derives it at class-body evaluation time.
+A command or an event carries an entity's data in a value object that you
+write.
 
-**Arguments**
-
-- **`entity_cls`**: The entity (or aggregate) class to project into a value
-  object. Identity/unique fields become optional, `Reference` fields are
-  excluded, and `HasOne`/`HasMany` associations are recursively converted.
-  A `HasOne`, `HasMany` or `ValueObject` field whose target is still a string
-  raises `IncorrectUsageError`, so pass the target class itself.
-
-The example writes `OrderItemValueObject` by hand and annotates `items` with it.
-The class has the fields that the descriptor derives from `OrderItem`. It also
-declares the `max_length` and `min_value` limits, which the descriptor does not
-copy:
+`OrderItemValueObject` declares the fields of `OrderItem` with the same
+`max_length` and `min_value` limits. Its `id` is optional, so the caller can leave
+out the identity of a new item:
 
 ```python
 --8<-- "guides/domain-definition/fields/container-fields/005/domain.py:place_order"
 ```
 
-A `ValueObjectFromEntity(OrderItem)` field is equivalent to calling
-`value_object_from_entity(OrderItem)` and passing the result to a `ValueObject`
-field. Use whichever form is clearer for your use case.
-
 See [Projecting Entities into Value Objects](../../guides/domain-definition/value-objects.md#projecting-entities-into-value-objects)
 for the full guide including round-trip conversion back to entities.
 
-## `List`
+## `list` {#list}
 
-A field that represents a list of values.
+A field annotated `list[T]` holds a list of values of the type `T`.
 
 **Optional Arguments**
 
-- **`content_type`**: The type of items in the list. It can be a simple field
-such as `String`, `Integer`, `Float`, `Decimal`, `Boolean`, `Date`,
-`DateTime`, `Identifier`, `Text` or `Dict`, or a `ValueObject` field (see
-[List of Value Objects](#list-of-value-objects)). `Auto` raises a
-`ValidationError`. Association fields such as `HasMany` and `Reference` are not
-supported. When you leave out `content_type`, the list accepts items of any
-type.
 - **`max_length`**: The most items the list holds.
 - **`min_length`**: The fewest items the list holds.
 
-`List(content_type=String(), max_length=2)` refuses `["a", "b", "c"]` with a
-`ValidationError` keyed on the field. A required `List` with no `min_length`
-accepts an empty list. The `List` ignores the `max_length` of its item field,
-so `List(content_type=String(max_length=2))` accepts `["abcdef"]`.
+A `list[str]` field with `field(max_length=2)` refuses `["a", "b", "c"]` with a
+`ValidationError` keyed on the field. A required list refuses an empty list,
+unless the field sets `min_length=0`. To limit each item, use a
+[shared type](defining-fields.md#shared-field-types) as the item type.
 
-The example declares the list with an annotation:
+[Legal field types](defining-fields.md#legal-field-types) lists the item types.
+A list of child entities follows
+[Child Entity Annotations](association-fields.md#child-entity-annotations).
 
 ```python hl_lines="9"
 --8<-- "guides/domain-definition/fields/container-fields/001/domain.py:full"
@@ -170,15 +144,13 @@ The example declares the list with an annotation:
 
 You provide the value as a `list`. Protean validates that each value in the
 `list` is of the right type.
-A `List(content_type=DateTime())` field holds each element as a UTC-aware
-`datetime`, with the rule of the [`DateTime`](simple-fields.md#datetime) field.
+A `list[datetime]` field holds each element as a UTC-aware
+`datetime`, with the rule of the [`datetime`](simple-fields.md#datetime) field.
 The same rule covers each item of a `set[datetime]` field and each value of a
 `dict[str, datetime]` field. In a `list[datetime | None]`, `set[datetime | None]`
 or `dict[str, datetime | None]` field, it covers each `datetime`, and `None`
-stays `None`. A `List()` field whose `content_type` is one of these types, such
-as `List(content_type=set[datetime])`, follows the rule too. Some fields skip the
-rule, such as one that a plain mixin annotates without `field()`. See
-[`DateTime`](simple-fields.md#datetime).
+stays `None`. Some fields skip the rule, such as one that a plain mixin annotates
+without `field()`. See [`datetime`](simple-fields.md#datetime).
 
 ```shell hl_lines="6 12"
 In [1]: user = User(email="john.doe@gmail.com", roles=['ADMIN', 'EDITOR'])
@@ -206,12 +178,13 @@ value with each choice and holds the choice that is equal:
 ```python
 # fragment
 type Fare = Annotated[Decimal, field(choices=[Decimal("1.50"), Decimal("2.00")])]
+type Holiday = Annotated[date, field(choices=[date(2025, 1, 1)])]
 
 
 class Route(Aggregate):
     fares: list[Fare]
     fares_by_zone: dict[str, Fare]
-    holidays = List(content_type=Date(choices=[date(2025, 1, 1)]))
+    holidays: list[Holiday]
 ```
 
 `Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])`
@@ -220,17 +193,13 @@ does not parse, and text of a value outside the choices, raises
 `ValidationError` keyed on the field. The exception for a large `int` in
 [`choices`](./arguments.md#choices) applies to items too.
 
-A `List()` of [`Status`](./simple-fields.md#status) items refuses the text of an
-Enum value that is no `str`. `List(content_type=Status(Priority))`, where
-`Priority` has the values 1 and 2, refuses `"1"`. Items over UTC-aware
-`datetime` values are the exception, and read the text of a value.
+A list of Enum items refuses the text of an `int` value. `list[Priority]`, where
+`Priority` has the values 1 and 2, accepts `1` and refuses `"1"`.
 
 ### List of Value Objects
 
-A `List` field can even hold a list of `ValueObject` instances. Protean
-persists the content of the `List` as a list of dicts, so for persistence the
-field behaves like `List(Dict())`. Unlike `List(Dict())`, it also validates each
-item against the value object. The annotated form is `list[Address]`:
+A field annotated `list[Address]` holds a list of `Address` value objects. Each
+item is an instance. Protean stores the list as a list of dicts:
 
 ```python hl_lines="7-11 17"
 --8<-- "guides/domain-definition/fields/container-fields/004/domain.py:full"
@@ -295,16 +264,12 @@ Out[7]: 3
 ### In-place changes
 
 On an aggregate, an entity or a projection, an in-place change counts as an
-assignment to the field. `append()` on a `List` field, `d["key"] = value` on a
-`Dict` field and `add()` on a `set` field are such changes. The change runs the
+assignment to the field. `append()` on a `list` field, `d["key"] = value` on a
+`dict` field and `add()` on a `set` field are such changes. The change runs the
 field's rules and marks the element changed, so the next save stores it. On an
 aggregate, or on an entity that an aggregate holds, it also runs the invariants.
 A change to a list, dict or set nested inside the field's value counts the same
 way.
-
-An untyped `List()` field can hold a set. Protean stores that set as a list, so
-a stored `[{1}]` loads as `[[1]]`. A call to `add()` on the loaded item raises
-`AttributeError`.
 
 The outer list, dict or set of a process manager field is a plain one. A change
 to it, such as `append()` on the list, runs no check. The exception is a stored
@@ -322,8 +287,7 @@ nested where the field's type says `Any` keeps the behaviour of its source:
   still belongs to that element's field. A change to it runs that element's
   checks and marks that element changed.
 
-An untyped `List()` or `Dict()` field follows the same rules. When the source
-is read-only, each dict nested in a `list[Any]` field stays read-only. In a
+When the source is read-only, each dict nested in a `list[Any]` field stays read-only. In a
 `list[dict[str, Any]]` field, each dict accepts changes, and a list inside that
 dict stays read-only. To change the nested values, assign a `copy.deepcopy()`
 of the value, and change the copy.
@@ -347,13 +311,6 @@ copy the value with `list()` first.
 Protean copies the lists, dicts and sets passed to a value object, an event, a
 command or a query. An element with a longer value takes longer to build.
 
-An untyped `List()` field can also hold other Python objects, such as a tuple
-or an `OrderedDict`. Protean stores such an object as it is. The
-`OrderedDict`, and a plain list inside the tuple, accept in-place changes on
-every kind of element. A list taken from a field of a value object, an event, a
-command or a query stays read-only inside the tuple. A field of an aggregate, an
-entity or a projection assigned the value shares the object.
-
 A shallow copy of an entity that has joined an aggregate runs its invariants on
 an in-place change. Any other entity that has never joined an aggregate skips
 them. On an aggregate, an entity or a projection, when a field rule or an
@@ -363,7 +320,7 @@ keeps its value from before the call:
 ```python
 # fragment
 class Basket(Aggregate):
-    items: List(content_type=String, max_length=2)
+    items: list[str] = field(max_length=2)
 
 
 basket = Basket(items=["apple", "pear"])
@@ -384,8 +341,6 @@ Protean does not track these changes:
 - A call through a `heapq` function, such as `heapq.heappush(order.tags,
   "rush")`, which writes the list's storage directly.
 - A call through the built-in class, such as `set.add(order.labels, "rush")`.
-- A change to a `list`, `dict` or `set` subclass nested in the value, such as
-  an `OrderedDict`, or to a list, dict or set inside a tuple.
 
 To mark the element changed after such a call, assign the field its own value,
 as in `order.tags = order.tags`. That assignment runs the same checks as any
@@ -459,8 +414,7 @@ set field.
 store its items in the same sorted order, and store equal items once. Each item
 must have the field's item type, with two exceptions:
 
-- A `time`, `datetime` or `uuid.UUID` item can be given as text. A
-  `Custom(set[uuid.UUID])` field takes `uuid.UUID` items only.
+- A `time`, `datetime` or `uuid.UUID` item can be given as text.
 - An Enum member can be given as its value.
 
 `update_all()` and `claim()` do not convert any other item, such as the text
@@ -471,9 +425,10 @@ A JSON column holds each item in its [JSON form](simple-fields.md#json-forms).
 A `time` or `timedelta` item is therefore stored as ISO 8601 text on SQLite,
 MySQL, MariaDB and SQL Server, and loads back as a `time` or `timedelta`.
 
-## `Dict`
+## `dict` {#dict}
 
-A field that represents a dictionary. The example declares it with an annotation:
+A field annotated `dict[str, T]` holds a dictionary. The example holds free-form
+JSON, as a dict or a list:
 
 ```python hl_lines="11"
 --8<-- "guides/domain-definition/fields/container-fields/002/domain.py:full"
@@ -496,8 +451,8 @@ Out[2]:
  '_version': -1}
 ```
 
-A `Dict()` field declared without `value_type` holds JSON content. Its value is
-a dict or a list. At any depth, it may contain these values:
+A `dict[str, Any] | list[Any]` field holds JSON content. Its value is a dict or a
+list. At any depth, it may contain these values:
 
 - `None`, `bool`, `int`, `str` and a finite `float`
 - a list of these values
@@ -523,45 +478,38 @@ aggregate, an entity or a projection, it also runs on a change made inside the
 stored dict or list. `user.payload["at"] = datetime.now()` raises the same `ValidationError`
 and leaves the dict unchanged.
 
-`Dict(max_length=1)` refuses a dict with two keys, and a list value with two
+`field(max_length=1)` refuses a dict with two keys, and a list value with two
 items. `min_length` sets the fewest keys or items. Each count applies to the top
 level of the value only.
 
-`List(content_type=Dict())` holds a list of such dicts. Each dict follows the
-same rule, and so does each dict in a nested `List(content_type=List(...))`.
-The list itself may be passed as a tuple or a generator, as for any `List`.
-
 Four free-form JSON annotations check the content inside the value by the same
-rule. A value inside gives the error message `Dict()` gives for it.
+rule and give the same error messages.
 
 - `dict[str, Any]` holds an object.
 - `list[Any]` holds an array. Each item must be JSON content.
 - `list[dict[str, Any]]` holds an array of objects. Pydantic refuses an item
   that is not a dict.
 - `dict[str, Any] | list[Any]` holds either. The field refuses a set or a tuple
-  as the whole value, as `Dict()` does.
+  as the whole value.
 
 The `typing` spellings, such as `Dict[str, Any]`, `List[Any]` and
 `Optional[...]`, get the same check. Each form may add `| None`, and then the
 field also holds `None`.
 
-The list forms take the whole value as a `List` field does. A tuple, a set, a
+The list forms take the whole value as any `list` field does. A tuple, a set, a
 range or a generator is stored as a list. A set has no fixed order, so sort it
 before you store it.
 
 The check runs on a bare annotation, an annotation with a default and an
-annotation with `field()`. It runs on build and on assignment, as for `Dict()`.
+annotation with `field()`. It runs on build and on assignment.
 On an aggregate, an entity or a projection, it also runs on a change inside the
 stored value.
 
 The check also covers an annotation on a base class that is not a Pydantic
 model, such as a plain mixin. The annotation may have no value, a plain default
-or a `field()`. The check skips a base class's annotation in these cases:
-
-- The base class declares the field with a field function such as `Dict()`.
-- The base class's annotation has no value or a `field()`, a Pydantic model that
-  is not a Protean element already inherits the base class, and the element
-  inherits that model.
+or a `field()`. The check skips the annotation when it has no value or a
+`field()`, a Pydantic model that is not a Protean element already inherits the
+base class, and the element inherits that model.
 
 When the mixin's annotation has no value and a Pydantic base class, such as
 another element, has a field of the same name, the element takes the field of the
@@ -574,9 +522,6 @@ instance gets its own copy. The same value in the class body, such as
 `tags = ["a"]`, raises `IncorrectUsageError`. Declare the field on the subclass with
 a default factory, as in
 `tags: list[str] = field(default_factory=lambda: ["a"])`.
-
-An untyped `List()` field keeps unchecked content, also when it is annotated
-`items: list[Any] = List()`.
 
 ```python
 # fragment
@@ -591,12 +536,11 @@ Order(meta={"placed": datetime.now()})
 
 ### Dict of Value Objects
 
-A `Dict` field can hold a string-keyed `code → value object` map with
-`value_type`. Each value is a `ValueObject` instance that Protean reconstructs
+A field annotated `dict[str, Address]` holds a string-keyed `code → value object`
+map. Each value is a `ValueObject` instance that Protean reconstructs
 and validates on load. For storage, Protean serializes each value to a plain
 dict (a single JSON column), as it does for a
-[list of value objects](#list-of-value-objects). The annotated form is
-`dict[str, Address]`:
+[list of value objects](#list-of-value-objects):
 
 ```python
 --8<-- "guides/domain-definition/fields/container-fields/006/domain.py:dict_of_value_objects"
@@ -605,6 +549,6 @@ dict (a single JSON column), as it does for a
 The values must be value objects. A dict value raises `ValidationError` in the
 constructor and on assignment. `from_dict` builds each dict value as a value
 object. For JSON of primitives with no fixed
-structure, use the untyped `Dict()` instead. When you model a small, embedded
-`code → concept` map, use a `Dict` field with `value_type` (see the
+structure, use `dict[str, Any]` instead. When you model a small, embedded
+`code → concept` map, use a `dict` of value objects (see the
 [reference-data pattern](../../patterns/model-reference-data.md)).

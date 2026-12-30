@@ -14,19 +14,17 @@ transaction should span across aggregates. Read more in
 
 For a comprehensive guide on relationships, see [Expressing Relationships](../../guides/domain-definition/relationships.md).
 
-## `HasOne`
+## One child entity {#hasone}
 
-Represents an one-to-one association between an aggregate and its entities.
-This field is used to define a relationship where an aggregate is associated
-with at most one instance of a child entity.
+A field annotated `Child` or `Child | None` holds one child entity. Use it when an
+aggregate is associated with at most one instance of the child entity.
 
 ```python hl_lines="9 12"
 --8<-- "guides/domain-definition/fields/association-fields/001/domain.py:full"
 ```
 
 !!!note
-    Protean builds a `HasOne` field from the annotation of `author`. The
-    annotation is a string that names the child entity. This is the usual way to avoid circular references.
+    The annotation of `author` is a string that names the child entity. This is the usual way to avoid circular references.
     Every part of Protean that links two entities accepts the entity name as a
     string. Protean resolves the string value to the class at runtime.
 
@@ -51,8 +49,8 @@ Out[3]:
 ```
 
 !!!note
-    Protean adds a `Reference` field to child entities to preserve the inverse
-    relationship - from child entity to aggregate - when persisted. This is
+    Protean adds a `book` field and a `book_id` link to the child entity, which
+    keep the relationship from the child entity to the aggregate. They are
     visible if you introspect the fields of the Child Entity.
 
     ```shell hl_lines="4 7"
@@ -69,18 +67,15 @@ When a repository saves an aggregate, it saves the associated entities in the
 same transaction. See
 [Cascade Behavior](../../guides/domain-definition/relationships.md#cascade-behavior).
 
-## `HasMany`
+## A list of child entities {#hasmany}
 
-Represents a one-to-many association between two entities. This field is used
-to define a relationship where an aggregate has multiple instances of a child
-entity.
+A field annotated `list[Child]` holds many child entities of one type.
 
 ```python hl_lines="10"
 --8<-- "guides/domain-definition/fields/association-fields/002/domain.py:full"
 ```
 
-Protean provides helper methods that begin with `add_` and `remove_` to add
-and remove child entities from the `HasMany` relationship.
+List methods add and remove child entities:
 
 ```shell hl_lines="4-5 13-14 18 26"
 In [1]: post = Post(
@@ -100,7 +95,7 @@ Out[2]:
  'id': '29943ac9-a9eb-497b-b6d2-466b30ecd5f5',
  '_version': -1}
 
-In [3]: post.add_comments(Comment(content="Qux"))
+In [3]: post.comments.append(Comment(content="Qux"))
 
 In [4]: post.to_dict()
 Out[4]:
@@ -113,23 +108,16 @@ Out[4]:
  '_version': -1}
 ```
 
-The field returns a list, and its `append`, `extend`, `+=`, `remove`, `pop`,
-`clear` and `del` add and remove child entities too. Assigning a list replaces
+The field returns a list. Its `append`, `extend` and `+=` add child entities, and
+`remove`, `pop`, `clear` and `del` remove them. Assigning a list replaces
 the child entities. `insert`, `sort`, `reverse`, `*=` and an assignment to an
 index or a slice raise `NotSupportedError`. The
 [relationships guide](../../guides/domain-definition/relationships.md#changing-the-list-directly)
 describes each operation.
 
-You can also use helper methods that begin with `get_one_from_` and `filter_`
-to filter for specific child entities in the `HasMany` relationship.
+A list comprehension finds specific child entities:
 
-`get_one_from_` returns a single entity. It raises `ObjectNotFoundError` if no matching
-entity for the criteria is found and `TooManyObjectsError` if more than
-one entity is found.
-
-`filter_<field>` returns a `list` of zero or more matching entities.
-
-```shell hl_lines="9 12"
+```shell hl_lines="9"
 In [1]: post = Post(
    ...:     title="Foo",
    ...:     comments=[
@@ -138,27 +126,23 @@ In [1]: post = Post(
    ...:     ]
    ...: )
 
-In [2]: post.filter_comments(content="Bar", rating=2.5)
-Out[2]: [<Comment: Comment object (id: 3b7fd92e-be11-4b3b-96e9-1caf02779f14)>]
+In [2]: comments = [comment for comment in post.comments if comment.rating == 2.5]
 
-In [3]: comments = post.filter_comments(content="Bar", rating=2.5)
-
-In [4]: comments[0].to_dict()
-Out[4]: {'content': 'Bar', 'rating': 2.5, 'id': '3b7fd92e-be11-4b3b-96e9-1caf02779f14'}
+In [3]: comments[0].to_dict()
+Out[3]: {'content': 'Bar', 'rating': 2.5, 'id': '3b7fd92e-be11-4b3b-96e9-1caf02779f14'}
 ```
 
 ## Child Entity Annotations
 
-A type annotation that names a child entity declares a `HasOne` or `HasMany`
-field.
+A type annotation that names a child entity declares a child entity field.
 
-| Annotation | Field | Required |
+| Annotation | Holds | Required |
 |------------|-------|----------|
-| `items: list[OrderItem]` | `HasMany` | Yes, and it holds at least one item |
-| `items: list[OrderItem] = field(min_length=0)` | `HasMany` | Yes, and it accepts an empty list |
-| `items: list[OrderItem] = field(default_factory=list)` | `HasMany` | No |
-| `shipment: Shipment` | `HasOne` | Yes |
-| <code>shipment: Shipment &#124; None = None</code> | `HasOne` | No |
+| `items: list[OrderItem]` | A list of children | Yes, and it holds at least one item |
+| `items: list[OrderItem] = field(min_length=0)` | A list of children | Yes, and it accepts an empty list |
+| `items: list[OrderItem] = field(default_factory=list)` | A list of children | No |
+| `shipment: Shipment` | One child | Yes |
+| <code>shipment: Shipment &#124; None = None</code> | One child | No |
 
 These declarations raise `IncorrectUsageError` when the class is created:
 
@@ -182,16 +166,15 @@ and the option. `unique=False` and `identifier=False` pass.
 |--------|---------------------------------|
 | `min_length`, `max_length` | Fewest and most children a list holds. A single child refuses both. |
 | `validators` | Callables that take the list of children, or the single child when it is set. A `ValueError` or `ValidationError` they raise becomes an error under the field. |
-| `frozen` | Refuses an assignment, each `add_` or `remove_` call and each list call that adds or removes a child after construction. The constructor, a repository load, an event replay and an `@apply` method set the field. |
+| `frozen` | Refuses an assignment and each list call that adds or removes a child after construction. The constructor, a repository load, an event replay and an `@apply` method set the field. |
 | `init` | `init=False` leaves the field out of the constructor. A list then needs `default_factory=list`, and a single child needs <code>&#124; None</code>. |
 | `error_messages` | Replaces the text of a check the field has: `required`, `min_length`, `max_length` or `frozen`. |
 | `description`, `deprecated`, `renamed_from` | Behave as on any field. |
 | `via` | Names the link on the child. |
 
 The required check, `min_length`, `max_length` and `validators` run with the
-`@invariant.post` checks. They run in the constructor, on an assignment, on
-each `add_` or `remove_` call and on each list call that adds or removes a
-child. Inside an `atomic_change` block they run once at exit. A refused change
+`@invariant.post` checks. They run in the constructor, on an assignment and on
+each list call that adds or removes a child. Inside an `atomic_change` block they run once at exit. A refused change
 leaves the field as it was. When a field check fails in the constructor, the
 error also names each required child entity field that the call omits.
 
@@ -211,67 +194,47 @@ snapshot runs them on the snapshot too. When the snapshot breaks a check, the ev
 store discards the snapshot and replays the events.
 
 A child sits in one field of its parent, once. When a list given to the
-constructor holds one child twice, an annotated field raises `ValidationError`
-under the field. A `HasMany("Item")` field accepts that list. An
-assignment, `append`, `extend` or `+=` that would put a child in the list twice
+constructor holds one child twice, the constructor raises `ValidationError`
+under the field. An assignment, `append`, `extend` or `+=` that would put a child in the list twice
 raises `IncorrectUsageError`. The checks raise `ValidationError` under the field
 when a child is in a second field of the parent. Moving a child from one field to
 another keeps its row and updates its link on save.
 
 ### Children given as dicts
 
-A child entity field, a `HasOne` field and a `HasMany` field take entity
-objects. A dict raises `ValidationError` under the field, on construction, on
-assignment and on `append`, `extend`, `+=` and `add_<field>()`. Build one child
-with `OrderItem.from_dict(...)`. Build the parent and its children from one
+A child entity field takes entity objects. A dict raises `ValidationError` under
+the field, on construction, on assignment and on `append`, `extend` and `+=`.
+Build one child with `OrderItem.from_dict(...)`. Build the parent and its children from one
 nested dict with [`from_dict`](../domain-elements/object-model.md#from_dict) on
 the parent.
 
 ### Link to the parent
 
-Protean adds a `Reference` to the child named after the parent, such as
-`order`. The link field on the child is `<parent>_id`, such as `order_id`,
-whatever the parent's identifier field is called. `via` replaces that name.
-With no `via`, the `HasOne` and `HasMany` descriptors use the name
-`<parent>_<identifier>`, such as `book_isbn` for a `Book` whose identifier is
-`isbn`.
+Protean adds a field to the child that holds the parent object. The field is named
+after the parent, such as `order`. The link field on the child is `<parent>_id`,
+such as `order_id`, whatever the parent's identifier field is called. `via` replaces that name.
 
-The parent raises `IncorrectUsageError` when the child declares any of these:
+The parent raises `IncorrectUsageError` when the child declares either of these:
 
 - A field named as the link, such as `order_id`. Pass `via` to name the link apart.
 - A field named as the parent, such as `order`.
-- Its own `Reference` to the parent.
 
-The parent raises on the first two when its class is created. A `Reference`
-named as the parent, such as `order`, is a field named as the parent, so the
-parent raises on it then too. The domain raises at init on a `Reference` to
-the parent under another name. For a child named by a string, the domain
-raises on all three at init.
+The parent raises when its class is created. For a child named by a string, the
+domain raises at init.
 
 The parent raises `IncorrectUsageError` when `via` names the parent, such as
-`order`, or another attribute of the child, such as `id`, `sku` or
-`add_notes`. A name with `__` in it raises too, because a query reads `__` as
-a lookup. The parent raises
+`order`, or another attribute of the child, such as `id` or `sku`. A name with
+`__` in it raises too, because a query reads `__` as a lookup. The parent raises
 when its class is created. For a child named by a string, the domain raises
 at init.
 
 The domain raises `IncorrectUsageError` at init when a child entity
 annotation holds the same child type on one link as another field of the
-parent. The other field can be an annotation, a `HasMany` or a `HasOne`.
-Give the annotation its own `via`. Two `HasMany` or `HasOne` fields on one
-link do not raise.
+parent. Give one of the two fields its own `via`.
 
-A `HasMany` or `HasOne` field accepts a `Reference` that the child declares
-when the `Reference` is named after the parent and holds the field's link.
-The domain raises at init when the child declares a `Reference` to the parent
-under another name, or a field named after the parent that does not refer to
-it.
+## Parent object on the child {#reference}
 
-## `Reference`
-
-A `Reference` field establishes the inverse relationship from child entities to their parent aggregate. While `HasOne` and `HasMany` define the forward relationship (parent to child), the `Reference` field enables navigation from child to parent.
-
-Protean adds a `Reference` field to every entity an aggregate holds. The field takes the aggregate's name, such as `post` for `Post`. An entity that a `HasMany` or `HasOne` field holds may declare this `Reference` itself, under the same name. A child held by an annotated field declares none, as `Comment` shows:
+Protean adds a field that holds the parent object to every entity an aggregate holds. This parent field takes the aggregate's name, such as `post` for `Post`, and enables navigation from child to parent. The child declares no field for the parent, as `Comment` shows:
 
 ```python hl_lines="1"
 --8<-- "guides/domain-definition/fields/association-fields/003/domain.py:explicit_reference"
@@ -279,9 +242,9 @@ Protean adds a `Reference` field to every entity an aggregate holds. The field t
 
 ### Shadow Fields
 
-A `Reference` field stores the identifier in its link, a foreign key attribute. Protean adds the link as a shadow field named `<field_name>_<id_field>`, such as `post_id`. For a child entity annotation with no `via`, the shadow field is `<parent>_id`.
+The parent field stores the parent's identifier in its link, a foreign key attribute. Protean adds the link as a shadow field named `<parent>_id`, such as `post_id`.
 
-When one field of the parent holds the child and sets `via`, the `via` field is the link. The `via` name is a shadow field when Protean adds it, and a declared field when the child declares it. When several fields of the parent hold the child, the `Reference` has one link per link name.
+When one field of the parent holds the child and sets `via`, the shadow field takes the `via` name. When several fields of the parent hold the child, the parent field has one link per link name.
 
 ```shell hl_lines="4"
 In [1]: from protean.utils.reflection import attributes
@@ -292,13 +255,13 @@ Out[2]: ['content', 'id', 'post_id']
 
 ### Custom Shadow Field Names
 
-A `Reference` that the child declares takes a custom shadow field name in `referenced_as`. A child held by an annotated field declares no `Reference`:
+The child declares no shadow field:
 
 ```python
 --8<-- "guides/domain-definition/fields/association-fields/004/domain.py:order_item"
 ```
 
-The `via` option on the parent's field names the shadow field. A `HasOne` or `HasMany` field has to state the same name in `via` as the `Reference` states in `referenced_as`.
+The `via` option on the parent's field names the shadow field:
 
 ```python
 --8<-- "guides/domain-definition/fields/association-fields/004/domain.py:order"
@@ -306,27 +269,20 @@ The `via` option on the parent's field names the shadow field. A `HasOne` or `Ha
 
 ## Customizing Foreign Keys with `via`
 
-By default, a `HasMany` or `HasOne` field names the foreign key `<aggregate_name>_<identifier_name>`, such as `customer_email` for a `Customer` whose identifier is `email`. A child entity annotation names it `<aggregate_name>_id`, whatever the identifier is called. The `via` parameter allows you to specify a custom field name for the foreign key relationship:
+By default, a child entity field names the foreign key `<aggregate_name>_id`, whatever the identifier is called. The `via` parameter allows you to specify a custom field name for the foreign key relationship:
 
 ```python hl_lines="3"
 --8<-- "guides/domain-definition/fields/association-fields/005/domain.py:via"
 ```
 
-When the foreign key has to match a column name in an existing schema, use the `via` parameter. The `via` field stores the parent's identifier. When no other field of the parent holds the child, the child's `Reference` to its parent reads and writes the `via` field. The child gets no `<aggregate_name>_<identifier_name>` field (`product_id` here) unless another field of the same parent links through that name.
+When the foreign key has to match a column name in an existing schema, use the `via` parameter. The `via` field stores the parent's identifier. When no other field of the parent holds the child, the child's parent field reads and writes the `via` field. The child gets no `<aggregate_name>_id` field (`product_id` here) unless another field of the same parent links through that name.
 
-The child of a `HasMany` or `HasOne` field declares the `via` field, and the declared options apply to it. The child can instead declare a `Reference` named after the parent that sets [`referenced_as`](#custom-shadow-field-names) to the `via` name. For a child entity annotation, Protean adds the `via` field, and a child that also declares it raises `IncorrectUsageError`. A parent object given to the child's constructor passes its identifier through the checks of a declared `via` field.
+Protean adds the `via` field to the child. A child that also declares it raises `IncorrectUsageError`.
 
 When two fields of one parent hold the same child type through different links:
 
 - Adding a child to a field stores the parent's identifier in that field's link and clears the other link. Protean keeps the other link while the other field holds the child too.
 - Removing the child from a field clears that field's link.
-- In both cases, a link that the child declares as a field keeps its value when that field is [frozen](arguments.md#frozen) or takes no `None`. A child that keeps the identifier of its parent in both links loads in both fields.
-- Assigning a parent object to the `Reference` writes one link. A child held through the other link then holds two identifiers and loads under both parents. To move the child, remove it from one parent and add it to the other.
+- Assigning a parent object to the child's parent field writes the link of the field declared first, even if that field sets `via`. A child held through the other link then holds two identifiers and loads under both parents. To move the child, remove it from one parent and add it to the other.
 
-When both fields are annotations, assigning a parent object writes the link of the field declared first, even if that field sets `via`. When at least one field is a `HasMany` or `HasOne`, the assignment writes the link of the first match in this order:
-
-1. A `HasMany` or `HasOne` field with no `via`
-2. An annotated field with no `via`
-3. The `HasMany` or `HasOne` field declared first
-
-Assigning `None` to the `Reference`, or deleting it with `del`, clears each link that holds an identifier. Both raise `ValidationError` when one of those links is a declared field that is frozen or takes no `None`. They also raise when the link that a parent assignment writes is such a field. On an event-sourced aggregate and its entities, clearing the last link of a required `Reference` raises too when `raise_()` runs the `@apply` method. A replay accepts `None` in the link field, because a later event can set the link again. A refused change leaves every link as it was.
+Assigning `None` to the child's parent field, or deleting it with `del`, clears each link that holds an identifier.

@@ -128,12 +128,12 @@ the open Unit of Work through a repository of the other domain raises the same
 error.
 
 A DAO from `outside_uow()` uses a session of its own, so it can read and write
-an aggregate of the other domain that has no `HasOne` or `HasMany` field. An
+an aggregate of the other domain that has no child entity field. An
 aggregate that has such a field and is not event-sourced reads its stored
 children through the open Unit of Work when it is built or loaded. That read
-raises `TransactionError`. A `HasMany` field reads nothing when the constructor
-receives its children. A `HasOne` field reads nothing when the constructor receives
-its child or `None`.
+raises `TransactionError`. A `list[Child]` field reads nothing when the constructor
+receives its children. A `Child | None` field reads nothing when the constructor
+receives its child or `None`.
 
 Run each domain's work in its own domain context, one Unit of Work after the
 other:
@@ -306,9 +306,8 @@ When an exception is raised inside a UoW block:
   and their pending child changes go back to the values from before the first
   save. A change made after a save is kept. The aggregate loses the save's fact
   event. A `repo.add()` of the same object then writes every change again. Field
-  values the save wrote stay on the objects: the `auto_now`, `auto_now_add` and
-  `timestamp(on="save")`
-  stamps and the enricher writes. On a provider without transactions, the write is already stored,
+  values the save wrote stay on the objects: the
+  `timestamp(on="save")` stamps and the enricher writes. On a provider without transactions, the write is already stored,
   and the objects keep the state the save gave them. When `add()` fails while it
   saves the child entities of a state-stored aggregate with `fact_events=True`,
   the aggregate holds no fact event for that save. A repeated `add()` of the same

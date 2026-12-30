@@ -83,7 +83,7 @@ def test_customer_embeds_the_billing_address_value_object():
     assert customer.to_dict()["billing_address"]["zip_code"] == "62701"
 
 
-def test_explicit_reference_holds_the_post_id():
+def test_a_child_that_declares_no_link_holds_the_post_id():
     example = load_example("guides/domain-definition/relationships/003/domain.py")
 
     assert "post" in declared_fields(example.Comment)
@@ -135,7 +135,7 @@ def test_review_rejects_a_rating_above_five():
     assert "rating" in exc.value.messages
 
 
-def test_referenced_as_names_the_shadow_field_order_number():
+def test_via_names_the_shadow_field_order_number():
     example = load_example("guides/domain-definition/relationships/005/domain.py")
 
     with example.domain.domain_context():
@@ -166,17 +166,21 @@ def test_assigning_a_dict_to_stats_raises_the_error_the_page_shows():
     assert f"{{'stats': ['{message}']}}" in RELATIONSHIPS_PAGE.read_text()
 
 
-def test_order_invariant_requires_at_least_one_item():
+def test_the_annotation_and_the_invariant_check_the_order_items():
     example = load_example("guides/domain-definition/relationships/007/domain.py")
 
     with example.domain.domain_context():
         order = example.Order(items=[example.OrderItem(product_name="Pen")])
         assert len(order.items) == 1
 
-        with pytest.raises(ValidationError) as exc:
-            example.Order()
+        with pytest.raises(ValidationError) as empty:
+            example.Order(items=[])
+        with pytest.raises(ValidationError) as repeated:
+            order.add_items(example.OrderItem(product_name="Pen"))
 
-    assert exc.value.messages["items"] == ["Order must have at least one item"]
+    assert empty.value.messages == {"items": ["is required"]}
+    assert repeated.value.messages == {"items": ["Each product appears once"]}
+    assert len(order.items) == 1
 
 
 def test_order_loads_its_customer_by_identity():

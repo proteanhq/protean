@@ -8,7 +8,7 @@ domain = Domain()
 class OrderItem(Entity, part_of="Order"):
     product_name: str | None = field(max_length=100, default=None)
     quantity: int | None = None
-    # Automatically gets: order = Reference(Order)
+    # Automatically gets: order, the parent Order object
     # Automatically gets: order_id, a shadow field holding the order's id
 
 

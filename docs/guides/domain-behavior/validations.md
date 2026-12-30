@@ -125,9 +125,9 @@ ValidationError: {'email': ['Invalid Email Address - jane.doe@.gmail.com']}
 ```
 
 You can attach multiple validators to a single field with the `validators`
-list. Protean runs them in order. On a simple field such as `String` or
-`Integer`, the first failure stops evaluation and raises the error. On a
-`ValueObject`, `ValueObjectList` or `Reference` field, every validator runs,
+list. Protean runs them in order. On a simple field such as `str` or
+`int`, and on a value object field, the first failure stops evaluation and
+raises the error. On a field that holds child entities, every validator runs,
 and the error holds the messages of each one that failed.
 
 ### Error shape
@@ -152,8 +152,7 @@ appears in `e.codes`. Each code appears once, however many validators raise
 it.
 
 When several fields fail while an aggregate or an entity is constructed, the
-error lists every failing simple, `ValueObject`, `ValueObjectList` and
-`Reference` field. A keyword with a value object column name, such as
+error lists every failing simple field and value object field. A keyword with a value object column name, such as
 `address_city`, appears in the same error with the message
 `Pass address=Address(...) instead`. An attribute assignment raises on the field being set,
 so the error holds that one field. An update through the repository's DAO
@@ -165,9 +164,9 @@ key. For an outer field named `address` and a failing `city`:
 
 | Outer field | Error key |
 |---|---|
-| `ValueObject(Address)`, a `HasOne` association or a field annotated with a child entity | `address.city` |
+| A field annotated with a child entity | `address.city` |
 | A field annotated with a value object, such as `address: Address` | `city` |
-| A list, a set or a dict of value objects, or a `HasMany` association | `city` |
+| A list, a set or a dict of value objects, or a list of child entities | `city` |
 
 The error keeps the codes that the nested object raised.
 

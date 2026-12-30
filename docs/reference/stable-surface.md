@@ -72,13 +72,13 @@ disappears.
 - **The element bases and their class keywords**: `Aggregate`, `Entity`,
   `Event`, `Command`, and the rest, together with the documented class keywords
   each takes.
-- **`protean.fields`**: The field factories, `field()`, `computed`, the
-  association fields, and the `validators` module. Not every name in
+- **`protean.fields`**: The functions that declare fields, such as `field()`,
+  `auto()`, `timestamp()` and `computed`, and the `validators` module. Not every name in
   `protean.fields.__all__` is Stable: see the index.
 - **`Custom`**: The factory that builds a field over a custom Python type from
   Pydantic validators and serializers. `field(converter=..., serializer=...)`
-  also declares a field over such a type. The
-  [custom fields reference](fields/custom-fields.md) covers both.
+  also declares a field over such a type, as the
+  [custom fields reference](fields/custom-fields.md) shows.
 - **`protean.exceptions`**: Every exception and warning class.
 - **`protean.testing`**: The public testing DSL.
 - **`protean.integrations.*` public names**, including the FastAPI helpers and
@@ -154,21 +154,15 @@ A class statement such as `class Order(Aggregate)` declares an element. The
 no is named as the predicate itself (`abstract`, `auto_add_id_field`), not
 `is_*` or `has_*`.
 
-**All three field declaration styles are supported.** The plain type style,
-such as `placed_at: datetime`, is the documented default. A field function also
-works in the annotation position:
+**The annotation states a field's type.** `field()` states its rules. A field
+with no rules is an annotation alone:
 
 ```python
 --8<-- "reference/stable-surface/001/domain.py:annotation_style"
 ```
 
-Every style works under PEP 563 (`from __future__ import annotations`) for a
-field that a field function or `field()` declares. Protean evaluates each
-string annotation against the class's module and the class body.
-An association field such as `ValueObject(...)`, `HasOne(...)` or
-`HasMany(...)` stays a string in the annotation position under this import, and
-Pydantic raises `PydanticSchemaGenerationError`. Assign an association field,
-as in `address = ValueObject(Address)`, in such a module.
+Fields also work under PEP 563 (`from __future__ import annotations`). Protean
+evaluates each string annotation against the class's module and the class body.
 
 ---
 

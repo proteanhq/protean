@@ -12,7 +12,7 @@ Protean encourages a layered testing strategy that mirrors how you build your
 application:
 
 1. **Test domain logic, not framework mechanics**: You don't need to verify
-   that `String(required=True)` raises a validation error. Focus on *your*
+   that a missing required field raises a validation error. Focus on *your*
    business rules, invariants, and state transitions.
 2. **Avoid mocks**: Use real (in-memory) adapters instead. They behave like
    production adapters but need no infrastructure. Reserve mocks for rare

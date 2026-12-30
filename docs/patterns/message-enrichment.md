@@ -17,16 +17,16 @@ class:
 ```python
 # fragment
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    customer_id: Identifier(required=True)
-    items: List(required=True)
-    total: Float()
+    order_id: str
+    customer_id: str
+    items: list[Any]
+    total: float | None = None
 
     # Cross-cutting concerns polluting the domain model
-    tenant_id: String(required=True)
-    user_id: String()
-    request_id: String()
-    feature_flags: Dict()
+    tenant_id: str
+    user_id: str | None = None
+    request_id: str | None = None
+    feature_flags: dict[str, Any] = field(default_factory=dict)
 ```
 
 This creates several problems:
@@ -234,12 +234,12 @@ Putting it all together, here is the flow for a multi-tenant order placement:
 # Anti-pattern: cross-cutting fields in event payload
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: Identifier(required=True)
-    tenant_id: String(required=True)   # Infrastructure concern
-    user_id: String()                   # Infrastructure concern
-    request_id: String()               # Infrastructure concern
-    items: List(required=True)
-    total: Float()
+    order_id: str
+    tenant_id: str                 # Infrastructure concern
+    user_id: str | None = None     # Infrastructure concern
+    request_id: str | None = None  # Infrastructure concern
+    items: list[Any]
+    total: float | None = None
 ```
 
 Every event class repeats the same fields. Every `raise_()` call must populate

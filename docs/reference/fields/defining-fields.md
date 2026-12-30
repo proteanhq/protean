@@ -3,67 +3,39 @@
 !!! abstract "Applies to: DDD · CQRS · Event Sourcing"
 
 
-Protean supports three ways to define fields on domain elements. A class can
-mix the three. Choose the style that reads best for each field.
+You declare a field with a type annotation. `field()` sets its rules and its
+default. `auto()` declares an identifier that Protean generates, and
+[`timestamp()`](simple-fields.md#timestamp) declares a time that Protean
+records.
 
 The field name `element_type` is reserved, because Protean stores the element's
 kind in the class attribute of that name. A domain element that declares a field
 named `element_type` raises `IncorrectUsageError` when Python creates the class.
 So does `class Memo(LabelMixin, Aggregate)` when `LabelMixin` declares the field.
 
-## Field-function annotation style
+## Annotations and `field()` {#plain-type-style}
 
-A field function can stand in the place of the type, as in
-`description: String(required=True, max_length=200)`. The example declares that
-field and the others in the [plain type style](#plain-type-style):
-
-```python hl_lines="8-10 14"
---8<-- "guides/domain-definition/fields/defining-fields/001/domain.py:full"
-```
-
-The field-function annotation reads as a declaration ("description IS a String"). It fits domain
-modeling, where you state what something **is** instead of assigning it a value.
-
-## Assignment style
-
-A field function can also be the value of a class variable, as in
-`name = String(required=True, max_length=100)`. The example declares that field
-and the others in the [plain type style](#plain-type-style):
-
-```python hl_lines="8 12-13"
---8<-- "guides/domain-definition/fields/defining-fields/002/domain.py:full"
-```
-
-The assignment style is familiar if you have used Django models or earlier versions of
-Protean. It reads as "name equals a String with max_length 100." The semantics
-are identical to annotation style. Both produce the same runtime behavior,
-validation, and persistence.
-
-## Plain type style
-
-A field can state its type as a plain Python annotation:
+A field states its type as a plain Python annotation:
 
 ```python hl_lines="10-14"
 --8<-- "guides/domain-definition/fields/defining-fields/006/domain.py:full"
 ```
 
-This is the recommended style. Documentation generators, schema exporters, and
-IDE inspectors can discover fields declared this way.
+Documentation generators, schema exporters, and IDE inspectors can discover
+fields declared this way.
 
 A bare annotation of `str`, `int`, `float`, `bool`, `Decimal`, `date` or
-`datetime` builds a field with the checks of the matching field function. So
-does a `list` or `set` of one of these types, or a `dict` with `str` keys and
-values of one of these types. `born_on: date` declares the same field as
-`born_on: Date(required=True)`. A bare `int` or `float` field refuses `True`
-and `False`.
+`datetime` builds a field. So does a `list` or `set` of one of these types, or a
+`dict` with `str` keys and values of one of these types. `born_on: date`
+declares the same field as `born_on: date = field()`. A bare `int` or `float`
+field refuses `True` and `False`.
 
 A bare annotation of `time` or `bytes`, alone or in one of these collections,
 also builds a field. The `time` field
 [refuses a UTC offset](simple-fields.md#time-and-timedelta). The `bytes` field
 [reads base64 text](simple-fields.md#base64-text-for-bytes).
 
-A bare `str` field has no `max_length`. `String()` sets `max_length` to 255, so
-`name: str` accepts a value that `name: String(required=True)` refuses.
+A bare `str` field has no `max_length`, so it accepts text of any length.
 
 A `str` field that a database key covers needs a `max_length`. MySQL and SQL
 Server refuse a key over a whole string column that has no length, and MySQL
@@ -84,8 +56,7 @@ class Product(Aggregate):
 ```
 
 The rule covers fields declared with a `str` annotation, with or without
-`field()` or `auto()`, and a `str` field with `choices`. `String()`, `Text()`,
-`Identifier()` and `Auto()` stay outside the rule. The rule skips abstract elements, commands and events. The
+`field()` or `auto()`, and a `str` field with `choices`. The rule skips abstract elements, commands and events. The
 identifier of a cache-backed projection needs no `max_length` unless it sets
 `unique=True` or an `Index` lists it in `fields`. An `auto()` identifier annotated `str` on the `uuid`
 strategy needs no `max_length`. `Domain.init()` checks each field again, after
@@ -97,8 +68,6 @@ value over 36 characters for that identifier raises `ValidationError`. On the
 `max_length`:
 
 - the added `id`, on the `string` identity type
-- an `Auto()` or `Identifier()` identifier with no `default` or
-  `default_factory`, on the `string` identity type
 - an `auto()` identifier annotated `str`, on the `string` or `uuid` identity
   type
 
@@ -114,9 +83,12 @@ database-backed projection cannot rely on the added `id` there, and
 longest length your function returns:
 `id: str = field(identifier=True, max_length=N, default_factory=...)`.
 
-`field()` sets the rules of a plain type, such as `max_length`, `min_value`
-and `choices`. Use a field function for a field that needs an option `field()`
-does not take.
+`field()` sets the rules of a type, such as `max_length`, `min_value` and
+`choices`:
+
+```python hl_lines="9-11 15"
+--8<-- "guides/domain-definition/fields/defining-fields/001/domain.py:full"
+```
 
 A field is required unless it has a default:
 
@@ -181,19 +153,8 @@ in these cases:
   so `Memo` has no `note` field. Write `class Memo(NoteMixin, Aggregate)`.
 - The mixin's `field()` has no annotation, as in `note = field(default="hi")`.
   The element class then has no `note` field.
-- The element class assigns the same name a field function such as `String()`.
-  The field function then declares the whole field. With
-  `note = String(max_length=20)` on `Memo`, `Memo().note` is `None`.
 - A Pydantic model that is not a Protean element already inherits the mixin, and
   the element class inherits that model.
-- A plain mixin listed before it assigns the same name a field function with no
-  annotation, such as `note = String()`. Creating the element without `note`
-  then raises `ValidationError`.
-- An aggregate or an entity, or a base class it lists before the mixin, assigns
-  the same name a `ValueObject(...)` field or an
-  [association field](association-fields.md), with no annotation. That field
-  replaces the mixin's. On any other element, give the `ValueObject(...)` field
-  a different name.
 - The element class, or a base class listed before the mixin, has a property with
   the same name. Creating the element without `note` then raises
   `ValidationError`.
@@ -211,7 +172,6 @@ keeps the type, the default and the other constraints that `Note` declares. When
 
 The rules skip a mixin field in these cases:
 
-- The mixin declares the field with a field function such as `String()`.
 - The element class, or a base class listed before the mixin, declares a field
   with the same name.
 - The field is the `id` of an aggregate, an entity or a projection, and the
@@ -229,7 +189,7 @@ Two declarations lift the rule for a field whose empty value is valid:
 
 `addresses: list[Address] = field(default_factory=list)` declares a list of
 value objects that accepts `[]`. `items: list[OrderItem]` declares a list of
-child entities as a `HasMany` field. See
+child entities. See
 [Child entity annotations](association-fields.md#child-entity-annotations).
 
 An error that Pydantic reports on a list or set item names the item at the
@@ -247,8 +207,6 @@ A `str` field with no `| None` and the default `""` raises
 `| None` and no `min_length` raises the same error when it declares
 `max_length=0` or the choice `""`. A `list`, `set` or `dict` field with no
 default and no `min_length` raises it when it declares `max_length=0`.
-A field function such as `String()` keeps its own rule: it refuses `""` only
-with `required=True`.
 
 `field()` takes two keyword arguments for the default:
 
@@ -275,8 +233,6 @@ Protean raises `IncorrectUsageError` when `field()` sits on:
 - an entity class on an aggregate or entity in a form other than
   `list[Child]`, `Child` or `Child | None` in the field's own annotation,
   such as a shared type,
-- an annotation that is itself a field declaration, such as
-  `orders: HasMany("Order")`,
 - a name that starts with `_`.
 
 On an aggregate or entity, `field()` on `list[Child]`, `Child` or
@@ -375,12 +331,6 @@ it passes the option's default value, as in `field(init=True)`. The message
 names the field, the shared type and the option. A shared type holds at most
 one `field()` call.
 
-A field that a field function declares, such as `buyer_email: Email =
-String()`, takes no options from its shared type. When the shared type holds
-a `field()` call, Protean raises `IncorrectUsageError`. When it holds none,
-as `type CustomerId = str` does, the field builds from its field function, and its `FieldSpec` holds `None` in
-`shared_type`.
-
 ### `field()` inside `Annotated` on a field
 
 `field()` declares a shared type only inside a `type` statement. A field
@@ -423,8 +373,8 @@ Enum outside this list, so Protean refuses each of them with both options too.
 
 A free-form JSON field holds any JSON value:
 
-```python hl_lines="12"
---8<-- "guides/domain-definition/fields/defining-fields/003/domain.py:full"
+```python hl_lines="4"
+--8<-- "guides/domain-definition/fields/defining-fields/005/domain.py:product"
 ```
 
 The items of a collection follow these rules:
@@ -461,7 +411,7 @@ names the class, the field and the form to write:
 | a plain class | a value object, or the class with [`field(converter=..., serializer=...)`](custom-fields.md#converter-and-serializer) |
 | a generic `type` statement alias, such as `type Many[T] = list[T]` | the alias's value, written on the field |
 | a shared type in another position, such as <code>list[Email &#124; None]</code> | the shared type alone, with <code>&#124; None</code>, as a `list` or `set` item, or as a `dict` value |
-| `Annotated[T, ...]` on a legal type `T`, with any metadata such as a Pydantic `Field(...)`, a constrained type such as `conint(gt=0)`, or a `= Field(...)` default | the plain type with `field(...)`, or a field function such as `String(max_length=50)` |
+| `Annotated[T, ...]` on a legal type `T`, with any metadata such as a Pydantic `Field(...)`, a constrained type such as `conint(gt=0)`, or a `= Field(...)` default | the plain type with `field(...)` |
 | a collection inside a collection | a value object |
 | `dict[int, T]` | `dict[str, T]` |
 | `set[LineItem]` or `dict[str, LineItem]` with a child entity `LineItem` | `list[LineItem]` |
@@ -478,8 +428,7 @@ Protean checks the annotations a class declares. It also checks the
 annotations of a base class that is not a Pydantic model, such as a mixin, and
 the message then names the mixin. For a field that the mixin declares with
 `field()`, the message names the element class. The check skips a name that
-starts with `_`, a `ClassVar`, a field function such as `String()`, an
-association such as `ValueObject(Money)`, and a string annotation that names a
+starts with `_`, a `ClassVar`, and a string annotation that names a
 class Protean cannot find yet. `domain.init()` checks that annotation once it resolves the name.
 It also skips the `id` field that Protean adds, and the classes that
 Protean builds itself, such as a fact event.
@@ -587,9 +536,9 @@ computes the new one:
 The method takes `self` alone and has a return annotation, which is a
 [legal field type](#legal-field-types). Protean does not convert the returned
 value to that type. `sum()` over no items returns the `int` `0`, so pass a
-start value, as in `sum(prices, Decimal(0))`. A fact event and a value
-object class from `value_object_from_entity()` hold each returned `datetime` in
-UTC and read a naive one as UTC. The aggregate or entity keeps it as returned.
+start value, as in `sum(prices, Decimal(0))`. A fact event holds each returned
+`datetime` in UTC and reads a naive one as UTC. The aggregate or entity keeps it
+as returned.
 
 MySQL, MariaDB and SQL Server refuse a `Decimal` column with no `precision` and
 `scale`. On these databases, return a
@@ -634,38 +583,10 @@ the elements that extend it.
 
 ---
 
-## Mixing styles
-
-All three styles can coexist in a single class, and Protean processes each field
-according to its form. The example uses the plain type style for every field:
-
-```python hl_lines="11-19"
---8<-- "guides/domain-definition/fields/defining-fields/004/domain.py:full"
-```
-
-A field function behaves the same in the annotation style and the assignment
-style. A plain type carries only the checks listed in
-[Plain type style](#plain-type-style).
-
----
-
-## Which style should I use?
-
-| Style | Best for | Example |
-|---|---|---|
-| **Field-function annotation** | Fields that need field-function options in annotation position | `name: String(max_length=100)` |
-| **Field-function assignment** | Teams familiar with Django-style models | `name = String(max_length=100)` |
-| **Plain type** | Most fields | `name: str = field(max_length=100)` |
-
-**Recommendation:** Use plain type style as your default. Use a field function
-when you need an option that `field()` does not take.
-
----
-
 ## Deferred annotations
 
-Every style works for a field that a field function or `field()` declares in a
-module that uses `from __future__ import annotations`:
+Fields work the same way in a module that uses
+`from __future__ import annotations`:
 
 ```python
 --8<-- "guides/domain-definition/fields/defining-fields/005/domain.py:full"
@@ -683,32 +604,15 @@ Protean checks a string annotation against the
 [legal field types](#legal-field-types) once the string evaluates. So
 `tuple[int, int]` raises under this import as it does without it.
 
-An association field such as `ValueObject(...)`, `HasOne(...)` or
-`HasMany(...)` stays a string in the annotation position under this import, and
-Pydantic raises `PydanticSchemaGenerationError`. Assign an association field,
-as in `address = ValueObject(Address)`, in such a module.
-
 ---
 
 ## How it works
 
-Protean's field functions (`String`, `Integer`, `Float`, etc.) each return a
-`FieldSpec` object that carries the base Python type, constraints, and
-metadata. A plain type annotation from the list in
-[Plain type style](#plain-type-style) also gets a `FieldSpec`, with the checks
-of the matching field function. That spec sets no `max_length` on a `str`.
+Protean reads each annotation and its `field()` call into a `FieldSpec` object.
+The `FieldSpec` carries the base Python type, the constraints and the metadata.
 During class creation, the metaclass resolves every `FieldSpec` into standard
-Pydantic type annotations.
+Pydantic type annotations. A field for a child entity becomes an association
+instead, and Protean loads and saves its entities with the parent.
 
-A field function gives the same field in the annotation style and the
-assignment style:
-
-- **Validation** applies the same checks. `String(max_length=50)` enforces the
-  same length limit whether written as an annotation or an assignment.
-- **Serialization** (`to_dict()`, JSON export) produces the same output.
-- **Persistence** stores and retrieves the same data.
-- **JSON Schema** generation includes the same constraints.
-
-For a deeper look at the resolution process and the design reasoning behind
-supporting multiple styles, see the
+For a deeper look at the resolution process, see the
 [Field system internals](../../concepts/internals/field-system.md).

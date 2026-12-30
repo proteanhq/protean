@@ -38,8 +38,8 @@ protean.exceptions.IncorrectUsageError: Entity `Comment` needs to be associated 
 An Entity cannot directly enclose an Aggregate. Trying to do so will
 throw `IncorrectUsageError`.
 
-However, entities *can* enclose other entities using `HasOne` and `HasMany`
-relationships, as described in the [Associations](#associations) section below.
+However, entities *can* enclose other entities by naming them in a
+field's annotation, as described in the [Associations](#associations) section below.
 
 ## Configuration
 
@@ -118,7 +118,7 @@ Entities support the same invariant mechanism as aggregates. Use
 Protean first checks an entity's `post` invariants when the entity joins its
 aggregate. While the aggregate holds the entity, it checks the entity's `pre`
 and `post` invariants on every later change in the aggregate. An entity you build on its own runs its field
-checks and `Status` transitions only. Entity invariants work alongside aggregate-level invariants. Both
+checks and status transitions only. Entity invariants work alongside aggregate-level invariants. Both
 must pass for the aggregate cluster to be in a valid state. See
 [Entities Built on Their Own](../domain-behavior/invariants.md#entities-built-on-their-own)
 for details.
@@ -141,7 +141,7 @@ sets `line_total` to `Decimal("7.5")`.
 Entities are always persisted as part of their parent aggregate's
 transaction. On every provider, each entity type gets its own table or index,
 with a reference back to its parent. The repository saves each entity
-through the entity's own repository, and a `HasMany` field loads its entities
+through the entity's own repository, and a child list loads its entities
 with a query on that table or index.
 
 You never persist an entity directly, always persist through the aggregate's
@@ -176,11 +176,11 @@ than failing validation.
 
 ## Associations
 
-Entities can enclose other entities within them using `HasOne` and `HasMany` relationships, similar to aggregates. Additionally, entities automatically receive `Reference` fields that establish inverse relationships to their parent aggregate.
+Entities can enclose other entities within them, similar to aggregates. Annotate a field with the child entity, such as `Shipment | None`, or with a list of it, such as `list[OrderItem]`. Protean adds the link from each entity back to its parent.
 
-### Automatic Reference Fields
+### Links to the Parent {#automatic-reference-fields}
 
-When an entity is associated with an aggregate, Protean automatically creates a `Reference` field that points back to the parent:
+When an entity is associated with an aggregate, Protean automatically adds a field that holds the parent object and a field that holds the parent's identity:
 
 ```python
 --8<-- "guides/domain-definition/entities/008/domain.py:automatic_reference"
@@ -188,20 +188,19 @@ When an entity is associated with an aggregate, Protean automatically creates a 
 
 ### Renaming the Shadow Field
 
-The shadow field of a `Reference` is the attribute that holds the parent's
-identity. Name it with `via` on the aggregate's field:
+The shadow field is the attribute that holds the parent's identity. Name it with `via` on the aggregate's field:
 
 ```python
 --8<-- "guides/domain-definition/entities/009/domain.py:explicit_reference"
 ```
 
-A `Reference` field points to the entity's parent: the aggregate root, or the
+The added link points to the entity's parent: the aggregate root, or the
 parent entity when the entity is nested. To link to a different aggregate,
 store its identity in a field of its own.
 
 ### Navigation Between Entities
 
-Reference fields enable navigation from child entities back to their parent aggregate:
+The added fields enable navigation from child entities back to their parent aggregate:
 
 ```python
 # fragment
@@ -216,7 +215,7 @@ For comprehensive relationship documentation, see [Expressing Relationships](./r
 |---|---|
 | `IncorrectUsageError` | Entity defined without `part_of`; every entity must be associated with an aggregate. |
 | `IncorrectUsageError` | Entity's `part_of` names a class that is neither an aggregate nor an entity. |
-| `ValidationError` | Field validation fails during construction (e.g. missing `required` field). Contains a `messages` dict. |
+| `ValidationError` | Field validation fails during construction (e.g. missing required field). Contains a `messages` dict. |
 | `ValidationError` | An `@invariant.post` check on the entity fails when the entity joins its aggregate, or on a later change in that aggregate. |
 | `ConfigurationError` | An unknown option is passed as a class keyword on the `Entity` base, or the entity declares an inner `class Meta:`. |
 | `ConfigurationError` | Entity raises an event not associated with its aggregate root (`part_of` mismatch). |
