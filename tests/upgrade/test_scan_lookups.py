@@ -189,3 +189,17 @@ def test_a_call_stays_when_the_source_does_not_settle_its_class(
     assert not result.changed
     [form] = result.left
     assert "does not settle which class this call names" in form.finding.remediation
+
+
+def test_a_call_stays_after_a_registration_whose_arguments_bind_the_name(
+    tmp_path: Path,
+) -> None:
+    earlier = TREES / "class_choice" / "unsettled" / "bound_in_arguments.py"
+    path = tmp_path / "shop.py"
+    path.write_text(earlier.read_text() + "domain.register(Order)\n")
+
+    result = _choice(tmp_path, path)
+
+    assert not result.changed
+    [form] = result.left
+    assert "does not settle which class this call names" in form.finding.remediation

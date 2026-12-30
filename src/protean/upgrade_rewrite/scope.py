@@ -304,18 +304,24 @@ class Scope:
         and no other statement binds the name between the two. When ``at`` is in a
         loop that starts below ``cls``, no statement of that loop may bind the name
         either. The ``registrations`` of ``cls`` do not count, because a statement
-        such as ``Order = domain.aggregate(Order)`` keeps the class. The answer is
-        no when a nested scope binds the name in the scope around it, and when the
-        class body around ``at`` binds the name.
+        such as ``Order = domain.aggregate(Order)`` keeps the class. One that binds
+        the name in its arguments through ``:=`` does count. The answer is no when
+        ``at`` does so, when a nested scope binds the name in the scope around it,
+        and when the class body around ``at`` binds the name.
         """
-        if cls.name in self._bound_from_inside or self.class_around_binds(cls.name, at):
+        if (
+            cls.name in self._bound_from_inside
+            or self.class_around_binds(cls.name, at)
+            or _binds_inside(at, cls.name)
+        ):
             return False
+        kept = [r for r in registrations if not _binds_inside(r, cls.name)]
         # A star import can bind any name, so one below the class counts.
         stars = [s for s in self.bindings("*", at) if _start(s) > _start(cls)]
         others = [
             statement
             for statement in [*self.bindings(cls.name, at), *stars]
-            if statement is not cls and statement not in registrations
+            if statement is not cls and statement not in kept
         ]
         if not others:
             return True
@@ -501,6 +507,14 @@ def _bound_names(node: ast.AST, function: ast.AST) -> set[str]:
     return set()
 
 
+def _binds_inside(statement: ast.AST, name: str) -> bool:
+    """Return whether an expression in ``statement`` binds ``name`` through ``:=``."""
+    return any(
+        isinstance(node, ast.NamedExpr) and node.target.id == name
+        for node in ast.walk(statement)
+    )
+
+
 def _bound_around(node: ast.AST) -> set[str]:
     """Return the names that the nested scope ``node`` binds in the scope around it."""
     names = {node.name} if isinstance(node, (*FUNCTIONS[:2], ast.ClassDef)) else set()
@@ -517,8 +531,10 @@ def _bound_around(node: ast.AST) -> set[str]:
 def _run_around(node: ast.AST) -> list[ast.AST]:
     """Return the parts of the nested scope ``node`` whose ``:=`` binds in the scope around it."""
     if isinstance(node, FUNCTIONS):
-        defaults = [*node.args.defaults, *node.args.kw_defaults]
-        return [*getattr(node, "decorator_list", []), *filter(None, defaults)]
+        decorators = getattr(node, "decorator_list", [])
+        # ``arguments`` holds the defaults and the annotations of the parameters.
+        parts = [*decorators, node.args, getattr(node, "returns", None)]
+        return [part for part in parts if part is not None]
     if isinstance(node, ast.ClassDef):
         return [*node.decorator_list, *node.bases, *node.keywords]
     return list(ast.iter_child_nodes(node))

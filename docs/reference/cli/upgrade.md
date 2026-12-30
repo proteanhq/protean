@@ -1552,7 +1552,8 @@ it was:
   in the same function, and no other statement binds the name between the two. When the
   call is in a loop that starts below the class, no statement of that loop may bind the
   name either. An assignment such as `Order = domain.aggregate(Order)`, which registers
-  the class, does not count as another binding. The command always leaves the call when a
+  the class, does not count as another binding, unless one of its arguments binds the name
+  with `:=`. The command always leaves the call when its own arguments do so, when a
   function or a class body binds the name through `global` or `nonlocal`, when a generator
   expression binds it with `:=`, or when the call is in a class body that binds the name
   in another statement. A `register()` call with no options is listed only in a domain's
