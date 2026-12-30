@@ -391,6 +391,10 @@ The table covers these field types:
   [custom model](../../reference/adapters/database/elasticsearch.md#custom-elasticsearch-model)
   that maps the field to a numeric type removes this limit, once you
   [recreate the index and reindex](../../reference/migration/v0-19.md#reindex-an-elasticsearch-index).
+- For `gt`, `gte`, `lt` and `lte`, Elasticsearch raises no error on an integer that
+  the default model maps to `keyword`, and compares it as text. `number__gt=9` then
+  misses `10` and `100`. These integers are an identifier, a reference to one, and a
+  field with an `int` choice that needs more than 64 bits.
 
 Elasticsearch raises `DatabaseError` for `iexact`, `contains`, `icontains`,
 `startswith` and `endswith` on a field that maps to `integer`, such as an
