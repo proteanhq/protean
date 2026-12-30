@@ -1328,6 +1328,90 @@ class TestExactDecimalsOnSqlite:
         assert [invoice.id for invoice in by_fee] == ["1"]
 
 
+class TestChangeADecimalIdentifierToStr:
+    """The code that writes the new link into each child document."""
+
+    @pytest.fixture
+    def write_links(self, monkeypatch):
+        """Return a function that runs the guide's code on in-memory indexes."""
+        (code,) = (
+            block
+            for block in re.findall(
+                r"^    ```python\n(.*?)^    ```$",
+                _section("### Change a `Decimal` identifier to `str`"),
+                re.MULTILINE | re.DOTALL,
+            )
+            if 'index="rate_tier"' in block
+        )
+
+        def run(indexes: dict[str, dict[str, dict[str, Any]]]) -> None:
+            def scan(client, index):
+                for document_id, source in list(indexes[index].items()):
+                    yield {"_id": document_id, "_source": dict(source)}
+
+            def update(index, id, doc, refresh):
+                indexes[index][id].update(doc)
+
+            client = types.SimpleNamespace(update=update)
+            provider = types.SimpleNamespace(get_connection=lambda: client)
+            monkeypatch.setattr("elasticsearch.helpers.scan", scan)
+            monkeypatch.setattr(
+                "protean.current_domain",
+                types.SimpleNamespace(databases={"default": provider}),
+            )
+            exec(textwrap.dedent(code), {})
+
+        return run
+
+    def test_each_child_gets_the_text_of_its_parent(self, write_links):
+        indexes = {
+            "exchange_rate": {"1.10": {"value": 1.1}, "2": {"value": 2.0}},
+            "rate_tier": {
+                "a": {"exchange_rate_value": 1.1},
+                "b": {"exchange_rate_value": 2.0},
+                "orphan": {"exchange_rate_value": 9.5},
+            },
+        }
+
+        write_links(indexes)
+
+        assert indexes["rate_tier"] == {
+            "a": {"exchange_rate_value": "1.10"},
+            "b": {"exchange_rate_value": "2"},
+            "orphan": {"exchange_rate_value": 9.5},
+        }
+
+    def test_an_ambiguous_link_stops_the_code_before_any_write(self, write_links):
+        tiers = {
+            "a": {"exchange_rate_value": 2.0},
+            "b": {"exchange_rate_value": 1.1},
+        }
+        indexes = {
+            "exchange_rate": {
+                "1.10": {"value": 1.1},
+                "1.1": {"value": 1.1},
+                "2": {"value": 2.0},
+            },
+            "rate_tier": tiers,
+        }
+
+        with pytest.raises(ValueError, match=r"\{'b': \['1\.10', '1\.1'\]\}"):
+            write_links(indexes)
+
+        assert tiers == {
+            "a": {"exchange_rate_value": 2.0},
+            "b": {"exchange_rate_value": 1.1},
+        }
+
+        tiers["b"]["exchange_rate_value"] = "1.10"
+        write_links(indexes)
+
+        assert tiers == {
+            "a": {"exchange_rate_value": "2"},
+            "b": {"exchange_rate_value": "1.10"},
+        }
+
+
 class TestReplaceAUniqueDict:
     HEADING = "\n## Replace a unique dict field in an existing table\n"
 
