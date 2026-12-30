@@ -49,17 +49,20 @@ def post_to_partner(payload: dict) -> None:
     httpx.post(PARTNER_URL, json=payload).raise_for_status()
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     confirmed_at: datetime
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     status: str = "PLACED"
     fulfilment_status: str = "PENDING"
     confirmed_at: datetime | None = None
@@ -154,18 +157,24 @@ FLAGS_FOR_TIER = {
 }
 
 
+type SubscriberId = str
+
+
 class SubscriberSyncRequested(Event, part_of="Subscriber"):
-    subscriber_id: str
+    subscriber_id: SubscriberId
+
+
+type ProfileSnapshotId = str
 
 
 class ProfileSnapshotStored(Event, part_of="ProfileSnapshot"):
-    snapshot_id: str
-    subscriber_id: str
+    snapshot_id: ProfileSnapshotId
+    subscriber_id: SubscriberId
 
 
 class ProfileSnapshot(Aggregate):
-    snapshot_id: str = auto(identifier=True)
-    subscriber_id: str
+    snapshot_id: ProfileSnapshotId = auto(identifier=True)
+    subscriber_id: SubscriberId
     email: str
     name: str
     tier: str
@@ -190,13 +199,13 @@ class ProfileSnapshot(Aggregate):
 
 
 class Subscriber(Aggregate):
-    subscriber_id: str = auto(identifier=True)
+    subscriber_id: SubscriberId = auto(identifier=True)
     email: str | None = None
     name: str | None = None
     tier: str = "free"
     seats: int = 1
     flags: list[str] = field(default_factory=list)
-    applied_snapshot_ids: list[str] = field(default_factory=list)
+    applied_snapshot_ids: list[ProfileSnapshotId] = field(default_factory=list)
 
     def request_sync(self):
         self.raise_(SubscriberSyncRequested(subscriber_id=self.subscriber_id))
@@ -244,8 +253,8 @@ Persisting the snapshot and giving it an identity keeps the payload out of the e
 
 ```
 class ApplyProfileSnapshot(Command, part_of=Subscriber):
-    subscriber_id: str = field(identifier=True)
-    snapshot_id: str
+    subscriber_id: SubscriberId = field(identifier=True)
+    snapshot_id: ProfileSnapshotId
 
 
 class ProfileSnapshotHandler(EventHandler, part_of=ProfileSnapshot):
@@ -289,19 +298,22 @@ The command handler expects the `Subscriber` to exist already. If it does not, `
 A notification dispatcher sends a message through a channel, then records whether the send worked on the `Notification`. The record step needs the send's result, so the call has to come first. The aggregate and the command that records the result look like this:
 
 ```
+type NotificationId = str
+
+
 class NotificationDispatchStarted(Event, part_of="Notification"):
-    notification_id: str
+    notification_id: NotificationId
     recipient: str
     body: str
 
 
 class RecordDispatchResult(Command, part_of="Notification"):
-    notification_id: str = field(identifier=True)
+    notification_id: NotificationId = field(identifier=True)
     status: str
 
 
 class Notification(Aggregate):
-    notification_id: str = auto(identifier=True)
+    notification_id: NotificationId = auto(identifier=True)
     recipient: str
     body: str
     status: str = "PENDING"
@@ -362,13 +374,16 @@ Sometimes the write needs the call's result, so the two cannot go in separate me
 VALIDATOR_URL = "https://address-validator.example.com/normalize"
 
 
+type CustomerId = str
+
+
 class AddressSubmitted(Event, part_of="Customer"):
-    customer_id: str
+    customer_id: CustomerId
     raw_address: str
 
 
 class Customer(Aggregate):
-    customer_id: str = auto(identifier=True)
+    customer_id: CustomerId = auto(identifier=True)
     address: str | None = None
 
     def submit_address(self, raw_address):

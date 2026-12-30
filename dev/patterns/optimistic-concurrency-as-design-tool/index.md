@@ -150,8 +150,11 @@ class SeatAlreadyTaken(Exception):
         super().__init__(f"Seat {seat_number} was just reserved by another customer")
 
 
+type SeatReservationId = str
+
+
 class SeatReservation(Aggregate):
-    reservation_id: str = auto(identifier=True, max_length=255)
+    reservation_id: SeatReservationId = auto(identifier=True, max_length=255)
     event_id: str
     seat_number: str
     status: str = "available"
@@ -181,7 +184,7 @@ The command handler does not catch `ExpectedVersionError`. Depending on the adap
 
 ```
 class ReserveSeat(Command, part_of=SeatReservation):
-    reservation_id: str
+    reservation_id: SeatReservationId
     customer_id: str
 
 
@@ -243,8 +246,11 @@ class CartItem(Entity, part_of="SharedCart"):
     quantity: int = field(min_value=1)
 
 
+type SharedCartId = str
+
+
 class SharedCart(Aggregate):
-    cart_id: str = auto(identifier=True)
+    cart_id: SharedCartId = auto(identifier=True)
     team_id: str
     items: list[CartItem] = field(via="shared_cart_cart_id", default_factory=list)
     max_items: int = 50

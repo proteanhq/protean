@@ -53,33 +53,37 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="MyApp", config={"command_processing": "sync"})
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class InventoryReserved(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
 
 
 class PaymentConfirmed(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
 
 
 class Order(Aggregate, event_sourced=True):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
     items: list[dict[str, Any]] = field(default_factory=list)
     status: str = "NEW"
 
     @apply
     def when_placed(self, event: OrderPlaced) -> None:
-        self.id = event.order_id
+        self.order_id = event.order_id
         self.customer_id = event.customer_id
         self.items = event.items
         self.status = "PLACED"
@@ -99,11 +103,11 @@ class PlaceOrder(Command, part_of=Order):
 
 
 class ReserveInventory(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class ConfirmPayment(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class OrderCommandHandler(CommandHandler, part_of=Order):
@@ -112,26 +116,26 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
         order = Order()
         order.raise_(
             OrderPlaced(
-                order_id=order.id,
+                order_id=order.order_id,
                 customer_id=command.customer_id,
                 items=command.items,
             )
         )
         current_domain.repository_for(Order).add(order)
-        return order.id
+        return order.order_id
 
     @handle(ReserveInventory)
     def reserve(self, command: ReserveInventory):
         repo = current_domain.repository_for(Order)
         order = repo.get(command.order_id)
-        order.raise_(InventoryReserved(order_id=order.id))
+        order.raise_(InventoryReserved(order_id=order.order_id))
         repo.add(order)
 
     @handle(ConfirmPayment)
     def confirm_payment(self, command: ConfirmPayment):
         repo = current_domain.repository_for(Order)
         order = repo.get(command.order_id)
-        order.raise_(PaymentConfirmed(order_id=order.id))
+        order.raise_(PaymentConfirmed(order_id=order.order_id))
         repo.add(order)
 
 

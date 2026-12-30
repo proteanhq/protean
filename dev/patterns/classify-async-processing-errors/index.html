@@ -3305,8 +3305,11 @@ projection:</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
 
 <span class="n">logger</span> <span class="o">=</span> <span class="n">logging</span><span class="o">.</span><span class="n">getLogger</span><span class="p">(</span><span class="vm">__name__</span><span class="p">)</span>
+<span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
@@ -3314,11 +3317,12 @@ projection:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderShipped</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">shipped_at</span><span class="p">:</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
@@ -3327,7 +3331,7 @@ projection:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderDashboard</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">total</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -3345,7 +3349,7 @@ projection:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Shipment</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"pending"</span>

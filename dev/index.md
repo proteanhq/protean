@@ -24,23 +24,27 @@ from protean import (
     current_domain,
     handle,
 )
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()  # (1)!
 
 
+type PostId = str
+
+
 class Post(Aggregate):  # (2)!
+    post_id: PostId = auto(identifier=True)
     title: str = field(max_length=100)
     body: str
     status: str = field(max_length=20, default="DRAFT")
 
     def publish(self):
         self.status = "PUBLISHED"
-        self.raise_(PostPublished(post_id=self.id, title=self.title))  # (3)!
+        self.raise_(PostPublished(post_id=self.post_id, title=self.title))  # (3)!
 
 
 class PostPublished(Event, part_of=Post):  # (4)!
-    post_id: str
+    post_id: PostId
     title: str
 
 
@@ -55,7 +59,7 @@ class PostCommandHandler(CommandHandler, part_of=Post):  # (6)!
         post = Post(title=command.title, body=command.body)
         post.publish()
         current_domain.repository_for(Post).add(post)  # (7)!
-        return post.id
+        return post.post_id
 ```
 
 1. **Domain**: Registers every element and connects each handler to the messages it handles.

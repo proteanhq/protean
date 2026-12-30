@@ -2461,7 +2461,7 @@ Protean upgrades the old events each time it reads them.</p>
 
     <span class="n">__version__</span> <span class="o">=</span> <span class="mi">2</span>
 
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">source_type</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"unknown"</span>
@@ -2513,7 +2513,7 @@ happens at read time, lazily.</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">DepositMade</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
     <span class="n">__version__</span> <span class="o">=</span> <span class="mi">3</span>
 
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">source_type</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"unknown"</span>
     <span class="n">currency</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"USD"</span>  <span class="c1"># NEW in v3</span>
@@ -2588,14 +2588,17 @@ option and when it applies.</p>
     <span class="n">invariant</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"fidelis"</span><span class="p">)</span>
 
 
+<span class="nb">type</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">AccountOpened</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">opening_deposit</span><span class="p">:</span> <span class="nb">float</span>
@@ -2606,24 +2609,25 @@ option and when it applies.</p>
 
     <span class="n">__version__</span> <span class="o">=</span> <span class="mi">2</span>
 
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">source_type</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"unknown"</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">WithdrawalMade</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">AccountClosed</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
     <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
@@ -2648,7 +2652,7 @@ option and when it applies.</p>
         <span class="n">account</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">()</span>
         <span class="n">account</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">AccountOpened</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">account_number</span><span class="o">=</span><span class="n">account_number</span><span class="p">,</span>
                 <span class="n">holder_name</span><span class="o">=</span><span class="n">holder_name</span><span class="p">,</span>
                 <span class="n">opening_deposit</span><span class="o">=</span><span class="n">opening_deposit</span><span class="p">,</span>
@@ -2663,7 +2667,7 @@ option and when it applies.</p>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Deposit amount must be positive"</span><span class="p">]})</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">DepositMade</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                 <span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">,</span>
                 <span class="n">source_type</span><span class="o">=</span><span class="n">source_type</span><span class="p">,</span>
@@ -2675,7 +2679,7 @@ option and when it applies.</p>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Withdrawal amount must be positive"</span><span class="p">]})</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">WithdrawalMade</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                 <span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">,</span>
             <span class="p">)</span>
@@ -2684,14 +2688,14 @@ option and when it applies.</p>
     <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">AccountClosed</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
 
     <span class="nd">@apply</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_account_opened</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">AccountOpened</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">account_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">account_number</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_number</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">holder_name</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">holder_name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">opening_deposit</span>
@@ -2735,20 +2739,20 @@ option and when it applies.</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">MakeDeposit</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">source_type</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"manual"</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">MakeWithdrawal</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CloseAccount</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
@@ -2761,7 +2765,7 @@ option and when it applies.</p>
             <span class="n">opening_deposit</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">opening_deposit</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
-        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="n">MakeDeposit</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">handle_make_deposit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">MakeDeposit</span><span class="p">):</span>

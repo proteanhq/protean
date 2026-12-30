@@ -117,8 +117,11 @@ from protean.fields import auto
 domain = Domain(name="Shop")
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     customer_name: str
     total: float
@@ -128,12 +131,12 @@ class OrderPlaced(Event, part_of="Order"):
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     version: int
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     customer_name: str
     total: float = 0.0
@@ -165,7 +168,7 @@ class Order(Aggregate):
 
 
 class OrderSummary(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
     customer_name: str | None = None
     total: float | None = None

@@ -121,7 +121,7 @@ Add the projection to `bookshelf/projections.py`:
 class StorefrontView(Projection):
     """Cross-aggregate projection combining Book and Inventory data."""
 
-    book_id: str = auto(identifier=True)
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     price: float | None = None
@@ -249,28 +249,36 @@ from protean.utils.globals import current_domain
 domain = Domain(name="bookshelf")
 
 
+type BookId = str
+
+
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
     price: float = 0.0
 
 
+type InventoryId = str
+
+
 class Inventory(Aggregate):
-    book_id: str
+    inventory_id: InventoryId = auto(identifier=True)
+    book_id: BookId
     title: str = field(max_length=200)
     quantity: int = 0
 
 
 class BookAdded(Event, part_of=Book):
-    book_id: str
+    book_id: BookId
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     price: float | None = None
 
 
 class InventoryStocked(Event, part_of=Inventory):
-    book_id: str
+    book_id: BookId
     title: str | None = field(max_length=200, default=None)
     quantity: int | None = None
 
@@ -278,7 +286,7 @@ class InventoryStocked(Event, part_of=Inventory):
 class StorefrontView(Projection):
     """Cross-aggregate projection combining Book and Inventory data."""
 
-    book_id: str = auto(identifier=True)
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     price: float | None = None

@@ -169,26 +169,29 @@ class OrderItem(Entity, part_of="Order"):
     unit_price: float | None = None
 
 
+type OrderId = str
+
+
 class RequestRefund(Command, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     amount: float | None = None
     reason: str | None = None
 
 
 class RefundRequested(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     amount: float | None = None
     reason: str | None = None
 
 
 class ShipmentInterceptRequested(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     tracking_number: str | None = None
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
     status: str = "draft"
@@ -308,19 +311,22 @@ from protean.fields import auto
 domain = Domain(name="ThinHandlersAccounts")
 
 
+type AccountId = str
+
+
 class MoneyWithdrawn(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     new_balance: float
 
 
 class WithdrawMoney(Command, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
 
 
 class Account(Aggregate):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
     overdraft_limit: float = 0.0
     status: str = "active"
@@ -411,18 +417,24 @@ from protean.fields import auto
 domain = Domain(name="ThinHandlersTransfers")
 
 
+type AccountId = str
+
+
 class MoneyDebited(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     transfer_id: str
-    target_account_id: str
+    target_account_id: AccountId
+
+
+type CreditPolicyId = str
 
 
 class Account(Aggregate):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
     risk_score: float = 0.0
-    credit_policy_id: str
+    credit_policy_id: CreditPolicyId
 
     def debit(self, amount: float, transfer_id: str, target_account_id: str) -> None:
         if amount <= 0:
@@ -443,15 +455,15 @@ class Account(Aggregate):
 
 
 class CreditPolicy(Aggregate):
-    policy_id: str = auto(identifier=True)
+    policy_id: CreditPolicyId = auto(identifier=True)
     max_transfer_amount: float
     max_risk_score: float
 
 
 class TransferMoney(Command, part_of=Account):
     transfer_id: str
-    from_account_id: str
-    to_account_id: str
+    from_account_id: AccountId
+    to_account_id: AccountId
     amount: float
 
 
@@ -713,14 +725,17 @@ from protean.fields import auto, field
 domain = Domain(name="warehouse")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     status: str = "draft"
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     items: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -728,7 +743,7 @@ class Inventory(Aggregate):
     product_id: str = auto(identifier=True)
     available: int = 0
     reserved: int = 0
-    reserved_for: list[str] = field(default_factory=list)
+    reserved_for: list[OrderId] = field(default_factory=list)
 
     def reserve(self, order_id: str, quantities: list[int]) -> None:
         """Reserve stock for an order's lines, once per order."""
@@ -811,13 +826,16 @@ class OrderItem(Entity, part_of="Order"):
     unit_price: float
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
     total: Money | None = None

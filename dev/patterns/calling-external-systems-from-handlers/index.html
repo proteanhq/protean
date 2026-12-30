@@ -3190,17 +3190,20 @@ that sends one payload to the partner's webhook:</p>
     <span class="n">httpx</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="n">PARTNER_URL</span><span class="p">,</span> <span class="n">json</span><span class="o">=</span><span class="n">payload</span><span class="p">)</span><span class="o">.</span><span class="n">raise_for_status</span><span class="p">()</span>
 
 
+<span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderPlaced</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderConfirmed</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">confirmed_at</span><span class="p">:</span> <span class="n">datetime</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"PLACED"</span>
     <span class="n">fulfilment_status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"PENDING"</span>
     <span class="n">confirmed_at</span><span class="p">:</span> <span class="n">datetime</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -3302,18 +3305,24 @@ copy of the provider's data. The two aggregates look like this:</p>
 <span class="p">}</span>
 
 
+<span class="nb">type</span> <span class="n">SubscriberId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">SubscriberSyncRequested</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Subscriber"</span><span class="p">):</span>
-    <span class="n">subscriber_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">subscriber_id</span><span class="p">:</span> <span class="n">SubscriberId</span>
+
+
+<span class="nb">type</span> <span class="n">ProfileSnapshotId</span> <span class="o">=</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ProfileSnapshotStored</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"ProfileSnapshot"</span><span class="p">):</span>
-    <span class="n">snapshot_id</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">subscriber_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">snapshot_id</span><span class="p">:</span> <span class="n">ProfileSnapshotId</span>
+    <span class="n">subscriber_id</span><span class="p">:</span> <span class="n">SubscriberId</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ProfileSnapshot</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">snapshot_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">subscriber_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">snapshot_id</span><span class="p">:</span> <span class="n">ProfileSnapshotId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">subscriber_id</span><span class="p">:</span> <span class="n">SubscriberId</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">tier</span><span class="p">:</span> <span class="nb">str</span>
@@ -3338,13 +3347,13 @@ copy of the provider's data. The two aggregates look like this:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Subscriber</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">subscriber_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">subscriber_id</span><span class="p">:</span> <span class="n">SubscriberId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">tier</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"free"</span>
     <span class="n">seats</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span>
     <span class="n">flags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
-    <span class="n">applied_snapshot_ids</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
+    <span class="n">applied_snapshot_ids</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">ProfileSnapshotId</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">request_sync</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">SubscriberSyncRequested</span><span class="p">(</span><span class="n">subscriber_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">subscriber_id</span><span class="p">))</span>
@@ -3398,8 +3407,8 @@ call into several.</p>
 handler issues one <code>ApplyProfileSnapshot</code> command, which is part of
 <code>Subscriber</code>, and Subscriber's command handler applies every facet:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ApplyProfileSnapshot</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Subscriber</span><span class="p">):</span>
-    <span class="n">subscriber_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">snapshot_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">subscriber_id</span><span class="p">:</span> <span class="n">SubscriberId</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">snapshot_id</span><span class="p">:</span> <span class="n">ProfileSnapshotId</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ProfileSnapshotHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">ProfileSnapshot</span><span class="p">):</span>
@@ -3454,19 +3463,22 @@ is older than the last one applied.</p>
 whether the send worked on the <code>Notification</code>. The record step needs the send's
 result, so the call has to come first. The aggregate and the command that
 records the result look like this:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">NotificationDispatchStarted</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Notification"</span><span class="p">):</span>
-    <span class="n">notification_id</span><span class="p">:</span> <span class="nb">str</span>
+<div class="highlight"><pre><span></span><code><span class="nb">type</span> <span class="n">NotificationId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">NotificationDispatchStarted</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Notification"</span><span class="p">):</span>
+    <span class="n">notification_id</span><span class="p">:</span> <span class="n">NotificationId</span>
     <span class="n">recipient</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">body</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">RecordDispatchResult</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Notification"</span><span class="p">):</span>
-    <span class="n">notification_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">notification_id</span><span class="p">:</span> <span class="n">NotificationId</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Notification</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">notification_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">notification_id</span><span class="p">:</span> <span class="n">NotificationId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">recipient</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">body</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"PENDING"</span>
@@ -3540,13 +3552,16 @@ aggregate stores what the service returned:</p>
 <div class="highlight"><pre><span></span><code><span class="n">VALIDATOR_URL</span> <span class="o">=</span> <span class="s2">"https://address-validator.example.com/normalize"</span>
 
 
+<span class="nb">type</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">AddressSubmitted</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Customer"</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
     <span class="n">raw_address</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">address</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">submit_address</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">raw_address</span><span class="p">):</span>

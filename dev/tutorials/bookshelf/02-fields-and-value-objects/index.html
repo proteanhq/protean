@@ -2490,7 +2490,7 @@ imports and a <code>Genre</code> enum:</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 </code></pre></div>
@@ -2519,7 +2519,11 @@ for more).</p>
 <p>Now declare <code>Book</code> with the new fields, and embed <code>Money</code> by naming it in
 the annotation of <code>price</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nb">type</span> <span class="n">BookId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">isbn</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
@@ -2634,7 +2638,7 @@ not matter, only the values:</p>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Country (default): </span><span class="si">{</span><span class="n">shipping</span><span class="o">.</span><span class="n">country</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="c1"># Retrieve and verify persistence</span>
-        <span class="n">saved</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">gatsby</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">saved</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">gatsby</span><span class="o">.</span><span class="n">book_id</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Retrieved: </span><span class="si">{</span><span class="n">saved</span><span class="o">.</span><span class="n">title</span><span class="si">}</span><span class="s2">, $</span><span class="si">{</span><span class="n">saved</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">saved</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">currency</span><span class="si">}</span><span class="s2">"</span>
         <span class="p">)</span>
@@ -2688,7 +2692,7 @@ before you run the chapter.</p>
 <span class="kn">from</span><span class="w"> </span><span class="nn">enum</span><span class="w"> </span><span class="kn">import</span> <span class="n">Enum</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">ValueObject</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
@@ -2722,7 +2726,11 @@ before you run the chapter.</p>
 
 
 
+<span class="nb">type</span> <span class="n">BookId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">isbn</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
@@ -2802,7 +2810,7 @@ before you run the chapter.</p>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Country (default): </span><span class="si">{</span><span class="n">shipping</span><span class="o">.</span><span class="n">country</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="c1"># Retrieve and verify persistence</span>
-        <span class="n">saved</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">gatsby</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">saved</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">gatsby</span><span class="o">.</span><span class="n">book_id</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Retrieved: </span><span class="si">{</span><span class="n">saved</span><span class="o">.</span><span class="n">title</span><span class="si">}</span><span class="s2">, $</span><span class="si">{</span><span class="n">saved</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">saved</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">currency</span><span class="si">}</span><span class="s2">"</span>
         <span class="p">)</span>

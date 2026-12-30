@@ -2458,13 +2458,13 @@ state only by applying events</strong>.</p>
 <p>A deposit and a withdrawal are two distinct facts:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">DepositMade</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">WithdrawalMade</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
@@ -2476,6 +2476,7 @@ refund, a grocery purchase).</p>
 corresponding <code>@apply</code> handlers:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
     <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
@@ -2486,7 +2487,7 @@ corresponding <code>@apply</code> handlers:</p>
         <span class="n">account</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">()</span>
         <span class="n">account</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">AccountOpened</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">account_number</span><span class="o">=</span><span class="n">account_number</span><span class="p">,</span>
                 <span class="n">holder_name</span><span class="o">=</span><span class="n">holder_name</span><span class="p">,</span>
                 <span class="n">opening_deposit</span><span class="o">=</span><span class="n">opening_deposit</span><span class="p">,</span>
@@ -2499,7 +2500,7 @@ corresponding <code>@apply</code> handlers:</p>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Deposit amount must be positive"</span><span class="p">]})</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">DepositMade</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                 <span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">,</span>
             <span class="p">)</span>
@@ -2512,7 +2513,7 @@ corresponding <code>@apply</code> handlers:</p>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Insufficient funds"</span><span class="p">]})</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">WithdrawalMade</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                 <span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">,</span>
             <span class="p">)</span>
@@ -2520,7 +2521,7 @@ corresponding <code>@apply</code> handlers:</p>
 
     <span class="nd">@apply</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_account_opened</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">AccountOpened</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">account_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">account_number</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_number</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">holder_name</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">holder_name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">opening_deposit</span>
@@ -2569,7 +2570,7 @@ once.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
         <span class="c1"># Retrieve — all four events are replayed</span>
-        <span class="n">loaded</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">loaded</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Account: </span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">holder_name</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">account_number</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Balance: $</span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">balance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>  <span class="c1"># 1000 + 500 + 200 - 150 = 1550</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Version: </span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">_version</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -2631,26 +2632,29 @@ with our domain through typed contracts.</p>
 <summary>fidelis.py after chapter 2</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">apply</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"fidelis"</span><span class="p">)</span>
 
 
+<span class="nb">type</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">AccountOpened</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">opening_deposit</span><span class="p">:</span> <span class="nb">float</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">DepositMade</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">WithdrawalMade</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
@@ -2658,6 +2662,7 @@ with our domain through typed contracts.</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
     <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
@@ -2668,7 +2673,7 @@ with our domain through typed contracts.</p>
         <span class="n">account</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">()</span>
         <span class="n">account</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">AccountOpened</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">account_number</span><span class="o">=</span><span class="n">account_number</span><span class="p">,</span>
                 <span class="n">holder_name</span><span class="o">=</span><span class="n">holder_name</span><span class="p">,</span>
                 <span class="n">opening_deposit</span><span class="o">=</span><span class="n">opening_deposit</span><span class="p">,</span>
@@ -2681,7 +2686,7 @@ with our domain through typed contracts.</p>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Deposit amount must be positive"</span><span class="p">]})</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">DepositMade</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                 <span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">,</span>
             <span class="p">)</span>
@@ -2694,7 +2699,7 @@ with our domain through typed contracts.</p>
             <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"amount"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Insufficient funds"</span><span class="p">]})</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">WithdrawalMade</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                 <span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">,</span>
             <span class="p">)</span>
@@ -2702,7 +2707,7 @@ with our domain through typed contracts.</p>
 
     <span class="nd">@apply</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_account_opened</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">AccountOpened</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">account_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">account_number</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_number</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">holder_name</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">holder_name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">opening_deposit</span>
@@ -2739,7 +2744,7 @@ with our domain through typed contracts.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
         <span class="c1"># Retrieve — all four events are replayed</span>
-        <span class="n">loaded</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">loaded</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Account: </span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">holder_name</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">account_number</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Balance: $</span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">balance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>  <span class="c1"># 1000 + 500 + 200 - 150 = 1550</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Version: </span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">_version</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>

@@ -1171,6 +1171,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#identity-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identity Types
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#models" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2481,6 +2492,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#identity-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Identity Types
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#models" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2731,6 +2753,7 @@ separation:</p>
 <h2 id="the-target-layout">The Target Layout</h2>
 <div class="highlight"><pre><span></span><code>bookshelf/
   __init__.py          # Domain instance
+  identities.py        # Identity types
   models.py            # Aggregates, entities, value objects
   commands.py          # Commands
   events.py            # Domain events
@@ -2750,6 +2773,15 @@ tests/
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"bookshelf"</span><span class="p">)</span>
 </code></pre></div>
+<h3 id="identity-types">Identity Types</h3>
+<p>The types of the aggregates' identities go in <code>bookshelf/identities.py</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nb">type</span> <span class="n">BookId</span> <span class="o">=</span> <span class="nb">str</span>
+<span class="nb">type</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="nb">str</span>
+<span class="nb">type</span> <span class="n">InventoryId</span> <span class="o">=</span> <span class="nb">str</span>
+</code></pre></div>
+<p><code>models.py</code> imports <code>events.py</code>, and both import identity types, so the types
+have a module of their own.</p>
 <h3 id="models">Models</h3>
 <p>Aggregates, entities, and value objects go in <code>bookshelf/models.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -2762,9 +2794,10 @@ tests/
     <span class="n">OrderConfirmed</span><span class="p">,</span>
     <span class="n">OrderShipped</span><span class="p">,</span>
 <span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.identities</span><span class="w"> </span><span class="kn">import</span> <span class="n">BookId</span><span class="p">,</span> <span class="n">InventoryId</span><span class="p">,</span> <span class="n">OrderId</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Entity</span><span class="p">,</span> <span class="n">Index</span><span class="p">,</span> <span class="n">ValueObject</span><span class="p">,</span> <span class="n">invariant</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ValidationError</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Money</span><span class="p">(</span><span class="n">ValueObject</span><span class="p">):</span>
@@ -2799,6 +2832,7 @@ tests/
         <span class="n">Index</span><span class="p">(</span><span class="s2">"isbn"</span><span class="p">,</span> <span class="n">unique</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
     <span class="p">],</span>
 <span class="p">):</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">isbn</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
@@ -2808,7 +2842,7 @@ tests/
     <span class="k">def</span><span class="w"> </span><span class="nf">add_to_catalog</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">BookAdded</span><span class="p">(</span>
-                <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span>
                 <span class="n">title</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
                 <span class="n">author</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">author</span><span class="p">,</span>
                 <span class="n">price_amount</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">price</span><span class="o">.</span><span class="n">amount</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">price</span> <span class="k">else</span> <span class="mi">0</span><span class="p">,</span>
@@ -2817,13 +2851,14 @@ tests/
 
     <span class="k">def</span><span class="w"> </span><span class="nf">update_price</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">new_price</span><span class="p">:</span> <span class="nb">float</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">Money</span><span class="p">(</span><span class="n">amount</span><span class="o">=</span><span class="n">new_price</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">BookPriceUpdated</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">new_price</span><span class="o">=</span><span class="n">new_price</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">BookPriceUpdated</span><span class="p">(</span><span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span> <span class="n">new_price</span><span class="o">=</span><span class="n">new_price</span><span class="p">))</span>
 
 
 <span class="n">domain</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">Book</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">status</span><span class="p">:</span> <span class="n">OrderStatus</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">PENDING</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="s2">"OrderItem"</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
@@ -2835,11 +2870,15 @@ tests/
 
     <span class="k">def</span><span class="w"> </span><span class="nf">confirm</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">CONFIRMED</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">OrderConfirmed</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">customer_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">customer_name</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+            <span class="n">OrderConfirmed</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">customer_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">customer_name</span><span class="p">)</span>
+        <span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">ship</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">OrderStatus</span><span class="o">.</span><span class="n">SHIPPED</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">OrderShipped</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">customer_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">customer_name</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
+            <span class="n">OrderShipped</span><span class="p">(</span><span class="n">order_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span> <span class="n">customer_name</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">customer_name</span><span class="p">)</span>
+        <span class="p">)</span>
 
     <span class="nd">@invariant</span><span class="o">.</span><span class="n">post</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">order_must_have_items</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
@@ -2869,7 +2908,8 @@ tests/
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Inventory</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">inventory_id</span><span class="p">:</span> <span class="n">InventoryId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
 
@@ -2883,12 +2923,13 @@ tests/
 <p>Domain events go in <code>bookshelf/events.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.identities</span><span class="w"> </span><span class="kn">import</span> <span class="n">BookId</span><span class="p">,</span> <span class="n">OrderId</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Event</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">BookAdded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Book"</span><span class="p">):</span>
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">price_amount</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -2898,7 +2939,7 @@ tests/
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">BookPriceUpdated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Book"</span><span class="p">):</span>
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span>
     <span class="n">new_price</span><span class="p">:</span> <span class="nb">float</span>
 
 
@@ -2906,7 +2947,7 @@ tests/
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderConfirmed</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
 
 
@@ -2914,7 +2955,7 @@ tests/
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OrderShipped</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Order"</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
 
 
@@ -2924,13 +2965,14 @@ tests/
 <p>Commands go in <code>bookshelf/commands.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.identities</span><span class="w"> </span><span class="kn">import</span> <span class="n">BookId</span><span class="p">,</span> <span class="n">OrderId</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Book</span><span class="p">,</span> <span class="n">Order</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Command</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">AddBook</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">isbn</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
@@ -2944,7 +2986,7 @@ tests/
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">PlaceOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">customer_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">book_title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
@@ -2955,14 +2997,14 @@ tests/
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ConfirmOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
 
 
 <span class="n">domain</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">ConfirmOrder</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">ShipOrder</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Order</span><span class="p">):</span>
-    <span class="n">order_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">order_id</span><span class="p">:</span> <span class="n">OrderId</span>
 
 
 <span class="n">domain</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">ShipOrder</span><span class="p">)</span>
@@ -2982,7 +3024,7 @@ tests/
     <span class="nd">@handle</span><span class="p">(</span><span class="n">AddBook</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">add_book</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">AddBook</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="n">book</span> <span class="o">=</span> <span class="n">Book</span><span class="p">(</span>
-            <span class="nb">id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span>
+            <span class="n">book_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span>
             <span class="n">title</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
             <span class="n">author</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">author</span><span class="p">,</span>
             <span class="n">isbn</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">isbn</span><span class="p">,</span>
@@ -2991,7 +3033,7 @@ tests/
         <span class="p">)</span>
         <span class="n">book</span><span class="o">.</span><span class="n">add_to_catalog</span><span class="p">()</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Book</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">book</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">book</span><span class="o">.</span><span class="n">id</span>
+        <span class="k">return</span> <span class="n">book</span><span class="o">.</span><span class="n">book_id</span>
 
 
 <span class="n">domain</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">BookCommandHandler</span><span class="p">)</span>
@@ -3001,7 +3043,7 @@ tests/
     <span class="nd">@handle</span><span class="p">(</span><span class="n">PlaceOrder</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">PlaceOrder</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
         <span class="n">order</span> <span class="o">=</span> <span class="n">Order</span><span class="p">(</span>
-            <span class="nb">id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
+            <span class="n">order_id</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">order_id</span><span class="p">,</span>
             <span class="n">customer_name</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">customer_name</span><span class="p">,</span>
             <span class="n">items</span><span class="o">=</span><span class="p">[</span>
                 <span class="n">OrderItem</span><span class="p">(</span>
@@ -3012,7 +3054,7 @@ tests/
             <span class="p">],</span>
         <span class="p">)</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Order</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">order</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">order</span><span class="o">.</span><span class="n">id</span>
+        <span class="k">return</span> <span class="n">order</span><span class="o">.</span><span class="n">order_id</span>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="n">ConfirmOrder</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">confirm_order</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">ConfirmOrder</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -3067,6 +3109,7 @@ tests/
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf</span><span class="w"> </span><span class="kn">import</span> <span class="n">domain</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.events</span><span class="w"> </span><span class="kn">import</span> <span class="n">BookAdded</span><span class="p">,</span> <span class="n">BookPriceUpdated</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.identities</span><span class="w"> </span><span class="kn">import</span> <span class="n">BookId</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">bookshelf.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">Book</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Projection</span><span class="p">,</span> <span class="n">Projector</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.core.projector</span><span class="w"> </span><span class="kn">import</span> <span class="n">on</span>
@@ -3075,7 +3118,7 @@ tests/
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">BookCatalog</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -3193,8 +3236,8 @@ All<span class="w"> </span>table<span class="w"> </span>data<span class="w"> </s
 </code></pre></div>
 <h2 id="what-we-built">What We Built</h2>
 <ul>
-<li>A proper <strong>Python package</strong> with separate modules for models, commands,
-  events, handlers, and projections.</li>
+<li>A proper <strong>Python package</strong> with separate modules for identity types,
+  models, commands, events, handlers, and projections.</li>
 <li><strong>Domain auto-discovery</strong>: <code>domain.init()</code> scans the package
   automatically.</li>
 <li><strong>CLI integration</strong> with <code>--domain</code> and <code>PROTEAN_DOMAIN</code>.</li>

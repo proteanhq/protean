@@ -102,9 +102,11 @@ from protean import handle
 from protean.fields import auto
 from protean.utils.eventing import Message
 
+type OrderId = str
+
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     total: float
 
     def place(self):
@@ -112,7 +114,7 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     total: float
 
 

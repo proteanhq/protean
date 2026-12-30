@@ -44,8 +44,11 @@ You make a handler idempotent with one of three strategies:
 The examples on this page react to events from an `Order` aggregate:
 
 ```
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     customer_name: str | None = None
     total: float
@@ -53,7 +56,7 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     customer_name: str | None = None
     total: float
@@ -62,13 +65,13 @@ class OrderPlaced(Event, part_of=Order):
 
 
 class OrderPaid(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[dict[str, Any]] = field(default_factory=list)
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     shipped_at: datetime.datetime | None = None
     tracking_number: str | None = None
 ```
@@ -103,7 +106,7 @@ Operations that **set** state rather than **add** to it are naturally idempotent
 
 ```
 class OrderStatus(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     status: str = "placed"
     shipped_at: datetime.datetime | None = None
     tracking_number: str | None = None
@@ -185,7 +188,7 @@ The simplest deduplication: check whether the event has already been processed b
 class Inventory(Aggregate):
     product_id: str = auto(identifier=True)
     available_quantity: int = 0
-    reserved_for_orders: list[str] = field(default_factory=list)
+    reserved_for_orders: list[OrderId] = field(default_factory=list)
 
     def reserve(self, quantity: int, order_id: str) -> None:
         self.available_quantity -= quantity
@@ -299,7 +302,7 @@ Projectors are a common case where idempotency matters. When a projector process
 from protean.exceptions import ObjectNotFoundError
 
 class OrderSummaryProjection(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_name: str | None = None
     status: str | None = None
     total: float | None = None
@@ -349,7 +352,7 @@ For handlers that create an aggregate, check whether one already exists for the 
 ```
 class Shipment(Aggregate):
     shipment_id: str = auto(identifier=True)
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[dict[str, Any]] = field(default_factory=list)
     status: str = "pending"
@@ -389,7 +392,7 @@ Loyalty points are additive, so awarding points twice doubles the reward. This r
 
 ```
 class PointTransaction(Entity, part_of="CustomerLoyalty"):
-    source_id: str
+    source_id: OrderId
     amount: int
     type: str
 
@@ -440,12 +443,12 @@ from protean.exceptions import ValidationError
 
 class InventoryReserved(Event, part_of="Inventory"):
     product_id: str
-    order_id: str
+    order_id: OrderId
     quantity: int
 
 
 class Reservation(Entity, part_of="Inventory"):
-    order_id: str
+    order_id: OrderId
     quantity: int
 
 
@@ -594,7 +597,7 @@ Projectors maintain read-optimized projections. They're typically idempotent by 
 
 ```
 class OrderDashboardProjection(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_name: str | None = None
     status: str | None = None
     total: float | None = None
@@ -641,8 +644,11 @@ Each handler sets fields to specific values. Processing the same event twice pro
 Event handlers that modify domain aggregates need more care because aggregates have business rules, invariants, and state machines:
 
 ```
+type AccountId = str
+
+
 class Account(Aggregate):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
     processed_transfers: list[str] = field(default_factory=list)
 
@@ -651,8 +657,8 @@ class Account(Aggregate):
 
 
 class MoneyDebited(Event, part_of=Account):
-    account_id: str
-    target_account_id: str
+    account_id: AccountId
+    target_account_id: AccountId
     transfer_id: str
     amount: float
 

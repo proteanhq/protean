@@ -2342,14 +2342,18 @@ you can write your domain logic before you pick any infrastructure.</p>
 <p>Aggregates are the core building blocks. They hold state and enforce business
 rules.</p>
 <p>Here is the <code>Post</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">Post</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+<div class="highlight"><pre><span></span><code><span class="nb">type</span> <span class="n">PostId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Post</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">post_id</span><span class="p">:</span> <span class="n">PostId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">body</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"DRAFT"</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">publish</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"PUBLISHED"</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">PostPublished</span><span class="p">(</span><span class="n">post_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">title</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">PostPublished</span><span class="p">(</span><span class="n">post_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">post_id</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">title</span><span class="p">))</span>
 </code></pre></div>
 <p>Each annotated name, such as <code>title: str</code>, is a field. Fields declare the
 aggregate's data, and <code>field()</code> adds rules such as <code>max_length</code>. <code>body</code>
@@ -2359,7 +2363,7 @@ changes the post's status and raises an event to record what happened.</p>
 <p>Events record things that happened. They are named in the past tense and are
 raised from inside aggregates:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">PostPublished</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Post</span><span class="p">):</span>
-    <span class="n">post_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">post_id</span><span class="p">:</span> <span class="n">PostId</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span>
 </code></pre></div>
 <p>The <code>part_of</code> option connects the event to its aggregate. <code>PostPublished</code>
@@ -2378,7 +2382,7 @@ A command handler receives the command and makes the change:</p>
         <span class="n">post</span> <span class="o">=</span> <span class="n">Post</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">title</span><span class="p">,</span> <span class="n">body</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">body</span><span class="p">)</span>
         <span class="n">post</span><span class="o">.</span><span class="n">publish</span><span class="p">()</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Post</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">post</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">post</span><span class="o">.</span><span class="n">id</span>
+        <span class="k">return</span> <span class="n">post</span><span class="o">.</span><span class="n">post_id</span>
 </code></pre></div>
 <p><code>PostCommandHandler</code> creates a <code>Post</code> from the command, calls <code>publish()</code>, and
 saves it through the repository. Protean wraps each handler method in a
@@ -2401,7 +2405,7 @@ to events:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">PublishedPostsFeed</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A read-optimized feed of published posts."""</span>
 
-    <span class="n">post_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">post_id</span><span class="p">:</span> <span class="n">PostId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
 
 
@@ -2498,18 +2502,22 @@ When you are ready for production, swap in real adapters with
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">()</span>
 
 
+<span class="nb">type</span> <span class="n">PostId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Post</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">post_id</span><span class="p">:</span> <span class="n">PostId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">body</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"DRAFT"</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">publish</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="s2">"PUBLISHED"</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">PostPublished</span><span class="p">(</span><span class="n">post_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">title</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">PostPublished</span><span class="p">(</span><span class="n">post_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">post_id</span><span class="p">,</span> <span class="n">title</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">title</span><span class="p">))</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">PostPublished</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Post</span><span class="p">):</span>
-    <span class="n">post_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">post_id</span><span class="p">:</span> <span class="n">PostId</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span>
 
 
@@ -2524,7 +2532,7 @@ When you are ready for production, swap in real adapters with
         <span class="n">post</span> <span class="o">=</span> <span class="n">Post</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">title</span><span class="p">,</span> <span class="n">body</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">body</span><span class="p">)</span>
         <span class="n">post</span><span class="o">.</span><span class="n">publish</span><span class="p">()</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Post</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">post</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">post</span><span class="o">.</span><span class="n">id</span>
+        <span class="k">return</span> <span class="n">post</span><span class="o">.</span><span class="n">post_id</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">PostEventHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Post</span><span class="p">):</span>
@@ -2536,7 +2544,7 @@ When you are ready for production, swap in real adapters with
 <span class="k">class</span><span class="w"> </span><span class="nc">PublishedPostsFeed</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A read-optimized feed of published posts."""</span>
 
-    <span class="n">post_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">post_id</span><span class="p">:</span> <span class="n">PostId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
 
 

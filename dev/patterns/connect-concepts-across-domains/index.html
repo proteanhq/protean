@@ -3541,8 +3541,11 @@ originate.</p>
     <span class="n">PREMIUM</span> <span class="o">=</span> <span class="s2">"PREMIUM"</span>
 
 
+<span class="nb">type</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">segment</span><span class="p">:</span> <span class="n">CustomerSegment</span> <span class="o">=</span> <span class="n">CustomerSegment</span><span class="o">.</span><span class="n">STANDARD</span>
@@ -3556,25 +3559,25 @@ the fact through events.</p>
 <p>The authoritative context raises events for every significant lifecycle change.
 These events carry the <strong>shared identity</strong> and the data that other contexts need:</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CustomerRegistered</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CustomerEmailUpdated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
     <span class="n">new_email</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CustomerAddressUpdated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
     <span class="n">street</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">city</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">zip_code</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CustomerDeactivated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
     <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
 <h3 id="delta-events-vs-fact-events">Delta Events vs. Fact Events</h3>
@@ -3649,21 +3652,24 @@ for the full decision framework.</p>
 handler stays with the aggregate that raises the events. It issues a command
 for each change the other aggregate must make, and that aggregate's command
 handler does the write:</p>
-<div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">CustomerRegistered</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Customer"</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+<div class="highlight"><pre><span></span><code><span class="nb">type</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">CustomerRegistered</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Customer"</span><span class="p">):</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CustomerDeactivated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Customer"</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
     <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Authority for customer lifecycle."""</span>
 
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span>
 
@@ -3672,7 +3678,7 @@ handler does the write:</p>
 <span class="w">    </span><span class="sd">"""Billing context's local model of a customer."""</span>
 
     <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>  <span class="c1"># Correlation ID</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>  <span class="c1"># Correlation ID</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">account_status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"ACTIVE"</span>
 
@@ -3681,12 +3687,12 @@ handler does the write:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">OpenBillingAccount</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">BillingAccount</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">SuspendBillingAccount</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">BillingAccount</span><span class="p">):</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CustomerLifecycleHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Customer</span><span class="p">):</span>
@@ -3825,14 +3831,14 @@ simultaneously:</p>
 
 <span class="k">class</span><span class="w"> </span><span class="nc">InvoiceIssued</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">BillingAccount</span><span class="p">):</span>
     <span class="n">invoice_id</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CustomerDashboard</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Read model combining data from Customer and BillingAccount."""</span>
 
-    <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">customer_id</span><span class="p">:</span> <span class="n">CustomerId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">email</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">account_status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -3980,7 +3986,7 @@ consumer's use of the data:</p>
     <span class="c1"># DON'T DO THIS</span>
     <span class="n">customer</span> <span class="o">=</span> <span class="n">sales_api</span><span class="o">.</span><span class="n">get_customer</span><span class="p">(</span><span class="n">customer_id</span><span class="p">)</span>
     <span class="n">account</span> <span class="o">=</span> <span class="n">BillingAccount</span><span class="p">(</span>
-        <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+        <span class="n">customer_id</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">customer_id</span><span class="p">,</span>
         <span class="n">email</span><span class="o">=</span><span class="n">customer</span><span class="o">.</span><span class="n">email</span><span class="p">,</span>  <span class="c1"># May already be stale</span>
     <span class="p">)</span>
 </code></pre></div>

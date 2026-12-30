@@ -98,8 +98,11 @@ class OrderItem(ValueObject):
     price: float
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[OrderItem] = field(default_factory=list)
     total: float = 0.0
@@ -119,7 +122,7 @@ class Order(Aggregate):
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[Any]
 
@@ -149,7 +152,7 @@ Events are the mechanism for cross-aggregate communication. When an aggregate ra
 
 ```
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[Any]
     total: float
@@ -162,7 +165,7 @@ class Inventory(Aggregate):
     product_id: str = auto(identifier=True)
     available: int = 0
     reserved: int = 0
-    applied_order_ids: list[str] = field(default_factory=list)
+    applied_order_ids: list[OrderId] = field(default_factory=list)
 
     def reserve(self, order_id, quantity):
         self.available -= quantity
@@ -171,7 +174,7 @@ class Inventory(Aggregate):
 
 
 class ReserveStock(Command, part_of=Inventory):
-    order_id: str
+    order_id: OrderId
     product_id: str
     quantity: int
 
@@ -249,23 +252,25 @@ from protean import current_domain, handle
 from protean.exceptions import ValidationError
 from protean.fields import auto, field
 
+type AccountId = str
+
 
 class MoneyDebited(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     transfer_id: str
-    target_account_id: str
+    target_account_id: AccountId
 
 
 class TransferMoney(Command, part_of="Account"):
     transfer_id: str
-    from_account_id: str
-    to_account_id: str
+    from_account_id: AccountId
+    to_account_id: AccountId
     amount: float
 
 
 class Account(Aggregate):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
     overdraft_limit: float = 0.0
     applied_transfer_ids: list[str] = field(default_factory=list)
@@ -391,8 +396,11 @@ Domain services coordinate logic that spans multiple aggregates, but they should
 A domain service can validate a business rule that requires data from multiple aggregates, and then the command handler modifies only one:
 
 ```
+type CreditPolicyId = str
+
+
 class CreditPolicy(Aggregate):
-    policy_id: str = auto(identifier=True)
+    policy_id: CreditPolicyId = auto(identifier=True)
     max_transfer_amount: float
 
 

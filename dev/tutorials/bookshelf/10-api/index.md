@@ -133,7 +133,7 @@ Each endpoint that creates an aggregate follows the same steps:
 ```
 # fragment
 class AddBook(Command, part_of=Book):
-    book_id: str = auto(identifier=True)
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)

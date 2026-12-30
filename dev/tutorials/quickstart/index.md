@@ -43,14 +43,18 @@ Aggregates are the core building blocks. They hold state and enforce business ru
 Here is the `Post`:
 
 ```
+type PostId = str
+
+
 class Post(Aggregate):
+    post_id: PostId = auto(identifier=True)
     title: str = field(max_length=100)
     body: str
     status: str = field(max_length=20, default="DRAFT")
 
     def publish(self):
         self.status = "PUBLISHED"
-        self.raise_(PostPublished(post_id=self.id, title=self.title))
+        self.raise_(PostPublished(post_id=self.post_id, title=self.title))
 ```
 
 Each annotated name, such as `title: str`, is a field. Fields declare the aggregate's data, and `field()` adds rules such as `max_length`. `body` has no default, so it is required. The `publish()` method changes the post's status and raises an event to record what happened.
@@ -61,7 +65,7 @@ Events record things that happened. They are named in the past tense and are rai
 
 ```
 class PostPublished(Event, part_of=Post):
-    post_id: str
+    post_id: PostId
     title: str
 ```
 
@@ -83,7 +87,7 @@ class PostCommandHandler(CommandHandler, part_of=Post):
         post = Post(title=command.title, body=command.body)
         post.publish()
         current_domain.repository_for(Post).add(post)
-        return post.id
+        return post.post_id
 ```
 
 `PostCommandHandler` creates a `Post` from the command, calls `publish()`, and saves it through the repository. Protean wraps each handler method in a transaction. `domain.process()` routes a `PublishPost` command to `PostCommandHandler`.
@@ -109,7 +113,7 @@ A projection is a read-optimized view, kept current by a projector that reacts t
 class PublishedPostsFeed(Projection):
     """A read-optimized feed of published posts."""
 
-    post_id: str = auto(identifier=True)
+    post_id: PostId = auto(identifier=True)
     title: str = field(max_length=100)
 
 
@@ -203,18 +207,22 @@ from protean.fields import auto, field
 domain = Domain()
 
 
+type PostId = str
+
+
 class Post(Aggregate):
+    post_id: PostId = auto(identifier=True)
     title: str = field(max_length=100)
     body: str
     status: str = field(max_length=20, default="DRAFT")
 
     def publish(self):
         self.status = "PUBLISHED"
-        self.raise_(PostPublished(post_id=self.id, title=self.title))
+        self.raise_(PostPublished(post_id=self.post_id, title=self.title))
 
 
 class PostPublished(Event, part_of=Post):
-    post_id: str
+    post_id: PostId
     title: str
 
 
@@ -229,7 +237,7 @@ class PostCommandHandler(CommandHandler, part_of=Post):
         post = Post(title=command.title, body=command.body)
         post.publish()
         current_domain.repository_for(Post).add(post)
-        return post.id
+        return post.post_id
 
 
 class PostEventHandler(EventHandler, part_of=Post):
@@ -241,7 +249,7 @@ class PostEventHandler(EventHandler, part_of=Post):
 class PublishedPostsFeed(Projection):
     """A read-optimized feed of published posts."""
 
-    post_id: str = auto(identifier=True)
+    post_id: PostId = auto(identifier=True)
     title: str = field(max_length=100)
 
 

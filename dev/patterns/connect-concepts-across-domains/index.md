@@ -102,8 +102,11 @@ class CustomerSegment(Enum):
     PREMIUM = "PREMIUM"
 
 
+type CustomerId = str
+
+
 class Customer(Aggregate):
-    customer_id: str = auto(identifier=True)
+    customer_id: CustomerId = auto(identifier=True)
     name: str = field(max_length=100)
     email: str
     segment: CustomerSegment = CustomerSegment.STANDARD
@@ -119,25 +122,25 @@ The authoritative context raises events for every significant lifecycle change. 
 
 ```
 class CustomerRegistered(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     name: str
     email: str
 
 
 class CustomerEmailUpdated(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     new_email: str
 
 
 class CustomerAddressUpdated(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     street: str
     city: str
     zip_code: str
 
 
 class CustomerDeactivated(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     reason: str | None = None
 ```
 
@@ -203,21 +206,24 @@ See [Multi-Domain Applications, Cross-domain communication](https://docs.protean
 When multiple aggregates exist within the same Protean domain, the event handler stays with the aggregate that raises the events. It issues a command for each change the other aggregate must make, and that aggregate's command handler does the write:
 
 ```
+type CustomerId = str
+
+
 class CustomerRegistered(Event, part_of="Customer"):
-    customer_id: str
+    customer_id: CustomerId
     name: str
     email: str
 
 
 class CustomerDeactivated(Event, part_of="Customer"):
-    customer_id: str
+    customer_id: CustomerId
     reason: str | None = None
 
 
 class Customer(Aggregate):
     """Authority for customer lifecycle."""
 
-    customer_id: str = auto(identifier=True)
+    customer_id: CustomerId = auto(identifier=True)
     name: str
     email: str
 
@@ -226,7 +232,7 @@ class BillingAccount(Aggregate):
     """Billing context's local model of a customer."""
 
     account_id: str = auto(identifier=True)
-    customer_id: str  # Correlation ID
+    customer_id: CustomerId  # Correlation ID
     email: str
     account_status: str = "ACTIVE"
 
@@ -235,12 +241,12 @@ class BillingAccount(Aggregate):
 
 
 class OpenBillingAccount(Command, part_of=BillingAccount):
-    customer_id: str
+    customer_id: CustomerId
     email: str
 
 
 class SuspendBillingAccount(Command, part_of=BillingAccount):
-    customer_id: str
+    customer_id: CustomerId
 
 
 class CustomerLifecycleHandler(EventHandler, part_of=Customer):
@@ -372,14 +378,14 @@ from protean.utils.globals import current_domain
 
 class InvoiceIssued(Event, part_of=BillingAccount):
     invoice_id: str
-    customer_id: str
+    customer_id: CustomerId
     amount: float
 
 
 class CustomerDashboard(Projection):
     """Read model combining data from Customer and BillingAccount."""
 
-    customer_id: str = auto(identifier=True)
+    customer_id: CustomerId = auto(identifier=True)
     name: str | None = None
     email: str | None = None
     account_status: str | None = None
@@ -542,7 +548,7 @@ def create_billing_account(self, customer_id):
     # DON'T DO THIS
     customer = sales_api.get_customer(customer_id)
     account = BillingAccount(
-        customer_id=customer.id,
+        customer_id=customer.customer_id,
         email=customer.email,  # May already be stale
     )
 ```

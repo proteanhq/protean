@@ -2468,7 +2468,7 @@ pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"prot
 with a <strong>Domain</strong>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">apply</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"fidelis"</span><span class="p">)</span>
 </code></pre></div>
@@ -2479,8 +2479,11 @@ any infrastructure.</p>
 <p>In Event Sourcing, we define what <strong>happened</strong> before we define the
 aggregate. Our first event records the fact that an account was opened:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
+<span class="nb">type</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">AccountOpened</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">opening_deposit</span><span class="p">:</span> <span class="nb">float</span>
@@ -2488,10 +2491,14 @@ aggregate. Our first event records the fact that an account was opened:</p>
 <p>Events are past-tense descriptions of facts. <code>AccountOpened</code> captures
 everything we need to know about the account's creation: who opened it,
 what number it was assigned, and how much was deposited.</p>
+<p><code>type AccountId = str</code> names the type of an account's identity. An <code>AccountId</code>
+is a string. Every field that holds an account's identity is annotated with it,
+as <code>account_id</code> is here.</p>
 <h2 id="defining-the-account-aggregate">Defining the Account Aggregate</h2>
 <p>Now let's define the <code>Account</code> aggregate with <code>event_sourced=True</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
     <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
@@ -2502,7 +2509,7 @@ what number it was assigned, and how much was deposited.</p>
         <span class="n">account</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">()</span>
         <span class="n">account</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">AccountOpened</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">account_number</span><span class="o">=</span><span class="n">account_number</span><span class="p">,</span>
                 <span class="n">holder_name</span><span class="o">=</span><span class="n">holder_name</span><span class="p">,</span>
                 <span class="n">opening_deposit</span><span class="o">=</span><span class="n">opening_deposit</span><span class="p">,</span>
@@ -2512,7 +2519,7 @@ what number it was assigned, and how much was deposited.</p>
 
     <span class="nd">@apply</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_account_opened</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">AccountOpened</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">account_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">account_number</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_number</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">holder_name</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">holder_name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">opening_deposit</span>
@@ -2522,6 +2529,10 @@ what number it was assigned, and how much was deposited.</p>
 <ul>
 <li><strong><code>event_sourced=True</code></strong> tells Protean this aggregate derives its
   state from events, not from a database row.</li>
+<li><strong><code>auto(identifier=True)</code></strong> makes <code>account_id</code> the identifier of an
+  <code>Account</code>. Protean generates a UUID for it when it creates the aggregate. See
+  <a href="../../../guides/domain-definition/identity/">Identity</a> for the other ways to declare
+  an identifier.</li>
 <li><strong><code>Account.open()</code></strong> is a class-level factory method. It calls
   <code>_create_new()</code> to create a blank aggregate, then calls <code>raise_()</code> to
   emit the creation event. The blank aggregate holds an auto-generated
@@ -2554,7 +2565,7 @@ events produces identical state.</p>
             <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">1000.00</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Created: </span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">holder_name</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">account_number</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"ID: </span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"ID: </span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Balance: $</span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">balance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="c1"># Persist it — this writes the AccountOpened event to the event store</span>
@@ -2562,7 +2573,7 @@ events produces identical state.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
         <span class="c1"># Retrieve it — this replays events from the event store</span>
-        <span class="n">loaded</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">loaded</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Retrieved: </span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">holder_name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Balance: $</span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">balance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Version: </span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">_version</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -2581,7 +2592,7 @@ events produces identical state.</p>
    everything that has ever happened.</p>
 </li>
 <li>
-<p><strong><code>repo.get(account.id)</code></strong> does not read a row. It fetches all events
+<p><strong><code>repo.get(account.account_id)</code></strong> does not read a row. It fetches all events
    for this account from the event store and replays them through the
    <code>@apply</code> handlers to reconstruct the current state.</p>
 </li>
@@ -2612,7 +2623,7 @@ inspect the event store interactively:</p>
 <span class="go">500.0</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">repo</span> <span class="o">=</span> <span class="n">domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
-<span class="gp">&gt;&gt;&gt; </span><span class="n">loaded</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">loaded</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
 <span class="gp">&gt;&gt;&gt; </span><span class="n">loaded</span><span class="o">.</span><span class="n">balance</span>
 <span class="go">500.0</span>
 </code></pre></div>
@@ -2632,19 +2643,23 @@ aggregate.</p>
 <details class="example">
 <summary>fidelis.py after chapter 1</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Event</span><span class="p">,</span> <span class="n">apply</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"fidelis"</span><span class="p">)</span>
 
 
+<span class="nb">type</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">AccountOpened</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">opening_deposit</span><span class="p">:</span> <span class="nb">float</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
     <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
@@ -2655,7 +2670,7 @@ aggregate.</p>
         <span class="n">account</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">()</span>
         <span class="n">account</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">AccountOpened</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">account_number</span><span class="o">=</span><span class="n">account_number</span><span class="p">,</span>
                 <span class="n">holder_name</span><span class="o">=</span><span class="n">holder_name</span><span class="p">,</span>
                 <span class="n">opening_deposit</span><span class="o">=</span><span class="n">opening_deposit</span><span class="p">,</span>
@@ -2665,7 +2680,7 @@ aggregate.</p>
 
     <span class="nd">@apply</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_account_opened</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">AccountOpened</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">account_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">account_number</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_number</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">holder_name</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">holder_name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">opening_deposit</span>
@@ -2684,7 +2699,7 @@ aggregate.</p>
             <span class="n">opening_deposit</span><span class="o">=</span><span class="mf">1000.00</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Created: </span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">holder_name</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">account_number</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
-        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"ID: </span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"ID: </span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Balance: $</span><span class="si">{</span><span class="n">account</span><span class="o">.</span><span class="n">balance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="c1"># Persist it — this writes the AccountOpened event to the event store</span>
@@ -2692,7 +2707,7 @@ aggregate.</p>
         <span class="n">repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 
         <span class="c1"># Retrieve it — this replays events from the event store</span>
-        <span class="n">loaded</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">loaded</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">Retrieved: </span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">holder_name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Balance: $</span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">balance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Version: </span><span class="si">{</span><span class="n">loaded</span><span class="o">.</span><span class="n">_version</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>

@@ -19,7 +19,7 @@ Create a file called `fidelis.py`. Every Protean application begins with a **Dom
 ```
 # fragment
 from protean import Aggregate, Domain, Event, apply
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="fidelis")
 ```
@@ -32,14 +32,19 @@ In Event Sourcing, we define what **happened** before we define the aggregate. O
 
 ```
 # fragment
+type AccountId = str
+
+
 class AccountOpened(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     account_number: str
     holder_name: str
     opening_deposit: float
 ```
 
 Events are past-tense descriptions of facts. `AccountOpened` captures everything we need to know about the account's creation: who opened it, what number it was assigned, and how much was deposited.
+
+`type AccountId = str` names the type of an account's identity. An `AccountId` is a string. Every field that holds an account's identity is annotated with it, as `account_id` is here.
 
 ## Defining the Account Aggregate
 
@@ -48,6 +53,7 @@ Now let's define the `Account` aggregate with `event_sourced=True`:
 ```
 # fragment
 class Account(Aggregate, event_sourced=True):
+    account_id: AccountId = auto(identifier=True)
     account_number: str = field(max_length=20)
     holder_name: str = field(max_length=100)
     balance: float = 0.0
@@ -58,7 +64,7 @@ class Account(Aggregate, event_sourced=True):
         account = cls._create_new()
         account.raise_(
             AccountOpened(
-                account_id=str(account.id),
+                account_id=str(account.account_id),
                 account_number=account_number,
                 holder_name=holder_name,
                 opening_deposit=opening_deposit,
@@ -68,7 +74,7 @@ class Account(Aggregate, event_sourced=True):
 
     @apply
     def on_account_opened(self, event: AccountOpened):
-        self.id = event.account_id
+        self.account_id = event.account_id
         self.account_number = event.account_number
         self.holder_name = event.holder_name
         self.balance = event.opening_deposit
@@ -78,6 +84,7 @@ class Account(Aggregate, event_sourced=True):
 There is a lot happening here. Let's break it down:
 
 - **`event_sourced=True`** tells Protean this aggregate derives its state from events, not from a database row.
+- **`auto(identifier=True)`** makes `account_id` the identifier of an `Account`. Protean generates a UUID for it when it creates the aggregate. See [Identity](https://docs.proteanhq.com/dev/guides/domain-definition/identity/index.md) for the other ways to declare an identifier.
 - **`Account.open()`** is a class-level factory method. It calls `_create_new()` to create a blank aggregate, then calls `raise_()` to emit the creation event. The blank aggregate holds an auto-generated identity and the defaults of `balance` and `status`.
 - **`raise_()`** does two things for event-sourced aggregates: it records the event, and it immediately calls the matching `@apply` handler to mutate the aggregate's state.
 - **`@apply`** marks `on_account_opened` as the handler for `AccountOpened` events. This method is the **single source of truth** for how this event type changes the aggregate. It runs both during live operations (when `raise_()` is called) and during replay (when the aggregate is loaded from the event store).
@@ -101,7 +108,7 @@ if __name__ == "__main__":
             opening_deposit=1000.00,
         )
         print(f"Created: {account.holder_name} ({account.account_number})")
-        print(f"ID: {account.id}")
+        print(f"ID: {account.account_id}")
         print(f"Balance: ${account.balance:.2f}")
 
         # Persist it — this writes the AccountOpened event to the event store
@@ -109,7 +116,7 @@ if __name__ == "__main__":
         repo.add(account)
 
         # Retrieve it — this replays events from the event store
-        loaded = repo.get(account.id)
+        loaded = repo.get(account.account_id)
         print(f"\nRetrieved: {loaded.holder_name}")
         print(f"Balance: ${loaded.balance:.2f}")
         print(f"Version: {loaded._version}")
@@ -124,7 +131,7 @@ if __name__ == "__main__":
 Two important things happen:
 
 1. **`repo.add(account)`** does not write a row to a database. It writes the `AccountOpened` event to the **event store**. An append-only log of everything that has ever happened.
-1. **`repo.get(account.id)`** does not read a row. It fetches all events for this account from the event store and replays them through the `@apply` handlers to reconstruct the current state.
+1. **`repo.get(account.account_id)`** does not read a row. It fetches all events for this account from the event store and replays them through the `@apply` handlers to reconstruct the current state.
 
 Run it:
 
@@ -159,7 +166,7 @@ Inside the shell, you can create accounts, make transactions, and inspect the ev
 500.0
 >>> repo = domain.repository_for(Account)
 >>> repo.add(account)
->>> loaded = repo.get(account.id)
+>>> loaded = repo.get(account.account_id)
 >>> loaded.balance
 500.0
 ```
@@ -180,19 +187,23 @@ fidelis.py after chapter 1
 
 ```
 from protean import Aggregate, Domain, Event, apply
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="fidelis")
 
 
+type AccountId = str
+
+
 class AccountOpened(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     account_number: str
     holder_name: str
     opening_deposit: float
 
 
 class Account(Aggregate, event_sourced=True):
+    account_id: AccountId = auto(identifier=True)
     account_number: str = field(max_length=20)
     holder_name: str = field(max_length=100)
     balance: float = 0.0
@@ -203,7 +214,7 @@ class Account(Aggregate, event_sourced=True):
         account = cls._create_new()
         account.raise_(
             AccountOpened(
-                account_id=str(account.id),
+                account_id=str(account.account_id),
                 account_number=account_number,
                 holder_name=holder_name,
                 opening_deposit=opening_deposit,
@@ -213,7 +224,7 @@ class Account(Aggregate, event_sourced=True):
 
     @apply
     def on_account_opened(self, event: AccountOpened):
-        self.id = event.account_id
+        self.account_id = event.account_id
         self.account_number = event.account_number
         self.holder_name = event.holder_name
         self.balance = event.opening_deposit
@@ -232,7 +243,7 @@ if __name__ == "__main__":
             opening_deposit=1000.00,
         )
         print(f"Created: {account.holder_name} ({account.account_number})")
-        print(f"ID: {account.id}")
+        print(f"ID: {account.account_id}")
         print(f"Balance: ${account.balance:.2f}")
 
         # Persist it — this writes the AccountOpened event to the event store
@@ -240,7 +251,7 @@ if __name__ == "__main__":
         repo.add(account)
 
         # Retrieve it — this replays events from the event store
-        loaded = repo.get(account.id)
+        loaded = repo.get(account.account_id)
         print(f"\nRetrieved: {loaded.holder_name}")
         print(f"Balance: ${loaded.balance:.2f}")
         print(f"Version: {loaded._version}")

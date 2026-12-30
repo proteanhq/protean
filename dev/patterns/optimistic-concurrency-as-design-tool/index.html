@@ -3399,8 +3399,11 @@ The aggregate's own precondition gives that answer. It raises
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Seat </span><span class="si">{</span><span class="n">seat_number</span><span class="si">}</span><span class="s2"> was just reserved by another customer"</span><span class="p">)</span>
 
 
+<span class="nb">type</span> <span class="n">SeatReservationId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">SeatReservation</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">reservation_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">255</span><span class="p">)</span>
+    <span class="n">reservation_id</span><span class="p">:</span> <span class="n">SeatReservationId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">255</span><span class="p">)</span>
     <span class="n">event_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">seat_number</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"available"</span>
@@ -3435,7 +3438,7 @@ that the seat is reserved and raises <code>SeatAlreadyTaken</code>. If two custo
 to reserve the same seat simultaneously, one succeeds and the other learns that
 the seat is taken.</p>
 <div class="highlight"><pre><span></span><code><span class="k">class</span><span class="w"> </span><span class="nc">ReserveSeat</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">SeatReservation</span><span class="p">):</span>
-    <span class="n">reservation_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">reservation_id</span><span class="p">:</span> <span class="n">SeatReservationId</span>
     <span class="n">customer_id</span><span class="p">:</span> <span class="nb">str</span>
 
 
@@ -3497,8 +3500,11 @@ either apply it or reject it with a clear explanation.</p>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">min_value</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
 
 
+<span class="nb">type</span> <span class="n">SharedCartId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">SharedCart</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">cart_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">cart_id</span><span class="p">:</span> <span class="n">SharedCartId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">team_id</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">items</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">CartItem</span><span class="p">]</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">via</span><span class="o">=</span><span class="s2">"shared_cart_cart_id"</span><span class="p">,</span> <span class="n">default_factory</span><span class="o">=</span><span class="nb">list</span><span class="p">)</span>
     <span class="n">max_items</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">50</span>

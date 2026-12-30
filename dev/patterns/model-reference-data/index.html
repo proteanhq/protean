@@ -3444,9 +3444,10 @@ no identity, exactly what reference data is.</p>
 <h3 id="aggregates-keyed-by-a-natural-code">Aggregates keyed by a natural code</h3>
 <p>Protean aggregates take a single surrogate identity, and that identity can be
 the natural <code>code</code> itself, declared as
-<code>code: str = field(identifier=True, max_length=3)</code>. Editable reference data
-becomes an ordinary aggregate with an ordinary repository, with no special
-machinery.</p>
+<code>code: CurrencyId = field(identifier=True, max_length=3)</code>. The statement
+<code>type CurrencyId = str</code> names the type of a currency's identity. Editable
+reference data becomes an ordinary aggregate with an ordinary repository, with
+no special machinery.</p>
 <h3 id="custom-repositories-for-all-of-a-kind">Custom repositories for "all of a kind"</h3>
 <p>A method on <code>class CurrencyRepository(Repository, part_of=Currency):</code> expresses
 the "give me the whole set" and "give me the <code>code → value</code> map" queries once,
@@ -3529,12 +3530,15 @@ aggregate. The natural <code>code</code> is its identity:</p>
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"ReferenceDataCurrencies"</span><span class="p">)</span>
 
 
+<span class="nb">type</span> <span class="n">CurrencyId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">CurrencyDeactivated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Currency"</span><span class="p">):</span>
-    <span class="n">code</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">code</span><span class="p">:</span> <span class="n">CurrencyId</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Currency</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">code</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>  <span class="c1"># "USD" is the identity</span>
+    <span class="n">code</span><span class="p">:</span> <span class="n">CurrencyId</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>  <span class="c1"># "USD" is the identity</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">symbol</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">minor_units</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">2</span>  <span class="c1"># 2 for USD, 0 for JPY</span>
@@ -3607,18 +3611,21 @@ changes. The projector reacts to events, so the aggregate raises
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.core.projector</span><span class="w"> </span><span class="kn">import</span> <span class="n">on</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
 
+<span class="nb">type</span> <span class="n">CurrencyId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">CurrencyAdded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Currency"</span><span class="p">):</span>
-    <span class="n">code</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">code</span><span class="p">:</span> <span class="n">CurrencyId</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">symbol</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CurrencyDeactivated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Currency"</span><span class="p">):</span>
-    <span class="n">code</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">code</span><span class="p">:</span> <span class="n">CurrencyId</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Currency</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">code</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+    <span class="n">code</span><span class="p">:</span> <span class="n">CurrencyId</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">symbol</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">is_active</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
@@ -3635,7 +3642,7 @@ changes. The projector reacts to events, so the aggregate raises
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CurrencyOption</span><span class="p">(</span><span class="n">Projection</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="s2">"catalog"</span><span class="p">):</span>
-    <span class="n">code</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+    <span class="n">code</span><span class="p">:</span> <span class="n">CurrencyId</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
     <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">symbol</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 

@@ -152,14 +152,18 @@ bookshelf.py after chapter 19
 import csv
 
 from protean import Aggregate, Command, CommandHandler, Domain, Event, handle
-from protean.fields import field
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 from protean.utils.processing import Priority, processing_priority
 
 domain = Domain(name="bookshelf")
 
 
+type BookId = str
+
+
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -176,7 +180,7 @@ class AddBook(Command, part_of=Book):
 
 
 class BookAdded(Event, part_of=Book):
-    book_id: str
+    book_id: BookId
     title: str = field(max_length=200)
 
 
@@ -190,7 +194,7 @@ class BookCommandHandler(CommandHandler, part_of=Book):
             price=command.price_amount,
             description=command.description,
         )
-        book.raise_(BookAdded(book_id=book.id, title=book.title))
+        book.raise_(BookAdded(book_id=book.book_id, title=book.title))
         current_domain.repository_for(Book).add(book)
 
 

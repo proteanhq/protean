@@ -5,14 +5,17 @@
 Six months after launch, the business asks for a change: orders should now track a `discount_code` field. The developer adds the field to the `Order` aggregate and to the `OrderPlaced` event:
 
 ```
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     discount_code: str | None = None
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[Any]
     total: float
@@ -58,7 +61,7 @@ The most common evolution. Add a new field with a default value that preserves t
 ```
 # Before: original event
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[Any]
     total: float
@@ -67,7 +70,7 @@ class OrderPlaced(Event, part_of=Order):
 # After: added discount_code and channel (both sort before order_id, so
 # `protean ir diff` asks for a __version__ bump)
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[Any]
     total: float
@@ -92,7 +95,7 @@ When a new business operation is introduced, create a new event type:
 ```
 # New business operation: gift wrapping
 class OrderGiftWrapped(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     wrapping_style: str
     gift_message: str | None = None
 ```
@@ -121,13 +124,13 @@ Renaming a field is normally a breaking change: the old key disappears and a new
 ```
 # Before
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     name: str
 
 
 # After: `name` becomes `customer_name`
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_name: str = field(renamed_from="name")
 ```
 
@@ -158,7 +161,7 @@ The cleanest approach for significant schema changes. Create a new event type an
 ```
 # Original event (keep for historical data)
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[Any]
     total: float
@@ -166,7 +169,7 @@ class OrderPlaced(Event, part_of=Order):
 
 # New event for the updated business process
 class OrderPlacedV2(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     line_items: list[Any]  # Renamed from 'items'
     subtotal: float  # Changed semantics
@@ -180,7 +183,7 @@ The aggregate now raises `OrderPlacedV2`. Consumers must handle both types:
 ```
 # fragment
 class Fulfillment(Aggregate):
-    order_id: str
+    order_id: OrderId
     items: list[Any] = field(default_factory=list)
     total: float | None = None
     currency: str | None = None
@@ -239,7 +242,7 @@ class OrderPlaced(
     deprecated={"since": "0.16", "removal": "0.19"},
     superseded_by=OrderPlacedV2,
 ):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     items: list[Any]
     total: float
@@ -257,7 +260,7 @@ Protean provides built-in upcasting via the `Upcaster` base. Each upcaster trans
 # Current event definition (v3)
 class OrderPlaced(Event, part_of=Order):
     __version__ = 3
-    order_id: str
+    order_id: OrderId
     customer_id: str
     line_items: list[Any]
     subtotal: float
@@ -306,7 +309,7 @@ Design consumers to be tolerant of fields an event may not carry:
 
 ```
 class Analytics(Aggregate):
-    order_id: str
+    order_id: OrderId
     total: float | None = None
     channel: str | None = None
     has_discount: bool | None = None
@@ -413,7 +416,7 @@ Events in the store are immutable historical records. Never update, delete, or "
 
 # Instead, raise a correcting event:
 class OrderTotalCorrected(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     old_total: float
     new_total: float
     correction_reason: str
@@ -435,7 +438,7 @@ If you replay an event-sourced aggregate from the beginning of its stream, it wi
 
 ```
 class Order(Aggregate, event_sourced=True):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
     items: list[Any] = field(default_factory=list)
     total: float | None = None
@@ -455,7 +458,7 @@ class Order(Aggregate, event_sourced=True):
 
 ```
 class Order(Aggregate, event_sourced=True):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
     items: list[Any] = field(default_factory=list)
     total: float | None = None

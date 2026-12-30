@@ -94,10 +94,10 @@ The payload shows the cause: the fact event carries `"isbn": null`.
            repo = current_domain.repository_for(BookReport)
            price = event.price.amount if event.price is not None else None
 
-           report = repo.get_or_none(event.id)
+           report = repo.get_or_none(event.book_id)
            if report is None:
                report = BookReport(
-                   book_id=event.id,
+                   book_id=event.book_id,
                    title=event.title,
                    author=event.author,
                    price=price,

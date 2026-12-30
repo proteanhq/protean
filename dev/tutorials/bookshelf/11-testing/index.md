@@ -262,7 +262,7 @@ def test_full_order_flow():
     order.confirm()
     current_domain.repository_for(Order).add(order)
 
-    saved = current_domain.repository_for(Order).get(order.id)
+    saved = current_domain.repository_for(Order).get(order.order_id)
     assert saved.status is OrderStatus.CONFIRMED
 ```
 

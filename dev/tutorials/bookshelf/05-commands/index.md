@@ -43,7 +43,7 @@ class BookCommandHandler(CommandHandler, part_of=Book):
             description=command.description,
         )
         current_domain.repository_for(Book).add(book)
-        return book.id
+        return book.book_id
 ```
 
 Notice the pattern: receive command, create aggregate, persist it, return the result. Each handler method runs in a transaction automatically.
@@ -130,7 +130,7 @@ bookshelf.py after chapter 5
 
 ```
 from protean import Aggregate, Command, CommandHandler, Domain, ValueObject, handle
-from protean.fields import field
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain()
@@ -143,7 +143,11 @@ class Money(ValueObject):
     amount: float
 
 
+type BookId = str
+
+
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -176,7 +180,7 @@ class BookCommandHandler(CommandHandler, part_of=Book):
             description=command.description,
         )
         current_domain.repository_for(Book).add(book)
-        return book.id
+        return book.book_id
 
 
 

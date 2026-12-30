@@ -261,7 +261,7 @@ def test_second_message_is_published():
 
 def _place_order(customer_id):
     order = Order(customer_id=customer_id, total=100.0)
-    order.raise_(OrderPlaced(order_id=order.id))
+    order.raise_(OrderPlaced(order_id=order.order_id))
     domain.repository_for(Order).add(order)
 
 

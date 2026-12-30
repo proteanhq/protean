@@ -178,40 +178,43 @@ class OrderItem(Entity, part_of="Order"):
     unit_price: float | None = None
 
 
+type OrderId = str
+
+
 class OrderShipped(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     tracking_number: str
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     reason: str | None = None
 
 
 class OrderPaid(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     total: float | None = None
 
 
 class ShipOrder(Command, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     tracking_number: str
 
 
 class CancelOrder(Command, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     reason: str | None = None
 
 
 class PayOrder(Command, part_of="Order"):
-    order_id: str
+    order_id: OrderId
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
     status: str = "draft"
@@ -367,14 +370,17 @@ from protean.fields import auto
 domain = Domain(name="EncapsulateStateChangesAccounts")
 
 
+type AccountId = str
+
+
 class MoneyWithdrawn(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     new_balance: float
 
 
 class Account(Aggregate):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
     overdraft_limit: float = 50.0
 
@@ -413,18 +419,21 @@ from protean.fields import auto
 domain = Domain(name="EncapsulateStateChangesLedger")
 
 
+type AccountId = str
+
+
 class AccountOpened(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     opening_balance: float
 
 
 class MoneyWithdrawn(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
 
     @classmethod
@@ -613,14 +622,17 @@ class OrderItem(Entity, part_of="Order"):
         return self.quantity * self.unit_price
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     total: float | None = None
     placed_at: datetime | None = None
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
     status: str = "draft"
     total: float | None = None

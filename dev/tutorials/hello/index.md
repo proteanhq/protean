@@ -15,12 +15,16 @@ In the new folder, create a file called `hello.py`:
 
 ```
 from protean import Aggregate, Domain
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
 
+type TaskId = str
+
+
 class Task(Aggregate):
+    task_id: TaskId = auto(identifier=True)
     title: str = field(max_length=100)
     done: bool = False
 
@@ -38,9 +42,9 @@ if __name__ == "__main__":
         repo.add(task)
 
         # Load
-        saved = repo.get(task.id)
+        saved = repo.get(task.task_id)
         print(f"Loaded:  {saved.title} (done={saved.done})")
-        print(f"ID:      {saved.id}")
+        print(f"ID:      {saved.task_id}")
 ```
 
 Run it:
@@ -60,7 +64,7 @@ Three things:
 
 1. **You defined an aggregate**: `Task` is a domain concept, a cluster of data and rules treated as a single unit. `Task` inherits from `Aggregate`, and `domain.init()` registers it with the domain.
 1. **You saved it**: `repository_for(Task)` gives you a repository, a persistence abstraction. The default in-memory adapter stores everything in a dictionary. No database required.
-1. **You loaded it back**: `repo.get(task.id)` retrieves the task by its auto-generated ID. Everything round-trips cleanly.
+1. **You loaded it back**: `repo.get(task.task_id)` retrieves the task by its auto-generated ID. Everything round-trips cleanly.
 
 All of this ran in-memory. No database, no configuration, no boilerplate. When you are ready for a real database, you swap in an adapter through [configuration](https://docs.proteanhq.com/dev/reference/configuration/index.md). Your domain code stays exactly the same.
 

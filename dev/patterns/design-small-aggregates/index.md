@@ -87,9 +87,12 @@ Which gives you:
 ### The pattern: reference by identity
 
 ```
+type OrderId = str
+
+
 # Pattern: Order references Customer by identity
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str  # Just the identity
     items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
     status: str = "pending"
@@ -108,7 +111,7 @@ The caller already holds the data, so it goes in the command:
 
 ```
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = field(identifier=True)
+    order_id: OrderId = field(identifier=True)
     customer_id: str
     customer_name: str  # Included by the caller
     customer_email: str  # Included by the caller
@@ -174,18 +177,21 @@ Protean gives you four pieces for keeping aggregates small:
 
 ### Identity fields
 
-A field annotated with the type of an identity, such as `str`, holds another aggregate's identity without embedding it:
+`OrderId` is the type of an order's identity. `Shipment` holds the identity of its `Order` in an `OrderId` field and does not embed the `Order`:
 
 ```
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str  # References Customer aggregate
     product_id: str  # References Product aggregate
 
 
 class Shipment(Aggregate):
     shipment_id: str = auto(identifier=True)
-    order_id: str  # References Order aggregate
+    order_id: OrderId  # References Order aggregate
     carrier_id: str  # References Carrier aggregate
 ```
 
@@ -263,15 +269,18 @@ class Order(Aggregate):
 When something in one aggregate has to change another, raise a domain event:
 
 ```
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     total_amount: float
     items: list[Any]  # Each item: product_id, quantity
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list["OrderItem"] = field(via="order_order_id", default_factory=list)
     status: str = "draft"
@@ -299,7 +308,7 @@ class Order(Aggregate):
 class CustomerLoyalty(Aggregate):
     customer_id: str = auto(identifier=True)
     points: int = 0
-    applied_order_ids: list[str] = field(default_factory=list)
+    applied_order_ids: list[OrderId] = field(default_factory=list)
 
     def add_points(self, order_id, points):
         self.points += points
@@ -307,7 +316,7 @@ class CustomerLoyalty(Aggregate):
 
 
 class AwardPoints(Command, part_of=CustomerLoyalty):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     points: int
 
@@ -370,7 +379,7 @@ Split it. The command handler changes only the Order. An event handler on `Order
 ```
 # Pattern: one aggregate per handler, an event and a command for the rest
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = field(identifier=True)
+    order_id: OrderId = field(identifier=True)
     items: list[Any]
 
 
@@ -387,7 +396,7 @@ class Inventory(Aggregate):
     product_id: str = auto(identifier=True)
     available: int = 0
     reserved: int = 0
-    applied_order_ids: list[str] = field(default_factory=list)
+    applied_order_ids: list[OrderId] = field(default_factory=list)
 
     def reserve(self, order_id, quantity):
         self.available -= quantity
@@ -396,7 +405,7 @@ class Inventory(Aggregate):
 
 
 class ReserveStock(Command, part_of=Inventory):
-    order_id: str
+    order_id: OrderId
     product_id: str
     quantity: int
 
@@ -477,8 +486,11 @@ Put each relationship through the consistency boundary test:
 | Progress            | Derived, can be eventually consistent       | Updated via events   |
 
 ```
+type ProjectId = str
+
+
 class Project(Aggregate):
-    project_id: str = auto(identifier=True)
+    project_id: ProjectId = auto(identifier=True)
     name: str
     description: str | None = None
     status: str = "active"
@@ -491,7 +503,7 @@ class Project(Aggregate):
 
 class Team(Aggregate):
     team_id: str = auto(identifier=True)
-    project_id: str  # References Project
+    project_id: ProjectId  # References Project
     members: list["TeamMember"] = field(via="team_team_id", default_factory=list)
 
 
@@ -500,9 +512,12 @@ class TeamMember(Entity, part_of=Team):
     role: str = "member"
 
 
+type TaskId = str
+
+
 class Task(Aggregate):
-    task_id: str = auto(identifier=True)
-    project_id: str  # References Project
+    task_id: TaskId = auto(identifier=True)
+    project_id: ProjectId  # References Project
     assignee_id: str | None = None  # References a User
     title: str
     status: str = "open"
@@ -521,8 +536,8 @@ class Task(Aggregate):
 
 
 class TaskCompleted(Event, part_of=Task):
-    task_id: str
-    project_id: str
+    task_id: TaskId
+    project_id: ProjectId
 
 
 class Comment(Entity, part_of=Task):
@@ -533,7 +548,7 @@ class Comment(Entity, part_of=Task):
 
 class TimeEntry(Aggregate):
     entry_id: str = auto(identifier=True)
-    task_id: str  # References Task
+    task_id: TaskId  # References Task
     user_id: str  # References User
     hours: float
     description: str | None = None
@@ -550,7 +565,7 @@ Completing a task raises an event. The event handler on `Task` issues a `Recalcu
 
 ```
 class RecalculateProgress(Command, part_of=Project):
-    project_id: str
+    project_id: ProjectId
 
 
 class TaskEventHandler(EventHandler, part_of=Task):

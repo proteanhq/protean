@@ -2525,7 +2525,7 @@ Projections give us that.</p>
 event records a price change:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">BookAdded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -2533,7 +2533,7 @@ event records a price change:</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">BookPriceUpdated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span>
     <span class="n">new_price</span><span class="p">:</span> <span class="nb">float</span>
 </code></pre></div>
 <p>Add an <code>update_price</code> method to <code>Book</code> that changes the price and raises the
@@ -2543,7 +2543,7 @@ event:</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">new_price</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">BookPriceUpdated</span><span class="p">(</span>
-                <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span>
                 <span class="n">new_price</span><span class="o">=</span><span class="n">new_price</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
@@ -2554,16 +2554,16 @@ event:</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">BookCatalog</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A read-optimized view of the book catalog for browsing."""</span>
 
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">isbn</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
 </code></pre></div>
-<p>Notice that the projection has only simple fields, of types <code>str</code> and <code>float</code>. No
-associations or references. (Value object fields are also allowed in projections
-when you need to group related attributes.) The <code>identifier=True</code> on <code>book_id</code> marks it as the
-primary key.</p>
+<p>Notice that the projection has only simple fields, of types <code>BookId</code>, <code>str</code> and
+<code>float</code>. No associations or references. (Value object fields are also allowed in
+projections when you need to group related attributes.) The <code>identifier=True</code> on
+<code>book_id</code> marks it as the primary key.</p>
 <h2 id="building-a-projector">Building a Projector</h2>
 <p>A <strong>projector</strong> listens to events and maintains the projection:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
@@ -2642,7 +2642,7 @@ The CQRS read-side API:</p>
         <span class="n">gatsby</span><span class="o">.</span><span class="n">update_price</span><span class="p">(</span><span class="mf">15.99</span><span class="p">)</span>
         <span class="n">book_repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">gatsby</span><span class="p">)</span>
 
-        <span class="n">updated_entry</span> <span class="o">=</span> <span class="n">catalog</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">gatsby</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">updated_entry</span> <span class="o">=</span> <span class="n">catalog</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">gatsby</span><span class="o">.</span><span class="n">book_id</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Updated: </span><span class="si">{</span><span class="n">updated_entry</span><span class="o">.</span><span class="n">title</span><span class="si">}</span><span class="s2"> — $</span><span class="si">{</span><span class="n">updated_entry</span><span class="o">.</span><span class="n">price</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="c1"># Verify</span>
@@ -2702,7 +2702,11 @@ before you run the chapter.</p>
 <span class="n">domain</span><span class="o">.</span><span class="n">config</span><span class="p">[</span><span class="s2">"event_processing"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"sync"</span>
 
 
+<span class="nb">type</span> <span class="n">BookId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">isbn</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
@@ -2720,7 +2724,7 @@ before you run the chapter.</p>
         <span class="p">)</span>
         <span class="n">book</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">BookAdded</span><span class="p">(</span>
-                <span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">book_id</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span>
                 <span class="n">title</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">title</span><span class="p">,</span>
                 <span class="n">author</span><span class="o">=</span><span class="n">book</span><span class="o">.</span><span class="n">author</span><span class="p">,</span>
                 <span class="n">price</span><span class="o">=</span><span class="n">price</span><span class="p">,</span>
@@ -2733,7 +2737,7 @@ before you run the chapter.</p>
         <span class="bp">self</span><span class="o">.</span><span class="n">price</span> <span class="o">=</span> <span class="n">new_price</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">BookPriceUpdated</span><span class="p">(</span>
-                <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">book_id</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">book_id</span><span class="p">,</span>
                 <span class="n">new_price</span><span class="o">=</span><span class="n">new_price</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
@@ -2741,7 +2745,7 @@ before you run the chapter.</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">BookAdded</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -2749,7 +2753,7 @@ before you run the chapter.</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">BookPriceUpdated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Book</span><span class="p">):</span>
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span>
     <span class="n">new_price</span><span class="p">:</span> <span class="nb">float</span>
 
 
@@ -2758,7 +2762,7 @@ before you run the chapter.</p>
 <span class="k">class</span><span class="w"> </span><span class="nc">BookCatalog</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A read-optimized view of the book catalog for browsing."""</span>
 
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
@@ -2837,7 +2841,7 @@ before you run the chapter.</p>
         <span class="n">gatsby</span><span class="o">.</span><span class="n">update_price</span><span class="p">(</span><span class="mf">15.99</span><span class="p">)</span>
         <span class="n">book_repo</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">gatsby</span><span class="p">)</span>
 
-        <span class="n">updated_entry</span> <span class="o">=</span> <span class="n">catalog</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">gatsby</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">updated_entry</span> <span class="o">=</span> <span class="n">catalog</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">gatsby</span><span class="o">.</span><span class="n">book_id</span><span class="p">)</span>
         <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Updated: </span><span class="si">{</span><span class="n">updated_entry</span><span class="o">.</span><span class="n">title</span><span class="si">}</span><span class="s2"> — $</span><span class="si">{</span><span class="n">updated_entry</span><span class="o">.</span><span class="n">price</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
         <span class="c1"># Verify</span>

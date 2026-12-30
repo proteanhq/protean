@@ -98,8 +98,11 @@ Create an aggregate or entity and it has its identity immediately:
 
 ```
 # fragment
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
     total: float | None = None
 
@@ -123,7 +126,7 @@ class Cart(Aggregate):
 
 with domain.domain_context():
     cart = Cart(customer_id="cust-789", total=149.99)
-    print(cart.id)  # Auto-generated UUID
+    print(cart.to_dict())  # "id" holds an auto-generated UUID
 ```
 
 ### You can supply your own
@@ -181,7 +184,7 @@ Commands carry aggregate identities in fields annotated with the identity's type
 ```
 # fragment
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
     items: list[Any] = field(default_factory=list)
     total: float | None = None

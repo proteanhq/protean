@@ -86,34 +86,37 @@ class VerificationStatus(Enum):
     SUSPENDED = "suspended"
 
 
+type AccountId = str
+
+
 class AccountOpened(Event, part_of="Account"):
-    account_id: str | None = None
+    account_id: AccountId | None = None
     holder_name: str | None = None
     email: str | None = None
 
 
 class IdentityVerified(Event, part_of="Account"):
-    account_id: str | None = None
+    account_id: AccountId | None = None
     verification_level: str | None = None
     verified_at: datetime | None = None
     verified_by: str | None = None
 
 
 class TransactionLimitChanged(Event, part_of="Account"):
-    account_id: str | None = None
+    account_id: AccountId | None = None
     previous_limit: float | None = None
     new_limit: float | None = None
     reason: str | None = None
 
 
 class AccountSuspended(Event, part_of="Account"):
-    account_id: str | None = None
+    account_id: AccountId | None = None
     reason: str | None = None
     suspended_at: datetime | None = None
 
 
 class Account(Aggregate, event_sourced=True):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     holder_name: str | None = None
     email: str | None = None
     verification_status: VerificationStatus = VerificationStatus.UNVERIFIED

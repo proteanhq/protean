@@ -16,6 +16,7 @@ A single file works for learning, but a real application needs separation:
 ```
 bookshelf/
   __init__.py          # Domain instance
+  identities.py        # Identity types
   models.py            # Aggregates, entities, value objects
   commands.py          # Commands
   events.py            # Domain events
@@ -41,6 +42,19 @@ from protean import Domain
 domain = Domain(name="bookshelf")
 ```
 
+### Identity Types
+
+The types of the aggregates' identities go in `bookshelf/identities.py`:
+
+```
+# fragment
+type BookId = str
+type OrderId = str
+type InventoryId = str
+```
+
+`models.py` imports `events.py`, and both import identity types, so the types have a module of their own.
+
 ### Models
 
 Aggregates, entities, and value objects go in `bookshelf/models.py`:
@@ -56,9 +70,10 @@ from bookshelf.events import (
     OrderConfirmed,
     OrderShipped,
 )
+from bookshelf.identities import BookId, InventoryId, OrderId
 from protean import Aggregate, Entity, Index, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import field
+from protean.fields import auto, field
 
 
 class Money(ValueObject):
@@ -93,6 +108,7 @@ class Book(
         Index("isbn", unique=True),
     ],
 ):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -102,7 +118,7 @@ class Book(
     def add_to_catalog(self):
         self.raise_(
             BookAdded(
-                book_id=self.id,
+                book_id=self.book_id,
                 title=self.title,
                 author=self.author,
                 price_amount=self.price.amount if self.price else 0,
@@ -111,13 +127,14 @@ class Book(
 
     def update_price(self, new_price: float):
         self.price = Money(amount=new_price)
-        self.raise_(BookPriceUpdated(book_id=self.id, new_price=new_price))
+        self.raise_(BookPriceUpdated(book_id=self.book_id, new_price=new_price))
 
 
 domain.register(Book)
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=150)
     status: OrderStatus = OrderStatus.PENDING
     items: list["OrderItem"] = field(default_factory=list)
@@ -129,11 +146,15 @@ class Order(Aggregate):
 
     def confirm(self):
         self.status = OrderStatus.CONFIRMED
-        self.raise_(OrderConfirmed(order_id=self.id, customer_name=self.customer_name))
+        self.raise_(
+            OrderConfirmed(order_id=self.order_id, customer_name=self.customer_name)
+        )
 
     def ship(self):
         self.status = OrderStatus.SHIPPED
-        self.raise_(OrderShipped(order_id=self.id, customer_name=self.customer_name))
+        self.raise_(
+            OrderShipped(order_id=self.order_id, customer_name=self.customer_name)
+        )
 
     @invariant.post
     def order_must_have_items(self):
@@ -163,7 +184,8 @@ domain.register(OrderItem)
 
 
 class Inventory(Aggregate):
-    book_id: str
+    inventory_id: InventoryId = auto(identifier=True)
+    book_id: BookId
     title: str = field(max_length=200)
     quantity: int = 0
 
@@ -181,12 +203,13 @@ Domain events go in `bookshelf/events.py`:
 ```
 # fragment
 from bookshelf import domain
+from bookshelf.identities import BookId, OrderId
 from protean import Event
 from protean.fields import field
 
 
 class BookAdded(Event, part_of="Book"):
-    book_id: str
+    book_id: BookId
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     price_amount: float | None = None
@@ -196,7 +219,7 @@ domain.register(BookAdded)
 
 
 class BookPriceUpdated(Event, part_of="Book"):
-    book_id: str
+    book_id: BookId
     new_price: float
 
 
@@ -204,7 +227,7 @@ domain.register(BookPriceUpdated)
 
 
 class OrderConfirmed(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_name: str = field(max_length=150)
 
 
@@ -212,7 +235,7 @@ domain.register(OrderConfirmed)
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_name: str = field(max_length=150)
 
 
@@ -226,13 +249,14 @@ Commands go in `bookshelf/commands.py`:
 ```
 # fragment
 from bookshelf import domain
+from bookshelf.identities import BookId, OrderId
 from bookshelf.models import Book, Order
 from protean import Command
 from protean.fields import auto, field
 
 
 class AddBook(Command, part_of=Book):
-    book_id: str = auto(identifier=True)
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -246,7 +270,7 @@ domain.register(AddBook)
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=150)
     book_title: str = field(max_length=200)
     quantity: int
@@ -257,14 +281,14 @@ domain.register(PlaceOrder)
 
 
 class ConfirmOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 domain.register(ConfirmOrder)
 
 
 class ShipOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 domain.register(ShipOrder)
@@ -288,7 +312,7 @@ class BookCommandHandler(CommandHandler, part_of=Book):
     @handle(AddBook)
     def add_book(self, command: AddBook) -> str:
         book = Book(
-            id=command.book_id,
+            book_id=command.book_id,
             title=command.title,
             author=command.author,
             isbn=command.isbn,
@@ -297,7 +321,7 @@ class BookCommandHandler(CommandHandler, part_of=Book):
         )
         book.add_to_catalog()
         current_domain.repository_for(Book).add(book)
-        return book.id
+        return book.book_id
 
 
 domain.register(BookCommandHandler)
@@ -307,7 +331,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
     @handle(PlaceOrder)
     def place_order(self, command: PlaceOrder) -> str:
         order = Order(
-            id=command.order_id,
+            order_id=command.order_id,
             customer_name=command.customer_name,
             items=[
                 OrderItem(
@@ -318,7 +342,7 @@ class OrderCommandHandler(CommandHandler, part_of=Order):
             ],
         )
         current_domain.repository_for(Order).add(order)
-        return order.id
+        return order.order_id
 
     @handle(ConfirmOrder)
     def confirm_order(self, command: ConfirmOrder) -> None:
@@ -377,6 +401,7 @@ Projections and projectors go in `bookshelf/projections.py`:
 # fragment
 from bookshelf import domain
 from bookshelf.events import BookAdded, BookPriceUpdated
+from bookshelf.identities import BookId
 from bookshelf.models import Book
 from protean import Projection, Projector
 from protean.core.projector import on
@@ -385,7 +410,7 @@ from protean.utils.globals import current_domain
 
 
 class BookCatalog(Projection):
-    book_id: str = auto(identifier=True)
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     price: float | None = None
@@ -518,7 +543,7 @@ All table data deleted successfully.
 
 ## What We Built
 
-- A proper **Python package** with separate modules for models, commands, events, handlers, and projections.
+- A proper **Python package** with separate modules for identity types, models, commands, events, handlers, and projections.
 - **Domain auto-discovery**: `domain.init()` scans the package automatically.
 - **CLI integration** with `--domain` and `PROTEAN_DOMAIN`.
 - The same functionality as before, but organized for growth.

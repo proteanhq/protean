@@ -156,8 +156,11 @@ from protean.utils.globals import current_domain
 domain = Domain(name="ecommerce")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     product_id: str
     quantity: int = 1
@@ -178,7 +181,7 @@ class Order(Aggregate):
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     product_id: str
     quantity: int
@@ -186,7 +189,7 @@ class OrderPlaced(Event, part_of=Order):
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     product_id: str
     quantity: int = 1
@@ -225,7 +228,7 @@ class Inventory(Aggregate):
 
 class InventoryReserved(Event, part_of=Inventory):
     product_id: str
-    order_id: str
+    order_id: OrderId
     quantity: int
 
 
@@ -243,7 +246,7 @@ class InventoryEventHandler(
 
 
 class OrderDashboard(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
     status: str | None = None
     total: float | None = None

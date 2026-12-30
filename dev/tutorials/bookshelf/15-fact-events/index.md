@@ -15,9 +15,9 @@ A consumer processing `BookPriceUpdated` only knows the new price, not the title
 
 **Fact events** solve this. A fact event contains the *complete current state* of the aggregate after each change:
 
-| Event           | Content                                                 |
-| --------------- | ------------------------------------------------------- |
-| `BookFactEvent` | `id`, `title`, `author`, `isbn`, `price`, `description` |
+| Event           | Content                                                      |
+| --------------- | ------------------------------------------------------------ |
+| `BookFactEvent` | `book_id`, `title`, `author`, `isbn`, `price`, `description` |
 
 Every time a Book is persisted, Protean automatically generates a fact event with the full state.
 
@@ -35,6 +35,7 @@ class Book(
         Index("isbn", unique=True),
     ],
 ):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -44,7 +45,7 @@ class Book(
     def add_to_catalog(self):
         self.raise_(
             BookAdded(
-                book_id=self.id,
+                book_id=self.book_id,
                 title=self.title,
                 author=self.author,
                 price_amount=self.price.amount if self.price else 0,
@@ -53,16 +54,17 @@ class Book(
 
     def update_price(self, new_price: float):
         self.price = Money(amount=new_price)
-        self.raise_(BookPriceUpdated(book_id=self.id, new_price=new_price))
+        self.raise_(BookPriceUpdated(book_id=self.book_id, new_price=new_price))
 ```
 
 Protean now generates a `BookFactEvent` whenever a Book is persisted.
 
 ## Building a Report Projection
 
-The marketing dashboard needs a `BookReport` projection populated from fact events. Add it to `bookshelf/projections.py`:
+The marketing dashboard needs a `BookReport` projection populated from fact events. Add it to `bookshelf/projections.py`, which already imports `BookId`:
 
 ```
+# fragment
 class BookReport(Projection):
     """Marketing dashboard projection: populated from fact events.
 
@@ -70,7 +72,7 @@ class BookReport(Projection):
     ``BookReportHandler`` below maintains this projection automatically.
     """
 
-    book_id: str = auto(identifier=True)
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     price: float | None = None
@@ -119,10 +121,10 @@ class BookReportHandler(EventHandler, part_of=Book):
         repo = current_domain.repository_for(BookReport)
         price = event.price.amount if event.price is not None else None
 
-        report = repo.get_or_none(event.id)
+        report = repo.get_or_none(event.book_id)
         if report is None:
             report = BookReport(
-                book_id=event.id,
+                book_id=event.book_id,
                 title=event.title,
                 author=event.author,
                 price=price,
@@ -168,7 +170,7 @@ if __name__ == "__main__":
         book_repo.add(gatsby)
 
         # Read fact events from the event store
-        fact_stream = f"{Book.meta_.stream_category}-fact-{gatsby.id}"
+        fact_stream = f"{Book.meta_.stream_category}-fact-{gatsby.book_id}"
         fact_messages = list(domain.event_store.read_all(fact_stream))
         print(f"\nFact events in stream: {len(fact_messages)}")
         for msg in fact_messages:
@@ -230,15 +232,18 @@ class Money(ValueObject):
     amount: float
 
 
+type BookId = str
+
+
 class BookAdded(Event, part_of="Book"):
-    book_id: str
+    book_id: BookId
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     price_amount: float | None = None
 
 
 class BookPriceUpdated(Event, part_of="Book"):
-    book_id: str
+    book_id: BookId
     new_price: float
 
 
@@ -250,6 +255,7 @@ class Book(
         Index("isbn", unique=True),
     ],
 ):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -259,7 +265,7 @@ class Book(
     def add_to_catalog(self):
         self.raise_(
             BookAdded(
-                book_id=self.id,
+                book_id=self.book_id,
                 title=self.title,
                 author=self.author,
                 price_amount=self.price.amount if self.price else 0,
@@ -268,7 +274,7 @@ class Book(
 
     def update_price(self, new_price: float):
         self.price = Money(amount=new_price)
-        self.raise_(BookPriceUpdated(book_id=self.id, new_price=new_price))
+        self.raise_(BookPriceUpdated(book_id=self.book_id, new_price=new_price))
 
 
 
@@ -280,7 +286,7 @@ class BookReport(Projection):
     ``BookReportHandler`` below maintains this projection automatically.
     """
 
-    book_id: str = auto(identifier=True)
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     price: float | None = None
@@ -309,10 +315,10 @@ class BookReportHandler(EventHandler, part_of=Book):
         repo = current_domain.repository_for(BookReport)
         price = event.price.amount if event.price is not None else None
 
-        report = repo.get_or_none(event.id)
+        report = repo.get_or_none(event.book_id)
         if report is None:
             report = BookReport(
-                book_id=event.id,
+                book_id=event.book_id,
                 title=event.title,
                 author=event.author,
                 price=price,
@@ -355,7 +361,7 @@ if __name__ == "__main__":
         book_repo.add(gatsby)
 
         # Read fact events from the event store
-        fact_stream = f"{Book.meta_.stream_category}-fact-{gatsby.id}"
+        fact_stream = f"{Book.meta_.stream_category}-fact-{gatsby.book_id}"
         fact_messages = list(domain.event_store.read_all(fact_stream))
         print(f"\nFact events in stream: {len(fact_messages)}")
         for msg in fact_messages:

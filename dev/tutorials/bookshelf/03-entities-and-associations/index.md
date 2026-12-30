@@ -11,7 +11,7 @@ A bookstore doesn't just sell books. It takes orders. An order contains multiple
 from enum import Enum
 
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import field
+from protean.fields import auto, field
 ```
 
 ```
@@ -23,7 +23,11 @@ class OrderStatus(Enum):
     DELIVERED = "DELIVERED"
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=150)
     customer_email: str = field(max_length=254)
     shipping_address: Address | None = None
@@ -125,7 +129,7 @@ We can also add items to an existing order:
         repo.add(saved_order)
 
         # Verify the update
-        updated = repo.get(order.id)
+        updated = repo.get(order.order_id)
         print(f"After adding item: {len(updated.items)} items")
 
         # Verify
@@ -162,7 +166,7 @@ bookshelf.py after chapter 3
 from enum import Enum
 
 from protean import Aggregate, Domain, Entity, ValueObject
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -180,7 +184,11 @@ class Address(ValueObject):
     country: str = field(max_length=50, default="US")
 
 
+type BookId = str
+
+
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -195,7 +203,11 @@ class OrderStatus(Enum):
     DELIVERED = "DELIVERED"
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=150)
     customer_email: str = field(max_length=254)
     shipping_address: Address | None = None
@@ -256,7 +268,7 @@ if __name__ == "__main__":
         repo.add(order)
 
         # Retrieve and verify
-        saved_order = repo.get(order.id)
+        saved_order = repo.get(order.order_id)
         print(f"\nRetrieved order: {saved_order.customer_name}")
         print(f"Items: {len(saved_order.items)}")
 
@@ -271,7 +283,7 @@ if __name__ == "__main__":
         repo.add(saved_order)
 
         # Verify the update
-        updated = repo.get(order.id)
+        updated = repo.get(order.order_id)
         print(f"After adding item: {len(updated.items)} items")
 
         # Verify

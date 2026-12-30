@@ -272,13 +272,16 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Users")
 
 
+type UserId = str
+
+
 class User(Aggregate):
-    user_id: str = auto(identifier=True)
+    user_id: UserId = auto(identifier=True)
     email: str
 
 
 class UpdateEmail(Command, part_of=User):
-    user_id: str = field(identifier=True)
+    user_id: UserId = field(identifier=True)
     new_email: str
 
 
@@ -315,14 +318,17 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Orders")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     items: list[str] = field(default_factory=list)
     total: float | None = None
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: str = field(identifier=True)
+    order_id: OrderId = field(identifier=True)
     items: list[str] = field(default_factory=list)
     total: float | None = None
 
@@ -365,8 +371,11 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Carts")
 
 
+type CartId = str
+
+
 class Cart(Aggregate):
-    cart_id: str = auto(identifier=True)
+    cart_id: CartId = auto(identifier=True)
     product_id: str | None = None
     quantity: int = 0
     processed_commands: list[str] = field(default_factory=list)
@@ -377,7 +386,7 @@ class Cart(Aggregate):
 
 
 class AddItemToCart(Command, part_of=Cart):
-    cart_id: str = field(identifier=True)
+    cart_id: CartId = field(identifier=True)
     product_id: str
     quantity: int
 
@@ -416,22 +425,25 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Banking")
 
 
+type BankAccountId = str
+
+
 class AccountOpened(Event, part_of="BankAccount"):
-    account_id: str
+    account_id: BankAccountId
 
 
 class MoneyDeposited(Event, part_of="BankAccount"):
-    account_id: str
+    account_id: BankAccountId
     amount: float
 
 
 class DepositMoney(Command, part_of="BankAccount"):
-    account_id: str
+    account_id: BankAccountId
     amount: float
 
 
 class BankAccount(Aggregate, event_sourced=True):
-    account_id: str = auto(identifier=True)
+    account_id: BankAccountId = auto(identifier=True)
     balance: float = 0.0
 
     @classmethod
@@ -493,8 +505,11 @@ from protean.utils.globals import current_domain
 domain = Domain(name="Transfers")
 
 
+type AccountId = str
+
+
 class Account(Aggregate):
-    account_id: str = auto(identifier=True)
+    account_id: AccountId = auto(identifier=True)
     balance: float = 0.0
     debited_transfers: list[str] = field(default_factory=list)
     credited_transfers: list[str] = field(default_factory=list)
@@ -526,15 +541,15 @@ class Account(Aggregate):
 
 class MoneyDebited(Event, part_of=Account):
     transfer_id: str
-    from_account: str
-    to_account: str
+    from_account: AccountId
+    to_account: AccountId
     amount: float
 
 
 class TransferMoney(Command, part_of=Account):
     transfer_id: str = field(identifier=True)
-    from_account: str
-    to_account: str
+    from_account: AccountId
+    to_account: AccountId
     amount: float
 
 

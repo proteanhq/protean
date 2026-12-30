@@ -88,9 +88,17 @@ Each capability file contains both the command definitions and the handler for t
 ```
 src/identity/
 ├── __init__.py        # The domain
+├── identities.py      # The identity types
 └── customer/
     ├── customer.py    # The aggregate
     └── addresses.py   # A capability
+```
+
+`identities.py` holds the type of the customer's identity, which the aggregate and the commands both use:
+
+```
+# fragment
+type CustomerId = str
 ```
 
 `customer/customer.py` holds the aggregate:
@@ -98,10 +106,11 @@ src/identity/
 ```
 # fragment
 from identity import domain
+from identity.identities import CustomerId
 
 from protean import Aggregate, Entity
 from protean.exceptions import ObjectNotFoundError
-from protean.fields import field
+from protean.fields import auto, field
 
 
 class Address(Entity, part_of="Customer"):
@@ -113,6 +122,7 @@ domain.register(Address)
 
 
 class Customer(Aggregate):
+    customer_id: CustomerId = auto(identifier=True)
     name: str
     addresses: list[Address] = field(default_factory=list)
     default_address_id: str | None = None
@@ -143,13 +153,14 @@ domain.register(Customer)
 # fragment
 from identity import domain
 from identity.customer.customer import Customer
+from identity.identities import CustomerId
 
 from protean import Command, CommandHandler, handle
 from protean.utils.globals import current_domain
 
 
 class AddAddress(Command, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     street: str
     city: str
 
@@ -158,7 +169,7 @@ domain.register(AddAddress)
 
 
 class RemoveAddress(Command, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     address_id: str
 
 
@@ -166,7 +177,7 @@ domain.register(RemoveAddress)
 
 
 class SetDefaultAddress(Command, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     address_id: str
 
 

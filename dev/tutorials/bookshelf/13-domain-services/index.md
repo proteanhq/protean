@@ -247,7 +247,7 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import field
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="bookshelf")
@@ -260,11 +260,16 @@ class Money(ValueObject):
     amount: float
 
 
+type InventoryId = str
+type OrderId = str
+
+
 class Inventory(Aggregate):
+    inventory_id: InventoryId = auto(identifier=True)
     book_id: str
     title: str = field(max_length=200)
     quantity: int = 0
-    reserved_order_ids: list[str] = field(default_factory=list)
+    reserved_order_ids: list[OrderId] = field(default_factory=list)
 
     def reserve(self, order_id: str, amount: int):
         if self.quantity < amount:
@@ -280,6 +285,7 @@ class Inventory(Aggregate):
 
 
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=150)
     status: str = field(max_length=20, default="PENDING")
     items: list["OrderItem"] = field(default_factory=list)
@@ -295,7 +301,7 @@ class Order(Aggregate):
         self.status = "CONFIRMED"
         self.raise_(
             OrderConfirmed(
-                order_id=self.id,
+                order_id=self.order_id,
                 customer_name=self.customer_name,
                 items=[
                     {"book_title": title, "quantity": quantity}
@@ -312,7 +318,7 @@ class OrderItem(Entity, part_of=Order):
 
 
 class OrderConfirmed(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_name: str = field(max_length=150)
     items: list[dict[str, Any]] = field(default_factory=list)
 
@@ -357,11 +363,11 @@ class OrderFulfillmentService(DomainService, part_of=[Order, Inventory]):
 
 
 class ConfirmOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class ReserveInventory(Command, part_of=Inventory):
-    order_id: str
+    order_id: OrderId
     book_title: str = field(max_length=200)
     quantity: int
 

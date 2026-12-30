@@ -103,13 +103,16 @@ Protean supports two styles of events, and the choice affects how you design eve
 Delta events capture **the specific change** that occurred. They carry the data relevant to that particular state transition:
 
 ```
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     customer_name: str
     customer_email: str
@@ -119,7 +122,7 @@ class OrderPlaced(Event, part_of=Order):
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     customer_email: str
     tracking_number: str
@@ -128,7 +131,7 @@ class OrderShipped(Event, part_of=Order):
 
 
 class OrderItemAdded(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     product_id: str
     product_name: str
     quantity: int
@@ -189,7 +192,7 @@ You can use both delta and fact events on the same aggregate. Raise specific del
 
 ```
 class Order(Aggregate, fact_events=True):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     customer_email: str
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
@@ -226,7 +229,7 @@ Put the identity of every aggregate that a consumer might need to correlate in t
 
 ```
 class OrderPlaced(Event, part_of=Order):
-    order_id: str  # This aggregate
+    order_id: OrderId  # This aggregate
     customer_id: str  # Referenced aggregate
     shipping_address_id: str | None = None  # Referenced aggregate
 ```
@@ -245,7 +248,7 @@ Think about what each consumer does with this event:
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     customer_name: str  # For notifications
     customer_email: str  # For notifications
@@ -260,13 +263,13 @@ When the event references data from another aggregate, include a snapshot of tha
 
 ```
 class PlaceOrder(Command, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_name: str
     customer_email: str
 
 
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     items: list[OrderItem] = field(via="order_order_id", default_factory=list)
     status: str = "draft"
@@ -339,7 +342,7 @@ Projections are the most common event consumers. A practical approach to event d
 
 ```
 class OrderSummaryProjection(Projection):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_name: str | None = None
     status: str | None = None
     item_count: int | None = None
@@ -359,7 +362,7 @@ For the projector to build this projection:
 
 ```
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_name: str
     items: list[Any]
     total: float
@@ -367,7 +370,7 @@ class OrderPlaced(Event, part_of=Order):
 
 
 class OrderShipped(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     shipped_at: datetime.datetime
 ```
 
@@ -414,12 +417,15 @@ When events cross domain boundaries (consumed by another bounded context), the p
 domain = Domain(name="Ordering")
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
 
 
 class OrderPlaced(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     customer_email: str
     items: list[Any]
@@ -462,7 +468,7 @@ Events used purely for internal framework mechanics (e.g., triggering a projecti
 # fragment
 # Internal trigger -- no external consumers
 class OrderProjectionStale(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
 ```
 
 ### Events with Fact Event Fallback
@@ -473,7 +479,7 @@ If you use `fact_events=True` on the aggregate, delta events can be thinner beca
 # fragment
 # Thin delta event for specific consumers
 class OrderCancelled(Event, part_of=Order):
-    order_id: str
+    order_id: OrderId
     reason: str
     # Consumers that need full order state use the OrderFactEvent instead
 ```

@@ -2497,7 +2497,7 @@ arrives, <code>__call__</code> receives the raw dict payload. We inspect the
 <code>bookshelf/commands.py</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># fragment</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">RestockInventory</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Inventory</span><span class="p">):</span>
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
 </code></pre></div>
 <p>Add the <code>restock</code> method to the <code>InventoryCommandHandler</code> in
@@ -2573,7 +2573,7 @@ with <code>find_by(book_id=...)</code>.</p>
         <span class="p">{</span><span class="s2">"event_type"</span><span class="p">:</span> <span class="s2">"stock_replenished"</span><span class="p">,</span> <span class="s2">"book_id"</span><span class="p">:</span> <span class="s2">"book-42"</span><span class="p">,</span> <span class="s2">"quantity"</span><span class="p">:</span> <span class="mi">15</span><span class="p">}</span>
     <span class="p">)</span>
 
-    <span class="k">assert</span> <span class="n">inventory_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">inventory</span><span class="o">.</span><span class="n">id</span><span class="p">)</span><span class="o">.</span><span class="n">quantity</span> <span class="o">==</span> <span class="mi">25</span>
+    <span class="k">assert</span> <span class="n">inventory_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">inventory</span><span class="o">.</span><span class="n">inventory_id</span><span class="p">)</span><span class="o">.</span><span class="n">quantity</span> <span class="o">==</span> <span class="mi">25</span>
 </code></pre></div>
 <h2 id="what-we-built">What We Built</h2>
 <ul>
@@ -2589,21 +2589,29 @@ can get complete state snapshots for their analytics dashboard.</p>
 <details class="example">
 <summary>bookshelf.py after chapter 14</summary>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">protean</span><span class="w"> </span><span class="kn">import</span> <span class="n">Aggregate</span><span class="p">,</span> <span class="n">Command</span><span class="p">,</span> <span class="n">CommandHandler</span><span class="p">,</span> <span class="n">Domain</span><span class="p">,</span> <span class="n">Subscriber</span><span class="p">,</span> <span class="n">handle</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">field</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">protean.fields</span><span class="w"> </span><span class="kn">import</span> <span class="n">auto</span><span class="p">,</span> <span class="n">field</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">protean.utils.globals</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_domain</span>
 
 <span class="n">domain</span> <span class="o">=</span> <span class="n">Domain</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">"bookshelf"</span><span class="p">)</span>
 
 
+<span class="nb">type</span> <span class="n">BookId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Book</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">author</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
     <span class="n">isbn</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">13</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
     <span class="n">price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
 
 
+<span class="nb">type</span> <span class="n">InventoryId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">Inventory</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">):</span>
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">inventory_id</span><span class="p">:</span> <span class="n">InventoryId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span>
     <span class="n">title</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">200</span><span class="p">)</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span>
 
@@ -2631,7 +2639,7 @@ can get complete state snapshots for their analytics dashboard.</p>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">RestockInventory</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Inventory</span><span class="p">):</span>
-    <span class="n">book_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">book_id</span><span class="p">:</span> <span class="n">BookId</span>
     <span class="n">quantity</span><span class="p">:</span> <span class="nb">int</span>
 
 
@@ -2712,7 +2720,7 @@ can get complete state snapshots for their analytics dashboard.</p>
         <span class="p">{</span><span class="s2">"event_type"</span><span class="p">:</span> <span class="s2">"stock_replenished"</span><span class="p">,</span> <span class="s2">"book_id"</span><span class="p">:</span> <span class="s2">"book-42"</span><span class="p">,</span> <span class="s2">"quantity"</span><span class="p">:</span> <span class="mi">15</span><span class="p">}</span>
     <span class="p">)</span>
 
-    <span class="k">assert</span> <span class="n">inventory_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">inventory</span><span class="o">.</span><span class="n">id</span><span class="p">)</span><span class="o">.</span><span class="n">quantity</span> <span class="o">==</span> <span class="mi">25</span>
+    <span class="k">assert</span> <span class="n">inventory_repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">inventory</span><span class="o">.</span><span class="n">inventory_id</span><span class="p">)</span><span class="o">.</span><span class="n">quantity</span> <span class="o">==</span> <span class="mi">25</span>
 </code></pre></div>
 </details>
 <h2 id="next">Next</h2>

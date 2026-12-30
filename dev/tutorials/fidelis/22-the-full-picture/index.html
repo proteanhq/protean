@@ -2508,7 +2508,7 @@ and transfers into one unified view?</p>
 <span class="sd">    including deposits, withdrawals, and completed transfers."""</span>
 
     <span class="n">entry_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">255</span><span class="p">)</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
     <span class="n">entry_type</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
     <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">255</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
@@ -2826,47 +2826,54 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
 <span class="c1"># ---------------------------------------------------------------------------</span>
 <span class="c1"># Account Aggregate</span>
 <span class="c1"># ---------------------------------------------------------------------------</span>
+<span class="nb">type</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">AccountOpened</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span>
     <span class="n">opening_deposit</span><span class="p">:</span> <span class="nb">float</span>
 
 
+<span class="nb">type</span> <span class="n">TransferId</span> <span class="o">=</span> <span class="nb">str</span>
+
+
 <span class="k">class</span><span class="w"> </span><span class="nc">DepositMade</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">WithdrawalMade</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">WithdrawalDeclined</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span>
     <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">DepositDeclined</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span>
     <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">AccountClosed</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Account"</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Account</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">fact_events</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
     <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
@@ -2891,7 +2898,7 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
         <span class="n">account</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">()</span>
         <span class="n">account</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">AccountOpened</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">account_number</span><span class="o">=</span><span class="n">account_number</span><span class="p">,</span>
                 <span class="n">holder_name</span><span class="o">=</span><span class="n">holder_name</span><span class="p">,</span>
                 <span class="n">opening_deposit</span><span class="o">=</span><span class="n">opening_deposit</span><span class="p">,</span>
@@ -2912,7 +2919,7 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
                 <span class="k">raise</span> <span class="n">ValidationError</span><span class="p">({</span><span class="s2">"status"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"Account is closed"</span><span class="p">]})</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
                 <span class="n">DepositDeclined</span><span class="p">(</span>
-                    <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                    <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                     <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                     <span class="n">transfer_id</span><span class="o">=</span><span class="n">transfer_id</span><span class="p">,</span>
                     <span class="n">reason</span><span class="o">=</span><span class="s2">"Account is closed"</span><span class="p">,</span>
@@ -2921,7 +2928,7 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
             <span class="k">return</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">DepositMade</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                 <span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">,</span>
                 <span class="n">transfer_id</span><span class="o">=</span><span class="n">transfer_id</span><span class="p">,</span>
@@ -2939,7 +2946,7 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
         <span class="k">if</span> <span class="n">transfer_id</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">amount</span> <span class="o">&gt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">balance</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
                 <span class="n">WithdrawalDeclined</span><span class="p">(</span>
-                    <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                    <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                     <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                     <span class="n">transfer_id</span><span class="o">=</span><span class="n">transfer_id</span><span class="p">,</span>
                     <span class="n">reason</span><span class="o">=</span><span class="s2">"Insufficient funds"</span><span class="p">,</span>
@@ -2948,7 +2955,7 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
             <span class="k">return</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">WithdrawalMade</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
                 <span class="n">reference</span><span class="o">=</span><span class="n">reference</span><span class="p">,</span>
                 <span class="n">transfer_id</span><span class="o">=</span><span class="n">transfer_id</span><span class="p">,</span>
@@ -2958,14 +2965,14 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
     <span class="k">def</span><span class="w"> </span><span class="nf">close</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">AccountClosed</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">account_id</span><span class="p">),</span>
                 <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">)</span>
 
     <span class="nd">@apply</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_account_opened</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">AccountOpened</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">account_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">account_number</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_number</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">holder_name</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">holder_name</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">balance</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">opening_deposit</span>
@@ -2999,21 +3006,21 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">MakeDeposit</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">MakeWithdrawal</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">reference</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CloseAccount</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 
 
@@ -3026,7 +3033,7 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
             <span class="n">opening_deposit</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">opening_deposit</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Account</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
-        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">account</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="n">MakeDeposit</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">handle_make_deposit</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">MakeDeposit</span><span class="p">):</span>
@@ -3062,24 +3069,25 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
 <span class="c1"># Transfer Aggregate</span>
 <span class="c1"># ---------------------------------------------------------------------------</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">TransferInitiated</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Transfer"</span><span class="p">):</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">source_account_id</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">destination_account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span>
+    <span class="n">source_account_id</span><span class="p">:</span> <span class="n">AccountId</span>
+    <span class="n">destination_account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">TransferCompleted</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Transfer"</span><span class="p">):</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">TransferFailed</span><span class="p">(</span><span class="n">Event</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="s2">"Transfer"</span><span class="p">):</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span>
     <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">Transfer</span><span class="p">(</span><span class="n">Aggregate</span><span class="p">,</span> <span class="n">event_sourced</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
-    <span class="n">source_account_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
-    <span class="n">destination_account_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">source_account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+    <span class="n">destination_account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="s2">"INITIATED"</span><span class="p">)</span>
 
@@ -3095,7 +3103,7 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
         <span class="n">transfer</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_create_new</span><span class="p">()</span>
         <span class="n">transfer</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span>
             <span class="n">TransferInitiated</span><span class="p">(</span>
-                <span class="n">transfer_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">transfer</span><span class="o">.</span><span class="n">id</span><span class="p">),</span>
+                <span class="n">transfer_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">transfer</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">),</span>
                 <span class="n">source_account_id</span><span class="o">=</span><span class="n">source_account_id</span><span class="p">,</span>
                 <span class="n">destination_account_id</span><span class="o">=</span><span class="n">destination_account_id</span><span class="p">,</span>
                 <span class="n">amount</span><span class="o">=</span><span class="n">amount</span><span class="p">,</span>
@@ -3104,14 +3112,14 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
         <span class="k">return</span> <span class="n">transfer</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">complete</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">TransferCompleted</span><span class="p">(</span><span class="n">transfer_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">)))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">TransferCompleted</span><span class="p">(</span><span class="n">transfer_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">)))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">fail</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">TransferFailed</span><span class="p">(</span><span class="n">transfer_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">id</span><span class="p">),</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">))</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">raise_</span><span class="p">(</span><span class="n">TransferFailed</span><span class="p">(</span><span class="n">transfer_id</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">),</span> <span class="n">reason</span><span class="o">=</span><span class="n">reason</span><span class="p">))</span>
 
     <span class="nd">@apply</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_transfer_initiated</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">TransferInitiated</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">transfer_id</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">transfer_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">transfer_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">source_account_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">source_account_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">destination_account_id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">destination_account_id</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">amount</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">amount</span>
@@ -3127,17 +3135,17 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">InitiateTransfer</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Transfer</span><span class="p">):</span>
-    <span class="n">source_account_id</span><span class="p">:</span> <span class="nb">str</span>
-    <span class="n">destination_account_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">source_account_id</span><span class="p">:</span> <span class="n">AccountId</span>
+    <span class="n">destination_account_id</span><span class="p">:</span> <span class="n">AccountId</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">CompleteTransfer</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Transfer</span><span class="p">):</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">FailTransfer</span><span class="p">(</span><span class="n">Command</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Transfer</span><span class="p">):</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span>
     <span class="n">reason</span><span class="p">:</span> <span class="nb">str</span>
 
 
@@ -3155,7 +3163,7 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
             <span class="n">amount</span><span class="o">=</span><span class="n">command</span><span class="o">.</span><span class="n">amount</span><span class="p">,</span>
         <span class="p">)</span>
         <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">Transfer</span><span class="p">)</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">transfer</span><span class="p">)</span>
-        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">transfer</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="k">return</span> <span class="nb">str</span><span class="p">(</span><span class="n">transfer</span><span class="o">.</span><span class="n">transfer_id</span><span class="p">)</span>
 
     <span class="nd">@handle</span><span class="p">(</span><span class="n">CompleteTransfer</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">handle_complete_transfer</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">command</span><span class="p">:</span> <span class="n">CompleteTransfer</span><span class="p">):</span>
@@ -3196,7 +3204,6 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
 <span class="k">class</span><span class="w"> </span><span class="nc">NotificationHandler</span><span class="p">(</span><span class="n">EventHandler</span><span class="p">,</span> <span class="n">part_of</span><span class="o">=</span><span class="n">Account</span><span class="p">):</span>
     <span class="nd">@handle</span><span class="p">(</span><span class="n">AccountOpened</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_account_opened</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">AccountOpened</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
         <span class="nb">print</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"  [NOTIFICATION] Welcome, </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">holder_name</span><span class="si">}</span><span class="s2">! "</span>
             <span class="sa">f</span><span class="s2">"Your account </span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">account_number</span><span class="si">}</span><span class="s2"> is now active."</span>
@@ -3209,7 +3216,7 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
 <span class="k">class</span><span class="w"> </span><span class="nc">AccountSummary</span><span class="p">(</span><span class="n">Projection</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A read-optimized view of account data built from domain events."""</span>
 
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
     <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
@@ -3224,7 +3231,6 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
 <span class="p">):</span>
     <span class="nd">@on</span><span class="p">(</span><span class="n">AccountOpened</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">on_account_opened</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">:</span> <span class="n">AccountOpened</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">id</span> <span class="o">=</span> <span class="n">event</span><span class="o">.</span><span class="n">account_id</span>
         <span class="n">summary</span> <span class="o">=</span> <span class="n">AccountSummary</span><span class="p">(</span>
             <span class="n">account_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">account_id</span><span class="p">,</span>
             <span class="n">account_number</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">account_number</span><span class="p">,</span>
@@ -3261,7 +3267,7 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
 <span class="w">    </span><span class="sd">"""A projection built from fact events -- always reflects the latest</span>
 <span class="sd">    aggregate state without incremental calculations."""</span>
 
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">account_number</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
     <span class="n">holder_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
     <span class="n">balance</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
@@ -3284,10 +3290,10 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
     <span class="k">def</span><span class="w"> </span><span class="nf">on_account_fact_event</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">event</span><span class="p">):</span>
         <span class="n">repo</span> <span class="o">=</span> <span class="n">current_domain</span><span class="o">.</span><span class="n">repository_for</span><span class="p">(</span><span class="n">AccountReport</span><span class="p">)</span>
 
-        <span class="n">report</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">)</span>
+        <span class="n">report</span> <span class="o">=</span> <span class="n">repo</span><span class="o">.</span><span class="n">get_or_none</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">account_id</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">report</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="n">report</span> <span class="o">=</span> <span class="n">AccountReport</span><span class="p">(</span>
-                <span class="n">account_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">id</span><span class="p">,</span>
+                <span class="n">account_id</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">account_id</span><span class="p">,</span>
                 <span class="n">account_number</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">account_number</span><span class="p">,</span>
                 <span class="n">holder_name</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">holder_name</span><span class="p">,</span>
                 <span class="n">balance</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">balance</span><span class="p">,</span>
@@ -3307,7 +3313,7 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
 <span class="sd">    including deposits, withdrawals, and completed transfers."""</span>
 
     <span class="n">entry_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">auto</span><span class="p">(</span><span class="n">identifier</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_length</span><span class="o">=</span><span class="mi">255</span><span class="p">)</span>
-    <span class="n">account_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+    <span class="n">account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
     <span class="n">entry_type</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span>
     <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">field</span><span class="p">(</span><span class="n">max_length</span><span class="o">=</span><span class="mi">255</span><span class="p">,</span> <span class="n">default</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
@@ -3366,9 +3372,9 @@ adapters, and the Observatory needs the <code>server</code> extra. Install the e
     <span class="n">ProcessManager</span><span class="p">,</span>
     <span class="n">stream_categories</span><span class="o">=</span><span class="p">[</span><span class="s2">"fidelis::transfer"</span><span class="p">,</span> <span class="s2">"fidelis::account"</span><span class="p">],</span>
 <span class="p">):</span>
-    <span class="n">transfer_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">source_account_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="n">destination_account_id</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">transfer_id</span><span class="p">:</span> <span class="n">TransferId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">source_account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">destination_account_id</span><span class="p">:</span> <span class="n">AccountId</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">amount</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="n">status</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"new"</span>
 

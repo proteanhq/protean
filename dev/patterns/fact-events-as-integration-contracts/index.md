@@ -8,35 +8,38 @@ A Customer domain publishes granular domain events whenever a customer's profile
 customers = Domain(name="Customers")
 
 
+type CustomerId = str
+
+
 class Customer(Aggregate):
-    customer_id: str = auto(identifier=True)
+    customer_id: CustomerId = auto(identifier=True)
 
 
 class CustomerAddressChanged(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     new_street: str
     new_city: str
     new_zip: str
 
 
 class CustomerPhoneUpdated(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     new_phone: str
 
 
 class CustomerNameCorrected(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     new_first_name: str
     new_last_name: str
 
 
 class CustomerEmailVerified(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     verified_email: str
 
 
 class CustomerTierUpgraded(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     new_tier: str
 ```
 
@@ -148,8 +151,11 @@ class Address(ValueObject):
     country: str | None = field(max_length=50, default=None)
 
 
+type CustomerId = str
+
+
 class Customer(Aggregate, fact_events=True):
-    customer_id: str = auto(identifier=True)
+    customer_id: CustomerId = auto(identifier=True)
     first_name: str = field(max_length=50)
     last_name: str = field(max_length=50)
     email: str
@@ -199,20 +205,20 @@ Within the Customer domain, event handlers and projectors subscribe to granular 
 
 ```
 class CustomerNameCorrected(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     new_first_name: str
     new_last_name: str
 
 
 class CustomerAddressChanged(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     new_street: str
     new_city: str
     new_zip: str
 
 
 class CustomerTierUpgraded(Event, part_of=Customer):
-    customer_id: str
+    customer_id: CustomerId
     new_tier: str
 
 

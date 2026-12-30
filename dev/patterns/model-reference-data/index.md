@@ -89,7 +89,7 @@ When a closed value needs a label, a symbol, or behavior, model it as a value ob
 
 ### Aggregates keyed by a natural code
 
-Protean aggregates take a single surrogate identity, and that identity can be the natural `code` itself, declared as `code: str = field(identifier=True, max_length=3)`. Editable reference data becomes an ordinary aggregate with an ordinary repository, with no special machinery.
+Protean aggregates take a single surrogate identity, and that identity can be the natural `code` itself, declared as `code: CurrencyId = field(identifier=True, max_length=3)`. The statement `type CurrencyId = str` names the type of a currency's identity. Editable reference data becomes an ordinary aggregate with an ordinary repository, with no special machinery.
 
 ### Custom repositories for "all of a kind"
 
@@ -182,12 +182,15 @@ from protean.fields import field
 domain = Domain(name="ReferenceDataCurrencies")
 
 
+type CurrencyId = str
+
+
 class CurrencyDeactivated(Event, part_of="Currency"):
-    code: str
+    code: CurrencyId
 
 
 class Currency(Aggregate):
-    code: str = field(identifier=True, max_length=3)  # "USD" is the identity
+    code: CurrencyId = field(identifier=True, max_length=3)  # "USD" is the identity
     name: str
     symbol: str | None = field(max_length=4, default=None)
     minor_units: int = 2  # 2 for USD, 0 for JPY
@@ -264,18 +267,21 @@ from protean import Aggregate, Domain, Event, Projection, Projector, current_dom
 from protean.core.projector import on
 from protean.fields import field
 
+type CurrencyId = str
+
+
 class CurrencyAdded(Event, part_of="Currency"):
-    code: str
+    code: CurrencyId
     name: str
     symbol: str | None = field(max_length=4, default=None)
 
 
 class CurrencyDeactivated(Event, part_of="Currency"):
-    code: str
+    code: CurrencyId
 
 
 class Currency(Aggregate):
-    code: str = field(identifier=True, max_length=3)
+    code: CurrencyId = field(identifier=True, max_length=3)
     name: str
     symbol: str | None = field(max_length=4, default=None)
     is_active: bool = True
@@ -292,7 +298,7 @@ class Currency(Aggregate):
 
 
 class CurrencyOption(Projection, cache="catalog"):
-    code: str = field(identifier=True, max_length=3)
+    code: CurrencyId = field(identifier=True, max_length=3)
     name: str
     symbol: str | None = field(max_length=4, default=None)
 

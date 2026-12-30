@@ -72,22 +72,30 @@ ______________________________________________________________________
 Four aggregates participate in order fulfillment: `Order`, `Payment`, `Inventory`, and `Shipping`. Each publishes events that the PM reacts to, and each accepts commands that the PM issues:
 
 ```
+type OrderId = str
+
+
 # Cut down to one field each. Their own state and rules are not part of
 # this pattern.
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_id: str | None = None
 
 
+type PaymentId = str
+
+
 class Payment(Aggregate):
-    order_id: str | None = None
+    payment_id: PaymentId = auto(identifier=True)
+    order_id: OrderId | None = None
 
 
 class Inventory(Aggregate):
-    order_id: str | None = None
+    order_id: OrderId | None = None
 
 
 class Shipping(Aggregate):
-    order_id: str | None = None
+    order_id: OrderId | None = None
 
 
 
@@ -95,46 +103,46 @@ class Shipping(Aggregate):
 
 
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     total: float | None = None
 
 
 class PaymentConfirmed(Event, part_of="Payment"):
-    payment_id: str
-    order_id: str
+    payment_id: PaymentId
+    order_id: OrderId
     amount: float | None = None
 
 
 class PaymentFailed(Event, part_of="Payment"):
-    payment_id: str
-    order_id: str
+    payment_id: PaymentId
+    order_id: OrderId
     reason: str | None = None
 
 
 class InventoryReserved(Event, part_of="Inventory"):
-    order_id: str
+    order_id: OrderId
     product_id: str
 
 
 class InventoryReservationFailed(Event, part_of="Inventory"):
-    order_id: str
+    order_id: OrderId
     reason: str | None = None
 
 
 class ShipmentCreated(Event, part_of="Shipping"):
     shipment_id: str
-    order_id: str
+    order_id: OrderId
 
 
 class ShipmentDelivered(Event, part_of="Shipping"):
     shipment_id: str
-    order_id: str
+    order_id: OrderId
 
 
 class ShipmentRejected(Event, part_of="Shipping"):
     shipment_id: str
-    order_id: str
+    order_id: OrderId
     reason: str | None = None
 
 
@@ -142,7 +150,7 @@ class ShipmentRejected(Event, part_of="Shipping"):
 
 
 class OrderFulfillmentTimedOut(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     stalled_status: str | None = None
 
 
@@ -150,34 +158,34 @@ class OrderFulfillmentTimedOut(Event, part_of="Order"):
 
 
 class ReserveInventory(Command, part_of="Inventory"):
-    order_id: str
+    order_id: OrderId
 
 
 class ReleaseInventory(Command, part_of="Inventory"):
-    order_id: str
+    order_id: OrderId
 
 
 class RequestPayment(Command, part_of="Payment"):
-    order_id: str
+    order_id: OrderId
     amount: float | None = None
 
 
 class RefundPayment(Command, part_of="Payment"):
-    order_id: str
-    payment_id: str
+    order_id: OrderId
+    payment_id: PaymentId
 
 
 class CreateShipment(Command, part_of="Shipping"):
-    order_id: str
+    order_id: OrderId
 
 
 class CancelShipment(Command, part_of="Shipping"):
-    order_id: str
+    order_id: OrderId
     shipment_id: str
 
 
 class CancelOrder(Command, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     reason: str | None = None
 ```
 
@@ -198,8 +206,8 @@ class OrderFulfillmentPM(
         "ecommerce::shipping",
     ],
 ):
-    order_id: str | None = None
-    payment_id: str | None = None
+    order_id: OrderId | None = None
+    payment_id: PaymentId | None = None
     shipment_id: str | None = None
     status: str = "new"
 

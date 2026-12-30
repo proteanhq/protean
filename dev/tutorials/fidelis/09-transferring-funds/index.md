@@ -35,7 +35,7 @@ So the account records a refusal as an event. Each transfer command carries a `t
                 raise ValidationError({"status": ["Account is closed"]})
             self.raise_(
                 DepositDeclined(
-                    account_id=str(self.id),
+                    account_id=str(self.account_id),
                     amount=amount,
                     transfer_id=transfer_id,
                     reason="Account is closed",
@@ -44,7 +44,7 @@ So the account records a refusal as an event. Each transfer command carries a `t
             return
         self.raise_(
             DepositMade(
-                account_id=str(self.id),
+                account_id=str(self.account_id),
                 amount=amount,
                 reference=reference,
                 transfer_id=transfer_id,
@@ -62,7 +62,7 @@ So the account records a refusal as an event. Each transfer command carries a `t
         if transfer_id is not None and amount > self.balance:
             self.raise_(
                 WithdrawalDeclined(
-                    account_id=str(self.id),
+                    account_id=str(self.account_id),
                     amount=amount,
                     transfer_id=transfer_id,
                     reason="Insufficient funds",
@@ -71,7 +71,7 @@ So the account records a refusal as an event. Each transfer command carries a `t
             return
         self.raise_(
             WithdrawalMade(
-                account_id=str(self.id),
+                account_id=str(self.account_id),
                 amount=amount,
                 reference=reference,
                 transfer_id=transfer_id,
@@ -89,27 +89,31 @@ Next, we define a `Transfer` aggregate to represent the transfer itself:
 
 ```
 # fragment
+type TransferId = str
+
+
 class TransferInitiated(Event, part_of="Transfer"):
-    transfer_id: str
-    source_account_id: str
-    destination_account_id: str
+    transfer_id: TransferId
+    source_account_id: AccountId
+    destination_account_id: AccountId
     amount: float
 
 
 class TransferCompleted(Event, part_of="Transfer"):
-    transfer_id: str
+    transfer_id: TransferId
 
 
 class TransferFailed(Event, part_of="Transfer"):
-    transfer_id: str
+    transfer_id: TransferId
     reason: str
 ```
 
 ```
 # fragment
 class Transfer(Aggregate, event_sourced=True):
-    source_account_id: str = field(max_length=50)
-    destination_account_id: str = field(max_length=50)
+    transfer_id: TransferId = auto(identifier=True)
+    source_account_id: AccountId = field(max_length=50)
+    destination_account_id: AccountId = field(max_length=50)
     amount: float
     status: str = field(max_length=20, default="INITIATED")
 
@@ -125,7 +129,7 @@ class Transfer(Aggregate, event_sourced=True):
         transfer = cls._create_new()
         transfer.raise_(
             TransferInitiated(
-                transfer_id=str(transfer.id),
+                transfer_id=str(transfer.transfer_id),
                 source_account_id=source_account_id,
                 destination_account_id=destination_account_id,
                 amount=amount,
@@ -134,14 +138,14 @@ class Transfer(Aggregate, event_sourced=True):
         return transfer
 
     def complete(self) -> None:
-        self.raise_(TransferCompleted(transfer_id=str(self.id)))
+        self.raise_(TransferCompleted(transfer_id=str(self.transfer_id)))
 
     def fail(self, reason: str) -> None:
-        self.raise_(TransferFailed(transfer_id=str(self.id), reason=reason))
+        self.raise_(TransferFailed(transfer_id=str(self.transfer_id), reason=reason))
 
     @apply
     def on_transfer_initiated(self, event: TransferInitiated):
-        self.id = event.transfer_id
+        self.transfer_id = event.transfer_id
         self.source_account_id = event.source_account_id
         self.destination_account_id = event.destination_account_id
         self.amount = event.amount
@@ -168,9 +172,9 @@ class FundsTransferPM(
     ProcessManager,
     stream_categories=["fidelis::transfer", "fidelis::account"],
 ):
-    transfer_id: str | None = None
-    source_account_id: str | None = None
-    destination_account_id: str | None = None
+    transfer_id: TransferId | None = None
+    source_account_id: AccountId | None = None
+    destination_account_id: AccountId | None = None
     amount: float | None = None
     status: str = "new"
 
@@ -405,53 +409,60 @@ from protean import (
     invariant,
 )
 from protean.exceptions import ValidationError
-from protean.fields import field
+from protean.fields import auto, field
 from protean.utils.globals import current_domain
 
 domain = Domain(name="fidelis")
 
 
+type AccountId = str
+
+
 class AccountOpened(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     account_number: str
     holder_name: str
     opening_deposit: float
 
 
+type TransferId = str
+
+
 class DepositMade(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     reference: str | None = None
-    transfer_id: str | None = None
+    transfer_id: TransferId | None = None
 
 
 class WithdrawalMade(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     reference: str | None = None
-    transfer_id: str | None = None
+    transfer_id: TransferId | None = None
 
 
 class WithdrawalDeclined(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
-    transfer_id: str
+    transfer_id: TransferId
     reason: str
 
 
 class DepositDeclined(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
-    transfer_id: str
+    transfer_id: TransferId
     reason: str
 
 
 class AccountClosed(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     reason: str | None = None
 
 
 class Account(Aggregate, event_sourced=True):
+    account_id: AccountId = auto(identifier=True)
     account_number: str = field(max_length=20)
     holder_name: str = field(max_length=100)
     balance: float = 0.0
@@ -476,7 +487,7 @@ class Account(Aggregate, event_sourced=True):
         account = cls._create_new()
         account.raise_(
             AccountOpened(
-                account_id=str(account.id),
+                account_id=str(account.account_id),
                 account_number=account_number,
                 holder_name=holder_name,
                 opening_deposit=opening_deposit,
@@ -497,7 +508,7 @@ class Account(Aggregate, event_sourced=True):
                 raise ValidationError({"status": ["Account is closed"]})
             self.raise_(
                 DepositDeclined(
-                    account_id=str(self.id),
+                    account_id=str(self.account_id),
                     amount=amount,
                     transfer_id=transfer_id,
                     reason="Account is closed",
@@ -506,7 +517,7 @@ class Account(Aggregate, event_sourced=True):
             return
         self.raise_(
             DepositMade(
-                account_id=str(self.id),
+                account_id=str(self.account_id),
                 amount=amount,
                 reference=reference,
                 transfer_id=transfer_id,
@@ -524,7 +535,7 @@ class Account(Aggregate, event_sourced=True):
         if transfer_id is not None and amount > self.balance:
             self.raise_(
                 WithdrawalDeclined(
-                    account_id=str(self.id),
+                    account_id=str(self.account_id),
                     amount=amount,
                     transfer_id=transfer_id,
                     reason="Insufficient funds",
@@ -533,7 +544,7 @@ class Account(Aggregate, event_sourced=True):
             return
         self.raise_(
             WithdrawalMade(
-                account_id=str(self.id),
+                account_id=str(self.account_id),
                 amount=amount,
                 reference=reference,
                 transfer_id=transfer_id,
@@ -541,11 +552,11 @@ class Account(Aggregate, event_sourced=True):
         )
 
     def close(self, reason: str | None = None) -> None:
-        self.raise_(AccountClosed(account_id=str(self.id), reason=reason))
+        self.raise_(AccountClosed(account_id=str(self.account_id), reason=reason))
 
     @apply
     def on_account_opened(self, event: AccountOpened):
-        self.id = event.account_id
+        self.account_id = event.account_id
         self.account_number = event.account_number
         self.holder_name = event.holder_name
         self.balance = event.opening_deposit
@@ -579,21 +590,21 @@ class OpenAccount(Command, part_of=Account):
 
 
 class MakeDeposit(Command, part_of=Account):
-    account_id: str
+    account_id: AccountId
     amount: float
     reference: str | None = None
-    transfer_id: str | None = None
+    transfer_id: TransferId | None = None
 
 
 class MakeWithdrawal(Command, part_of=Account):
-    account_id: str
+    account_id: AccountId
     amount: float
     reference: str | None = None
-    transfer_id: str | None = None
+    transfer_id: TransferId | None = None
 
 
 class CloseAccount(Command, part_of=Account):
-    account_id: str
+    account_id: AccountId
     reason: str | None = None
 
 
@@ -606,7 +617,7 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
             opening_deposit=command.opening_deposit,
         )
         current_domain.repository_for(Account).add(account)
-        return str(account.id)
+        return str(account.account_id)
 
     @handle(MakeDeposit)
     def handle_make_deposit(self, command: MakeDeposit):
@@ -639,24 +650,25 @@ class AccountCommandHandler(CommandHandler, part_of=Account):
 
 
 class TransferInitiated(Event, part_of="Transfer"):
-    transfer_id: str
-    source_account_id: str
-    destination_account_id: str
+    transfer_id: TransferId
+    source_account_id: AccountId
+    destination_account_id: AccountId
     amount: float
 
 
 class TransferCompleted(Event, part_of="Transfer"):
-    transfer_id: str
+    transfer_id: TransferId
 
 
 class TransferFailed(Event, part_of="Transfer"):
-    transfer_id: str
+    transfer_id: TransferId
     reason: str
 
 
 class Transfer(Aggregate, event_sourced=True):
-    source_account_id: str = field(max_length=50)
-    destination_account_id: str = field(max_length=50)
+    transfer_id: TransferId = auto(identifier=True)
+    source_account_id: AccountId = field(max_length=50)
+    destination_account_id: AccountId = field(max_length=50)
     amount: float
     status: str = field(max_length=20, default="INITIATED")
 
@@ -672,7 +684,7 @@ class Transfer(Aggregate, event_sourced=True):
         transfer = cls._create_new()
         transfer.raise_(
             TransferInitiated(
-                transfer_id=str(transfer.id),
+                transfer_id=str(transfer.transfer_id),
                 source_account_id=source_account_id,
                 destination_account_id=destination_account_id,
                 amount=amount,
@@ -681,14 +693,14 @@ class Transfer(Aggregate, event_sourced=True):
         return transfer
 
     def complete(self) -> None:
-        self.raise_(TransferCompleted(transfer_id=str(self.id)))
+        self.raise_(TransferCompleted(transfer_id=str(self.transfer_id)))
 
     def fail(self, reason: str) -> None:
-        self.raise_(TransferFailed(transfer_id=str(self.id), reason=reason))
+        self.raise_(TransferFailed(transfer_id=str(self.transfer_id), reason=reason))
 
     @apply
     def on_transfer_initiated(self, event: TransferInitiated):
-        self.id = event.transfer_id
+        self.transfer_id = event.transfer_id
         self.source_account_id = event.source_account_id
         self.destination_account_id = event.destination_account_id
         self.amount = event.amount
@@ -704,17 +716,17 @@ class Transfer(Aggregate, event_sourced=True):
 
 
 class InitiateTransfer(Command, part_of=Transfer):
-    source_account_id: str
-    destination_account_id: str
+    source_account_id: AccountId
+    destination_account_id: AccountId
     amount: float
 
 
 class CompleteTransfer(Command, part_of=Transfer):
-    transfer_id: str
+    transfer_id: TransferId
 
 
 class FailTransfer(Command, part_of=Transfer):
-    transfer_id: str
+    transfer_id: TransferId
     reason: str
 
 
@@ -732,7 +744,7 @@ class TransferCommandHandler(CommandHandler, part_of=Transfer):
             amount=command.amount,
         )
         current_domain.repository_for(Transfer).add(transfer)
-        return str(transfer.id)
+        return str(transfer.transfer_id)
 
     @handle(CompleteTransfer)
     def handle_complete_transfer(self, command: CompleteTransfer):
@@ -753,9 +765,9 @@ class FundsTransferPM(
     ProcessManager,
     stream_categories=["fidelis::transfer", "fidelis::account"],
 ):
-    transfer_id: str | None = None
-    source_account_id: str | None = None
-    destination_account_id: str | None = None
+    transfer_id: TransferId | None = None
+    source_account_id: AccountId | None = None
+    destination_account_id: AccountId | None = None
     amount: float | None = None
     status: str = "new"
 

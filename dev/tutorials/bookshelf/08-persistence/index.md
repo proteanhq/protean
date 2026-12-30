@@ -45,6 +45,8 @@ In a real database, queries that are not identifier lookups need indexes to stay
 # fragment
 from protean import Index
 
+type BookId = str
+
 
 class Book(
     Aggregate,
@@ -53,6 +55,7 @@ class Book(
         Index("isbn", unique=True),
     ],
 ):
+    book_id: BookId = auto(identifier=True)
 ```
 
 `protean db setup` creates these indexes alongside the table. The same declaration works unchanged on every SQL backend. The in-memory provider you used in earlier chapters has no indexes to create, but it still rejects a second book with the same `isbn`. See [Declaring Indexes](https://docs.proteanhq.com/dev/guides/domain-definition/indexes/index.md) for composite, descending, and partial indexes.

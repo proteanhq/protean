@@ -7,12 +7,15 @@ Your bounded context raises domain events that drive internal reactions: event h
 But some events are part of your **public contract**. Other bounded contexts, partner systems, or downstream services need to consume them. You mark events with `published=True` to signal this intent:
 
 ```
+type OrderId = str
+
+
 class Order(Aggregate):
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
 
 
 class OrderShipped(Event, part_of=Order, published=True):
-    order_id: str
+    order_id: OrderId
     shipped_at: datetime.datetime
     tracking_number: str | None = field(max_length=50, default=None)
 ```
@@ -159,7 +162,7 @@ ______________________________________________________________________
 
 ```
 class OrderShipped(Event, part_of=Order, published=True):
-    order_id: str
+    order_id: OrderId
     shipped_at: datetime.datetime
     tracking_number: str | None = field(max_length=50, default=None)
 
@@ -167,7 +170,7 @@ class OrderShipped(Event, part_of=Order, published=True):
 class OrderNoteAdded(Event, part_of=Order):
     """Internal-only event — not published."""
 
-    order_id: str
+    order_id: OrderId
     note: str | None = None
 ```
 

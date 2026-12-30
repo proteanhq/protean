@@ -122,41 +122,44 @@ from protean.fields import auto
 domain = Domain(name="OrderStateMachine")
 
 
+type OrderId = str
+
+
 class OrderPlaced(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     total: float | None = None
 
 
 class OrderPaid(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     customer_id: str
     total: float | None = None
 
 
 class OrderShipped(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     tracking_number: str | None = None
 
 
 class OrderDelivered(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     delivered_at: datetime | None = None
 
 
 class OrderCancelled(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     reason: str | None = None
 
 
 class OrderRefunded(Event, part_of="Order"):
-    order_id: str
+    order_id: OrderId
     refund_amount: float | None = None
 
 
 class Order(Aggregate):
     status: OrderStatus = OrderStatus.DRAFT
-    order_id: str = auto(identifier=True)
+    order_id: OrderId = auto(identifier=True)
     customer_id: str
     total: float = 0.0
     tracking_number: str | None = None
@@ -305,16 +308,16 @@ from protean import current_domain, handle
 
 
 class PlaceOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
 
 
 class ShipOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
     tracking_number: str
 
 
 class CancelOrder(Command, part_of=Order):
-    order_id: str
+    order_id: OrderId
     reason: str | None = None
 
 

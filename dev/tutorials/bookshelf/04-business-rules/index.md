@@ -8,7 +8,11 @@ Let's add a rule: every order must have at least one item. A **post-invariant** 
 
 ```
 # fragment
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=150)
     status: OrderStatus = OrderStatus.PENDING
     items: list["OrderItem"] = field(default_factory=list)
@@ -229,7 +233,7 @@ from enum import Enum
 
 from protean import Aggregate, Domain, Entity, ValueObject, invariant
 from protean.exceptions import ValidationError
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
@@ -246,7 +250,11 @@ class OrderStatus(Enum):
     DELIVERED = "DELIVERED"
 
 
+type OrderId = str
+
+
 class Order(Aggregate):
+    order_id: OrderId = auto(identifier=True)
     customer_name: str = field(max_length=150)
     status: OrderStatus = OrderStatus.PENDING
     items: list["OrderItem"] = field(default_factory=list)

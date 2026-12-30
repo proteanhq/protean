@@ -9,13 +9,13 @@ A deposit and a withdrawal are two distinct facts:
 ```
 # fragment
 class DepositMade(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     reference: str | None = None
 
 
 class WithdrawalMade(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     reference: str | None = None
 ```
@@ -29,6 +29,7 @@ Now we add domain methods to the `Account` aggregate and the corresponding `@app
 ```
 # fragment
 class Account(Aggregate, event_sourced=True):
+    account_id: AccountId = auto(identifier=True)
     account_number: str = field(max_length=20)
     holder_name: str = field(max_length=100)
     balance: float = 0.0
@@ -39,7 +40,7 @@ class Account(Aggregate, event_sourced=True):
         account = cls._create_new()
         account.raise_(
             AccountOpened(
-                account_id=str(account.id),
+                account_id=str(account.account_id),
                 account_number=account_number,
                 holder_name=holder_name,
                 opening_deposit=opening_deposit,
@@ -52,7 +53,7 @@ class Account(Aggregate, event_sourced=True):
             raise ValidationError({"amount": ["Deposit amount must be positive"]})
         self.raise_(
             DepositMade(
-                account_id=str(self.id),
+                account_id=str(self.account_id),
                 amount=amount,
                 reference=reference,
             )
@@ -65,7 +66,7 @@ class Account(Aggregate, event_sourced=True):
             raise ValidationError({"amount": ["Insufficient funds"]})
         self.raise_(
             WithdrawalMade(
-                account_id=str(self.id),
+                account_id=str(self.account_id),
                 amount=amount,
                 reference=reference,
             )
@@ -73,7 +74,7 @@ class Account(Aggregate, event_sourced=True):
 
     @apply
     def on_account_opened(self, event: AccountOpened):
-        self.id = event.account_id
+        self.account_id = event.account_id
         self.account_number = event.account_number
         self.holder_name = event.holder_name
         self.balance = event.opening_deposit
@@ -120,7 +121,7 @@ if __name__ == "__main__":
         repo.add(account)
 
         # Retrieve — all four events are replayed
-        loaded = repo.get(account.id)
+        loaded = repo.get(account.account_id)
         print(f"Account: {loaded.holder_name} ({loaded.account_number})")
         print(f"Balance: ${loaded.balance:.2f}")  # 1000 + 500 + 200 - 150 = 1550
         print(f"Version: {loaded._version}")
@@ -187,26 +188,29 @@ fidelis.py after chapter 2
 ```
 from protean import Aggregate, Domain, Event, apply
 from protean.exceptions import ValidationError
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain(name="fidelis")
 
 
+type AccountId = str
+
+
 class AccountOpened(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     account_number: str
     holder_name: str
     opening_deposit: float
 
 
 class DepositMade(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     reference: str | None = None
 
 
 class WithdrawalMade(Event, part_of="Account"):
-    account_id: str
+    account_id: AccountId
     amount: float
     reference: str | None = None
 
@@ -214,6 +218,7 @@ class WithdrawalMade(Event, part_of="Account"):
 
 
 class Account(Aggregate, event_sourced=True):
+    account_id: AccountId = auto(identifier=True)
     account_number: str = field(max_length=20)
     holder_name: str = field(max_length=100)
     balance: float = 0.0
@@ -224,7 +229,7 @@ class Account(Aggregate, event_sourced=True):
         account = cls._create_new()
         account.raise_(
             AccountOpened(
-                account_id=str(account.id),
+                account_id=str(account.account_id),
                 account_number=account_number,
                 holder_name=holder_name,
                 opening_deposit=opening_deposit,
@@ -237,7 +242,7 @@ class Account(Aggregate, event_sourced=True):
             raise ValidationError({"amount": ["Deposit amount must be positive"]})
         self.raise_(
             DepositMade(
-                account_id=str(self.id),
+                account_id=str(self.account_id),
                 amount=amount,
                 reference=reference,
             )
@@ -250,7 +255,7 @@ class Account(Aggregate, event_sourced=True):
             raise ValidationError({"amount": ["Insufficient funds"]})
         self.raise_(
             WithdrawalMade(
-                account_id=str(self.id),
+                account_id=str(self.account_id),
                 amount=amount,
                 reference=reference,
             )
@@ -258,7 +263,7 @@ class Account(Aggregate, event_sourced=True):
 
     @apply
     def on_account_opened(self, event: AccountOpened):
-        self.id = event.account_id
+        self.account_id = event.account_id
         self.account_number = event.account_number
         self.holder_name = event.holder_name
         self.balance = event.opening_deposit
@@ -295,7 +300,7 @@ if __name__ == "__main__":
         repo.add(account)
 
         # Retrieve — all four events are replayed
-        loaded = repo.get(account.id)
+        loaded = repo.get(account.account_id)
         print(f"Account: {loaded.holder_name} ({loaded.account_number})")
         print(f"Balance: ${loaded.balance:.2f}")  # 1000 + 500 + 200 - 150 = 1550
         print(f"Version: {loaded._version}")

@@ -35,12 +35,16 @@ Let's define a `Book`:
 # fragment
 from protean import Aggregate, Domain
 
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
 
+type BookId = str
+
+
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -52,7 +56,8 @@ Notice that:
 - `Book` inherits from `Aggregate`, and `domain.init()` registers it with the domain.
 - **Fields** define the aggregate's data. Each annotation, such as `str` or `float`, states the type of a field.
 - `title` and `author` have no default, so they must be present when creating a `Book`. `isbn` and `price` default to `None`. `max_length` constrains the string length.
-- Every aggregate automatically gets an `id` field, a unique identifier generated for you.
+- `type BookId = str` names the type of a book's identity. A `BookId` is a string.
+- `auto(identifier=True)` makes `book_id` the identifier of a `Book`. Protean generates a UUID for it when you create a `Book`. Later chapters that declare a `Book` annotate each field that holds its identity with `BookId`. See [Identity](https://docs.proteanhq.com/dev/guides/domain-definition/identity/index.md) for the other ways to declare an identifier.
 
 ## Creating a Book
 
@@ -73,7 +78,7 @@ if __name__ == "__main__":
             price=12.99,
         )
         print(f"Created: {book.title} by {book.author}")
-        print(f"ID: {book.id}")
+        print(f"ID: {book.book_id}")
 ```
 
 Two important steps happen here:
@@ -107,14 +112,14 @@ if __name__ == "__main__":
             price=12.99,
         )
         print(f"Created: {book.title} by {book.author}")
-        print(f"ID: {book.id}")
+        print(f"ID: {book.book_id}")
 
         # Persist it
         repo = domain.repository_for(Book)
         repo.add(book)
 
         # Retrieve it
-        saved_book = repo.get(book.id)
+        saved_book = repo.get(book.book_id)
         print(f"Retrieved: {saved_book.title} (${saved_book.price})")
 
         # Verify
@@ -126,7 +131,7 @@ if __name__ == "__main__":
 
 - **`domain.repository_for(Book)`** returns a repository bound to the `Book` aggregate. You don't need to define one, Protean provides a default repository backed by the in-memory adapter.
 - **`repo.add(book)`** persists the book. In the default in-memory adapter, this stores the object in a dictionary. With a real database, this would insert a row.
-- **`repo.get(book.id)`** retrieves the book by its identifier.
+- **`repo.get(book.book_id)`** retrieves the book by its identifier.
 
 Run it again:
 
@@ -154,7 +159,7 @@ Inside the shell, the domain is already initialized and activated. You can creat
 >>> book = Book(title="1984", author="George Orwell", price=9.99)
 >>> repo = domain.repository_for(Book)
 >>> repo.add(book)
->>> retrieved = repo.get(book.id)
+>>> retrieved = repo.get(book.book_id)
 >>> retrieved.title
 '1984'
 ```
@@ -179,12 +184,16 @@ bookshelf.py after chapter 1
 ```
 from protean import Aggregate, Domain
 
-from protean.fields import field
+from protean.fields import auto, field
 
 domain = Domain()
 
 
+type BookId = str
+
+
 class Book(Aggregate):
+    book_id: BookId = auto(identifier=True)
     title: str = field(max_length=200)
     author: str = field(max_length=150)
     isbn: str | None = field(max_length=13, default=None)
@@ -206,14 +215,14 @@ if __name__ == "__main__":
             price=12.99,
         )
         print(f"Created: {book.title} by {book.author}")
-        print(f"ID: {book.id}")
+        print(f"ID: {book.book_id}")
 
         # Persist it
         repo = domain.repository_for(Book)
         repo.add(book)
 
         # Retrieve it
-        saved_book = repo.get(book.id)
+        saved_book = repo.get(book.book_id)
         print(f"Retrieved: {saved_book.title} (${saved_book.price})")
 
         # Verify
