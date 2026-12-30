@@ -138,7 +138,9 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
   to the child, such as the `lead_id` of an annotated parent field with
   `field(via="lead_id")`.
 - Protean checks the names and renames of a model when the model registers. The
-  checks wait for the next `domain.init()` or `domain.check()` in two cases:
+  check on the column type of a link, described below, runs once the child has
+  its links. The other checks wait for the next `domain.init()` or
+  `domain.check()` in two cases:
     - `part_of`, or a value object field of the target, names its class by a
       string.
     - A model of an entity declares a name that the entity does not have, and
@@ -164,6 +166,14 @@ and `CustomerWriteModel` on PostgreSQL. The aggregate is not written to both.
   `author_id`. When the identifier of `Author` is `code`, an annotated field
   with no `via` still names the link `author_id`, and a rename of `author_code`
   raises `IncorrectUsageError`.
+- A model sets the column type of a link under the same name as a rename. When
+  an annotated field of `Author` sets `via="writer_uuid"`, declare
+  `writer_uuid = sa.Column(sa.String(40))`. A type declared for `author_id`
+  raises `IncorrectUsageError`, unless another field of `Author` links the child
+  through `author_id`. When the identifier of `Author` is `code`, the same rule
+  covers a type declared for `author_code`. `domain.init()` and `domain.check()` raise the error. For
+  a model registered after either one, registration raises it when `part_of` is
+  a class.
 - The `via` of a `HasMany` or `HasOne` field names a link only when the child
   declares a field of that name. With no such field, the link keeps its default
   name, and a model renames `author_id`.
