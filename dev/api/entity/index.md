@@ -94,6 +94,7 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
             "owner": owner,
             "root": root,
             "_version": _version_value,
+            "children": _supplied_children.get(),
         }
     )
     _init_context.stack = stack

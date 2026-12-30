@@ -48,8 +48,7 @@ def __init__(self, *args: Any, **kwargs: Any) -> None:
     if version is None:
         version = -1
 
-    with _undo_joins_on_failure(self):
-        super().__init__(**kwargs)
+    super().__init__(**kwargs)
 
     self._version = version
 

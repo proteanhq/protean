@@ -5254,6 +5254,12 @@ before the next change to the order. This example adds an item that fails a
 <p>The error comes from the <code>Order</code>, so its <code>location</code> is <code>"Order"</code>. The message
 keeps the key that the invariant raised, <code>quantity</code>. The refused item stays out of <code>order.items</code>.</p>
 <p>An item refused on its first join still waits, and it can join another order.</p>
+<p>When the <code>Order</code> constructor raises an error, Protean restores each child you
+passed to it as a field value. An item that another order holds stays with that
+order and keeps its field values. Protean also restores the children passed to the
+constructor of an entity.</p>
+<p>Your own constructor code can also change the other order. A change to a field of
+that order stays, and so does an item added to it or removed from it.</p>
 <p>An entity held by another entity waits too. Its <code>post</code> invariants first run when
 the outermost entity joins the aggregate.</p>
 <h3 id="attribute-changes">Attribute Changes</h3>
