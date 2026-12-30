@@ -86,6 +86,7 @@ from protean.fields.resolved import (
     json_form,
     literal_value_type,
 )
+from protean.fields.spec import _bare_type
 from protean.infra.database import owns
 from protean.infra.name_translation import QueryName, query_names
 from protean.infra.registry import databases
@@ -264,14 +265,16 @@ def _held_value_type(field_obj: _Any) -> _Any:
 def _holds_one_decimal(field_obj: _Any) -> bool:
     """Return whether ``field_obj`` holds one ``Decimal``, optional or not.
 
-    A list, set or dict of ``Decimal`` returns ``False``.
+    A ``type`` statement or a ``NewType`` over ``Decimal`` counts too. A list,
+    set or dict of ``Decimal`` returns ``False``.
     """
     value_field = _value_field(field_obj)
-    return (
-        value_field is not None
-        and _held_value_type(value_field) is decimal.Decimal
-        and _resolve_python_type(value_field) not in (list, set, dict)
-    )
+    if value_field is None:
+        return False
+    held = _bare_type(_core_annotation(value_field))
+    if typing.get_origin(held) is typing.Literal:
+        held = literal_value_type(held)
+    return held is decimal.Decimal
 
 
 def _value_field(field_obj: _Any) -> ResolvedField | None:
@@ -950,8 +953,8 @@ def _sort_key(model_cls: _Any, key: str) -> str:
     """Return the ``order_by`` key that sorts on the ``.keyword`` sub-field of a text field.
 
     Raises:
-        IncorrectUsageError: The field holds a ``Decimal`` that the index
-            compares as text.
+        IncorrectUsageError: The field holds a ``Decimal`` that the model maps
+            to no numeric type.
     """
     prefix = "-" if key.startswith("-") else ""
     field_name = key[len(prefix) :]
@@ -1006,7 +1009,7 @@ def _stored_field(model_cls: _Any, stored_name: str) -> _Any:
 
 
 def _refuse_decimal_text_order(model_cls: _Any, stored_name: str) -> None:
-    """Raise ``IncorrectUsageError`` when ``stored_name`` holds a ``Decimal`` that the index compares as text.
+    """Raise ``IncorrectUsageError`` when ``stored_name`` holds a ``Decimal`` that the model maps to no numeric type.
 
     Text order differs from number order: ``10`` comes before ``9.5``.
     """
@@ -1019,8 +1022,9 @@ def _refuse_decimal_text_order(model_cls: _Any, stored_name: str) -> None:
     name = _shown_name(model_cls, stored_name)
     raise IncorrectUsageError(
         f"Elasticsearch compares the `Decimal` field `{name}` as text, so it cannot "
-        f"filter `{name}` by a range or sort by it. Map `{name}` to a numeric type, "
-        f"such as `Double()`, in a custom model."
+        f"filter `{name}` by a range or sort by it. Map `{stored_name}` to a numeric "
+        f"type, such as `Double()`, in a custom model. Then recreate the index and "
+        f"reindex."
     )
 
 
@@ -2114,15 +2118,16 @@ class Overlap(Any):
 
 
 class _RangeLookup(DefaultLookup):
-    """Base class for the lookups whose name is an operator of the ``range`` query.
-
-    Raises:
-        IncorrectUsageError: The field holds a ``Decimal`` that the index
-            compares as text.
-    """
+    """Base class for the lookups whose name is an operator of the ``range`` query."""
 
     @override
     def as_expression(self) -> _Any:
+        """Return the ``range`` query for the target.
+
+        Raises:
+            IncorrectUsageError: The field holds a ``Decimal`` that the model
+                maps to no numeric type.
+        """
         _refuse_decimal_text_order(self.database_model_cls, self.process_source())
         return query.Q(
             "range",

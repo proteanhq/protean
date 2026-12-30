@@ -364,8 +364,8 @@ unsupported lookup fails loudly and never silently returns wrong results.
 | Lookup            | Memory | SQLAlchemy        | Elasticsearch |
 |-------------------|:------:|:-----------------:|:-------------:|
 | `exact` / `iexact`| ✅     | ✅ (partial)       | ✅ (partial)  |
-| `contains` / `icontains` | ✅ | ✅            | ✅            |
-| `startswith` / `endswith`| ✅ | ✅            | ✅            |
+| `contains` / `icontains` | ✅ | ✅            | ✅ (partial)  |
+| `startswith` / `endswith`| ✅ | ✅            | ✅ (partial)  |
 | `gt` / `gte` / `lt` / `lte` | ✅ | ✅         | ✅ (partial)  |
 | `in`              | ✅     | ✅ (partial)       | ✅ (partial)  |
 | `isnull`          | ✅     | ✅                | ✅            |
@@ -379,9 +379,14 @@ PostgreSQL raises it on a field stored as `JSON`. The paragraphs below state the
 exceptions. For `gt`, `gte`, `lt` and `lte`, Elasticsearch raises
 `IncorrectUsageError` on a `Decimal` field, because it stores the value as text.
 A [custom model](../../reference/adapters/database/elasticsearch.md#custom-elasticsearch-model)
-that maps the field to a numeric type removes this limit.
+that maps the field to a numeric type removes this limit, once you
+[recreate the index and reindex](../../reference/migration/v0-19.md#reindex-an-elasticsearch-index).
+The text lookups are `iexact`, `contains`, `icontains`, `startswith` and
+`endswith`. On an `int` field, Elasticsearch raises `DatabaseError` for each of
+them.
 
-On any other scalar field, the twelve lookups above `any` work on every adapter. The
+With the default model, the twelve lookups above `any` work on a `str` field on
+every adapter. The
 cross-adapter conformance suites exercise them under `tests/conformance/database/` and
 `tests/repository/`. The array lookups `any` and `overlap` match documents
 whose array field shares an element with the given values. SQLAlchemy maps them

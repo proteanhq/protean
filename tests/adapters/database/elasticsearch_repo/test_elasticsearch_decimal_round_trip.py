@@ -376,6 +376,14 @@ class TestNumberOrder:
         with pytest.raises(IncorrectUsageError, match="field `amount` as text"):
             rankings.get("A-1")
 
+    def test_a_projection_ordered_by_a_decimal_takes_another_sort_and_a_count(
+        self, domain
+    ):
+        rankings = domain.repository_for(LedgerRanking)
+
+        assert rankings.query.order_by("account_number").all().items == []
+        assert rankings.query.count() == 0
+
 
 @pytest.fixture
 def old_document(repo, client):
