@@ -6,35 +6,21 @@ from decimal import Decimal
 
 import pytest
 
+from protean import Aggregate, ValueObject
 from protean.domain import Domain
-from tests.field.late_shared_types import build_module
+from tests.field.late_shared_types import add_class, build_module
 from tests.shared import provider_adapter
 
 pytestmark = [pytest.mark.sqlite, pytest.mark.no_test_domain]
 
-TYPES = """
-from datetime import datetime, time as PlainTime
-from decimal import Decimal
-
-class Color(Enum):
-    RED = "red"
-
-type Opens = PlainTime
-type Price = Decimal
-type Moment = datetime
-type Count = int
-type Flag = bool
-type Shade = Color
-"""
-
-FIELDS = """
-    opens: Opens | None = None
-    price: Price | None = None
-    moment: Moment | None = None
-    count: Count | None = None
-    flag: Flag | None = None
-    shade: Shade | None = None
-"""
+FIELDS = {
+    "opens": ("Opens | None", None),
+    "price": ("Price | None", None),
+    "moment": ("Moment | None", None),
+    "count": ("Count | None", None),
+    "flag": ("Flag | None", None),
+    "shade": ("Shade | None", None),
+}
 
 VALUES = {
     "opens": time(9, 30),
@@ -44,17 +30,26 @@ VALUES = {
     "flag": True,
 }
 
-# ``Window`` has a late name, so it rebuilds first and ``Slot`` rebuilds with it.
+
+def add_plain(module):
+    add_class(module, "Slot", Aggregate, FIELDS)
+
+
+def add_embedding(module):
+    # ``Window`` has a late name, so it rebuilds first and ``Slot`` rebuilds with it.
+    add_class(module, "Window", ValueObject, {"starts": ("PlainTime | None", None)})
+    add_class(module, "Slot", Aggregate, {**FIELDS, "window": ("Window | None", None)})
+
+
+def add_value_object(module):
+    add_class(module, "Held", ValueObject, FIELDS)
+    add_class(module, "Slot", Aggregate, {"held": ("Held | None", None)})
+
+
 CLASSES = {
-    "plain": f"class Slot(Aggregate):{FIELDS}",
-    "embedding": (
-        "class Window(ValueObject):\n    starts: PlainTime | None = None\n"
-        f"class Slot(Aggregate):{FIELDS}    window: Window | None = None\n"
-    ),
-    "value object": (
-        f"class Held(ValueObject):{FIELDS}"
-        "class Slot(Aggregate):\n    held: Held | None = None\n"
-    ),
+    "plain": add_plain,
+    "embedding": add_embedding,
+    "value object": add_value_object,
 }
 
 
@@ -64,7 +59,7 @@ def open_domain(tmp_path):
 
     def build(form, *, late):
         name = "late_columns" if late else "early_columns"
-        module = build_module(name, TYPES, CLASSES[form], late=late)
+        module = build_module(name, CLASSES[form], late=late)
         domain = Domain(name="Slots", root_path=str(tmp_path))
         domain.config["databases"]["default"] = {
             "provider": "sqlite",

@@ -1,28 +1,56 @@
-"""Build one module twice, with its ``type`` statements above and below its classes."""
+"""Build a module whose classes come before or after its ``type`` statements."""
 
 import re
 import sys
-from types import ModuleType
-
-IMPORTS = """
-from __future__ import annotations
+from collections.abc import Callable
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+from types import FunctionType, ModuleType, new_class
 from typing import Annotated
-from enum import Enum
-from pydantic import Field
-from protean import Aggregate, Entity, Event, ValueObject
-from protean.fields import auto, field
-"""
+
+TYPES_FILE = Path(__file__).with_name("shared_type_names.py")
 
 
-def build_module(name: str, types: str, classes: str, *, late: bool) -> ModuleType:
-    """Run ``classes`` in a new module named ``name``, before ``types`` when ``late`` is set."""
+def build_module(
+    name: str, add_classes: Callable[[ModuleType], None], *, late: bool
+) -> ModuleType:
+    """Return a new module that holds the names of ``shared_type_names.py`` and the classes.
+
+    ``add_classes`` runs before the ``type`` statements when ``late`` is set.
+    """
     module = ModuleType(name)
     # Protean and Pydantic read a class's names from ``sys.modules``.
     sys.modules[name] = module
-    parts = (classes, types) if late else (types, classes)
-    # One code block, so the ``__future__`` import covers the classes.
-    exec(compile("\n".join([IMPORTS, *parts]), name, "exec"), vars(module))
+    vars(module)["Annotated"] = Annotated
+    if late:
+        add_classes(module)
+    SourceFileLoader(name, str(TYPES_FILE)).exec_module(module)
+    if not late:
+        add_classes(module)
     return module
+
+
+def add_class(module, name, base, fields=None, **values):
+    """Create a class in ``module`` with string annotations, and return it.
+
+    ``fields`` maps a field name to ``(annotation,)`` or ``(annotation, default)``.
+    A function as the default is called, so each class gets its own ``field()``.
+    ``values`` are assignments with no annotation.
+    """
+    fields = fields or {}
+    body = {
+        "__module__": module.__name__,
+        "__qualname__": name,
+        "__annotations__": {key: held[0] for key, held in fields.items()},
+    }
+    for key, held in fields.items():
+        if len(held) == 2:
+            default = held[1]
+            body[key] = default() if isinstance(default, FunctionType) else default
+    bases = base if isinstance(base, tuple) else (base,)
+    cls = new_class(name, bases, exec_body=lambda ns: ns.update(body, **values))
+    setattr(module, name, cls)
+    return cls
 
 
 def spec_of(cls, name):
