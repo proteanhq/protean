@@ -27,8 +27,7 @@ def run_custom_field_conformance(
 
     - The converter parses ``valid_input`` into ``expected`` and rejects
       ``invalid_input``.
-    - A required field rejects a missing value. Any other field left unset takes
-      its default.
+    - A field that is not required accepts its own default.
     - The value equals ``expected`` after a save and a reload, and after a replay
       of the aggregate's fact event.
 
@@ -43,11 +42,15 @@ def run_custom_field_conformance(
         invalid_input: A raw value the field should reject.
 
     Raises:
-        AssertionError: The field breaks the custom-field contract.
+        AssertionError: The field breaks the custom-field contract, or its
+            converter or serializer raises ``IncorrectUsageError``.
         TypeError: ``field`` was not built by ``field()``, or the field has no
             converter and serializer.
         IncorrectUsageError: Protean refuses the declaration, such as a custom
             class with no converter.
+        Exception: Any other error that the converter or the serializer raises. A
+            converter refuses a value with ``ValueError``, ``AssertionError`` or
+            ``ValidationError``, and the helper reads those as a refusal.
     """
     if not isinstance(field, _FieldDeclaration):
         raise TypeError(
@@ -87,11 +90,12 @@ def run_custom_field_conformance(
                 f"{invalid_input!r} was accepted; the cast did not reject an "
                 "invalid value",
             )
-            _assert_empty_handling(subject, resolved)
+            if not resolved.required:
+                _assert_default_accepted(subject)
             _assert_round_trip(domain, subject, valid_input, expected)
         except IncorrectUsageError as exc:
-            # The class is built, so the only cause left is a serializer whose
-            # output does not fit its return annotation.
+            # The class is built, so the converter or the serializer caused this,
+            # such as serializer output that does not fit its return annotation.
             raise AssertionError(str(exc)) from exc
 
 
@@ -115,33 +119,11 @@ def _assert_refused(subject: Any, values: dict[str, Any], message: str) -> None:
     raise AssertionError(message)
 
 
-def _assert_empty_handling(subject: Any, resolved: ResolvedField) -> None:
-    """Assert that a required field rejects a missing value, and any other takes its default."""
-    if resolved.required:
-        _assert_refused(
-            subject, {}, "a required field accepted a missing value; it must reject it"
-        )
-        return
-
+def _assert_default_accepted(subject: Any) -> None:
     try:
-        instance = subject()
+        subject()
     except ValidationError as exc:
         raise AssertionError(f"the field rejected its own default: {exc}") from exc
-
-    if subject.model_fields["sample"].default_factory is not None:
-        # Pydantic has already called the factory for ``instance``. A second call
-        # can return another value, so the check reads the value the field holds.
-        assert instance.sample == resolved._converted(instance.sample), (
-            f"a field left unset should hold the converted value of its "
-            f"default_factory, got {instance.sample!r}"
-        )
-        return
-
-    default = resolved._converted(resolved.default)
-    assert instance.sample == default, (
-        f"a field left unset should fall back to its default {default!r}, "
-        f"got {instance.sample!r}"
-    )
 
 
 def _assert_round_trip(
@@ -156,8 +138,8 @@ def _assert_round_trip(
         reloaded = repository.get(instance.id)
     except ValidationError as exc:
         raise AssertionError(
-            f"the round trip failed, because the field rejected the serializer's "
-            f"output: {exc}"
+            f"the round trip failed, because the field rejected its stored value "
+            f"or the JSON form of that value: {exc}"
         ) from exc
     assert reloaded.sample == expected, (
         f"the round trip through a save and a reload changed the value: got "

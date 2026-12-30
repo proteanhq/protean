@@ -62,13 +62,20 @@ def dump_keyword(keyword: Keyword) -> str:
 @dataclass(frozen=True)
 class Score:
     points: float
+    judge: str = ""
+
+
+def read_score(value: Any) -> Score:
+    return Score(value["points"] if isinstance(value, dict) else value)
 
 
 def dump_score(score: Score) -> dict[str, Any]:
     return {"points": score.points}
 
 
-type ScoreDocument = Annotated[Score, field(converter=Score, serializer=dump_score)]
+type ScoreDocument = Annotated[
+    Score, field(converter=read_score, serializer=dump_score)
+]
 
 type KeywordText = Annotated[Keyword, field(converter=Keyword, serializer=dump_keyword)]
 
@@ -141,6 +148,12 @@ NEW_YEAR = datetime(2024, 1, 1, tzinfo=UTC)
             {Keyword("Ddd")},
             id="serialized-equal-items",
         ),
+        pytest.param(
+            "scores",
+            [Score(1.0, "Ann"), Score(1.0, "Bob")],
+            {Score(1.0)},
+            id="items-with-equal-documents",
+        ),
         pytest.param("colors", [RED, "red", BLUE], {RED, BLUE}, id="enum-list"),
         pytest.param("colors", {RED, "red", BLUE}, {RED, BLUE}, id="enum-set"),
         pytest.param(
@@ -175,6 +188,17 @@ def test_a_filter_with_the_written_items_finds_the_row(dao, collection, lookup):
     found = dao.query.filter(**{f"keywords__{lookup}": target}).all().items
 
     assert [article.name for article in found] == ["a"]
+
+
+def test_a_filter_drops_items_that_serialize_to_equal_documents(dao, test_domain):
+    repo = test_domain.repository_for(Article)
+    repo.add(Article(name="scored", scores={Score(1.0)}))
+
+    written = [Score(1.0, "Ann"), Score(1.0, "Bob")]
+    [article] = dao.query.filter(scores=written).all().items
+
+    assert article.name == "scored"
+    assert article.scores == {Score(1.0)}
 
 
 def test_a_list_field_keeps_order_and_repeated_items(dao):

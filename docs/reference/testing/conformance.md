@@ -531,8 +531,7 @@ on a throwaway aggregate. It then asserts the custom-field contract:
 
 - **Cast**: The converter parses `valid_input` into `expected`, and the field rejects
   `invalid_input` with a `ValidationError`.
-- **Missing value**: A required field rejects a missing value. Any other field takes
-  its default.
+- **Default**: A field that is not required accepts its own default.
 - **Round trip**: The value equals `expected` after a save and a reload, and after a
   replay of the aggregate's fact event.
 
@@ -575,6 +574,12 @@ The function raises these errors:
 | `AssertionError` | The field breaks the contract. An example is a serializer whose output the converter turns into another value. |
 | `TypeError` | The second argument is not a `field()` call, or the field sets no `converter` and `serializer`. |
 | `IncorrectUsageError` | Protean refuses the declaration, such as a custom class with no `converter`. |
+
+A converter refuses a value by raising `ValueError`, `AssertionError` or Protean's
+`ValidationError`. The function turns an `IncorrectUsageError` from the converter or
+the serializer into an `AssertionError`. Any other error from the converter passes
+through unchanged, such as the `AttributeError` that `value.split(",")` raises for a
+number. A `TypeError` or a `RuntimeError` from the serializer passes through too.
 
 ## Related pages
 

@@ -207,7 +207,7 @@ class TestCustomIsRemoved:
         with pytest.raises(ImportError, match="Custom"):
             from protean.fields import Custom  # noqa: F401
 
-    def test_no_module_of_the_package_holds_the_name(self):
+    def test_the_package_and_the_simple_module_do_not_name_it(self):
         assert "Custom" not in protean.fields.__all__
         assert not hasattr(protean.fields.simple, "Custom")
 
@@ -345,7 +345,6 @@ class TestCustomDefault:
         assert MarkerWithDefault(at="3,4").at == Point(3, 4)
 
     def test_a_field_with_a_default_passes_conformance(self):
-        # The harness must not insist that a missing value is None.
         run_custom_field_conformance(
             Point,
             _point_field(default=Point(0, 0)),
@@ -355,7 +354,6 @@ class TestCustomDefault:
         )
 
     def test_a_field_with_a_raw_default_passes_conformance(self):
-        # The instance holds the converted Point, and the declaration holds text.
         run_custom_field_conformance(
             Point,
             _point_field(default="0,0"),
@@ -543,12 +541,7 @@ class TestProjectedCustomFieldKeepsItsConverter:
 
 
 class TestCallableDefaultConformance:
-    """A stateful default factory is a conforming field.
-
-    The harness must not compute an expected default of its own: Pydantic has
-    already run the factory to fill the instance, so running it again compares
-    against a second, different value.
-    """
+    """A default factory that returns another value on each call is a conforming field."""
 
     def test_a_stateful_callable_default_passes_conformance(self):
         counter = itertools.count()
@@ -647,6 +640,12 @@ def point_from_date(value: object) -> Point:
     raise ValueError(f"cannot read {value!r} as a Point")
 
 
+def point_from_date_only(value: object) -> Point:
+    if isinstance(value, datetime.date):
+        return Point(value.month, value.day)
+    raise ValueError(f"cannot read {value!r} as a Point")
+
+
 class TestConformanceHarnessGuards:
     """The harness must fail loudly when a field breaks the contract."""
 
@@ -723,7 +722,43 @@ class TestConformanceHarnessGuards:
 
     def test_flags_a_serializer_whose_output_the_converter_rejects(self):
         declaration = field(converter=parse_point, serializer=unparsable_text)
-        with pytest.raises(AssertionError, match="round trip failed"):
+        with pytest.raises(AssertionError, match="rejected its stored value"):
+            self._run(Point, declaration)
+
+    def test_flags_a_converter_that_rejects_the_json_form(self):
+        # The converter takes the stored ``date`` and refuses its JSON text.
+        declaration = field(converter=point_from_date_only, serializer=point_date)
+        with pytest.raises(AssertionError, match="or the JSON form of that value"):
+            self._run(
+                Point,
+                declaration,
+                valid_input=datetime.date(2030, 3, 4),
+                invalid_input=5,
+            )
+
+    def test_flags_a_converter_that_raises_a_usage_error(self):
+        def misused(value: object) -> Point:
+            raise IncorrectUsageError("the converter is misused")
+
+        declaration = field(converter=misused, serializer=point_text)
+        with pytest.raises(AssertionError, match="the converter is misused"):
+            self._run(Point, declaration)
+
+    def test_another_error_of_the_converter_passes_through(self):
+        declaration = field(
+            converter=lambda value: Point(*map(int, value.split(","))),
+            serializer=point_text,
+        )
+        with pytest.raises(AttributeError, match="split"):
+            self._run(Point, declaration, invalid_input=5)
+
+    @pytest.mark.parametrize("error", [ValueError, TypeError, RuntimeError])
+    def test_an_error_of_the_serializer_passes_through(self, error):
+        def failing_text(point: Point) -> str:
+            raise error("no text for this point")
+
+        declaration = field(converter=parse_point, serializer=failing_text)
+        with pytest.raises(error, match="no text for this point"):
             self._run(Point, declaration)
 
     def test_flags_a_serializer_whose_output_does_not_fit_its_annotation(self):

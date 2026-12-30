@@ -18,9 +18,9 @@ from annotated_types import Ge, Gt
 from pydantic import Field
 from pydantic.fields import FieldInfo
 
-from protean import ValueObject
+from protean import Aggregate, ValueObject
 from protean.exceptions import ValidationError
-from protean.fields import field
+from protean.fields import auto, field
 from protean.fields.resolved import ResolvedField
 from protean.fields.spec import FieldSpec
 from protean.utils.reflection import declared_fields
@@ -215,6 +215,22 @@ class TestAcceptedBounds:
         spec = FieldSpec(python_type, **{key: value})
 
         assert getattr(spec, key) == value
+
+
+def test_a_bound_on_an_optional_type_is_checked_as_its_base_type():
+    spec = FieldSpec(int | None, max_value=decimal.Decimal("1E+400"))
+
+    assert spec.max_value == decimal.Decimal("1E+400")
+    assert _error(
+        lambda: FieldSpec(int | None, max_value=decimal.Decimal("1E+10000"))
+    ) == ("max_value", TOO_LARGE)
+
+
+def test_a_bound_on_an_integer_auto_field_is_checked_as_an_integer():
+    class Ticket(Aggregate):
+        number: int = auto(max_value=decimal.Decimal("1E+400"))
+
+    assert declared_fields(Ticket)["number"].max_value == decimal.Decimal("1E+400")
 
 
 class TestChoices:

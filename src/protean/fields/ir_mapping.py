@@ -97,8 +97,8 @@ def resolve_type_name(python_type: type | None, kind: str) -> str:
             return result
         if kind == "auto":
             # An ``auto`` field holds a ``str``, an ``int`` or a ``uuid.UUID``.
-            # The schema, Avro and Protobuf generators read this name, so an
-            # integer identity is published as an integer.
+            # The bound check reads this name, so it checks a bound on an integer
+            # identity as an integer.
             primitive = _TYPE_MAP.get((python_type, "standard"))
             if primitive:
                 return primitive
