@@ -316,9 +316,10 @@ The check also runs on the field functions and on a field function passed as
 [`Status`](./simple-fields.md#status), which takes the values of its Enum of any
 type.
 
-Unless the model sets `strict=True` in its `model_config`, a field with
-`choices` reads the same text as the field without them. The field compares the
-parsed value with each choice and holds the choice that is equal:
+On an element that keeps the
+[default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings),
+a field with `choices` reads the same text as the field without them. The field
+compares the parsed value with each choice and holds the choice that is equal:
 
 ```python
 # fragment
@@ -332,14 +333,6 @@ class Ticket(Aggregate):
 text of a value outside the choices, raises `ValidationError`. A number for a
 `time`, `date`, `datetime` or `timedelta` field with `choices` also raises
 `ValidationError`.
-
-On a domain class, `strict=True` is
-[deprecated](../migration/v0-19.md#pydantic-field-validators-and-other-model_config-settings-are-deprecated).
-On a model that sets it, `choices` make these types read text that they refuse
-without `choices`:
-
-- **`UUID`:** the field reads the text of a choice.
-- **An Enum with `str` values:** the field reads the value of a choice.
 
 A list item, a set item and a dict value follow the same rules. See
 [Items with `choices`](./container-fields.md#items-with-choices).

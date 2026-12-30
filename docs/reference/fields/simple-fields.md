@@ -746,9 +746,12 @@ aggregates.
 value, a list item, a set item, a dict value and a value object's field. Event
 and command payloads carry the same forms. A SQL database stores each value of a
 `dict[str, T]` field in the same form.
-`Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values,
-because the field checks read each form back. They refuse only the text of
-these values:
+
+On an element that keeps the
+[default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings),
+the constructor reads each form back, and
+`Order.from_dict(order.to_dict(), rebuild=True)` rebuilds equal field values.
+On such an element, the field checks refuse only the text of these values:
 
 - **A `time` with a UTC offset in seconds, such as `+00:00:30`:** a field that
   [skips the `time` checks](#time-and-timedelta) can hold it.

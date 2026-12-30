@@ -188,10 +188,11 @@ ValidationError: {'roles': ['item 0: Input should be a valid string', 'item 1: I
 
 ### Items with `choices`
 
-Unless the model sets `strict=True` in its `model_config`, an item with
-`choices` reads the same text as an item without them. The rule covers a list
-item, a set item and a dict value. The field compares the parsed value with each
-choice and holds the choice that is equal:
+On an element that keeps the
+[default model configuration](../domain-elements/object-model.md#pydantic-validators-and-settings),
+an item with `choices` reads the same text as an item without them. The rule
+covers a list item, a set item and a dict value. The field compares the parsed
+value with each choice and holds the choice that is equal:
 
 ```python
 # fragment
@@ -207,10 +208,7 @@ class Route(Aggregate):
 `Route(fares=["2.0"], fares_by_zone={"north": "1.5"}, holidays=["2025-01-01"])`
 holds `Decimal("2.00")`, `Decimal("1.50")` and `date(2025, 1, 1)`. Text that
 does not parse, and text of a value outside the choices, raises
-`ValidationError` keyed on the field. On a domain
-class, `strict=True` is
-[deprecated](../migration/v0-19.md#pydantic-field-validators-and-other-model_config-settings-are-deprecated).
-For a model that sets it, see [`choices`](./arguments.md#choices).
+`ValidationError` keyed on the field.
 
 A `List()` of [`Status`](./simple-fields.md#status) items refuses the text of an
 Enum value that is no `str`. `List(content_type=Status(Priority))`, where
