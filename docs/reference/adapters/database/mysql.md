@@ -280,6 +280,15 @@ Protean raises `IncorrectUsageError` in each of these cases:
 - The total is over the cap. The message names the value object field and its
   columns.
 
+For this total, a column that a custom database model declares with a `charset` or
+a `collation` counts the bytes per character of that charset. A `latin1` column
+counts one. When a type has a `with_variant()` for the database, the check reads the
+variant.
+
+A key holds at most 16 columns on MySQL and 32 on MariaDB. Protean does not check
+this limit. When a unique value object has more fields that are not `@computed`,
+creating the table fails with the database's own error.
+
 A value object with one field that is not `@computed` gets a unique column, which
 follows the rules of a plain unique field.
 

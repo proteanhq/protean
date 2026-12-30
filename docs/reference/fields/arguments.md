@@ -270,7 +270,10 @@ alone applies.
 When two saves of the same value run at once, both can pass the repository's
 check. The database then refuses the second, and the save raises
 `TransactionError`. The memory and Elasticsearch databases have the repository
-check alone.
+check alone. On SQL Server, a value that differs from a stored one only in letter
+case also raises `TransactionError`, as
+[String columns used as keys](../adapters/database/mssql.md#string-columns-used-as-keys)
+explains.
 
 A concrete aggregate, entity or projection can declare `unique=True` on a value
 object field only when every field of the value object that is not `@computed`
@@ -285,8 +288,16 @@ database, when one of these fields:
 - is annotated with a class whose `serializer` returns `str`. Such a field takes no
   `max_length`.
 
-The error names the field and the value object's field. When a value object needs
-such a field, move the fields that identify the value into a value object of their
+MySQL, MariaDB and SQL Server cannot index every type that `domain.init()`
+accepts. They raise `IncorrectUsageError` when Protean builds the model of an
+element whose unique value object has a `bytes` field, a `Text` or `Identifier`
+field with no `max_length`, or an Enum field with `str` values. [MySQL](../adapters/database/mysql.md#string-columns-used-as-keys)
+and [SQL Server](../adapters/database/mssql.md#string-columns-used-as-keys) list
+their limits. PostgreSQL allows 32 columns in a key. It refuses to store a value
+whose key is over 2704 bytes, and the save raises `TransactionError`.
+
+The error from `domain.init()` names the field and the value object's field. When a
+value object needs such a field, move the fields that identify the value into a value object of their
 own, and declare `unique=True` on that one.
 
 The value object field itself can be optional, as in
@@ -694,7 +705,7 @@ class Product(Aggregate):
 | `converter`, `serializer` | A [plain class](defining-fields.md#legal-field-types), which needs both. See [Converter and serializer](custom-fields.md#converter-and-serializer) |
 | `identifier` | `str`, `int`, `UUID` |
 | `default`, `default_factory` | Any type except a child entity, which takes the narrower set below |
-| [`unique`](#unique) | Any type except a child entity. `domain.init()` refuses it later on a dict field of a concrete aggregate, entity or projection |
+| [`unique`](#unique) | Any type except a child entity. On a concrete aggregate, entity or projection, `domain.init()` refuses it later on a dict field, and on a value object field that no constraint can cover |
 | `validators`, `description`, `deprecated`, `renamed_from`, `init`, `frozen` | Any type |
 | [`choices`](#choices) | One type. It refuses `list`, `set`, `dict`, a union, `Any`, a `Literal`, a `NewType` and a class with a `converter` and a `serializer` |
 

@@ -387,7 +387,7 @@ key columns that `HasMany` and `Reference` create behind the scenes.
 | `ValidationError` | A `required` field is missing, a length/numeric bound is violated, or a value isn't in the declared `choices`. Contains a `messages` dict keyed by field name. |
 | `ValidationError` | A custom `validators` callable raises it. The message from the validator is preserved. |
 | `ValidationError` | A `unique` field collides with an existing record at persistence time. |
-| `IncorrectUsageError` | A value object field is marked `unique=True` or `identifier=True`, value objects have no concept of identity. |
+| `IncorrectUsageError` | A field declared inside a value object is marked `unique=True` or `identifier=True`, value objects have no concept of identity. |
 | `IncorrectUsageError` | A concrete aggregate, entity or projection declares `unique=True` on a field that can hold a dict. Raised at `domain.init()`. See [`unique`](../../reference/fields/arguments.md#unique). |
 | `IncorrectUsageError` | A concrete aggregate, entity or projection declares `unique=True` on a value object field, and a field of the value object that is not `@computed` accepts `None`, holds another value object, a dict, a list or a set, or is annotated `str` with no `max_length` or with a class whose `serializer` returns `str`. Raised at `domain.init()`. See [`unique`](../../reference/fields/arguments.md#unique). |
 | `IncorrectUsageError` | A `field()` call has no type annotation, or an annotation that takes no `field()`, such as an aggregate class. The message names the field. See [Defining Fields](../../reference/fields/defining-fields.md#plain-type-style). |

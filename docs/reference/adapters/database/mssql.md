@@ -112,6 +112,22 @@ the column of each of those fields is a key column. Protean raises
 `IncorrectUsageError` when one of them has no bounded length. This check also
 reads the type that a custom database model declares.
 
+SQL Server allows 32 columns and 1700 bytes in the key of a unique constraint.
+Protean checks neither limit:
+
+- When a unique value object has more than 32 fields that are not `@computed`,
+  creating the table fails with SQL Server's error.
+- When a stored key is over 1700 bytes, the save raises `TransactionError`. The
+  same happens for a plain unique field.
+
+The default collation of SQL Server ignores letter case, and Protean sets no
+collation. A unique constraint then counts `"abc"` and `"ABC"` as equal, but the
+repository's check reads them as different. Saving the second value raises
+`TransactionError` in place of `ValidationError`. This applies to a plain unique
+field and to a unique value object. To store both values, declare the column with a
+case-sensitive collation in a
+[custom database model](../../../guides/change-state/database-models.md).
+
 SQL Server ignores trailing zero bytes when it compares two binary values, so it
 counts `b"hi"` and `b"hi\x00"` as equal:
 

@@ -431,9 +431,8 @@ def _write_update(
         _UniqueKeyTaken: With ``if_absent``, another row holds a unique
             key of the entity.
     """
-    # The memory and Elasticsearch databases hold no constraint across a value
-    # object's columns, so the check runs on every update, unlike the check of a
-    # plain unique field.
+    # The memory and Elasticsearch databases have no unique constraint, so without
+    # this check an update could store a duplicate value there.
     _validate_unique_value_objects(dao, entity_obj, _own_identifier(dao, entity_obj))
 
     model_obj = dao.database_model_cls.from_entity(entity_obj)

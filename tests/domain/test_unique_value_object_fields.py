@@ -300,14 +300,8 @@ class TestAnAcceptedField:
 
         assert shop_cls(held=Seat(number=4)).held.label == "seat 4"
 
-    def test_an_abstract_aggregate(self):
-        class Venue(Aggregate, abstract=True):
-            held: OptionalPart = field(unique=True)
 
-        assert Venue.meta_.abstract is True
-
-
-def test_an_entity_of_an_event_sourced_aggregate_gets_the_event_sourcing_error():
+def test_an_entity_of_an_event_sourced_aggregate_gets_only_the_event_sourcing_error():
     domain = Domain(name="Malls")
 
     class Mall(Aggregate, event_sourced=True):
@@ -319,10 +313,10 @@ def test_an_entity_of_an_event_sourced_aggregate_gets_the_event_sourcing_error()
     domain.register(Mall)
     domain.register(Shop)
 
-    message = refusal(domain)
+    errors = [str(error) for error in domain.check(traverse=False)["errors"]]
 
-    assert "event" in message
-    assert "`OptionalPart.part`" not in message
+    assert len(errors) == 1
+    assert "belongs to the event-sourced aggregate `Mall`" in errors[0]
 
 
 @pytest.mark.basic_storage

@@ -991,6 +991,17 @@ _MYSQL_MAX_INDEX_KEY_BYTES = 3072
 _MYSQL_BYTES_PER_CHAR = 4
 _MYSQL_MAX_INDEXED_VARCHAR = _MYSQL_MAX_INDEX_KEY_BYTES // _MYSQL_BYTES_PER_CHAR
 
+# The bytes InnoDB reserves per character of each multi-byte Unicode charset.
+_MYSQL_CHARSET_BYTES = {
+    "utf8mb4": 4,
+    "utf16": 4,
+    "utf16le": 4,
+    "utf32": 4,
+    "utf8": 3,
+    "utf8mb3": 3,
+    "ucs2": 2,
+}
+
 # Width of a string identity column with no length of its own and no generated
 # UUID text. On MySQL and MariaDB, a column referencing one takes the same width.
 # Without an explicit length the column is the database's choice, which MSSQL
@@ -2032,10 +2043,11 @@ def _mysql_column_key_width(
     column_type: typing.Any,
     unbounded: list[str],
     json_columns: list[str],
+    bytes_per_char: int = _MYSQL_BYTES_PER_CHAR,
 ) -> int:
     """Return the InnoDB key width in bytes of a column of ``column_type``.
 
-    Appends ``name`` to ``unbounded`` for a ``TEXT``, BLOB or unlengthed string
+    A string column counts ``bytes_per_char`` for each character. Appends ``name`` to ``unbounded`` for a ``TEXT``, BLOB or unlengthed string
     column, and to ``json_columns`` for a ``JSON`` one. Such a column gives 0.
     """
     if isinstance(column_type, sa_types.JSON):
@@ -2071,7 +2083,7 @@ def _mysql_column_key_width(
     if not isinstance(column_type, sa_types.String):
         return _mysql_fixed_column_key_width(column_type)
     if column_type.length:
-        return column_type.length * _MYSQL_BYTES_PER_CHAR
+        return column_type.length * bytes_per_char
     unbounded.append(name)
     return 0
 
@@ -3329,78 +3341,106 @@ def _composite_unique_values(entity_cls: typing.Any) -> dict[str, list[str]]:
 _IN_UNIQUE_VALUE = "protean_in_unique_value"
 
 
-def _prepare_composite_unique_values(
-    model_cls: typing.Any, deprecate_large_types: bool
-) -> None:
-    """Mark the columns of each composite unique value, and refuse a key the database cannot hold.
+def _mysql_bytes_per_char(column_type: typing.Any) -> int:
+    """Return the bytes InnoDB reserves per character of a string column.
 
-    It reads the model's columns, so it covers a type that a custom database
-    model declares.
+    A column that declares neither a charset nor a collation takes the charset
+    that Protean gives every table.
+    """
+    collation = getattr(column_type, "collation", None)
+    charset = (
+        getattr(column_type, "charset", None)
+        # MySQL starts a collation's name with its charset.
+        or (collation.split("_")[0] if collation else _MYSQL_CHARSET)
+    )
+    # An unlisted charset counts one byte, so a key MySQL accepts is never
+    # refused here. MySQL refuses a longer one itself.
+    return _MYSQL_CHARSET_BYTES.get(charset.lower(), 1)
+
+
+def _refuse_mysql_unique_value(
+    subject: str, columns: dict[str, Column[typing.Any]], dialect_name: str
+) -> None:
+    """Refuse a composite unique value that InnoDB cannot index.
 
     Raises:
-        IncorrectUsageError: On MySQL and MariaDB, a column is ``JSON``,
-            ``TEXT``, a BLOB or a string with no length, or the columns
-            together exceed InnoDB's key cap.
-            On SQL Server, a column has no bounded length.
+        IncorrectUsageError: A column is ``JSON``, ``TEXT``, a BLOB or a string
+            with no length, or the columns together exceed the key cap.
     """
-    entity_cls = model_cls.__dict__["meta_"].part_of
-    dialect_name = model_cls.__dict__["engine"].dialect.name
-    for field_name, attribute_names in _composite_unique_values(entity_cls).items():
-        columns = {
-            name: _declared_column(getattr(model_cls, name)) for name in attribute_names
-        }
-        for column in columns.values():
-            column.info[_IN_UNIQUE_VALUE] = True
-
-        width = 0
-        unindexable: list[str] = []
-        if dialect_name in _MYSQL_DIALECTS:
-            width = sum(
-                _mysql_column_key_width(name, column.type, unindexable, unindexable)
-                for name, column in columns.items()
-            )
-        elif dialect_name == "mssql":
-            unindexable = [
-                name
-                for name, column in columns.items()
-                if _is_unbounded_mssql_type(column.type, deprecate_large_types)
-            ]
-
-        subject = (
-            f"The value object field '{field_name}' on '{entity_cls.__name__}' is "
-            f"unique over the columns {', '.join(attribute_names)}"
+    width = 0
+    unindexable: list[str] = []
+    for name, column in columns.items():
+        # ``dialect_impl()`` also applies a variant, but it turns ``REAL`` into a
+        # ``Float``, which measures four bytes short.
+        column_type = column.type._variant_mapping.get(dialect_name, column.type)
+        width += _mysql_column_key_width(
+            name,
+            column_type,
+            unindexable,
+            unindexable,
+            _mysql_bytes_per_char(column_type),
         )
-        if unindexable:
-            raise IncorrectUsageError(
-                f"{subject}. The database cannot index "
-                f"{', '.join(unindexable)} in full. Declare a bounded type, such as "
-                f"VARCHAR(n), for each one in the custom database model."
-            )
-        if width > _MYSQL_MAX_INDEX_KEY_BYTES:
-            raise IncorrectUsageError(
-                f"{subject}, which need {width} bytes together. InnoDB caps an "
-                f"index key at {_MYSQL_MAX_INDEX_KEY_BYTES} bytes, which is "
-                f"{_MYSQL_MAX_INDEXED_VARCHAR} utf8mb4 characters if the key is all "
-                f"string. Shorten the max_length of the value object's fields."
-            )
+    _refuse_unindexable_unique_value(subject, unindexable)
+    if width > _MYSQL_MAX_INDEX_KEY_BYTES:
+        raise IncorrectUsageError(
+            f"{subject}, which need {width} bytes together. InnoDB caps an "
+            f"index key at {_MYSQL_MAX_INDEX_KEY_BYTES} bytes, which is "
+            f"{_MYSQL_MAX_INDEXED_VARCHAR} utf8mb4 characters if the key is all "
+            f"string. Shorten the max_length of the value object's fields, or "
+            f"the columns that a custom database model declares."
+        )
 
 
-def _add_unique_value_constraints(model_cls: typing.Any) -> None:
+def _refuse_unindexable_unique_value(subject: str, unindexable: list[str]) -> None:
+    """Raise ``IncorrectUsageError`` when ``unindexable`` names a column."""
+    if unindexable:
+        raise IncorrectUsageError(
+            f"{subject}. The database cannot index "
+            f"{', '.join(unindexable)} in full. Declare a bounded type, such as "
+            f"VARCHAR(n), for each one in the custom database model."
+        )
+
+
+def _add_unique_value_constraints(
+    model_cls: typing.Any, deprecate_large_types: bool
+) -> None:
     """Add a ``UNIQUE`` constraint over the columns of each composite unique value.
 
     A constraint that the model declares over the same columns stands in for it.
+
+    Raises:
+        IncorrectUsageError: MySQL, MariaDB or SQL Server cannot hold the key.
     """
     table = model_cls.__table__
+    dialect = model_cls.__dict__["engine"].dialect
     declared = [
         {column.name for column in constraint.columns}
         for constraint in table.constraints
         if isinstance(constraint, UniqueConstraint)
     ]
     entity_cls = model_cls.__dict__["meta_"].part_of
-    for attribute_names in _composite_unique_values(entity_cls).values():
-        columns = [model_cls.__mapper__.columns[name] for name in attribute_names]
-        if {column.name for column in columns} not in declared:
-            table.append_constraint(UniqueConstraint(*columns))
+    for field_name, attribute_names in _composite_unique_values(entity_cls).items():
+        columns = {name: model_cls.__mapper__.columns[name] for name in attribute_names}
+        subject = (
+            f"The value object field '{field_name}' on '{entity_cls.__name__}' is "
+            f"unique over the columns {', '.join(attribute_names)}"
+        )
+        if dialect.name in _MYSQL_DIALECTS:
+            _refuse_mysql_unique_value(subject, columns, dialect.name)
+        elif dialect.name == "mssql":
+            _refuse_unindexable_unique_value(
+                subject,
+                [
+                    name
+                    for name, column in columns.items()
+                    if _is_unbounded_mssql_type(column.type, deprecate_large_types)
+                ],
+            )
+
+        for column in columns.values():
+            column.info[_IN_UNIQUE_VALUE] = True
+        if {column.name for column in columns.values()} not in declared:
+            table.append_constraint(UniqueConstraint(*columns.values()))
 
 
 def _map_entity_columns(model_cls: typing.Any) -> None:
@@ -3508,6 +3548,7 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
         # super().__init_subclass__() builds the Table, so this runs first.
         raw_indexes: list[RawIndex] = []
         raw_dialect = None
+        deprecate_large_types = True
         if "meta_" in cls.__dict__:
             entity_cls = cls.__dict__["meta_"].part_of
             engine_dialect = cls.__dict__["engine"].dialect
@@ -3517,7 +3558,6 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
             deprecate_large_types = (
                 getattr(engine_dialect, "deprecate_large_types", None) is not False
             )
-            _prepare_composite_unique_values(cls, deprecate_large_types)
             sa_indexes, raw_indexes = _build_sa_indexes(
                 cls, entity_cls, raw_dialect, deprecate_large_types
             )
@@ -3548,7 +3588,13 @@ class SqlalchemyModel(orm.DeclarativeBase, BaseDatabaseModel):
         matching = [raw for raw in raw_indexes if raw.dialect == raw_dialect]
 
         if "meta_" in cls.__dict__:
-            _add_unique_value_constraints(cls)
+            try:
+                _add_unique_value_constraints(cls, deprecate_large_types)
+            except IncorrectUsageError:
+                # A second build would find the table still in the metadata, and
+                # SQLAlchemy would raise its own error over this one.
+                cls.metadata.remove(typing.cast("Table", cls.__table__))
+                raise
             # A generated key column has to join the table after the mapper is
             # built, so the entity never maps it.
             _add_null_sort_indexes(cls, {raw.name for raw in matching if raw.name})

@@ -1,14 +1,16 @@
 """``bytes`` fields round-trip and filter on the memory and SQL adapters.
 
 A ``bytes`` identifier or unique field is tested only on the adapters that
-accept one.
+accept one. On MySQL and SQL Server, a custom database model gives the ``bytes``
+field of a unique value object a length.
 """
 
 from dataclasses import dataclass
 
 import pytest
+from sqlalchemy import VARBINARY, Column
 
-from protean import Aggregate, ValueObject
+from protean import Aggregate, DatabaseModel, ValueObject
 from protean.exceptions import ValidationError
 from protean.fields import Custom, FieldSpec, field
 from protean.port.database import DatabaseCapabilities
@@ -263,29 +265,41 @@ class TestUpdateAll:
 @pytest.mark.requires(DatabaseCapabilities.CRUD, DatabaseCapabilities.FILTER)
 @pytest.mark.parametrize("aggregate_cls", [FieldKeyed, DescriptorKeyed])
 class TestUniqueValueObject:
+    @pytest.fixture
+    def provider(self, test_domain):
+        return test_domain.config["databases"]["default"]["provider"]
+
     @pytest.fixture(autouse=True)
-    def keyed_elements(self, test_domain, aggregate_cls):
-        provider = test_domain.config["databases"]["default"]["provider"]
-        if provider in ("mysql", "mssql"):
-            pytest.skip("The adapter refuses a ``bytes`` key on this database")
+    def keyed_elements(self, test_domain, aggregate_cls, provider):
         test_domain.register(aggregate_cls)
+        if provider in ("mysql", "mssql"):
+
+            class Sized(DatabaseModel, part_of=aggregate_cls):
+                digest_value = Column(VARBINARY(64))
+
+            test_domain.register(Sized)
         test_domain.init(traverse=False)
 
     def test_values_that_differ_save_and_load_equal(
-        self, test_domain, db, aggregate_cls
+        self, test_domain, db, aggregate_cls, provider
     ):
+        # A unique constraint on SQL Server counts the values in ``ZERO_TAILS``
+        # as equal.
+        others = [b"", b"hi"] if provider == "mssql" else ZERO_TAILS
         repo = test_domain.repository_for(aggregate_cls)
-        digests = [Digest(value=value) for value in [RAW, *ZERO_TAILS]]
+        digests = [Digest(value=value) for value in [RAW, *others]]
         saved = [aggregate_cls(digest=digest) for digest in digests]
         for aggregate in saved:
             repo.add(aggregate)
 
         assert [repo.get(aggregate.id).digest for aggregate in saved] == digests
 
-    @pytest.mark.parametrize("value", [RAW, b""])
+    @pytest.mark.parametrize("value", [RAW, b"", LONGER_THAN_8000])
     def test_a_duplicate_is_refused_under_the_field_name(
-        self, test_domain, db, aggregate_cls, value
+        self, test_domain, db, aggregate_cls, provider, value
     ):
+        if value == LONGER_THAN_8000 and provider in ("mysql", "mssql"):
+            pytest.skip("The value is longer than any key on this database")
         repo = test_domain.repository_for(aggregate_cls)
         repo.add(aggregate_cls(digest=Digest(value=value)))
 
