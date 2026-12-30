@@ -326,27 +326,27 @@ class TestChildren:
         assert _skus(copy_) == ["renamed"]
         assert _skus(source) == ["renamed"]
 
-    def test_adding_a_shared_child_to_the_copy_moves_its_root(
+    def test_adding_a_shared_child_to_the_copy_is_refused(self, source, shallow_copy):
+        copy_ = shallow_copy(source)
+        assert source.items[0]._root is source
+
+        with pytest.raises(IncorrectUsageError, match="This `Item` belongs to"):
+            copy_.add_items(source.items[0])
+
+        assert source.items[0]._root is source
+        assert (_skus(source), _skus(copy_)) == (["first"], ["first"])
+
+    def test_assigning_a_shared_child_to_the_copy_is_refused(
         self, source, shallow_copy
     ):
         copy_ = shallow_copy(source)
         assert source.items[0]._root is source
 
-        copy_.add_items(source.items[0])
+        with pytest.raises(IncorrectUsageError, match="This `Item` belongs to"):
+            copy_.items = [source.items[0]]
 
-        assert source.items[0]._root is copy_
-        assert _skus(source) == ["first"]
-
-    def test_assigning_a_shared_child_to_the_copy_moves_its_root(
-        self, source, shallow_copy
-    ):
-        copy_ = shallow_copy(source)
         assert source.items[0]._root is source
-
-        copy_.items = [source.items[0]]
-
-        assert source.items[0]._root is copy_
-        assert _skus(source) == ["first"]
+        assert (_skus(source), _skus(copy_)) == (["first"], ["first"])
         assert source.state_.is_changed is False
 
     def test_an_event_raised_through_a_shared_child_goes_to_the_source(

@@ -80,14 +80,13 @@ class TestHasOneSetEdgeCases:
         assert blog._temp_cache["meta"].change is None
         assert blog._temp_cache["meta"].old_value is None
 
-    def test_has_one_set_stored_entity_of_another_parent_relinks_it(self, test_domain):
+    def test_has_one_set_stored_entity_with_another_link_relinks_it(self, test_domain):
         test_domain.register(Blog)
         test_domain.register(BlogMeta)
         test_domain.register(BlogPost)
         test_domain.init(traverse=False)
 
-        meta = BlogMeta(description="About blog")
-        Blog(title="First Blog", meta=meta)
+        meta = BlogMeta(description="About blog", blog_id="first")
         meta.state_.mark_saved()
 
         second = Blog(title="Second Blog")
@@ -97,7 +96,7 @@ class TestHasOneSetEdgeCases:
         assert meta.blog is second
         assert meta.state_.is_changed is True
 
-    def test_has_one_set_stored_entity_on_a_copy_of_its_parent_stays_unchanged(
+    def test_has_one_set_stored_entity_with_the_link_of_the_parent_stays_unchanged(
         self, test_domain
     ):
         test_domain.register(Blog)
@@ -105,15 +104,14 @@ class TestHasOneSetEdgeCases:
         test_domain.register(BlogPost)
         test_domain.init(traverse=False)
 
-        meta = BlogMeta(description="About blog")
-        first = Blog(title="My Blog", meta=meta)
+        blog = Blog(title="My Blog")
+        meta = BlogMeta(description="About blog", blog_id=blog.id)
         meta.state_.mark_saved()
 
-        copy = Blog(id=first.id, title="My Blog")
-        copy.meta = meta
+        blog.meta = meta
 
-        assert meta.blog_id == first.id
-        assert meta.blog is copy
+        assert meta.blog_id == blog.id
+        assert meta.blog is blog
         assert meta.state_.is_changed is False
 
     def test_has_one_set_updated_entity(self, test_domain):
@@ -181,9 +179,8 @@ class TestHasManyRemoveEdgeCases:
 
     def test_removing_an_added_stored_child_records_it_removed(self, blog_domain):
         post = BlogPost(content="Hello")
-        Blog(title="First Blog", posts=[post])
         post.state_.mark_saved()
-        blog = Blog(title="Second Blog")
+        blog = Blog(title="My Blog")
         blog.add_posts(post)
         assert blog._temp_cache["posts"].removed == {}
 
@@ -197,9 +194,8 @@ class TestHasManyRemoveEdgeCases:
         self, blog_domain
     ):
         post = BlogPost(content="Hello")
-        Blog(title="First Blog", posts=[post])
         post.state_.mark_saved()
-        blog = Blog(title="Second Blog")
+        blog = Blog(title="My Blog")
         blog.add_posts(post)
 
         blog.remove_posts(BlogPost(id=post.id, content="Copy"))

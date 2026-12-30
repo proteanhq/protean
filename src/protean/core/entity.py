@@ -51,6 +51,7 @@ from protean.fields import (
 from protean.fields.association import (
     Association,
     _ReferenceField,
+    check_assigned_type,
     is_linked_now,
     is_linking_child,
 )
@@ -1305,10 +1306,14 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         )
         _assign_descriptor_values(self, field_values, failures)
         # A ``HasMany`` or ``HasOne`` setter links the given children to this
-        # entity. The setters run only after every field value passes. This capture
-        # adds the children that an ``__init__`` override or a validator supplied.
+        # entity. The setters run only after every field value passes and no
+        # association is given a child of another aggregate. This capture adds the
+        # children that an ``__init__`` override or a validator supplied.
         if not failures:
             children.capture(association_values)
+            for name, value in association_values.items():
+                association = cast(Association, association_fields(self)[name])
+                association.refuse_moving(self, value)
             _assign_descriptor_values(self, association_values, failures)
         _raise_descriptor_failures(self, failures, descriptor_kwargs, shadow_kwargs)
 
@@ -1546,9 +1551,18 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         _add_to_open_writes(self, snapshots)
 
     def _change_association(
-        self, name: str, operation: Callable[[Any, Any], None], items: Any
+        self,
+        name: str,
+        operation: Callable[[Any, Any], None],
+        items: Any,
+        *,
+        links: bool = False,
     ) -> None:
         """Run an ``add_<name>`` or ``remove_<name>`` call, undoing it on failure.
+
+        ``links`` says that the call links ``items`` to this entity. An item of the
+        wrong type, or a child of another aggregate object, is then refused before
+        anything changes.
 
         The association methods run the root's invariant checks themselves. A
         shallow copy of an entity that has joined an aggregate runs its own
@@ -1558,11 +1572,16 @@ class BaseEntity(Element, BaseModel, OptionsMixin, metaclass=_EntityMetaclass):
         each entity of the same aggregate that a write inside those checks changed.
         """
         self._refuse_child_change(name)
+        field_obj = cast(Association, association_fields(self)[name])
+        if links:
+            # An open block restores each child it has a snapshot of, so a refused
+            # child must raise before the snapshots join the block.
+            # ``refuse_moving`` passes a list that holds an item of the wrong type.
+            check_assigned_type(field_obj, items)
+            field_obj.refuse_moving(self, items)
         target = self._root if self._root is not None else self
         undo = _WriteUndo(target)
-        snapshots = self._snapshot_association_change(
-            target, name, self._get_class_descriptor(type(self), name), items
-        )
+        snapshots = self._snapshot_association_change(target, name, field_obj, items)
         target._add_to_open_blocks(snapshots)
         undo.add(snapshots)
         with undo.on_failure(), undo.collect_changes():
@@ -2509,7 +2528,9 @@ def _bind_association_methods(entity: BaseEntity) -> None:
             setattr(
                 entity,
                 f"add_{field_name}",
-                partial(entity._change_association, field_name, assoc_obj.add),
+                partial(
+                    entity._change_association, field_name, assoc_obj.add, links=True
+                ),
             )
             setattr(
                 entity,
@@ -2758,6 +2779,11 @@ def _set_descriptor_field(
             object.__setattr__(entity, name, value)
             entity._state.mark_changed()
         return
+    if isinstance(descriptor, Association):
+        # A refused child must raise before its snapshot joins an open block.
+        # ``refuse_moving`` passes a value of the wrong type.
+        check_assigned_type(descriptor, value)
+        descriptor.refuse_moving(entity, value)
     target = entity._root if entity._root is not None else entity
     undo = _check_before_write(target)
     if isinstance(descriptor, Association):
@@ -3212,17 +3238,16 @@ def _loaded_children(entity: BaseEntity) -> Iterator[BaseEntity]:
 
 
 def refuse_moving_child(child: BaseEntity, parent: BaseEntity) -> None:
-    """Raise ``IncorrectUsageError`` when ``child`` belongs to another event-sourced aggregate.
+    """Raise ``IncorrectUsageError`` when an aggregate that does not hold ``parent`` holds ``child``.
 
     A child already under the root of ``parent`` passes. A child with no root
-    passes when every child below it does. A child removed from its aggregate
-    still counts as held by it, and so does a child under an entity that no
-    aggregate holds yet.
+    passes when every loaded child below it does. Aggregates are compared as
+    objects, so two loaded copies of one aggregate count as two. A child removed
+    from its aggregate still counts as held by it. A ``parent`` that no aggregate
+    holds yet takes only children with no root.
     """
     owner = child._root
     if owner is not None and owner is parent._root:
-        return
-    if not _in_event_sourced_cluster(type(child)):
         return
     if owner is None:
         # A shallow copy has no root, and the children it shares keep theirs.
@@ -3231,6 +3256,15 @@ def refuse_moving_child(child: BaseEntity, parent: BaseEntity) -> None:
         return
     name = type(child).__name__
     aggregate = type(owner).__name__
+    if not _in_event_sourced_cluster(type(child)):
+        raise IncorrectUsageError(
+            f"This `{name}` belongs to an aggregate object (`{aggregate}`), so it "
+            f"can only be linked under a parent in that object. A removed child "
+            f"still belongs to it. To move the child inside that object, remove it "
+            f"from its old parent, and add the new parent to the object before the "
+            f"child. For another object, build a new `{name}` from the values of "
+            f"this one, and leave out its identity."
+        )
     raise IncorrectUsageError(
         f"This `{name}` belongs to an `{aggregate}`, so it can only be linked "
         f"under a parent in that `{aggregate}`. In the `@apply` method, add "

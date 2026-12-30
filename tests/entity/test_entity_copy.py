@@ -340,27 +340,37 @@ class TestShallowCopy:
         with atomic_change(order):
             _assert_refuses_a_negative_qty(copy_)
 
-    def test_a_shared_child_added_to_the_copy_leaves_the_checks_of_the_order(
-        self, order, source, shallow_copy
+    @pytest.mark.parametrize(
+        "link",
+        [
+            lambda item, part: item.add_parts(part),
+            lambda item, part: setattr(item, "parts", [part]),
+        ],
+        ids=["add", "assign"],
+    )
+    def test_a_shared_child_given_to_the_copy_stays_under_the_checks_of_the_order(
+        self, order, source, shallow_copy, link
     ):
         part = source.parts[0]
-        with pytest.raises(ValidationError):
-            part.code = "recalled"
         copy_ = shallow_copy(source)
 
-        copy_.add_parts(part)
-        part.code = "recalled"
+        with pytest.raises(IncorrectUsageError, match="This `Part` belongs to"):
+            link(copy_, part)
 
-        assert order.items[0].parts[0].code == "recalled"
+        assert part._root is order
+        assert part._owner is source
+        assert copy_.parts == [part]
+        with pytest.raises(ValidationError):
+            part.code = "recalled"
+        assert part.code == "p"
 
     @pytest.mark.parametrize(
         "change",
         [
             lambda item: item.parts.append(Part(code="q")),
-            lambda item: item.add_parts(item.parts[0]),
             lambda item: item.parts.remove(item.parts[0]),
         ],
-        ids=["add", "add-shared", "remove"],
+        ids=["add", "remove"],
     )
     def test_a_pre_invariant_of_the_copy_refuses_an_add_or_remove_call(
         self, order, source, shallow_copy, change

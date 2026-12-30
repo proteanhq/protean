@@ -1,5 +1,6 @@
 """An entity runs its invariants once an aggregate holds it, and its field checks from the start."""
 
+import copy
 from enum import Enum
 from uuid import uuid4
 
@@ -14,7 +15,7 @@ from protean import (
     atomic_change,
     invariant,
 )
-from protean.exceptions import ValidationError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import auto, field
 
 TOO_MANY = {"quantity": ["Over the order's maximum"]}
@@ -678,17 +679,16 @@ class TestAfterAttach:
         assert checked == ["item", "item"]
         assert item.quantity == 50
 
-    def test_a_removed_item_joins_a_second_order_through_its_constructor(self):
+    def test_a_removed_item_cannot_join_a_second_order_through_its_constructor(self):
         item = OrderItem(quantity=5)
         first = Order(items=[item])
         first.items.remove(item)
-        # The item no longer fits the order it left.
-        first.max_quantity = 1
 
-        second = Order(items=[item])
+        with pytest.raises(IncorrectUsageError, match="removed child still belongs"):
+            Order(items=[item])
 
-        assert second.items == [item]
-        assert item.order is second
+        assert item._root is first
+        assert item.order is first
 
     def test_a_failing_grandchild_added_to_a_held_item_raises(self):
         item = OrderItem()
@@ -841,15 +841,20 @@ class TestAfterARefusedOrUnattachedConstructor:
         with pytest.raises(ValidationError):
             lid.width = 0
 
-    @pytest.mark.parametrize("values, messages", REFUSED_CRATES)
-    def test_a_late_failure_keeps_a_held_child_running_its_invariants(
-        self, values, messages
+    @pytest.mark.parametrize(
+        "values, error",
+        [
+            pytest.param({"size": Size(width=1)}, IncorrectUsageError, id="held child"),
+            pytest.param({}, ValidationError, id="missing value object"),
+        ],
+    )
+    def test_a_refused_constructor_keeps_a_held_child_running_its_invariants(
+        self, values, error
     ):
         jar = Jar()
         Crate(size=Size(), jars=[jar])
-        with pytest.raises(ValidationError) as exc:
+        with pytest.raises(error):
             Crate(jars=[jar], **values)
-        assert exc.value.messages == messages
 
         with pytest.raises(ValidationError) as exc:
             jar.volume = 0
@@ -857,11 +862,28 @@ class TestAfterARefusedOrUnattachedConstructor:
         assert exc.value.messages == {"volume": ["Must be positive"]}
         assert jar.volume == 1
 
+    @pytest.mark.parametrize("values, messages", REFUSED_CRATES)
+    def test_a_late_failure_keeps_a_copy_of_a_held_child_running_its_invariants(
+        self, values, messages
+    ):
+        jar = Jar()
+        Crate(size=Size(), jars=[jar])
+        copy_ = copy.copy(jar)
+        with pytest.raises(ValidationError) as exc:
+            Crate(jars=[copy_], **values)
+        assert exc.value.messages == messages
+
+        with pytest.raises(ValidationError) as exc:
+            copy_.volume = 0
+
+        assert exc.value.messages == {"volume": ["Must be positive"]}
+        assert copy_.volume == 1
+
     def test_a_held_book_still_runs_its_invariants(self):
         book = Book(pages=3)
         Shelf(books=[book])
-        with pytest.raises(ValidationError):
-            Shelf(books=[book, Book(pages=0)])
+        with pytest.raises(IncorrectUsageError, match="This `Book` belongs to"):
+            Shelf(books=[Book(pages=1), book])
 
         with pytest.raises(ValidationError) as exc:
             book.pages = 0
@@ -877,26 +899,28 @@ class TestAfterARefusedOrUnattachedConstructor:
             pytest.param(lambda item: Order().items.append(item), id="add"),
         ],
     )
-    def test_a_held_part_that_a_new_item_takes_still_runs_its_invariants(self, attach):
+    def test_a_held_part_that_a_new_item_cannot_take_runs_its_invariants(self, attach):
         part = Part(name="fine")
         attach(OrderItem(parts=[part]))
-        OrderItem(parts=[part])
+        with pytest.raises(IncorrectUsageError, match="This `Part` belongs to"):
+            OrderItem(parts=[part])
 
         with pytest.raises(ValidationError) as exc:
             part.name = "broken"
 
         assert exc.value.messages == PART_BROKEN
-        assert exc.value.location == "Part"
+        assert exc.value.location == "Order"
         assert part.name == "fine"
 
-    def test_a_held_box_joins_a_second_vault_past_a_failing_pre_invariant(self):
+    def test_a_held_box_with_a_failing_pre_invariant_cannot_join_a_second_vault(self):
         box = Box(sealed="yes")
-        Vault(boxes=[box])
+        first = Vault(boxes=[box])
 
-        second = Vault(boxes=[box])
+        with pytest.raises(IncorrectUsageError, match="This `Box` belongs to"):
+            Vault(boxes=[box])
 
-        assert second.boxes == [box]
-        assert box.vault is second
+        assert first.boxes == [box]
+        assert box.vault is first
 
     def test_a_refused_add_leaves_the_item_unattached(self):
         item = OrderItem(quantity=50)

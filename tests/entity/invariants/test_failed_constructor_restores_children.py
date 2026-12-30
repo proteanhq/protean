@@ -19,7 +19,7 @@ from protean import (
     invariant,
 )
 from protean._deprecation import RemovedInProtean021Warning
-from protean.exceptions import ValidationError
+from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import HasMany, HasOne, Identifier, Integer, field, timestamp
 from protean.fields import ValueObject as ValueObjectField
 from tests.shared import FrozenClock
@@ -32,10 +32,11 @@ class Badge(ValueObject):
     text: str = "new"
 
 
-# What ``Order.model_post_init`` saves or adds, set by the test that needs it.
+# The order that ``Order.__init__`` saves, set by the test that needs it.
 saved_on_init = []
-# The changes ``Order.model_post_init`` makes before it saves.
+# The changes that ``Order.__init__`` makes before it saves, or ``Tray.__init__`` makes.
 changes_before_save = []
+# The line that ``Order.model_post_init`` adds.
 added_on_init = []
 # The line whose time ``Box.model_post_init`` assigns.
 retimes_on_init = []
@@ -59,6 +60,13 @@ with pytest.warns(RemovedInProtean021Warning):
                 raise ValueError("bad code")
             return value
 
+        def __init__(self, **values):
+            if values.get("on_init") == "save":
+                for change in changes_before_save:
+                    change()
+                current_domain.repository_for(Order).add(saved_on_init[0])
+            super().__init__(**values)
+
         def model_post_init(self, context):
             if self.on_init == "append early":
                 self.items.append(added_on_init[0])
@@ -69,11 +77,6 @@ with pytest.warns(RemovedInProtean021Warning):
                 raise KeyError("crash")
             if self.on_init == "interrupt":
                 raise KeyboardInterrupt
-            if self.on_init == "save":
-                for change in changes_before_save:
-                    change()
-                current_domain.repository_for(Order).add(saved_on_init[0])
-                raise ValidationError({"on_init": ["refused"]})
             if self.on_init == "change":
                 self.items[0].quantity = 7
                 self.items[0].tags.append("changed")
@@ -139,16 +142,13 @@ class Card(Entity, part_of=Basket):
 
 
 class Tray(Aggregate):
-    fail: bool = False
     cups = HasMany("Cup")
     lid = HasOne("Lid")
 
-    @invariant.post
-    def must_not_fail(self):
-        if self.fail:
-            for change in changes_before_save:
-                change()
-            raise ValidationError({"fail": ["refused"]})
+    def __init__(self, **values):
+        for change in changes_before_save:
+            change()
+        super().__init__(**values)
 
 
 class Cup(Entity, part_of=Tray):
@@ -312,6 +312,12 @@ def _refuse(key, **values):
     assert set(exc.value.messages) == {key}
 
 
+def _refuse_held(**values):
+    """Build an order from a child that another aggregate holds."""
+    with pytest.raises(IncorrectUsageError, match="belongs to an aggregate object"):
+        Order(badge=Badge(), **values)
+
+
 def _raise_through(error, **values):
     with pytest.raises(error):
         Order(badge=Badge(), **values)
@@ -321,6 +327,17 @@ def _too_many(values):
     children = [*values.get("items", []), OrderItem(), OrderItem(), OrderItem()]
     _refuse("items", **{**values, "badge": Badge(), "items": children})
 
+
+# Each of these builds fails before the constructor links a child.
+EARLY_FAILURE_POINTS = [
+    pytest.param(
+        lambda values: _refuse("badge", **values), id="missing annotated value object"
+    ),
+    pytest.param(
+        lambda values: _refuse("code", badge=Badge(), code="bad", **values),
+        id="after validator",
+    ),
+]
 
 FAILURE_POINTS = [
     pytest.param(
@@ -340,19 +357,18 @@ FAILURE_POINTS = [
         lambda values: _raise_through(KeyboardInterrupt, on_init="interrupt", **values),
         id="model_post_init with a BaseException",
     ),
-    # The last two fail before the constructor links a child.
-    pytest.param(
-        lambda values: _refuse("badge", **values), id="missing annotated value object"
-    ),
-    pytest.param(
-        lambda values: _refuse("code", badge=Badge(), code="bad", **values),
-        id="after validator",
-    ),
+    *EARLY_FAILURE_POINTS,
 ]
 
 
-@pytest.mark.parametrize("fail", FAILURE_POINTS)
-class TestEachFailurePoint:
+@pytest.mark.parametrize(
+    "fail",
+    [
+        pytest.param(lambda values: _refuse_held(**values), id="held child"),
+        *EARLY_FAILURE_POINTS,
+    ],
+)
+class TestHeldChildren:
     def test_held_items_stay_with_their_order(self, fail):
         items = [OrderItem(parts=[Part()]), OrderItem(parts=[Part()])]
         parts = [item.parts[0] for item in items]
@@ -382,19 +398,51 @@ class TestEachFailurePoint:
         assert label.order is first
         assert first.label is label
 
+
+@pytest.mark.parametrize("fail", FAILURE_POINTS)
+class TestEachFailurePoint:
     def test_a_new_item_stays_unattached_and_can_join_later(self, fail):
-        item = OrderItem()
+        part = Part()
+        item = OrderItem(parts=[part])
 
         fail({"items": [item]})
 
         assert item._root is None
         assert item._owner is None
         assert item.order_id is None
+        assert part._root is None
+        assert part._owner is item
 
         order = _order(items=[item])
         assert order.items == [item]
         assert item.order is order
         assert item._root is order
+        assert part._root is order
+
+    def test_a_new_label_stays_unattached(self, fail):
+        label = Label()
+
+        fail({"label": label})
+
+        assert label._root is None
+        assert label._owner is None
+        assert label.order_id is None
+
+
+def test_children_of_has_many_and_has_one_descriptors_stay_with_their_aggregate():
+    fruit, card = Fruit(), Card()
+    first = Basket(badge=Badge(), fruits=[fruit], card=card)
+
+    with pytest.raises(IncorrectUsageError, match="belongs to an aggregate object"):
+        Basket(badge=Badge(), fruits=[fruit], card=card)
+
+    assert first.fruits == [fruit]
+    assert first.card is card
+    for child in (fruit, card):
+        assert child._root is first
+        assert child._owner is first
+        assert child.basket_id == first.id
+        assert child.basket is first
 
 
 @pytest.mark.parametrize(
@@ -409,33 +457,14 @@ class TestEachFailurePoint:
         pytest.param({}, {"badge": ["is required"]}, id="missing value object"),
     ],
 )
-def test_children_of_has_many_and_has_one_descriptors_stay_with_their_aggregate(
+def test_new_children_of_has_many_and_has_one_descriptors_can_join_later(
     values, messages
 ):
     fruit, card = Fruit(), Card()
-    first = Basket(badge=Badge(), fruits=[fruit], card=card)
 
     with pytest.raises(ValidationError) as exc:
         Basket(fruits=[fruit], card=card, **values)
     assert exc.value.messages == messages
-
-    assert first.fruits == [fruit]
-    assert first.card is card
-    for child in (fruit, card):
-        assert child._root is first
-        assert child._owner is first
-        assert child.basket_id == first.id
-        assert child.basket is first
-
-
-@pytest.mark.parametrize(
-    "values", [{"badge": Badge(), "cap": 0}, {}], ids=["post invariant", "missing"]
-)
-def test_new_children_of_has_many_and_has_one_descriptors_can_join_later(values):
-    fruit, card = Fruit(), Card()
-
-    with pytest.raises(ValidationError):
-        Basket(fruits=[fruit], card=card, **values)
 
     for child in (fruit, card):
         assert child._root is None
@@ -453,10 +482,11 @@ class TestAnOverriddenInit:
         pallet = Pallet(boxes=[box])
         first = Shipment(pallets=[pallet])
 
-        with pytest.raises(ValidationError) as exc:
-            Shipment(refuse=True, pallets=[pallet])
-        assert exc.value.messages == {"refuse": ["refused"]}
+        with pytest.raises(IncorrectUsageError, match="This `Pallet` belongs to"):
+            Shipment(weigh=True, pallets=[pallet])
 
+        assert pallet.weight == 1
+        assert box.size == 1
         assert pallet._root is first
         assert pallet._owner is first
         assert pallet.shipment is first
@@ -476,7 +506,6 @@ class TestAnOverriddenInit:
     def test_a_change_made_before_the_base_constructor_is_undone(self, values, key):
         box = PalletBox()
         pallet = Pallet(boxes=[box])
-        first = Shipment(pallets=[pallet])
 
         with pytest.raises(ValidationError) as exc:
             Shipment(weigh=True, pallets=[pallet], **values)
@@ -484,24 +513,22 @@ class TestAnOverriddenInit:
 
         assert pallet.weight == 1
         assert box.size == 1
-        assert pallet._root is first
+        assert pallet._root is None
         assert box._owner is pallet
 
-    def test_a_pallet_the_override_adds_stays_with_its_shipment(self):
+    def test_a_pallet_the_override_adds_stays_unattached(self):
         pallet, extra = Pallet(), Pallet()
-        first = Shipment(pallets=[pallet, extra])
 
         with pytest.raises(ValidationError) as exc:
             Shipment(cap=0, extra=extra, pallets=[pallet])
         assert set(exc.value.messages) == {"cap"}
 
         for each in (pallet, extra):
-            assert each._root is first
-            assert each.shipment is first
+            assert each._root is None
+            assert each.shipment is None
 
     def test_a_pallet_under_another_name_keeps_an_earlier_change(self):
         pallet, extra = Pallet(boxes=[PalletBox()]), Pallet()
-        first = Shipment(pallets=[pallet, extra])
 
         with pytest.raises(ValidationError) as exc:
             Shipment(cap=0, weigh=True, extra=extra, pallets=[pallet])
@@ -509,15 +536,14 @@ class TestAnOverriddenInit:
 
         assert pallet.weight == 1
         assert extra.weight == 99
-        assert extra._root is first
+        assert extra._root is None
 
     def test_a_change_to_the_other_shipment_stays(self):
         pallet = Pallet()
         first = Shipment(pallets=[pallet])
 
-        with pytest.raises(ValidationError) as exc:
-            Shipment(cap=0, source=first, pallets=[pallet])
-        assert set(exc.value.messages) == {"cap"}
+        with pytest.raises(IncorrectUsageError, match="This `Pallet` belongs to"):
+            Shipment(source=first, pallets=[pallet])
 
         assert first.cap == 5
         assert [each.weight for each in first.pallets] == [7]
@@ -533,26 +559,24 @@ class TestAnOverriddenInit:
         assert box.pallet_id == pallet.id
 
 
-def test_a_version_of_the_wrong_type_leaves_a_held_item_with_its_order():
+def test_a_version_of_the_wrong_type_leaves_a_new_item_unattached():
     item = OrderItem()
-    first = _order(items=[item])
 
     with pytest.raises(TypeError):
         _order(_version="1", items=[item])
 
-    assert item._root is first
-    assert item.order is first
+    assert item._root is None
+    assert item.order is None
 
 
-def test_model_validate_restores_a_held_item():
+def test_model_validate_restores_a_new_item():
     item = OrderItem()
-    first = _order(items=[item])
 
     with pytest.raises(ValidationError):
         Order.model_validate({"badge": Badge(), "cap": 0, "items": [item]})
 
-    assert item._root is first
-    assert item.order is first
+    assert item._root is None
+    assert item.order is None
 
 
 def test_an_item_an_override_adds_still_waits_for_an_order():
@@ -571,7 +595,7 @@ def test_children_saved_during_the_failed_call_can_be_saved_again(test_domain):
     first = _order(items=[item])
     saved_on_init.append(first)
 
-    _refuse("on_init", badge=Badge(), on_init="save", items=[item])
+    _refuse_held(on_init="save", items=[item])
 
     assert item._root is first
     assert not item.state_.is_new
@@ -595,14 +619,12 @@ class TestASaveDuringTheFailedCall:
 
     @pytest.fixture
     def fail_after_save(self, test_domain, stored):
-        def fail(first, *changes, items=None):
+        def fail(first, *changes):
             if stored:
                 test_domain.repository_for(Order).add(first)
             saved_on_init.append(first)
             changes_before_save.extend(changes)
-            _refuse(
-                "on_init", badge=Badge(), on_init="save", items=items or first.items
-            )
+            _refuse_held(on_init="save", items=first.items)
 
         return fail
 
@@ -728,8 +750,8 @@ class TestAnIdentifierAssignedDuringTheFailedCall:
     @staticmethod
     def _refuse_after(*changes, tray):
         changes_before_save.extend(changes)
-        with pytest.raises(ValidationError):
-            Tray(fail=True, cups=tray.cups, lid=tray.lid)
+        with pytest.raises(IncorrectUsageError, match="belongs to an aggregate object"):
+            Tray(cups=tray.cups, lid=tray.lid)
 
     @staticmethod
     def _assign_identifiers(tray):
@@ -791,12 +813,11 @@ class TestAnIdentifierAssignedDuringTheFailedCall:
 def test_a_part_stays_with_its_item_when_another_item_fails():
     part = Part()
     held_item = OrderItem(parts=[part])
-    first = _order(items=[held_item])
 
     with pytest.raises(ValidationError):
         OrderItem(fail=True, parts=[part])
 
-    assert part._root is first
+    assert part._root is None
     assert part._owner is held_item
     assert part.order_item_id == held_item.id
     assert held_item.parts == [part]
@@ -804,7 +825,7 @@ def test_a_part_stays_with_its_item_when_another_item_fails():
 
 def test_a_part_stays_with_the_new_item_that_a_failed_order_was_given():
     part = Part()
-    _order(items=[OrderItem(parts=[part])])
+    OrderItem(parts=[part])
     new_item = OrderItem(parts=[part])
 
     _refuse("cap", badge=Badge(), cap=0, items=[new_item])
@@ -814,22 +835,20 @@ def test_a_part_stays_with_the_new_item_that_a_failed_order_was_given():
     assert new_item._owner is None
 
 
-def test_an_item_given_in_two_fields_stays_with_its_order():
+def test_a_new_item_given_in_two_fields_stays_unattached():
     item = OrderItem()
-    first = _order(items=[item])
 
     with pytest.raises(ValidationError):
         _order(cap=0, items=[item], spares=[item])
 
-    assert item._owner is first
-    assert item.order_id == first.id
+    assert item._owner is None
+    assert item.order_id is None
     assert item.spare_order_id is None
-    assert item.order is first
+    assert item.order is None
 
 
 def test_a_changed_item_takes_back_its_field_values():
     item = OrderItem(quantity=2, tags=["old"])
-    first = _order(items=[item])
     tags = item.tags
 
     _refuse("on_init", badge=Badge(), on_init="change", items=[item])
@@ -837,7 +856,7 @@ def test_a_changed_item_takes_back_its_field_values():
     assert item.quantity == 2
     assert item.tags == ["old"]
     assert item.tags is tags
-    assert item._root is first
+    assert item._root is None
 
 
 def test_a_failure_caught_inside_a_constructor_undoes_only_the_inner_call():
@@ -855,15 +874,14 @@ def test_a_failure_caught_inside_a_constructor_undoes_only_the_inner_call():
 def test_an_outer_failure_after_an_inner_one_restores_the_item():
     part = Part()
     item = OrderItem(parts=[part])
-    first = _order(items=[item])
 
     with contextlib.suppress(ValidationError):
         OrderItem(fail=True, parts=[part])
     _refuse("cap", badge=Badge(), cap=0, items=[item])
 
-    assert item._root is first
-    assert item.order is first
-    assert part._root is first
+    assert item._root is None
+    assert item.order is None
+    assert part._root is None
     assert part._owner is item
 
 
@@ -872,14 +890,14 @@ def test_an_atomic_change_goes_on_after_a_failed_constructor():
     first = _order(items=[item])
 
     with atomic_change(first):
-        _refuse("cap", badge=Badge(), cap=0, items=[item])
+        _refuse_held(items=[item])
         item.quantity = 5
 
     assert item.quantity == 5
     assert item._root is first
 
     with pytest.raises(ValidationError), atomic_change(first):
-        _refuse("cap", badge=Badge(), cap=0, items=[item])
+        _refuse_held(items=[item])
         item.quantity = 6
         first.cap = 0
 
@@ -899,16 +917,28 @@ class TestLoadedChildren:
         item = loaded.items[0]
         assert not item.state_.is_changed
 
-        _refuse("cap", badge=Badge(), cap=0, items=[item])
+        _refuse_held(items=[item])
 
         assert not item.state_.is_changed
         assert item._root is loaded
         assert item.order_id == loaded.id
 
+    def test_an_item_loaded_without_its_order_stays_unchanged(
+        self, test_domain, loaded
+    ):
+        item = test_domain.repository_for(OrderItem).get(loaded.items[0].id)
+        assert item._root is None
+
+        _refuse("cap", badge=Badge(), cap=0, items=[item])
+
+        assert not item.state_.is_changed
+        assert item._root is None
+        assert item.order_id == loaded.id
+
     def test_a_part_read_after_the_failure_joins_the_order_that_holds_it(self, loaded):
         item = loaded.items[0]
 
-        _refuse("cap", badge=Badge(), cap=0, items=[item])
+        _refuse_held(items=[item])
 
         assert [part.name for part in item.parts] == ["bolt"]
         assert item.parts[0]._root is loaded
@@ -954,15 +984,14 @@ def test_a_handler_keeps_the_time_an_override_assigned_before_it_passed_the_line
     assert line.updated_at == T0
 
 
-def test_a_successful_constructor_moves_a_held_item():
+def test_a_successful_constructor_moves_a_part_of_an_unattached_item():
     part = Part()
-    item = OrderItem(parts=[part])
-    _order(items=[item])
+    OrderItem(parts=[part])
 
-    second = _order(items=[item])
+    second = OrderItem(parts=[part])
+    order = _order(items=[second])
 
-    assert item._root is second
-    assert item._owner is second
-    assert item.order_id == second.id
-    assert item.order is second
-    assert part._root is second
+    assert part._owner is second
+    assert part.order_item_id == second.id
+    assert part.order_item is second
+    assert part._root is order
