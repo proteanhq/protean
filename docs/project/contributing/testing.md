@@ -834,11 +834,11 @@ A block whose first line is `# fragment` does not run. Use it only for:
 
 A `>>>` REPL session uses a `pycon` fence, and an IPython session uses `ipython`. Neither runs.
 
-Give each page its own folder under `docs_src`, at the page's path. Give each example a numbered folder in the order the page shows them, with its code in `domain.py`. The examples for `docs/guides/change-state/unit-of-work.md` are `docs_src/guides/change-state/unit-of-work/001/domain.py` and `docs_src/guides/change-state/unit-of-work/002/domain.py`.
+Give each page its own folder under `docs_src`, at the path the page has when you add its first example. Give each example a numbered folder in the order the page shows them, with its code in `domain.py`. The examples for `docs/guides/change-state/unit-of-work.md` are `docs_src/guides/change-state/unit-of-work/001/domain.py` and `docs_src/guides/change-state/unit-of-work/002/domain.py`.
 
 A test already runs some files, such as a test module or a `conftest.py`. When a block includes a section of such a file, mark the block `# fragment`. The page runner would otherwise run that code again in the page's namespace. Put `# fragment` on the line above the include.
 
-Each page you move to `docs_src` gets behaviour tests in `tests/docs`, in one file per page at the page's path. Folder names use underscores, and the file name starts with `test_`: the tests for `docs/guides/change-state/unit-of-work.md` are in `tests/docs/guides/change_state/test_unit_of_work.py`. A test loads an example with `load_example(path)` from `tests/docs/support.py`, then checks what the example does. The `path` is relative to `docs_src`. Pass the path as a string literal.
+Each page you move to `docs_src` gets behaviour tests in `tests/docs`, in one file per page at the path the page has when you write its first test. Folder names use underscores, and the file name starts with `test_`: the tests for `docs/guides/change-state/unit-of-work.md` are in `tests/docs/guides/change_state/test_unit_of_work.py`. A test loads an example with `load_example(path)` from `tests/docs/support.py`, then checks what the example does. The `path` is relative to `docs_src`. Pass the path as a string literal.
 
 When a page moves, its `docs_src` folder and its tests stay in their old folders. The examples for `docs/guides/migration/v0-19.md` are in `docs_src/reference/migration/v0-19/`, and its tests are in `tests/docs/reference/migration/test_v0_19.py`.
 
