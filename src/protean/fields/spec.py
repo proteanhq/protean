@@ -87,6 +87,7 @@ from protean.fields.base import (
     normalize_field_renamed_from,
 )
 from protean.fields.conversion import Conversion, callable_name
+from protean.fields.embedded import ValueObject as ValueObjectField
 from protean.fields.embedded import _RefusesDict, holds_value_object, refuse_dicts
 from protean.fields.legal_types import (
     _is_json_dict,
@@ -1062,7 +1063,11 @@ def _type_coercion_validators(spec: FieldSpec) -> list[Any]:
     # as equal.
     if naive_time_reader := _naive_time_reader(spec.python_type):
         validators.append(BeforeValidator(naive_time_reader))
-    elif _holds_string(spec.python_type) or _holds_unresolved_alias(spec.python_type):
+    elif not isinstance(spec.content_type, ValueObjectField) and (
+        _holds_string(spec.python_type) or _holds_unresolved_alias(spec.python_type)
+    ):
+        # The string of a ``ValueObject("<name>")`` names a registered value
+        # object, and in the class's namespace it can name something else.
         validators.append(_LateTimeCheck())
 
     # Before, not after: Pydantic's lax mode has already turned a bool into

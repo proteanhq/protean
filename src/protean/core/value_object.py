@@ -62,6 +62,8 @@ from protean.fields.spec import (
     _FieldDeclaration,
     _isoformat_reader,
     _item_floor,
+    _late_time_check,
+    _LateTimeCheck,
     _literal_reader,
     _status_items_refuse_text,
     adopt_mixin_declarations,
@@ -1100,6 +1102,8 @@ def _copied_readers(
         readers.append(BeforeValidator(literal_reader))
     if time_validator := naive_time_validator(finfo):
         readers.append(time_validator)
+    elif late_check := _late_time_check(finfo):
+        readers.append(late_check)
     return readers
 
 
@@ -1139,7 +1143,12 @@ def _make_identity_fields_optional(
         if isinstance(field_obj, ResolvedField) and (
             field_obj.identifier or field_obj.unique
         ):
+            metadata = getattr(annotations[key], "__metadata__", ())
             annotations[key] = annotations[key] | None
+            if any(isinstance(item, _LateTimeCheck) for item in metadata):
+                # ``Domain.init()`` reads the marker from the field, and not from
+                # a member of the union.
+                annotations[key] = Annotated[annotations[key], _LateTimeCheck()]
             # A bare ``None`` would discard the marker that
             # ``_project_resolved_field`` carried over.
             namespace[key] = PydanticField(

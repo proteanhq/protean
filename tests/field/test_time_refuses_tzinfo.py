@@ -27,6 +27,7 @@ from protean import (
 from protean._deprecation import RemovedInProtean021Warning
 from protean.exceptions import IncorrectUsageError, ValidationError
 from protean.fields import Date, Dict, List, String, field
+from protean.fields import ValueObject as ValueObjectField
 from protean.fields.naive_time import naive_time_validator
 from tests.field.future_time_slot import FutureSlot
 from tests.field.late_alias_slot import (
@@ -638,6 +639,71 @@ class TestAListOfATypeStatementThatResolvesAtInit:
         with pytest.raises(ValidationError) as exc:
             Shelf(slots=[Slot(9, tzinfo=UTC)])
         assert exc.value.messages == {"slots": [MESSAGE]}
+
+    @pytest.mark.parametrize("unique", [False, True])
+    @pytest.mark.parametrize("registered", [False, True])
+    @pytest.mark.parametrize("named_by_text", [False, True])
+    def test_a_copy_made_before_init(
+        self, test_domain, named_by_text, registered, unique
+    ):
+        type Slots = Unready
+
+        class Shelf(Aggregate):
+            slots = List(content_type="time" if named_by_text else Slots, unique=unique)
+
+        Unready = time
+        ShelfCopy = value_object_from_entity(Shelf)
+
+        class Holder(Aggregate):
+            shelf = ValueObjectField(ShelfCopy)
+
+        test_domain.register(Shelf)
+        test_domain.register(ShelfCopy if registered else Holder)
+        test_domain.init(traverse=False)
+
+        with pytest.raises(ValidationError) as exc:
+            ShelfCopy(id="s-1", slots=[Unready(9, tzinfo=UTC)])
+        assert exc.value.messages == {"slots": [MESSAGE]}
+        assert ShelfCopy(id="s-1", slots=[NINE]).slots == [NINE]
+        assert ShelfCopy(id="s-1").slots == (None if unique else [])
+
+    @pytest.mark.parametrize("base", [Aggregate, ValueObject])
+    @pytest.mark.parametrize("in_dict", [False, True])
+    def test_a_value_object_whose_name_is_a_time_in_the_function(
+        self, test_domain, base, in_dict
+    ):
+        """A ``ValueObject("<name>")`` item takes the registered class, and an inherited default of that class stays legal."""
+
+        class Slot(ValueObject):
+            label = String()
+
+        slot = Slot(label="Tea")
+        value = {"mon": slot} if in_dict else [slot]
+        test_domain.register(Slot)
+        # Protean reads the function's names when it creates a class, so only
+        # ``TopShelf`` finds ``Slot`` bound to ``time``.
+        del Slot
+
+        class Shelf(base):
+            slots = (
+                Dict(value_type=ValueObjectField("Slot"))
+                if in_dict
+                else List(content_type=ValueObjectField("Slot"))
+            )
+
+        class Defaults:
+            slots = value
+
+        Slot = time  # noqa: F841 - read by name
+
+        class TopShelf(Defaults, Shelf):
+            pass
+
+        test_domain.register(TopShelf)
+        test_domain.init(traverse=False)
+
+        assert TopShelf().slots == value
+        assert TopShelf(slots=value).slots == value
 
     def test_a_string_content_type(self, test_domain):
         class Shelf(ValueObject):
