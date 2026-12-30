@@ -66,8 +66,8 @@ Transitions](../domain-behavior/status-transitions.md) guide for patterns like
 
 ## Required and optional fields
 
-A field with no default is required. A bare annotation, such as `email: str`,
-declares one:
+A field with no default is required, unless it is an `auto()` field, a
+`timestamp()` field or a field with `init=False`. `email: str` declares a required field:
 
 ```python
 --8<-- "guides/domain-definition/fields/003/domain.py:aggregate"

@@ -91,7 +91,7 @@ longest length your function returns:
 --8<-- "guides/domain-definition/fields/defining-fields/001/domain.py:full"
 ```
 
-A field is required unless it has a default:
+A field declared with a bare annotation or `field()` is required unless it has a default or sets [`init=False`](arguments.md#init):
 
 - `name: str = field()` and `born_on: date` are required.
 - `nickname: str | None = None` is optional, and its value is `None` when the

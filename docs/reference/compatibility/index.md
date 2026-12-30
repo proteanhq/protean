@@ -25,7 +25,7 @@ Protean classifies changes to persisted domain elements using these rules:
 | Rename a field of a [saved element](#stored-names) and keep its stored name | Safe (`field_renamed`), unless a row below rates another change to the field as breaking |
 | Change the stored name of a saved element's field, by a rename or in its database model | **Breaking** (`stored_name_changed`) |
 | Change the table name of a saved element | **Breaking** (`stored_name_changed`) |
-| Rename a field of an entity when another aggregate, entity, value object, command, event or projection holds an unregistered [value object built from the entity](#value-objects-built-from-an-entity) | **Breaking** (`field_removed`) on the element that holds the value object, with or without `renamed_from` |
+| Rename an entity field whose annotation states its type, such as `city: str`, when another aggregate, entity, value object, command, event or projection holds an unregistered [value object built from the entity](#value-objects-built-from-an-entity) | **Breaking** (`field_removed`) on the element that holds the value object, with or without `renamed_from` |
 | Rename a field *and* change its type | **Breaking** (`field_type_changed`) |
 | Change field type | **Breaking** |
 | Raise a `Decimal` field's `precision`, same `scale`, or remove the `precision` of a field that has no `scale` in an IR built before Protean 0.19 | Safe (`field_precision_widened`) |
@@ -86,9 +86,9 @@ query or a process manager. A required field added to `Item` is a
 breaking `required_field_added` for `items.<field>` on the fact event, and one on
 the `Item` entity.
 
-The built value object keeps `renamed_from` and `deprecated` only on the entity's
-value object fields. Any other field renamed on the entity with `renamed_from` is a
-removed field and an added field there, and the removal is breaking.
+The built value object drops `renamed_from` and `deprecated` from each entity field
+whose annotation states its type, such as `city: str`. Such a field renamed on the entity
+with `renamed_from` is a removed field and an added field there, and the removal is breaking.
 
 When a field gets another value object class, and at least one of the two classes
 is such an unregistered value object, the report compares the fields of the two

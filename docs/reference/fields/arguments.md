@@ -15,8 +15,8 @@ adapters to provide additional context to a field.
 ## Required fields {#required}
 
 A field, such as `name: str` or `name: str = field()`, is required unless it has
-a default or is declared with `auto()` or `timestamp()`. A required field
-refuses a missing value. A required `str` that accepts no `None` also refuses an
+a default, is declared with `auto()` or `timestamp()`, or sets
+[`init=False`](#init). A required field refuses a missing value. A required `str` that accepts no `None` also refuses an
 empty string, and a required `list`, `set` or `dict` refuses an empty collection.
 Setting `min_length=0` allows the empty value.
 [Defining fields](./defining-fields.md#plain-type-style) lists the cases.
@@ -535,8 +535,8 @@ the value under the current name. Protean drops any stale alias keys. Protean
 also writes the rename into the IR, so `protean ir diff` reports a safe
 `field_renamed` change instead of a breaking remove + add on a command, an
 event, a value object, or an event-sourced aggregate and its entities. That entry
-is for the element that declares the field. When you rename an entity's field, the
-command also reports a breaking
+is for the element that declares the field. When you rename an entity field whose
+annotation states its type, such as `city: str`, the command also reports a breaking
 `field_removed` on each aggregate, entity, value object, command, event and
 projection that holds an unregistered
 [value object built from the entity](../compatibility/index.md#value-objects-built-from-an-entity).

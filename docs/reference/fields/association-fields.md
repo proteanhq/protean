@@ -214,14 +214,15 @@ Protean adds a field to the child that holds the parent object. The field is nam
 after the class that declares the child entity field, such as `order` for `Order`. The link field on the child is `<parent>_id`,
 such as `order_id`, whatever the parent's identifier field is called. `via` replaces that name.
 
-The parent raises `IncorrectUsageError` when the child declares either of these:
+The parent raises `IncorrectUsageError` when the child declares any of these:
 
 - A field named as the link, such as `order_id`. Remove the field, or rename it
   when it holds other data.
 - A field named as the parent, such as `order`.
+- A field under another name, such as `owner`, that refers to the parent's class.
 
-The parent raises when its class is created. For a child named by a string, the
-domain raises at init.
+For the first two, the parent raises when its class is created. For a child named
+by a string, and for a field such as `owner`, the domain raises at init.
 
 The parent raises `IncorrectUsageError` when `via` names the parent, such as
 `order`, or another attribute of the child, such as `id` or `sku`. A name with

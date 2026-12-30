@@ -53,10 +53,10 @@ field, the `uuid` logical type for a `uuid.UUID` field, and the `decimal`
 logical type for a `Decimal` field that sets a positive `precision` no smaller
 than its `scale`; a `dict` of scalar values is a map of the value's Avro type; a
 value object or entity with a file of its own is named by fullname, so a reader
-loads its file first, except inside a cycle of elements that refer to each
-other, where each file nests every record of the cycle; a value object that
-Protean built from an entity or another value object and the domain does not
-register is a nested record). `--format protobuf` emits proto3
+loads its file first, except under a [shared name](#shared-names) and inside a
+cycle of elements that refer to each other, where each file nests every record of
+the cycle; a value object that Protean built from an entity or another value
+object and the domain does not register is a nested record). `--format protobuf` emits proto3
 `{name}.v{version}.proto` messages with `optional`/`repeated` labels, `string`
 for a `date` field, `.google.protobuf.Timestamp` for a `datetime` field,
 `string` for a `Decimal` field, `bytes` for a `bytes` field, and a map of the
@@ -74,7 +74,8 @@ carry field-level constraints (choices/enums, min/max) into either format.
 **Protobuf imports.** Each value object and entity that the domain registers has
 its own file. A value object that Protean built from an entity or another value
 object and the domain does not register is a nested message in each file that
-uses it. For a registered value object or entity outside an import cycle, the
+uses it. A registered value object that [shares its name](#shared-names) with a
+nested one is nested too. For any other registered value object or entity outside an import cycle, the
 file imports the type's file by its path under `schemas/`. It names the type by
 its full name with a leading dot, such as `.shared.kernel.Money`. The leading
 dot tells `protoc` to resolve the name from the root package. Compile the files
